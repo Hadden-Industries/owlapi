@@ -131,9 +131,8 @@ The suite checks the original layout and separately uses Java to verify the relo
 The `canonical-vowl-dl` suite uses the same reference checkout.
 It runs the 20 Functional Syntax input sequences and verifies the native OWL 2 DL verdicts and the JS preserve-mode formal and source assessments against their original expectations.
 
-The `universal-ontology` suite also selects that historical Java revision.
-It uses the pinned Universal Ontology Git objects and their original catalog mappings.
-Supply the same released classpath or historical reference checkout to `verify` that the selected cases used in `run`.
+The `universal-ontology` collection uses the released OWLAPI classpath and published fixture pins.
+Use the same released classpath to verify its direct-load and closure cases.
 
 The `rdfxml-corpus` suite checks the source RDF/XML adapter and translator against the recorded Wine, GeoNames and Schema.org expectations.
 Use `prepare` with `--seed ID=PATH` for the original bytes, then run against the verified cache.
@@ -202,9 +201,26 @@ Warm timing samples keep their engine-specific heap deltas as diagnostics.
 Each workload/profile row records a ratio only when its observations pass the equal-work checks.
 Historical rows retain their Java baseline digest and diagnostic status.
 
-Use `--suite paired-corpus --measure structure,behavior,performance` for the 75-ontology comparison.
-Both behavior profiles use compatible parsing by default and consume the same pinned roots and mapped imports.
+Use `--suite paired-corpus --measure structure,behavior,performance` for the catalogue's selected benchmark roots.
+The roster includes the 75 OBO roots, the four published Universal Ontology roots and four W3C inputs (SKOS, OWL-Time in Turtle and RDF/XML, and Gregorian time).
+The default run covers both JS profiles in strict and compatible modes using the same root and mapped import pins.
+Use `--suite paired-corpus --input <root-id>` to run all four configurations for one ontology.
+Split longer campaigns by root so each ontology stays in one attempt.
+Each attempt measures one fresh Java cold and warm series per distinct native load.
+Every JS configuration has its own timed series and independent untimed checks against Java.
+Each `performance.json` references the producing case and SHA-256 of its `java-performance.json`.
+Verification checks the input and import identities, Java settings, trial identities and execution before using the shared samples.
+Starting a new attempt measures a fresh baseline.
+Explicit profile and parsing mode selectors remain available for individual diagnostics.
 The catalogue also pins the effective RDF/XML derivatives used for FLOPO, TO, OMIT and OVAE.
+For paired Normative v1 RDF/XML roots larger than 32 MiB, the benchmark sets both `maxInputBytes` and `maxExpandedXmlBytes` to 64 MiB in strict and compatible modes.
+The second limit includes ordinary XML text.
+The untimed observation and each timed JS trial record the effective limits.
+To reproduce the public loader defaults, select the same root with `--input <root-id> --scenario direct-load --imports mapped` and the explicit profile and parsing mode.
+For a JS-only extension of an existing paired campaign, add `--js-performance-only` to the paired-corpus performance selection.
+This still runs the untimed Java comparison and records whether the two loads completed equivalent work.
+Its performance receipt contains only JS trials.
+Cross-engine ratios require a separately verified matching Java series.
 When a direct load consistently refuses a document, the sampler records its time and working set through refusal.
 The verifier checks the refusal category against the untimed observation and reports those measurements separately from successful loads.
 Run `prepare`, `run`, and `verify` with the same selection, retained candidate, Java runtime and sampling settings.
@@ -466,7 +482,7 @@ Regression tests route an otherwise default-allowed context URL through a loopba
 
 Set `OWLAPI_REFERENCE_CHECKOUT` to an isolated checkout of the exact revision recorded in `pinned-version.json`.
 Its `sourcePathForPhase0Evidence` remains historical provenance and is not runtime configuration.
-Alternatively, after building or restoring the verified pinned OWLAPI `5.5.1` (`b61ebe2da`) runtime closure once with `historical-reference-distribution.mjs materialize --reactor-targets <targets-dir> --maven-repository <m2-dir> --output <dist-dir>`, pass `--reference-distribution <dist-dir>` (or set `OWLAPI_REFERENCE_DISTRIBUTION`) so subsequent import-closure, Universal Ontology, and writer-configuration checks verify the SHA-256-sealed JARs directly without touching another active Java branch/checkout.
+Alternatively, after building or restoring the verified pinned OWLAPI `5.5.1` (`b61ebe2da`) runtime closure once with `historical-reference-distribution.mjs materialize --reactor-targets <targets-dir> --maven-repository <m2-dir> --output <dist-dir>`, pass `--reference-distribution <dist-dir>` (or set `OWLAPI_REFERENCE_DISTRIBUTION`) so subsequent historical import-closure and writer-configuration checks verify the SHA-256-sealed JARs directly without touching another active Java branch/checkout.
 Set `OWLAPI_JAVA_BUILD_CACHE` or pass `--java-build-cache <dir>` (and `compare-java-js.mjs --java-build-cache <dir>`) to share one SHA-256-verified compiled helper class directory across processes while keeping per-run outputs, logs, and fresh JVMs isolated.
 The launcher verifies the configured checkout or distribution before compiling or reusing the helper oracle.
 An explicitly configured missing build, tampered JAR, ambiguous environment configuration, or mismatched revision fails; it is never treated as a skipped Java test.

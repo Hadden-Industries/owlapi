@@ -354,6 +354,14 @@ async function captureLiveAllocations(directory, sampleId) {
   }
 }
 
+function requestedDocumentLimits(request, configuration) {
+  return Object.fromEntries(
+    ["maxInputBytes", "maxExpandedXmlBytes"]
+      .filter((key) => Object.hasOwn(request.loaderOptions ?? {}, key))
+      .map((key) => [key, configuration[key]]),
+  );
+}
+
 async function sampleLoad(
   request,
   openDocument,
@@ -373,6 +381,10 @@ async function sampleLoad(
   const repetitions = cold ? 1 : protocol.repetitions;
   const wallNanos = [];
   const refusalNanos = [];
+  const limits = requestedDocumentLimits(request, configuration);
+  const recordedLimits = Object.keys(limits).length
+    ? { documentLimits: limits }
+    : {};
   let refusal;
   const loadSequences = request.scenario === "strict-first" ? [] : undefined;
   let ontology;
@@ -445,6 +457,7 @@ async function sampleLoad(
       emit({
         kind: "sample",
         ...refusal,
+        ...recordedLimits,
         wallNanos,
         refusalNanos,
         networkAttempts: networkRequests.length,
@@ -471,6 +484,7 @@ async function sampleLoad(
       wallNanos,
       axioms: ontology.getAxiomCount(),
       networkAttempts: networkRequests.length,
+      ...recordedLimits,
       ...(witness ? { witness, sourceTransport } : {}),
       ...(allocationProfile ? { allocationProfile } : {}),
       ...(loadSequences ? { loadSequences } : {}),
@@ -479,6 +493,7 @@ async function sampleLoad(
     emit({
       kind: "sample",
       ...failure("public-load", error),
+      ...recordedLimits,
       wallNanos,
       ...(loadSequences ? { loadSequences } : {}),
     });
@@ -814,6 +829,7 @@ async function observe(request, directory) {
         api.OWLManager.createOWLOntologyManager().getBehaviorProfileId(),
       remoteImports: configuration.remoteImports,
       remoteJsonLdContexts: configuration.remoteJsonLdContexts,
+      ...requestedDocumentLimits(request, configuration),
       documentIRI: request.document.documentIRI,
       syntax: request.document.syntax,
     },

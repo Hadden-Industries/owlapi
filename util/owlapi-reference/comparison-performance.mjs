@@ -371,6 +371,26 @@ function loadRefusalSummary(engine, samples, protocol, identity, category) {
   };
 }
 
+/** One group per native load within this execution. JS parser settings do not change that load. */
+export function planJavaLoadSeries(entries) {
+  const byInput = new Map();
+  const byCase = new Map();
+  for (const { caseId, definition } of entries) {
+    if (definition.scenario !== "direct-load") continue;
+    const key = comparisonIdentity({
+      input: definition.input,
+      imports: definition.imports,
+      originalRdfXml: definition.originalRdfXml ?? null,
+      javaXml: definition.javaXml ?? null,
+      javaTurtle: definition.javaTurtle ?? null,
+      javaRdfXml: definition.javaRdfXml ?? null,
+    });
+    if (!byInput.has(key)) byInput.set(key, { key, caseId });
+    byCase.set(caseId, byInput.get(key));
+  }
+  return byCase;
+}
+
 export function loadPerformanceReport({
   samples,
   sameOperation,
@@ -378,8 +398,10 @@ export function loadPerformanceReport({
   expectedRefusals = {},
   protocol,
   identity,
+  javaIdentity = identity,
+  jsOnly = false,
 }) {
-  const engines = ["js", "java"];
+  const engines = jsOnly ? ["js"] : ["js", "java"];
   if (
     Object.keys(samples ?? {}).length !== engines.length ||
     engines.some(
@@ -392,8 +414,9 @@ export function loadPerformanceReport({
       "The performance report lacks the requested cold sample count",
     );
   }
-  const hasMeasurements = (sample, slot) =>
-    hasTimings(sample, identity, 1, slot) &&
+  const identityFor = (engine) => (engine === "java" ? javaIdentity : identity);
+  const hasMeasurements = (engine, sample, slot) =>
+    hasTimings(sample, identityFor(engine), 1, slot) &&
     sample.checkpoints?.length === 2 &&
     sample.checkpoints.every((point, index) =>
       hasWorkingSet(point, ["before", "after"][index]),
@@ -408,9 +431,15 @@ export function loadPerformanceReport({
     return (
       cold.every(
         (sample, index) =>
-          hasMeasurements(sample, `${engine}-cold-${index}`) && matches(sample),
+          hasMeasurements(engine, sample, `${engine}-cold-${index}`) &&
+          matches(sample),
       ) &&
-      hasTimings(warm, identity, protocol.repetitions, `${engine}-warm-0`) &&
+      hasTimings(
+        warm,
+        identityFor(engine),
+        protocol.repetitions,
+        `${engine}-warm-0`,
+      ) &&
       matches(warm)
     );
   });
@@ -420,7 +449,7 @@ export function loadPerformanceReport({
       engine,
       {
         coldPeakBytes: cold.every((sample, index) =>
-          hasMeasurements(sample, `${engine}-cold-${index}`),
+          hasMeasurements(engine, sample, `${engine}-cold-${index}`),
         )
           ? median(
               cold.map(({ checkpoints }) => checkpoints.at(-1).peakRssBytes),
@@ -428,7 +457,7 @@ export function loadPerformanceReport({
           : null,
         warmMedianNanos: hasTimings(
           warm,
-          identity,
+          identityFor(engine),
           protocol.repetitions,
           `${engine}-warm-0`,
         )
@@ -442,7 +471,7 @@ export function loadPerformanceReport({
       engine,
       samples[engine],
       protocol,
-      identity,
+      identityFor(engine),
       expectedRefusals[engine],
     );
     if (refusal) summary[engine].refusal = refusal;
@@ -459,18 +488,24 @@ export function loadPerformanceReport({
     },
     samples,
     summary,
-    comparison: comparable
+    comparison: jsOnly
       ? {
-          status: "qualified",
-          peakRssRatio: summary.js.coldPeakBytes / summary.java.coldPeakBytes,
-          warmTimeRatio:
-            summary.js.warmMedianNanos / summary.java.warmMedianNanos,
+          status: "js-only",
+          equivalentLoad: sameOperation,
+          completedSamples: allCompleted,
         }
-      : {
-          status: "diagnostic-only",
-          reason: sameOperation
-            ? "A worker failed or returned a different model count"
-            : "An independent untimed comparison has not established equivalent completed loads",
-        },
+      : comparable
+        ? {
+            status: "qualified",
+            peakRssRatio: summary.js.coldPeakBytes / summary.java.coldPeakBytes,
+            warmTimeRatio:
+              summary.js.warmMedianNanos / summary.java.warmMedianNanos,
+          }
+        : {
+            status: "diagnostic-only",
+            reason: sameOperation
+              ? "A worker failed or returned a different model count"
+              : "An independent untimed comparison has not established equivalent completed loads",
+          },
   };
 }

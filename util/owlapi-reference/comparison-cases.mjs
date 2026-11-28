@@ -38,6 +38,9 @@ import {
 
 export const javaProfile = "java-owlapi-5.5.1";
 export const normativeProfile = "normative-v1";
+// The paired benchmark admits its large pinned RDF/XML documents under a bounded loader configuration.
+const standardBenchmarkDocumentBytes = 32 * 1024 ** 2;
+const largeBenchmarkDocumentBytes = 64 * 1024 ** 2;
 export const literalScenarios = [
   "large-literal-roundtrip",
   "large-literal-rendering",
@@ -456,7 +459,7 @@ export function comparisonCases(request, catalogue = comparisonCatalogue) {
   const inputIds = [request.input ?? []].flat();
   const pairedCorpus = request.suite === "paired-corpus";
   const selectsInputs = inputIds.length > 0;
-  if (Boolean(request.suite) === selectsInputs) {
+  if (!pairedCorpus && Boolean(request.suite) === selectsInputs) {
     throw new Error("Select exactly one comparison suite or input");
   }
   if (
@@ -497,12 +500,20 @@ export function comparisonCases(request, catalogue = comparisonCatalogue) {
   const all = new Map(inputs.map((fixture) => [fixture.id, fixture]));
   if (all.size !== inputs.length)
     throw new Error("Duplicate input ID in comparison catalogue");
-  const selectedIds = pairedCorpus ? catalogue.pairedCorpus : inputIds;
   if (
     pairedCorpus &&
-    (!Array.isArray(selectedIds) || selectedIds.length !== 75)
+    (!Array.isArray(catalogue.pairedCorpus) || !catalogue.pairedCorpus.length)
   )
-    throw new Error("The paired corpus requires 75 pinned inputs");
+    throw new Error(
+      "The paired corpus requires a nonempty roster of pinned roots",
+    );
+  const selectedIds =
+    pairedCorpus && !selectsInputs ? catalogue.pairedCorpus : inputIds;
+  if (
+    pairedCorpus &&
+    selectedIds.some((id) => !catalogue.pairedCorpus.includes(id))
+  )
+    throw new Error("Selected input is outside the paired corpus");
   const selected = selectedIds.length
     ? selectedIds.map((id) => {
         const fixture = all.get(id);
@@ -516,6 +527,11 @@ export function comparisonCases(request, catalogue = comparisonCatalogue) {
       });
   if (new Set(selected).size !== selected.length)
     throw new Error("Duplicate comparison input");
+  if (
+    pairedCorpus &&
+    selected.some((f) => f.role !== "root" || f.acquisition === "unavailable")
+  )
+    throw new Error("The paired corpus requires available root fixtures");
   if (selected.length === 0)
     throw new Error("No inputs match the requested comparison selection");
   if (
@@ -544,7 +560,10 @@ export function comparisonCases(request, catalogue = comparisonCatalogue) {
           },
         ]
       : pairedCorpus
-        ? profileSelections.slice(0, 2)
+        ? [
+            ...profileSelections,
+            { behaviorProfileId: javaProfile, parsingMode: "strict" },
+          ]
         : selected.every(({ source }) => source.kind === rdfXmlExpansionKind)
           ? [profileSelections[0]]
           : request.suite
@@ -587,6 +606,21 @@ export function comparisonCases(request, catalogue = comparisonCatalogue) {
     const hasMappedHttpImports = imports.some(([, document]) =>
       /^https?:/u.test(document.documentIRI),
     );
+    const largePairedXml =
+      pairedCorpus &&
+      input.syntax === "rdfxml" &&
+      input.byteLength > standardBenchmarkDocumentBytes;
+    const normativeLoaderOptions = {
+      ...(hasMappedHttpImports
+        ? { remoteImports: true, remoteJsonLdContexts: false }
+        : {}),
+      ...(largePairedXml
+        ? {
+            maxInputBytes: largeBenchmarkDocumentBytes,
+            maxExpandedXmlBytes: largeBenchmarkDocumentBytes,
+          }
+        : {}),
+    };
     const includeClosure =
       !pairedCorpus &&
       (input.closure ||
@@ -780,14 +814,9 @@ export function comparisonCases(request, catalogue = comparisonCatalogue) {
                 },
               }
             : {}),
-          ...(hasMappedHttpImports &&
+          ...((hasMappedHttpImports || largePairedXml) &&
           profile.behaviorProfileId === normativeProfile
-            ? {
-                jsLoaderOptions: {
-                  remoteImports: true,
-                  remoteJsonLdContexts: false,
-                },
-              }
+            ? { jsLoaderOptions: normativeLoaderOptions }
             : {}),
           ...(request.javaXml === "historical-idmp"
             ? { javaXml: request.javaXml }

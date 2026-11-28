@@ -75,7 +75,15 @@
     "obo-xco",
     "obo-xlmod",
     "obo-zfa",
-    "obo-zfs"
+    "obo-zfs",
+    "universal-ontology/core",
+    "universal-ontology/extended",
+    "universal-ontology/iso11179-3",
+    "universal-ontology/reference-data",
+    "w3c-owl-time-rdfxml",
+    "w3c-skos",
+    "w3c-time",
+    "w3c-time-gregorian"
   ],
   "collections": [
     {

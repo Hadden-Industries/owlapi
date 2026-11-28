@@ -50,6 +50,7 @@ import {
 import {
   isolatedLoadReport,
   loadPerformanceReport,
+  planJavaLoadSeries,
 } from "./comparison-performance.mjs";
 import {
   compareExpandedRdfXmlDocuments,
@@ -725,25 +726,37 @@ test("the benchmark registry accounts for all 70 workloads under both profiles",
   ).toHaveLength(70);
 });
 
-test("the paired corpus selects identical effective roots and import pins for both profiles", () => {
+test("the paired corpus selects the same pinned roots and imports in all four configurations", () => {
   const cases = comparisonCases({ suite: "paired-corpus" });
-  const profiles = Map.groupBy(
-    cases,
-    ({ definition }) => definition.behaviorProfileId,
+  const profiles = Map.groupBy(cases, ({ definition }) =>
+    [definition.behaviorProfileId, definition.parsingMode].join("/"),
   );
   const pins = ({ definition }) => ({
     input: definition.input,
     imports: definition.imports,
   });
-  const java = profiles.get("java-owlapi-5.5.1");
-  const normative = profiles.get("normative-v1");
-  expect(java).toHaveLength(75);
-  expect(normative.map(pins)).toEqual(java.map(pins));
-  expect(
-    normative.every(
-      ({ definition }) => definition.parsingMode === "compatible",
-    ),
-  ).toBe(true);
+  const java = profiles.get("java-owlapi-5.5.1/compatible");
+  const normative = profiles.get("normative-v1/compatible");
+  expect(java.map(({ input }) => input.id)).toEqual(
+    comparisonCatalogue.pairedCorpus,
+  );
+  for (const profile of ["java-owlapi-5.5.1", "normative-v1"])
+    for (const mode of ["compatible", "strict"])
+      expect(profiles.get(profile + "/" + mode).map(pins)).toEqual(
+        java.map(pins),
+      );
+  const currentRoots = comparisonCatalogue.fixtures
+    .filter((f) => f.collection === "universal-ontology" && f.role === "root")
+    .map((f) => f.id);
+  expect(java.map(({ input }) => input.id)).toEqual(
+    expect.arrayContaining([
+      ...currentRoots,
+      "w3c-skos",
+      "w3c-time",
+      "w3c-owl-time-rdfxml",
+      "w3c-time-gregorian",
+    ]),
+  );
   const selected = new Map(
     normative.map(({ definition }) => [definition.input.id, definition]),
   );
@@ -759,6 +772,73 @@ test("the paired corpus selects identical effective roots and import pins for bo
   expect(selected.get("obo-ovae-entity-free").originalRdfXml.document.id).toBe(
     "obo-ovae",
   );
+});
+
+test("only large paired RDF/XML roots raise both normative document limits", () => {
+  const request = { suite: "paired-corpus", input: ["obo-flopo", "w3c-skos"] };
+  const rows = comparisonCases(request);
+  const largeCases = rows.filter(({ input }) => input.id === "obo-flopo");
+  expect(new Set(planJavaLoadSeries(largeCases).values()).size).toBe(1);
+  for (const { input, definition } of rows) {
+    const applies =
+      input.id === "obo-flopo" &&
+      definition.behaviorProfileId === "normative-v1";
+    const options = definition.jsLoaderOptions;
+    expect(options?.maxInputBytes).toBe(applies ? 64 * 1024 ** 2 : undefined);
+    expect(options?.maxExpandedXmlBytes).toBe(
+      applies ? 64 * 1024 ** 2 : undefined,
+    );
+    if (applies) expect(options.remoteImports).toBe(true);
+  }
+  const [control] = comparisonCases({
+    input: "obo-flopo",
+    scenario: "direct-load",
+    imports: "mapped",
+    profile: "normative-v1",
+    parsingMode: "compatible",
+  });
+  expect(control.definition.jsLoaderOptions.maxInputBytes).toBeUndefined();
+  expect(control.caseId).not.toBe(
+    rows.find(
+      (r) =>
+        r.input.id === "obo-flopo" &&
+        r.definition.behaviorProfileId === "normative-v1" &&
+        r.definition.parsingMode === "compatible",
+    ).caseId,
+  );
+});
+
+test("a paired corpus shard keeps all JS configurations together and owns a fresh Java series per native input", () => {
+  const roots = ["universal-ontology/core", "w3c-time-gregorian"];
+  const request = { suite: "paired-corpus", input: roots };
+  const cases = comparisonCases(request);
+  expect(cases).toHaveLength(8);
+  const plan = planJavaLoadSeries(cases);
+  expect(new Set(plan.values()).size).toBe(2);
+  for (const group of Map.groupBy(cases, (c) => c.input.id).values()) {
+    const owner = plan.get(group[0].caseId);
+    expect(owner.caseId).toBe(group[0].caseId);
+    for (const c of group) expect(plan.get(c.caseId)).toBe(owner);
+    expect(planJavaLoadSeries(group).get(owner.caseId)).not.toBe(owner);
+  }
+  const [{ definition }] = cases;
+  for (const changed of [
+    { imports: [] },
+    { input: { ...definition.input, documentIRI: "urn:other-base" } },
+    { javaXml: "historical-idmp" },
+    { javaTurtle: "owlapi" },
+  ]) {
+    const variant = {
+      caseId: "variant",
+      definition: { ...definition, ...changed },
+    };
+    expect(new Set(planJavaLoadSeries([cases[0], variant]).values()).size).toBe(
+      2,
+    );
+  }
+  expect(() =>
+    comparisonCases({ ...request, input: "universal-ontology/skos.rdf" }),
+  ).toThrow("outside the paired corpus");
 });
 
 test("registry comparisons admit ontology cases and check the exact package identity before installation", async () => {
@@ -1737,6 +1817,38 @@ test("a performance result requires every requested cold sample and warm repetit
     identity,
   };
   expect(loadPerformanceReport(request).comparison.status).toBe("qualified");
+  const jsOnly = loadPerformanceReport({
+    ...request,
+    jsOnly: true,
+    samples: { js: request.samples.js },
+  });
+  expect(jsOnly.comparison).toEqual({
+    status: "js-only",
+    equivalentLoad: true,
+    completedSamples: true,
+  });
+  expect(Object.keys(jsOnly.summary)).toEqual(["js"]);
+  expect(() => loadPerformanceReport({ ...request, jsOnly: true })).toThrow(
+    "cold sample count",
+  );
+  const jsIdentity = { ...identity, caseId: "4".repeat(64) };
+  const shared = {
+    ...request,
+    identity: jsIdentity,
+    javaIdentity: identity,
+    samples: {
+      ...request.samples,
+      js: {
+        cold: request.samples.js.cold.map((s) => ({ ...s, ...jsIdentity })),
+        warm: { ...request.samples.js.warm, ...jsIdentity },
+      },
+    },
+  };
+  expect(loadPerformanceReport(shared).comparison.status).toBe("qualified");
+  expect(
+    loadPerformanceReport({ ...shared, javaIdentity: jsIdentity }).comparison
+      .status,
+  ).toBe("diagnostic-only");
   const priorAttempt = {
     ...request.samples.js.warm,
     executionId: "3".repeat(64),
@@ -1777,6 +1889,19 @@ test("an explicit unguarded comparison reaches the normal run boundary", async (
       { memoryGuard: false, memoryBudgetMiB: 1 },
     ),
   ).rejects.toThrow("Comparison requires an absolute output directory");
+});
+
+test("JS-only timing requires an explicit paired-corpus performance selection", async () => {
+  for (const selection of [
+    { input: "w3c-skos", measurements: ["performance"] },
+    { suite: "paired-corpus", measurements: ["structure", "behavior"] },
+  ]) {
+    await expect(
+      runComparison({ action: "list", ...selection, jsPerformanceOnly: true }),
+    ).rejects.toThrow(
+      "JavaScript-only timing requires a paired-corpus performance measurement",
+    );
+  }
 });
 
 test.each([

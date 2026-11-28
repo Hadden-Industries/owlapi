@@ -38,6 +38,7 @@ import {
   isolatedLoadReport,
   loadPerformanceReport,
   measureComparisonWorker,
+  planJavaLoadSeries,
 } from "./comparison-performance.mjs";
 import {
   runBenchmarkApiSemanticsComparison,
@@ -730,9 +731,12 @@ function caseVerdict(definition, measurements, js, native, performance) {
       accepted &&
       (!performance || performance.comparison.status === "qualified")
         ? "passed"
-        : performance?.comparison.status === "diagnostic-only" &&
-            (measurements.length === 1 ||
-              (definition.scenario === "strict-first" && accepted))
+        : (performance?.comparison.status === "js-only" &&
+              accepted &&
+              performance.comparison.completedSamples) ||
+            (performance?.comparison.status === "diagnostic-only" &&
+              (measurements.length === 1 ||
+                (definition.scenario === "strict-first" && accepted)))
           ? "diagnostic-only"
           : structure === "mismatch"
             ? "failed"
@@ -769,7 +773,22 @@ function summarizeLoadPerformance(
   samples,
   protocol,
   identity,
+  javaCaseId = identity.caseId,
+  jsOnly = false,
 ) {
+  const limits = Object.entries(definition.jsLoaderOptions ?? {}).filter(
+    ([key]) => key === "maxInputBytes" || key === "maxExpandedXmlBytes",
+  );
+  if (
+    limits.length &&
+    ![...samples.js.cold, samples.js.warm].every((sample) =>
+      limits.every(([name, value]) => sample?.documentLimits?.[name] === value),
+    )
+  ) {
+    throw new Error(
+      "JavaScript performance trials used different document limits",
+    );
+  }
   const nativeLoad = native.javaLoad?.ontology;
   const sameOperation =
     definition.scenario === "direct-load" &&
@@ -785,6 +804,8 @@ function summarizeLoadPerformance(
     sameOperation,
     protocol,
     identity,
+    javaIdentity: { caseId: javaCaseId, executionId: identity.executionId },
+    jsOnly,
     expectedCounts: { js: js.load?.axioms, java: nativeLoad?.counts?.axioms },
     expectedRefusals: {
       js: js.load?.status === "failed" ? js.load.category : undefined,
@@ -802,11 +823,11 @@ async function samplePublicLoads({
   java,
   jsRequest,
   nativeRequest,
+  engines = environment.isolatedLoad?.engines ?? ["js", "java"],
 }) {
   const { caseId, executionId } = jsRequest;
   const protocol = environment.performanceProtocol;
   const isolated = environment.isolatedLoad;
-  const engines = isolated?.engines ?? ["js", "java"];
   const sample = async (engine, mode, index) => {
     const name = `${engine}-${mode}-${index}`;
     const performance = {
@@ -895,12 +916,44 @@ async function observeLoadPerformance(options) {
   const { definition, js, native, jsRequest, environment } = options;
   const { caseId, executionId } = jsRequest;
   const protocol = environment.performanceProtocol;
-  const samples = await samplePublicLoads(options);
+  const group = environment.javaLoadSeries?.get(caseId);
+  const reuse = group && group.caseId !== caseId;
+  if (reuse && !group.reference)
+    throw new Error("The Java load series for this ontology is unavailable");
+  const samples = await samplePublicLoads({
+    ...options,
+    engines: reuse || environment.jsPerformanceOnly ? ["js"] : ["js", "java"],
+  });
+  if (group && !reuse) {
+    const artifact = await publishComparisonJson(
+      options.directory,
+      "java-performance.json",
+      {
+        schemaVersion: 1,
+        executionId,
+        caseId,
+        nativeLoadKey: group.key,
+        protocol,
+        samples: samples.java,
+      },
+    );
+    group.reference = { caseId, artifact };
+    group.samples = samples.java;
+  }
   return {
-    ...summarizeLoadPerformance(definition, js, native, samples, protocol, {
-      caseId,
-      executionId,
-    }),
+    ...summarizeLoadPerformance(
+      definition,
+      js,
+      native,
+      group ? { js: samples.js, java: group.samples } : samples,
+      protocol,
+      { caseId, executionId },
+      group?.caseId,
+      environment.jsPerformanceOnly,
+    ),
+    ...(group
+      ? { samples: { js: samples.js }, javaBaseline: group.reference }
+      : {}),
     ...(jsRequest.scenario === "strict-first"
       ? {
           boundary: "strict-then-compatible-load",
@@ -1402,6 +1455,62 @@ async function verifyWorkerArtifacts(directory, js, native) {
   }
 }
 
+async function verifiedLoadSamples(
+  performance,
+  group,
+  directory,
+  executionId,
+  protocol,
+) {
+  if (!group) {
+    if (performance.javaBaseline)
+      throw new Error("Unexpected shared Java load series");
+    return performance.samples;
+  }
+  const reference = performance.javaBaseline;
+  if (
+    reference?.caseId !== group.caseId ||
+    comparisonIdentity(Object.keys(performance.samples ?? {})) !==
+      comparisonIdentity(["js"])
+  ) {
+    throw new Error(
+      "Performance receipt references the wrong Java load series",
+    );
+  }
+  if (group.reference) {
+    if (comparisonIdentity(reference) !== comparisonIdentity(group.reference))
+      throw new Error("Java load series digest differs between configurations");
+  } else {
+    const raw = await readEvidence(
+      join(directory, group.caseId),
+      reference.artifact,
+      "java-performance.json",
+      group.caseId,
+      executionId,
+    );
+    if (
+      raw.nativeLoadKey !== group.key ||
+      comparisonIdentity(raw.protocol) !== comparisonIdentity(protocol) ||
+      !Array.isArray(raw.samples?.cold) ||
+      raw.samples.cold.length !== protocol.coldSamples ||
+      ![...raw.samples.cold, raw.samples.warm].every(
+        (v, i) =>
+          v?.caseId === group.caseId &&
+          v.executionId === executionId &&
+          v.sampleId ===
+            (i === protocol.coldSamples ? "java-warm-0" : `java-cold-${i}`),
+      )
+    ) {
+      throw new Error(
+        "Java load series has the wrong inputs, sampling protocol or trial identities",
+      );
+    }
+    group.reference = reference;
+    group.samples = raw.samples;
+  }
+  return { js: performance.samples.js, java: group.samples };
+}
+
 /** Verify original artifacts against the requested roster and trusted subject. */
 async function verifyComparison(entries, measurements, options) {
   const directory = options.outputDirectory;
@@ -1443,6 +1552,10 @@ async function verifyComparison(entries, measurements, options) {
     comparisonIdentity(attempt.measurements) !==
       comparisonIdentity(measurements) ||
     Boolean(protocols.publicReceipts) !== Boolean(options.publicReceipts) ||
+    Boolean(protocols.jsPerformanceOnly) !==
+      Boolean(options.jsPerformanceOnly) ||
+    protocols.javaLoadSeries !==
+      (options.javaLoadSeries?.size ? "per-native-input" : undefined) ||
     comparisonIdentity(protocols.isolatedLoad ?? null) !==
       comparisonIdentity(options.isolatedLoad ?? null) ||
     comparisonIdentity(protocols.performance ?? null) !==
@@ -1583,13 +1696,23 @@ async function verifyComparison(entries, measurements, options) {
           )
         : null;
       if (performance) {
+        const group = options.javaLoadSeries?.get(caseId);
+        const samples = await verifiedLoadSamples(
+          performance,
+          group,
+          directory,
+          executionId,
+          options.performanceProtocol,
+        );
         const rebuilt = summarizeLoadPerformance(
           definition,
           js,
           native,
-          performance.samples,
+          samples,
           options.performanceProtocol,
           { caseId, executionId },
+          group?.caseId,
+          options.jsPerformanceOnly,
         );
         if (
           comparisonIdentity(performance.protocol) !==
@@ -1777,6 +1900,16 @@ async function executePinnedSourceComparison(request, options, entries) {
 
 async function executeComparison(request, environment = {}) {
   const suite = request.suite ?? request.scenario;
+  if (
+    request.jsPerformanceOnly &&
+    (request.suite !== "paired-corpus" ||
+      !request.measurements?.includes("performance") ||
+      request.loadOnly)
+  ) {
+    throw new Error(
+      "JavaScript-only timing requires a paired-corpus performance measurement",
+    );
+  }
   if (
     suite !== "api-benchmarks" &&
     (environment.benchmarkMode || environment.javaBaselinePath)
@@ -2189,6 +2322,13 @@ async function executeComparisonCases(request, environment, available) {
   ) {
     throw new Error("Invalid comparison measurement sampling counts");
   }
+  options.jsPerformanceOnly = request.jsPerformanceOnly === true;
+  if (
+    measurements.includes("performance") &&
+    !isolatedLoad &&
+    !options.jsPerformanceOnly
+  )
+    options.javaLoadSeries = planJavaLoadSeries(entries);
   if (request.action === "verify")
     return verifyComparison(entries, measurements, options);
   const cases = [];
@@ -2249,6 +2389,10 @@ async function executeComparisonCases(request, environment, available) {
       comparison: 1,
       case: 1,
       worker: 3,
+      ...(options.jsPerformanceOnly ? { jsPerformanceOnly: true } : {}),
+      ...(options.javaLoadSeries?.size
+        ? { javaLoadSeries: "per-native-input" }
+        : {}),
       ...(isolatedLoad ? { isolatedLoad } : {}),
       ...(options.publicReceipts ? { publicReceipts: true } : {}),
       ...(measurements.includes("performance") || isolatedLoad
@@ -2402,6 +2546,7 @@ function parseComparisonArguments([action, ...args]) {
       input: { type: "string", multiple: true },
       seed: { type: "string", multiple: true },
       "load-only": { type: "boolean" },
+      "js-performance-only": { type: "boolean" },
       "materialize-axioms": { type: "boolean" },
       "allocation-profile": { type: "boolean" },
       offline: { type: "boolean" },
@@ -2420,6 +2565,7 @@ function parseComparisonArguments([action, ...args]) {
     {
       action,
       loadOnly: values["load-only"],
+      jsPerformanceOnly: values["js-performance-only"],
       materializeAxioms: values["materialize-axioms"],
       allocationProfile: values["allocation-profile"],
       loadEngine: values["load-engine"],
