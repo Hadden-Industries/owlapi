@@ -22,17 +22,26 @@ Both columns describe the JavaScript package.
 The examples use the same document bytes, import mappings and `parsingMode: "compatible"` in each profile.
 The [comparison fixture catalogue](https://github.com/Hadden-Industries/owlapi/blob/main/util/owlapi-reference/comparison-fixtures.json) records the pins for the corpus examples.
 
-| Tested example                                               | `java-owlapi-5.5.1`                                                                                                                             | `normative-v1`                                                                                          | Effect on application code                                           |
-| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Reified RDF axioms in AGRO, ECAO, ECOCORE, OHD, OHPI and PSO | Preserves separate annotation groups. An affected OHD subproperty statement produces two `SubObjectPropertyOf` axioms with one annotation each. | Combines the annotations on one axiom. The same OHD statement produces one axiom with both annotations. | Axiom counts, exact equality, lookups and removals can differ.       |
-| ifcOWL IFC4 ADD2 with the mapped EXPRESS and LIST imports    | Retains one-operand `ObjectUnionOf` expressions.                                                                                                | Replaces each of those unions with its single operand.                                                  | Code that inspects expression kinds encounters the operand directly. |
-| STATO in RDF/XML                                             | Exposes one structural `SWRLRule`, including a same-individual atom.                                                                            | Loads the ontology with zero `SWRLRule` axioms.                                                         | `getAxiomsByType("SWRLRule")` returns different results.             |
-| The OWL/XML fixture `phase4-structural.owx`                  | Omits the anonymous individual inside an `ObjectOneOf` expression.                                                                              | Retains the anonymous individual in the enumeration.                                                    | The enumeration's members and structural identity differ.            |
+| Tested example                                            | `java-owlapi-5.5.1`                                                  | `normative-v1`                                         | Effect on application code                                           |
+| --------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------ | -------------------------------------------------------------------- |
+| ifcOWL IFC4 ADD2 with the mapped EXPRESS and LIST imports | Retains one-operand `ObjectUnionOf` expressions.                     | Replaces each of those unions with its single operand. | Code that inspects expression kinds encounters the operand directly. |
+| STATO in RDF/XML                                          | Exposes one structural `SWRLRule`, including a same-individual atom. | Loads the ontology with zero `SWRLRule` axioms.        | `getAxiomsByType("SWRLRule")` returns different results.             |
+| The OWL/XML fixture `phase4-structural.owx`               | Omits the anonymous individual inside an `ObjectOneOf` expression.   | Retains the anonymous individual in the enumeration.   | The enumeration's members and structural identity differ.            |
 
 With compatible parsing, both profiles load the original OWL-Time RDF/XML, SKOS and Gregorian time documents to the same direct ontology structures as Java OWLAPI 5.5.1.
 With the normative profile's default strict parsing, each load fails on an undeclared ontology annotation property (`UNSUPPORTED_CONSTRUCT`).
 The Gregorian time comparison uses the same pinned OWL-Time import in both profiles.
 [Pinned W3C OWL-Time](https://github.com/w3c/sdw-time/blob/0ce7630471f2053cb4116d3361f90a9188ff04f6/rdf/time.rdf) · [W3C SKOS vocabulary](https://www.w3.org/2004/02/skos/vocabs) · [Pinned W3C Gregorian time](https://github.com/w3c/sdw-time/blob/0ce7630471f2053cb4116d3361f90a9188ff04f6/rdf/time-gregorian.ttl)
+
+## RDF axiom annotations
+
+For an OWL axiom encoded by a main RDF triple, each matching `owl:Axiom` node supplies the annotations for one axiom.
+Both profiles use this grouping in strict and compatible parsing.
+Normative v1 also preserves it for OWL axioms in source-preserving parsing.
+For example, two nodes citing different sources on the same OHD subproperty statement produce two independently retrievable and removable axioms.
+One node carrying both citations produces one axiom with both annotations.
+The same distinction applies to annotation assertions in FOVT and the BFO comment imported by OMIT, and survives an RDF/XML round trip.
+[OWL 2 RDF mapping, annotated axioms](https://www.w3.org/TR/owl2-mapping-to-rdf/#Parsing_of_Axioms)
 
 ## Structural SWRL rules
 
@@ -264,7 +273,6 @@ An object-property declaration in the document or its imports, an explicit inver
 An `owl:equivalentProperty` link requires an established role on both sides and remains in the unparsed RDF metadata when a role is missing.
 When a property has both object and annotation declarations, the Java profile reads an IRI range as an annotation property range and still uses the object role where a logical axiom requires it.
 
-For axioms encoded by a main RDF triple, the Java profile preserves distinct `owl:Axiom` annotation groups on separate axioms in compatible and strict parsing.
 Java processes inverse object property axioms after the annotation pass, so their reified annotations are absent from the reconstructed axioms.
 
 Compatible RDF parsing retains subclass annotations when an exporter repeats a flat existential or qualified minimum-cardinality restriction under `owl:annotatedTarget`.

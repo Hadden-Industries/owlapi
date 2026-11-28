@@ -2865,13 +2865,15 @@ class RdfGraphInterpreter {
       this.#transaction.addAxiom(axiom);
       return;
     }
-    const separatesGroups =
-      this.#configuration.parsingMode !== "preserve" &&
-      this.#rdfReconstructionPolicy.separatesReifiedAxioms;
-    if (groups.length > 1 && !separatesGroups) {
+    if (
+      groups.length > 1 &&
+      this.#configuration.parsingMode === "preserve" &&
+      this.#rdfReconstructionPolicy.mergesReifiedAxiomsInPreserveMode
+    ) {
       this.#transaction.addAxiom(axiom.getAnnotatedAxiom(groups.flat()));
       return;
     }
+    // OWL 2 RDF mapping, Table 17: each owl:Axiom node supplies its own annotations.
     for (const annotations of groups) {
       this.#transaction.addAxiom(
         annotations.length ? axiom.getAnnotatedAxiom(annotations) : axiom,
