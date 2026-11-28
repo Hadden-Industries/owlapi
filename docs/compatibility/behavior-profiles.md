@@ -253,8 +253,23 @@ Both describe the original parse, not later edits or complete source preservatio
 
 In the Java profile, compatible RDF parsing retains object unions and intersections with a single distinct operand.
 Its data factory accepts those constructors, so their structure survives serialization and reload.
-Normative RDF parsing reduces one-item lists to their operand under [OWL 1 DL compatibility in Table 15 of the RDF mapping](https://www.w3.org/TR/owl2-mapping-to-rdf/).
 Source-preservation mode requires at least two entries in the original Boolean list.
+Strict RDF parsing in both profiles and compatible parsing in `normative-v1` reduce a one-item list to its operand.
+[OWL 2 RDF mapping, Table 15](https://www.w3.org/TR/owl2-mapping-to-rdf/#Parsing_of_Expressions)
+
+In a reduced RDF/XML example, a declared class `A` is equivalent to an `owl:intersectionOf` list containing a declared class `B`.
+The list uses `rdf:parseType="Collection"`.
+JavaScript strict parsing returns `EquivalentClasses(A B)`.
+Released Java OWLAPI 5.5.1 retains `ObjectIntersectionOf(B)` with `setStrict(false)` and throws `UnparsableOntologyException` with `setStrict(true)`.
+Native strict parsing succeeds for a direct equivalence between `A` and `B` and rejects the two-item collection control.
+
+The pinned ECO and HAO RDF/XML documents expose an open `java-owlapi-5.5.1` strict-mode parity gap.
+JavaScript strict parsing loads both documents under this profile.
+Native Java with `setStrict(true)` rejects both.
+Replacing just the outer one-item intersections in ECO (`OBI_0002516` and `OBI_2000009`) and HAO (`HAO_0002545`) with their operands still produces both native refusals.
+For the reduced `owl:intersectionOf` failure, see [owlcs/owlapi#1188](https://github.com/owlcs/owlapi/issues/1188).
+Whole-document OWL 2 DL conformance requires a separate assessment.
+[OWL 2 document conformance](https://www.w3.org/TR/owl2-conformance/#Syntactic_Conformance)
 
 Java OWL/XML preserves the released parser's omission of anonymous individuals inside `ObjectOneOf`, including its empty result, and the Java factory accepts an empty enumeration. Normative OWL/XML includes anonymous operands and requires at least one individual, as specified by the [OWL 2 XML serialization schema](https://www.w3.org/TR/owl2-xml-serialization/#sec-xml-schema).
 
