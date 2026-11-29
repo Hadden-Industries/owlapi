@@ -135,6 +135,11 @@ export const createRdfXmlStorer = ({
       );
     }
     try {
+      // Prefix preferences remain mutable while asynchronous rule verification runs.
+      const prefixes =
+        format instanceof RDFXMLDocumentFormat
+          ? readRdfXmlPrefixes(format)
+          : undefined;
       const configuration = documentStoragePolicy.requiresLosslessRdfRoundTrip
         ? prepareRdfStorageConfiguration(
             snapshot,
@@ -167,10 +172,7 @@ export const createRdfXmlStorer = ({
         );
       const ontologyIRI = snapshot.ontologyID.ontologyIRI?.value;
       const context = {
-        prefixes:
-          format instanceof RDFXMLDocumentFormat
-            ? readRdfXmlPrefixes(format)
-            : undefined,
+        prefixes,
         defaultNamespace: ontologyNamespace(ontologyIRI),
         forceXsdString: parameters["force xsd:string on literals"] ?? false,
         anonymousIndividuals: readAnonymousIndividualRdfNodes(mappedDataset),

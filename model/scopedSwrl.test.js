@@ -1,3 +1,4 @@
+import { RDFXMLDocumentFormat } from "../formats/index.js";
 import {
   OWLManager,
   OWLDataFactory,
@@ -642,5 +643,39 @@ test.each([OWLDocumentFormats.RDF_XML, OWLDocumentFormats.TURTLE])(
       other.saveOntology(colliding, format, target),
     ).rejects.toMatchObject({ reason: "ONTOLOGY_NOT_REPRESENTABLE" });
     expect(target.toString()).toBe(previous);
+  },
+);
+
+test.each(["string", "stream"])(
+  "scoped RDF/XML snapshots mutable namespaces for the %s target",
+  async (kind) => {
+    const manager = createManager(),
+      ontology = await read(manager, cases.get("simple-functional"));
+    expect([...ontology.getAxiomsByType("SWRLRule")].length).toBe(1);
+    const format = new RDFXMLDocumentFormat();
+    const capture = async () => {
+      const chunks = [];
+      const target =
+        kind === "string"
+          ? new StringDocumentTarget()
+          : new StreamDocumentTarget(async (parts) => {
+              for await (const part of parts) chunks.push(part);
+            });
+      await manager.saveOntology(ontology, format, target);
+      return kind === "string"
+        ? target.toString()
+        : Buffer.concat(chunks).toString("utf8");
+    };
+    format.setDefaultPrefix("urn:old#");
+    format.setPrefix("chosen:", "urn:old:named:");
+    const first = capture();
+    format.setDefaultPrefix("urn:new#");
+    format.setPrefix("chosen:", "urn:new:named:");
+    const text = await first;
+    expect(text).toContain('xmlns:chosen="urn:old:named:"');
+    expect(text).toContain('xml:base="urn:old"');
+    const next = await capture();
+    expect(next).toContain('xmlns:chosen="urn:new:named:"');
+    expect(next).toContain('xml:base="urn:new"');
   },
 );
