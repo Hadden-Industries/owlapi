@@ -13,6 +13,53 @@ const OWL = "http://www.w3.org/2002/07/owl#";
 const XSD = "http://www.w3.org/2001/XMLSchema#";
 const EX = "https://example.com/";
 
+const nativeTurtle = async (body) => {
+  const text = `@prefix : <urn:test:> . @prefix owl: <${OWL}> . @prefix rdfs: <${RDFS}> .
+    :o a owl:Ontology . :C a owl:Class . ${body}`;
+  const ontology = await OWLManager.createOWLOntologyManager({
+    behaviorProfileId: "java-owlapi-5.5.1",
+  }).loadOntologyFromOntologyDocument(
+    new StringDocumentSource(text, { contentType: "text/turtle" }),
+    { parsingMode: "compatible" },
+  );
+  return [...ontology.getAxioms()];
+};
+
+test("an orphan self restriction preserves typing from an unrelated hasValue before keys", async () => {
+  const axioms = await nativeTurtle(`
+    :i a [ a owl:Restriction; owl:onProperty :p; owl:hasValue "a" ] .
+    :C owl:hasKey (:p) .
+    [] a owl:Restriction; owl:onProperty :q; owl:hasSelf true .`);
+  expect(axioms.map((a) => a.kind)).toEqual(
+    expect.arrayContaining([
+      "OWLHasKeyAxiom",
+      "OWLClassAssertionAxiom",
+      "OWLAnnotationAssertionAxiom",
+    ]),
+  );
+});
+
+test.each([
+  [true, ""],
+  [false, '; rdfs:label "one"'],
+  [true, '; rdfs:label "one"'],
+])(
+  "a reified subclass owns its self expression (asserted %s, payload %s)",
+  async (asserted, payload) => {
+    const self = "[ a owl:Restriction; owl:onProperty :p; owl:hasSelf true ]";
+    const axioms = await nativeTurtle(`:p a owl:ObjectProperty .
+      ${asserted ? `:C rdfs:subClassOf ${self} .` : ""}
+      [] a owl:Axiom; owl:annotatedProperty rdfs:subClassOf; owl:annotatedSource :C; owl:annotatedTarget ${self} ${payload} .`);
+    const subclasses = axioms.filter((a) => a.kind === "OWLSubClassOfAxiom");
+    expect(subclasses).toHaveLength(1);
+    expect(subclasses[0].annotations).toHaveLength(payload ? 1 : 0);
+    expect(subclasses[0].superClass.kind).toBe("OWLObjectHasSelf");
+    expect(axioms.some((a) => a.kind === "OWLAnnotationAssertionAxiom")).toBe(
+      false,
+    );
+  },
+);
+
 test.each([
   ["java-owlapi-5.5.1", 1],
   ["normative-v1", 0],

@@ -621,6 +621,7 @@ class RdfGraphInterpreter {
   #implicitAnnotationDomainIris;
   #axiomReifications = new Map();
   #detachedSubclassRestrictions = new Map();
+  #reifiedSelfSubclasses;
   #repeatedClassExpressionReifications = new Map();
   #propertyChainReifications = new Map();
   #retainedAxiomAnnotationBases = new Set();
@@ -1336,6 +1337,15 @@ class RdfGraphInterpreter {
     await this.#readPropertyAxioms();
     await this.#readNaryAxioms();
     await this.#readKeysAndAssertions();
+    for (const base of this.#reifiedSelfSubclasses?.values() ?? []) {
+      this.#addAxiomWithAnnotationGroups(
+        this.#dataFactory.getOWLSubClassOfAxiom(
+          await this.#classExpression(base.subject, 0),
+          await this.#classExpression(base.object, 0),
+        ),
+        await this.#axiomAnnotationGroups(base),
+      );
+    }
     if (deferredClasses)
       await this.#finishDeferredClassDefinitions(
         deferredClasses,
@@ -1705,7 +1715,10 @@ class RdfGraphInterpreter {
               continue;
             }
           }
-          if (deferredClasses) {
+          if (
+            deferredClasses &&
+            this.#outgoing(currentQuad.subject, OWL_VOCABULARY.hasSelf).length
+          ) {
             this.#anonymousClassNodes.add(termKey(currentQuad.subject));
             deferredClasses.push(currentQuad.subject);
           } else await this.#classExpression(currentQuad.subject, 0);
@@ -2671,6 +2684,27 @@ class RdfGraphInterpreter {
         this.#detachedSubclassRestrictions.set(nodeKey, detachedRestriction);
       if (
         !detachedRestriction &&
+        hasAnonymousAxiomTarget &&
+        predicate === RDFS_VOCABULARY.subClassOf &&
+        this.#configuration.parsingMode === "compatible" &&
+        this.#rdfReconstructionPolicy.recoversUnusedSelfRestrictions &&
+        this.#outgoing(target.object, OWL_VOCABULARY.hasSelf).length &&
+        !this.#dataset.match(
+          source.object,
+          property.object,
+          target.object,
+          null,
+        ).size
+      ) {
+        this.#reifiedSelfSubclasses ??= new Map();
+        this.#reifiedSelfSubclasses.set(key, {
+          subject: source.object,
+          predicate: property.object,
+          object: target.object,
+        });
+      }
+      if (
+        !detachedRestriction &&
         recoversRepeatedClassExpressions &&
         hasAnonymousAxiomTarget &&
         classExpressionAxiomPredicates.has(predicate) &&
@@ -2832,7 +2866,12 @@ class RdfGraphInterpreter {
       terms.get(OWL_VOCABULARY.onClass)?.termType === "NamedNode" &&
       cardinality?.termType === "Literal" &&
       cardinality.datatype.value === `${XSD_NAMESPACE}nonNegativeInteger`;
-    if (!hasNamedExistential && !hasNamedMinimumCardinality) return undefined;
+    const hasSelf =
+      this.#rdfReconstructionPolicy.recoversUnusedSelfRestrictions &&
+      quads.length === 3 &&
+      terms.get(OWL_VOCABULARY.hasSelf)?.termType === "Literal";
+    if (!hasNamedExistential && !hasNamedMinimumCardinality && !hasSelf)
+      return undefined;
     return JSON.stringify(
       [...terms]
         .map(([predicate, object]) => [predicate, termKey(object)])
@@ -2922,7 +2961,14 @@ class RdfGraphInterpreter {
       const detached = this.#detachedSubclassRestrictions.get(
         this.#termIndexKey(node),
       );
-      if (!detached || !nested.length) continue;
+      if (
+        !detached ||
+        (!nested.length &&
+          !detached.targetQuads.some(
+            (quad) => quad.predicate.value === OWL_VOCABULARY.hasSelf,
+          ))
+      )
+        continue;
       for (const quad of detached.targetQuads) this.#consume(quad);
       if (this.#configuration.collectWarnings) {
         this.#diagnostics.push({
@@ -3298,10 +3344,18 @@ class RdfGraphInterpreter {
           }
           continue;
         }
-        if (crossing) {
+        const javaRoleConflict =
+          this.#configuration.parsingMode === "compatible" &&
+          this.#rdfReconstructionPolicy.usesJavaResourcePropertyTyping &&
+          this.#hasJavaSubPropertyConflict(currentQuad);
+        if (javaRoleConflict) {
           // The native subproperty handler first tries a shared logical role,
           // then dispatches on the super-property's role for this axiom alone.
-          axiom = this.#javaCrossCategorySubProperty(currentQuad);
+          axiom = this.#javaSubPropertyAxiom(currentQuad);
+          if (!axiom) {
+            this.#consume(currentQuad);
+            continue;
+          }
         } else if (
           this.#isAnnotationPropertyTerm(currentQuad.subject, selectedCategory)
         ) {
@@ -3410,7 +3464,7 @@ class RdfGraphInterpreter {
             this.#dataFactory.getOWLObjectProperty(
               this.#iri.create(currentQuad.subject.value),
             ),
-            await this.#classExpression(currentQuad.object, 0),
+            await this.#propertyDomainClass(currentQuad.object, nativeRoles),
           );
         } else if (
           implicitAnnotationDomain ||
@@ -3448,7 +3502,7 @@ class RdfGraphInterpreter {
                   this.#iri.create(currentQuad.subject.value),
                 )
               : this.#dataProperty(currentQuad.subject),
-            await this.#classExpression(currentQuad.object, 0),
+            await this.#propertyDomainClass(currentQuad.object, nativeRoles),
           );
         } else if (
           this.#isObjectPropertyTerm(currentQuad.subject, selectedCategory)
@@ -5806,7 +5860,29 @@ class RdfGraphInterpreter {
     return subject === "annotation" || object === "annotation";
   }
 
-  #javaCrossCategorySubProperty({ subject, object }) {
+  #propertyDomainClass(term, nativeRoles) {
+    if (
+      nativeRoles &&
+      term.termType === "NamedNode" &&
+      this.#isDataRangeTerm(term)
+    )
+      return this.#dataFactory.getOWLClass(this.#iri.create(term.value));
+    return this.#classExpression(term, 0);
+  }
+
+  #hasJavaSubPropertyConflict({ subject, object }) {
+    if (subject.termType !== "NamedNode" || object.termType !== "NamedNode")
+      return false;
+    const subRole = this.#propertyCategoryOf(subject);
+    const superRole = this.#propertyCategoryOf(object);
+    return (
+      this.#javaPunnedPropertyRoles?.has(subject.value) ||
+      this.#javaPunnedPropertyRoles?.has(object.value) ||
+      (subRole && superRole && subRole !== superRole)
+    );
+  }
+
+  #javaSubPropertyAxiom({ subject, object }) {
     const roles = (term) =>
       this.#javaPunnedPropertyRoles?.get(term.value) ?? [
         this.#propertyCategoryOf(term),
@@ -5832,6 +5908,7 @@ class RdfGraphInterpreter {
         factory.getOWLDataProperty(left),
         factory.getOWLDataProperty(right),
       );
+    if (!this.#configuration.loadAnnotationAxioms) return undefined;
     return factory.getOWLSubAnnotationPropertyOfAxiom(
       factory.getOWLAnnotationProperty(left),
       factory.getOWLAnnotationProperty(right),

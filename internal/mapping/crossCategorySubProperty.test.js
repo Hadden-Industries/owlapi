@@ -56,6 +56,31 @@ const objectPropertySubPropertyOf = `
   </owl:ObjectProperty>`;
 
 describe("rdfs:subPropertyOf across two property categories", () => {
+  it("selects the native logical role of punned endpoints when annotation loading is disabled", async () => {
+    const manager = OWLManager.createOWLOntologyManager({
+      behaviorProfileId: "java-owlapi-5.5.1",
+    });
+    const graph = document(`
+      <owl:DatatypeProperty rdf:about="urn:test:sub"><rdf:type rdf:resource="${OWL}AnnotationProperty"/>
+      <rdfs:subPropertyOf rdf:resource="${LABEL}"/><rdfs:subPropertyOf rdf:resource="urn:test:sup"/>
+      <rdfs:domain rdf:resource="http://www.w3.org/2001/XMLSchema#string"/></owl:DatatypeProperty>
+      <owl:DatatypeProperty rdf:about="urn:test:sup"><rdf:type rdf:resource="${OWL}AnnotationProperty"/></owl:DatatypeProperty>`);
+    const ontology = await manager.loadOntologyFromOntologyDocument(
+      new StringDocumentSource(graph, { contentType: "application/rdf+xml" }),
+      { parsingMode: "compatible", loadAnnotationAxioms: false },
+    );
+    const axioms = [...ontology.getAxioms()];
+    expect(
+      axioms.filter((a) => a.kind === "OWLSubAnnotationPropertyOfAxiom"),
+    ).toHaveLength(0);
+    expect(
+      axioms.filter((a) => a.kind === "OWLSubDataPropertyOfAxiom"),
+    ).toHaveLength(1);
+    expect(
+      axioms.find((a) => a.kind === "OWLDataPropertyDomainAxiom").domain.iri
+        .value,
+    ).toBe("http://www.w3.org/2001/XMLSchema#string");
+  });
   it.each([
     ["java-owlapi-5.5.1", 1],
     ["normative-v1", 0],
