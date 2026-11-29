@@ -1,3 +1,4 @@
+import { utf8Length as byteLength } from "../../utf8Length.js";
 import {
   defaultDocumentStoragePolicy,
   resolveOntologyBehaviorDefinition,
@@ -17,7 +18,6 @@ import {
   xmlText,
   xmlTextChunks,
   isXmlText,
-  utf8Length as byteLength,
 } from "../xmlTokens.js";
 import { isCompactRdfGraph } from "../../rdfjs/compactRdfGraph.js";
 import { compareJsonStrings } from "../../collections/structuralComparator.js";

@@ -7,7 +7,7 @@ import { StreamDocumentSource } from "../../../io/streamDocumentSource.js";
 import { OWLObjectKind } from "../../../model/kinds.js";
 import { utf8Chunks } from "../utf8ChunkWriter.js";
 import { collectStorageText } from "../storageFailureOutput.js";
-import { utf8Length } from "../xmlTokens.js";
+import { utf8Length } from "../../utf8Length.js";
 import {
   canFragmentTurtleLiteral,
   prepareTurtleLiteral,

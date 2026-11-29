@@ -12,6 +12,8 @@ import { RDF_NAMESPACE } from "../../rdfjs/vocabulary.js";
 import { OntologyBehaviorContext } from "../../behavior/ontologyBehaviorContext.js";
 import { documentAcquisitionScope } from "../../loading/operationDeadline.js";
 import { assertDocumentLoaderAuthorization } from "../../loading/documentLoaderAuthorization.js";
+import { acquireCachedContext } from "./contextDocumentCache.js";
+import { utf8Length } from "../../utf8Length.js";
 import { parseJavaJsonStructure } from "./javaJsonStructure.js";
 import { StreamDocumentSource } from "../../../io/streamDocumentSource.js";
 import { decodeUtf8Chunks, readStreamBytes } from "../streamByteReader.js";
@@ -25,7 +27,6 @@ import {
 // The maintained source build exposes the qualified context limit control.
 // See provider/README.md and the owner's scoped provider decision.
 const defaultImplementationLoader = () => import("./provider/jsonld.js");
-const textEncoder = new TextEncoder();
 
 const freezeJson = (value) => {
   if (Array.isArray(value)) {
@@ -41,14 +42,19 @@ const freezeJson = (value) => {
   return value;
 };
 
-// A document-loader object is the host's authority. Never share cached data
-// across different authorities. Revocable authorities implement authorize().
-const contextCachesByAuthority = new WeakMap();
+const checkContextBytes = (observed, limit) => {
+  if (observed > limit)
+    throw new ResourceLimitError(
+      "The remote JSON-LD context byte limit was exceeded",
+      { resource: "maxRemoteDocumentBytes", observed, limit },
+    );
+};
 const readContextDocument = async (
   loaded,
   requestedIRI,
   policy,
   configuration,
+  signal,
 ) => {
   let text;
   let utf8ByteLength;
@@ -58,7 +64,7 @@ const readContextDocument = async (
       for await (const chunk of readStreamBytes(
         loaded,
         configuration,
-        configuration.signal,
+        signal,
         "maxRemoteDocumentBytes",
       )) {
         utf8ByteLength += chunk.length;
@@ -73,54 +79,39 @@ const readContextDocument = async (
     throw new TypeError(
       "The JSON-LD context loader must return a string or document source",
     );
+  signal.throwIfAborted();
+  utf8ByteLength ??= utf8Length(text);
+  checkContextBytes(utf8ByteLength, configuration.maxRemoteDocumentBytes);
   return Object.freeze({
     document: freezeJson(
       policy.readsFirstJsonStructure
         ? parseJavaJsonStructure(text)
         : JSON.parse(text),
     ),
-    utf8ByteLength: utf8ByteLength ?? textEncoder.encode(text).byteLength,
+    utf8ByteLength,
     documentUrl: loaded?.getDocumentIRI?.()?.value ?? requestedIRI.value,
   });
 };
-const loadCachedContext = (authority, iri, options, policy, signal) => {
-  const lifetimeMilliseconds = policy.contextCacheLifetimeMilliseconds;
-  const acquire = () =>
-    Promise.resolve()
-      .then(() => {
-        signal.throwIfAborted();
-        return authority.load(iri, options);
-      })
-      .then((loaded) =>
-        readContextDocument(loaded, iri, policy, options.config),
+const loadCachedContext = (authority, iri, options, policy, signal) =>
+  acquireCachedContext(
+    authority,
+    iri,
+    options,
+    policy,
+    signal,
+    async (transport, workSignal) => {
+      workSignal.throwIfAborted();
+      const loaded = await authority.load(iri, transport);
+      workSignal.throwIfAborted();
+      return readContextDocument(
+        loaded,
+        iri,
+        policy,
+        transport.config,
+        workSignal,
       );
-  if (!lifetimeMilliseconds) return acquire();
-  let cache = contextCachesByAuthority.get(authority);
-  if (!cache) {
-    cache = new Map();
-    contextCachesByAuthority.set(authority, cache);
-  }
-  const cached = cache.get(iri.value);
-  if (
-    cached &&
-    (cached.completedAt === undefined ||
-      Date.now() - cached.completedAt < lifetimeMilliseconds)
-  )
-    return cached.result;
-  const entry = {};
-  entry.result = acquire().then(
-    (value) => {
-      entry.completedAt = Date.now();
-      return value;
-    },
-    (error) => {
-      if (cache.get(iri.value) === entry) cache.delete(iri.value);
-      throw error;
     },
   );
-  cache.set(iri.value, entry);
-  return entry.result;
-};
 
 const normalizeTerm = (term) => {
   switch (term?.termType) {
@@ -450,17 +441,10 @@ export class JsonLdSyntaxAdapter {
       } finally {
         scope.close();
       }
-      const byteLength = loaded.utf8ByteLength;
-      if (byteLength > configuration.maxRemoteDocumentBytes) {
-        throw new ResourceLimitError(
-          "The remote JSON-LD context byte limit was exceeded",
-          {
-            limit: configuration.maxRemoteDocumentBytes,
-            observed: byteLength,
-            resource: "maxRemoteDocumentBytes",
-          },
-        );
-      }
+      checkContextBytes(
+        loaded.utf8ByteLength,
+        configuration.maxRemoteDocumentBytes,
+      );
       const finalUrl = loaded.documentUrl;
       if (policy.validatesContextURLHost) requireSafeRemoteUrl(finalUrl);
       const redirects = finalUrl === url.href ? 0 : 1;

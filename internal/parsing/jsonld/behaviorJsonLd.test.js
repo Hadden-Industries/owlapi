@@ -293,3 +293,100 @@ test.each([
     }
   },
 );
+
+describe("Java context subscribers", () => {
+  const withConfig = (loader, settings) =>
+    OWLManager.createOWLOntologyManager({
+      behaviorProfileId,
+      documentLoader: loader,
+    }).loadOntologyFromOntologyDocument(
+      source(),
+      new OWLOntologyLoaderConfiguration({ behaviorProfileId, ...settings }),
+    );
+  const valid = JSON.stringify({ "@context": context });
+  it("keeps a compatible remaining subscriber alive and retires the last one", async () => {
+    const first = Promise.withResolvers(),
+      started = Promise.withResolvers(),
+      signals = [];
+    const loader = {
+      load: jest.fn((_iri, { signal }) => {
+        signals.push(signal);
+        started.resolve();
+        return first.promise;
+      }),
+    };
+    const a = new AbortController(),
+      b = new AbortController();
+    const left = withConfig(loader, { signal: a.signal }).catch((e) => e);
+    await started.promise;
+    const right = withConfig(loader, { signal: b.signal }).catch((e) => e);
+    await new Promise(setImmediate);
+    expect(loader.load).toHaveBeenCalledTimes(1);
+    a.abort();
+    expect((await left).name).toBe("AbortError");
+    expect(signals[0]?.aborted).toBe(false);
+    b.abort();
+    expect((await right).name).toBe("AbortError");
+    expect(signals[0]?.aborted).toBe(true);
+    loader.load.mockResolvedValueOnce(valid);
+    const resumed = withConfig(loader, {});
+    await new Promise(setImmediate);
+    first.resolve('{"@context":null}');
+    expect((await resumed).getAxiomCount()).toBe(1);
+    expect((await withConfig(loader, {})).getAxiomCount()).toBe(1);
+    expect(loader.load).toHaveBeenCalledTimes(2);
+  });
+  it("separates pending acquisitions with different byte limits and rechecks completed hits", async () => {
+    const delayed = Promise.withResolvers(),
+      started = Promise.withResolvers();
+    const loader = {
+      load: jest.fn((_iri, { config }) => {
+        started.resolve();
+        return config.maxRemoteDocumentBytes === 1 ? delayed.promise : valid;
+      }),
+    };
+    const small = withConfig(loader, { maxRemoteDocumentBytes: 1 }).catch(
+      (e) => e,
+    );
+    await started.promise;
+    const large = withConfig(loader, { maxRemoteDocumentBytes: 1024 });
+    await new Promise(setImmediate);
+    delayed.resolve(valid);
+    expect((await large).getAxiomCount()).toBe(1);
+    expect(await small).toMatchObject({ resource: "maxRemoteDocumentBytes" });
+    expect(loader.load).toHaveBeenCalledTimes(2);
+    await expect(
+      withConfig(loader, { maxRemoteDocumentBytes: 1 }),
+    ).rejects.toMatchObject({ resource: "maxRemoteDocumentBytes" });
+    expect(loader.load).toHaveBeenCalledTimes(2);
+  });
+});
+
+test("a remaining Java subscriber completes after the original caller cancels", async () => {
+  const controller = new AbortController(),
+    ready = Promise.withResolvers(),
+    document = Promise.withResolvers();
+  const loader = {
+    load: jest.fn(() => {
+      ready.resolve();
+      return document.promise;
+    }),
+  };
+  const parse = (signal) =>
+    OWLManager.createOWLOntologyManager({
+      behaviorProfileId,
+      documentLoader: loader,
+    }).loadOntologyFromOntologyDocument(
+      source(),
+      new OWLOntologyLoaderConfiguration({ behaviorProfileId, signal }),
+    );
+  const first = parse(controller.signal).catch((error) => error);
+  await ready.promise;
+  const remaining = parse(new AbortController().signal);
+  await new Promise(setImmediate);
+  controller.abort();
+  expect((await first).name).toBe("AbortError");
+  document.resolve(JSON.stringify({ "@context": context }));
+  expect((await remaining).getAxiomCount()).toBe(1);
+  expect(loader.load).toHaveBeenCalledTimes(1);
+});

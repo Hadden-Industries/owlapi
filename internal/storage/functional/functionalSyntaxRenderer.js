@@ -1,7 +1,7 @@
 import { parseIri } from "@hyperjump/uri";
 import { parse as parseLanguageTag } from "bcp-47";
 import { defaultDocumentStoragePolicy } from "../../behavior/ontologyBehaviorContext.js";
-import { utf8Length } from "../xmlTokens.js";
+import { utf8Length } from "../../utf8Length.js";
 import {
   OWLOntologyStorageError,
   ResourceLimitError,

@@ -213,7 +213,37 @@ const requireBoolean = (value, name) => {
     throw new TypeError(`${name} must be a boolean`);
 };
 
+/** Package-private comparison for concurrent loads. A subscriber's signal is
+ * owned by that subscriber; every other public or native setting may be
+ * consulted by a caller-supplied transport. */
+export let sameContextAcquisitionSettings;
+
 export class OWLOntologyLoaderConfiguration {
+  static {
+    sameContextAcquisitionSettings = (left, right) => {
+      if (left === right) return true;
+      if (
+        Object.getPrototypeOf(left) !==
+          OWLOntologyLoaderConfiguration.prototype ||
+        Object.getPrototypeOf(right) !==
+          OWLOntologyLoaderConfiguration.prototype
+      )
+        return false;
+      const keys = Reflect.ownKeys(left);
+      return (
+        keys.length === Reflect.ownKeys(right).length &&
+        keys.every(
+          (key) =>
+            key === "signal" ||
+            (Object.hasOwn(right, key) && Object.is(left[key], right[key])),
+        ) &&
+        (left.#meta === right.#meta ||
+          Object.keys(left.#meta).every((key) =>
+            Object.is(left.#meta[key], right.#meta[key]),
+          ))
+      );
+    };
+  }
   #meta;
   collectWarnings;
   format;

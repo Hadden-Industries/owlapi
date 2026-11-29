@@ -241,7 +241,11 @@ It consumes the first complete JSON structure; trailing content is not a new Jav
 Multiple context Link headers fail, but a context Link on a remote context does not trigger an extra context fetch.
 
 The matched OWLAPI path retains RDF4J's fixed 25-entry whitelist; unsupported OWLAPI format parameters do not override it.
-Successful contexts live for one hour within the host authority, pending loads coalesce and failed loads are evicted.
+Successful contexts live for one hour within the host authority.
+Compatible pending loads coalesce, with separate subscriber grants, byte limits and cancellation.
+The final subscriber leaving retires an unfinished acquisition, and failed loads can be retried.
+Text and stream contexts must meet the acquiring byte limit before JSON parsing.
+Every cached use rechecks its own limit.
 RDF4J's 1,000-entry cache capacity cannot be reached through these 25 admitted keys.
 No new JS whitelist/configuration default widens that surface.
 

@@ -1,3 +1,4 @@
+import { utf8Length } from "../../utf8Length.js";
 import { XSD_NAMESPACE } from "../../rdfjs/vocabulary.js";
 import { parseIri } from "@hyperjump/uri";
 import { OWLDocumentFormats } from "../../../formats/index.js";
@@ -38,7 +39,6 @@ import {
   xmlText,
   xmlTextChunks,
   isXmlText,
-  utf8Length,
 } from "../xmlTokens.js";
 import { utf8Chunks } from "../utf8ChunkWriter.js";
 

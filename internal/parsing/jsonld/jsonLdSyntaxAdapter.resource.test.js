@@ -235,3 +235,37 @@ it("shares one five-millisecond deadline across both context grants", async () =
     jest.useRealTimers();
   }
 });
+
+it.each(["text", "stream"])(
+  "admits %s UTF-8 bytes before attempting JSON parsing",
+  async (kind) => {
+    const text = '{"@context":{"é":"urn:label:"}}';
+    const bytes = new TextEncoder().encode(text);
+    const body = () =>
+      kind === "text"
+        ? text
+        : new StreamDocumentSource(() => [bytes.slice(0, 10), bytes.slice(10)]);
+    const adapter = new JsonLdSyntaxAdapter({ documentLoader: { load: body } });
+    await expect(
+      adapter.parse(
+        source(),
+        configuration({ maxRemoteDocumentBytes: bytes.length }),
+      ),
+    ).resolves.toBeDefined();
+    const parse = jest.spyOn(JSON, "parse");
+    try {
+      await expect(
+        adapter.parse(
+          source(),
+          configuration({ maxRemoteDocumentBytes: bytes.length - 1 }),
+        ),
+      ).rejects.toMatchObject({
+        resource: "maxRemoteDocumentBytes",
+        observed: bytes.length,
+      });
+      expect(parse.mock.calls.some(([input]) => input === text)).toBe(false);
+    } finally {
+      parse.mockRestore();
+    }
+  },
+);
