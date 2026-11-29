@@ -1,4 +1,6 @@
 docs/conformance/generated/
+# The comparison renderer verifies these generated HTML bytes from the tracked observations.
+docs/performance/java-js-comparison/index.html
 docs/conformance/upstream/
 docs/provenance/history-reconstruction/
 docs/provenance/npm-package-evidence.json

@@ -248,6 +248,9 @@ jobs:
       - name: Verify formatting
         run: npm run format:source:check
         timeout-minutes: 45
+      - name: Reproduce the Java and JavaScript comparison report offline
+        run: npm run report:java-js -- --check
+        timeout-minutes: 5
       - name: Verify static quality
         run: npm run lint:js
         timeout-minutes: 45
@@ -1411,6 +1414,9 @@ jobs:
       - name: Verify formatting
         run: npm run check:node && npm run check:version && npm run format:source:check && npm run format:json:check
         timeout-minutes: 30
+      - name: Reproduce the Java and JavaScript comparison report offline
+        run: npm run report:java-js -- --check
+        timeout-minutes: 5
       - name: Verify static quality
         run: npm run lint
         timeout-minutes: 30
