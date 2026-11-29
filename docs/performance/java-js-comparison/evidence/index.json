@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "measuredAt": "2026-11-29T13:45:08.295Z",
+  "measuredAt": "2026-11-29T14:13:46.786Z",
   "catalogue": {
     "commit": "7981ed692b0fe6a15ffb3b6a958086bb80e16f33",
     "path": "util/owlapi-reference/comparison-fixtures.json"
@@ -39,17 +39,17 @@
       "dependencyGraphSha256": "34542c54f6cd96f3476ebf94ea62b50a90ded99aff1443be0ce4399e4676ffbe",
       "importMapSha256": "c744764ebf6739d2e7d5c960a97aaa1db7c32376825cac5b3eae57b18bce7f86"
     },
-    "25a23767980608e05f6d0f34fe1b311b4f99fda3a7083bfdafc8a1bdf4d9ce19": {
+    "fd706d6ba36ceef2575ddd68fb19dfe0a5f1254d85968c950a0ebaff6f25a9fd": {
       "kind": "INSTALLED_CANDIDATE",
-      "commit": "2e3eb9085468cbfdcbf22ad45e4cc0659b1da879",
+      "commit": "2b945355eebda83872f1b0f01c6213f6a7f54987",
       "package": {
         "name": "@hadden-industries/owlapi",
         "version": "0.1.0"
       },
-      "tarballSha256": "e65a9135815ecd4e31452ae57a96cf19d299bc5e4242d499f576a971c6d0d67c",
-      "bytes": 574754,
-      "contentSha256": "598848c053d52dbe0b382627f907dd2480dad093940a48e305773123b17cc090",
-      "dependencyGraphSha256": "e7f8ecc30d34df216e3684ce092d03782c75b1e0593b275242941d58113191df",
+      "tarballSha256": "d0854db1a14fc9da58375d30665c522faf6eb2f8fcdd8514bf582f4e493259b6",
+      "bytes": 574967,
+      "contentSha256": "3dd16ce6407a725bd518d7f6a1fcc0631326582c8d5f459f4adf87a062b0a896",
+      "dependencyGraphSha256": "56ff5eb25ebf805dd80f1e099464284ea2531453aa84290ecaa34aeb35130579",
       "importMapSha256": "c744764ebf6739d2e7d5c960a97aaa1db7c32376825cac5b3eae57b18bce7f86"
     }
   },
@@ -1004,16 +1004,16 @@
       "host": "3545a743abbcf67194cab57afce127c7a12e0600da532eb868cbcbff6bfd719b",
       "protocol": "c498e3dca4cc6be27c8f13dbea29b77e7b7c48ff82bba030dd104790303d7088"
     },
-    "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26": {
-      "subject": "25a23767980608e05f6d0f34fe1b311b4f99fda3a7083bfdafc8a1bdf4d9ce19",
+    "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96": {
+      "subject": "fd706d6ba36ceef2575ddd68fb19dfe0a5f1254d85968c950a0ebaff6f25a9fd",
       "harness": "c7a3f2f6a1433a92c2f5f6cf207069a597f16c0904077f3905c526e08e28c80a",
       "oracle": "53caf8d60ad073dc9485df59d67abd250c61a56a35cab7851c9ab1c88ab26374",
       "workers": "07733037250d75deeeaef3e0ec12b878ee5ac0cc93653c1a38d63565277c9020",
       "jdk": "dbe46069227512620d13c52da42529e09f35a5afd7707a2c16a49b8169635424",
       "host": "d8c2513f3d3b644c0822b134d6b22bfd875bb6a3e9fb1d3fa2f3717d99e39685",
-      "protocol": "3b016b28e92182b9a49ad7825773e4f067eefa0eb4e9ab5f3657cd2d9cb52b59",
+      "protocol": "65b97d02cd9a479db74278bb41c39c014971cd78b6022b0fd466c2c6a5c63315",
       "node": "v26.13.1",
-      "startedAt": "2026-11-29T13:45:08.295Z"
+      "startedAt": "2026-11-29T14:13:46.786Z"
     }
   },
   "protocols": {
@@ -1058,7 +1058,7 @@
       "windowsJobMemoryMiB": 4096,
       "worker": 3
     },
-    "3b016b28e92182b9a49ad7825773e4f067eefa0eb4e9ab5f3657cd2d9cb52b59": {
+    "65b97d02cd9a479db74278bb41c39c014971cd78b6022b0fd466c2c6a5c63315": {
       "captureUnpairedModel": false,
       "case": 1,
       "comparison": 1,
@@ -1071,7 +1071,7 @@
         "warmups": 2
       },
       "reportCampaign": {
-        "harnessCommit": "2e3eb9085468cbfdcbf22ad45e4cc0659b1da879",
+        "harnessCommit": "2b945355eebda83872f1b0f01c6213f6a7f54987",
         "host": {
           "arch": "x64",
           "cohort": "2430dce2b12ef31870330eca1b0e6393408fc8739e3824728382a93afac6856b",
@@ -1081,9 +1081,9 @@
           "platform": "win32",
           "release": "10.0.26300"
         },
-        "predecessor": "eff8c3b5c2430f727b53009aa7e3581202be4d70",
-        "sourceCommit": "2e3eb9085468cbfdcbf22ad45e4cc0659b1da879",
-        "startedAt": "2026-11-29T13:45:08.295Z"
+        "predecessor": "2f4b8eeadd1510e19a20e699ff855778dd33f84a",
+        "sourceCommit": "2b945355eebda83872f1b0f01c6213f6a7f54987",
+        "startedAt": "2026-11-29T14:13:46.786Z"
       },
       "windowsJobMemoryMiB": 4096,
       "worker": 3
@@ -1196,7 +1196,7 @@
       ]
     },
     "c7a3f2f6a1433a92c2f5f6cf207069a597f16c0904077f3905c526e08e28c80a": {
-      "base": "2e3eb9085468cbfdcbf22ad45e4cc0659b1da879"
+      "base": "2b945355eebda83872f1b0f01c6213f6a7f54987"
     }
   },
   "interpretations": {

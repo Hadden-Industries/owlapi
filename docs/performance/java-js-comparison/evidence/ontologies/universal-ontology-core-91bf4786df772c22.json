@@ -2,31 +2,31 @@
   "id": "universal-ontology/core",
   "javaSeries": {
     "caseId": "fc7a22d0a8a2509f23d58913d2be8678bcc721018202206bee8e9eee35e47baa",
-    "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26",
+    "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96",
     "cold": [
       {
         "axioms": 2252,
         "checkpoints": [
           {
             "heapTotalBytes": 534773760,
-            "heapUsedBytes": 37899328,
-            "peakRssBytes": 107442176,
+            "heapUsedBytes": 38423616,
+            "peakRssBytes": 108093440,
             "phase": "before",
-            "rssBytes": 107442176
+            "rssBytes": 108093440
           },
           {
             "heapTotalBytes": 534773760,
-            "heapUsedBytes": 96681024,
-            "peakRssBytes": 287965184,
+            "heapUsedBytes": 97193024,
+            "peakRssBytes": 294481920,
             "phase": "after",
-            "rssBytes": 253763584
+            "rssBytes": 254816256
           }
         ],
         "networkAttempts": 0,
         "sampleId": "java-cold-0",
         "status": "completed",
         "wallNanos": [
-          527244000
+          542989700
         ]
       },
       {
@@ -35,23 +35,23 @@
           {
             "heapTotalBytes": 534773760,
             "heapUsedBytes": 37899328,
-            "peakRssBytes": 107622400,
+            "peakRssBytes": 107765760,
             "phase": "before",
-            "rssBytes": 107622400
+            "rssBytes": 107765760
           },
           {
             "heapTotalBytes": 534773760,
-            "heapUsedBytes": 98176064,
-            "peakRssBytes": 272191488,
+            "heapUsedBytes": 97680448,
+            "peakRssBytes": 250998784,
             "phase": "after",
-            "rssBytes": 243937280
+            "rssBytes": 234651648
           }
         ],
         "networkAttempts": 0,
         "sampleId": "java-cold-1",
         "status": "completed",
         "wallNanos": [
-          539196300
+          551196700
         ]
       },
       {
@@ -59,24 +59,24 @@
         "checkpoints": [
           {
             "heapTotalBytes": 534773760,
-            "heapUsedBytes": 38423616,
-            "peakRssBytes": 107909120,
+            "heapUsedBytes": 37391440,
+            "peakRssBytes": 107679744,
             "phase": "before",
-            "rssBytes": 107909120
+            "rssBytes": 107679744
           },
           {
             "heapTotalBytes": 534773760,
-            "heapUsedBytes": 97205312,
-            "peakRssBytes": 291610624,
+            "heapUsedBytes": 97168448,
+            "peakRssBytes": 254427136,
             "phase": "after",
-            "rssBytes": 251961344
+            "rssBytes": 232968192
           }
         ],
         "networkAttempts": 0,
         "sampleId": "java-cold-2",
         "status": "completed",
         "wallNanos": [
-          541090000
+          531913700
         ]
       }
     ],
@@ -87,15 +87,16 @@
       "sampleId": "java-warm-0",
       "status": "completed",
       "wallNanos": [
-        137165200,
-        100151000,
-        89618600,
-        80991700,
-        87488600
+        135280800,
+        86089200,
+        89005400,
+        86217100,
+        81294900
       ]
     },
     "basis": "de1e83d902a4fd00ecbe46ba9a09f812937215ac94a987b9e5aad694a4a5c3b6",
     "load": {
+      "status": "completed",
       "ontology": {
         "identity": {
           "ontologyIRI": "https://haddenindustries.com/ontology/universal/core/",
@@ -138,15 +139,14 @@
           }
         ],
         "unparsedRdf": []
-      },
-      "status": "completed"
+      }
     }
   },
   "cases": [
     {
       "caseId": "71e884a68b8210f8c66fa572b2991cf6e82ae28179891d89b23cd3201e78ec6f",
-      "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26",
-      "subject": "25a23767980608e05f6d0f34fe1b311b4f99fda3a7083bfdafc8a1bdf4d9ce19",
+      "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96",
+      "subject": "fd706d6ba36ceef2575ddd68fb19dfe0a5f1254d85968c950a0ebaff6f25a9fd",
       "settings": {
         "behaviorProfileId": "normative-v1",
         "jsLoaderOptions": {
@@ -291,12 +291,12 @@
       },
       "native": {
         "effectiveSettings": {
-          "documentIRI": "https://haddenindustries.com/ontology/universal/core/20260912",
           "loadAnnotationAxioms": true,
           "strict": false,
           "syntax": "rdfxml",
           "format": "RDFXMLDocumentFormat",
-          "missingImports": "THROW_EXCEPTION"
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "https://haddenindustries.com/ontology/universal/core/20260912"
         },
         "xmlSettings": {
           "jdk.xml.entityExpansionLimit": null,
@@ -307,6 +307,7 @@
           "javax.xml.accessExternalSchema": ""
         },
         "javaLoad": {
+          "status": "completed",
           "ontology": {
             "identity": {
               "ontologyIRI": "https://haddenindustries.com/ontology/universal/core/",
@@ -349,8 +350,7 @@
               }
             ],
             "unparsedRdf": []
-          },
-          "status": "completed"
+          }
         },
         "documentComparisons": [
           {
@@ -360,7 +360,7 @@
               "category": null,
               "path": null,
               "elapsedNanos": {
-                "groundComparison": 6819100
+                "groundComparison": 4201000
               }
             },
             "unparsedRdf": []
@@ -372,7 +372,7 @@
               "category": null,
               "path": null,
               "elapsedNanos": {
-                "groundComparison": 12290500
+                "groundComparison": 7040100
               }
             },
             "unparsedRdf": []
@@ -384,7 +384,7 @@
               "category": null,
               "path": null,
               "elapsedNanos": {
-                "groundComparison": 1510600
+                "groundComparison": 1240200
               }
             },
             "unparsedRdf": []
@@ -396,7 +396,7 @@
               "category": null,
               "path": null,
               "elapsedNanos": {
-                "groundComparison": 13351300
+                "groundComparison": 15560100
               }
             },
             "unparsedRdf": []
@@ -408,7 +408,7 @@
               "category": null,
               "path": null,
               "elapsedNanos": {
-                "groundComparison": 7199900
+                "groundComparison": 6609500
               }
             },
             "unparsedRdf": []
@@ -420,13 +420,14 @@
               "category": null,
               "path": null,
               "elapsedNanos": {
-                "groundComparison": 24934100
+                "groundComparison": 22462400
               }
             },
             "unparsedRdf": []
           }
         ],
         "functionalReparse": {
+          "status": "completed",
           "ontology": {
             "identity": {
               "ontologyIRI": "https://haddenindustries.com/ontology/universal/core/",
@@ -449,15 +450,14 @@
               }
             ],
             "unparsedRdf": []
-          },
-          "status": "completed"
+          }
         },
         "structure": {
           "status": "match",
           "category": null,
           "path": null,
           "elapsedNanos": {
-            "groundComparison": 9676300
+            "groundComparison": 8925400
           }
         },
         "importRequests": {
@@ -477,56 +477,27 @@
               {
                 "arrayBufferBytes": 343907,
                 "externalBytes": 5183470,
-                "heapTotalBytes": 30867456,
-                "heapUsedBytes": 20728656,
-                "peakRssBytes": 92237824,
+                "heapTotalBytes": 30605312,
+                "heapUsedBytes": 20725296,
+                "peakRssBytes": 94294016,
                 "phase": "before",
-                "rssBytes": 91840512
+                "rssBytes": 93941760
               },
               {
-                "arrayBufferBytes": 1550960,
-                "externalBytes": 6110169,
-                "heapTotalBytes": 68575232,
-                "heapUsedBytes": 34931632,
-                "peakRssBytes": 144207872,
+                "arrayBufferBytes": 1514935,
+                "externalBytes": 6074144,
+                "heapTotalBytes": 68435968,
+                "heapUsedBytes": 41614360,
+                "peakRssBytes": 145326080,
                 "phase": "after",
-                "rssBytes": 132927488
+                "rssBytes": 137437184
               }
             ],
             "networkAttempts": 0,
             "sampleId": "js-cold-0",
             "status": "completed",
             "wallNanos": [
-              377939800
-            ]
-          },
-          {
-            "axioms": 2252,
-            "checkpoints": [
-              {
-                "arrayBufferBytes": 343907,
-                "externalBytes": 5183470,
-                "heapTotalBytes": 30605312,
-                "heapUsedBytes": 20710272,
-                "peakRssBytes": 92438528,
-                "phase": "before",
-                "rssBytes": 91881472
-              },
-              {
-                "arrayBufferBytes": 1518519,
-                "externalBytes": 6077728,
-                "heapTotalBytes": 68431872,
-                "heapUsedBytes": 43852344,
-                "peakRssBytes": 144551936,
-                "phase": "after",
-                "rssBytes": 135983104
-              }
-            ],
-            "networkAttempts": 0,
-            "sampleId": "js-cold-1",
-            "status": "completed",
-            "wallNanos": [
-              387523200
+              399219500
             ]
           },
           {
@@ -536,26 +507,55 @@
                 "arrayBufferBytes": 343907,
                 "externalBytes": 5183470,
                 "heapTotalBytes": 30343168,
-                "heapUsedBytes": 20489096,
-                "peakRssBytes": 91721728,
+                "heapUsedBytes": 20482952,
+                "peakRssBytes": 93749248,
                 "phase": "before",
-                "rssBytes": 91164672
+                "rssBytes": 93085696
               },
               {
-                "arrayBufferBytes": 1514935,
-                "externalBytes": 6074144,
-                "heapTotalBytes": 68956160,
-                "heapUsedBytes": 42126976,
-                "peakRssBytes": 145342464,
+                "arrayBufferBytes": 1518519,
+                "externalBytes": 6077728,
+                "heapTotalBytes": 67911680,
+                "heapUsedBytes": 44300384,
+                "peakRssBytes": 145281024,
                 "phase": "after",
-                "rssBytes": 135688192
+                "rssBytes": 136859648
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              372561700
+            ]
+          },
+          {
+            "axioms": 2252,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5183470,
+                "heapTotalBytes": 30605312,
+                "heapUsedBytes": 20739464,
+                "peakRssBytes": 93814784,
+                "phase": "before",
+                "rssBytes": 93753344
+              },
+              {
+                "arrayBufferBytes": 1518519,
+                "externalBytes": 6077728,
+                "heapTotalBytes": 68435968,
+                "heapUsedBytes": 47120152,
+                "peakRssBytes": 144080896,
+                "phase": "after",
+                "rssBytes": 135950336
               }
             ],
             "networkAttempts": 0,
             "sampleId": "js-cold-2",
             "status": "completed",
             "wallNanos": [
-              388201800
+              386350800
             ]
           }
         ],
@@ -566,11 +566,11 @@
           "sampleId": "js-warm-0",
           "status": "completed",
           "wallNanos": [
-            221705900,
-            218434900,
-            217042800,
-            227908600,
-            209635700
+            237193300,
+            221777600,
+            206956500,
+            217487000,
+            210861700
           ]
         }
       },
@@ -579,13 +579,13 @@
       },
       "javaSeries": {
         "caseId": "fc7a22d0a8a2509f23d58913d2be8678bcc721018202206bee8e9eee35e47baa",
-        "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26"
+        "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96"
       }
     },
     {
       "caseId": "a22d56c5c09f12f29e727b9f17cb2ccfc8cd1b2982e145a6536917dc4d098e37",
-      "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26",
-      "subject": "25a23767980608e05f6d0f34fe1b311b4f99fda3a7083bfdafc8a1bdf4d9ce19",
+      "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96",
+      "subject": "fd706d6ba36ceef2575ddd68fb19dfe0a5f1254d85968c950a0ebaff6f25a9fd",
       "settings": {
         "behaviorProfileId": "normative-v1",
         "jsLoaderOptions": {
@@ -730,12 +730,489 @@
       },
       "native": {
         "effectiveSettings": {
-          "format": "RDFXMLDocumentFormat",
+          "loadAnnotationAxioms": true,
+          "strict": false,
           "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat",
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "https://haddenindustries.com/ontology/universal/core/20260912"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "https://haddenindustries.com/ontology/universal/core/",
+              "versionIRI": "https://haddenindustries.com/ontology/universal/core/20260912"
+            },
+            "counts": {
+              "axioms": 2252,
+              "directImports": 2,
+              "ontologyAnnotations": 20,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://www.w3.org/ns/time/gregorian",
+              "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+                "versionIRI": null
+              },
+              {
+                "ontologyIRI": "http://www.w3.org/2006/time",
+                "versionIRI": "http://www.w3.org/2006/time#2016"
+              },
+              {
+                "ontologyIRI": "http://www.w3.org/ns/time/gregorian",
+                "versionIRI": null
+              },
+              {
+                "ontologyIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/",
+                "versionIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+              },
+              {
+                "ontologyIRI": "https://haddenindustries.com/ontology/universal/core/",
+                "versionIRI": "https://haddenindustries.com/ontology/universal/core/20260912"
+              },
+              {
+                "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
+                "versionIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "documentComparisons": [
+          {
+            "documentIRI": "http://www.w3.org/2004/02/skos/core",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 4061200
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://www.w3.org/2006/time",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 8804400
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://www.w3.org/ns/time/gregorian",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 1809800
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 16991800
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/universal/core/20260912",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 11892700
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 24508800
+              }
+            },
+            "unparsedRdf": []
+          }
+        ],
+        "functionalReparse": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "https://haddenindustries.com/ontology/universal/core/",
+              "versionIRI": "https://haddenindustries.com/ontology/universal/core/20260912"
+            },
+            "counts": {
+              "axioms": 2252,
+              "directImports": 2,
+              "ontologyAnnotations": 20,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://www.w3.org/ns/time/gregorian",
+              "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "https://haddenindustries.com/ontology/universal/core/",
+                "versionIRI": "https://haddenindustries.com/ontology/universal/core/20260912"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 8953400
+          }
+        },
+        "importRequests": {
+          "http://www.w3.org/ns/time/gregorian": "http://www.w3.org/ns/time/gregorian",
+          "http://www.w3.org/2006/time": "http://www.w3.org/2006/time",
+          "https://haddenindustries.com/ontology/universal/reference-data/20260912": "https://haddenindustries.com/ontology/universal/reference-data/20260912",
+          "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912",
+          "http://www.w3.org/2004/02/skos/core": "http://www.w3.org/2004/02/skos/core"
+        },
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 2252,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5183466,
+                "heapTotalBytes": 30343168,
+                "heapUsedBytes": 20490584,
+                "peakRssBytes": 93577216,
+                "phase": "before",
+                "rssBytes": 93241344
+              },
+              {
+                "arrayBufferBytes": 1533643,
+                "externalBytes": 6092852,
+                "heapTotalBytes": 66998272,
+                "heapUsedBytes": 34564232,
+                "peakRssBytes": 144068608,
+                "phase": "after",
+                "rssBytes": 136343552
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              363791900
+            ]
+          },
+          {
+            "axioms": 2252,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5183466,
+                "heapTotalBytes": 30081024,
+                "heapUsedBytes": 20482736,
+                "peakRssBytes": 93409280,
+                "phase": "before",
+                "rssBytes": 93130752
+              },
+              {
+                "arrayBufferBytes": 1533643,
+                "externalBytes": 6092852,
+                "heapTotalBytes": 67006464,
+                "heapUsedBytes": 34665368,
+                "peakRssBytes": 142209024,
+                "phase": "after",
+                "rssBytes": 136704000
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              358710800
+            ]
+          },
+          {
+            "axioms": 2252,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5183466,
+                "heapTotalBytes": 29818880,
+                "heapUsedBytes": 20707728,
+                "peakRssBytes": 94027776,
+                "phase": "before",
+                "rssBytes": 93540352
+              },
+              {
+                "arrayBufferBytes": 1533195,
+                "externalBytes": 6092404,
+                "heapTotalBytes": 67792896,
+                "heapUsedBytes": 34302616,
+                "peakRssBytes": 144248832,
+                "phase": "after",
+                "rssBytes": 134258688
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              368078500
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 2252,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            200963300,
+            200228500,
+            190302300,
+            218337900,
+            201063300
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "fc7a22d0a8a2509f23d58913d2be8678bcc721018202206bee8e9eee35e47baa",
+        "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96"
+      }
+    },
+    {
+      "caseId": "e14bff40f5e494a1780a8ce8c46457d3c47619d9b4dfbea3380ab749189125d7",
+      "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96",
+      "subject": "fd706d6ba36ceef2575ddd68fb19dfe0a5f1254d85968c950a0ebaff6f25a9fd",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "strict"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "https://haddenindustries.com/ontology/universal/core/20260912",
+          "parsingMode": "strict",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 2252,
+          "closure": [
+            {
+              "ontologyIRI": "https://haddenindustries.com/ontology/universal/core/",
+              "versionIRI": "https://haddenindustries.com/ontology/universal/core/20260912"
+            },
+            {
+              "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
+              "versionIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+            },
+            {
+              "ontologyIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/",
+              "versionIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+            },
+            {
+              "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+              "versionIRI": null
+            },
+            {
+              "ontologyIRI": "http://www.w3.org/ns/time/gregorian",
+              "versionIRI": null
+            },
+            {
+              "ontologyIRI": "http://www.w3.org/2006/time",
+              "versionIRI": "http://www.w3.org/2006/time#2016"
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://www.w3.org/2006/time"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://www.w3.org/ns/time/gregorian"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://www.w3.org/2004/02/skos/core"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "https://haddenindustries.com/ontology/universal/core/20260912"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "https://haddenindustries.com/ontology/universal/core/",
+            "versionIRI": "https://haddenindustries.com/ontology/universal/core/20260912"
+          },
+          "imports": [
+            "http://www.w3.org/ns/time/gregorian",
+            "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+          ],
+          "ontologyAnnotations": 20,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [
+          {
+            "documentIRI": "http://www.w3.org/ns/time/gregorian",
+            "ontologyIRI": "http://www.w3.org/ns/time/gregorian"
+          },
+          {
+            "documentIRI": "http://www.w3.org/2006/time",
+            "ontologyIRI": "http://www.w3.org/2006/time"
+          },
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912",
+            "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+          },
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912",
+            "ontologyIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+          },
+          {
+            "documentIRI": "http://www.w3.org/2004/02/skos/core",
+            "ontologyIRI": "http://www.w3.org/2004/02/skos/core"
+          }
+        ],
+        "networkRequests": [],
+        "documentStages": [
+          {
+            "documentIRI": "http://www.w3.org/2006/time",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://www.w3.org/ns/time/gregorian",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://www.w3.org/2004/02/skos/core",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/universal/core/20260912",
+            "status": "completed"
+          }
+        ]
+      },
+      "native": {
+        "effectiveSettings": {
           "strict": false,
           "loadAnnotationAxioms": true,
           "documentIRI": "https://haddenindustries.com/ontology/universal/core/20260912",
-          "missingImports": "THROW_EXCEPTION"
+          "missingImports": "THROW_EXCEPTION",
+          "format": "RDFXMLDocumentFormat",
+          "syntax": "rdfxml"
         },
         "xmlSettings": {
           "jdk.xml.entityExpansionLimit": null,
@@ -799,7 +1276,7 @@
               "category": null,
               "path": null,
               "elapsedNanos": {
-                "groundComparison": 5168900
+                "groundComparison": 9886900
               }
             },
             "unparsedRdf": []
@@ -811,7 +1288,7 @@
               "category": null,
               "path": null,
               "elapsedNanos": {
-                "groundComparison": 6394000
+                "groundComparison": 8890300
               }
             },
             "unparsedRdf": []
@@ -823,7 +1300,7 @@
               "category": null,
               "path": null,
               "elapsedNanos": {
-                "groundComparison": 1138400
+                "groundComparison": 1519700
               }
             },
             "unparsedRdf": []
@@ -835,7 +1312,7 @@
               "category": null,
               "path": null,
               "elapsedNanos": {
-                "groundComparison": 19916700
+                "groundComparison": 14333300
               }
             },
             "unparsedRdf": []
@@ -847,7 +1324,7 @@
               "category": null,
               "path": null,
               "elapsedNanos": {
-                "groundComparison": 7400500
+                "groundComparison": 7642700
               }
             },
             "unparsedRdf": []
@@ -859,7 +1336,7 @@
               "category": null,
               "path": null,
               "elapsedNanos": {
-                "groundComparison": 23036100
+                "groundComparison": 22652800
               }
             },
             "unparsedRdf": []
@@ -896,7 +1373,7 @@
           "category": null,
           "path": null,
           "elapsedNanos": {
-            "groundComparison": 11488800
+            "groundComparison": 9709300
           }
         },
         "importRequests": {
@@ -915,28 +1392,28 @@
             "checkpoints": [
               {
                 "arrayBufferBytes": 343907,
-                "externalBytes": 5183466,
-                "heapTotalBytes": 30605312,
-                "heapUsedBytes": 20716640,
-                "peakRssBytes": 92295168,
+                "externalBytes": 5183403,
+                "heapTotalBytes": 30343168,
+                "heapUsedBytes": 20477296,
+                "peakRssBytes": 93708288,
                 "phase": "before",
-                "rssBytes": 91631616
+                "rssBytes": 93392896
               },
               {
-                "arrayBufferBytes": 1533643,
-                "externalBytes": 6092852,
-                "heapTotalBytes": 67256320,
-                "heapUsedBytes": 34458824,
-                "peakRssBytes": 143192064,
+                "arrayBufferBytes": 1499391,
+                "externalBytes": 6058600,
+                "heapTotalBytes": 67801088,
+                "heapUsedBytes": 43832368,
+                "peakRssBytes": 140701696,
                 "phase": "after",
-                "rssBytes": 135012352
+                "rssBytes": 137551872
               }
             ],
             "networkAttempts": 0,
             "sampleId": "js-cold-0",
             "status": "completed",
             "wallNanos": [
-              388088300
+              327198800
             ]
           },
           {
@@ -944,28 +1421,28 @@
             "checkpoints": [
               {
                 "arrayBufferBytes": 343907,
-                "externalBytes": 5183466,
-                "heapTotalBytes": 30605312,
-                "heapUsedBytes": 20728880,
-                "peakRssBytes": 92131328,
+                "externalBytes": 5183403,
+                "heapTotalBytes": 30081024,
+                "heapUsedBytes": 20710736,
+                "peakRssBytes": 94142464,
                 "phase": "before",
-                "rssBytes": 91447296
+                "rssBytes": 93999104
               },
               {
-                "arrayBufferBytes": 1533195,
-                "externalBytes": 6092404,
-                "heapTotalBytes": 67526656,
-                "heapUsedBytes": 34414144,
-                "peakRssBytes": 142102528,
+                "arrayBufferBytes": 1496188,
+                "externalBytes": 6055397,
+                "heapTotalBytes": 66330624,
+                "heapUsedBytes": 35838576,
+                "peakRssBytes": 138674176,
                 "phase": "after",
-                "rssBytes": 134606848
+                "rssBytes": 134279168
               }
             ],
             "networkAttempts": 0,
             "sampleId": "js-cold-1",
             "status": "completed",
             "wallNanos": [
-              390675300
+              327862900
             ]
           },
           {
@@ -973,28 +1450,28 @@
             "checkpoints": [
               {
                 "arrayBufferBytes": 343907,
-                "externalBytes": 5183466,
+                "externalBytes": 5183403,
                 "heapTotalBytes": 30605312,
-                "heapUsedBytes": 20728448,
-                "peakRssBytes": 92024832,
+                "heapUsedBytes": 20733152,
+                "peakRssBytes": 94453760,
                 "phase": "before",
-                "rssBytes": 91619328
+                "rssBytes": 93851648
               },
               {
-                "arrayBufferBytes": 1532299,
-                "externalBytes": 6091508,
-                "heapTotalBytes": 66994176,
-                "heapUsedBytes": 33947232,
-                "peakRssBytes": 142036992,
+                "arrayBufferBytes": 1450239,
+                "externalBytes": 6009448,
+                "heapTotalBytes": 67801088,
+                "heapUsedBytes": 43651744,
+                "peakRssBytes": 140451840,
                 "phase": "after",
-                "rssBytes": 134975488
+                "rssBytes": 136962048
               }
             ],
             "networkAttempts": 0,
             "sampleId": "js-cold-2",
             "status": "completed",
             "wallNanos": [
-              355219400
+              322827800
             ]
           }
         ],
@@ -1005,11 +1482,11 @@
           "sampleId": "js-warm-0",
           "status": "completed",
           "wallNanos": [
-            210208500,
-            211020200,
-            192512000,
-            204710900,
-            204622300
+            189677800,
+            179191800,
+            167460700,
+            178591900,
+            168080700
           ]
         }
       },
@@ -1018,16 +1495,16 @@
       },
       "javaSeries": {
         "caseId": "fc7a22d0a8a2509f23d58913d2be8678bcc721018202206bee8e9eee35e47baa",
-        "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26"
+        "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96"
       }
     },
     {
-      "caseId": "e14bff40f5e494a1780a8ce8c46457d3c47619d9b4dfbea3380ab749189125d7",
-      "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26",
-      "subject": "25a23767980608e05f6d0f34fe1b311b4f99fda3a7083bfdafc8a1bdf4d9ce19",
+      "caseId": "fc7a22d0a8a2509f23d58913d2be8678bcc721018202206bee8e9eee35e47baa",
+      "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96",
+      "subject": "fd706d6ba36ceef2575ddd68fb19dfe0a5f1254d85968c950a0ebaff6f25a9fd",
       "settings": {
         "behaviorProfileId": "java-owlapi-5.5.1",
-        "parsingMode": "strict"
+        "parsingMode": "compatible"
       },
       "status": "passed",
       "measures": {
@@ -1041,7 +1518,7 @@
           "behaviorProfileId": "java-owlapi-5.5.1",
           "defaultBehaviorProfileId": "normative-v1",
           "documentIRI": "https://haddenindustries.com/ontology/universal/core/20260912",
-          "parsingMode": "strict",
+          "parsingMode": "compatible",
           "remoteImports": true,
           "remoteJsonLdContexts": true,
           "syntax": "rdfxml"
@@ -1223,6 +1700,7 @@
           "javax.xml.accessExternalSchema": ""
         },
         "javaLoad": {
+          "status": "completed",
           "ontology": {
             "identity": {
               "ontologyIRI": "https://haddenindustries.com/ontology/universal/core/",
@@ -1265,8 +1743,7 @@
               }
             ],
             "unparsedRdf": []
-          },
-          "status": "completed"
+          }
         },
         "documentComparisons": [
           {
@@ -1276,7 +1753,7 @@
               "category": null,
               "path": null,
               "elapsedNanos": {
-                "groundComparison": 4513100
+                "groundComparison": 4509100
               }
             },
             "unparsedRdf": []
@@ -1288,7 +1765,7 @@
               "category": null,
               "path": null,
               "elapsedNanos": {
-                "groundComparison": 7239400
+                "groundComparison": 11471700
               }
             },
             "unparsedRdf": []
@@ -1300,7 +1777,7 @@
               "category": null,
               "path": null,
               "elapsedNanos": {
-                "groundComparison": 1491800
+                "groundComparison": 1396200
               }
             },
             "unparsedRdf": []
@@ -1312,7 +1789,7 @@
               "category": null,
               "path": null,
               "elapsedNanos": {
-                "groundComparison": 15733600
+                "groundComparison": 23891100
               }
             },
             "unparsedRdf": []
@@ -1324,7 +1801,7 @@
               "category": null,
               "path": null,
               "elapsedNanos": {
-                "groundComparison": 12773100
+                "groundComparison": 7941900
               }
             },
             "unparsedRdf": []
@@ -1336,13 +1813,14 @@
               "category": null,
               "path": null,
               "elapsedNanos": {
-                "groundComparison": 22803600
+                "groundComparison": 25944000
               }
             },
             "unparsedRdf": []
           }
         ],
         "functionalReparse": {
+          "status": "completed",
           "ontology": {
             "identity": {
               "ontologyIRI": "https://haddenindustries.com/ontology/universal/core/",
@@ -1365,492 +1843,14 @@
               }
             ],
             "unparsedRdf": []
-          },
-          "status": "completed"
+          }
         },
         "structure": {
           "status": "match",
           "category": null,
           "path": null,
           "elapsedNanos": {
-            "groundComparison": 10114000
-          }
-        },
-        "importRequests": {
-          "http://www.w3.org/ns/time/gregorian": "http://www.w3.org/ns/time/gregorian",
-          "http://www.w3.org/2006/time": "http://www.w3.org/2006/time",
-          "https://haddenindustries.com/ontology/universal/reference-data/20260912": "https://haddenindustries.com/ontology/universal/reference-data/20260912",
-          "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912",
-          "http://www.w3.org/2004/02/skos/core": "http://www.w3.org/2004/02/skos/core"
-        },
-        "networkAttempts": 0
-      },
-      "jsTrials": {
-        "cold": [
-          {
-            "axioms": 2252,
-            "checkpoints": [
-              {
-                "arrayBufferBytes": 343907,
-                "externalBytes": 5183403,
-                "heapTotalBytes": 30605312,
-                "heapUsedBytes": 20724504,
-                "peakRssBytes": 92049408,
-                "phase": "before",
-                "rssBytes": 91586560
-              },
-              {
-                "arrayBufferBytes": 1493099,
-                "externalBytes": 6052308,
-                "heapTotalBytes": 67796992,
-                "heapUsedBytes": 43776256,
-                "peakRssBytes": 138477568,
-                "phase": "after",
-                "rssBytes": 135184384
-              }
-            ],
-            "networkAttempts": 0,
-            "sampleId": "js-cold-0",
-            "status": "completed",
-            "wallNanos": [
-              354534900
-            ]
-          },
-          {
-            "axioms": 2252,
-            "checkpoints": [
-              {
-                "arrayBufferBytes": 343907,
-                "externalBytes": 5183403,
-                "heapTotalBytes": 30605312,
-                "heapUsedBytes": 20730024,
-                "peakRssBytes": 91983872,
-                "phase": "before",
-                "rssBytes": 91672576
-              },
-              {
-                "arrayBufferBytes": 1493099,
-                "externalBytes": 6052308,
-                "heapTotalBytes": 67534848,
-                "heapUsedBytes": 43641016,
-                "peakRssBytes": 137666560,
-                "phase": "after",
-                "rssBytes": 135069696
-              }
-            ],
-            "networkAttempts": 0,
-            "sampleId": "js-cold-1",
-            "status": "completed",
-            "wallNanos": [
-              325648900
-            ]
-          },
-          {
-            "axioms": 2252,
-            "checkpoints": [
-              {
-                "arrayBufferBytes": 343907,
-                "externalBytes": 5183403,
-                "heapTotalBytes": 31129600,
-                "heapUsedBytes": 20483752,
-                "peakRssBytes": 91885568,
-                "phase": "before",
-                "rssBytes": 91480064
-              },
-              {
-                "arrayBufferBytes": 1502647,
-                "externalBytes": 6061856,
-                "heapTotalBytes": 68059136,
-                "heapUsedBytes": 43504728,
-                "peakRssBytes": 137383936,
-                "phase": "after",
-                "rssBytes": 135245824
-              }
-            ],
-            "networkAttempts": 0,
-            "sampleId": "js-cold-2",
-            "status": "completed",
-            "wallNanos": [
-              318901100
-            ]
-          }
-        ],
-        "warm": {
-          "axioms": 2252,
-          "checkpoints": [],
-          "networkAttempts": 0,
-          "sampleId": "js-warm-0",
-          "status": "completed",
-          "wallNanos": [
-            181532000,
-            182544300,
-            181916300,
-            162750900,
-            174063300
-          ]
-        }
-      },
-      "work": {
-        "status": "qualified"
-      },
-      "javaSeries": {
-        "caseId": "fc7a22d0a8a2509f23d58913d2be8678bcc721018202206bee8e9eee35e47baa",
-        "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26"
-      }
-    },
-    {
-      "caseId": "fc7a22d0a8a2509f23d58913d2be8678bcc721018202206bee8e9eee35e47baa",
-      "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26",
-      "subject": "25a23767980608e05f6d0f34fe1b311b4f99fda3a7083bfdafc8a1bdf4d9ce19",
-      "settings": {
-        "behaviorProfileId": "java-owlapi-5.5.1",
-        "parsingMode": "compatible"
-      },
-      "status": "passed",
-      "measures": {
-        "behavior": "observed",
-        "performance": "qualified",
-        "structure": "match"
-      },
-      "offline": true,
-      "js": {
-        "effectiveSettings": {
-          "behaviorProfileId": "java-owlapi-5.5.1",
-          "defaultBehaviorProfileId": "normative-v1",
-          "documentIRI": "https://haddenindustries.com/ontology/universal/core/20260912",
-          "parsingMode": "compatible",
-          "remoteImports": true,
-          "remoteJsonLdContexts": true,
-          "syntax": "rdfxml"
-        },
-        "operation": "loadOntologyGraphFromOntologyDocument",
-        "load": {
-          "axioms": 2252,
-          "closure": [
-            {
-              "ontologyIRI": "https://haddenindustries.com/ontology/universal/core/",
-              "versionIRI": "https://haddenindustries.com/ontology/universal/core/20260912"
-            },
-            {
-              "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
-              "versionIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
-            },
-            {
-              "ontologyIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/",
-              "versionIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
-            },
-            {
-              "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
-              "versionIRI": null
-            },
-            {
-              "ontologyIRI": "http://www.w3.org/ns/time/gregorian",
-              "versionIRI": null
-            },
-            {
-              "ontologyIRI": "http://www.w3.org/2006/time",
-              "versionIRI": "http://www.w3.org/2006/time#2016"
-            }
-          ],
-          "diagnostics": [
-            {
-              "diagnostics": [
-                {
-                  "code": "RDF_DATASET_GRAPHS_MERGED",
-                  "message": "RDF graph membership was removed by the merge policy",
-                  "severity": "warning",
-                  "sourceGraphCount": 1
-                }
-              ],
-              "documentIRI": "http://www.w3.org/2006/time"
-            },
-            {
-              "diagnostics": [
-                {
-                  "code": "RDF_DATASET_GRAPHS_MERGED",
-                  "message": "RDF graph membership was removed by the merge policy",
-                  "severity": "warning",
-                  "sourceGraphCount": 1
-                }
-              ],
-              "documentIRI": "http://www.w3.org/ns/time/gregorian"
-            },
-            {
-              "diagnostics": [
-                {
-                  "code": "RDF_DATASET_GRAPHS_MERGED",
-                  "message": "RDF graph membership was removed by the merge policy",
-                  "severity": "warning",
-                  "sourceGraphCount": 1
-                }
-              ],
-              "documentIRI": "http://www.w3.org/2004/02/skos/core"
-            },
-            {
-              "diagnostics": [
-                {
-                  "code": "RDF_DATASET_GRAPHS_MERGED",
-                  "message": "RDF graph membership was removed by the merge policy",
-                  "severity": "warning",
-                  "sourceGraphCount": 1
-                }
-              ],
-              "documentIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
-            },
-            {
-              "diagnostics": [
-                {
-                  "code": "RDF_DATASET_GRAPHS_MERGED",
-                  "message": "RDF graph membership was removed by the merge policy",
-                  "severity": "warning",
-                  "sourceGraphCount": 1
-                }
-              ],
-              "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
-            },
-            {
-              "diagnostics": [
-                {
-                  "code": "RDF_DATASET_GRAPHS_MERGED",
-                  "message": "RDF graph membership was removed by the merge policy",
-                  "severity": "warning",
-                  "sourceGraphCount": 1
-                }
-              ],
-              "documentIRI": "https://haddenindustries.com/ontology/universal/core/20260912"
-            }
-          ],
-          "identity": {
-            "ontologyIRI": "https://haddenindustries.com/ontology/universal/core/",
-            "versionIRI": "https://haddenindustries.com/ontology/universal/core/20260912"
-          },
-          "imports": [
-            "http://www.w3.org/ns/time/gregorian",
-            "https://haddenindustries.com/ontology/universal/reference-data/20260912"
-          ],
-          "ontologyAnnotations": 20,
-          "status": "completed",
-          "witnesses": {}
-        },
-        "importRequests": [
-          {
-            "documentIRI": "http://www.w3.org/ns/time/gregorian",
-            "ontologyIRI": "http://www.w3.org/ns/time/gregorian"
-          },
-          {
-            "documentIRI": "http://www.w3.org/2006/time",
-            "ontologyIRI": "http://www.w3.org/2006/time"
-          },
-          {
-            "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912",
-            "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
-          },
-          {
-            "documentIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912",
-            "ontologyIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
-          },
-          {
-            "documentIRI": "http://www.w3.org/2004/02/skos/core",
-            "ontologyIRI": "http://www.w3.org/2004/02/skos/core"
-          }
-        ],
-        "networkRequests": [],
-        "documentStages": [
-          {
-            "documentIRI": "http://www.w3.org/2006/time",
-            "status": "completed"
-          },
-          {
-            "documentIRI": "http://www.w3.org/ns/time/gregorian",
-            "status": "completed"
-          },
-          {
-            "documentIRI": "http://www.w3.org/2004/02/skos/core",
-            "status": "completed"
-          },
-          {
-            "documentIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912",
-            "status": "completed"
-          },
-          {
-            "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912",
-            "status": "completed"
-          },
-          {
-            "documentIRI": "https://haddenindustries.com/ontology/universal/core/20260912",
-            "status": "completed"
-          }
-        ]
-      },
-      "native": {
-        "effectiveSettings": {
-          "strict": false,
-          "loadAnnotationAxioms": true,
-          "documentIRI": "https://haddenindustries.com/ontology/universal/core/20260912",
-          "missingImports": "THROW_EXCEPTION",
-          "format": "RDFXMLDocumentFormat",
-          "syntax": "rdfxml"
-        },
-        "xmlSettings": {
-          "jdk.xml.entityExpansionLimit": null,
-          "jdk.xml.totalEntitySizeLimit": null,
-          "jdk.xml.maxGeneralEntitySizeLimit": null,
-          "jdk.xml.maxParameterEntitySizeLimit": null,
-          "javax.xml.accessExternalDTD": "",
-          "javax.xml.accessExternalSchema": ""
-        },
-        "javaLoad": {
-          "ontology": {
-            "identity": {
-              "ontologyIRI": "https://haddenindustries.com/ontology/universal/core/",
-              "versionIRI": "https://haddenindustries.com/ontology/universal/core/20260912"
-            },
-            "counts": {
-              "axioms": 2252,
-              "directImports": 2,
-              "ontologyAnnotations": 20,
-              "anonymousIndividuals": 0
-            },
-            "imports": [
-              "http://www.w3.org/ns/time/gregorian",
-              "https://haddenindustries.com/ontology/universal/reference-data/20260912"
-            ],
-            "closure": [
-              {
-                "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
-                "versionIRI": null
-              },
-              {
-                "ontologyIRI": "http://www.w3.org/2006/time",
-                "versionIRI": "http://www.w3.org/2006/time#2016"
-              },
-              {
-                "ontologyIRI": "http://www.w3.org/ns/time/gregorian",
-                "versionIRI": null
-              },
-              {
-                "ontologyIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/",
-                "versionIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
-              },
-              {
-                "ontologyIRI": "https://haddenindustries.com/ontology/universal/core/",
-                "versionIRI": "https://haddenindustries.com/ontology/universal/core/20260912"
-              },
-              {
-                "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
-                "versionIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
-              }
-            ],
-            "unparsedRdf": []
-          },
-          "status": "completed"
-        },
-        "documentComparisons": [
-          {
-            "documentIRI": "http://www.w3.org/2004/02/skos/core",
-            "comparison": {
-              "status": "match",
-              "category": null,
-              "path": null,
-              "elapsedNanos": {
-                "groundComparison": 4604300
-              }
-            },
-            "unparsedRdf": []
-          },
-          {
-            "documentIRI": "http://www.w3.org/2006/time",
-            "comparison": {
-              "status": "match",
-              "category": null,
-              "path": null,
-              "elapsedNanos": {
-                "groundComparison": 9601500
-              }
-            },
-            "unparsedRdf": []
-          },
-          {
-            "documentIRI": "http://www.w3.org/ns/time/gregorian",
-            "comparison": {
-              "status": "match",
-              "category": null,
-              "path": null,
-              "elapsedNanos": {
-                "groundComparison": 1229000
-              }
-            },
-            "unparsedRdf": []
-          },
-          {
-            "documentIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912",
-            "comparison": {
-              "status": "match",
-              "category": null,
-              "path": null,
-              "elapsedNanos": {
-                "groundComparison": 18681100
-              }
-            },
-            "unparsedRdf": []
-          },
-          {
-            "documentIRI": "https://haddenindustries.com/ontology/universal/core/20260912",
-            "comparison": {
-              "status": "match",
-              "category": null,
-              "path": null,
-              "elapsedNanos": {
-                "groundComparison": 8169700
-              }
-            },
-            "unparsedRdf": []
-          },
-          {
-            "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912",
-            "comparison": {
-              "status": "match",
-              "category": null,
-              "path": null,
-              "elapsedNanos": {
-                "groundComparison": 24117100
-              }
-            },
-            "unparsedRdf": []
-          }
-        ],
-        "functionalReparse": {
-          "ontology": {
-            "identity": {
-              "ontologyIRI": "https://haddenindustries.com/ontology/universal/core/",
-              "versionIRI": "https://haddenindustries.com/ontology/universal/core/20260912"
-            },
-            "counts": {
-              "axioms": 2252,
-              "directImports": 2,
-              "ontologyAnnotations": 20,
-              "anonymousIndividuals": 0
-            },
-            "imports": [
-              "http://www.w3.org/ns/time/gregorian",
-              "https://haddenindustries.com/ontology/universal/reference-data/20260912"
-            ],
-            "closure": [
-              {
-                "ontologyIRI": "https://haddenindustries.com/ontology/universal/core/",
-                "versionIRI": "https://haddenindustries.com/ontology/universal/core/20260912"
-              }
-            ],
-            "unparsedRdf": []
-          },
-          "status": "completed"
-        },
-        "structure": {
-          "status": "match",
-          "category": null,
-          "path": null,
-          "elapsedNanos": {
-            "groundComparison": 10439400
+            "groundComparison": 9520800
           }
         },
         "importRequests": {
@@ -1871,55 +1871,26 @@
                 "arrayBufferBytes": 343907,
                 "externalBytes": 5183407,
                 "heapTotalBytes": 30343168,
-                "heapUsedBytes": 20718248,
-                "peakRssBytes": 92184576,
+                "heapUsedBytes": 20727656,
+                "peakRssBytes": 94195712,
                 "phase": "before",
-                "rssBytes": 91959296
+                "rssBytes": 93753344
               },
               {
                 "arrayBufferBytes": 1522444,
                 "externalBytes": 6081653,
-                "heapTotalBytes": 78536704,
-                "heapUsedBytes": 60396360,
-                "peakRssBytes": 146300928,
+                "heapTotalBytes": 77754368,
+                "heapUsedBytes": 60046560,
+                "peakRssBytes": 148328448,
                 "phase": "after",
-                "rssBytes": 143859712
+                "rssBytes": 145743872
               }
             ],
             "networkAttempts": 0,
             "sampleId": "js-cold-0",
             "status": "completed",
             "wallNanos": [
-              360976500
-            ]
-          },
-          {
-            "axioms": 2252,
-            "checkpoints": [
-              {
-                "arrayBufferBytes": 343907,
-                "externalBytes": 5183407,
-                "heapTotalBytes": 30343168,
-                "heapUsedBytes": 20726480,
-                "peakRssBytes": 92114944,
-                "phase": "before",
-                "rssBytes": 91541504
-              },
-              {
-                "arrayBufferBytes": 1555916,
-                "externalBytes": 6115125,
-                "heapTotalBytes": 77225984,
-                "heapUsedBytes": 59826488,
-                "peakRssBytes": 145989632,
-                "phase": "after",
-                "rssBytes": 143319040
-              }
-            ],
-            "networkAttempts": 0,
-            "sampleId": "js-cold-1",
-            "status": "completed",
-            "wallNanos": [
-              350865700
+              358063400
             ]
           },
           {
@@ -1929,26 +1900,55 @@
                 "arrayBufferBytes": 343907,
                 "externalBytes": 5183407,
                 "heapTotalBytes": 30605312,
-                "heapUsedBytes": 20720568,
-                "peakRssBytes": 91811840,
+                "heapUsedBytes": 20715760,
+                "peakRssBytes": 93933568,
                 "phase": "before",
-                "rssBytes": 91602944
+                "rssBytes": 93483008
               },
               {
-                "arrayBufferBytes": 1515500,
-                "externalBytes": 6074709,
-                "heapTotalBytes": 75653120,
-                "heapUsedBytes": 58074064,
-                "peakRssBytes": 143798272,
+                "arrayBufferBytes": 1522444,
+                "externalBytes": 6081653,
+                "heapTotalBytes": 77754368,
+                "heapUsedBytes": 60051424,
+                "peakRssBytes": 147730432,
                 "phase": "after",
-                "rssBytes": 141225984
+                "rssBytes": 145547264
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              359412500
+            ]
+          },
+          {
+            "axioms": 2252,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5183407,
+                "heapTotalBytes": 30343168,
+                "heapUsedBytes": 20736656,
+                "peakRssBytes": 93802496,
+                "phase": "before",
+                "rssBytes": 93728768
+              },
+              {
+                "arrayBufferBytes": 1522444,
+                "externalBytes": 6081653,
+                "heapTotalBytes": 78278656,
+                "heapUsedBytes": 60522392,
+                "peakRssBytes": 148402176,
+                "phase": "after",
+                "rssBytes": 146194432
               }
             ],
             "networkAttempts": 0,
             "sampleId": "js-cold-2",
             "status": "completed",
             "wallNanos": [
-              349764800
+              357796300
             ]
           }
         ],
@@ -1959,11 +1959,11 @@
           "sampleId": "js-warm-0",
           "status": "completed",
           "wallNanos": [
-            210352300,
-            210665900,
-            194806100,
-            202434600,
-            200975400
+            201618800,
+            187464600,
+            185453100,
+            206360700,
+            190767700
           ]
         }
       },
@@ -1972,7 +1972,7 @@
       },
       "javaSeries": {
         "caseId": "fc7a22d0a8a2509f23d58913d2be8678bcc721018202206bee8e9eee35e47baa",
-        "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26"
+        "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96"
       }
     }
   ],

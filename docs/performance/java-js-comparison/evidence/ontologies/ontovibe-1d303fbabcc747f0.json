@@ -27,8 +27,8 @@
   "cases": [
     {
       "caseId": "4525863dd4fdd15802bfe7f3a69349b1763d37ab55e544b0207be247003e9b74",
-      "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26",
-      "subject": "25a23767980608e05f6d0f34fe1b311b4f99fda3a7083bfdafc8a1bdf4d9ce19",
+      "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96",
+      "subject": "fd706d6ba36ceef2575ddd68fb19dfe0a5f1254d85968c950a0ebaff6f25a9fd",
       "settings": {
         "behaviorProfileId": "normative-v1",
         "compareMappedModels": true,
@@ -53,276 +53,6 @@
           "parsingMode": "strict",
           "remoteImports": true,
           "remoteJsonLdContexts": false,
-          "syntax": "turtle"
-        },
-        "operation": "loadOntologyGraphFromOntologyDocument",
-        "load": {
-          "category": "UNSUPPORTED_CONSTRUCT",
-          "details": {
-            "graph": "",
-            "object": "Ontology Visualization Benchmark (OntoViBe)",
-            "predicate": "http://purl.org/dc/elements/1.1/title",
-            "subject": "http://ontovibe.visualdataweb.org"
-          },
-          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
-          "phase": "load",
-          "status": "failed"
-        },
-        "importRequests": [
-          {
-            "documentIRI": "https://haddenindustries.com/ontology/external/BenchmarkOntologyModule.ttl",
-            "ontologyIRI": "http://ontovibe.visualdataweb.org/2.0/imported"
-          }
-        ],
-        "networkRequests": []
-      },
-      "native": {
-        "effectiveSettings": {
-          "format": "RioTurtleDocumentFormat",
-          "syntax": "turtle",
-          "strict": false,
-          "loadAnnotationAxioms": true,
-          "documentIRI": "http://ontovibe.visualdataweb.org",
-          "missingImports": "THROW_EXCEPTION"
-        },
-        "xmlSettings": {
-          "jdk.xml.entityExpansionLimit": null,
-          "jdk.xml.totalEntitySizeLimit": null,
-          "jdk.xml.maxGeneralEntitySizeLimit": null,
-          "jdk.xml.maxParameterEntitySizeLimit": null,
-          "javax.xml.accessExternalDTD": "",
-          "javax.xml.accessExternalSchema": ""
-        },
-        "javaLoad": {
-          "ontology": {
-            "identity": {
-              "ontologyIRI": "http://ontovibe.visualdataweb.org",
-              "versionIRI": "http://ontovibe.visualdataweb.org/2.2"
-            },
-            "counts": {
-              "axioms": 217,
-              "directImports": 1,
-              "ontologyAnnotations": 13,
-              "anonymousIndividuals": 1
-            },
-            "imports": [
-              "http://ontovibe.visualdataweb.org/2.0/imported"
-            ],
-            "closure": [
-              {
-                "ontologyIRI": "http://ontovibe.visualdataweb.org",
-                "versionIRI": "http://ontovibe.visualdataweb.org/2.2"
-              },
-              {
-                "ontologyIRI": "http://ontovibe.visualdataweb.org/imported",
-                "versionIRI": "http://ontovibe.visualdataweb.org/2.0/imported"
-              }
-            ],
-            "unparsedRdf": []
-          },
-          "status": "completed"
-        },
-        "documentComparisons": [
-          {
-            "documentIRI": "https://haddenindustries.com/ontology/external/BenchmarkOntologyModule.ttl",
-            "comparison": {
-              "reason": "JS direct model is unavailable",
-              "status": "blocked"
-            },
-            "unparsedRdf": []
-          },
-          {
-            "documentIRI": "http://ontovibe.visualdataweb.org",
-            "comparison": {
-              "reason": "JS direct model is unavailable",
-              "status": "blocked"
-            },
-            "unparsedRdf": []
-          }
-        ],
-        "structure": {
-          "reason": "JS Functional model is unavailable",
-          "status": "blocked"
-        },
-        "importRequests": {
-          "http://ontovibe.visualdataweb.org/2.0/imported": "https://haddenindustries.com/ontology/external/BenchmarkOntologyModule.ttl"
-        },
-        "networkAttempts": 0
-      },
-      "jsTrials": {
-        "cold": [
-          {
-            "category": "UNSUPPORTED_CONSTRUCT",
-            "checkpoints": [
-              {
-                "arrayBufferBytes": 343907,
-                "externalBytes": 5181671,
-                "heapTotalBytes": 30867456,
-                "heapUsedBytes": 20735488,
-                "peakRssBytes": 92192768,
-                "phase": "before",
-                "rssBytes": 91930624
-              },
-              {
-                "arrayBufferBytes": 363603,
-                "externalBytes": 4922812,
-                "heapTotalBytes": 31977472,
-                "heapUsedBytes": 18698704,
-                "peakRssBytes": 94593024,
-                "phase": "after",
-                "rssBytes": 94048256
-              }
-            ],
-            "details": {
-              "graph": "",
-              "object": "Ontology Visualization Benchmark (OntoViBe)",
-              "predicate": "http://purl.org/dc/elements/1.1/title",
-              "subject": "http://ontovibe.visualdataweb.org"
-            },
-            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
-            "networkAttempts": 0,
-            "phase": "public-load",
-            "refusalNanos": [
-              58519100
-            ],
-            "sampleId": "js-cold-0",
-            "status": "failed",
-            "wallNanos": []
-          },
-          {
-            "category": "UNSUPPORTED_CONSTRUCT",
-            "checkpoints": [
-              {
-                "arrayBufferBytes": 343907,
-                "externalBytes": 5181671,
-                "heapTotalBytes": 30867456,
-                "heapUsedBytes": 20702824,
-                "peakRssBytes": 92340224,
-                "phase": "before",
-                "rssBytes": 92258304
-              },
-              {
-                "arrayBufferBytes": 363603,
-                "externalBytes": 4922812,
-                "heapTotalBytes": 31977472,
-                "heapUsedBytes": 18707784,
-                "peakRssBytes": 94793728,
-                "phase": "after",
-                "rssBytes": 94257152
-              }
-            ],
-            "details": {
-              "graph": "",
-              "object": "Ontology Visualization Benchmark (OntoViBe)",
-              "predicate": "http://purl.org/dc/elements/1.1/title",
-              "subject": "http://ontovibe.visualdataweb.org"
-            },
-            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
-            "networkAttempts": 0,
-            "phase": "public-load",
-            "refusalNanos": [
-              51676600
-            ],
-            "sampleId": "js-cold-1",
-            "status": "failed",
-            "wallNanos": []
-          },
-          {
-            "category": "UNSUPPORTED_CONSTRUCT",
-            "checkpoints": [
-              {
-                "arrayBufferBytes": 343907,
-                "externalBytes": 5181671,
-                "heapTotalBytes": 30081024,
-                "heapUsedBytes": 20481088,
-                "peakRssBytes": 92061696,
-                "phase": "before",
-                "rssBytes": 91447296
-              },
-              {
-                "arrayBufferBytes": 363603,
-                "externalBytes": 4922812,
-                "heapTotalBytes": 31453184,
-                "heapUsedBytes": 18739528,
-                "peakRssBytes": 93908992,
-                "phase": "after",
-                "rssBytes": 93437952
-              }
-            ],
-            "details": {
-              "graph": "",
-              "object": "Ontology Visualization Benchmark (OntoViBe)",
-              "predicate": "http://purl.org/dc/elements/1.1/title",
-              "subject": "http://ontovibe.visualdataweb.org"
-            },
-            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
-            "networkAttempts": 0,
-            "phase": "public-load",
-            "refusalNanos": [
-              50743600
-            ],
-            "sampleId": "js-cold-2",
-            "status": "failed",
-            "wallNanos": []
-          }
-        ],
-        "warm": {
-          "category": "UNSUPPORTED_CONSTRUCT",
-          "checkpoints": [],
-          "details": {
-            "graph": "",
-            "object": "Ontology Visualization Benchmark (OntoViBe)",
-            "predicate": "http://purl.org/dc/elements/1.1/title",
-            "subject": "http://ontovibe.visualdataweb.org"
-          },
-          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
-          "networkAttempts": 0,
-          "phase": "public-load",
-          "refusalNanos": [
-            8166600,
-            6432200,
-            5645700,
-            5161200,
-            5170500
-          ],
-          "sampleId": "js-warm-0",
-          "status": "failed",
-          "wallNanos": []
-        }
-      },
-      "work": {
-        "status": "diagnostic-only",
-        "reason": "An independent untimed comparison has not established equivalent completed loads"
-      },
-      "javaSeries": {
-        "caseId": "bf3b5c12a67bbf6cd1ec02f30b728cd8ebfdef49071386a9cf1d9ea216b1ec2e",
-        "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26"
-      }
-    },
-    {
-      "caseId": "7849c8ed034d7a72331c1b522b08628915fb62c6f78b42e6bc956d18a948ee77",
-      "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26",
-      "subject": "25a23767980608e05f6d0f34fe1b311b4f99fda3a7083bfdafc8a1bdf4d9ce19",
-      "settings": {
-        "behaviorProfileId": "java-owlapi-5.5.1",
-        "compareMappedModels": true,
-        "parsingMode": "strict"
-      },
-      "status": "incomplete",
-      "measures": {
-        "behavior": "incomplete",
-        "performance": "diagnostic-only",
-        "structure": "blocked"
-      },
-      "offline": true,
-      "js": {
-        "effectiveSettings": {
-          "behaviorProfileId": "java-owlapi-5.5.1",
-          "defaultBehaviorProfileId": "normative-v1",
-          "documentIRI": "http://ontovibe.visualdataweb.org",
-          "parsingMode": "strict",
-          "remoteImports": true,
-          "remoteJsonLdContexts": true,
           "syntax": "turtle"
         },
         "operation": "loadOntologyGraphFromOntologyDocument",
@@ -426,21 +156,21 @@
             "checkpoints": [
               {
                 "arrayBufferBytes": 343907,
-                "externalBytes": 5181608,
-                "heapTotalBytes": 30867456,
-                "heapUsedBytes": 20720072,
-                "peakRssBytes": 92192768,
+                "externalBytes": 5181671,
+                "heapTotalBytes": 30343168,
+                "heapUsedBytes": 20699064,
+                "peakRssBytes": 94601216,
                 "phase": "before",
-                "rssBytes": 91828224
+                "rssBytes": 93806592
               },
               {
-                "arrayBufferBytes": 362479,
-                "externalBytes": 4921688,
-                "heapTotalBytes": 32501760,
-                "heapUsedBytes": 18916488,
-                "peakRssBytes": 94613504,
+                "arrayBufferBytes": 363603,
+                "externalBytes": 4922812,
+                "heapTotalBytes": 31981568,
+                "heapUsedBytes": 18632592,
+                "peakRssBytes": 96489472,
                 "phase": "after",
-                "rssBytes": 94408704
+                "rssBytes": 95928320
               }
             ],
             "details": {
@@ -453,7 +183,7 @@
             "networkAttempts": 0,
             "phase": "public-load",
             "refusalNanos": [
-              54367900
+              54333400
             ],
             "sampleId": "js-cold-0",
             "status": "failed",
@@ -464,21 +194,21 @@
             "checkpoints": [
               {
                 "arrayBufferBytes": 343907,
-                "externalBytes": 5181608,
-                "heapTotalBytes": 29818880,
-                "heapUsedBytes": 20462352,
-                "peakRssBytes": 91824128,
+                "externalBytes": 5181671,
+                "heapTotalBytes": 30081024,
+                "heapUsedBytes": 20722560,
+                "peakRssBytes": 94064640,
                 "phase": "before",
-                "rssBytes": 91242496
+                "rssBytes": 93569024
               },
               {
-                "arrayBufferBytes": 362479,
-                "externalBytes": 4921688,
-                "heapTotalBytes": 31977472,
-                "heapUsedBytes": 18906856,
-                "peakRssBytes": 94384128,
+                "arrayBufferBytes": 363603,
+                "externalBytes": 4922812,
+                "heapTotalBytes": 31981568,
+                "heapUsedBytes": 18700560,
+                "peakRssBytes": 96202752,
                 "phase": "after",
-                "rssBytes": 94044160
+                "rssBytes": 95858688
               }
             ],
             "details": {
@@ -491,7 +221,7 @@
             "networkAttempts": 0,
             "phase": "public-load",
             "refusalNanos": [
-              52579100
+              53918700
             ],
             "sampleId": "js-cold-1",
             "status": "failed",
@@ -502,21 +232,21 @@
             "checkpoints": [
               {
                 "arrayBufferBytes": 343907,
-                "externalBytes": 5181608,
+                "externalBytes": 5181671,
                 "heapTotalBytes": 30605312,
-                "heapUsedBytes": 20721864,
-                "peakRssBytes": 91795456,
+                "heapUsedBytes": 20727920,
+                "peakRssBytes": 94183424,
                 "phase": "before",
-                "rssBytes": 91357184
+                "rssBytes": 93876224
               },
               {
-                "arrayBufferBytes": 362479,
-                "externalBytes": 4921688,
-                "heapTotalBytes": 32501760,
-                "heapUsedBytes": 18969520,
-                "peakRssBytes": 94253056,
+                "arrayBufferBytes": 363603,
+                "externalBytes": 4922812,
+                "heapTotalBytes": 31719424,
+                "heapUsedBytes": 18596392,
+                "peakRssBytes": 96370688,
                 "phase": "after",
-                "rssBytes": 93396992
+                "rssBytes": 95608832
               }
             ],
             "details": {
@@ -529,7 +259,7 @@
             "networkAttempts": 0,
             "phase": "public-load",
             "refusalNanos": [
-              54123400
+              55142000
             ],
             "sampleId": "js-cold-2",
             "status": "failed",
@@ -549,11 +279,11 @@
           "networkAttempts": 0,
           "phase": "public-load",
           "refusalNanos": [
-            8185800,
-            6526200,
-            5715500,
-            5099100,
-            5345800
+            8851700,
+            6500000,
+            6549600,
+            5688000,
+            5418500
           ],
           "sampleId": "js-warm-0",
           "status": "failed",
@@ -566,13 +296,283 @@
       },
       "javaSeries": {
         "caseId": "bf3b5c12a67bbf6cd1ec02f30b728cd8ebfdef49071386a9cf1d9ea216b1ec2e",
-        "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26"
+        "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96"
+      }
+    },
+    {
+      "caseId": "7849c8ed034d7a72331c1b522b08628915fb62c6f78b42e6bc956d18a948ee77",
+      "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96",
+      "subject": "fd706d6ba36ceef2575ddd68fb19dfe0a5f1254d85968c950a0ebaff6f25a9fd",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "compareMappedModels": true,
+        "parsingMode": "strict"
+      },
+      "status": "incomplete",
+      "measures": {
+        "behavior": "incomplete",
+        "performance": "diagnostic-only",
+        "structure": "blocked"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://ontovibe.visualdataweb.org",
+          "parsingMode": "strict",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "turtle"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "category": "UNSUPPORTED_CONSTRUCT",
+          "details": {
+            "graph": "",
+            "object": "Ontology Visualization Benchmark (OntoViBe)",
+            "predicate": "http://purl.org/dc/elements/1.1/title",
+            "subject": "http://ontovibe.visualdataweb.org"
+          },
+          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+          "phase": "load",
+          "status": "failed"
+        },
+        "importRequests": [
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/external/BenchmarkOntologyModule.ttl",
+            "ontologyIRI": "http://ontovibe.visualdataweb.org/2.0/imported"
+          }
+        ],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://ontovibe.visualdataweb.org",
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "turtle",
+          "format": "RioTurtleDocumentFormat"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://ontovibe.visualdataweb.org",
+              "versionIRI": "http://ontovibe.visualdataweb.org/2.2"
+            },
+            "counts": {
+              "axioms": 217,
+              "directImports": 1,
+              "ontologyAnnotations": 13,
+              "anonymousIndividuals": 1
+            },
+            "imports": [
+              "http://ontovibe.visualdataweb.org/2.0/imported"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://ontovibe.visualdataweb.org",
+                "versionIRI": "http://ontovibe.visualdataweb.org/2.2"
+              },
+              {
+                "ontologyIRI": "http://ontovibe.visualdataweb.org/imported",
+                "versionIRI": "http://ontovibe.visualdataweb.org/2.0/imported"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "documentComparisons": [
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/external/BenchmarkOntologyModule.ttl",
+            "comparison": {
+              "status": "blocked",
+              "reason": "JS direct model is unavailable"
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://ontovibe.visualdataweb.org",
+            "comparison": {
+              "status": "blocked",
+              "reason": "JS direct model is unavailable"
+            },
+            "unparsedRdf": []
+          }
+        ],
+        "structure": {
+          "status": "blocked",
+          "reason": "JS Functional model is unavailable"
+        },
+        "importRequests": {
+          "http://ontovibe.visualdataweb.org/2.0/imported": "https://haddenindustries.com/ontology/external/BenchmarkOntologyModule.ttl"
+        },
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181608,
+                "heapTotalBytes": 30605312,
+                "heapUsedBytes": 20719040,
+                "peakRssBytes": 94003200,
+                "phase": "before",
+                "rssBytes": 93552640
+              },
+              {
+                "arrayBufferBytes": 362479,
+                "externalBytes": 4921688,
+                "heapTotalBytes": 32243712,
+                "heapUsedBytes": 18848624,
+                "peakRssBytes": 96346112,
+                "phase": "after",
+                "rssBytes": 96235520
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "Ontology Visualization Benchmark (OntoViBe)",
+              "predicate": "http://purl.org/dc/elements/1.1/title",
+              "subject": "http://ontovibe.visualdataweb.org"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              54923600
+            ],
+            "sampleId": "js-cold-0",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181608,
+                "heapTotalBytes": 30081024,
+                "heapUsedBytes": 20722040,
+                "peakRssBytes": 94130176,
+                "phase": "before",
+                "rssBytes": 93806592
+              },
+              {
+                "arrayBufferBytes": 362479,
+                "externalBytes": 4921688,
+                "heapTotalBytes": 32505856,
+                "heapUsedBytes": 19203424,
+                "peakRssBytes": 96722944,
+                "phase": "after",
+                "rssBytes": 96382976
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "Ontology Visualization Benchmark (OntoViBe)",
+              "predicate": "http://purl.org/dc/elements/1.1/title",
+              "subject": "http://ontovibe.visualdataweb.org"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              56127200
+            ],
+            "sampleId": "js-cold-1",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181608,
+                "heapTotalBytes": 30605312,
+                "heapUsedBytes": 20724912,
+                "peakRssBytes": 93954048,
+                "phase": "before",
+                "rssBytes": 93597696
+              },
+              {
+                "arrayBufferBytes": 362479,
+                "externalBytes": 4921688,
+                "heapTotalBytes": 32505856,
+                "heapUsedBytes": 18857488,
+                "peakRssBytes": 96698368,
+                "phase": "after",
+                "rssBytes": 96407552
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "Ontology Visualization Benchmark (OntoViBe)",
+              "predicate": "http://purl.org/dc/elements/1.1/title",
+              "subject": "http://ontovibe.visualdataweb.org"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              57732900
+            ],
+            "sampleId": "js-cold-2",
+            "status": "failed",
+            "wallNanos": []
+          }
+        ],
+        "warm": {
+          "category": "UNSUPPORTED_CONSTRUCT",
+          "checkpoints": [],
+          "details": {
+            "graph": "",
+            "object": "Ontology Visualization Benchmark (OntoViBe)",
+            "predicate": "http://purl.org/dc/elements/1.1/title",
+            "subject": "http://ontovibe.visualdataweb.org"
+          },
+          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+          "networkAttempts": 0,
+          "phase": "public-load",
+          "refusalNanos": [
+            8187300,
+            6356100,
+            6078600,
+            5155400,
+            5490400
+          ],
+          "sampleId": "js-warm-0",
+          "status": "failed",
+          "wallNanos": []
+        }
+      },
+      "work": {
+        "status": "diagnostic-only",
+        "reason": "An independent untimed comparison has not established equivalent completed loads"
+      },
+      "javaSeries": {
+        "caseId": "bf3b5c12a67bbf6cd1ec02f30b728cd8ebfdef49071386a9cf1d9ea216b1ec2e",
+        "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96"
       }
     },
     {
       "caseId": "bdbbdfcfdc9883996d4f0b32c77abca59bfc3b5a6952b32ec86a5b6a923bcf42",
-      "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26",
-      "subject": "25a23767980608e05f6d0f34fe1b311b4f99fda3a7083bfdafc8a1bdf4d9ce19",
+      "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96",
+      "subject": "fd706d6ba36ceef2575ddd68fb19dfe0a5f1254d85968c950a0ebaff6f25a9fd",
       "settings": {
         "behaviorProfileId": "normative-v1",
         "compareMappedModels": true,
@@ -690,12 +690,12 @@
       },
       "native": {
         "effectiveSettings": {
-          "syntax": "turtle",
-          "format": "RioTurtleDocumentFormat",
           "missingImports": "THROW_EXCEPTION",
-          "documentIRI": "http://ontovibe.visualdataweb.org",
+          "format": "RioTurtleDocumentFormat",
+          "syntax": "turtle",
+          "strict": false,
           "loadAnnotationAxioms": true,
-          "strict": false
+          "documentIRI": "http://ontovibe.visualdataweb.org"
         },
         "xmlSettings": {
           "jdk.xml.entityExpansionLimit": null,
@@ -742,7 +742,7 @@
               "category": null,
               "path": null,
               "elapsedNanos": {
-                "groundComparison": 1557000
+                "groundComparison": 1467900
               }
             },
             "unparsedRdf": []
@@ -785,8 +785,8 @@
               },
               "detailStatus": "completed",
               "elapsedNanos": {
-                "groundComparison": 2505000,
-                "differenceRendering": 11031500
+                "groundComparison": 2260000,
+                "differenceRendering": 12181500
               }
             },
             "unparsedRdf": []
@@ -853,8 +853,8 @@
           },
           "detailStatus": "completed",
           "elapsedNanos": {
-            "groundComparison": 1004700,
-            "differenceRendering": 2491600
+            "groundComparison": 1089200,
+            "differenceRendering": 2536000
           }
         },
         "importRequests": {
@@ -870,56 +870,27 @@
               {
                 "arrayBufferBytes": 343907,
                 "externalBytes": 5181675,
-                "heapTotalBytes": 30867456,
-                "heapUsedBytes": 20698544,
-                "peakRssBytes": 92487680,
+                "heapTotalBytes": 30343168,
+                "heapUsedBytes": 20728480,
+                "peakRssBytes": 94240768,
                 "phase": "before",
-                "rssBytes": 92110848
+                "rssBytes": 93569024
               },
               {
                 "arrayBufferBytes": 365395,
                 "externalBytes": 4924604,
-                "heapTotalBytes": 33288192,
-                "heapUsedBytes": 22371808,
-                "peakRssBytes": 95191040,
+                "heapTotalBytes": 32768000,
+                "heapUsedBytes": 22179616,
+                "peakRssBytes": 96948224,
                 "phase": "after",
-                "rssBytes": 95191040
+                "rssBytes": 96608256
               }
             ],
             "networkAttempts": 0,
             "sampleId": "js-cold-0",
             "status": "completed",
             "wallNanos": [
-              60910700
-            ]
-          },
-          {
-            "axioms": 216,
-            "checkpoints": [
-              {
-                "arrayBufferBytes": 343907,
-                "externalBytes": 5181675,
-                "heapTotalBytes": 30867456,
-                "heapUsedBytes": 20719672,
-                "peakRssBytes": 92712960,
-                "phase": "before",
-                "rssBytes": 92143616
-              },
-              {
-                "arrayBufferBytes": 365395,
-                "externalBytes": 4924604,
-                "heapTotalBytes": 32763904,
-                "heapUsedBytes": 22185496,
-                "peakRssBytes": 95191040,
-                "phase": "after",
-                "rssBytes": 95191040
-              }
-            ],
-            "networkAttempts": 0,
-            "sampleId": "js-cold-1",
-            "status": "completed",
-            "wallNanos": [
-              58508900
+              58290400
             ]
           },
           {
@@ -929,26 +900,55 @@
                 "arrayBufferBytes": 343907,
                 "externalBytes": 5181675,
                 "heapTotalBytes": 30605312,
-                "heapUsedBytes": 20703680,
-                "peakRssBytes": 91979776,
+                "heapUsedBytes": 20701152,
+                "peakRssBytes": 94613504,
                 "phase": "before",
-                "rssBytes": 91881472
+                "rssBytes": 93904896
               },
               {
                 "arrayBufferBytes": 365395,
                 "externalBytes": 4924604,
-                "heapTotalBytes": 33026048,
-                "heapUsedBytes": 22211248,
-                "peakRssBytes": 94834688,
+                "heapTotalBytes": 32505856,
+                "heapUsedBytes": 22278000,
+                "peakRssBytes": 96915456,
                 "phase": "after",
-                "rssBytes": 94834688
+                "rssBytes": 96915456
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              63919400
+            ]
+          },
+          {
+            "axioms": 216,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181675,
+                "heapTotalBytes": 30867456,
+                "heapUsedBytes": 20718744,
+                "peakRssBytes": 94203904,
+                "phase": "before",
+                "rssBytes": 93790208
+              },
+              {
+                "arrayBufferBytes": 365395,
+                "externalBytes": 4924604,
+                "heapTotalBytes": 33292288,
+                "heapUsedBytes": 22307000,
+                "peakRssBytes": 97599488,
+                "phase": "after",
+                "rssBytes": 97599488
               }
             ],
             "networkAttempts": 0,
             "sampleId": "js-cold-2",
             "status": "completed",
             "wallNanos": [
-              54737600
+              64284200
             ]
           }
         ],
@@ -959,11 +959,11 @@
           "sampleId": "js-warm-0",
           "status": "completed",
           "wallNanos": [
-            9137600,
-            8093700,
-            7360700,
-            6191500,
-            6306900
+            9965800,
+            8225800,
+            7838400,
+            6562700,
+            6678600
           ]
         }
       },
@@ -973,13 +973,13 @@
       },
       "javaSeries": {
         "caseId": "bf3b5c12a67bbf6cd1ec02f30b728cd8ebfdef49071386a9cf1d9ea216b1ec2e",
-        "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26"
+        "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96"
       }
     },
     {
       "caseId": "bf3b5c12a67bbf6cd1ec02f30b728cd8ebfdef49071386a9cf1d9ea216b1ec2e",
-      "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26",
-      "subject": "25a23767980608e05f6d0f34fe1b311b4f99fda3a7083bfdafc8a1bdf4d9ce19",
+      "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96",
+      "subject": "fd706d6ba36ceef2575ddd68fb19dfe0a5f1254d85968c950a0ebaff6f25a9fd",
       "settings": {
         "behaviorProfileId": "java-owlapi-5.5.1",
         "compareMappedModels": true,
@@ -1158,7 +1158,7 @@
               "category": null,
               "path": null,
               "elapsedNanos": {
-                "groundComparison": 1680000
+                "groundComparison": 1562100
               }
             },
             "unparsedRdf": []
@@ -1170,9 +1170,9 @@
               "category": null,
               "path": null,
               "elapsedNanos": {
-                "groundComparison": 2662100,
-                "componentConstruction": 272300,
-                "bijection": 14869700
+                "groundComparison": 2551700,
+                "componentConstruction": 178800,
+                "bijection": 12288800
               }
             },
             "unparsedRdf": []
@@ -1208,9 +1208,9 @@
           "category": null,
           "path": null,
           "elapsedNanos": {
-            "groundComparison": 1237500,
-            "componentConstruction": 17900,
-            "bijection": 183900
+            "groundComparison": 1110900,
+            "componentConstruction": 20600,
+            "bijection": 207900
           }
         },
         "importRequests": {
@@ -1226,27 +1226,27 @@
               {
                 "arrayBufferBytes": 343907,
                 "externalBytes": 5181612,
-                "heapTotalBytes": 30343168,
-                "heapUsedBytes": 20464896,
-                "peakRssBytes": 91340800,
+                "heapTotalBytes": 30605312,
+                "heapUsedBytes": 20720992,
+                "peakRssBytes": 94023680,
                 "phase": "before",
-                "rssBytes": 90959872
+                "rssBytes": 93704192
               },
               {
                 "arrayBufferBytes": 367271,
                 "externalBytes": 4926480,
-                "heapTotalBytes": 31715328,
-                "heapUsedBytes": 21026472,
-                "peakRssBytes": 94220288,
+                "heapTotalBytes": 31981568,
+                "heapUsedBytes": 21109080,
+                "peakRssBytes": 96690176,
                 "phase": "after",
-                "rssBytes": 93839360
+                "rssBytes": 96296960
               }
             ],
             "networkAttempts": 0,
             "sampleId": "js-cold-0",
             "status": "completed",
             "wallNanos": [
-              55312500
+              56263200
             ]
           },
           {
@@ -1255,27 +1255,27 @@
               {
                 "arrayBufferBytes": 343907,
                 "externalBytes": 5181612,
-                "heapTotalBytes": 30605312,
-                "heapUsedBytes": 20718536,
-                "peakRssBytes": 91906048,
+                "heapTotalBytes": 30343168,
+                "heapUsedBytes": 20711312,
+                "peakRssBytes": 93892608,
                 "phase": "before",
-                "rssBytes": 91467776
+                "rssBytes": 93470720
               },
               {
                 "arrayBufferBytes": 367271,
                 "externalBytes": 4926480,
-                "heapTotalBytes": 32763904,
-                "heapUsedBytes": 20985288,
-                "peakRssBytes": 94650368,
+                "heapTotalBytes": 32243712,
+                "heapUsedBytes": 20980064,
+                "peakRssBytes": 96747520,
                 "phase": "after",
-                "rssBytes": 93863936
+                "rssBytes": 96063488
               }
             ],
             "networkAttempts": 0,
             "sampleId": "js-cold-1",
             "status": "completed",
             "wallNanos": [
-              56227100
+              57197900
             ]
           },
           {
@@ -1285,26 +1285,26 @@
                 "arrayBufferBytes": 343907,
                 "externalBytes": 5181612,
                 "heapTotalBytes": 30605312,
-                "heapUsedBytes": 20475592,
-                "peakRssBytes": 91717632,
+                "heapUsedBytes": 20701368,
+                "peakRssBytes": 93863936,
                 "phase": "before",
-                "rssBytes": 91258880
+                "rssBytes": 93810688
               },
               {
                 "arrayBufferBytes": 367271,
                 "externalBytes": 4926480,
-                "heapTotalBytes": 31977472,
-                "heapUsedBytes": 21044552,
-                "peakRssBytes": 94212096,
+                "heapTotalBytes": 32505856,
+                "heapUsedBytes": 21093560,
+                "peakRssBytes": 96940032,
                 "phase": "after",
-                "rssBytes": 93880320
+                "rssBytes": 96473088
               }
             ],
             "networkAttempts": 0,
             "sampleId": "js-cold-2",
             "status": "completed",
             "wallNanos": [
-              56788300
+              58334300
             ]
           }
         ],
@@ -1315,11 +1315,11 @@
           "sampleId": "js-warm-0",
           "status": "completed",
           "wallNanos": [
-            10678600,
-            7544400,
-            7111100,
-            6152400,
-            6085900
+            8833000,
+            7490300,
+            6865100,
+            5722200,
+            5782200
           ]
         }
       },
@@ -1328,38 +1328,38 @@
       },
       "javaSeries": {
         "caseId": "bf3b5c12a67bbf6cd1ec02f30b728cd8ebfdef49071386a9cf1d9ea216b1ec2e",
-        "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26"
+        "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96"
       }
     }
   ],
   "catalogueCommit": "2e3eb9085468cbfdcbf22ad45e4cc0659b1da879",
   "javaSeries": {
     "caseId": "bf3b5c12a67bbf6cd1ec02f30b728cd8ebfdef49071386a9cf1d9ea216b1ec2e",
-    "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26",
+    "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96",
     "cold": [
       {
         "axioms": 217,
         "checkpoints": [
           {
             "heapTotalBytes": 534773760,
-            "heapUsedBytes": 37899328,
-            "peakRssBytes": 108036096,
+            "heapUsedBytes": 37375040,
+            "peakRssBytes": 109113344,
             "phase": "before",
-            "rssBytes": 108036096
+            "rssBytes": 109113344
           },
           {
             "heapTotalBytes": 534773760,
-            "heapUsedBytes": 21134400,
-            "peakRssBytes": 137883648,
+            "heapUsedBytes": 19561536,
+            "peakRssBytes": 139993088,
             "phase": "after",
-            "rssBytes": 137617408
+            "rssBytes": 139464704
           }
         ],
         "networkAttempts": 0,
         "sampleId": "java-cold-0",
         "status": "completed",
         "wallNanos": [
-          210807400
+          211279100
         ]
       },
       {
@@ -1368,23 +1368,23 @@
           {
             "heapTotalBytes": 534773760,
             "heapUsedBytes": 37375040,
-            "peakRssBytes": 107216896,
+            "peakRssBytes": 107380736,
             "phase": "before",
-            "rssBytes": 107216896
+            "rssBytes": 107380736
           },
           {
             "heapTotalBytes": 534773760,
-            "heapUsedBytes": 19745216,
-            "peakRssBytes": 138031104,
+            "heapUsedBytes": 20073536,
+            "peakRssBytes": 137711616,
             "phase": "after",
-            "rssBytes": 138031104
+            "rssBytes": 137539584
           }
         ],
         "networkAttempts": 0,
         "sampleId": "java-cold-1",
         "status": "completed",
         "wallNanos": [
-          218849800
+          218034400
         ]
       },
       {
@@ -1392,24 +1392,24 @@
         "checkpoints": [
           {
             "heapTotalBytes": 534773760,
-            "heapUsedBytes": 36850752,
-            "peakRssBytes": 107315200,
+            "heapUsedBytes": 37899328,
+            "peakRssBytes": 107466752,
             "phase": "before",
-            "rssBytes": 107315200
+            "rssBytes": 107466752
           },
           {
             "heapTotalBytes": 534773760,
-            "heapUsedBytes": 19024960,
-            "peakRssBytes": 139161600,
+            "heapUsedBytes": 20499536,
+            "peakRssBytes": 137371648,
             "phase": "after",
-            "rssBytes": 138952704
+            "rssBytes": 137371648
           }
         ],
         "networkAttempts": 0,
         "sampleId": "java-cold-2",
         "status": "completed",
         "wallNanos": [
-          212760900
+          214718500
         ]
       }
     ],
@@ -1420,11 +1420,11 @@
       "sampleId": "java-warm-0",
       "status": "completed",
       "wallNanos": [
-        16528900,
-        18778600,
-        19119000,
-        17077300,
-        15690100
+        19473200,
+        19571900,
+        20836300,
+        17662100,
+        15518200
       ]
     },
     "basis": "82a4bd79cb13ad65354403b47a9f21a391d80ec40a53a5bb74c6954770dcb20b",
