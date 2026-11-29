@@ -1,4 +1,8 @@
-import { OWLOntologyLoaderConfiguration } from "../../index.js";
+import {
+  OWLManager,
+  OWLOntologyLoaderConfiguration,
+  StringDocumentSource,
+} from "../../index.js";
 import { OWLObjectKind } from "../../model/index.js";
 import { rdfDataFactory, rdfDatasetFactory } from "../rdfjs/environment.js";
 import { RdfToOwlTranslator } from "./rdfToOwlTranslator.js";
@@ -8,6 +12,58 @@ const RDFS = "http://www.w3.org/2000/01/rdf-schema#";
 const OWL = "http://www.w3.org/2002/07/owl#";
 const XSD = "http://www.w3.org/2001/XMLSchema#";
 const EX = "https://example.com/";
+
+test.each([
+  ["java-owlapi-5.5.1", 1],
+  ["normative-v1", 0],
+])(
+  "%s distinguishes an orphan hasSelf literal from a restriction reached by a class axiom",
+  async (behaviorProfileId, expected) => {
+    const text = `@prefix : <urn:test:> . @prefix owl: <${OWL}> . @prefix rdfs: <${RDFS}> .
+      :o a owl:Ontology . :p a owl:ObjectProperty . :C a owl:Class .
+      _:used a owl:Restriction ; owl:onProperty :p ; owl:hasSelf true .
+      _:orphan a owl:Restriction ; owl:onProperty :p ; owl:hasSelf true .
+      :C rdfs:subClassOf _:used .`;
+    const source = new StringDocumentSource(text, {
+      contentType: "text/turtle",
+      documentIRI: "urn:test:source",
+    });
+    const manager = OWLManager.createOWLOntologyManager({ behaviorProfileId });
+    const ontology = await manager.loadOntologyFromOntologyDocument(source, {
+      parsingMode: "compatible",
+    });
+    const axioms = [...ontology.getAxioms()];
+    expect(
+      axioms.filter(
+        (a) =>
+          a.kind === "OWLSubClassOfAxiom" &&
+          a.superClass.kind === "OWLObjectHasSelf",
+      ),
+    ).toHaveLength(1);
+    const residual = axioms.filter(
+      (a) =>
+        a.kind === "OWLAnnotationAssertionAxiom" &&
+        a.property.iri.value === OWL + "hasSelf",
+    );
+    expect(residual).toHaveLength(expected);
+    if (expected) {
+      expect(residual[0].subject.kind).toBe("OWLAnonymousIndividual");
+      expect(residual[0].value.lexicalForm).toBe("true");
+      expect(residual[0].value.datatype.iri.value).toBe(XSD + "boolean");
+    }
+    const withoutAnnotations = await OWLManager.createOWLOntologyManager({
+      behaviorProfileId,
+    }).loadOntologyFromOntologyDocument(source, {
+      parsingMode: "compatible",
+      loadAnnotationAxioms: false,
+    });
+    expect(
+      [...withoutAnnotations.getAxioms()].some(
+        (a) => a.kind === "OWLAnnotationAssertionAxiom",
+      ),
+    ).toBe(false);
+  },
+);
 
 const nn = (value) => rdfDataFactory.namedNode(value);
 const bn = (value) => rdfDataFactory.blankNode(value);

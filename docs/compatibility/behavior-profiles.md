@@ -287,6 +287,14 @@ A property expression recovered inside a restriction can coexist with an annotat
 An object-property declaration in the document or its imports, an explicit inverse-property link, or a known class range can still identify an object-property assertion.
 An `owl:equivalentProperty` link requires an established role on both sides and remains in the unparsed RDF metadata when a role is missing.
 When a property has both object and annotation declarations, the Java profile reads an IRI range as an annotation property range and still uses the object role where a logical axiom requires it.
+In compatible mode the released Java domain handler prefers an available object role even when the same property has a literal range.
+FOAF and SIOC therefore retain object-property domains alongside data-property ranges.
+The Java subproperty handler can use the super-property's category for the axiom, preserving `SubAnnotationPropertyOf(foaf:name rdfs:label)`.
+Normative v1 continues to use range evidence for the domain and to diagnose unsupported crossings of the annotation category.
+
+For a self-restriction used by a class axiom, both profiles reconstruct `ObjectHasSelf`.
+For an unused anonymous restriction in OntoViBe, the Java-compatible reader retains the remaining `owl:hasSelf` literal as an annotation assertion when annotation loading is enabled.
+Normative v1 emits no axiom for that disconnected expression.
 
 Java processes inverse object property axioms after the annotation pass, so their reified annotations are absent from the reconstructed axioms.
 

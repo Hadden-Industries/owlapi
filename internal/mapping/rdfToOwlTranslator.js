@@ -29,6 +29,7 @@ import { OntologyBuildBuffer } from "../model/ontologyBuildBuffer.js";
 import { requireTwoDistinctBooleanOperands } from "../model/setConstructs.js";
 import { OntologyBehaviorContext } from "../behavior/ontologyBehaviorContext.js";
 import { readSourceStatementCount } from "../rdfjs/sourceStatementCount.js";
+import { rdfDataFactory } from "../rdfjs/environment.js";
 import { createRdfReadView } from "./rdfReadView.js";
 import { repeatedClassExpression } from "./repeatedClassExpression.js";
 import { selectOntologyGraph } from "../rdfjs/graphPolicy.js";
@@ -650,6 +651,7 @@ class RdfGraphInterpreter {
   #execution;
   #individualIris = new Set();
   #javaAssertionObjectPropertyIris;
+  #javaPunnedPropertyRoles;
   #defersJavaRdfOntologyId = false;
   #javaRdfOntologyIdCandidates;
   #listOwners = new Map();
@@ -1313,14 +1315,79 @@ class RdfGraphInterpreter {
       this.#javaAssertionObjectPropertyIris = new Set(this.#objectPropertyIris);
     }
     await this.#readOntologyHeader();
-    await this.#readExpressionDefinitions();
+    // Java consumes owl:hasSelf while translating an expression for a real
+    // axiom. An eager scan of disconnected expressions would erase the literal
+    // before its anonymous-subject annotation handler sees it.
+    const selfStatements =
+      this.#configuration.parsingMode === "compatible" &&
+      this.#rdfReconstructionPolicy.recoversUnusedSelfRestrictions
+        ? this.#dataset.match(
+            null,
+            rdfDataFactory.namedNode(OWL_VOCABULARY.hasSelf),
+            null,
+            null,
+          )
+        : undefined;
+    const deferredClasses = selfStatements?.size ? [] : undefined;
+    await this.#readExpressionDefinitions(deferredClasses);
     await this.#readNamedDatatypeRestrictions();
     await this.#readRetainedRdfs();
     await this.#readClassAxioms();
     await this.#readPropertyAxioms();
     await this.#readNaryAxioms();
     await this.#readKeysAndAssertions();
+    if (deferredClasses)
+      await this.#finishDeferredClassDefinitions(
+        deferredClasses,
+        selfStatements,
+      );
     await this.#accountForUnconsumedTriples();
+  }
+
+  async #finishDeferredClassDefinitions(classes, selfStatements) {
+    const unowned = new Set();
+    for (const quad of selfStatements) {
+      this.#execution.check();
+      if (
+        quad.subject.termType !== "BlankNode" ||
+        quad.object.termType !== "Literal" ||
+        this.#isConsumed(quad) ||
+        this.#reificationNodes.has(this.#termIndexKey(quad.subject))
+      )
+        continue;
+      unowned.add(this.#termIndexKey(quad.subject));
+      if (this.#configuration.loadAnnotationAxioms) {
+        this.#addAxiomWithAnnotationGroups(
+          this.#dataFactory.getOWLAnnotationAssertionAxiom(
+            this.#dataFactory.getOWLAnnotationProperty(
+              this.#iri.create(OWL_VOCABULARY.hasSelf),
+            ),
+            this.#annotationSubject(quad.subject),
+            this.#literal(quad.object),
+          ),
+          await this.#axiomAnnotationGroups(quad),
+        );
+      }
+      this.#consume(quad);
+    }
+    for (const term of classes) {
+      if (!unowned.has(this.#termIndexKey(term))) {
+        await this.#classExpression(term, 0);
+        continue;
+      }
+      // The native reader recognized the restriction node and property slot,
+      // but no owning axiom requested an ObjectHasSelf expression.
+      for (const quad of this.#outgoing(term, RDF_VOCABULARY.type))
+        if (
+          quad.object.value === OWL_VOCABULARY.Restriction ||
+          quad.object.value === OWL_VOCABULARY.Class
+        )
+          this.#consume(quad);
+      for (const quad of this.#outgoing(term, OWL_VOCABULARY.onProperty))
+        this.#consume(quad);
+      const yielded = this.#execution.cooperate();
+      if (yielded) await yielded;
+    }
   }
 
   #recordRdfsRole(term, type, origin = "use") {
@@ -1594,7 +1661,7 @@ class RdfGraphInterpreter {
     });
   }
 
-  async #readExpressionDefinitions() {
+  async #readExpressionDefinitions(deferredClasses) {
     const preservesOrphanDatatypeUnions =
       this.#configuration.parsingMode === "compatible" &&
       this.#rdfReconstructionPolicy.preservesUnparsedOrphanDatatypeUnions;
@@ -1638,7 +1705,10 @@ class RdfGraphInterpreter {
               continue;
             }
           }
-          await this.#classExpression(currentQuad.subject, 0);
+          if (deferredClasses) {
+            this.#anonymousClassNodes.add(termKey(currentQuad.subject));
+            deferredClasses.push(currentQuad.subject);
+          } else await this.#classExpression(currentQuad.subject, 0);
         } else if (
           [OWL_VOCABULARY.DataRange, RDFS_VOCABULARY.Datatype].includes(
             currentQuad.object.value,
@@ -3208,9 +3278,12 @@ class RdfGraphInterpreter {
         // Strict mode is left to the dispatch below, whose strict accessors
         // already reject the document and say more precisely why. Only the
         // compatible-mode recovery is at issue here.
-        if (
+        const crossing =
           this.#configuration.parsingMode === "compatible" &&
-          this.#isCrossCategorySubProperty(currentQuad)
+          this.#isCrossCategorySubProperty(currentQuad);
+        if (
+          crossing &&
+          !this.#rdfReconstructionPolicy.usesJavaResourcePropertyTyping
         ) {
           this.#consume(currentQuad);
           if (this.#configuration.collectWarnings) {
@@ -3225,7 +3298,11 @@ class RdfGraphInterpreter {
           }
           continue;
         }
-        if (
+        if (crossing) {
+          // The native subproperty handler first tries a shared logical role,
+          // then dispatches on the super-property's role for this axiom alone.
+          axiom = this.#javaCrossCategorySubProperty(currentQuad);
+        } else if (
           this.#isAnnotationPropertyTerm(currentQuad.subject, selectedCategory)
         ) {
           axiom = this.#dataFactory.getOWLSubAnnotationPropertyOfAxiom(
@@ -3307,6 +3384,9 @@ class RdfGraphInterpreter {
           continue;
         }
       } else if (predicate === RDFS_VOCABULARY.domain) {
+        const nativeRoles = this.#javaPunnedPropertyRoles?.get(
+          currentQuad.subject.value,
+        );
         const implicitAnnotationDomain =
           currentQuad.subject.termType === "NamedNode" &&
           this.#implicitAnnotationDomainIris?.has(currentQuad.subject.value);
@@ -3316,14 +3396,23 @@ class RdfGraphInterpreter {
         );
         const recoveredDataDomain =
           annotationProperty &&
-          this.#configuration.parsingMode === "compatible" &&
-          this.#rdfReconstructionPolicy.recoversDatatypePropertyRanges &&
-          currentQuad.subject.termType === "NamedNode" &&
-          this.#outgoing(currentQuad.subject, RDFS_VOCABULARY.range).some(
-            ({ object }) =>
-              object.termType === "BlankNode" && this.#isDataRangeTerm(object),
+          (nativeRoles?.includes("data") ||
+            (this.#configuration.parsingMode === "compatible" &&
+              this.#rdfReconstructionPolicy.recoversDatatypePropertyRanges &&
+              currentQuad.subject.termType === "NamedNode" &&
+              this.#outgoing(currentQuad.subject, RDFS_VOCABULARY.range).some(
+                ({ object }) =>
+                  object.termType === "BlankNode" &&
+                  this.#isDataRangeTerm(object),
+              )));
+        if (nativeRoles?.includes("object")) {
+          axiom = this.#dataFactory.getOWLObjectPropertyDomainAxiom(
+            this.#dataFactory.getOWLObjectProperty(
+              this.#iri.create(currentQuad.subject.value),
+            ),
+            await this.#classExpression(currentQuad.object, 0),
           );
-        if (
+        } else if (
           implicitAnnotationDomain ||
           (annotationProperty && !recoveredDataDomain)
         ) {
@@ -3938,6 +4027,9 @@ class RdfGraphInterpreter {
         categories.length === 2 &&
         categories.includes("annotation") &&
         categories.includes("data");
+      if (this.#rdfReconstructionPolicy.usesJavaResourcePropertyTyping) {
+        (this.#javaPunnedPropertyRoles ??= new Map()).set(iri, categories);
+      }
       const evidenced = annotationForDataProperty
         ? { category: "annotation", evidence: "precedence" }
         : this.#categoryFromEvidence(iri, categories, declaredCategories);
@@ -5699,7 +5791,7 @@ class RdfGraphInterpreter {
     return this.#objectPropertyIris.has(term.value) ? "object" : null;
   }
 
-  // Only a crossing that involves the annotation category is refused. ADR 0005
+  // Normative compatible recovery discards crossings of the annotation category. ADR 0005
   // has evidence for recovering `data` against `object` - the oracle renders
   // `foaf:mbox_sha1sum` and `sioc:delivered_at`, and FOAF needs the axiom-local
   // reuse to load at all - so that recovery is left exactly as it is. It has no
@@ -5712,6 +5804,38 @@ class RdfGraphInterpreter {
       return false;
     }
     return subject === "annotation" || object === "annotation";
+  }
+
+  #javaCrossCategorySubProperty({ subject, object }) {
+    const roles = (term) =>
+      this.#javaPunnedPropertyRoles?.get(term.value) ?? [
+        this.#propertyCategoryOf(term),
+      ];
+    const sub = roles(subject),
+      sup = roles(object);
+    const left = this.#iri.create(subject.value),
+      right = this.#iri.create(object.value);
+    const factory = this.#dataFactory;
+    const logicalRoles = ["object", "data"];
+    const role =
+      logicalRoles.find((kind) => sub.includes(kind) && sup.includes(kind)) ??
+      logicalRoles.find((kind) => sup.includes(kind)) ??
+      "annotation";
+    if (role === "object") {
+      return factory.getOWLSubObjectPropertyOfAxiom(
+        factory.getOWLObjectProperty(left),
+        factory.getOWLObjectProperty(right),
+      );
+    }
+    if (role === "data")
+      return factory.getOWLSubDataPropertyOfAxiom(
+        factory.getOWLDataProperty(left),
+        factory.getOWLDataProperty(right),
+      );
+    return factory.getOWLSubAnnotationPropertyOfAxiom(
+      factory.getOWLAnnotationProperty(left),
+      factory.getOWLAnnotationProperty(right),
+    );
   }
 
   #isAnnotationPropertyTerm(term, selectedCategory) {

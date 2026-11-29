@@ -36,6 +36,51 @@ const load = (text, parsingMode) =>
   );
 
 describe("cross-category property declarations", () => {
+  it.each([
+    ["java-owlapi-5.5.1", "OWLObjectPropertyDomainAxiom"],
+    ["normative-v1", "OWLDataPropertyDomainAxiom"],
+  ])(
+    "uses the %s domain role independently of its literal range",
+    async (behaviorProfileId, kind) => {
+      const xml = `<rdf:RDF xmlns:rdf="${RDF}" xmlns:rdfs="${RDFS}" xmlns:owl="${OWL}">
+      <owl:Ontology rdf:about="urn:test:roles"/><owl:Class rdf:about="urn:test:C"/>
+      <owl:DatatypeProperty rdf:about="urn:test:foaf"><rdf:type rdf:resource="${OWL}InverseFunctionalProperty"/>
+        <rdfs:domain rdf:resource="urn:test:C"/><rdfs:range rdf:resource="${RDFS}Literal"/></owl:DatatypeProperty>
+      <owl:ObjectProperty rdf:about="urn:test:sioc"><rdf:type rdf:resource="${OWL}DatatypeProperty"/>
+        <rdfs:domain rdf:resource="urn:test:C"/><rdfs:range rdf:resource="${RDFS}Literal"/></owl:ObjectProperty>
+      <owl:DatatypeProperty rdf:about="urn:test:ordinary"><rdfs:domain rdf:resource="urn:test:C"/></owl:DatatypeProperty>
+    </rdf:RDF>`;
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId,
+      });
+      const ontology = await manager.loadOntologyFromOntologyDocument(
+        new StringDocumentSource(xml, { contentType: "application/rdf+xml" }),
+        { parsingMode: "compatible" },
+      );
+      const axioms = [...ontology.getAxioms()];
+      for (const iri of ["urn:test:sioc", "urn:test:foaf"]) {
+        const uses = axioms.filter((a) => a.property?.iri?.value === iri);
+        expect(
+          uses
+            .filter((a) => a.kind.endsWith("PropertyDomainAxiom"))
+            .map((a) => a.kind),
+        ).toEqual([kind]);
+        expect(
+          uses
+            .filter((a) => a.kind.endsWith("PropertyRangeAxiom"))
+            .map((a) => a.kind),
+        ).toEqual(["OWLDataPropertyRangeAxiom"]);
+      }
+      expect(axioms).toContainEqual(
+        expect.objectContaining({
+          kind: "OWLDataPropertyDomainAxiom",
+          property: expect.objectContaining({
+            iri: expect.objectContaining({ value: "urn:test:ordinary" }),
+          }),
+        }),
+      );
+    },
+  );
   it("reconstructs an IRI range as an annotation range for a Java object and annotation property", async () => {
     const manager = OWLManager.createOWLOntologyManager({
       behaviorProfileId: "java-owlapi-5.5.1",

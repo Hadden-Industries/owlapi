@@ -56,6 +56,40 @@ const objectPropertySubPropertyOf = `
   </owl:ObjectProperty>`;
 
 describe("rdfs:subPropertyOf across two property categories", () => {
+  it.each([
+    ["java-owlapi-5.5.1", 1],
+    ["normative-v1", 0],
+  ])(
+    "%s applies its own recovery to a datatype property below rdfs:label",
+    async (behaviorProfileId, expected) => {
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId,
+      });
+      const { ontology, documents } =
+        await manager.loadOntologyGraphFromOntologyDocument(
+          new StringDocumentSource(
+            document(
+              `<owl:DatatypeProperty rdf:about="urn:test:name"><rdfs:subPropertyOf rdf:resource="${LABEL}"/></owl:DatatypeProperty>`,
+            ),
+            { contentType: "application/rdf+xml" },
+          ),
+          { parsingMode: "compatible", collectWarnings: true },
+        );
+      const sub = [...ontology.getAxioms()].filter(
+        (a) => a.kind === "OWLSubAnnotationPropertyOfAxiom",
+      );
+      expect(sub).toHaveLength(expected);
+      if (expected) {
+        expect(sub[0].subProperty.iri.value).toBe("urn:test:name");
+        expect(sub[0].superProperty.iri.value).toBe(LABEL);
+      }
+      expect(
+        documents[0].context.diagnostics.some(
+          (d) => d.code === "RDF_CROSS_CATEGORY_SUBPROPERTY",
+        ),
+      ).toBe(!expected);
+    },
+  );
   it("does not make a built-in annotation property an object property", async () => {
     const { ontology } = await load(objectPropertySubPropertyOf);
 
