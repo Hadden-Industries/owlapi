@@ -217,7 +217,7 @@ Call out any operation whose output shape imposes a measurable memory floor and 
 [gaz]: https://zenodo.org/records/18247183
 [workloads]: https://github.com/Hadden-Industries/owlapi/blob/zero-one-zero/util/benchmark-owlapi-java-parity.mjs
 [coverage]: https://github.com/Hadden-Industries/owlapi/blob/zero-one-zero/docs/performance/java-api-benchmark-coverage.json
-[performance-history]: https://github.com/Hadden-Industries/owlapi/blob/zero-one-zero/docs/performance/remaining-java-performance-implementation-results.md
+[performance-history]: https://github.com/Hadden-Industries/owlapi/blob/343a2e5717955e12f685b106818e25d5563fa451/docs/performance/remaining-java-performance-implementation-results.md
 [owl-structure]: https://www.w3.org/TR/owl2-syntax/
 [owl-rdf]: https://www.w3.org/TR/owl2-mapping-to-rdf/
 [api]: https://github.com/Hadden-Industries/owlapi/blob/zero-one-zero/API.md

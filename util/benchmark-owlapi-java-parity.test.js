@@ -1,9 +1,10 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { performance } from "node:perf_hooks";
 import { jest } from "@jest/globals";
+import { readComparisonReport } from "./owlapi-reference/comparison-report-evidence.mjs";
+import { oracleVersion } from "./owlapi-reference/comparison-oracle.mjs";
 import {
   BEHAVIOR_PROFILES,
   BENCHMARK_DEFINITIONS,
@@ -15,9 +16,6 @@ import {
   runJsProfileBenchmarks,
   writeJavaBaseline,
 } from "./benchmark-owlapi-java-parity.mjs";
-
-const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(MODULE_DIR, "..");
 
 describe("Public API performance parity harness (JS vs Java OWLAPI 5.5.1)", () => {
   test("retains unrounded wall samples, first use and even-sample median", async () => {
@@ -230,39 +228,30 @@ describe("Public API performance parity harness (JS vs Java OWLAPI 5.5.1)", () =
     }
   });
 
-  test("records durable Java 5.5.1 vs JS comparison artifacts covering all 70 benchmarks", () => {
-    const jsonPath = path.join(
-      REPO_ROOT,
-      "docs/performance/java-api-performance-comparison.json",
+  test("the current comparison contains the original Java and JS samples for both profiles of every benchmark", async () => {
+    const { index, api } = await readComparisonReport();
+    expect(index.javaOracle.version).toBe(oracleVersion);
+    expect(api.map((group) => group.id).sort()).toEqual(
+      BENCHMARK_DEFINITIONS.map((group) => group.id).sort(),
     );
-    const mdPath = path.join(
-      REPO_ROOT,
-      "docs/performance/java-api-performance-comparison.md",
-    );
-
-    expect(fs.existsSync(jsonPath)).toBe(true);
-    expect(fs.existsSync(mdPath)).toBe(true);
-
-    const report = JSON.parse(fs.readFileSync(jsonPath, "utf8"));
-    expect(report.schemaVersion).toBe(1);
-    expect(report.javaBaselinePath).toBe(
-      "docs/performance/java-owlapi-5.5.1-baseline.json",
-    );
-    expect(report.parameters.profiles).toEqual([
-      "java-owlapi-5.5.1",
-      "normative-v1",
-    ]);
-    expect(report.summary.totalBenchmarks).toBe(70);
-    expect(report.comparisons).toHaveLength(70);
-    expect(report.slowerApisRanked.length).toBe(report.summary.slowerInJsCount);
-
-    for (const entry of report.comparisons) {
-      expect(entry.java551.verificationCount).toBeGreaterThanOrEqual(0);
-      expect(entry.jsJavaOwlapi551.verificationCount).toBeGreaterThanOrEqual(0);
-      expect(entry.jsNormativeV1.verificationCount).toBeGreaterThanOrEqual(0);
-      expect(typeof entry.java551.medianWallMs).toBe("number");
-      expect(typeof entry.jsJavaOwlapi551.medianWallMs).toBe("number");
-      expect(typeof entry.jsNormativeV1.medianWallMs).toBe("number");
+    for (const group of api) {
+      expect(group.cases.map((c) => c.profile).sort()).toEqual(
+        [...BEHAVIOR_PROFILES].sort(),
+      );
+      for (const c of group.cases) {
+        const method = index.apiMethods[c.method];
+        expect(c.witness.caseId).toMatch(/^[0-9a-f]{64}$/u);
+        expect(c.jsTime.verificationCount).toBeGreaterThanOrEqual(0);
+        expect(c.jsTime.measurements).toHaveLength(c.operation.runCount);
+        expect(group.memory[c.profile]).toHaveLength(
+          method.memoryProtocol.coldSamples,
+        );
+      }
+      expect(group.javaTime.verificationCount).toBeGreaterThanOrEqual(0);
+      expect(group.javaTime.measurements.length).toBeGreaterThan(0);
+      expect(group.memory.java).toHaveLength(
+        index.apiMethods[group.javaMethod].memoryProtocol.coldSamples,
+      );
     }
   });
 });

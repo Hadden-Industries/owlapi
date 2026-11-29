@@ -6,6 +6,68 @@ New Java work reads the single [`.java-version`](../../.java-version) selection 
 That selection governs CI and records the shared executable policy.
 Historical observations below retain their original JDK identities.
 
+## Portable comparison report
+
+Open the [Java and JavaScript comparison report](../../docs/performance/java-js-comparison/index.html) from a checkout to use its filters, sortable tables and evidence links.
+It includes structural and load observations, all timing and memory groups, and the separate equal-work summaries.
+The selected measurements live beside the HTML.
+These commands regenerate and check the report offline in a full clone with the repository tools installed.
+
+```sh
+npm run report:java-js
+npm run report:java-js -- --check
+```
+
+### Measure a subject in the checkout
+
+Run from the OwlAPI checkout at the intended Git revision, with its dependencies installed from the committed lock.
+`--attempt NAME` uses `.release/java-js-comparison/` for the shared fixture/JAR cache, Java helper builds, installed subjects and isolated attempts.
+`--campaign DIRECTORY` selects another ignored workspace.
+For a checkout measurement, omit `--packed`.
+To measure the installed package, add `--packed` to all three commands.
+The campaign packs the selected checkout and shares its verified installation across workloads.
+Alternatively, `--candidate DIRECTORY` accepts an existing candidate manifest and tarball.
+The package’s runtime versions come from the measured checkout lock or an appropriate consumer lock at `--consumer-lock GIT-RELATIVE-PATH`.
+The workers validate the actual installation before using it.
+
+```sh
+npm run compare:java-js -- prepare --suite paired-corpus --input w3c-time-gregorian --attempt gregorian --measure structure,behavior,performance
+npm run compare:java-js -- run --suite paired-corpus --input w3c-time-gregorian --attempt gregorian --measure structure,behavior,performance
+npm run compare:java-js -- verify --suite paired-corpus --input w3c-time-gregorian --attempt gregorian --measure structure,behavior,performance
+```
+
+Supply the selected JDK with `--java-home` when needed.
+For reproducible resource comparisons, specify the same `--memory-budget-mib`, `--java-heap-mib` and `--node-heap-mib` for the run and verification.
+Shard by ontology to give its four JS configurations one fresh Java series.
+Use `--js-performance-only` for an extension that retains an eligible measured native series.
+Select `--suite api-benchmarks --benchmark-mode live` and the desired workload IDs to measure API calls in the same campaign.
+For example, `--input util.OWLOntologyImportsClosureSetProvider` collects both profile observations of the import-closure provider.
+
+### Refresh the current selection
+
+The shared verifier writes `independent-verification.json` to the attempt directory.
+A verified refusal or structural difference remains a measured outcome even when the CLI reports that the parity checks did not all pass.
+The updater verifies the raw worker pins, the observation and its source revision, stages the proposed report, and protects concurrent edits.
+Use the predecessor recorded at acquisition, or supply the expected report tree explicitly after inspecting it with `git rev-parse HEAD:docs/performance/java-js-comparison`.
+
+```sh
+npm run report:java-js -- update --from .release/java-js-comparison/runs/gregorian --preview
+npm run report:java-js -- update --from .release/java-js-comparison/runs/gregorian
+npm run report:java-js -- --check
+```
+
+Review and commit the generated HTML and evidence together.
+A newer verified checkout result for the same case and pinned inputs is labelled `SOURCE` and links to its Git commit.
+Package and release claims require an `INSTALLED_CANDIDATE` observation.
+For an interrupted ontology attempt, `verify --native-observations` under the same selectors verifies complete native workers independently.
+Pass `--native-only` to the update to retain those facts without asserting a JS observation or ratio.
+Use `--capture-unpaired-model` when a diagnosis specifically needs a Java Functional Syntax export.
+The report gives the pinned input and the local `materialize` command for each source-backed literal range.
+
+For the two packages in the first portable selection, npm 12.2.3 packed 225 files from each linked source commit.
+Run `npm pack --ignore-scripts` at the measured revision and compare its archive digest with the subject table.
+The [plans at the cutover](https://github.com/Hadden-Industries/owlapi/tree/343a2e5717955e12f685b106818e25d5563fa451/docs/plans) retain their links to the corresponding performance studies.
+
 ## Java/JS comparison
 
 Use `npm run compare:java-js -- list --suite smoke` to inspect the published CGMES and SAREF inputs and the reduced witness.
@@ -184,7 +246,7 @@ The verifier checks the requested sample counts and calculates the summary from 
 Imported loads qualify for ratios only after independent agreement on every model in the loaded closure.
 Mixed or incomplete loads retain their diagnostic observations.
 The November six-ontology run includes full string/stream model comparisons, individual trial peaks, allocation samples and heap readings after releasing each ontology.
-[Six-ontology measurements](../../docs/performance/2026-11-25-six-ontology-memory.json)
+[Six-ontology transport measurements](https://github.com/Hadden-Industries/owlapi/blob/343a2e5717955e12f685b106818e25d5563fa451/docs/performance/2026-11-25-six-ontology-memory.json)
 The `api-benchmarks` suite carries the 70 generated workload IDs and their raw historical or live observations.
 Use `--benchmark-mode live` to collect fresh Java timings with the selected JDK and run the independent API witness on the same fixture sizes and source.
 Use the same `--candidate` directory for the API timings, their semantic witness, and the ontology comparisons.
@@ -228,7 +290,8 @@ Run `prepare`, `run`, and `verify` with the same selection, retained candidate, 
 `--benchmark-mode refresh --java-baseline <absolute-file>` replaces a complete Java baseline.
 `--benchmark-mode missing --java-baseline <absolute-file>` measures only missing workload IDs using the same generator, parameters, platform, Java version and OWLAPI distribution.
 Run `verify` with the same mode, baseline path and fixture selectors.
-The default mode reads the existing baseline.
+The default frozen mode reads the rc.3 Java observations from their immutable Git revision.
+Refresh and missing-row operations write to a caller-supplied path or the ignored campaign baseline directory.
 
 Use `--scenario strict-first` to measure a separate downstream retry.
 A successful strict load ends the sequence.

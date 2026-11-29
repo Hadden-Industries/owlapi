@@ -34,7 +34,7 @@ OwlAPI's first stable release brings together the ontology APIs introduced in th
 ### Limitations
 
 Java compatibility covers the members and behavior listed in the [Java compatibility reference](docs/compatibility/java-api-surface.md).
-The [benchmark results](https://github.com/Hadden-Industries/owlapi/blob/main/docs/performance/remaining-java-performance-implementation-results.md) describe the measured workloads and remaining gaps.
+The [comparison report](https://github.com/Hadden-Industries/owlapi/blob/main/docs/performance/java-js-comparison/index.html) describes the measured workloads and remaining gaps.
 The package covers structural OWL APIs and profile checks.
 With the named Java profile, compatible RDF/XML and Functional Syntax preserve SWRL class and object-property atoms with variables and direct literal rule annotations across edits and saves.
 Unsupported rules reject the entire document.
@@ -69,7 +69,7 @@ See the [rc.3 release](https://github.com/Hadden-Industries/owlapi/releases/tag/
 - Reconcile inherited public members and rename registry metadata to `firstPublicReleaseTarget`, which records intended first-release versions rather than publication facts.
   The [API delta](docs/compatibility/0.1.0-api-delta.md) and [contract scope](docs/compatibility/0.1.0-contract-scope.md) distinguish supported additions and the owner-approved bounded source-assessment contract.
 - Reduce repeated structural, parser, serializer, query and profile work; preserve profile differences and explicit performance limits.
-  The [performance results](docs/performance/remaining-java-performance-implementation-results.md) retain raw observations and the remaining millisecond N-Quads outliers.
+  The [rc.3 performance results](https://github.com/Hadden-Industries/owlapi/blob/17cdb60b3a2920b7cb4da0000e87b374dedb578a/docs/performance/remaining-java-performance-implementation-results.md) retain raw observations and the remaining millisecond N-Quads outliers.
 - Refresh dependency/tool graphs, address the vulnerable Jest transitive dependency, and use JSON Quality as an ordinary root registry devDependency with the repository's `>=` declaration policy.
 - Centralize Java and Python selections in `.java-version` and `.python-version`; derive native checks and workflow projections from those declarations.
   Derive the Node development minimum and exact producer reference from the runtime policy; tooling uses Node 26.13 while consumer coverage retains Node 22, 24 and 26.
