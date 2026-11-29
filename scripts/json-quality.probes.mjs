@@ -94,6 +94,49 @@ test("complete read-only checking removes admission ceilings while preserving fi
   }
 });
 
+test("checkout campaign receipts retain their wire formats and semantic checks", async () => {
+  const policy = await readPolicyFixture(repository),
+    session = await openJsonSourceSession();
+  try {
+    for (const [path, body] of [
+      [
+        ".release/java-js-comparison/runs/smoke/workload/js-load.json",
+        '{"n":1}\n',
+      ],
+      [
+        ".release/java-js-comparison/runs/smoke/workload/native-result.json",
+        '{"n":1}',
+      ],
+    ]) {
+      const rules = resolveJsonSourceContract(path, policy);
+      assert.equal(rules.excludeUntrackedSources, false);
+      assert.equal(rules.allowSourceRewrites, false);
+      const contract = sourceFixtureContract(path, policy);
+      const accepted = await collectSourceEvents(
+        session,
+        Buffer.from(body),
+        contract,
+      );
+      assert.equal(accepted.at(-1).contractSatisfied, true);
+      const duplicate = await collectSourceEvents(
+        session,
+        Buffer.from(body.replace('"n":1', '"n":1,"n":2')),
+        contract,
+      );
+      assert.ok(duplicate.some((e) => e.ruleId === "json/no-duplicate-keys"));
+    }
+    assert.equal(
+      resolveJsonSourceContract(
+        "docs/performance/java-js-comparison/evidence/index.json",
+        policy,
+      ).formatContract,
+      "prettier-json",
+    );
+  } finally {
+    await session.close();
+  }
+});
+
 test("owned release documents and every Java profile JSON receive ordinary strict checks", async () => {
   const directory = "docs/compatibility/profiles/java-owlapi-5.5.1";
   const paths = [

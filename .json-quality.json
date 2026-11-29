@@ -221,6 +221,36 @@
     },
     {
       "paths": [
+        ".release/java-js-comparison/measurement-cohort.json",
+        ".release/java-js-comparison/packed/*/candidate-manifest.json",
+        ".release/java-js-comparison/packages/*/candidate-manifest.json",
+        ".release/java-js-comparison/subjects/*/subject.json",
+        ".release/java-js-comparison/promotion/promotion.json",
+        ".release/java-js-comparison/runs/*/*.json",
+        ".release/java-js-comparison/runs/*/memory/*.json",
+        ".release/java-js-comparison/runs/*/semantic-witness/*.json",
+        ".release/java-js-comparison/runs/*/*/case.json",
+        ".release/java-js-comparison/runs/*/*/result.json",
+        ".release/java-js-comparison/runs/*/*/performance.json",
+        ".release/java-js-comparison/runs/*/*/java-performance.json",
+        ".release/java-js-comparison/runs/*/*/js-*.json"
+      ],
+      "owner": "Shared Java and JavaScript comparison harness",
+      "reason": "The comparator writes compact JSON and a final LF. Its case receipts authenticate those original bytes.",
+      "formatContract": "producer-json-compact"
+    },
+    {
+      "paths": [
+        ".release/java-js-comparison/runs/*/*/native-*.json",
+        ".release/java-js-comparison/runs/*/*/java-cold-*-request.json",
+        ".release/java-js-comparison/runs/*/*/java-warm-*-request.json"
+      ],
+      "owner": "Released Java reference worker and its launcher",
+      "reason": "The launcher and worker exchange compact JSON bodies without a final LF. The verifier checks the original request and result bytes.",
+      "formatContract": "producer-json-compact-body"
+    },
+    {
+      "paths": [
         ".release/playwright-output/.last-run.json"
       ],
       "owner": "Native Playwright LastRunReporter",
