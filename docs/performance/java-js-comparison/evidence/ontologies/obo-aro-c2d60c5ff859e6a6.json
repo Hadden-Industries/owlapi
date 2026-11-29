@@ -1,0 +1,1109 @@
+{
+  "id": "obo-aro",
+  "javaSeries": {
+    "caseId": "33fc69ad8bbfa10d1e744e3096cf5269818146acdb47f1617d30d9e992f2b6ef",
+    "executionId": "c268b2c627a9b83f3fb5f5f1ea7f94e354ba6eea1e52cd6c7369e116d9bbc9e5",
+    "cold": [
+      {
+        "axioms": 71681,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 42093632,
+            "peakRssBytes": 110546944,
+            "phase": "before",
+            "rssBytes": 110546944
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 297418304,
+            "peakRssBytes": 490397696,
+            "phase": "after",
+            "rssBytes": 456507392
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-0",
+        "status": "completed",
+        "wallNanos": [
+          1058528500
+        ]
+      },
+      {
+        "axioms": 71681,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 42617920,
+            "peakRssBytes": 110305280,
+            "phase": "before",
+            "rssBytes": 110305280
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 297370768,
+            "peakRssBytes": 490360832,
+            "phase": "after",
+            "rssBytes": 461488128
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-1",
+        "status": "completed",
+        "wallNanos": [
+          1068085500
+        ]
+      },
+      {
+        "axioms": 71681,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 41836624,
+            "peakRssBytes": 110239744,
+            "phase": "before",
+            "rssBytes": 110239744
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 295725120,
+            "peakRssBytes": 517910528,
+            "phase": "after",
+            "rssBytes": 475316224
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-2",
+        "status": "completed",
+        "wallNanos": [
+          1214549400
+        ]
+      }
+    ],
+    "warm": {
+      "axioms": 71681,
+      "checkpoints": [],
+      "networkAttempts": 0,
+      "sampleId": "java-warm-0",
+      "status": "completed",
+      "wallNanos": [
+        348682600,
+        336574200,
+        337241900,
+        339723200,
+        342784200
+      ]
+    },
+    "basis": "bfb7112ac3ee94b643a4f4cea9808e6afac1a7ff7567d1d6f2afed4caaee1238",
+    "load": {
+      "status": "completed",
+      "ontology": {
+        "identity": {
+          "ontologyIRI": "http://purl.obolibrary.org/obo/antibiotic_resistance.owl",
+          "versionIRI": null
+        },
+        "counts": {
+          "axioms": 71681,
+          "directImports": 0,
+          "ontologyAnnotations": 5,
+          "anonymousIndividuals": 0
+        },
+        "imports": [],
+        "closure": [
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/antibiotic_resistance.owl",
+            "versionIRI": null
+          }
+        ],
+        "unparsedRdf": []
+      }
+    }
+  },
+  "cases": [
+    {
+      "caseId": "08f83b391fc3ed7147e315316c1b6d0c5b6e7e0dcc8cec002b0f90e190112046",
+      "executionId": "a7810c555cbd7d0c40d18def3a10c56142198434afa21dc2645a52af193e9ddc",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "parsingMode": "compatible"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/aro.owl",
+          "parsingMode": "compatible",
+          "remoteImports": false,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 71681,
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/antibiotic_resistance.owl",
+              "versionIRI": null
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/aro.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/antibiotic_resistance.owl",
+            "versionIRI": null
+          },
+          "imports": [],
+          "ontologyAnnotations": 5,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "format": "RDFXMLDocumentFormat",
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://purl.obolibrary.org/obo/aro.owl",
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "rdfxml"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/antibiotic_resistance.owl",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 71681,
+              "directImports": 0,
+              "ontologyAnnotations": 5,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/antibiotic_resistance.owl",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "functionalReparse": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/antibiotic_resistance.owl",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 71681,
+              "directImports": 0,
+              "ontologyAnnotations": 5,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/antibiotic_resistance.owl",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 160376000
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 71681,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 13021576,
+                "externalBytes": 30449625,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14848408,
+                "peakRssBytes": 128077824,
+                "phase": "before",
+                "rssBytes": 128077824
+              },
+              {
+                "arrayBufferBytes": 10286496,
+                "externalBytes": 27582325,
+                "heapTotalBytes": 193503232,
+                "heapUsedBytes": 130603776,
+                "peakRssBytes": 308932608,
+                "phase": "after",
+                "rssBytes": 304226304
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              1794919700
+            ]
+          },
+          {
+            "axioms": 71681,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 13021576,
+                "externalBytes": 30449625,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14856600,
+                "peakRssBytes": 127635456,
+                "phase": "before",
+                "rssBytes": 127635456
+              },
+              {
+                "arrayBufferBytes": 10599852,
+                "externalBytes": 27895681,
+                "heapTotalBytes": 194027520,
+                "heapUsedBytes": 151195400,
+                "peakRssBytes": 305610752,
+                "phase": "after",
+                "rssBytes": 303882240
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              1937668900
+            ]
+          },
+          {
+            "axioms": 71681,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 13021576,
+                "externalBytes": 30449625,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14855752,
+                "peakRssBytes": 127610880,
+                "phase": "before",
+                "rssBytes": 127610880
+              },
+              {
+                "arrayBufferBytes": 10286496,
+                "externalBytes": 27582325,
+                "heapTotalBytes": 193503232,
+                "heapUsedBytes": 131150400,
+                "peakRssBytes": 308211712,
+                "phase": "after",
+                "rssBytes": 304328704
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              1812782700
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 71681,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            1748234400,
+            1752430900,
+            1683644500,
+            1706709100,
+            1688910500
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "33fc69ad8bbfa10d1e744e3096cf5269818146acdb47f1617d30d9e992f2b6ef",
+        "executionId": "c268b2c627a9b83f3fb5f5f1ea7f94e354ba6eea1e52cd6c7369e116d9bbc9e5"
+      }
+    },
+    {
+      "caseId": "33fc69ad8bbfa10d1e744e3096cf5269818146acdb47f1617d30d9e992f2b6ef",
+      "executionId": "c268b2c627a9b83f3fb5f5f1ea7f94e354ba6eea1e52cd6c7369e116d9bbc9e5",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "compatible"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/aro.owl",
+          "parsingMode": "compatible",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 71681,
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/antibiotic_resistance.owl",
+              "versionIRI": null
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/aro.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/antibiotic_resistance.owl",
+            "versionIRI": null
+          },
+          "imports": [],
+          "ontologyAnnotations": 5,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "documentIRI": "http://purl.obolibrary.org/obo/aro.owl",
+          "missingImports": "THROW_EXCEPTION",
+          "format": "RDFXMLDocumentFormat",
+          "syntax": "rdfxml",
+          "strict": false,
+          "loadAnnotationAxioms": true
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/antibiotic_resistance.owl",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 71681,
+              "directImports": 0,
+              "ontologyAnnotations": 5,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/antibiotic_resistance.owl",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "functionalReparse": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/antibiotic_resistance.owl",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 71681,
+              "directImports": 0,
+              "ontologyAnnotations": 5,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/antibiotic_resistance.owl",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 119385400
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 71681,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 13021576,
+                "externalBytes": 30449636,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14844304,
+                "peakRssBytes": 127311872,
+                "phase": "before",
+                "rssBytes": 127311872
+              },
+              {
+                "arrayBufferBytes": 9892920,
+                "externalBytes": 27190857,
+                "heapTotalBytes": 202600448,
+                "heapUsedBytes": 138483928,
+                "peakRssBytes": 312561664,
+                "phase": "after",
+                "rssBytes": 312561664
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              1438739400
+            ]
+          },
+          {
+            "axioms": 71681,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 13021576,
+                "externalBytes": 30449636,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14868960,
+                "peakRssBytes": 127672320,
+                "phase": "before",
+                "rssBytes": 127672320
+              },
+              {
+                "arrayBufferBytes": 9892920,
+                "externalBytes": 27190857,
+                "heapTotalBytes": 202338304,
+                "heapUsedBytes": 138542968,
+                "peakRssBytes": 313016320,
+                "phase": "after",
+                "rssBytes": 313016320
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              1412353500
+            ]
+          },
+          {
+            "axioms": 71681,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 13021576,
+                "externalBytes": 30449636,
+                "heapTotalBytes": 29466624,
+                "heapUsedBytes": 14905016,
+                "peakRssBytes": 126976000,
+                "phase": "before",
+                "rssBytes": 126976000
+              },
+              {
+                "arrayBufferBytes": 9892920,
+                "externalBytes": 27190857,
+                "heapTotalBytes": 202338304,
+                "heapUsedBytes": 138384808,
+                "peakRssBytes": 312074240,
+                "phase": "after",
+                "rssBytes": 312074240
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              1439623800
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 71681,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            1309313300,
+            1324703400,
+            1283721400,
+            1255598300,
+            1269086500
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "33fc69ad8bbfa10d1e744e3096cf5269818146acdb47f1617d30d9e992f2b6ef",
+        "executionId": "c268b2c627a9b83f3fb5f5f1ea7f94e354ba6eea1e52cd6c7369e116d9bbc9e5"
+      }
+    },
+    {
+      "caseId": "6fdf9acc2eae67b68bc7dfe3bf3919db5a53289ad7755ea5d66bd9d161bd587b",
+      "executionId": "e6881e362c8b228e0b5ea7f9671f3d40d6dc367c2e25d19714f3ac74166fe188",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "strict"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/aro.owl",
+          "parsingMode": "strict",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 71681,
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/antibiotic_resistance.owl",
+              "versionIRI": null
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/aro.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/antibiotic_resistance.owl",
+            "versionIRI": null
+          },
+          "imports": [],
+          "ontologyAnnotations": 5,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat",
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://purl.obolibrary.org/obo/aro.owl",
+          "loadAnnotationAxioms": true,
+          "strict": false
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/antibiotic_resistance.owl",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 71681,
+              "directImports": 0,
+              "ontologyAnnotations": 5,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/antibiotic_resistance.owl",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "functionalReparse": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/antibiotic_resistance.owl",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 71681,
+              "directImports": 0,
+              "ontologyAnnotations": 5,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/antibiotic_resistance.owl",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 153579600
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 71681,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 13021576,
+                "externalBytes": 30449624,
+                "heapTotalBytes": 30253056,
+                "heapUsedBytes": 14857656,
+                "peakRssBytes": 127606784,
+                "phase": "before",
+                "rssBytes": 127606784
+              },
+              {
+                "arrayBufferBytes": 9404800,
+                "externalBytes": 26702737,
+                "heapTotalBytes": 195796992,
+                "heapUsedBytes": 155178216,
+                "peakRssBytes": 306130944,
+                "phase": "after",
+                "rssBytes": 306130944
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              1344361700
+            ]
+          },
+          {
+            "axioms": 71681,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 13021576,
+                "externalBytes": 30449624,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14857000,
+                "peakRssBytes": 127700992,
+                "phase": "before",
+                "rssBytes": 127700992
+              },
+              {
+                "arrayBufferBytes": 9404800,
+                "externalBytes": 26702737,
+                "heapTotalBytes": 197894144,
+                "heapUsedBytes": 130695192,
+                "peakRssBytes": 305811456,
+                "phase": "after",
+                "rssBytes": 305811456
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              1346141600
+            ]
+          },
+          {
+            "axioms": 71681,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 13021576,
+                "externalBytes": 30449624,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14868472,
+                "peakRssBytes": 127553536,
+                "phase": "before",
+                "rssBytes": 127553536
+              },
+              {
+                "arrayBufferBytes": 9404800,
+                "externalBytes": 26702737,
+                "heapTotalBytes": 196321280,
+                "heapUsedBytes": 154625896,
+                "peakRssBytes": 304402432,
+                "phase": "after",
+                "rssBytes": 304402432
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              1326993600
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 71681,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            1098164400,
+            1186871800,
+            1133271300,
+            1137740500,
+            1092437400
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "33fc69ad8bbfa10d1e744e3096cf5269818146acdb47f1617d30d9e992f2b6ef",
+        "executionId": "c268b2c627a9b83f3fb5f5f1ea7f94e354ba6eea1e52cd6c7369e116d9bbc9e5"
+      }
+    },
+    {
+      "caseId": "e4bf7e3f5b9e9a877ac3592318aeb5162c6a8adbd5b47ddda26fbfb7206dda53",
+      "executionId": "be09ce2dcdacfe0e93c105b5bca4f6b0552fe6bf555f4506437b202c353d6247",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "parsingMode": "strict"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/aro.owl",
+          "parsingMode": "strict",
+          "remoteImports": false,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 71681,
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/antibiotic_resistance.owl",
+              "versionIRI": null
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/aro.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/antibiotic_resistance.owl",
+            "versionIRI": null
+          },
+          "imports": [],
+          "ontologyAnnotations": 5,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "documentIRI": "http://purl.obolibrary.org/obo/aro.owl",
+          "missingImports": "THROW_EXCEPTION",
+          "format": "RDFXMLDocumentFormat",
+          "syntax": "rdfxml",
+          "strict": false,
+          "loadAnnotationAxioms": true
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/antibiotic_resistance.owl",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 71681,
+              "directImports": 0,
+              "ontologyAnnotations": 5,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/antibiotic_resistance.owl",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "functionalReparse": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/antibiotic_resistance.owl",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 71681,
+              "directImports": 0,
+              "ontologyAnnotations": 5,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/antibiotic_resistance.owl",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 129220800
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 71681,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 13021576,
+                "externalBytes": 30449629,
+                "heapTotalBytes": 29466624,
+                "heapUsedBytes": 14843088,
+                "peakRssBytes": 127156224,
+                "phase": "before",
+                "rssBytes": 127156224
+              },
+              {
+                "arrayBufferBytes": 11663472,
+                "externalBytes": 28959301,
+                "heapTotalBytes": 189153280,
+                "heapUsedBytes": 134235496,
+                "peakRssBytes": 301637632,
+                "phase": "after",
+                "rssBytes": 300015616
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              1613217000
+            ]
+          },
+          {
+            "axioms": 71681,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 13021576,
+                "externalBytes": 30382901,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14853160,
+                "peakRssBytes": 126980096,
+                "phase": "before",
+                "rssBytes": 126980096
+              },
+              {
+                "arrayBufferBytes": 9779931,
+                "externalBytes": 27075760,
+                "heapTotalBytes": 212733952,
+                "heapUsedBytes": 169525528,
+                "peakRssBytes": 323436544,
+                "phase": "after",
+                "rssBytes": 322113536
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              1589591300
+            ]
+          },
+          {
+            "axioms": 71681,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 13021576,
+                "externalBytes": 30449629,
+                "heapTotalBytes": 30253056,
+                "heapUsedBytes": 14867280,
+                "peakRssBytes": 127692800,
+                "phase": "before",
+                "rssBytes": 127692800
+              },
+              {
+                "arrayBufferBytes": 10829228,
+                "externalBytes": 28125057,
+                "heapTotalBytes": 188461056,
+                "heapUsedBytes": 132318792,
+                "peakRssBytes": 299876352,
+                "phase": "after",
+                "rssBytes": 298385408
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              1544952900
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 71681,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            1458832100,
+            1452142100,
+            1409991800,
+            1397587700,
+            1413152100
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "33fc69ad8bbfa10d1e744e3096cf5269818146acdb47f1617d30d9e992f2b6ef",
+        "executionId": "c268b2c627a9b83f3fb5f5f1ea7f94e354ba6eea1e52cd6c7369e116d9bbc9e5"
+      }
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "scenario": "direct-load",
+    "scenarioVersion": 1,
+    "input": {
+      "byteLength": 12743305,
+      "documentIRI": "http://purl.obolibrary.org/obo/aro.owl",
+      "id": "obo-aro",
+      "sha256": "0207b9156898d011cff6397a1cf5b0e178ce7806222c73de875b57a0d0e6b6fc",
+      "syntax": "rdfxml"
+    },
+    "imports": [],
+    "importPolicy": "mapped",
+    "observationPoint": "public-direct-load"
+  }
+}

@@ -1,0 +1,1117 @@
+{
+  "id": "obo-epio",
+  "javaSeries": {
+    "caseId": "09339d1b2b0c4c5fe606d83d2e43592dea4b89f536d1585c92cd84eba81001c9",
+    "executionId": "3ffa3d4329fcfd5d73cf5949d1c04b27969e1f7be7d62e228ea56bd09270def7",
+    "cold": [
+      {
+        "axioms": 27463,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 39363096,
+            "peakRssBytes": 108670976,
+            "phase": "before",
+            "rssBytes": 108670976
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 119937480,
+            "peakRssBytes": 294715392,
+            "phase": "after",
+            "rssBytes": 275353600
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-0",
+        "status": "completed",
+        "wallNanos": [
+          525588100
+        ]
+      },
+      {
+        "axioms": 27463,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 39996480,
+            "peakRssBytes": 108933120,
+            "phase": "before",
+            "rssBytes": 108933120
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 119652672,
+            "peakRssBytes": 287498240,
+            "phase": "after",
+            "rssBytes": 270241792
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-1",
+        "status": "completed",
+        "wallNanos": [
+          527227500
+        ]
+      },
+      {
+        "axioms": 27463,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 39996480,
+            "peakRssBytes": 108650496,
+            "phase": "before",
+            "rssBytes": 108650496
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 119340464,
+            "peakRssBytes": 296300544,
+            "phase": "after",
+            "rssBytes": 277454848
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-2",
+        "status": "completed",
+        "wallNanos": [
+          488888500
+        ]
+      }
+    ],
+    "warm": {
+      "axioms": 27463,
+      "checkpoints": [],
+      "networkAttempts": 0,
+      "sampleId": "java-warm-0",
+      "status": "completed",
+      "wallNanos": [
+        122765900,
+        93662000,
+        89408100,
+        85095700,
+        84890000
+      ]
+    },
+    "basis": "e0bb80fa46bd8f455fba27b2df239dc2c109aa69c0ed57b6ec667cd79181df10",
+    "load": {
+      "ontology": {
+        "identity": {
+          "ontologyIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy",
+          "versionIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy/2021-05-28/EPIO.owl"
+        },
+        "counts": {
+          "axioms": 27463,
+          "directImports": 0,
+          "ontologyAnnotations": 15,
+          "anonymousIndividuals": 12
+        },
+        "imports": [],
+        "closure": [
+          {
+            "ontologyIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy",
+            "versionIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy/2021-05-28/EPIO.owl"
+          }
+        ],
+        "unparsedRdf": []
+      },
+      "status": "completed"
+    }
+  },
+  "cases": [
+    {
+      "caseId": "09339d1b2b0c4c5fe606d83d2e43592dea4b89f536d1585c92cd84eba81001c9",
+      "executionId": "3ffa3d4329fcfd5d73cf5949d1c04b27969e1f7be7d62e228ea56bd09270def7",
+      "subject": "3f1f387529a42c4ae6847760365a09faf0c190aac94092e433a3f001138b5690",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "parsingMode": "compatible"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/epio.owl",
+          "parsingMode": "compatible",
+          "remoteImports": false,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 27463,
+          "closure": [
+            {
+              "ontologyIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy",
+              "versionIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy/2021-05-28/EPIO.owl"
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/epio.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy",
+            "versionIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy/2021-05-28/EPIO.owl"
+          },
+          "imports": [],
+          "ontologyAnnotations": 15,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://purl.obolibrary.org/obo/epio.owl",
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy",
+              "versionIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy/2021-05-28/EPIO.owl"
+            },
+            "counts": {
+              "axioms": 27463,
+              "directImports": 0,
+              "ontologyAnnotations": 15,
+              "anonymousIndividuals": 12
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy",
+                "versionIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy/2021-05-28/EPIO.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "functionalReparse": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy",
+              "versionIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy/2021-05-28/EPIO.owl"
+            },
+            "counts": {
+              "axioms": 27463,
+              "directImports": 0,
+              "ontologyAnnotations": 15,
+              "anonymousIndividuals": 12
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy",
+                "versionIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy/2021-05-28/EPIO.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 58519700,
+            "componentConstruction": 541300,
+            "bijection": 19525900
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 27463,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 3537889,
+                "externalBytes": 11478558,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14838440,
+                "peakRssBytes": 94060544,
+                "phase": "before",
+                "rssBytes": 94060544
+              },
+              {
+                "arrayBufferBytes": 1762048,
+                "externalBytes": 9570533,
+                "heapTotalBytes": 112562176,
+                "heapUsedBytes": 77364488,
+                "peakRssBytes": 182214656,
+                "phase": "after",
+                "rssBytes": 180289536
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              520353100
+            ]
+          },
+          {
+            "axioms": 27463,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 3537889,
+                "externalBytes": 11478558,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14840416,
+                "peakRssBytes": 93999104,
+                "phase": "before",
+                "rssBytes": 93999104
+              },
+              {
+                "arrayBufferBytes": 1762048,
+                "externalBytes": 9570533,
+                "heapTotalBytes": 123047936,
+                "heapUsedBytes": 58370520,
+                "peakRssBytes": 192454656,
+                "phase": "after",
+                "rssBytes": 190554112
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              530317500
+            ]
+          },
+          {
+            "axioms": 27463,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 3603525,
+                "externalBytes": 11478558,
+                "heapTotalBytes": 30597120,
+                "heapUsedBytes": 20410024,
+                "peakRssBytes": 94371840,
+                "phase": "before",
+                "rssBytes": 93827072
+              },
+              {
+                "arrayBufferBytes": 1762048,
+                "externalBytes": 9570533,
+                "heapTotalBytes": 118853632,
+                "heapUsedBytes": 83612328,
+                "peakRssBytes": 189198336,
+                "phase": "after",
+                "rssBytes": 186028032
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              536558300
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 27463,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            440322900,
+            399681800,
+            398464700,
+            407902600,
+            377640200
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "09339d1b2b0c4c5fe606d83d2e43592dea4b89f536d1585c92cd84eba81001c9",
+        "executionId": "3ffa3d4329fcfd5d73cf5949d1c04b27969e1f7be7d62e228ea56bd09270def7"
+      }
+    },
+    {
+      "caseId": "68091d959be77fc478d2c907c669962fc3c5f263aee7ad33478dc15855781c8d",
+      "executionId": "b5ca46e5ebc7d6a56552210a3ab0ca3c31de39c8c5a043425dfdb1b9526a234c",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "strict"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/epio.owl",
+          "parsingMode": "strict",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 27463,
+          "closure": [
+            {
+              "ontologyIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy",
+              "versionIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy/2021-05-28/EPIO.owl"
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/epio.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy",
+            "versionIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy/2021-05-28/EPIO.owl"
+          },
+          "imports": [],
+          "ontologyAnnotations": 15,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "format": "RDFXMLDocumentFormat",
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://purl.obolibrary.org/obo/epio.owl",
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "rdfxml"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy",
+              "versionIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy/2021-05-28/EPIO.owl"
+            },
+            "counts": {
+              "axioms": 27463,
+              "directImports": 0,
+              "ontologyAnnotations": 15,
+              "anonymousIndividuals": 12
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy",
+                "versionIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy/2021-05-28/EPIO.owl"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "functionalReparse": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy",
+              "versionIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy/2021-05-28/EPIO.owl"
+            },
+            "counts": {
+              "axioms": 27463,
+              "directImports": 0,
+              "ontologyAnnotations": 15,
+              "anonymousIndividuals": 12
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy",
+                "versionIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy/2021-05-28/EPIO.owl"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 52529800,
+            "componentConstruction": 535300,
+            "bijection": 21201400
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 27463,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 3537889,
+                "externalBytes": 11478595,
+                "heapTotalBytes": 29466624,
+                "heapUsedBytes": 14823808,
+                "peakRssBytes": 98181120,
+                "phase": "before",
+                "rssBytes": 98181120
+              },
+              {
+                "arrayBufferBytes": 1762496,
+                "externalBytes": 9570981,
+                "heapTotalBytes": 103047168,
+                "heapUsedBytes": 66280320,
+                "peakRssBytes": 187637760,
+                "phase": "after",
+                "rssBytes": 183492608
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              429556500
+            ]
+          },
+          {
+            "axioms": 27463,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 3537889,
+                "externalBytes": 11478595,
+                "heapTotalBytes": 29466624,
+                "heapUsedBytes": 14862616,
+                "peakRssBytes": 98361344,
+                "phase": "before",
+                "rssBytes": 98361344
+              },
+              {
+                "arrayBufferBytes": 1762496,
+                "externalBytes": 9570981,
+                "heapTotalBytes": 104620032,
+                "heapUsedBytes": 66650832,
+                "peakRssBytes": 187559936,
+                "phase": "after",
+                "rssBytes": 184225792
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              431293900
+            ]
+          },
+          {
+            "axioms": 27463,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 3603525,
+                "externalBytes": 11478595,
+                "heapTotalBytes": 30859264,
+                "heapUsedBytes": 20668520,
+                "peakRssBytes": 99446784,
+                "phase": "before",
+                "rssBytes": 99209216
+              },
+              {
+                "arrayBufferBytes": 6150840,
+                "externalBytes": 13959325,
+                "heapTotalBytes": 96210944,
+                "heapUsedBytes": 78387048,
+                "peakRssBytes": 173060096,
+                "phase": "after",
+                "rssBytes": 164933632
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              422501100
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 27463,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            290958900,
+            279974600,
+            312323100,
+            291349400,
+            301706600
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "09339d1b2b0c4c5fe606d83d2e43592dea4b89f536d1585c92cd84eba81001c9",
+        "executionId": "3ffa3d4329fcfd5d73cf5949d1c04b27969e1f7be7d62e228ea56bd09270def7"
+      }
+    },
+    {
+      "caseId": "840550fcdd39b9cca978199e768f5459cffed23ebdf3ff4068b2d5fc5a13b9e8",
+      "executionId": "15dde1f08794da521f4b105ad19766c4617296efd545aa51fdec12dce070fb52",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "compatible"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/epio.owl",
+          "parsingMode": "compatible",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 27463,
+          "closure": [
+            {
+              "ontologyIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy",
+              "versionIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy/2021-05-28/EPIO.owl"
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/epio.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy",
+            "versionIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy/2021-05-28/EPIO.owl"
+          },
+          "imports": [],
+          "ontologyAnnotations": 15,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://purl.obolibrary.org/obo/epio.owl",
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy",
+              "versionIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy/2021-05-28/EPIO.owl"
+            },
+            "counts": {
+              "axioms": 27463,
+              "directImports": 0,
+              "ontologyAnnotations": 15,
+              "anonymousIndividuals": 12
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy",
+                "versionIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy/2021-05-28/EPIO.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "functionalReparse": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy",
+              "versionIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy/2021-05-28/EPIO.owl"
+            },
+            "counts": {
+              "axioms": 27463,
+              "directImports": 0,
+              "ontologyAnnotations": 15,
+              "anonymousIndividuals": 12
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy",
+                "versionIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy/2021-05-28/EPIO.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 51382500,
+            "componentConstruction": 557300,
+            "bijection": 21367900
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 27463,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 3537889,
+                "externalBytes": 11478607,
+                "heapTotalBytes": 30253056,
+                "heapUsedBytes": 14867000,
+                "peakRssBytes": 99254272,
+                "phase": "before",
+                "rssBytes": 99254272
+              },
+              {
+                "arrayBufferBytes": 1641972,
+                "externalBytes": 9450457,
+                "heapTotalBytes": 103649280,
+                "heapUsedBytes": 59096304,
+                "peakRssBytes": 186544128,
+                "phase": "after",
+                "rssBytes": 181153792
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              475779700
+            ]
+          },
+          {
+            "axioms": 27463,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 3537889,
+                "externalBytes": 11478607,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14858448,
+                "peakRssBytes": 98942976,
+                "phase": "before",
+                "rssBytes": 98942976
+              },
+              {
+                "arrayBufferBytes": 1871348,
+                "externalBytes": 9679833,
+                "heapTotalBytes": 104357888,
+                "heapUsedBytes": 58686496,
+                "peakRssBytes": 186777600,
+                "phase": "after",
+                "rssBytes": 180731904
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              482297400
+            ]
+          },
+          {
+            "axioms": 27463,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 3537889,
+                "externalBytes": 11478607,
+                "heapTotalBytes": 29204480,
+                "heapUsedBytes": 14865888,
+                "peakRssBytes": 98381824,
+                "phase": "before",
+                "rssBytes": 98381824
+              },
+              {
+                "arrayBufferBytes": 1877032,
+                "externalBytes": 9685517,
+                "heapTotalBytes": 107241472,
+                "heapUsedBytes": 61676320,
+                "peakRssBytes": 189554688,
+                "phase": "after",
+                "rssBytes": 184393728
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              493472200
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 27463,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            363408500,
+            339794900,
+            341261600,
+            301254800,
+            355615400
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "09339d1b2b0c4c5fe606d83d2e43592dea4b89f536d1585c92cd84eba81001c9",
+        "executionId": "3ffa3d4329fcfd5d73cf5949d1c04b27969e1f7be7d62e228ea56bd09270def7"
+      }
+    },
+    {
+      "caseId": "8beea0970afc2d7152cc243f6ef01c5d8ea5bea4efbb223f44c2500b10cdd5bb",
+      "executionId": "3ffa3d4329fcfd5d73cf5949d1c04b27969e1f7be7d62e228ea56bd09270def7",
+      "subject": "3f1f387529a42c4ae6847760365a09faf0c190aac94092e433a3f001138b5690",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "parsingMode": "strict"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/epio.owl",
+          "parsingMode": "strict",
+          "remoteImports": false,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 27463,
+          "closure": [
+            {
+              "ontologyIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy",
+              "versionIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy/2021-05-28/EPIO.owl"
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/epio.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy",
+            "versionIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy/2021-05-28/EPIO.owl"
+          },
+          "imports": [],
+          "ontologyAnnotations": 15,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "loadAnnotationAxioms": true,
+          "documentIRI": "http://purl.obolibrary.org/obo/epio.owl",
+          "missingImports": "THROW_EXCEPTION",
+          "format": "RDFXMLDocumentFormat",
+          "syntax": "rdfxml",
+          "strict": false
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy",
+              "versionIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy/2021-05-28/EPIO.owl"
+            },
+            "counts": {
+              "axioms": 27463,
+              "directImports": 0,
+              "ontologyAnnotations": 15,
+              "anonymousIndividuals": 12
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy",
+                "versionIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy/2021-05-28/EPIO.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "functionalReparse": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy",
+              "versionIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy/2021-05-28/EPIO.owl"
+            },
+            "counts": {
+              "axioms": 27463,
+              "directImports": 0,
+              "ontologyAnnotations": 15,
+              "anonymousIndividuals": 12
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy",
+                "versionIRI": "https://bio.scai.fraunhofer.de/ontology/epilepsy/2021-05-28/EPIO.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 57524500,
+            "componentConstruction": 690400,
+            "bijection": 20617700
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 27463,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 3537889,
+                "externalBytes": 11478554,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14807256,
+                "peakRssBytes": 93843456,
+                "phase": "before",
+                "rssBytes": 93843456
+              },
+              {
+                "arrayBufferBytes": 1762048,
+                "externalBytes": 9570533,
+                "heapTotalBytes": 118251520,
+                "heapUsedBytes": 79072552,
+                "peakRssBytes": 187916288,
+                "phase": "after",
+                "rssBytes": 185978880
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              467431800
+            ]
+          },
+          {
+            "axioms": 27463,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 3603525,
+                "externalBytes": 11478554,
+                "heapTotalBytes": 30859264,
+                "heapUsedBytes": 20408472,
+                "peakRssBytes": 94486528,
+                "phase": "before",
+                "rssBytes": 93835264
+              },
+              {
+                "arrayBufferBytes": 1532672,
+                "externalBytes": 9341157,
+                "heapTotalBytes": 102076416,
+                "heapUsedBytes": 58699520,
+                "peakRssBytes": 189480960,
+                "phase": "after",
+                "rssBytes": 183353344
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              486467200
+            ]
+          },
+          {
+            "axioms": 27463,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 3537889,
+                "externalBytes": 11478554,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14809000,
+                "peakRssBytes": 93745152,
+                "phase": "before",
+                "rssBytes": 93745152
+              },
+              {
+                "arrayBufferBytes": 1762048,
+                "externalBytes": 9570533,
+                "heapTotalBytes": 121921536,
+                "heapUsedBytes": 72341344,
+                "peakRssBytes": 190468096,
+                "phase": "after",
+                "rssBytes": 188395520
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              474438400
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 27463,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            379354400,
+            362224100,
+            333709200,
+            338296200,
+            371388900
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "09339d1b2b0c4c5fe606d83d2e43592dea4b89f536d1585c92cd84eba81001c9",
+        "executionId": "3ffa3d4329fcfd5d73cf5949d1c04b27969e1f7be7d62e228ea56bd09270def7"
+      }
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "scenario": "direct-load",
+    "scenarioVersion": 1,
+    "input": {
+      "byteLength": 3259618,
+      "documentIRI": "http://purl.obolibrary.org/obo/epio.owl",
+      "id": "obo-epio",
+      "sha256": "efafdd4605792f69b177702e84665fce845031ab8be3bbc9a030a05bd763dd05",
+      "syntax": "rdfxml"
+    },
+    "imports": [],
+    "importPolicy": "mapped",
+    "observationPoint": "public-direct-load"
+  }
+}

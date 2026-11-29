@@ -1,0 +1,3199 @@
+{
+  "id": "obo-txpo",
+  "javaSeries": {
+    "caseId": "7680566def5449054d2d796feeeb12708bd6c536df72fc5c6c2c8585ebca2654",
+    "executionId": "67f14853f10b6931291a626e4612eacf6b27d14db22a52e0b0c44b4037763ecf",
+    "cold": [
+      {
+        "axioms": 81084,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 46812224,
+            "peakRssBytes": 113840128,
+            "phase": "before",
+            "rssBytes": 113840128
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 296741792,
+            "peakRssBytes": 466718720,
+            "phase": "after",
+            "rssBytes": 442089472
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-0",
+        "status": "completed",
+        "wallNanos": [
+          1116463400
+        ]
+      },
+      {
+        "axioms": 81084,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 46287936,
+            "peakRssBytes": 113971200,
+            "phase": "before",
+            "rssBytes": 113971200
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 297624128,
+            "peakRssBytes": 496918528,
+            "phase": "after",
+            "rssBytes": 478994432
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-1",
+        "status": "completed",
+        "wallNanos": [
+          1123218800
+        ]
+      },
+      {
+        "axioms": 81084,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 46030928,
+            "peakRssBytes": 113319936,
+            "phase": "before",
+            "rssBytes": 113319936
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 297161792,
+            "peakRssBytes": 486957056,
+            "phase": "after",
+            "rssBytes": 461590528
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-2",
+        "status": "completed",
+        "wallNanos": [
+          1119176600
+        ]
+      }
+    ],
+    "warm": {
+      "axioms": 81084,
+      "checkpoints": [],
+      "networkAttempts": 0,
+      "sampleId": "java-warm-0",
+      "status": "completed",
+      "wallNanos": [
+        365789000,
+        355427700,
+        366655100,
+        379903300,
+        357319500
+      ]
+    },
+    "basis": "845d8e7f4457e2144ec29856a911bca74945859cf234b1824b5006bb54243299",
+    "load": {
+      "status": "completed",
+      "ontology": {
+        "identity": {
+          "ontologyIRI": "http://purl.obolibrary.org/obo/txpo.owl",
+          "versionIRI": "http://purl.obolibrary.org/obo/txpo/releases/2022-12-07/txpo.owl"
+        },
+        "counts": {
+          "axioms": 81084,
+          "directImports": 0,
+          "ontologyAnnotations": 6,
+          "anonymousIndividuals": 0
+        },
+        "imports": [],
+        "closure": [
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/txpo.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/txpo/releases/2022-12-07/txpo.owl"
+          }
+        ],
+        "unparsedRdf": []
+      }
+    }
+  },
+  "cases": [
+    {
+      "caseId": "1d9486085b69b9af8598164189fb48f61f4ae04ae6d8d8cab001e0cc3cf6d231",
+      "executionId": "67f14853f10b6931291a626e4612eacf6b27d14db22a52e0b0c44b4037763ecf",
+      "subject": "3f1f387529a42c4ae6847760365a09faf0c190aac94092e433a3f001138b5690",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "parsingMode": "strict"
+      },
+      "status": "incomplete",
+      "measures": {
+        "behavior": "incomplete",
+        "performance": "diagnostic-only",
+        "structure": "blocked"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/txpo.owl",
+          "parsingMode": "strict",
+          "remoteImports": false,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "category": "UNSUPPORTED_CONSTRUCT",
+          "details": {
+            "graph": "",
+            "object": "PMID:22960355",
+            "predicate": "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+            "subject": "b2179"
+          },
+          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+          "phase": "load",
+          "status": "failed"
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://purl.obolibrary.org/obo/txpo.owl",
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/txpo.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/txpo/releases/2022-12-07/txpo.owl"
+            },
+            "counts": {
+              "axioms": 81084,
+              "directImports": 0,
+              "ontologyAnnotations": 6,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/txpo.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/txpo/releases/2022-12-07/txpo.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "reason": "JS Functional model is unavailable",
+          "status": "blocked"
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 18659714,
+                "externalBytes": 41724040,
+                "heapTotalBytes": 29466624,
+                "heapUsedBytes": 14828976,
+                "peakRssBytes": 138928128,
+                "phase": "before",
+                "rssBytes": 138928128
+              },
+              {
+                "arrayBufferBytes": 10176871,
+                "externalBytes": 33109016,
+                "heapTotalBytes": 239923200,
+                "heapUsedBytes": 172652576,
+                "peakRssBytes": 359829504,
+                "phase": "after",
+                "rssBytes": 359829504
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "PMID:22960355",
+              "predicate": "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+              "subject": "b2179"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              2466211000
+            ],
+            "sampleId": "js-cold-0",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 18659714,
+                "externalBytes": 41724040,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14854896,
+                "peakRssBytes": 139653120,
+                "phase": "before",
+                "rssBytes": 139653120
+              },
+              {
+                "arrayBufferBytes": 9274190,
+                "externalBytes": 32206335,
+                "heapTotalBytes": 239886336,
+                "heapUsedBytes": 175415144,
+                "peakRssBytes": 358535168,
+                "phase": "after",
+                "rssBytes": 358535168
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "PMID:22960355",
+              "predicate": "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+              "subject": "b2179"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              2479726300
+            ],
+            "sampleId": "js-cold-1",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 18659714,
+                "externalBytes": 41724040,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14847400,
+                "peakRssBytes": 139583488,
+                "phase": "before",
+                "rssBytes": 139583488
+              },
+              {
+                "arrayBufferBytes": 9667406,
+                "externalBytes": 32599551,
+                "heapTotalBytes": 240316416,
+                "heapUsedBytes": 175867120,
+                "peakRssBytes": 359505920,
+                "phase": "after",
+                "rssBytes": 359505920
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "PMID:22960355",
+              "predicate": "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+              "subject": "b2179"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              2455913800
+            ],
+            "sampleId": "js-cold-2",
+            "status": "failed",
+            "wallNanos": []
+          }
+        ],
+        "warm": {
+          "category": "UNSUPPORTED_CONSTRUCT",
+          "checkpoints": [],
+          "details": {
+            "graph": "",
+            "object": "PMID:22960355",
+            "predicate": "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+            "subject": "b121957"
+          },
+          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+          "networkAttempts": 0,
+          "phase": "public-load",
+          "refusalNanos": [
+            2369739300,
+            2265518700,
+            2358215600,
+            2379915900,
+            2337848700
+          ],
+          "sampleId": "js-warm-0",
+          "status": "failed",
+          "wallNanos": []
+        }
+      },
+      "work": {
+        "status": "diagnostic-only",
+        "reason": "An independent untimed comparison has not established equivalent completed loads"
+      },
+      "javaSeries": {
+        "caseId": "7680566def5449054d2d796feeeb12708bd6c536df72fc5c6c2c8585ebca2654",
+        "executionId": "67f14853f10b6931291a626e4612eacf6b27d14db22a52e0b0c44b4037763ecf"
+      }
+    },
+    {
+      "caseId": "44f357b5946652c950bce739d2d2d5acc63bf30347abe7dbbaced18c84d936f4",
+      "executionId": "b0c2a6ff4e924204b0e85e7f3ee6b7deb19799b2f4b1457a916b039d3917a232",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "compatible"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/txpo.owl",
+          "parsingMode": "compatible",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 81084,
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/txpo.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/txpo/releases/2022-12-07/txpo.owl"
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                },
+                {
+                  "code": "RDF_REPEATED_CLASS_EXPRESSION_ANNOTATION",
+                  "message": "A repeated class expression was matched to its asserted axiom",
+                  "predicate": "http://www.w3.org/2000/01/rdf-schema#subClassOf",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/CHEBI_60815"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000010"
+                },
+                {
+                  "code": "RDF_REPEATED_CLASS_EXPRESSION_ANNOTATION",
+                  "message": "A repeated class expression was matched to its asserted axiom",
+                  "predicate": "http://www.w3.org/2000/01/rdf-schema#subClassOf",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000105"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000032"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003219"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003219"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000146"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000127"
+                },
+                {
+                  "code": "RDF_REPEATED_CLASS_EXPRESSION_ANNOTATION",
+                  "message": "A repeated class expression was matched to its asserted axiom",
+                  "predicate": "http://www.w3.org/2000/01/rdf-schema#subClassOf",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001025"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000136"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000156"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0004113"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0004113"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001962"
+                },
+                {
+                  "code": "RDF_REPEATED_CLASS_EXPRESSION_ANNOTATION",
+                  "message": "A repeated class expression was matched to its asserted axiom",
+                  "predicate": "http://www.w3.org/2000/01/rdf-schema#subClassOf",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001965"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002114"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000496"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000498"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000498"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000844"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001183"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001183"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002375"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003209"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003107"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000954"
+                },
+                {
+                  "code": "RDF_REPEATED_CLASS_EXPRESSION_ANNOTATION",
+                  "message": "A repeated class expression was matched to its asserted axiom",
+                  "predicate": "http://www.w3.org/2000/01/rdf-schema#subClassOf",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000637"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000664"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000664"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000664"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000664"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000962"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003824"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000796"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000809"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000833"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000833"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001140"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0004337"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000912"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000915"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000928"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000928"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000928"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000928"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000928"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003380"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003380"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003602"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000930"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000931"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002241"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000961"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000969"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000967"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000967"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000973"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000978"
+                },
+                {
+                  "code": "RDF_REPEATED_CLASS_EXPRESSION_ANNOTATION",
+                  "message": "A repeated class expression was matched to its asserted axiom",
+                  "predicate": "http://www.w3.org/2000/01/rdf-schema#subClassOf",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001023"
+                },
+                {
+                  "code": "RDF_REPEATED_CLASS_EXPRESSION_ANNOTATION",
+                  "message": "A repeated class expression was matched to its asserted axiom",
+                  "predicate": "http://www.w3.org/2000/01/rdf-schema#subClassOf",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001016"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001013"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001028"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001084"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001618"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001618"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003799"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001137"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001491"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001142"
+                },
+                {
+                  "code": "RDF_REPEATED_CLASS_EXPRESSION_ANNOTATION",
+                  "message": "A repeated class expression was matched to its asserted axiom",
+                  "predicate": "http://www.w3.org/2000/01/rdf-schema#subClassOf",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001850"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001175"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001175"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001175"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001493"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001493"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001405"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001405"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001395"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0004146"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001469"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002265"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002290"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002268"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003422"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003422"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002244"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003416"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003416"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003423"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003423"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003262"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003280"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003531"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001497"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001564"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001695"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001695"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0004003"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003678"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0004125"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0004259"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0004325"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0004326"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003818"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002393"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002393"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002393"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002393"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002393"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002554"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002166"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002166"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002239"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003406"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003406"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003890"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002267"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002408"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002491"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002491"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002491"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003008"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003008"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003008"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003008"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002681"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002681"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002681"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002912"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003014"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003014"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003045"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003045"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003065"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003094"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003096"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003232"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003274"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003453"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003454"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003408"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003407"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003407"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0004053"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0004053"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0004065"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0004144"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0004144"
+                },
+                {
+                  "code": "RDF_REPEATED_CLASS_EXPRESSION_ANNOTATION",
+                  "message": "A repeated class expression was matched to its asserted axiom",
+                  "predicate": "http://www.w3.org/2000/01/rdf-schema#subClassOf",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003735"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0004019"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0004140"
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/txpo.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/txpo.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/txpo/releases/2022-12-07/txpo.owl"
+          },
+          "imports": [],
+          "ontologyAnnotations": 6,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "format": "RDFXMLDocumentFormat",
+          "syntax": "rdfxml",
+          "strict": false,
+          "loadAnnotationAxioms": true,
+          "documentIRI": "http://purl.obolibrary.org/obo/txpo.owl",
+          "missingImports": "THROW_EXCEPTION"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/txpo.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/txpo/releases/2022-12-07/txpo.owl"
+            },
+            "counts": {
+              "axioms": 81084,
+              "directImports": 0,
+              "ontologyAnnotations": 6,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/txpo.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/txpo/releases/2022-12-07/txpo.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "functionalReparse": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/txpo.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/txpo/releases/2022-12-07/txpo.owl"
+            },
+            "counts": {
+              "axioms": 81084,
+              "directImports": 0,
+              "ontologyAnnotations": 6,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/txpo.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/txpo/releases/2022-12-07/txpo.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 191552900
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 81084,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 18659714,
+                "externalBytes": 41724093,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14867152,
+                "peakRssBytes": 144211968,
+                "phase": "before",
+                "rssBytes": 144211968
+              },
+              {
+                "arrayBufferBytes": 9604698,
+                "externalBytes": 32572695,
+                "heapTotalBytes": 257851392,
+                "heapUsedBytes": 189617152,
+                "peakRssBytes": 382554112,
+                "phase": "after",
+                "rssBytes": 382554112
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              2451083600
+            ]
+          },
+          {
+            "axioms": 81084,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 18659714,
+                "externalBytes": 41724093,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14868168,
+                "peakRssBytes": 144195584,
+                "phase": "before",
+                "rssBytes": 144195584
+              },
+              {
+                "arrayBufferBytes": 9834074,
+                "externalBytes": 32802071,
+                "heapTotalBytes": 257425408,
+                "heapUsedBytes": 192453536,
+                "peakRssBytes": 381583360,
+                "phase": "after",
+                "rssBytes": 381583360
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              2589276900
+            ]
+          },
+          {
+            "axioms": 81084,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 18659714,
+                "externalBytes": 41724093,
+                "heapTotalBytes": 29466624,
+                "heapUsedBytes": 14871288,
+                "peakRssBytes": 143892480,
+                "phase": "before",
+                "rssBytes": 143892480
+              },
+              {
+                "arrayBufferBytes": 9629142,
+                "externalBytes": 32561287,
+                "heapTotalBytes": 256376832,
+                "heapUsedBytes": 218332600,
+                "peakRssBytes": 382500864,
+                "phase": "after",
+                "rssBytes": 382500864
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              2526920600
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 81084,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            2292121000,
+            2243956200,
+            2479748600,
+            2366617900,
+            2374331300
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "7680566def5449054d2d796feeeb12708bd6c536df72fc5c6c2c8585ebca2654",
+        "executionId": "67f14853f10b6931291a626e4612eacf6b27d14db22a52e0b0c44b4037763ecf"
+      }
+    },
+    {
+      "caseId": "696e450f5118fb04ef71b42e0ce24edde8acb8387e6a5c749e5e5316061289ee",
+      "executionId": "9f5ae3f1815554b159f249dc5a6a8c4da40a30c3e0ce3c7b7528c0478313d209",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "strict"
+      },
+      "status": "incomplete",
+      "measures": {
+        "behavior": "incomplete",
+        "performance": "diagnostic-only",
+        "structure": "blocked"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/txpo.owl",
+          "parsingMode": "strict",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "category": "UNSUPPORTED_CONSTRUCT",
+          "details": {
+            "graph": "",
+            "object": "PMID:22960355",
+            "predicate": "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+            "subject": "b2179"
+          },
+          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+          "phase": "load",
+          "status": "failed"
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://purl.obolibrary.org/obo/txpo.owl",
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/txpo.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/txpo/releases/2022-12-07/txpo.owl"
+            },
+            "counts": {
+              "axioms": 81084,
+              "directImports": 0,
+              "ontologyAnnotations": 6,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/txpo.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/txpo/releases/2022-12-07/txpo.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "reason": "JS Functional model is unavailable",
+          "status": "blocked"
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 18659714,
+                "externalBytes": 41724081,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14873232,
+                "peakRssBytes": 144326656,
+                "phase": "before",
+                "rssBytes": 144326656
+              },
+              {
+                "arrayBufferBytes": 9219006,
+                "externalBytes": 32151151,
+                "heapTotalBytes": 249106432,
+                "heapUsedBytes": 193561728,
+                "peakRssBytes": 373051392,
+                "phase": "after",
+                "rssBytes": 373051392
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "PMID:22960355",
+              "predicate": "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+              "subject": "b2179"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              2293554300
+            ],
+            "sampleId": "js-cold-0",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 18659714,
+                "externalBytes": 41724081,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14873008,
+                "peakRssBytes": 144084992,
+                "phase": "before",
+                "rssBytes": 144084992
+              },
+              {
+                "arrayBufferBytes": 9219006,
+                "externalBytes": 32151151,
+                "heapTotalBytes": 249368576,
+                "heapUsedBytes": 191559208,
+                "peakRssBytes": 372744192,
+                "phase": "after",
+                "rssBytes": 372744192
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "PMID:22960355",
+              "predicate": "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+              "subject": "b2179"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              2200424500
+            ],
+            "sampleId": "js-cold-1",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 18659714,
+                "externalBytes": 41724081,
+                "heapTotalBytes": 29466624,
+                "heapUsedBytes": 14870848,
+                "peakRssBytes": 144134144,
+                "phase": "before",
+                "rssBytes": 144134144
+              },
+              {
+                "arrayBufferBytes": 9219006,
+                "externalBytes": 32151151,
+                "heapTotalBytes": 249888768,
+                "heapUsedBytes": 192041640,
+                "peakRssBytes": 374034432,
+                "phase": "after",
+                "rssBytes": 374034432
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "PMID:22960355",
+              "predicate": "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+              "subject": "b2179"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              2216725100
+            ],
+            "sampleId": "js-cold-2",
+            "status": "failed",
+            "wallNanos": []
+          }
+        ],
+        "warm": {
+          "category": "UNSUPPORTED_CONSTRUCT",
+          "checkpoints": [],
+          "details": {
+            "graph": "",
+            "object": "PMID:22960355",
+            "predicate": "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+            "subject": "b121957"
+          },
+          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+          "networkAttempts": 0,
+          "phase": "public-load",
+          "refusalNanos": [
+            2080747600,
+            2106225300,
+            2083762700,
+            2006688700,
+            1992666900
+          ],
+          "sampleId": "js-warm-0",
+          "status": "failed",
+          "wallNanos": []
+        }
+      },
+      "work": {
+        "status": "diagnostic-only",
+        "reason": "An independent untimed comparison has not established equivalent completed loads"
+      },
+      "javaSeries": {
+        "caseId": "7680566def5449054d2d796feeeb12708bd6c536df72fc5c6c2c8585ebca2654",
+        "executionId": "67f14853f10b6931291a626e4612eacf6b27d14db22a52e0b0c44b4037763ecf"
+      }
+    },
+    {
+      "caseId": "7680566def5449054d2d796feeeb12708bd6c536df72fc5c6c2c8585ebca2654",
+      "executionId": "67f14853f10b6931291a626e4612eacf6b27d14db22a52e0b0c44b4037763ecf",
+      "subject": "3f1f387529a42c4ae6847760365a09faf0c190aac94092e433a3f001138b5690",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "parsingMode": "compatible"
+      },
+      "status": "failed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "diagnostic-only",
+        "structure": "mismatch"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/txpo.owl",
+          "parsingMode": "compatible",
+          "remoteImports": false,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 81084,
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/txpo.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/txpo/releases/2022-12-07/txpo.owl"
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000010"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000930"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000146"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000032"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002114"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003008"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003008"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003008"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003008"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0004125"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0004259"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0004325"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000156"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000912"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000928"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000928"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000928"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000928"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000928"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001497"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001695"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001695"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002239"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003824"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0004053"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0004053"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0004065"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0004144"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0004144"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003219"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003219"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000844"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001183"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001183"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002375"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003209"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000127"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000136"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0004113"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0004113"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002265"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002290"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001962"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003232"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003818"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000954"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000962"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000978"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001013"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001028"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003107"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000496"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000498"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000498"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003094"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003096"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000664"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000664"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000664"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000664"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000796"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002244"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000809"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000833"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000833"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001137"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001175"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001175"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001175"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001140"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001491"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0004337"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000915"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002268"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003380"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003380"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003602"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001395"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000931"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000969"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002241"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003454"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001142"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000961"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000973"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000967"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0000967"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001618"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001618"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003799"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001084"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0004003"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003422"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003422"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003416"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003416"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003423"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003423"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003262"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003280"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003531"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001493"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001493"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003453"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002681"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002681"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002681"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001405"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001405"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0004140"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0004146"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001469"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0001564"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003678"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0004326"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002912"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002393"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002393"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002393"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002393"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002393"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002554"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002166"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002166"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003406"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003406"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003890"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002267"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003408"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002408"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002491"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002491"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0002491"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003014"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003014"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003045"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003045"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003065"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003274"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003407"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0003407"
+                },
+                {
+                  "code": "RDF_DETACHED_SUBCLASS_ANNOTATION",
+                  "message": "A repeated restriction was matched to its asserted subclass axiom",
+                  "severity": "warning",
+                  "subject": "http://purl.obolibrary.org/obo/TXPO_0004019"
+                },
+                {
+                  "code": "RDF_UNCONSUMED_OWL_TRIPLE",
+                  "graph": "",
+                  "message": "An RDF statement could not be reconstructed and was ignored",
+                  "object": "PMID:22960355",
+                  "predicate": "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+                  "quad": {
+                    "graph": {
+                      "termType": "DefaultGraph",
+                      "value": ""
+                    },
+                    "object": {
+                      "datatype": {
+                        "termType": "NamedNode",
+                        "value": "http://www.w3.org/2001/XMLSchema#string"
+                      },
+                      "language": "",
+                      "termType": "Literal",
+                      "value": "PMID:22960355"
+                    },
+                    "predicate": {
+                      "termType": "NamedNode",
+                      "value": "http://www.geneontology.org/formats/oboInOwl#hasDbXref"
+                    },
+                    "subject": {
+                      "termType": "BlankNode",
+                      "value": "b2179"
+                    }
+                  },
+                  "severity": "warning",
+                  "subject": "b2179"
+                },
+                {
+                  "code": "RDF_UNCONSUMED_OWL_TRIPLE",
+                  "graph": "",
+                  "message": "An RDF statement could not be reconstructed and was ignored",
+                  "object": "ISBN:0071769234",
+                  "predicate": "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+                  "quad": {
+                    "graph": {
+                      "termType": "DefaultGraph",
+                      "value": ""
+                    },
+                    "object": {
+                      "datatype": {
+                        "termType": "NamedNode",
+                        "value": "http://www.w3.org/2001/XMLSchema#string"
+                      },
+                      "language": "",
+                      "termType": "Literal",
+                      "value": "ISBN:0071769234"
+                    },
+                    "predicate": {
+                      "termType": "NamedNode",
+                      "value": "http://www.geneontology.org/formats/oboInOwl#hasDbXref"
+                    },
+                    "subject": {
+                      "termType": "BlankNode",
+                      "value": "b4369"
+                    }
+                  },
+                  "severity": "warning",
+                  "subject": "b4369"
+                },
+                {
+                  "code": "RDF_UNCONSUMED_OWL_TRIPLE",
+                  "graph": "",
+                  "message": "An RDF statement could not be reconstructed and was ignored",
+                  "object": "PMID:16979167",
+                  "predicate": "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+                  "quad": {
+                    "graph": {
+                      "termType": "DefaultGraph",
+                      "value": ""
+                    },
+                    "object": {
+                      "datatype": {
+                        "termType": "NamedNode",
+                        "value": "http://www.w3.org/2001/XMLSchema#string"
+                      },
+                      "language": "",
+                      "termType": "Literal",
+                      "value": "PMID:16979167"
+                    },
+                    "predicate": {
+                      "termType": "NamedNode",
+                      "value": "http://www.geneontology.org/formats/oboInOwl#hasDbXref"
+                    },
+                    "subject": {
+                      "termType": "BlankNode",
+                      "value": "b5429"
+                    }
+                  },
+                  "severity": "warning",
+                  "subject": "b5429"
+                },
+                {
+                  "code": "RDF_UNCONSUMED_OWL_TRIPLE",
+                  "graph": "",
+                  "message": "An RDF statement could not be reconstructed and was ignored",
+                  "object": "ISBN:0071769234",
+                  "predicate": "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+                  "quad": {
+                    "graph": {
+                      "termType": "DefaultGraph",
+                      "value": ""
+                    },
+                    "object": {
+                      "datatype": {
+                        "termType": "NamedNode",
+                        "value": "http://www.w3.org/2001/XMLSchema#string"
+                      },
+                      "language": "",
+                      "termType": "Literal",
+                      "value": "ISBN:0071769234"
+                    },
+                    "predicate": {
+                      "termType": "NamedNode",
+                      "value": "http://www.geneontology.org/formats/oboInOwl#hasDbXref"
+                    },
+                    "subject": {
+                      "termType": "BlankNode",
+                      "value": "b6527"
+                    }
+                  },
+                  "severity": "warning",
+                  "subject": "b6527"
+                },
+                {
+                  "code": "RDF_UNCONSUMED_OWL_TRIPLE",
+                  "graph": "",
+                  "message": "An RDF statement could not be reconstructed and was ignored",
+                  "object": "ISBN:0071769234",
+                  "predicate": "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+                  "quad": {
+                    "graph": {
+                      "termType": "DefaultGraph",
+                      "value": ""
+                    },
+                    "object": {
+                      "datatype": {
+                        "termType": "NamedNode",
+                        "value": "http://www.w3.org/2001/XMLSchema#string"
+                      },
+                      "language": "",
+                      "termType": "Literal",
+                      "value": "ISBN:0071769234"
+                    },
+                    "predicate": {
+                      "termType": "NamedNode",
+                      "value": "http://www.geneontology.org/formats/oboInOwl#hasDbXref"
+                    },
+                    "subject": {
+                      "termType": "BlankNode",
+                      "value": "b6559"
+                    }
+                  },
+                  "severity": "warning",
+                  "subject": "b6559"
+                },
+                {
+                  "code": "RDF_UNCONSUMED_OWL_TRIPLE",
+                  "graph": "",
+                  "message": "An RDF statement could not be reconstructed and was ignored",
+                  "object": "ISBN:0071769234",
+                  "predicate": "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+                  "quad": {
+                    "graph": {
+                      "termType": "DefaultGraph",
+                      "value": ""
+                    },
+                    "object": {
+                      "datatype": {
+                        "termType": "NamedNode",
+                        "value": "http://www.w3.org/2001/XMLSchema#string"
+                      },
+                      "language": "",
+                      "termType": "Literal",
+                      "value": "ISBN:0071769234"
+                    },
+                    "predicate": {
+                      "termType": "NamedNode",
+                      "value": "http://www.geneontology.org/formats/oboInOwl#hasDbXref"
+                    },
+                    "subject": {
+                      "termType": "BlankNode",
+                      "value": "b6576"
+                    }
+                  },
+                  "severity": "warning",
+                  "subject": "b6576"
+                },
+                {
+                  "code": "RDF_UNCONSUMED_OWL_TRIPLE",
+                  "graph": "",
+                  "message": "An RDF statement could not be reconstructed and was ignored",
+                  "object": "PMID:26973416",
+                  "predicate": "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+                  "quad": {
+                    "graph": {
+                      "termType": "DefaultGraph",
+                      "value": ""
+                    },
+                    "object": {
+                      "datatype": {
+                        "termType": "NamedNode",
+                        "value": "http://www.w3.org/2001/XMLSchema#string"
+                      },
+                      "language": "",
+                      "termType": "Literal",
+                      "value": "PMID:26973416"
+                    },
+                    "predicate": {
+                      "termType": "NamedNode",
+                      "value": "http://www.geneontology.org/formats/oboInOwl#hasDbXref"
+                    },
+                    "subject": {
+                      "termType": "BlankNode",
+                      "value": "b8439"
+                    }
+                  },
+                  "severity": "warning",
+                  "subject": "b8439"
+                },
+                {
+                  "code": "RDF_UNCONSUMED_OWL_TRIPLE",
+                  "graph": "",
+                  "message": "An RDF statement could not be reconstructed and was ignored",
+                  "object": "PMID:26977301",
+                  "predicate": "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+                  "quad": {
+                    "graph": {
+                      "termType": "DefaultGraph",
+                      "value": ""
+                    },
+                    "object": {
+                      "datatype": {
+                        "termType": "NamedNode",
+                        "value": "http://www.w3.org/2001/XMLSchema#string"
+                      },
+                      "language": "",
+                      "termType": "Literal",
+                      "value": "PMID:26977301"
+                    },
+                    "predicate": {
+                      "termType": "NamedNode",
+                      "value": "http://www.geneontology.org/formats/oboInOwl#hasDbXref"
+                    },
+                    "subject": {
+                      "termType": "BlankNode",
+                      "value": "b8725"
+                    }
+                  },
+                  "severity": "warning",
+                  "subject": "b8725"
+                },
+                {
+                  "code": "RDF_UNCONSUMED_OWL_TRIPLE",
+                  "graph": "",
+                  "message": "An RDF statement could not be reconstructed and was ignored",
+                  "object": "PMID:25463537",
+                  "predicate": "http://www.geneontology.org/formats/oboInOwl#hasDbXref",
+                  "quad": {
+                    "graph": {
+                      "termType": "DefaultGraph",
+                      "value": ""
+                    },
+                    "object": {
+                      "datatype": {
+                        "termType": "NamedNode",
+                        "value": "http://www.w3.org/2001/XMLSchema#string"
+                      },
+                      "language": "",
+                      "termType": "Literal",
+                      "value": "PMID:25463537"
+                    },
+                    "predicate": {
+                      "termType": "NamedNode",
+                      "value": "http://www.geneontology.org/formats/oboInOwl#hasDbXref"
+                    },
+                    "subject": {
+                      "termType": "BlankNode",
+                      "value": "b13169"
+                    }
+                  },
+                  "severity": "warning",
+                  "subject": "b13169"
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/txpo.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/txpo.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/txpo/releases/2022-12-07/txpo.owl"
+          },
+          "imports": [],
+          "ontologyAnnotations": 6,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "format": "RDFXMLDocumentFormat",
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://purl.obolibrary.org/obo/txpo.owl",
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "rdfxml"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/txpo.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/txpo/releases/2022-12-07/txpo.owl"
+            },
+            "counts": {
+              "axioms": 81084,
+              "directImports": 0,
+              "ontologyAnnotations": 6,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/txpo.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/txpo/releases/2022-12-07/txpo.owl"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "functionalReparse": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/txpo.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/txpo/releases/2022-12-07/txpo.owl"
+            },
+            "counts": {
+              "axioms": 81084,
+              "directImports": 0,
+              "ontologyAnnotations": 6,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/txpo.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/txpo/releases/2022-12-07/txpo.owl"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "status": "mismatch",
+          "category": "AXIOMS",
+          "path": "ontology.axioms",
+          "differences": {
+            "ontologyId": null,
+            "imports": {
+              "javaOnly": [],
+              "jsOnly": []
+            },
+            "annotations": {
+              "javaOnly": [],
+              "jsOnly": []
+            },
+            "axioms": {
+              "javaOnly": [
+                "SubClassOf(Annotation(<http://www.geneontology.org/formats/oboInOwl#hasDbXref> \"ISBN:0071769234\"^^xsd:string) <http://purl.obolibrary.org/obo/TXPO_0000105> ObjectComplementOf(ObjectSomeValuesFrom(<http://purl.obolibrary.org/obo/BFO_0000066> <http://purl.obolibrary.org/obo/NCBITaxon_9606>)))",
+                "SubClassOf(Annotation(<http://www.geneontology.org/formats/oboInOwl#hasDbXref> \"ISBN:0071769234\"^^xsd:string) <http://purl.obolibrary.org/obo/TXPO_0001016> ObjectComplementOf(ObjectSomeValuesFrom(<http://purl.obolibrary.org/obo/BFO_0000066> <http://purl.obolibrary.org/obo/NCBITaxon_9606>)))",
+                "SubClassOf(Annotation(<http://www.geneontology.org/formats/oboInOwl#hasDbXref> \"ISBN:0071769234\"^^xsd:string) <http://purl.obolibrary.org/obo/TXPO_0001023> ObjectComplementOf(ObjectSomeValuesFrom(<http://purl.obolibrary.org/obo/BFO_0000066> <http://purl.obolibrary.org/obo/NCBITaxon_9606>)))",
+                "SubClassOf(Annotation(<http://www.geneontology.org/formats/oboInOwl#hasDbXref> \"ISBN:0071769234\"^^xsd:string) <http://purl.obolibrary.org/obo/TXPO_0001025> ObjectComplementOf(ObjectSomeValuesFrom(<http://purl.obolibrary.org/obo/BFO_0000066> <http://purl.obolibrary.org/obo/NCBITaxon_9606>)))",
+                "SubClassOf(Annotation(<http://www.geneontology.org/formats/oboInOwl#hasDbXref> \"PMID:16979167\"^^xsd:string) <http://purl.obolibrary.org/obo/TXPO_0000637> ObjectAllValuesFrom(<http://purl.obolibrary.org/obo/RO_0000057> <http://purl.obolibrary.org/obo/TXPO_0001425>))",
+                "SubClassOf(Annotation(<http://www.geneontology.org/formats/oboInOwl#hasDbXref> \"PMID:22960355\"^^xsd:string) <http://purl.obolibrary.org/obo/CHEBI_60815> ObjectAllValuesFrom(<http://purl.obolibrary.org/obo/RO_0000056> <http://purl.obolibrary.org/obo/TXPO_0000010>))",
+                "SubClassOf(Annotation(<http://www.geneontology.org/formats/oboInOwl#hasDbXref> \"PMID:25463537\"^^xsd:string) <http://purl.obolibrary.org/obo/TXPO_0003735> ObjectAllValuesFrom(<http://purl.obolibrary.org/obo/RO_0000087> <http://purl.obolibrary.org/obo/TXPO_0003724>))",
+                "SubClassOf(Annotation(<http://www.geneontology.org/formats/oboInOwl#hasDbXref> \"PMID:26973416\"^^xsd:string) <http://purl.obolibrary.org/obo/TXPO_0001850> ObjectAllValuesFrom(<http://purl.obolibrary.org/obo/RO_0000057> <http://purl.obolibrary.org/obo/TXPO_0002251>))",
+                "SubClassOf(Annotation(<http://www.geneontology.org/formats/oboInOwl#hasDbXref> \"PMID:26977301\"^^xsd:string) <http://purl.obolibrary.org/obo/TXPO_0001965> ObjectAllValuesFrom(<http://purl.obolibrary.org/obo/TXPO_0001868> <http://purl.obolibrary.org/obo/TXPO_0001962>))"
+              ],
+              "jsOnly": [
+                "SubClassOf(<http://purl.obolibrary.org/obo/CHEBI_60815> ObjectAllValuesFrom(<http://purl.obolibrary.org/obo/RO_0000056> <http://purl.obolibrary.org/obo/TXPO_0000010>))",
+                "SubClassOf(<http://purl.obolibrary.org/obo/TXPO_0000105> ObjectComplementOf(ObjectSomeValuesFrom(<http://purl.obolibrary.org/obo/BFO_0000066> <http://purl.obolibrary.org/obo/NCBITaxon_9606>)))",
+                "SubClassOf(<http://purl.obolibrary.org/obo/TXPO_0000637> ObjectAllValuesFrom(<http://purl.obolibrary.org/obo/RO_0000057> <http://purl.obolibrary.org/obo/TXPO_0001425>))",
+                "SubClassOf(<http://purl.obolibrary.org/obo/TXPO_0001016> ObjectComplementOf(ObjectSomeValuesFrom(<http://purl.obolibrary.org/obo/BFO_0000066> <http://purl.obolibrary.org/obo/NCBITaxon_9606>)))",
+                "SubClassOf(<http://purl.obolibrary.org/obo/TXPO_0001023> ObjectComplementOf(ObjectSomeValuesFrom(<http://purl.obolibrary.org/obo/BFO_0000066> <http://purl.obolibrary.org/obo/NCBITaxon_9606>)))",
+                "SubClassOf(<http://purl.obolibrary.org/obo/TXPO_0001025> ObjectComplementOf(ObjectSomeValuesFrom(<http://purl.obolibrary.org/obo/BFO_0000066> <http://purl.obolibrary.org/obo/NCBITaxon_9606>)))",
+                "SubClassOf(<http://purl.obolibrary.org/obo/TXPO_0001850> ObjectAllValuesFrom(<http://purl.obolibrary.org/obo/RO_0000057> <http://purl.obolibrary.org/obo/TXPO_0002251>))",
+                "SubClassOf(<http://purl.obolibrary.org/obo/TXPO_0001965> ObjectAllValuesFrom(<http://purl.obolibrary.org/obo/TXPO_0001868> <http://purl.obolibrary.org/obo/TXPO_0001962>))",
+                "SubClassOf(<http://purl.obolibrary.org/obo/TXPO_0003735> ObjectAllValuesFrom(<http://purl.obolibrary.org/obo/RO_0000087> <http://purl.obolibrary.org/obo/TXPO_0003724>))"
+              ]
+            },
+            "anonymousIndividualGraphs": {
+              "javaOnly": [],
+              "jsOnly": []
+            },
+            "anonymousIndividualComparison": "NOT_REQUIRED"
+          },
+          "detailStatus": "completed",
+          "elapsedNanos": {
+            "groundComparison": 121466500,
+            "differenceRendering": 315678200
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 81084,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 18659714,
+                "externalBytes": 41724044,
+                "heapTotalBytes": 30253056,
+                "heapUsedBytes": 14838336,
+                "peakRssBytes": 139743232,
+                "phase": "before",
+                "rssBytes": 139743232
+              },
+              {
+                "arrayBufferBytes": 9659882,
+                "externalBytes": 32592027,
+                "heapTotalBytes": 247844864,
+                "heapUsedBytes": 209700216,
+                "peakRssBytes": 368496640,
+                "phase": "after",
+                "rssBytes": 368496640
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              2942809900
+            ]
+          },
+          {
+            "axioms": 81084,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 18659714,
+                "externalBytes": 41724044,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14846184,
+                "peakRssBytes": 138874880,
+                "phase": "before",
+                "rssBytes": 138874880
+              },
+              {
+                "arrayBufferBytes": 9599522,
+                "externalBytes": 32531667,
+                "heapTotalBytes": 247283712,
+                "heapUsedBytes": 208644280,
+                "peakRssBytes": 368062464,
+                "phase": "after",
+                "rssBytes": 367513600
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              2849181100
+            ]
+          },
+          {
+            "axioms": 81084,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 18659714,
+                "externalBytes": 41724044,
+                "heapTotalBytes": 30253056,
+                "heapUsedBytes": 14826808,
+                "peakRssBytes": 139550720,
+                "phase": "before",
+                "rssBytes": 139550720
+              },
+              {
+                "arrayBufferBytes": 10282474,
+                "externalBytes": 33214619,
+                "heapTotalBytes": 248004608,
+                "heapUsedBytes": 208707784,
+                "peakRssBytes": 368914432,
+                "phase": "after",
+                "rssBytes": 367108096
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              2812563900
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 81084,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            2644349000,
+            2698767300,
+            2738623700,
+            2761643100,
+            2638630400
+          ]
+        }
+      },
+      "work": {
+        "status": "diagnostic-only",
+        "reason": "An independent untimed comparison has not established equivalent completed loads"
+      },
+      "javaSeries": {
+        "caseId": "7680566def5449054d2d796feeeb12708bd6c536df72fc5c6c2c8585ebca2654",
+        "executionId": "67f14853f10b6931291a626e4612eacf6b27d14db22a52e0b0c44b4037763ecf"
+      }
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "scenario": "direct-load",
+    "scenarioVersion": 1,
+    "input": {
+      "byteLength": 18381443,
+      "documentIRI": "http://purl.obolibrary.org/obo/txpo.owl",
+      "id": "obo-txpo",
+      "sha256": "52dec38466ae599d8aa39c2fc8c8811fa864794f73b70a658ae1fb5b95895eaa",
+      "syntax": "rdfxml"
+    },
+    "imports": [],
+    "importPolicy": "mapped",
+    "observationPoint": "public-direct-load"
+  }
+}

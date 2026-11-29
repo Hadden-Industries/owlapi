@@ -1,0 +1,1694 @@
+{
+  "id": "obo-dpo",
+  "javaSeries": {
+    "caseId": "4410e3fed178b1f93536cbaca3ce4e44ccf1279d2d4f178f4fcd2222bbabb5f7",
+    "executionId": "15dde1f08794da521f4b105ad19766c4617296efd545aa51fdec12dce070fb52",
+    "cold": [
+      {
+        "axioms": 17487,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 38423616,
+            "peakRssBytes": 107565056,
+            "phase": "before",
+            "rssBytes": 107565056
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 148810832,
+            "peakRssBytes": 308613120,
+            "phase": "after",
+            "rssBytes": 279654400
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-0",
+        "status": "completed",
+        "wallNanos": [
+          609682100
+        ]
+      },
+      {
+        "axioms": 17487,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 37899328,
+            "peakRssBytes": 108113920,
+            "phase": "before",
+            "rssBytes": 108113920
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 147700816,
+            "peakRssBytes": 284168192,
+            "phase": "after",
+            "rssBytes": 275279872
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-1",
+        "status": "completed",
+        "wallNanos": [
+          651846600
+        ]
+      },
+      {
+        "axioms": 17487,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 37899328,
+            "peakRssBytes": 107982848,
+            "phase": "before",
+            "rssBytes": 107982848
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 145726544,
+            "peakRssBytes": 286343168,
+            "phase": "after",
+            "rssBytes": 277393408
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-2",
+        "status": "completed",
+        "wallNanos": [
+          604268900
+        ]
+      }
+    ],
+    "warm": {
+      "axioms": 17487,
+      "checkpoints": [],
+      "networkAttempts": 0,
+      "sampleId": "java-warm-0",
+      "status": "completed",
+      "wallNanos": [
+        179371000,
+        143755900,
+        118995800,
+        106936200,
+        99172500
+      ]
+    },
+    "basis": "49156b79f7e2f5d1969e49b7fe6ed08e8ec1953d3c66540b8eda33078584f596",
+    "load": {
+      "ontology": {
+        "identity": {
+          "ontologyIRI": "http://purl.obolibrary.org/obo/dpo.owl",
+          "versionIRI": "http://purl.obolibrary.org/obo/dpo/releases/2026-11-02/dpo.owl"
+        },
+        "counts": {
+          "axioms": 17487,
+          "directImports": 0,
+          "ontologyAnnotations": 12,
+          "anonymousIndividuals": 0
+        },
+        "imports": [],
+        "closure": [
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/dpo.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/dpo/releases/2026-11-02/dpo.owl"
+          }
+        ],
+        "unparsedRdf": []
+      },
+      "status": "completed"
+    }
+  },
+  "cases": [
+    {
+      "caseId": "4410e3fed178b1f93536cbaca3ce4e44ccf1279d2d4f178f4fcd2222bbabb5f7",
+      "executionId": "15dde1f08794da521f4b105ad19766c4617296efd545aa51fdec12dce070fb52",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "compatible"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/dpo.owl",
+          "parsingMode": "compatible",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 17487,
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/dpo.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/dpo/releases/2026-11-02/dpo.owl"
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/dpo.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/dpo.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/dpo/releases/2026-11-02/dpo.owl"
+          },
+          "imports": [],
+          "ontologyAnnotations": 12,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "format": "RDFXMLDocumentFormat",
+          "syntax": "rdfxml",
+          "strict": false,
+          "loadAnnotationAxioms": true,
+          "documentIRI": "http://purl.obolibrary.org/obo/dpo.owl",
+          "missingImports": "THROW_EXCEPTION"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/dpo.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/dpo/releases/2026-11-02/dpo.owl"
+            },
+            "counts": {
+              "axioms": 17487,
+              "directImports": 0,
+              "ontologyAnnotations": 12,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/dpo.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/dpo/releases/2026-11-02/dpo.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "functionalReparse": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/dpo.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/dpo/releases/2026-11-02/dpo.owl"
+            },
+            "counts": {
+              "axioms": 17487,
+              "directImports": 0,
+              "ontologyAnnotations": 12,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/dpo.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/dpo/releases/2026-11-02/dpo.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 53286600
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 17487,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 4545574,
+                "externalBytes": 13497564,
+                "heapTotalBytes": 30515200,
+                "heapUsedBytes": 14830680,
+                "peakRssBytes": 102522880,
+                "phase": "before",
+                "rssBytes": 102522880
+              },
+              {
+                "arrayBufferBytes": 4756827,
+                "externalBytes": 13576587,
+                "heapTotalBytes": 158134272,
+                "heapUsedBytes": 118507904,
+                "peakRssBytes": 237477888,
+                "phase": "after",
+                "rssBytes": 231391232
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              837571400
+            ]
+          },
+          {
+            "axioms": 17487,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 4545574,
+                "externalBytes": 13497564,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14867216,
+                "peakRssBytes": 101756928,
+                "phase": "before",
+                "rssBytes": 101756928
+              },
+              {
+                "arrayBufferBytes": 4750035,
+                "externalBytes": 13576015,
+                "heapTotalBytes": 148697088,
+                "heapUsedBytes": 86897240,
+                "peakRssBytes": 230133760,
+                "phase": "after",
+                "rssBytes": 218976256
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              809834900
+            ]
+          },
+          {
+            "axioms": 17487,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 4545574,
+                "externalBytes": 13497564,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14824576,
+                "peakRssBytes": 101900288,
+                "phase": "before",
+                "rssBytes": 101900288
+              },
+              {
+                "arrayBufferBytes": 3570343,
+                "externalBytes": 12396323,
+                "heapTotalBytes": 122429440,
+                "heapUsedBytes": 64074280,
+                "peakRssBytes": 200691712,
+                "phase": "after",
+                "rssBytes": 199249920
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              795833100
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 17487,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            666465600,
+            656389300,
+            646501300,
+            638084500,
+            669030400
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "4410e3fed178b1f93536cbaca3ce4e44ccf1279d2d4f178f4fcd2222bbabb5f7",
+        "executionId": "15dde1f08794da521f4b105ad19766c4617296efd545aa51fdec12dce070fb52"
+      }
+    },
+    {
+      "caseId": "7317bc9c861f9b9c91d2ec439a3d5fb564ecc8b9fd06113bff64a96ab7e9c563",
+      "executionId": "ddc3f3ed9d960e9e5f6b222bdedba6f0a4ecdac58c1f6e7be950da3f2737c6f1",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "parsingMode": "strict"
+      },
+      "status": "incomplete",
+      "measures": {
+        "behavior": "incomplete",
+        "performance": "diagnostic-only",
+        "structure": "blocked"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/dpo.owl",
+          "parsingMode": "strict",
+          "remoteImports": false,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "category": "UNSUPPORTED_CONSTRUCT",
+          "details": {
+            "graph": "",
+            "object": "true",
+            "predicate": "http://purl.obolibrary.org/obo/RO_0002582",
+            "subject": "b43"
+          },
+          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+          "phase": "load",
+          "status": "failed"
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "documentIRI": "http://purl.obolibrary.org/obo/dpo.owl",
+          "missingImports": "THROW_EXCEPTION",
+          "format": "RDFXMLDocumentFormat",
+          "syntax": "rdfxml",
+          "strict": false,
+          "loadAnnotationAxioms": true
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/dpo.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/dpo/releases/2026-11-02/dpo.owl"
+            },
+            "counts": {
+              "axioms": 17487,
+              "directImports": 0,
+              "ontologyAnnotations": 12,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/dpo.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/dpo/releases/2026-11-02/dpo.owl"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "status": "blocked",
+          "reason": "JS Functional model is unavailable"
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 4545574,
+                "externalBytes": 13497541,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14825344,
+                "peakRssBytes": 101584896,
+                "phase": "before",
+                "rssBytes": 101584896
+              },
+              {
+                "arrayBufferBytes": 4484675,
+                "externalBytes": 13304435,
+                "heapTotalBytes": 143486976,
+                "heapUsedBytes": 101162808,
+                "peakRssBytes": 224346112,
+                "phase": "after",
+                "rssBytes": 221237248
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "true",
+              "predicate": "http://purl.obolibrary.org/obo/RO_0002582",
+              "subject": "b43"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              822000400
+            ],
+            "sampleId": "js-cold-0",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 4545574,
+                "externalBytes": 13497541,
+                "heapTotalBytes": 29466624,
+                "heapUsedBytes": 14835728,
+                "peakRssBytes": 101773312,
+                "phase": "before",
+                "rssBytes": 101773312
+              },
+              {
+                "arrayBufferBytes": 3436073,
+                "externalBytes": 12255833,
+                "heapTotalBytes": 119681024,
+                "heapUsedBytes": 70498288,
+                "peakRssBytes": 199647232,
+                "phase": "after",
+                "rssBytes": 190951424
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "true",
+              "predicate": "http://purl.obolibrary.org/obo/RO_0002582",
+              "subject": "b43"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              778385200
+            ],
+            "sampleId": "js-cold-1",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 4545574,
+                "externalBytes": 13497541,
+                "heapTotalBytes": 30253056,
+                "heapUsedBytes": 14906640,
+                "peakRssBytes": 101765120,
+                "phase": "before",
+                "rssBytes": 101765120
+              },
+              {
+                "arrayBufferBytes": 1821427,
+                "externalBytes": 12190323,
+                "heapTotalBytes": 130576384,
+                "heapUsedBytes": 58874448,
+                "peakRssBytes": 237764608,
+                "phase": "after",
+                "rssBytes": 233644032
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "true",
+              "predicate": "http://purl.obolibrary.org/obo/RO_0002582",
+              "subject": "b43"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              814147500
+            ],
+            "sampleId": "js-cold-2",
+            "status": "failed",
+            "wallNanos": []
+          }
+        ],
+        "warm": {
+          "category": "UNSUPPORTED_CONSTRUCT",
+          "checkpoints": [],
+          "details": {
+            "graph": "",
+            "object": "true",
+            "predicate": "http://purl.obolibrary.org/obo/RO_0002582",
+            "subject": "b64621"
+          },
+          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+          "networkAttempts": 0,
+          "phase": "public-load",
+          "refusalNanos": [
+            674364100,
+            732359300,
+            654528100,
+            599301400,
+            608067200
+          ],
+          "sampleId": "js-warm-0",
+          "status": "failed",
+          "wallNanos": []
+        }
+      },
+      "work": {
+        "status": "diagnostic-only",
+        "reason": "An independent untimed comparison has not established equivalent completed loads"
+      },
+      "javaSeries": {
+        "caseId": "4410e3fed178b1f93536cbaca3ce4e44ccf1279d2d4f178f4fcd2222bbabb5f7",
+        "executionId": "15dde1f08794da521f4b105ad19766c4617296efd545aa51fdec12dce070fb52"
+      }
+    },
+    {
+      "caseId": "9f811d3d2a69c80c0b0f24d22a34763269f23ea82a641f2ca68c10ff9e69b3ca",
+      "executionId": "f5fe0c62ce473c36e7492f09dfce4de3548681257e1bc8ced4a898813df70bed",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "parsingMode": "compatible"
+      },
+      "status": "failed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "diagnostic-only",
+        "structure": "mismatch"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/dpo.owl",
+          "parsingMode": "compatible",
+          "remoteImports": false,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 17487,
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/dpo.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/dpo/releases/2026-11-02/dpo.owl"
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_UNCONSUMED_OWL_TRIPLE",
+                  "graph": "",
+                  "message": "An RDF statement could not be reconstructed and was ignored",
+                  "object": "true",
+                  "predicate": "http://purl.obolibrary.org/obo/RO_0002582",
+                  "quad": {
+                    "graph": {
+                      "termType": "DefaultGraph",
+                      "value": ""
+                    },
+                    "object": {
+                      "datatype": {
+                        "termType": "NamedNode",
+                        "value": "http://www.w3.org/2001/XMLSchema#boolean"
+                      },
+                      "language": "",
+                      "termType": "Literal",
+                      "value": "true"
+                    },
+                    "predicate": {
+                      "termType": "NamedNode",
+                      "value": "http://purl.obolibrary.org/obo/RO_0002582"
+                    },
+                    "subject": {
+                      "termType": "BlankNode",
+                      "value": "b43"
+                    }
+                  },
+                  "severity": "warning",
+                  "subject": "b43"
+                },
+                {
+                  "code": "RDF_UNCONSUMED_OWL_TRIPLE",
+                  "graph": "",
+                  "message": "An RDF statement could not be reconstructed and was ignored",
+                  "object": "http://purl.obolibrary.org/obo/BFO_0000051",
+                  "predicate": "http://www.w3.org/1999/02/22-rdf-syntax-ns#first",
+                  "quad": {
+                    "graph": {
+                      "termType": "DefaultGraph",
+                      "value": ""
+                    },
+                    "object": {
+                      "termType": "NamedNode",
+                      "value": "http://purl.obolibrary.org/obo/BFO_0000051"
+                    },
+                    "predicate": {
+                      "termType": "NamedNode",
+                      "value": "http://www.w3.org/1999/02/22-rdf-syntax-ns#first"
+                    },
+                    "subject": {
+                      "termType": "BlankNode",
+                      "value": "b44"
+                    }
+                  },
+                  "severity": "warning",
+                  "subject": "b44"
+                },
+                {
+                  "code": "RDF_UNCONSUMED_OWL_TRIPLE",
+                  "graph": "",
+                  "message": "An RDF statement could not be reconstructed and was ignored",
+                  "object": "b45",
+                  "predicate": "http://www.w3.org/1999/02/22-rdf-syntax-ns#rest",
+                  "quad": {
+                    "graph": {
+                      "termType": "DefaultGraph",
+                      "value": ""
+                    },
+                    "object": {
+                      "termType": "BlankNode",
+                      "value": "b45"
+                    },
+                    "predicate": {
+                      "termType": "NamedNode",
+                      "value": "http://www.w3.org/1999/02/22-rdf-syntax-ns#rest"
+                    },
+                    "subject": {
+                      "termType": "BlankNode",
+                      "value": "b44"
+                    }
+                  },
+                  "severity": "warning",
+                  "subject": "b44"
+                },
+                {
+                  "code": "RDF_UNCONSUMED_OWL_TRIPLE",
+                  "graph": "",
+                  "message": "An RDF statement could not be reconstructed and was ignored",
+                  "object": "http://purl.obolibrary.org/obo/BFO_0000050",
+                  "predicate": "http://www.w3.org/1999/02/22-rdf-syntax-ns#first",
+                  "quad": {
+                    "graph": {
+                      "termType": "DefaultGraph",
+                      "value": ""
+                    },
+                    "object": {
+                      "termType": "NamedNode",
+                      "value": "http://purl.obolibrary.org/obo/BFO_0000050"
+                    },
+                    "predicate": {
+                      "termType": "NamedNode",
+                      "value": "http://www.w3.org/1999/02/22-rdf-syntax-ns#first"
+                    },
+                    "subject": {
+                      "termType": "BlankNode",
+                      "value": "b45"
+                    }
+                  },
+                  "severity": "warning",
+                  "subject": "b45"
+                },
+                {
+                  "code": "RDF_UNCONSUMED_OWL_TRIPLE",
+                  "graph": "",
+                  "message": "An RDF statement could not be reconstructed and was ignored",
+                  "object": "http://www.w3.org/1999/02/22-rdf-syntax-ns#nil",
+                  "predicate": "http://www.w3.org/1999/02/22-rdf-syntax-ns#rest",
+                  "quad": {
+                    "graph": {
+                      "termType": "DefaultGraph",
+                      "value": ""
+                    },
+                    "object": {
+                      "termType": "NamedNode",
+                      "value": "http://www.w3.org/1999/02/22-rdf-syntax-ns#nil"
+                    },
+                    "predicate": {
+                      "termType": "NamedNode",
+                      "value": "http://www.w3.org/1999/02/22-rdf-syntax-ns#rest"
+                    },
+                    "subject": {
+                      "termType": "BlankNode",
+                      "value": "b45"
+                    }
+                  },
+                  "severity": "warning",
+                  "subject": "b45"
+                },
+                {
+                  "code": "RDF_UNCONSUMED_OWL_TRIPLE",
+                  "graph": "",
+                  "message": "An RDF statement could not be reconstructed and was ignored",
+                  "object": "true",
+                  "predicate": "http://purl.obolibrary.org/obo/RO_0002582",
+                  "quad": {
+                    "graph": {
+                      "termType": "DefaultGraph",
+                      "value": ""
+                    },
+                    "object": {
+                      "datatype": {
+                        "termType": "NamedNode",
+                        "value": "http://www.w3.org/2001/XMLSchema#boolean"
+                      },
+                      "language": "",
+                      "termType": "Literal",
+                      "value": "true"
+                    },
+                    "predicate": {
+                      "termType": "NamedNode",
+                      "value": "http://purl.obolibrary.org/obo/RO_0002582"
+                    },
+                    "subject": {
+                      "termType": "BlankNode",
+                      "value": "b57"
+                    }
+                  },
+                  "severity": "warning",
+                  "subject": "b57"
+                },
+                {
+                  "code": "RDF_UNCONSUMED_OWL_TRIPLE",
+                  "graph": "",
+                  "message": "An RDF statement could not be reconstructed and was ignored",
+                  "object": "http://purl.obolibrary.org/obo/RO_0002215",
+                  "predicate": "http://www.w3.org/1999/02/22-rdf-syntax-ns#first",
+                  "quad": {
+                    "graph": {
+                      "termType": "DefaultGraph",
+                      "value": ""
+                    },
+                    "object": {
+                      "termType": "NamedNode",
+                      "value": "http://purl.obolibrary.org/obo/RO_0002215"
+                    },
+                    "predicate": {
+                      "termType": "NamedNode",
+                      "value": "http://www.w3.org/1999/02/22-rdf-syntax-ns#first"
+                    },
+                    "subject": {
+                      "termType": "BlankNode",
+                      "value": "b58"
+                    }
+                  },
+                  "severity": "warning",
+                  "subject": "b58"
+                },
+                {
+                  "code": "RDF_UNCONSUMED_OWL_TRIPLE",
+                  "graph": "",
+                  "message": "An RDF statement could not be reconstructed and was ignored",
+                  "object": "b59",
+                  "predicate": "http://www.w3.org/1999/02/22-rdf-syntax-ns#rest",
+                  "quad": {
+                    "graph": {
+                      "termType": "DefaultGraph",
+                      "value": ""
+                    },
+                    "object": {
+                      "termType": "BlankNode",
+                      "value": "b59"
+                    },
+                    "predicate": {
+                      "termType": "NamedNode",
+                      "value": "http://www.w3.org/1999/02/22-rdf-syntax-ns#rest"
+                    },
+                    "subject": {
+                      "termType": "BlankNode",
+                      "value": "b58"
+                    }
+                  },
+                  "severity": "warning",
+                  "subject": "b58"
+                },
+                {
+                  "code": "RDF_UNCONSUMED_OWL_TRIPLE",
+                  "graph": "",
+                  "message": "An RDF statement could not be reconstructed and was ignored",
+                  "object": "http://purl.obolibrary.org/obo/BFO_0000050",
+                  "predicate": "http://www.w3.org/1999/02/22-rdf-syntax-ns#first",
+                  "quad": {
+                    "graph": {
+                      "termType": "DefaultGraph",
+                      "value": ""
+                    },
+                    "object": {
+                      "termType": "NamedNode",
+                      "value": "http://purl.obolibrary.org/obo/BFO_0000050"
+                    },
+                    "predicate": {
+                      "termType": "NamedNode",
+                      "value": "http://www.w3.org/1999/02/22-rdf-syntax-ns#first"
+                    },
+                    "subject": {
+                      "termType": "BlankNode",
+                      "value": "b59"
+                    }
+                  },
+                  "severity": "warning",
+                  "subject": "b59"
+                },
+                {
+                  "code": "RDF_UNCONSUMED_OWL_TRIPLE",
+                  "graph": "",
+                  "message": "An RDF statement could not be reconstructed and was ignored",
+                  "object": "http://www.w3.org/1999/02/22-rdf-syntax-ns#nil",
+                  "predicate": "http://www.w3.org/1999/02/22-rdf-syntax-ns#rest",
+                  "quad": {
+                    "graph": {
+                      "termType": "DefaultGraph",
+                      "value": ""
+                    },
+                    "object": {
+                      "termType": "NamedNode",
+                      "value": "http://www.w3.org/1999/02/22-rdf-syntax-ns#nil"
+                    },
+                    "predicate": {
+                      "termType": "NamedNode",
+                      "value": "http://www.w3.org/1999/02/22-rdf-syntax-ns#rest"
+                    },
+                    "subject": {
+                      "termType": "BlankNode",
+                      "value": "b59"
+                    }
+                  },
+                  "severity": "warning",
+                  "subject": "b59"
+                },
+                {
+                  "code": "RDF_UNCONSUMED_OWL_TRIPLE",
+                  "graph": "",
+                  "message": "An RDF statement could not be reconstructed and was ignored",
+                  "object": "true",
+                  "predicate": "http://purl.obolibrary.org/obo/RO_0002582",
+                  "quad": {
+                    "graph": {
+                      "termType": "DefaultGraph",
+                      "value": ""
+                    },
+                    "object": {
+                      "datatype": {
+                        "termType": "NamedNode",
+                        "value": "http://www.w3.org/2001/XMLSchema#boolean"
+                      },
+                      "language": "",
+                      "termType": "Literal",
+                      "value": "true"
+                    },
+                    "predicate": {
+                      "termType": "NamedNode",
+                      "value": "http://purl.obolibrary.org/obo/RO_0002582"
+                    },
+                    "subject": {
+                      "termType": "BlankNode",
+                      "value": "b72"
+                    }
+                  },
+                  "severity": "warning",
+                  "subject": "b72"
+                },
+                {
+                  "code": "RDF_UNCONSUMED_OWL_TRIPLE",
+                  "graph": "",
+                  "message": "An RDF statement could not be reconstructed and was ignored",
+                  "object": "http://purl.obolibrary.org/obo/RO_0000052",
+                  "predicate": "http://www.w3.org/1999/02/22-rdf-syntax-ns#first",
+                  "quad": {
+                    "graph": {
+                      "termType": "DefaultGraph",
+                      "value": ""
+                    },
+                    "object": {
+                      "termType": "NamedNode",
+                      "value": "http://purl.obolibrary.org/obo/RO_0000052"
+                    },
+                    "predicate": {
+                      "termType": "NamedNode",
+                      "value": "http://www.w3.org/1999/02/22-rdf-syntax-ns#first"
+                    },
+                    "subject": {
+                      "termType": "BlankNode",
+                      "value": "b73"
+                    }
+                  },
+                  "severity": "warning",
+                  "subject": "b73"
+                },
+                {
+                  "code": "RDF_UNCONSUMED_OWL_TRIPLE",
+                  "graph": "",
+                  "message": "An RDF statement could not be reconstructed and was ignored",
+                  "object": "b74",
+                  "predicate": "http://www.w3.org/1999/02/22-rdf-syntax-ns#rest",
+                  "quad": {
+                    "graph": {
+                      "termType": "DefaultGraph",
+                      "value": ""
+                    },
+                    "object": {
+                      "termType": "BlankNode",
+                      "value": "b74"
+                    },
+                    "predicate": {
+                      "termType": "NamedNode",
+                      "value": "http://www.w3.org/1999/02/22-rdf-syntax-ns#rest"
+                    },
+                    "subject": {
+                      "termType": "BlankNode",
+                      "value": "b73"
+                    }
+                  },
+                  "severity": "warning",
+                  "subject": "b73"
+                },
+                {
+                  "code": "RDF_UNCONSUMED_OWL_TRIPLE",
+                  "graph": "",
+                  "message": "An RDF statement could not be reconstructed and was ignored",
+                  "object": "http://purl.obolibrary.org/obo/BFO_0000050",
+                  "predicate": "http://www.w3.org/1999/02/22-rdf-syntax-ns#first",
+                  "quad": {
+                    "graph": {
+                      "termType": "DefaultGraph",
+                      "value": ""
+                    },
+                    "object": {
+                      "termType": "NamedNode",
+                      "value": "http://purl.obolibrary.org/obo/BFO_0000050"
+                    },
+                    "predicate": {
+                      "termType": "NamedNode",
+                      "value": "http://www.w3.org/1999/02/22-rdf-syntax-ns#first"
+                    },
+                    "subject": {
+                      "termType": "BlankNode",
+                      "value": "b74"
+                    }
+                  },
+                  "severity": "warning",
+                  "subject": "b74"
+                },
+                {
+                  "code": "RDF_UNCONSUMED_OWL_TRIPLE",
+                  "graph": "",
+                  "message": "An RDF statement could not be reconstructed and was ignored",
+                  "object": "http://www.w3.org/1999/02/22-rdf-syntax-ns#nil",
+                  "predicate": "http://www.w3.org/1999/02/22-rdf-syntax-ns#rest",
+                  "quad": {
+                    "graph": {
+                      "termType": "DefaultGraph",
+                      "value": ""
+                    },
+                    "object": {
+                      "termType": "NamedNode",
+                      "value": "http://www.w3.org/1999/02/22-rdf-syntax-ns#nil"
+                    },
+                    "predicate": {
+                      "termType": "NamedNode",
+                      "value": "http://www.w3.org/1999/02/22-rdf-syntax-ns#rest"
+                    },
+                    "subject": {
+                      "termType": "BlankNode",
+                      "value": "b74"
+                    }
+                  },
+                  "severity": "warning",
+                  "subject": "b74"
+                },
+                {
+                  "code": "RDF_UNCONSUMED_OWL_TRIPLE",
+                  "graph": "",
+                  "message": "An RDF statement could not be reconstructed and was ignored",
+                  "object": "true",
+                  "predicate": "http://purl.obolibrary.org/obo/RO_0002582",
+                  "quad": {
+                    "graph": {
+                      "termType": "DefaultGraph",
+                      "value": ""
+                    },
+                    "object": {
+                      "datatype": {
+                        "termType": "NamedNode",
+                        "value": "http://www.w3.org/2001/XMLSchema#boolean"
+                      },
+                      "language": "",
+                      "termType": "Literal",
+                      "value": "true"
+                    },
+                    "predicate": {
+                      "termType": "NamedNode",
+                      "value": "http://purl.obolibrary.org/obo/RO_0002582"
+                    },
+                    "subject": {
+                      "termType": "BlankNode",
+                      "value": "b85"
+                    }
+                  },
+                  "severity": "warning",
+                  "subject": "b85"
+                },
+                {
+                  "code": "RDF_UNCONSUMED_OWL_TRIPLE",
+                  "graph": "",
+                  "message": "An RDF statement could not be reconstructed and was ignored",
+                  "object": "http://purl.obolibrary.org/obo/RO_0002507",
+                  "predicate": "http://www.w3.org/1999/02/22-rdf-syntax-ns#first",
+                  "quad": {
+                    "graph": {
+                      "termType": "DefaultGraph",
+                      "value": ""
+                    },
+                    "object": {
+                      "termType": "NamedNode",
+                      "value": "http://purl.obolibrary.org/obo/RO_0002507"
+                    },
+                    "predicate": {
+                      "termType": "NamedNode",
+                      "value": "http://www.w3.org/1999/02/22-rdf-syntax-ns#first"
+                    },
+                    "subject": {
+                      "termType": "BlankNode",
+                      "value": "b86"
+                    }
+                  },
+                  "severity": "warning",
+                  "subject": "b86"
+                },
+                {
+                  "code": "RDF_UNCONSUMED_OWL_TRIPLE",
+                  "graph": "",
+                  "message": "An RDF statement could not be reconstructed and was ignored",
+                  "object": "b87",
+                  "predicate": "http://www.w3.org/1999/02/22-rdf-syntax-ns#rest",
+                  "quad": {
+                    "graph": {
+                      "termType": "DefaultGraph",
+                      "value": ""
+                    },
+                    "object": {
+                      "termType": "BlankNode",
+                      "value": "b87"
+                    },
+                    "predicate": {
+                      "termType": "NamedNode",
+                      "value": "http://www.w3.org/1999/02/22-rdf-syntax-ns#rest"
+                    },
+                    "subject": {
+                      "termType": "BlankNode",
+                      "value": "b86"
+                    }
+                  },
+                  "severity": "warning",
+                  "subject": "b86"
+                },
+                {
+                  "code": "RDF_UNCONSUMED_OWL_TRIPLE",
+                  "graph": "",
+                  "message": "An RDF statement could not be reconstructed and was ignored",
+                  "object": "http://purl.obolibrary.org/obo/BFO_0000050",
+                  "predicate": "http://www.w3.org/1999/02/22-rdf-syntax-ns#first",
+                  "quad": {
+                    "graph": {
+                      "termType": "DefaultGraph",
+                      "value": ""
+                    },
+                    "object": {
+                      "termType": "NamedNode",
+                      "value": "http://purl.obolibrary.org/obo/BFO_0000050"
+                    },
+                    "predicate": {
+                      "termType": "NamedNode",
+                      "value": "http://www.w3.org/1999/02/22-rdf-syntax-ns#first"
+                    },
+                    "subject": {
+                      "termType": "BlankNode",
+                      "value": "b87"
+                    }
+                  },
+                  "severity": "warning",
+                  "subject": "b87"
+                },
+                {
+                  "code": "RDF_UNCONSUMED_OWL_TRIPLE",
+                  "graph": "",
+                  "message": "An RDF statement could not be reconstructed and was ignored",
+                  "object": "http://www.w3.org/1999/02/22-rdf-syntax-ns#nil",
+                  "predicate": "http://www.w3.org/1999/02/22-rdf-syntax-ns#rest",
+                  "quad": {
+                    "graph": {
+                      "termType": "DefaultGraph",
+                      "value": ""
+                    },
+                    "object": {
+                      "termType": "NamedNode",
+                      "value": "http://www.w3.org/1999/02/22-rdf-syntax-ns#nil"
+                    },
+                    "predicate": {
+                      "termType": "NamedNode",
+                      "value": "http://www.w3.org/1999/02/22-rdf-syntax-ns#rest"
+                    },
+                    "subject": {
+                      "termType": "BlankNode",
+                      "value": "b87"
+                    }
+                  },
+                  "severity": "warning",
+                  "subject": "b87"
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/dpo.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/dpo.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/dpo/releases/2026-11-02/dpo.owl"
+          },
+          "imports": [],
+          "ontologyAnnotations": 12,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat",
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://purl.obolibrary.org/obo/dpo.owl"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/dpo.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/dpo/releases/2026-11-02/dpo.owl"
+            },
+            "counts": {
+              "axioms": 17487,
+              "directImports": 0,
+              "ontologyAnnotations": 12,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/dpo.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/dpo/releases/2026-11-02/dpo.owl"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "functionalReparse": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/dpo.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/dpo/releases/2026-11-02/dpo.owl"
+            },
+            "counts": {
+              "axioms": 17487,
+              "directImports": 0,
+              "ontologyAnnotations": 12,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/dpo.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/dpo/releases/2026-11-02/dpo.owl"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "status": "mismatch",
+          "category": "AXIOMS",
+          "path": "ontology.axioms",
+          "differences": {
+            "ontologyId": null,
+            "imports": {
+              "javaOnly": [],
+              "jsOnly": []
+            },
+            "annotations": {
+              "javaOnly": [],
+              "jsOnly": []
+            },
+            "axioms": {
+              "javaOnly": [
+                "SubObjectPropertyOf(Annotation(<http://purl.obolibrary.org/obo/RO_0002582> \"true\"^^xsd:boolean) ObjectPropertyChain(<http://purl.obolibrary.org/obo/BFO_0000051> <http://purl.obolibrary.org/obo/BFO_0000050>) <http://purl.obolibrary.org/obo/RO_0002131>)",
+                "SubObjectPropertyOf(Annotation(<http://purl.obolibrary.org/obo/RO_0002582> \"true\"^^xsd:boolean) ObjectPropertyChain(<http://purl.obolibrary.org/obo/RO_0000052> <http://purl.obolibrary.org/obo/BFO_0000050>) <http://purl.obolibrary.org/obo/RO_0002314>)",
+                "SubObjectPropertyOf(Annotation(<http://purl.obolibrary.org/obo/RO_0002582> \"true\"^^xsd:boolean) ObjectPropertyChain(<http://purl.obolibrary.org/obo/RO_0002215> <http://purl.obolibrary.org/obo/BFO_0000050>) <http://purl.obolibrary.org/obo/RO_0002216>)",
+                "SubObjectPropertyOf(Annotation(<http://purl.obolibrary.org/obo/RO_0002582> \"true\"^^xsd:boolean) ObjectPropertyChain(<http://purl.obolibrary.org/obo/RO_0002507> <http://purl.obolibrary.org/obo/BFO_0000050>) <http://purl.obolibrary.org/obo/RO_0002509>)"
+              ],
+              "jsOnly": [
+                "SubObjectPropertyOf(ObjectPropertyChain(<http://purl.obolibrary.org/obo/BFO_0000051> <http://purl.obolibrary.org/obo/BFO_0000050>) <http://purl.obolibrary.org/obo/RO_0002131>)",
+                "SubObjectPropertyOf(ObjectPropertyChain(<http://purl.obolibrary.org/obo/RO_0000052> <http://purl.obolibrary.org/obo/BFO_0000050>) <http://purl.obolibrary.org/obo/RO_0002314>)",
+                "SubObjectPropertyOf(ObjectPropertyChain(<http://purl.obolibrary.org/obo/RO_0002215> <http://purl.obolibrary.org/obo/BFO_0000050>) <http://purl.obolibrary.org/obo/RO_0002216>)",
+                "SubObjectPropertyOf(ObjectPropertyChain(<http://purl.obolibrary.org/obo/RO_0002507> <http://purl.obolibrary.org/obo/BFO_0000050>) <http://purl.obolibrary.org/obo/RO_0002509>)"
+              ]
+            },
+            "anonymousIndividualGraphs": {
+              "javaOnly": [],
+              "jsOnly": []
+            },
+            "anonymousIndividualComparison": "NOT_REQUIRED"
+          },
+          "detailStatus": "completed",
+          "elapsedNanos": {
+            "groundComparison": 36794700,
+            "differenceRendering": 95876500
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 17487,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 4545574,
+                "externalBytes": 13497553,
+                "heapTotalBytes": 30253056,
+                "heapUsedBytes": 14843320,
+                "peakRssBytes": 101613568,
+                "phase": "before",
+                "rssBytes": 101613568
+              },
+              {
+                "arrayBufferBytes": 4746819,
+                "externalBytes": 13566579,
+                "heapTotalBytes": 154554368,
+                "heapUsedBytes": 113040800,
+                "peakRssBytes": 235999232,
+                "phase": "after",
+                "rssBytes": 234332160
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              884725400
+            ]
+          },
+          {
+            "axioms": 17487,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 4545574,
+                "externalBytes": 13497553,
+                "heapTotalBytes": 30515200,
+                "heapUsedBytes": 14825408,
+                "peakRssBytes": 102473728,
+                "phase": "before",
+                "rssBytes": 102473728
+              },
+              {
+                "arrayBufferBytes": 4746819,
+                "externalBytes": 13566579,
+                "heapTotalBytes": 155078656,
+                "heapUsedBytes": 88475592,
+                "peakRssBytes": 236003328,
+                "phase": "after",
+                "rssBytes": 232914944
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              920988600
+            ]
+          },
+          {
+            "axioms": 17487,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 4611210,
+                "externalBytes": 13497553,
+                "heapTotalBytes": 29810688,
+                "heapUsedBytes": 20419064,
+                "peakRssBytes": 102215680,
+                "phase": "before",
+                "rssBytes": 101535744
+              },
+              {
+                "arrayBufferBytes": 4419095,
+                "externalBytes": 13238855,
+                "heapTotalBytes": 147992576,
+                "heapUsedBytes": 80144304,
+                "peakRssBytes": 228159488,
+                "phase": "after",
+                "rssBytes": 225644544
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              941081700
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 17487,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            740401700,
+            712756000,
+            728810900,
+            728187600,
+            712348300
+          ]
+        }
+      },
+      "work": {
+        "status": "diagnostic-only",
+        "reason": "An independent untimed comparison has not established equivalent completed loads"
+      },
+      "javaSeries": {
+        "caseId": "4410e3fed178b1f93536cbaca3ce4e44ccf1279d2d4f178f4fcd2222bbabb5f7",
+        "executionId": "15dde1f08794da521f4b105ad19766c4617296efd545aa51fdec12dce070fb52"
+      }
+    },
+    {
+      "caseId": "a13da601dec5f7ef0f9bb02e1dec3f43fc44264fe2c5d57350f52ccac82c19bf",
+      "executionId": "b5ca46e5ebc7d6a56552210a3ab0ca3c31de39c8c5a043425dfdb1b9526a234c",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "strict"
+      },
+      "status": "incomplete",
+      "measures": {
+        "behavior": "incomplete",
+        "performance": "diagnostic-only",
+        "structure": "blocked"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/dpo.owl",
+          "parsingMode": "strict",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "category": "UNSUPPORTED_CONSTRUCT",
+          "details": {
+            "graph": "",
+            "object": "true",
+            "predicate": "http://purl.obolibrary.org/obo/RO_0002582",
+            "subject": "b43"
+          },
+          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+          "phase": "load",
+          "status": "failed"
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "syntax": "rdfxml",
+          "strict": false,
+          "loadAnnotationAxioms": true,
+          "documentIRI": "http://purl.obolibrary.org/obo/dpo.owl",
+          "missingImports": "THROW_EXCEPTION",
+          "format": "RDFXMLDocumentFormat"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/dpo.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/dpo/releases/2026-11-02/dpo.owl"
+            },
+            "counts": {
+              "axioms": 17487,
+              "directImports": 0,
+              "ontologyAnnotations": 12,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/dpo.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/dpo/releases/2026-11-02/dpo.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "reason": "JS Functional model is unavailable",
+          "status": "blocked"
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 4545574,
+                "externalBytes": 13497552,
+                "heapTotalBytes": 29204480,
+                "heapUsedBytes": 14829880,
+                "peakRssBytes": 101896192,
+                "phase": "before",
+                "rssBytes": 101896192
+              },
+              {
+                "arrayBufferBytes": 4550211,
+                "externalBytes": 13369971,
+                "heapTotalBytes": 146337792,
+                "heapUsedBytes": 89362640,
+                "peakRssBytes": 227663872,
+                "phase": "after",
+                "rssBytes": 216920064
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "true",
+              "predicate": "http://purl.obolibrary.org/obo/RO_0002582",
+              "subject": "b43"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              761584000
+            ],
+            "sampleId": "js-cold-0",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 4545574,
+                "externalBytes": 13497552,
+                "heapTotalBytes": 30253056,
+                "heapUsedBytes": 14815816,
+                "peakRssBytes": 101646336,
+                "phase": "before",
+                "rssBytes": 101646336
+              },
+              {
+                "arrayBufferBytes": 4550211,
+                "externalBytes": 13369971,
+                "heapTotalBytes": 146862080,
+                "heapUsedBytes": 89548272,
+                "peakRssBytes": 228130816,
+                "phase": "after",
+                "rssBytes": 224714752
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "true",
+              "predicate": "http://purl.obolibrary.org/obo/RO_0002582",
+              "subject": "b43"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              771924800
+            ],
+            "sampleId": "js-cold-1",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 4545574,
+                "externalBytes": 13497552,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14836120,
+                "peakRssBytes": 101363712,
+                "phase": "before",
+                "rssBytes": 101363712
+              },
+              {
+                "arrayBufferBytes": 4484675,
+                "externalBytes": 13304435,
+                "heapTotalBytes": 144932864,
+                "heapUsedBytes": 87557616,
+                "peakRssBytes": 225439744,
+                "phase": "after",
+                "rssBytes": 222920704
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "true",
+              "predicate": "http://purl.obolibrary.org/obo/RO_0002582",
+              "subject": "b43"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              886391000
+            ],
+            "sampleId": "js-cold-2",
+            "status": "failed",
+            "wallNanos": []
+          }
+        ],
+        "warm": {
+          "category": "UNSUPPORTED_CONSTRUCT",
+          "checkpoints": [],
+          "details": {
+            "graph": "",
+            "object": "true",
+            "predicate": "http://purl.obolibrary.org/obo/RO_0002582",
+            "subject": "b64621"
+          },
+          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+          "networkAttempts": 0,
+          "phase": "public-load",
+          "refusalNanos": [
+            603204200,
+            610565100,
+            590490500,
+            584545200,
+            578632400
+          ],
+          "sampleId": "js-warm-0",
+          "status": "failed",
+          "wallNanos": []
+        }
+      },
+      "work": {
+        "status": "diagnostic-only",
+        "reason": "An independent untimed comparison has not established equivalent completed loads"
+      },
+      "javaSeries": {
+        "caseId": "4410e3fed178b1f93536cbaca3ce4e44ccf1279d2d4f178f4fcd2222bbabb5f7",
+        "executionId": "15dde1f08794da521f4b105ad19766c4617296efd545aa51fdec12dce070fb52"
+      }
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "scenario": "direct-load",
+    "scenarioVersion": 1,
+    "input": {
+      "byteLength": 4267303,
+      "documentIRI": "http://purl.obolibrary.org/obo/dpo.owl",
+      "id": "obo-dpo",
+      "sha256": "14054b1026dd54b8bd72d679c595da72fa4c4a9d033fefe837cc73acd1ca3f52",
+      "syntax": "rdfxml"
+    },
+    "imports": [],
+    "importPolicy": "mapped",
+    "observationPoint": "public-direct-load"
+  }
+}

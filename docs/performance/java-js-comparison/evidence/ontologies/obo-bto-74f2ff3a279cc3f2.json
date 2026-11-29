@@ -1,0 +1,1137 @@
+{
+  "id": "obo-bto",
+  "javaSeries": {
+    "caseId": "2583bcbeb3180ecbf5121e58b5f5c46da3f93331f8faab49cee694e30600d811",
+    "executionId": "8206908b92b0f3fe9022d4e04590469f855b7b7e7dee2cedfc59397b187e1c4e",
+    "cold": [
+      {
+        "axioms": 50477,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 42617920,
+            "peakRssBytes": 109985792,
+            "phase": "before",
+            "rssBytes": 109985792
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 96631984,
+            "peakRssBytes": 463962112,
+            "phase": "after",
+            "rssBytes": 430141440
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-0",
+        "status": "completed",
+        "wallNanos": [
+          909468300
+        ]
+      },
+      {
+        "axioms": 50477,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 42093632,
+            "peakRssBytes": 110854144,
+            "phase": "before",
+            "rssBytes": 110854144
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 97024616,
+            "peakRssBytes": 484118528,
+            "phase": "after",
+            "rssBytes": 441331712
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-1",
+        "status": "completed",
+        "wallNanos": [
+          939759800
+        ]
+      },
+      {
+        "axioms": 50477,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 42617920,
+            "peakRssBytes": 110194688,
+            "phase": "before",
+            "rssBytes": 110194688
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 98490960,
+            "peakRssBytes": 470982656,
+            "phase": "after",
+            "rssBytes": 440168448
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-2",
+        "status": "completed",
+        "wallNanos": [
+          967437900
+        ]
+      }
+    ],
+    "warm": {
+      "axioms": 50477,
+      "checkpoints": [],
+      "networkAttempts": 0,
+      "sampleId": "java-warm-0",
+      "status": "completed",
+      "wallNanos": [
+        246607500,
+        239651200,
+        227249100,
+        221473600,
+        241684400
+      ]
+    },
+    "basis": "85716adcd898a09e99361dc903357c7d9d755db98a9e4439b05be2e09055a2f7",
+    "load": {
+      "ontology": {
+        "identity": {
+          "ontologyIRI": "http://purl.obolibrary.org/obo/bto.owl",
+          "versionIRI": "http://purl.obolibrary.org/obo/bto/releases/2021-10-26/bto.owl"
+        },
+        "counts": {
+          "axioms": 50477,
+          "directImports": 0,
+          "ontologyAnnotations": 8,
+          "anonymousIndividuals": 0
+        },
+        "imports": [],
+        "closure": [
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/bto.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/bto/releases/2021-10-26/bto.owl"
+          }
+        ],
+        "unparsedRdf": []
+      },
+      "status": "completed"
+    }
+  },
+  "cases": [
+    {
+      "caseId": "2583bcbeb3180ecbf5121e58b5f5c46da3f93331f8faab49cee694e30600d811",
+      "executionId": "8206908b92b0f3fe9022d4e04590469f855b7b7e7dee2cedfc59397b187e1c4e",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "compatible"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/bto.owl",
+          "parsingMode": "compatible",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 50477,
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/bto.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/bto/releases/2021-10-26/bto.owl"
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/elements/1.1/description",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/elements/1.1/title",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/terms/license",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/bto.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/bto.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/bto/releases/2021-10-26/bto.owl"
+          },
+          "imports": [],
+          "ontologyAnnotations": 8,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "documentIRI": "http://purl.obolibrary.org/obo/bto.owl",
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat",
+          "missingImports": "THROW_EXCEPTION"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/bto.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/bto/releases/2021-10-26/bto.owl"
+            },
+            "counts": {
+              "axioms": 50477,
+              "directImports": 0,
+              "ontologyAnnotations": 8,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/bto.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/bto/releases/2021-10-26/bto.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "functionalReparse": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/bto.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/bto/releases/2021-10-26/bto.owl"
+            },
+            "counts": {
+              "axioms": 50477,
+              "directImports": 0,
+              "ontologyAnnotations": 8,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/bto.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/bto/releases/2021-10-26/bto.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 108693800
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 50477,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 10924049,
+                "externalBytes": 26254628,
+                "heapTotalBytes": 30253056,
+                "heapUsedBytes": 14853544,
+                "peakRssBytes": 121634816,
+                "phase": "before",
+                "rssBytes": 121634816
+              },
+              {
+                "arrayBufferBytes": 6666035,
+                "externalBytes": 21864383,
+                "heapTotalBytes": 177905664,
+                "heapUsedBytes": 110453896,
+                "peakRssBytes": 273940480,
+                "phase": "after",
+                "rssBytes": 273940480
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              1058348700
+            ]
+          },
+          {
+            "axioms": 50477,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 10924049,
+                "externalBytes": 26254628,
+                "heapTotalBytes": 29466624,
+                "heapUsedBytes": 14855584,
+                "peakRssBytes": 121421824,
+                "phase": "before",
+                "rssBytes": 121421824
+              },
+              {
+                "arrayBufferBytes": 6666035,
+                "externalBytes": 21864383,
+                "heapTotalBytes": 175808512,
+                "heapUsedBytes": 139842384,
+                "peakRssBytes": 274509824,
+                "phase": "after",
+                "rssBytes": 274509824
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              1118677900
+            ]
+          },
+          {
+            "axioms": 50477,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 10924049,
+                "externalBytes": 26254628,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14846912,
+                "peakRssBytes": 121245696,
+                "phase": "before",
+                "rssBytes": 121245696
+              },
+              {
+                "arrayBufferBytes": 6666035,
+                "externalBytes": 21864383,
+                "heapTotalBytes": 177643520,
+                "heapUsedBytes": 110128776,
+                "peakRssBytes": 274325504,
+                "phase": "after",
+                "rssBytes": 274325504
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              1124157200
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 50477,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            1152226100,
+            1081730300,
+            994871200,
+            1004673800,
+            954025000
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "2583bcbeb3180ecbf5121e58b5f5c46da3f93331f8faab49cee694e30600d811",
+        "executionId": "8206908b92b0f3fe9022d4e04590469f855b7b7e7dee2cedfc59397b187e1c4e"
+      }
+    },
+    {
+      "caseId": "8f6ab178c7a064b79f2e1dfd6189fc037ac816cdaa4e734bb47e5eb2f41a95dd",
+      "executionId": "7e1e2f6200e0d0c211390ae5a69aa1be82e59bc1ead0903b6d2d91729ed233b5",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "strict"
+      },
+      "status": "incomplete",
+      "measures": {
+        "behavior": "incomplete",
+        "performance": "diagnostic-only",
+        "structure": "blocked"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/bto.owl",
+          "parsingMode": "strict",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "category": "UNSUPPORTED_CONSTRUCT",
+          "details": {
+            "graph": "",
+            "object": "A structured controlled vocabulary for the source of an enzyme comprising tissues, cell lines, cell types and cell cultures.",
+            "predicate": "http://purl.org/dc/elements/1.1/description",
+            "subject": "http://purl.obolibrary.org/obo/bto.owl"
+          },
+          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+          "phase": "load",
+          "status": "failed"
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "format": "RDFXMLDocumentFormat",
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://purl.obolibrary.org/obo/bto.owl",
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "rdfxml"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/bto.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/bto/releases/2021-10-26/bto.owl"
+            },
+            "counts": {
+              "axioms": 50477,
+              "directImports": 0,
+              "ontologyAnnotations": 8,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/bto.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/bto/releases/2021-10-26/bto.owl"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "status": "blocked",
+          "reason": "JS Functional model is unavailable"
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 10924049,
+                "externalBytes": 26187893,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14839144,
+                "peakRssBytes": 121131008,
+                "phase": "before",
+                "rssBytes": 121131008
+              },
+              {
+                "arrayBufferBytes": 6141748,
+                "externalBytes": 21340096,
+                "heapTotalBytes": 163397632,
+                "heapUsedBytes": 120517392,
+                "peakRssBytes": 258404352,
+                "phase": "after",
+                "rssBytes": 258404352
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "A structured controlled vocabulary for the source of an enzyme comprising tissues, cell lines, cell types and cell cultures.",
+              "predicate": "http://purl.org/dc/elements/1.1/description",
+              "subject": "http://purl.obolibrary.org/obo/bto.owl"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              1147477000
+            ],
+            "sampleId": "js-cold-0",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 10924049,
+                "externalBytes": 26254616,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14846240,
+                "peakRssBytes": 121327616,
+                "phase": "before",
+                "rssBytes": 121327616
+              },
+              {
+                "arrayBufferBytes": 6666035,
+                "externalBytes": 21864383,
+                "heapTotalBytes": 172048384,
+                "heapUsedBytes": 123369336,
+                "peakRssBytes": 268656640,
+                "phase": "after",
+                "rssBytes": 268656640
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "A structured controlled vocabulary for the source of an enzyme comprising tissues, cell lines, cell types and cell cultures.",
+              "predicate": "http://purl.org/dc/elements/1.1/description",
+              "subject": "http://purl.obolibrary.org/obo/bto.owl"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              1081891300
+            ],
+            "sampleId": "js-cold-1",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 10924049,
+                "externalBytes": 26254616,
+                "heapTotalBytes": 29204480,
+                "heapUsedBytes": 14846512,
+                "peakRssBytes": 120717312,
+                "phase": "before",
+                "rssBytes": 120717312
+              },
+              {
+                "arrayBufferBytes": 6666035,
+                "externalBytes": 21864383,
+                "heapTotalBytes": 172310528,
+                "heapUsedBytes": 123130136,
+                "peakRssBytes": 267616256,
+                "phase": "after",
+                "rssBytes": 267616256
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "A structured controlled vocabulary for the source of an enzyme comprising tissues, cell lines, cell types and cell cultures.",
+              "predicate": "http://purl.org/dc/elements/1.1/description",
+              "subject": "http://purl.obolibrary.org/obo/bto.owl"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              1096579900
+            ],
+            "sampleId": "js-cold-2",
+            "status": "failed",
+            "wallNanos": []
+          }
+        ],
+        "warm": {
+          "category": "UNSUPPORTED_CONSTRUCT",
+          "checkpoints": [],
+          "details": {
+            "graph": "",
+            "object": "A structured controlled vocabulary for the source of an enzyme comprising tissues, cell lines, cell types and cell cultures.",
+            "predicate": "http://purl.org/dc/elements/1.1/description",
+            "subject": "http://purl.obolibrary.org/obo/bto.owl"
+          },
+          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+          "networkAttempts": 0,
+          "phase": "public-load",
+          "refusalNanos": [
+            936597100,
+            919341400,
+            918695100,
+            948217100,
+            883984700
+          ],
+          "sampleId": "js-warm-0",
+          "status": "failed",
+          "wallNanos": []
+        }
+      },
+      "work": {
+        "status": "diagnostic-only",
+        "reason": "An independent untimed comparison has not established equivalent completed loads"
+      },
+      "javaSeries": {
+        "caseId": "2583bcbeb3180ecbf5121e58b5f5c46da3f93331f8faab49cee694e30600d811",
+        "executionId": "8206908b92b0f3fe9022d4e04590469f855b7b7e7dee2cedfc59397b187e1c4e"
+      }
+    },
+    {
+      "caseId": "e8987e5e3a5c4f5bd07b0c703a2bc9ae6fef877a4104fc18ffdbf83f0f734e69",
+      "executionId": "b209be10fe660512b1dfc4388ad11a8ff886d9d7208f3a41f19f4683080adf6f",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "parsingMode": "strict"
+      },
+      "status": "incomplete",
+      "measures": {
+        "behavior": "incomplete",
+        "performance": "diagnostic-only",
+        "structure": "blocked"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/bto.owl",
+          "parsingMode": "strict",
+          "remoteImports": false,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "category": "UNSUPPORTED_CONSTRUCT",
+          "details": {
+            "graph": "",
+            "object": "A structured controlled vocabulary for the source of an enzyme comprising tissues, cell lines, cell types and cell cultures.",
+            "predicate": "http://purl.org/dc/elements/1.1/description",
+            "subject": "http://purl.obolibrary.org/obo/bto.owl"
+          },
+          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+          "phase": "load",
+          "status": "failed"
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat",
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://purl.obolibrary.org/obo/bto.owl"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/bto.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/bto/releases/2021-10-26/bto.owl"
+            },
+            "counts": {
+              "axioms": 50477,
+              "directImports": 0,
+              "ontologyAnnotations": 8,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/bto.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/bto/releases/2021-10-26/bto.owl"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "reason": "JS Functional model is unavailable",
+          "status": "blocked"
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 10924049,
+                "externalBytes": 26254605,
+                "heapTotalBytes": 29466624,
+                "heapUsedBytes": 14852136,
+                "peakRssBytes": 120700928,
+                "phase": "before",
+                "rssBytes": 120700928
+              },
+              {
+                "arrayBufferBytes": 6600499,
+                "externalBytes": 21798847,
+                "heapTotalBytes": 168902656,
+                "heapUsedBytes": 126472968,
+                "peakRssBytes": 264962048,
+                "phase": "after",
+                "rssBytes": 264962048
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "A structured controlled vocabulary for the source of an enzyme comprising tissues, cell lines, cell types and cell cultures.",
+              "predicate": "http://purl.org/dc/elements/1.1/description",
+              "subject": "http://purl.obolibrary.org/obo/bto.owl"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              1058995500
+            ],
+            "sampleId": "js-cold-0",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 10924049,
+                "externalBytes": 26254605,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14847624,
+                "peakRssBytes": 121298944,
+                "phase": "before",
+                "rssBytes": 121298944
+              },
+              {
+                "arrayBufferBytes": 6600499,
+                "externalBytes": 21798847,
+                "heapTotalBytes": 168902656,
+                "heapUsedBytes": 125973328,
+                "peakRssBytes": 265277440,
+                "phase": "after",
+                "rssBytes": 265277440
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "A structured controlled vocabulary for the source of an enzyme comprising tissues, cell lines, cell types and cell cultures.",
+              "predicate": "http://purl.org/dc/elements/1.1/description",
+              "subject": "http://purl.obolibrary.org/obo/bto.owl"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              1035182100
+            ],
+            "sampleId": "js-cold-1",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 10924049,
+                "externalBytes": 26254605,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14841152,
+                "peakRssBytes": 120758272,
+                "phase": "before",
+                "rssBytes": 120758272
+              },
+              {
+                "arrayBufferBytes": 6600499,
+                "externalBytes": 21798847,
+                "heapTotalBytes": 169164800,
+                "heapUsedBytes": 126101032,
+                "peakRssBytes": 265342976,
+                "phase": "after",
+                "rssBytes": 265342976
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "A structured controlled vocabulary for the source of an enzyme comprising tissues, cell lines, cell types and cell cultures.",
+              "predicate": "http://purl.org/dc/elements/1.1/description",
+              "subject": "http://purl.obolibrary.org/obo/bto.owl"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              1029092500
+            ],
+            "sampleId": "js-cold-2",
+            "status": "failed",
+            "wallNanos": []
+          }
+        ],
+        "warm": {
+          "category": "UNSUPPORTED_CONSTRUCT",
+          "checkpoints": [],
+          "details": {
+            "graph": "",
+            "object": "A structured controlled vocabulary for the source of an enzyme comprising tissues, cell lines, cell types and cell cultures.",
+            "predicate": "http://purl.org/dc/elements/1.1/description",
+            "subject": "http://purl.obolibrary.org/obo/bto.owl"
+          },
+          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+          "networkAttempts": 0,
+          "phase": "public-load",
+          "refusalNanos": [
+            1012798100,
+            982853400,
+            892439800,
+            889594400,
+            914730700
+          ],
+          "sampleId": "js-warm-0",
+          "status": "failed",
+          "wallNanos": []
+        }
+      },
+      "work": {
+        "status": "diagnostic-only",
+        "reason": "An independent untimed comparison has not established equivalent completed loads"
+      },
+      "javaSeries": {
+        "caseId": "2583bcbeb3180ecbf5121e58b5f5c46da3f93331f8faab49cee694e30600d811",
+        "executionId": "8206908b92b0f3fe9022d4e04590469f855b7b7e7dee2cedfc59397b187e1c4e"
+      }
+    },
+    {
+      "caseId": "ff42a7b0f79af559f12ff451e9ca2fa10dd331ae42e50ab9ac9a1fc8f515ac09",
+      "executionId": "901e03ddfd52201c6083f0c78f0501f0dce446abaa591a453f72fc251a7e9815",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "parsingMode": "compatible"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/bto.owl",
+          "parsingMode": "compatible",
+          "remoteImports": false,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 50477,
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/bto.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/bto/releases/2021-10-26/bto.owl"
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/elements/1.1/description",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/elements/1.1/title",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/terms/license",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/bto.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/bto.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/bto/releases/2021-10-26/bto.owl"
+          },
+          "imports": [],
+          "ontologyAnnotations": 8,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat",
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://purl.obolibrary.org/obo/bto.owl",
+          "loadAnnotationAxioms": true,
+          "strict": false
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/bto.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/bto/releases/2021-10-26/bto.owl"
+            },
+            "counts": {
+              "axioms": 50477,
+              "directImports": 0,
+              "ontologyAnnotations": 8,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/bto.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/bto/releases/2021-10-26/bto.owl"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "functionalReparse": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/bto.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/bto/releases/2021-10-26/bto.owl"
+            },
+            "counts": {
+              "axioms": 50477,
+              "directImports": 0,
+              "ontologyAnnotations": 8,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/bto.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/bto/releases/2021-10-26/bto.owl"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 103555200
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 50477,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 10924049,
+                "externalBytes": 26254617,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14848336,
+                "peakRssBytes": 121282560,
+                "phase": "before",
+                "rssBytes": 121282560
+              },
+              {
+                "arrayBufferBytes": 6207284,
+                "externalBytes": 21405632,
+                "heapTotalBytes": 167944192,
+                "heapUsedBytes": 127701544,
+                "peakRssBytes": 265125888,
+                "phase": "after",
+                "rssBytes": 263827456
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              1319661000
+            ]
+          },
+          {
+            "axioms": 50477,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 10924049,
+                "externalBytes": 26254617,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14846536,
+                "peakRssBytes": 120913920,
+                "phase": "before",
+                "rssBytes": 120913920
+              },
+              {
+                "arrayBufferBytes": 6600499,
+                "externalBytes": 21798847,
+                "heapTotalBytes": 176332800,
+                "heapUsedBytes": 127677744,
+                "peakRssBytes": 274063360,
+                "phase": "after",
+                "rssBytes": 271339520
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              1314298300
+            ]
+          },
+          {
+            "axioms": 50477,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 10924049,
+                "externalBytes": 26187893,
+                "heapTotalBytes": 30253056,
+                "heapUsedBytes": 14847600,
+                "peakRssBytes": 121036800,
+                "phase": "before",
+                "rssBytes": 121036800
+              },
+              {
+                "arrayBufferBytes": 6141748,
+                "externalBytes": 21340096,
+                "heapTotalBytes": 168992768,
+                "heapUsedBytes": 113000944,
+                "peakRssBytes": 265904128,
+                "phase": "after",
+                "rssBytes": 263897088
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              1284896900
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 50477,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            1167577700,
+            1206125600,
+            1184114300,
+            1172549300,
+            1120775500
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "2583bcbeb3180ecbf5121e58b5f5c46da3f93331f8faab49cee694e30600d811",
+        "executionId": "8206908b92b0f3fe9022d4e04590469f855b7b7e7dee2cedfc59397b187e1c4e"
+      }
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "scenario": "direct-load",
+    "scenarioVersion": 1,
+    "input": {
+      "byteLength": 10645778,
+      "documentIRI": "http://purl.obolibrary.org/obo/bto.owl",
+      "id": "obo-bto",
+      "sha256": "f89ff8a04b57ffee51cf07b05c70b39b3a6b2026940d5bda851e943a4b1a0f4b",
+      "syntax": "rdfxml"
+    },
+    "imports": [],
+    "importPolicy": "mapped",
+    "observationPoint": "public-direct-load"
+  }
+}
