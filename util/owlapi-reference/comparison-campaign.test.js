@@ -6,16 +6,48 @@ import {
   assertInstalledCampaignFiles,
   pinnedConsumerLock,
 } from "./comparison-campaign.mjs";
-import { installedContentFiles } from "./comparison-subject.mjs";
+import {
+  assertSourceQualificationOutputDirectory,
+  installedContentFiles,
+} from "./comparison-subject.mjs";
 import { sha256 } from "./comparison-evidence.mjs";
 import { captureHarnessIdentity } from "./compare-java-js.mjs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  rm,
+  symlink,
+  unlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 
 describe("checkout-local benchmark campaigns", () => {
+  it("rejects an external directory alias leading into tracked source", async () => {
+    const root = await mkdtemp(join(tmpdir(), "owlapi-output-alias-")),
+      alias = join(root, "alias");
+    try {
+      await symlink(
+        join(repository, "util"),
+        alias,
+        process.platform === "win32" ? "junction" : "dir",
+      );
+      expect(() =>
+        assertSourceQualificationOutputDirectory(
+          repository,
+          join(alias, "future", "result"),
+        ),
+      ).toThrow(/Git-ignored/u);
+    } finally {
+      await unlink(alias).catch((e) => {
+        if (e.code !== "ENOENT") throw e;
+      });
+      await rm(root, { recursive: true, force: true });
+    }
+  });
   it("verifies the original method roster after later harness inputs are added", async () => {
     expect(
       await captureHarnessIdentity("1718abca47cd09962ff19fb7faed4897a45e6712"),
@@ -44,9 +76,12 @@ describe("checkout-local benchmark campaigns", () => {
         implementation = "export default 42;";
       await writeFile(join(root, to, "package.json"), manifest);
       await writeFile(join(root, to, "index.js"), implementation);
+      await mkdir(join(root, to, ".bin"));
+      await writeFile(join(root, to, ".bin", "resource"), "shipped");
       const archive = [
         [to + "/package.json", sha256(manifest)],
         [to + "/index.js", sha256(implementation)],
+        [to + "/.bin/resource", sha256("shipped")],
       ];
       assertInstalledCampaignFiles(
         await installedContentFiles(root, [to]),
@@ -58,6 +93,18 @@ describe("checkout-local benchmark campaigns", () => {
         /Installed content differs/u,
       );
       await assertCampaignResolutions(root, [edge]);
+      await mkdir(join(root, "lib", "node_modules"), { recursive: true });
+      await assertCampaignResolutions(
+        root,
+        [
+          {
+            from: "lib",
+            name: "absent-optional",
+            to: "node_modules/absent-optional",
+          },
+        ],
+        new Set([to]),
+      );
       await mkdir(join(root, from, to), { recursive: true });
       await expect(assertCampaignResolutions(root, [edge])).rejects.toThrow(
         /pinned occurrence/u,

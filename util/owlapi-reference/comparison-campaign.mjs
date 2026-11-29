@@ -8,20 +8,20 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  readdir,
   realpath,
   rename,
   rm,
-  unlink,
   writeFile,
 } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { cpus } from "node:os";
 import { basename, dirname, join, posix, resolve } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 import { readControllerBlob } from "../../scripts/release-controller-blob.mjs";
 import { readGzipTarEntries } from "../../scripts/release-artifacts.mjs";
 import { inspectPackageTarball } from "../third-party-evidence/archive-evidence.mjs";
 import {
+  acquireComparisonLock,
   comparisonIdentity,
   publishComparisonJson,
   sha256,
@@ -375,8 +375,10 @@ async function checkInstalledRuntime(directory, entries) {
 /** Verify the physical lookup locations as well as the versions that Arborist resolved from the committed lock. */
 export async function assertCampaignResolutions(repository, edges, present) {
   const seen = new Map();
+  const root = await realpath(repository);
   for (const { from, name, to } of edges) {
-    if (from && present && !present.has(from)) continue;
+    if (from.startsWith("node_modules/") && present && !present.has(from))
+      continue;
     let found = null;
     for (const search of createRequire(
       join(repository, from, "package.json"),
@@ -397,9 +399,7 @@ export async function assertCampaignResolutions(repository, edges, present) {
     }
     assert.equal(
       found,
-      to === null || (present && !present.has(to))
-        ? null
-        : resolve(repository, to),
+      to === null || (present && !present.has(to)) ? null : resolve(root, to),
       "Runtime dependency resolves outside the pinned occurrence: " +
         name +
         " from " +
@@ -413,6 +413,30 @@ const archiveInventories = new WeakMap();
 async function verifySourceRuntime(repository, locked, locations, options) {
   const present = new Set(locations);
   await assertCampaignResolutions(repository, locked.edges, present);
+  for (const parent of present) {
+    const modules = parent + "/node_modules";
+    const children = await readdir(join(repository, modules), {
+      withFileTypes: true,
+    }).catch((e) => {
+      if (e.code === "ENOENT") return [];
+      throw e;
+    });
+    for (const child of children) {
+      if (child.name === ".bin" && child.isDirectory()) continue;
+      const placement = modules + "/" + child.name;
+      if (child.name.startsWith("@") && child.isDirectory()) {
+        for (const scoped of await readdir(join(repository, placement)))
+          assert.ok(
+            present.has(placement + "/" + scoped),
+            "Unpinned nested runtime package at " + placement + "/" + scoped,
+          );
+      } else
+        assert.ok(
+          present.has(placement),
+          "Unpinned nested runtime package at " + placement,
+        );
+    }
+  }
   const callers = new Set(
     git(repository, [
       "ls-files",
@@ -443,6 +467,7 @@ async function verifySourceRuntime(repository, locked, locations, options) {
         await assertCampaignResolutions(
           repository,
           roots.map((edge) => ({ ...edge, from: dir })),
+          present,
         );
       }
     }
@@ -816,58 +841,12 @@ async function prepareSharedSubject(selected, options, observe) {
   if (existing) return existing;
   if (options.campaignVerifyOnly)
     throw Error("Verified campaign installation is missing");
-  const claim = location + ".lock",
-    nonce = randomUUID(),
-    ticket = join(root, selected.key + "." + nonce + ".ticket");
-  let owned = false,
-    stage;
+  const release = await acquireComparisonLock(
+    join(root, selected.key + ".install.sqlite"),
+    120000,
+  );
+  let stage;
   try {
-    await writeFile(ticket, JSON.stringify({ pid: process.pid, nonce }), {
-      flag: "wx",
-    });
-    // A hard link publishes the entire owner record atomically. Workers never read a half-installed tree.
-    for (let attempt = 0; attempt < 1200 && !owned; attempt++) {
-      try {
-        await link(ticket, claim);
-        owned = true;
-      } catch (error) {
-        if (error.code !== "EEXIST") throw error;
-        const available = await readExisting();
-        if (available) return available;
-        let owner;
-        try {
-          owner = await readJson(claim);
-        } catch (e) {
-          if (e.code === "ENOENT") continue;
-          throw e;
-        }
-        assert.ok(
-          Number.isSafeInteger(owner.pid) && owner.pid > 0,
-          "Invalid campaign preparation owner",
-        );
-        try {
-          process.kill(owner.pid, 0);
-        } catch (e) {
-          if (e.code !== "ESRCH" && e.code !== "EPERM") throw e;
-          if (e.code === "ESRCH") {
-            // Unique staging and no-replace publication protect a racing recovery, even after a process crash.
-            const orphan = claim + "." + nonce + ".abandoned";
-            try {
-              await rename(claim, orphan);
-              await unlink(orphan);
-            } catch (moved) {
-              if (moved.code !== "ENOENT") throw moved;
-            }
-            continue;
-          }
-        }
-        await delay(100);
-      }
-    }
-    if (!owned)
-      throw Error(
-        "Campaign installation is still being prepared; retry this attempt",
-      );
     const completed = await readExisting();
     if (completed) return completed;
     stage = await mkdtemp(join(root, selected.key + ".pending-"));
@@ -890,13 +869,7 @@ async function prepareSharedSubject(selected, options, observe) {
   } finally {
     if (stage && dirname(await realpath(stage)) === (await realpath(root)))
       await rm(stage, { recursive: true, force: true });
-    if (owned) {
-      const current = await readJson(claim).catch((e) => {
-        if (e.code !== "ENOENT") throw e;
-      });
-      if (current?.nonce === nonce) await unlink(claim);
-    }
-    await rm(ticket, { force: true });
+    release();
   }
 }
 

@@ -10,7 +10,11 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { comparisonIdentity, sha256 } from "./comparison-evidence.mjs";
+import {
+  acquireComparisonLock,
+  comparisonIdentity,
+  sha256,
+} from "./comparison-evidence.mjs";
 import { verifySourceAtCommit } from "./comparison-report-git.mjs";
 import { nativeReportBasis } from "./comparison-report-evidence.mjs";
 import {
@@ -65,23 +69,38 @@ test("another promoter preserves a live publication, authenticates a crashed pre
   await mkdir(predecessor);
   await writeFile(join(predecessor, "index.html"), content);
   const owner = {
-    pid: process.pid,
     path: "report",
     stage,
     tree,
     token: "test-owned-attempt",
   };
   await writeFile(claim, JSON.stringify(owner));
-  await expect(
-    reconcileAbandonedPromotion(repository, directory, root),
-  ).rejects.toThrow(/already in progress/u);
-  const exited = Number(
-    execFileSync(process.execPath, ["-p", "process.pid"], {
-      encoding: "utf8",
-      windowsHide: true,
-    }),
+  const lock = join(root, "publisher.sqlite"),
+    release = await acquireComparisonLock(lock);
+  try {
+    const contenders = await Promise.allSettled([
+      reconcileAbandonedPromotion(repository, directory, root),
+      reconcileAbandonedPromotion(repository, directory, root),
+    ]);
+    expect(
+      contenders.every(
+        (r) =>
+          r.status === "rejected" && /owns the lock/u.test(r.reason.message),
+      ),
+    ).toBe(true);
+  } finally {
+    release();
+  }
+  // The child exits while holding the lock, leaving the on-disk recovery journal.
+  execFileSync(
+    process.execPath,
+    [
+      "-e",
+      'const db=new (require("node:sqlite").DatabaseSync)(process.argv[1]);db.exec("BEGIN IMMEDIATE");process.exit(0)',
+      lock,
+    ],
+    { windowsHide: true },
   );
-  await writeFile(claim, JSON.stringify({ ...owner, pid: exited }));
   await writeFile(join(predecessor, "index.html"), "a concurrent local edit");
   await expect(
     reconcileAbandonedPromotion(repository, directory, root),
@@ -144,6 +163,7 @@ function fixture() {
     index: {
       subjects: { [prevId]: previous },
       catalogue: { commit: oldCommit },
+      javaOracle: { sha256: "oracle" },
       executions: { [runA]: run },
       protocols: { budgets: { javaHeapMiB: 512 } },
       hosts: { host: {} },
@@ -329,6 +349,7 @@ test("keeps the installation note while a single API profile still needs it and 
   const newer = {
     ...incoming,
     ontologies: [],
+    apiOracle: "oracle",
     apiMethods: { second: { ...method, host: { model: "new" } } },
     api: [
       {
@@ -349,6 +370,18 @@ test("keeps the installation note while a single API profile still needs it and 
     ],
   };
   const mixed = mergeReportUpdate(ontologyUpdate, newer, { repository });
+  const delayed = structuredClone(ontologyUpdate);
+  delayed.index.apiMethods.first.startedAt = "2026-12-01T00:00:00Z";
+  expect(() => mergeReportUpdate(delayed, newer, { repository })).toThrow(
+    /Stale shared Java API baseline/u,
+  );
+  expect(() =>
+    mergeReportUpdate(
+      { ...ontologyUpdate, index: { ...ontologyUpdate.index, javaOracle: {} } },
+      newer,
+      { repository },
+    ),
+  ).toThrow(/released Java classpath/u);
   expect(
     mixed.api[0].cases.find((c) => c.profile === "normative-v1").unpairedReason,
   ).toMatch(/protocol changed/u);

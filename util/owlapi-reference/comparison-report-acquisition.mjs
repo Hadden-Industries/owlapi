@@ -103,6 +103,32 @@ export async function readOntologyReportObservation(
       : null,
   ]);
   assert.equal(definition.input.id, row.input);
+  if (run.attempt.protocols.reportCampaign) {
+    assert.ok(
+      result.offline &&
+        js.networkRequests?.length === 0 &&
+        native.networkAttempts === 0,
+      "Campaign observation did not establish offline execution",
+    );
+    for (const settings of [js.effectiveSettings, native.effectiveSettings]) {
+      assert.equal(
+        settings?.documentIRI,
+        definition.input.documentIRI,
+        "Campaign worker used a different document IRI",
+      );
+      assert.equal(
+        settings?.syntax,
+        definition.input.syntax,
+        "Campaign worker used a different syntax",
+      );
+    }
+    for (const [key, value] of Object.entries(definition.jsLoaderOptions ?? {}))
+      assert.deepEqual(
+        js.effectiveSettings[key],
+        value,
+        "Campaign worker used different loader settings",
+      );
+  }
   if (paired) {
     assert.equal(paired.caseId, caseId);
     assert.equal(paired.executionId, result.executionId);

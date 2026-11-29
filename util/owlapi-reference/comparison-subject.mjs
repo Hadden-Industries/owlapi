@@ -2,7 +2,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import {
   basename,
@@ -32,7 +32,12 @@ export async function installedContentFiles(consumerDirectory, locations) {
     for (const entry of await readdir(join(consumerDirectory, relative), {
       withFileTypes: true,
     })) {
-      if (entry.name === ".bin" && entry.isDirectory()) continue;
+      if (
+        entry.name === ".bin" &&
+        entry.isDirectory() &&
+        basename(relative) === "node_modules"
+      )
+        continue;
       if (relative === packageRoot && entry.name === "node_modules") continue;
       // npm's private install cache repeats the host-relative candidate alias.
       if (
@@ -103,14 +108,26 @@ export const captureSourceIdentity = async (repository) => {
   };
 };
 
+/** Resolve existing ancestors before deciding where a new evidence directory will be created. */
+export function physicalComparisonPath(path) {
+  const pending = [];
+  for (let cursor = resolve(path); ; cursor = dirname(cursor)) {
+    if (lstatSync(cursor, { throwIfNoEntry: false }))
+      return join(realpathSync(cursor), ...pending.reverse());
+    if (dirname(cursor) === cursor)
+      throw Error("Comparison output has no existing filesystem root");
+    pending.push(basename(cursor));
+  }
+}
+
 /** Generated evidence must not become a new input in the source fingerprint. */
 export const assertSourceQualificationOutputDirectory = (
   repository,
   outputDirectory,
 ) => {
   const relativeOutput = relative(
-    resolve(repository),
-    resolve(outputDirectory),
+    realpathSync(repository),
+    physicalComparisonPath(outputDirectory),
   );
   if (
     isAbsolute(relativeOutput) ||

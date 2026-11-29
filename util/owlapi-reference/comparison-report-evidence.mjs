@@ -303,7 +303,8 @@ export function projectApiWorkload(
       subject,
       operation,
       admission: raw.status,
-      ...(raw.reason && raw.reason !== raw.memory.reason
+      ...(raw.reason &&
+      (raw.reason !== raw.memory.reason || raw.status !== raw.memory.status)
         ? { timingReason: raw.reason }
         : {}),
       memoryStatus: raw.memory.status,
@@ -410,6 +411,16 @@ export async function readComparisonReport(
     "Invalid report measurement cutoff",
   );
   const { commit, path } = index.catalogue;
+  const oracle = readControllerBlob(
+    index.javaOracle.commit,
+    index.javaOracle.path,
+    repository,
+  );
+  assert.equal(
+    sha256(oracle),
+    index.javaOracle.sha256,
+    "Released Java oracle lock differs from the selected Git object",
+  );
   const catalogue = resolveComparisonCatalogue(
     JSON.parse(readControllerBlob(commit, path, repository)),
   );
@@ -580,9 +591,9 @@ export async function readComparisonReport(
 export async function stageComparisonReport(
   directory,
   { index, ontologies, api, attachments = new Map() },
-  { reuse } = {},
+  { reuse, repository = reportRepository } = {},
 ) {
-  const policies = reviewedReportSourceTexts();
+  const policies = reviewedReportSourceTexts(repository);
   assertPublicReportText(index, policies);
   for (const [family, shards] of [
     ["ontologies", ontologies],

@@ -11,11 +11,22 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
-import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
+import { physicalComparisonPath } from "./comparison-subject.mjs";
 import { captureHarnessIdentity } from "./compare-java-js.mjs";
 import {
+  acquireComparisonLock,
   comparisonIdentity,
   publishComparisonJson,
+  sha256,
 } from "./comparison-evidence.mjs";
 import {
   readVerifiedReportAttempt,
@@ -45,6 +56,7 @@ import {
   reviewedReportSourceTexts,
 } from "./comparison-report-source-text.mjs";
 import { renderComparisonReport } from "./comparison-report-render.mjs";
+import { readControllerBlob } from "../../scripts/release-controller-blob.mjs";
 
 const sortIds = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 const same = (a, b) =>
@@ -86,14 +98,38 @@ async function verifiedContext(
     "Source commit is outside the selected lineage",
   );
   await verifyMethodRevision(repository, method, harness, target);
-  if (measured.mode === "SOURCE")
+  if (measured.mode === "SOURCE") {
+    assert.match(
+      measured.runtimeContentSha256,
+      /^[a-f0-9]{64}$/u,
+      "Missing measured runtime content identity",
+    );
+    assert.equal(
+      measured.sourceLockSha256,
+      sha256(readControllerBlob(revision, "package-lock.json", repository)),
+      "Measured dependency lock differs from Git",
+    );
     await verifySourceAtCommit(repository, measured, revision);
-  else
+  } else {
+    const pkg = JSON.parse(
+      readControllerBlob(revision, "package.json", repository),
+    );
+    assert.equal(
+      measured.candidate?.package?.name,
+      pkg.name,
+      "Measured package name differs from Git",
+    );
+    assert.equal(
+      measured.candidate?.package?.version,
+      pkg.version,
+      "Measured package version differs from Git",
+    );
     assert.equal(
       measured.sourceCommit,
       revision,
       "Installed package has no matching Git-pinned campaign admission",
     );
+  }
   assert.ok(
     measured.dependencyGraphSha256,
     "Missing measured dependency graph",
@@ -342,25 +378,47 @@ export async function readComparisonUpdate(directory, options = {}) {
       const detail = performance.javaBaseline,
         owner = detail?.caseId ?? row.caseId;
       if (!shard.javaSeries && (performance.samples.java || detail)) {
-        const nativeSamples = detail
-          ? (
-              await readPinnedReportJson(
-                join(directory, owner),
-                detail.artifact,
-                "java-performance.json",
-              )
-            ).samples
-          : performance.samples.java;
+        assert.match(owner, /^[a-f0-9]{64}$/u);
+        const ownerRow = run.cases.get(owner);
+        assert.ok(
+          ownerRow?.input === base.input.id,
+          "Unknown native series owner for the selected input",
+        );
+        let nativeSamples = performance.samples.java,
+          nativeFacts = observation.native,
+          sourceDefinition = { ...base, ...observation.settings };
+        if (detail) {
+          const where = join(directory, owner),
+            raw = await readPinnedReportJson(
+              where,
+              detail.artifact,
+              "java-performance.json",
+            );
+          assert.equal(raw.caseId, owner);
+          assert.equal(raw.executionId, attempt.executionId);
+          nativeSamples = raw.samples;
+          if (owner !== row.caseId) {
+            const actual = await readOntologyReportObservation(
+              run,
+              owner,
+              context.subjectId,
+              null,
+              null,
+            );
+            sourceDefinition = {
+              ...actual.base,
+              ...actual.observation.settings,
+            };
+            nativeFacts = actual.observation.native;
+          }
+        }
         const series = captureReportSeries(
           nativeSamples,
           owner,
           attempt.executionId,
         );
-        series.basis = nativeReportBasis(
-          { ...base, ...observation.settings },
-          observation.native,
-        );
-        series.load = observation.native.javaLoad;
+        series.basis = nativeReportBasis(sourceDefinition, nativeFacts);
+        series.load = nativeFacts.javaLoad;
         shard.javaSeries = series;
       }
       if (shard.javaSeries)
@@ -382,6 +440,9 @@ export async function readComparisonUpdate(directory, options = {}) {
     } else {
       delta.executions[attempt.executionId] ??= {
         subject: context.subjectId,
+        ...(context.binding.host
+          ? { host: share(delta.hosts, context.binding.host) }
+          : {}),
         harness: attempt.harnessSha256,
         oracle: attempt.oracle.lockSha256,
         workers: share(delta.oracleWorkers, attempt.oracle.harnessDigests),
@@ -489,7 +550,11 @@ export function mergeReportUpdate(
   { repository = reportRepository, targetLineage } = {},
 ) {
   const old = current.index;
-  if (incoming.api.length && old.javaOracle?.sha256)
+  assert.ok(
+    old.javaOracle?.sha256,
+    "A report update needs its released Java classpath",
+  );
+  if (incoming.api.length)
     assert.equal(
       incoming.apiOracle,
       old.javaOracle.sha256,
@@ -509,12 +574,11 @@ export function mergeReportUpdate(
   }
   index.executions = { ...old.executions };
   for (const [id, fields] of Object.entries(incoming.executions ?? {})) {
-    if (old.javaOracle?.sha256)
-      assert.equal(
-        fields.oracle,
-        old.javaOracle.sha256,
-        "Java oracle classpath differs from the report baseline",
-      );
+    assert.equal(
+      fields.oracle,
+      old.javaOracle.sha256,
+      "Java oracle classpath differs from the report baseline",
+    );
     const prior = index.executions[id] ?? {};
     for (const key of Object.keys(fields))
       if (Object.hasOwn(prior, key))
@@ -541,7 +605,8 @@ export function mergeReportUpdate(
             old.subject === c.subject,
         ),
       ) &&
-      !next.nativeObservation
+      !next.nativeObservation &&
+      (!next.javaSeries || same(previous.javaSeries, next.javaSeries))
     )
       continue;
     if (
@@ -598,6 +663,14 @@ export function mergeReportUpdate(
       changed = true;
     }
     if (next.nativeObservation) {
+      const previousTime =
+        shard.nativeObservation &&
+        index.executions[shard.nativeObservation.executionId]?.startedAt;
+      if (previousTime)
+        assert.ok(
+          Date.parse(previousTime) <= Date.parse(incoming.binding.startedAt),
+          "Stale native observation",
+        );
       shard.nativeObservation = next.nativeObservation;
       changed = true;
     }
@@ -621,6 +694,10 @@ export function mergeReportUpdate(
   }
   for (const next of incoming.api) {
     const previous = workloads.get(next.id);
+    assert.ok(
+      next.cases.length,
+      "An API acquisition must identify at least one operation",
+    );
     if (
       previous &&
       next.cases.every((c) =>
@@ -636,6 +713,13 @@ export function mergeReportUpdate(
     const slots = new Map(
       (previous?.cases ?? []).map((c) => [c.profile, { ...c }]),
     );
+    const baselineTime =
+      previous && index.apiMethods[previous.javaMethod]?.startedAt;
+    if (baselineTime)
+      assert.ok(
+        Date.parse(baselineTime) <= Date.parse(incoming.binding.startedAt),
+        "Stale shared Java API baseline",
+      );
     for (const c of next.cases) {
       const prior = slots.get(c.profile);
       if (prior) {
@@ -825,6 +909,7 @@ function treeForDirectory(repository, directory) {
     .join("/");
   assert.ok(
     path &&
+      !isAbsolute(path) &&
       !path.startsWith("../") &&
       path !== ".." &&
       !path.startsWith(".git/"),
@@ -858,24 +943,20 @@ function assertUnchanged(repository, directory, expected) {
   );
 }
 
-function livingProcess(pid) {
-  assert.ok(Number.isSafeInteger(pid) && pid > 0, "Invalid publication owner");
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    if (error.code === "ESRCH") return false;
-    if (error.code === "EPERM") return true;
-    throw error;
-  }
-}
 /** Recover a displaced, Git-authenticated predecessor only after its publisher has exited. */
 export async function reconcileAbandonedPromotion(repository, directory, root) {
+  const release = await acquireComparisonLock(join(root, "publisher.sqlite"));
+  try {
+    return await recoverDisplacedReport(repository, directory, root);
+  } finally {
+    release();
+  }
+}
+
+async function recoverDisplacedReport(repository, directory, root) {
   const claim = join(root, "promotion.json");
   if (!(await exists(claim))) return;
   const record = await json(claim);
-  if (livingProcess(record.pid))
-    throw Error("A publication is already in progress");
   assert.equal(
     resolve(repository, record.path),
     resolve(directory),
@@ -912,31 +993,60 @@ export async function reconcileAbandonedPromotion(repository, directory, root) {
 }
 
 /** Stage and validate the whole new reader before replacing the checkout's report directory. Git commits the public snapshot. */
-export async function updateComparisonReport({
-  directory = defaultReportDirectory,
-  repository = reportRepository,
-  from,
-  expectedTree,
-  sourceCommit,
-  harnessCommit,
-  targetLineage,
-  nativeOnly = false,
-  preview = false,
-  cache,
-}) {
-  assert.ok(from, "Select --from with a verified campaign attempt");
+export async function updateComparisonReport(options) {
+  const repository = await realpath(options.repository ?? reportRepository);
+  const directory = resolve(
+    options.directory ??
+      join(repository, "docs", "performance", "java-js-comparison"),
+  );
   const stagingRoot = join(
     repository,
     ".release",
     "java-js-comparison",
     "promotion",
   );
-  if (!preview && (await exists(stagingRoot)))
-    await reconcileAbandonedPromotion(
-      repository,
-      directory,
-      await realpath(stagingRoot),
+  assert.equal(
+    physicalComparisonPath(directory),
+    directory,
+    "Redirected report target",
+  );
+  assert.equal(
+    physicalComparisonPath(stagingRoot),
+    stagingRoot,
+    "Redirected report staging directory",
+  );
+  treeForDirectory(repository, directory);
+  await mkdir(stagingRoot, { recursive: true });
+  const root = await realpath(stagingRoot);
+  const release = await acquireComparisonLock(join(root, "publisher.sqlite"));
+  try {
+    return await proposeComparisonReport(
+      { ...options, repository, directory },
+      root,
     );
+  } finally {
+    release();
+  }
+}
+
+async function proposeComparisonReport(
+  {
+    directory = defaultReportDirectory,
+    repository = reportRepository,
+    from,
+    expectedTree,
+    sourceCommit,
+    harnessCommit,
+    targetLineage,
+    nativeOnly = false,
+    preview = false,
+    cache,
+  },
+  stagingRoot,
+) {
+  assert.ok(from, "Select --from with a verified campaign attempt");
+  if (!preview)
+    await recoverDisplacedReport(repository, directory, stagingRoot);
   const current = await readComparisonReport(directory, repository),
     incoming = await readComparisonUpdate(resolve(from), {
       repository,
@@ -982,8 +1092,7 @@ export async function updateComparisonReport({
       }
   }
   assertUnchanged(repository, directory, tree);
-  await mkdir(stagingRoot, { recursive: true });
-  const root = await realpath(stagingRoot),
+  const root = stagingRoot,
     stage = await mkdtemp(join(root, "selection-")),
     proposed = join(stage, "proposed"),
     displaced = join(stage, "predecessor");
@@ -1008,6 +1117,7 @@ export async function updateComparisonReport({
     for (const file of entries.keys())
       assert.ok(known.has(file), "Unmanaged file in report directory: " + file);
     await stageComparisonReport(proposed, next, {
+      repository,
       reuse: { directory, current },
     });
     const candidate = await readComparisonReport(proposed, repository),
@@ -1025,7 +1135,6 @@ export async function updateComparisonReport({
     if (preview) return { status: "preview", ...summary };
     try {
       await publishComparisonJson(root, "promotion.json", {
-        pid: process.pid,
         token,
         tree,
         stage,

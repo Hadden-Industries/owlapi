@@ -1,12 +1,38 @@
 import { createHash, randomUUID } from "node:crypto";
 import { link, open, readFile, rm, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { canonicalJson } from "../../scripts/canonical-json.mjs";
 
 export const sha256 = (bytes) =>
   createHash("sha256").update(bytes).digest("hex");
 
 export const comparisonIdentity = (value) => sha256(canonicalJson(value));
+
+/** Hold an OS-backed SQLite write lock without storing any rows. Process exit releases the lock. */
+export async function acquireComparisonLock(path, waitMs = 0) {
+  const { DatabaseSync } = await import("node:sqlite");
+  const db = new DatabaseSync(path, { timeout: 0 }),
+    deadline = performance.now() + waitMs;
+  try {
+    for (;;) {
+      try {
+        db.exec("BEGIN IMMEDIATE");
+        return () => db.close();
+      } catch (error) {
+        if (error.errcode !== 5 && error.errcode !== 6) throw error;
+        if (performance.now() >= deadline)
+          throw Error("Another comparison operation owns the lock at " + path, {
+            cause: error,
+          });
+        await delay(100);
+      }
+    }
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
 
 /** Match the full logical import mapping reported by each worker. */
 export function comparisonImportRequests(imports, js, native) {
