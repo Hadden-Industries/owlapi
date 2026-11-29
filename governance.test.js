@@ -1460,13 +1460,26 @@ describe("owlapi governance artifacts", () => {
     }
   });
 
-  it("uses the governed resource budgets as loader defaults", () => {
-    const budget = readJson("./docs/performance/resource-budgets.json");
+  it("publishes the loader defaults and distinguishes the detection window from input and XML byte limits", () => {
+    const { limits } = readJson("./docs/performance/resource-budgets.json");
     const configuration = OWLOntologyLoaderConfiguration.defaults();
 
-    for (const [name, { value }] of Object.entries(budget.limits)) {
+    for (const [name, { value }] of Object.entries(limits)) {
       expect(configuration[name]).toBe(value);
     }
+    expect(limits.maxSniffBytes).toMatchObject({
+      unit: "bytes",
+      outcome: expect.stringMatching(/\S/u),
+    });
+    expect(limits.maxSniffBytes).not.toHaveProperty("failure");
+    for (const limit of [
+      limits.maxInputBytes,
+      limits.maxEntityReplacementLength,
+    ])
+      expect(limit).toMatchObject({
+        unit: "bytes",
+        failure: "RESOURCE_LIMIT_EXCEEDED",
+      });
   });
 
   it("gives every legacy migration artifact a governed disposition", () => {
@@ -1745,6 +1758,21 @@ describe("owlapi governance artifacts", () => {
       expect(research.productionUse).toMatch(/No implementation text|None\./);
       expect(research.evidence).toBeTruthy();
     }
+  });
+
+  it.each([
+    "compatibility-research.md",
+    "evidence.json",
+    "gap-closure-research.md",
+    "gap-closure-evidence.json",
+  ])("preserves the October Java research edition of %s", (suffix) => {
+    const directory = "./docs/compatibility/research/java-api-behavior/";
+    const { artifacts } = readJson(`${directory}manifest.json`);
+    const path = `2026-10-13-owlapi-api-behavior-${suffix}`;
+    const bytes = readFileSync(new URL(directory + path, import.meta.url));
+    expect({ path, bytes: bytes.length, sha256: sha256(bytes) }).toEqual(
+      artifacts.find((entry) => entry.path === path),
+    );
   });
 
   it("pins immutable external and behavioral reference revisions", () => {

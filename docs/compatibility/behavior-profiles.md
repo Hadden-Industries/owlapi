@@ -187,7 +187,9 @@ Full document input has its own byte limit.
 Native limits and explicit host extensions are separate controls, not interchangeable aliases.
 
 The loading timeout applies per acquisition, context operation or parser phase.
+It also bounds how long the manager waits for permission to reuse a cached import.
 A JSON-LD context subscriber shares one deadline across the initial grant, acquisition and final grant.
+A host callback that ignores cancellation can keep running after OwlAPI stops waiting.
 Local JSON parsing and provider expansion are synchronous or provider-owned work and have no aggregate wall-clock deadline.
 RDF reconstruction has a separate cooperative clock that pauses across import discovery.
 Caller-selected JS budgets and cancellation remain available as explicit host restrictions.

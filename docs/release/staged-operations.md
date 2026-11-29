@@ -96,12 +96,9 @@ The original controller's register selects the receipt version.
 Register version 2 declares receipt version 3, and historical register version 1 selects receipt version 2.
 A case that requires the native npm report stays pending until its custodian provides authorised durable storage and verifies retrieval.
 The standard hosted job has no private evidence store.
-If a build-only tool raises a blocking warning whose justification would disclose private information, hold the affected release at its existing check.
-Keep the native report and any uncleared identifying digest out of public Git, Actions logs, archives and receipts.
-Use the existing safe policy disposition and the exact release subject as the public reference.
-Ordinary releases continue when their checks pass.
-The owner deferred a private review process until a real case and an authorized custodian exist.
-A passing production-only receipt cannot clear a required full producer or transport subject.
+If a blocking build-tool warning needs private evidence, hold the release at the affected producer or transport check even when the production-only check passes.
+Use only the safe policy disposition and the exact release subject to identify the hold in public Git, Actions logs, archives and receipts.
+Keep the native report and any digest awaiting disclosure approval private.
 Successful routine evaluations write the signed project decision.
 The original npm responses remain transient.
 

@@ -73,6 +73,34 @@
     },
     {
       "paths": [
+        "docs/compatibility/research/java-api-behavior/2026-10-13-owlapi-api-behavior-evidence.json"
+      ],
+      "owner": "Java API behavior research dossier",
+      "reason": "The 13 October research manifest and the released Java fixture manifest both bind the exact bytes of the primary evidence snapshot.",
+      "allowSourceRewrites": false,
+      "formatContract": "preserved-bytes",
+      "expected": {
+        "sha256": "8190c531b5a2a7920bf774c11fe49ae04919bf76e9230a42d0dbe1da4c087166",
+        "byteLength": "172357",
+        "diagnostics": []
+      }
+    },
+    {
+      "paths": [
+        "docs/compatibility/research/java-api-behavior/2026-10-13-owlapi-api-behavior-gap-closure-evidence.json"
+      ],
+      "owner": "Java API behavior research dossier",
+      "reason": "The 13 October research manifest and the released Java fixture manifest both bind the exact bytes of the supplementary evidence snapshot.",
+      "allowSourceRewrites": false,
+      "formatContract": "preserved-bytes",
+      "expected": {
+        "sha256": "ce1efafce28b4fd4893a09efeb12b90987f02e2811b728c3925d220108c99430",
+        "byteLength": "180504",
+        "diagnostics": []
+      }
+    },
+    {
+      "paths": [
         ".release/java-owlapi/api/target/reference-runtime-tree.json"
       ],
       "owner": "Pinned native Maven dependency-plugin runtime graph producer",

@@ -151,7 +151,7 @@ The scope of enforcement is narrower than the presence of a field suggests.
 | `maxRetries`                 |          0 | Defined and validated, but no package-side retry consumer found; passed to an injected loader in configuration                                   | Java `setRetriesToAttempt(int)` actually controls a helper loop                                             |
 
 Enforcement sources: [manager][JS-manager-load], [N3 adapter][JS-n3], [RDF/XML adapter][JS-rdfxml], [translator dataset/structural limits][JS-translator-limits], [XML entity policy][JS-entity], [JSON-LD loader][JS-jsonld].
-The independent `resource-budgets.json` is incomplete: it omits profile and private storage/transform budgets, describes sniff-window saturation, and cannot establish transport enforcement for `maxRetries`.
+The independent `resource-budgets.json` is incomplete: it omits profile and private storage/transform budgets, lists a sniff-limit failure mode that is not the actual behavior, and cannot establish transport enforcement for `maxRetries`.
 [Budget document][JS-budget-doc]
 
 The 1 MiB token field is not enforced uniformly.
@@ -171,15 +171,16 @@ Removing one common field without tracing those consumers would leave format-dep
   It pauses while other documents are being acquired/parsed, then resumes.
   It is incorrect both to call this an overall import-closure timeout and to say every reconstruction pass gets a fresh budget.
   [Translator controller][JS-translator-clock]
-- Each remote JSON-LD context operation uses one deadline for grants and acquisition.
+- JSON-LD gives each remote context load its own `timeoutMs` timer.
   `JSON.parse`, local expansion and `toRDF` are not wrapped in that timer.
   RDF dataset/reconstruction checks occur afterwards.
   Rejecting a wrapper promise does not cancel injected work that ignores the supplied signal.
-- The manager bounds host grant and acquisition waits, including cached import grants.
-  Concrete transport cleanup remains the loader’s responsibility.
+- Manager import retrieval simply awaits `documentLoader.load` with the configuration and signal.
+  It does not impose its own retry loop, redirect accounting or connection deadline.
+  A loader that never settles and ignores cancellation can keep that operation pending.
 - Checks are cooperative.
   Synchronous XML parsing, entity preparation or dependency computation cannot be interrupted merely because a timer became due.
-  N3, RDF/XML and JSON-LD bound native timer intervals and reschedule until the deadline.
+  N3/RDFXML clamp long timer intervals and reschedule; JSON-LD's context timer forwards the configured number directly to `setTimeout`.
 - Loading accepts an AbortSignal-like object structurally; profile and locality options require the native AbortSignal brand.
   Load paths can rethrow the caller's abort reason; profile/locality generate `DOMException` with `AbortError`.
   These are JS-specific contracts, not evidence of Java cancellation parity.

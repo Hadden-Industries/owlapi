@@ -6801,7 +6801,7 @@
       "focusedEvidence": [
         "internal/storage/functional/functionalSyntaxStorer.test.js",
         "internal/parsing/xml/xmlEntityPolicy.test.js",
-        "util/performancePreservation.test.js"
+        "internal/storage/rc2Storers.test.js"
       ],
       "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "not-applicable",

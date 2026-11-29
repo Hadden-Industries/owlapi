@@ -12,13 +12,9 @@ import {
 import { normalizeStructuralSet } from "../model/structural.js";
 import { compareOntologies } from "../internal/model/ontologyStructuralIsomorphism.js";
 import { EntitySearcher } from "../search/index.js";
-import { RDFXMLDocumentFormat, OWLDocumentFormats } from "../formats/index.js";
+import { RDFXMLDocumentFormat } from "../formats/index.js";
 import { StringDocumentTarget } from "../io/index.js";
 import { OWLOntologyImportsClosureSetProvider } from "./index.js";
-import { readOntologySnapshot } from "../model/owlOntology.js";
-import { readOntologyWriterConfiguration } from "../model/owlOntologyWriterConfiguration.js";
-import { owlXmlStorer } from "../internal/storage/owlxml/owlXmlStorer.js";
-import { defaultDocumentStoragePolicy } from "../internal/behavior/ontologyBehaviorContext.js";
 
 test("loader copies retain the complete public field layout and admitted symbol values", () => {
   const extension = Symbol("consumer metadata");
@@ -85,49 +81,6 @@ test.each(doubleSubnormalObservations)(
     expect(
       new OWLDataFactory().getOWLLiteral(input, datatype).lexicalForm,
     ).toBe(input);
-  },
-);
-
-test.each(["java-writer", "normative"])(
-  "OWL/XML %s preserves escaped Unicode and exact output byte limits",
-  (presentation) => {
-    const manager = OWLManager.createOWLOntologyManager();
-    const factory = manager.getOWLDataFactory();
-    const ontology = manager.createOntology();
-    manager.addAxiom(
-      ontology,
-      factory.getOWLAnnotationAssertionAxiom(
-        factory.getRDFSLabel(),
-        IRI.create("urn:xml:byte-limit"),
-        factory.getOWLLiteral("<>&\r\n\téΩ😀"),
-      ),
-    );
-    const snapshot = readOntologySnapshot(ontology);
-    const writer = readOntologyWriterConfiguration(
-      new OWLOntologyWriterConfiguration(),
-    );
-    const policy = {
-      ...defaultDocumentStoragePolicy,
-      owlXmlPresentation: presentation,
-    };
-    const render = (maxOutputBytes) =>
-      owlXmlStorer.render(snapshot, OWLDocumentFormats.OWL_XML, writer, {
-        ...policy,
-        maxOutputBytes,
-      });
-    const text = render(Infinity);
-    expect(text).toContain("&lt;&gt;&amp;&#13;");
-    expect(text).toContain("éΩ😀");
-    const bytes = new TextEncoder().encode(text).length;
-    expect(bytes).toBeGreaterThan(text.length);
-    expect(render(bytes)).toBe(text);
-    expect(() => render(bytes - 1)).toThrow(
-      expect.objectContaining({
-        code: "RESOURCE_LIMIT_EXCEEDED",
-        resource: "outputBytes",
-        limit: bytes - 1,
-      }),
-    );
   },
 );
 
@@ -370,48 +323,3 @@ test("repeated RDF saves observe new snapshots, format prefixes and writer setti
   expect(after.toString()).toContain("NewClass");
   expect(after.toString()).toContain('xmlns:perf="urn:performance:"');
 });
-
-test.each(["render", "renderBytes"])(
-  "OWL/XML %s charges each emitted IRI once",
-  (method) => {
-    const manager = OWLManager.createOWLOntologyManager(),
-      f = manager.getOWLDataFactory();
-    const name = "urn:example:" + "vocabulary".repeat(32);
-    const version = name + ":v1",
-      cls = name + ":é&b";
-    const ontology = manager.createOntology(
-      f.getOWLOntologyID(IRI.create(name), IRI.create(version)),
-    );
-    manager.addAxiom(
-      ontology,
-      f.getOWLDeclarationAxiom(f.getOWLClass(IRI.create(cls))),
-    );
-    const expected =
-      '<?xml version="1.0" encoding="UTF-8"?>\n<Ontology ontologyIRI="' +
-      name +
-      '" versionIRI="' +
-      version +
-      '" xmlns="http://www.w3.org/2002/07/owl#"><Declaration><Class IRI="' +
-      name +
-      ':é&amp;b"/></Declaration></Ontology>\n';
-    const measure = (limit) => {
-      const value = owlXmlStorer[method](
-        readOntologySnapshot(ontology),
-        OWLDocumentFormats.OWL_XML,
-        readOntologyWriterConfiguration(
-          manager.getOntologyWriterConfiguration(),
-        ),
-        { ...defaultDocumentStoragePolicy, maxOutputBytes: limit },
-      );
-      return method === "render"
-        ? value
-        : Buffer.concat([...value]).toString("utf8");
-    };
-    expect(measure(Infinity)).toBe(expected);
-    const bytes = Buffer.byteLength(expected);
-    expect(measure(bytes)).toBe(expected);
-    expect(() => measure(bytes - 1)).toThrow(
-      expect.objectContaining({ resource: "outputBytes", limit: bytes - 1 }),
-    );
-  },
-);

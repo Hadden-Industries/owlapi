@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
 import {
   OWLOntologyManager,
+  OWLOntologyWriterConfiguration,
   IRI,
   AddOntologyAnnotation,
 } from "../../model/index.js";
 import { readOntologySnapshot } from "../../model/owlOntology.js";
+import { readOntologyWriterConfiguration } from "../../model/owlOntologyWriterConfiguration.js";
 import { OWLDocumentFormats } from "../../formats/index.js";
 import {
   StringDocumentSource,
@@ -14,6 +16,8 @@ import {
 } from "../../io/index.js";
 import { replaceStringDocumentTargetText } from "../../io/stringDocumentTarget.js";
 import { compareOntologies } from "../model/ontologyStructuralIsomorphism.js";
+import { defaultDocumentStoragePolicy } from "../behavior/ontologyBehaviorContext.js";
+import { owlXmlStorer } from "./owlxml/owlXmlStorer.js";
 
 const source = readFileSync(
   new URL(
@@ -21,6 +25,94 @@ const source = readFileSync(
     import.meta.url,
   ),
   "utf8",
+);
+
+test.each(["java-writer", "normative"])(
+  "OWL/XML %s preserves escaped Unicode and exact output byte limits",
+  (presentation) => {
+    const manager = new OWLOntologyManager();
+    const factory = manager.getOWLDataFactory();
+    const ontology = manager.createOntology();
+    manager.addAxiom(
+      ontology,
+      factory.getOWLAnnotationAssertionAxiom(
+        factory.getRDFSLabel(),
+        IRI.create("urn:xml:byte-limit"),
+        factory.getOWLLiteral("<>&\r\n\téΩ😀"),
+      ),
+    );
+    const snapshot = readOntologySnapshot(ontology);
+    const writer = readOntologyWriterConfiguration(
+      new OWLOntologyWriterConfiguration(),
+    );
+    const policy = {
+      ...defaultDocumentStoragePolicy,
+      owlXmlPresentation: presentation,
+    };
+    const render = (maxOutputBytes) =>
+      owlXmlStorer.render(snapshot, OWLDocumentFormats.OWL_XML, writer, {
+        ...policy,
+        maxOutputBytes,
+      });
+    const text = render(Infinity);
+    expect(text).toContain("&lt;&gt;&amp;&#13;");
+    expect(text).toContain("éΩ😀");
+    const bytes = new TextEncoder().encode(text).length;
+    expect(bytes).toBeGreaterThan(text.length);
+    expect(render(bytes)).toBe(text);
+    expect(() => render(bytes - 1)).toThrow(
+      expect.objectContaining({
+        code: "RESOURCE_LIMIT_EXCEEDED",
+        resource: "outputBytes",
+        limit: bytes - 1,
+      }),
+    );
+  },
+);
+
+test.each(["render", "renderBytes"])(
+  "OWL/XML %s charges each emitted IRI once",
+  (method) => {
+    const manager = new OWLOntologyManager(),
+      f = manager.getOWLDataFactory();
+    const name = "urn:example:" + "vocabulary".repeat(32);
+    const version = name + ":v1",
+      cls = name + ":é&b";
+    const ontology = manager.createOntology(
+      f.getOWLOntologyID(IRI.create(name), IRI.create(version)),
+    );
+    manager.addAxiom(
+      ontology,
+      f.getOWLDeclarationAxiom(f.getOWLClass(IRI.create(cls))),
+    );
+    const expected =
+      '<?xml version="1.0" encoding="UTF-8"?>\n<Ontology ontologyIRI="' +
+      name +
+      '" versionIRI="' +
+      version +
+      '" xmlns="http://www.w3.org/2002/07/owl#"><Declaration><Class IRI="' +
+      name +
+      ':é&amp;b"/></Declaration></Ontology>\n';
+    const measure = (limit) => {
+      const value = owlXmlStorer[method](
+        readOntologySnapshot(ontology),
+        OWLDocumentFormats.OWL_XML,
+        readOntologyWriterConfiguration(
+          manager.getOntologyWriterConfiguration(),
+        ),
+        { ...defaultDocumentStoragePolicy, maxOutputBytes: limit },
+      );
+      return method === "render"
+        ? value
+        : Buffer.concat([...value]).toString("utf8");
+    };
+    expect(measure(Infinity)).toBe(expected);
+    const bytes = Buffer.byteLength(expected);
+    expect(measure(bytes)).toBe(expected);
+    expect(() => measure(bytes - 1)).toThrow(
+      expect.objectContaining({ resource: "outputBytes", limit: bytes - 1 }),
+    );
+  },
 );
 
 test.each([129, 509])(
