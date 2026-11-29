@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import {
   link,
@@ -15,10 +15,12 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { basename, dirname, join, resolve } from "node:path";
+import { cpus } from "node:os";
+import { basename, dirname, join, posix, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { readControllerBlob } from "../../scripts/release-controller-blob.mjs";
 import { readGzipTarEntries } from "../../scripts/release-artifacts.mjs";
+import { inspectPackageTarball } from "../third-party-evidence/archive-evidence.mjs";
 import {
   comparisonIdentity,
   publishComparisonJson,
@@ -33,7 +35,7 @@ import { retainedDependencyGraphIdentity } from "./comparison-release-evidence.m
 import {
   assertSourceQualificationOutputDirectory,
   installCandidate,
-  installedContentDigest,
+  installedContentFiles,
 } from "./comparison-subject.mjs";
 
 const keyPattern = /^[a-f0-9]{40}$/u;
@@ -58,6 +60,49 @@ function git(repository, args, opts = {}) {
 export function currentReportTree(repository) {
   const row = git(repository, ["ls-tree", "HEAD", "--", reportTreePath]).trim();
   return row ? row.split(/\s+/u)[2] : null;
+}
+
+/** Identify repeat acquisitions within one campaign without publishing a machine identifier. */
+async function campaignMeasurementHost(workspace) {
+  const facts = {
+    ...comparisonMeasurementHost(),
+    cpuModel: cpus()[0]?.model ?? null,
+  };
+  let machine;
+  try {
+    if (process.platform === "win32") {
+      const reg = join(process.env.SystemRoot, "System32", "reg.exe");
+      const value = execFileSync(
+        reg,
+        [
+          "query",
+          "HKLM\\SOFTWARE\\Microsoft\\Cryptography",
+          "/v",
+          "MachineGuid",
+        ],
+        { encoding: "utf8", windowsHide: true },
+      );
+      machine = /MachineGuid\s+REG_SZ\s+([a-f0-9-]{36})/iu.exec(value)?.[1];
+    } else if (process.platform === "linux")
+      machine = (await readFile("/etc/machine-id", "utf8")).trim();
+  } catch {
+    /* A same-execution comparison still has a common host. */
+  }
+  if (!machine) return facts;
+  const file = join(workspace, "measurement-cohort.json");
+  try {
+    await publishComparisonJson(workspace, "measurement-cohort.json", {
+      salt: randomUUID(),
+    });
+  } catch (e) {
+    if (e.code !== "EEXIST") throw e;
+  }
+  const { salt } = await readJson(file);
+  assert.match(salt, /^[0-9a-f-]{36}$/u);
+  return {
+    ...facts,
+    cohort: createHmac("sha256", salt).update(machine).digest("hex"),
+  };
 }
 
 /** Route report work through the existing comparator using checkout-local, ignored storage. */
@@ -143,7 +188,7 @@ export async function campaignEnvironment(request, environment, repository) {
       harnessCommit: head,
       startedAt: new Date().toISOString(),
       predecessor: currentReportTree(repository),
-      host: comparisonMeasurementHost(),
+      host: await campaignMeasurementHost(workspace),
     };
   } else if (request.action === "verify") {
     assert.ok(output, "A campaign verification needs the original attempt");
@@ -257,12 +302,18 @@ export async function pinnedCampaignDependencies(repository, commit) {
   const tree = await new Arborist({ path: repository }).loadVirtual(),
     queue = [tree],
     visited = new Set([tree]),
-    entries = {};
+    entries = {},
+    edges = [];
   const lock = JSON.parse(sourceLock),
     manifest = JSON.parse(manifestBytes);
   for (let i = 0; i < queue.length; i++) {
     for (const edge of queue[i].edgesOut.values()) {
       if (edge.type === "dev") continue;
+      edges.push({
+        from: queue[i].location,
+        name: edge.name,
+        to: edge.to?.location ?? null,
+      });
       if (!edge.to && edge.optional) continue;
       assert.ok(
         edge.to && edge.valid && !edge.to.isLink,
@@ -287,6 +338,7 @@ export async function pinnedCampaignDependencies(repository, commit) {
   return {
     manifest,
     entries,
+    edges,
     lockSha256: sha256(sourceLock),
     npmVersion: npm("../package.json").version,
   };
@@ -318,6 +370,164 @@ async function checkInstalledRuntime(directory, entries) {
     locations.push(location);
   }
   return locations;
+}
+
+/** Verify the physical lookup locations as well as the versions that Arborist resolved from the committed lock. */
+export async function assertCampaignResolutions(repository, edges, present) {
+  const seen = new Map();
+  for (const { from, name, to } of edges) {
+    if (from && present && !present.has(from)) continue;
+    let found = null;
+    for (const search of createRequire(
+      join(repository, from, "package.json"),
+    ).resolve.paths(name + "/package.json") ?? []) {
+      const path = join(search, name);
+      if (!seen.has(path))
+        seen.set(
+          path,
+          await realpath(path).catch((e) => {
+            if (e.code === "ENOENT") return null;
+            throw e;
+          }),
+        );
+      if (seen.get(path)) {
+        found = seen.get(path);
+        break;
+      }
+    }
+    assert.equal(
+      found,
+      to === null || (present && !present.has(to))
+        ? null
+        : resolve(repository, to),
+      "Runtime dependency resolves outside the pinned occurrence: " +
+        name +
+        " from " +
+        from,
+    );
+  }
+}
+
+const archiveInventories = new WeakMap();
+/** Compare the installed bytes with the integrity-checked npm archives without creating a second installation. */
+async function verifySourceRuntime(repository, locked, locations, options) {
+  const present = new Set(locations);
+  await assertCampaignResolutions(repository, locked.edges, present);
+  const callers = new Set(
+    git(repository, [
+      "ls-files",
+      "--cached",
+      "--others",
+      "--exclude-standard",
+      "-z",
+    ])
+      .split("\0")
+      .filter(
+        (path) =>
+          /\.(?:mjs|cjs|js)$/u.test(path) &&
+          packingInput(locked.manifest, path),
+      )
+      .map((path) => posix.dirname(path)),
+  );
+  const roots = locked.edges.filter((edge) => !edge.from);
+  const checked = new Set(["."]);
+  for (const caller of callers)
+    for (let dir = caller; !checked.has(dir); dir = posix.dirname(dir)) {
+      checked.add(dir);
+      if (
+        await lstat(join(repository, dir, "node_modules")).catch((error) => {
+          if (error.code === "ENOENT") return null;
+          throw error;
+        })
+      ) {
+        await assertCampaignResolutions(
+          repository,
+          roots.map((edge) => ({ ...edge, from: dir })),
+        );
+      }
+    }
+  const actual = await installedContentFiles(repository, locations);
+  let inventories = archiveInventories.get(locked);
+  if (!inventories) {
+    const npm = createRequire(resolve(process.env.npm_execpath)),
+      pacote = npm("pacote"),
+      tar = npm("tar");
+    const distinct = new Map();
+    await mkdir(options.cacheDirectory, { recursive: true });
+    const parent = await realpath(options.cacheDirectory),
+      scratch = await mkdtemp(join(parent, "runtime-integrity-")),
+      archive = join(scratch, "package.tgz");
+    try {
+      for (const location of locations) {
+        const entry = locked.entries[location];
+        if (distinct.has(entry.integrity)) continue;
+        const bytes = await pacote.tarball(entry.resolved, {
+          integrity: entry.integrity,
+          offline: options.offline,
+          preferOffline: true,
+          ...(process.env.npm_config_cache
+            ? { cache: join(process.env.npm_config_cache, "_cacache") }
+            : {}),
+        });
+        assert.ok(
+          npm("ssri").checkData(bytes, entry.integrity),
+          "Pinned runtime archive integrity mismatch",
+        );
+        await writeFile(archive, bytes);
+        const name = entry.name ?? location.split("node_modules/").at(-1);
+        const inspected = await inspectPackageTarball(
+          archive,
+          { name, version: entry.version },
+          { list: tar.list },
+        );
+        distinct.set(
+          entry.integrity,
+          inspected.entries
+            .filter((file) => file.type === "FILE")
+            .map((file) => [
+              file.path.slice(inspected.archiveRoot.length + 1),
+              file.sha256,
+            ]),
+        );
+      }
+    } finally {
+      await rm(archive, { force: true });
+      await rm(scratch, { recursive: true, force: true });
+    }
+    inventories = distinct;
+    archiveInventories.set(locked, distinct);
+  }
+  const expected = locations.flatMap((location) =>
+    inventories
+      .get(locked.entries[location].integrity)
+      .map(([path, sha]) => [location + "/" + path, sha]),
+  );
+  return assertInstalledCampaignFiles(actual, expected);
+}
+
+/** Authenticate every measured file and reject extra, missing or altered runtime bytes. */
+export function assertInstalledCampaignFiles(actual, archiveFiles) {
+  const expected = new Map(archiveFiles);
+  assert.equal(
+    expected.size,
+    archiveFiles.length,
+    "Duplicate pinned runtime archive path",
+  );
+  for (const [path, digest] of actual) {
+    assert.equal(
+      digest,
+      expected.get(path),
+      "Installed content differs from the Git-pinned npm artifact: " + path,
+    );
+    expected.delete(path);
+  }
+  assert.equal(
+    expected.size,
+    0,
+    "Missing file from Git-pinned npm dependency: " +
+      expected.keys().next().value,
+  );
+  return comparisonIdentity(actual);
 }
 
 /** Bind an isolated local package alias to the same versions and integrity pins as the source revision. */
@@ -357,7 +567,15 @@ export function pinnedConsumerLock({ manifest, entries }, integrity) {
 async function verifyPackedCommit(repository, commit, bytes) {
   const { shippedInventory } =
     await import("../../scripts/dependency-graph.mjs");
-  const { files } = shippedInventory(repository);
+  const { files, manifest } = shippedInventory(repository);
+  const pinnedManifest = JSON.parse(
+    readControllerBlob(commit, "package.json", repository),
+  );
+  assert.deepEqual(
+    manifest,
+    pinnedManifest,
+    "Packed manifest differs from its Git revision",
+  );
   const archive = readGzipTarEntries(bytes);
   assert.deepEqual(
     archive.map((e) => e.path).sort(),
@@ -377,6 +595,48 @@ async function verifyPackedCommit(repository, commit, bytes) {
         return [row.slice(split + 1), row.slice(0, split).split(" ")[2]];
       }),
   );
+  const deleted = git(repository, [
+    "diff",
+    "--no-renames",
+    "--diff-filter=D",
+    "--name-only",
+    "-z",
+    commit,
+    "--",
+  ])
+    .split("\0")
+    .filter(Boolean);
+  assertCommittedPackingInputs(pinnedManifest, deleted);
+  // Ignore files can hide a committed member without changing that member's bytes.
+  const parents = new Set(["."]);
+  for (const name of tree.keys())
+    if (packingInput(pinnedManifest, name)) {
+      for (
+        let parent = posix.dirname(name);
+        !parents.has(parent);
+        parent = posix.dirname(parent)
+      )
+        parents.add(parent);
+    }
+  for (const parent of parents)
+    for (const name of [".npmignore", ".gitignore"]) {
+      const path = posix.join(parent, name),
+        oid = tree.get(path);
+      const content = await readFile(join(repository, path)).catch((e) => {
+        if (e.code === "ENOENT") return null;
+        throw e;
+      });
+      assert.equal(
+        content === null
+          ? undefined
+          : createHash(algorithm)
+              .update("blob " + content.length + "\0")
+              .update(content)
+              .digest("hex"),
+        oid,
+        "Packing rules differ from the measured Git revision at " + path,
+      );
+    }
   for (const { path, content } of archive) {
     const blob = createHash(algorithm)
       .update("blob " + content.length + "\0")
@@ -388,6 +648,33 @@ async function verifyPackedCommit(repository, commit, bytes) {
       "Packed file differs from its Git source: " + path,
     );
   }
+}
+
+function packingInput(manifest, path) {
+  if (
+    !path.includes("/") &&
+    /^(?:package\.json|readme(?:\..*)?|licen[sc]e(?:\..*)?)$/iu.test(path)
+  )
+    return true;
+  const applies = (pattern) =>
+    posix.matchesGlob(path, pattern) ||
+    path.startsWith(pattern.replace(/\/$/u, "") + "/");
+  return (
+    manifest.files.some(
+      (pattern) => !pattern.startsWith("!") && applies(pattern),
+    ) &&
+    !manifest.files.some(
+      (pattern) => pattern.startsWith("!") && applies(pattern.slice(1)),
+    )
+  );
+}
+/** An omitted shipped file cannot be verified by checking only surviving archive members. */
+export function assertCommittedPackingInputs(manifest, deleted) {
+  for (const path of deleted)
+    assert.ok(
+      !packingInput(manifest, path),
+      "Committed package input is missing from this checkout: " + path,
+    );
 }
 
 export async function publishCampaignRecord(directory, name, value) {
@@ -621,9 +908,11 @@ export async function campaignSubject(options, repository, observe, install) {
   ));
   if (!options.candidateDirectory) {
     const locations = await checkInstalledRuntime(repository, locked.entries);
-    const runtimeContentSha256 = await installedContentDigest(
+    const runtimeContentSha256 = await verifySourceRuntime(
       repository,
+      locked,
       locations,
+      options,
     );
     return {
       source: true,

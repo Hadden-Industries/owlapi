@@ -3,6 +3,7 @@ import { lstat, mkdir, readFile, rm } from "node:fs/promises";
 import { dirname, isAbsolute, join, posix, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { readControllerBlob } from "../../scripts/release-controller-blob.mjs";
 import { PACKAGE_VERSION } from "../../scripts/package-identity.mjs";
 import {
   campaignEnvironment,
@@ -105,6 +106,9 @@ const repository = fileURLToPath(new URL("../../", import.meta.url));
 const comparisonInputs = [
   "./compare-java-js.mjs",
   "./comparison-campaign.mjs",
+  "../third-party-evidence/archive-evidence.mjs",
+  "../third-party-evidence/digests.mjs",
+  "../../scripts/release-controller-blob.mjs",
   "./comparison-report-git.mjs",
   "./comparison-frozen-baselines.mjs",
   "./comparison-cases.mjs",
@@ -185,9 +189,34 @@ const comparisonInputs = [
   "../../test/consumers/browser/import-map/reference-import-map.json",
 ];
 
+/** Read the literal method roster from its own Git revision without executing historical JS. */
+export function measuredMethodPaths(source) {
+  const match =
+    /^const comparisonInputs\s*=\s*(\[(?:\s*"(?:\.{1,2}\/)[a-zA-Z0-9._/-]+"\s*,?)*\s*\]);/mu.exec(
+      source,
+    );
+  if (!match)
+    throw Error(
+      "A recoverable comparison method needs its declared input roster",
+    );
+  const paths = JSON.parse(match[1].replace(/,\s*\]$/u, "]"));
+  if (
+    !paths.includes("./compare-java-js.mjs") ||
+    new Set(paths).size !== paths.length
+  )
+    throw Error("Invalid measured comparison method roster");
+  return paths;
+}
 export async function captureHarnessIdentity(commit) {
   if (commit) {
-    const paths = comparisonInputs.map((path) =>
+    const roster = measuredMethodPaths(
+      readControllerBlob(
+        commit,
+        "util/owlapi-reference/compare-java-js.mjs",
+        repository,
+      ).toString("utf8"),
+    );
+    const paths = roster.map((path) =>
       posix.normalize("util/owlapi-reference/" + path),
     );
     const blobs = new Map(
@@ -197,7 +226,7 @@ export async function captureHarnessIdentity(commit) {
       ]),
     );
     return comparisonIdentity(
-      comparisonInputs.map((path, i) => [path, blobs.get(paths[i])]),
+      roster.map((path, i) => [path, blobs.get(paths[i])]),
     );
   }
   const files = [];

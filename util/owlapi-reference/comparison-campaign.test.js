@@ -1,10 +1,71 @@
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { pinnedConsumerLock } from "./comparison-campaign.mjs";
+import {
+  assertCampaignResolutions,
+  assertCommittedPackingInputs,
+  assertInstalledCampaignFiles,
+  pinnedConsumerLock,
+} from "./comparison-campaign.mjs";
+import { installedContentFiles } from "./comparison-subject.mjs";
+import { sha256 } from "./comparison-evidence.mjs";
+import { captureHarnessIdentity } from "./compare-java-js.mjs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 
 describe("checkout-local benchmark campaigns", () => {
+  it("verifies the original method roster after later harness inputs are added", async () => {
+    expect(
+      await captureHarnessIdentity("1718abca47cd09962ff19fb7faed4897a45e6712"),
+    ).toBe("190220eb84f4a5862d45f593cd37bace97147cff7735cc11a9303821b4a17b5d");
+  });
+  it("detects an omitted tracked package member and a runtime shadow with identical manifest versions", async () => {
+    expect(() =>
+      assertCommittedPackingInputs(
+        { files: ["API.md", "lib/", "!**/*.test.js"] },
+        ["API.md"],
+      ),
+    ).toThrow(/missing/u);
+    expect(() =>
+      assertCommittedPackingInputs({ files: ["lib/", "!**/*.test.js"] }, [
+        "lib/a.test.js",
+      ]),
+    ).not.toThrow();
+    const root = await mkdtemp(join(tmpdir(), "owlapi-runtime-resolution-"));
+    try {
+      const from = "node_modules/issuer",
+        to = "node_modules/dependency",
+        edge = { from, to, name: "dependency" };
+      await mkdir(join(root, to), { recursive: true });
+      await mkdir(join(root, from), { recursive: true });
+      const manifest = '{"name":"dependency","version":"1.0.0"}',
+        implementation = "export default 42;";
+      await writeFile(join(root, to, "package.json"), manifest);
+      await writeFile(join(root, to, "index.js"), implementation);
+      const archive = [
+        [to + "/package.json", sha256(manifest)],
+        [to + "/index.js", sha256(implementation)],
+      ];
+      assertInstalledCampaignFiles(
+        await installedContentFiles(root, [to]),
+        archive,
+      );
+      await writeFile(join(root, to, "index.js"), "export default 7;");
+      const edited = await installedContentFiles(root, [to]);
+      expect(() => assertInstalledCampaignFiles(edited, archive)).toThrow(
+        /Installed content differs/u,
+      );
+      await assertCampaignResolutions(root, [edge]);
+      await mkdir(join(root, from, to), { recursive: true });
+      await expect(assertCampaignResolutions(root, [edge])).rejects.toThrow(
+        /pinned occurrence/u,
+      );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
   it("binds the package alias without changing the versions, placements or integrity pins from Git", () => {
     const entries = {
       "node_modules/probe": {

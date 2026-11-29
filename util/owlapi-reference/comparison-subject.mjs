@@ -26,7 +26,7 @@ import { comparisonIdentity, sha256 } from "./comparison-evidence.mjs";
 const REPOSITORY_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
 /** Fingerprint the installed bytes. A checkout campaign can scope the walk to its pinned runtime occurrences. */
-export async function installedContentDigest(consumerDirectory, locations) {
+export async function installedContentFiles(consumerDirectory, locations) {
   const files = [];
   async function visit(relative, packageRoot) {
     for (const entry of await readdir(join(consumerDirectory, relative), {
@@ -57,7 +57,13 @@ export async function installedContentDigest(consumerDirectory, locations) {
     for (const location of locations) await visit(location, location);
   } else await visit("node_modules");
   files.sort(([left], [right]) => (left < right ? -1 : left === right ? 0 : 1));
-  return comparisonIdentity(files);
+  return files;
+}
+
+export async function installedContentDigest(consumerDirectory, locations) {
+  return comparisonIdentity(
+    await installedContentFiles(consumerDirectory, locations),
+  );
 }
 const writeJson = (path, value) =>
   writeFile(path, `${JSON.stringify(value, null, 2)}\n`, { flag: "wx" });
