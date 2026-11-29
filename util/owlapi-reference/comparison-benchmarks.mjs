@@ -5,9 +5,10 @@ import { fileURLToPath } from "node:url";
 import {
   BEHAVIOR_PROFILES,
   BENCHMARK_DEFINITIONS,
-  DEFAULT_JAVA_BASELINE_PATH,
+  DEFAULT_JAVA_BASELINE_OUTPUT,
   benchmarkFixtureSpec,
   loadJavaBaseline,
+  readJavaBaselineBytes,
   loadBenchmarkApi,
   prepareSharedFixtureDirectory,
   resolveJavaBaselineSuite,
@@ -36,6 +37,7 @@ import {
 } from "./comparison-performance.mjs";
 import { verifyBenchmarkApiSemantics } from "../verify-benchmark-api-semantics.mjs";
 import { verifyBenchmarkIoSemantics } from "../verify-benchmark-io-semantics.mjs";
+import { readFrozenBenchmarkInput } from "./comparison-frozen-baselines.mjs";
 
 const apiSemanticsHarness = new URL(
   "./VerifyBenchmarkApiSemantics.java",
@@ -47,10 +49,6 @@ const apiSemanticsSink = new URL(
 );
 const fixtureGenerator = new URL(
   "../generate-owlapi-benchmark-fixtures.cjs",
-  import.meta.url,
-);
-const priorIoObservation = new URL(
-  "../../docs/performance/qualification-rc3/io-semantics.json",
   import.meta.url,
 );
 
@@ -115,7 +113,7 @@ function selectedWitnessRows(evidence, definitions) {
 }
 
 export async function runBenchmarkIoComparison(request, environment) {
-  const original = JSON.parse(await readFile(priorIoObservation, "utf8"));
+  const original = JSON.parse(readFrozenBenchmarkInput("io"));
   const ids = Object.keys(original.observations).sort();
   const cases = ids.map((input) => ({
     input,
@@ -810,8 +808,11 @@ export async function runBenchmarkComparison(request, environment) {
   )
     throw new Error("API memory requires a positive cold sample count");
   const baselinePath =
-    environment.javaBaselinePath ?? DEFAULT_JAVA_BASELINE_PATH;
-  if (!isAbsolute(baselinePath))
+    environment.javaBaselinePath ??
+    (["refresh", "missing"].includes(mode)
+      ? DEFAULT_JAVA_BASELINE_OUTPUT
+      : undefined);
+  if (baselinePath !== undefined && !isAbsolute(baselinePath))
     throw new Error("An absolute Java baseline path is required");
   const semanticEnvironment = {
     ...environment,
@@ -906,7 +907,8 @@ export async function runBenchmarkComparison(request, environment) {
             comparisonIdentity(report.javaBasis.jdk) ||
           witness.evidence.classpathLockSha256 !==
             report.javaBasis.oracle.lockSha256
-        : report.javaBasis.digest !== sha256(await readFile(baselinePath))) ||
+        : report.javaBasis.digest !==
+          sha256(readJavaBaselineBytes(baselinePath))) ||
       comparisonIdentity(report.definitions) !==
         comparisonIdentity(definitions) ||
       report.cases.length !== definitions.length ||
@@ -1034,7 +1036,7 @@ export async function runBenchmarkComparison(request, environment) {
       } else {
         await resolveJavaBaselineSuite({
           ...parameters,
-          javaBaselinePath: baselinePath,
+          javaBaselinePath: environment.javaBaselinePath,
           runJava,
           expectedRuntime: {
             javaVersion: jdk.identity.version,
@@ -1053,7 +1055,7 @@ export async function runBenchmarkComparison(request, environment) {
       javaSuite = loadJavaBaseline(baselinePath);
       javaBasis = {
         kind: "historical-baseline",
-        digest: sha256(await readFile(baselinePath)),
+        digest: sha256(readJavaBaselineBytes(baselinePath)),
         runtime: javaSuite.javaVersion,
         owlapiVersion: javaSuite.owlapiVersion,
       };

@@ -7,7 +7,7 @@ import { jest } from "@jest/globals";
 import {
   BEHAVIOR_PROFILES,
   BENCHMARK_DEFINITIONS,
-  DEFAULT_JAVA_BASELINE_PATH,
+  readJavaBaselineBytes,
   findMissingJavaBaselineIds,
   loadJavaBaseline,
   prepareSharedFixtureDirectory,
@@ -116,8 +116,8 @@ describe("Public API performance parity harness (JS vs Java OWLAPI 5.5.1)", () =
   }, 30000);
 
   test("maintains a pinned Java OWLAPI 5.5.1 per-API baseline file covering all 70 benchmarks", () => {
-    expect(fs.existsSync(DEFAULT_JAVA_BASELINE_PATH)).toBe(true);
-    const baseline = loadJavaBaseline(DEFAULT_JAVA_BASELINE_PATH);
+    expect(readJavaBaselineBytes()).toHaveLength(34585);
+    const baseline = loadJavaBaseline();
     expect(baseline.schemaVersion).toBe(1);
     expect(baseline.owlapiRelease).toBe("5.5.1");
     expect(baseline.results).toHaveLength(BENCHMARK_DEFINITIONS.length);
@@ -149,7 +149,7 @@ describe("Public API performance parity harness (JS vs Java OWLAPI 5.5.1)", () =
     );
     try {
       const partialBaselinePath = path.join(tempDir, "partial-baseline.json");
-      const fullBaseline = loadJavaBaseline(DEFAULT_JAVA_BASELINE_PATH);
+      const fullBaseline = loadJavaBaseline();
       const partialData = {
         schemaVersion: 1,
         owlapiRelease: "5.5.1",

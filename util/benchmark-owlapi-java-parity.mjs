@@ -8,6 +8,7 @@ import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
 import { runJavaObservation } from "./owlapi-reference/run-java-observation.mjs";
 import { loadPublicApi } from "./owlapi-reference/comparison-subject.mjs";
+import { readFrozenBenchmarkInput } from "./owlapi-reference/comparison-frozen-baselines.mjs";
 import {
   median,
   performanceWorkerReporter,
@@ -25,9 +26,9 @@ const DEFAULT_JAVA_SOURCE_PATH = path.resolve(
   MODULE_DIR,
   "owlapi-reference/BenchmarkPublicApiSurface.java",
 );
-export const DEFAULT_JAVA_BASELINE_PATH = path.resolve(
+export const DEFAULT_JAVA_BASELINE_OUTPUT = path.resolve(
   REPO_ROOT,
-  "docs/performance/java-owlapi-5.5.1-baseline.json",
+  ".release/java-js-comparison/baselines/java-owlapi-5.5.1.json",
 );
 
 export async function loadBenchmarkApi({
@@ -2409,13 +2410,18 @@ export const runJavaBenchmarks = ({
   }
 };
 
-export const loadJavaBaseline = (baselinePath = DEFAULT_JAVA_BASELINE_PATH) => {
+export function readJavaBaselineBytes(baselinePath) {
+  if (baselinePath === undefined) return readFrozenBenchmarkInput("java");
   if (!fs.existsSync(baselinePath)) {
     throw new Error(
       `Pinned Java OWLAPI baseline file not found at ${baselinePath}. Run with --refresh-java-baseline to create it for this OWLAPI release.`,
     );
   }
-  const parsed = JSON.parse(fs.readFileSync(baselinePath, "utf8"));
+  return fs.readFileSync(baselinePath);
+}
+
+export const loadJavaBaseline = (baselinePath) => {
+  const parsed = JSON.parse(readJavaBaselineBytes(baselinePath));
   if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.results)) {
     throw new Error(
       `Invalid Java OWLAPI baseline format in ${baselinePath}: expected a results array.`,
@@ -2515,7 +2521,7 @@ export const mergeJavaBaselineResults = (existingBaseline, newJavaSuite) => {
 
 export const writeJavaBaseline = async (
   baselineData,
-  baselinePath = DEFAULT_JAVA_BASELINE_PATH,
+  baselinePath = DEFAULT_JAVA_BASELINE_OUTPUT,
 ) => {
   const { format: prettierFormat, resolveConfig } = await import("prettier");
   const prettierBase = (await resolveConfig(
@@ -2538,7 +2544,7 @@ export const writeJavaBaseline = async (
 };
 
 const resolveJavaBaseline = async ({
-  javaBaselinePath = DEFAULT_JAVA_BASELINE_PATH,
+  javaBaselinePath,
   filterIds = null,
   updateMissingJavaBaseline = false,
   refreshJavaBaseline = false,
@@ -2631,12 +2637,24 @@ const resolveJavaBaseline = async ({
 export async function resolveJavaBaselineSuite(options = {}) {
   if (!options.refreshJavaBaseline && !options.updateMissingJavaBaseline)
     return resolveJavaBaseline(options);
-  const baseline = options.javaBaselinePath ?? DEFAULT_JAVA_BASELINE_PATH;
+  const baseline = options.javaBaselinePath ?? DEFAULT_JAVA_BASELINE_OUTPUT;
   fs.mkdirSync(path.dirname(baseline), { recursive: true });
   const lock = baseline + ".lock";
   const descriptor = fs.openSync(lock, "wx");
   try {
-    return await resolveJavaBaseline(options);
+    if (
+      options.javaBaselinePath === undefined &&
+      options.updateMissingJavaBaseline &&
+      !fs.existsSync(baseline)
+    ) {
+      fs.writeFileSync(baseline, readFrozenBenchmarkInput("java"), {
+        flag: "wx",
+      });
+    }
+    return await resolveJavaBaseline({
+      ...options,
+      javaBaselinePath: baseline,
+    });
   } finally {
     fs.closeSync(descriptor);
     fs.unlinkSync(lock);
