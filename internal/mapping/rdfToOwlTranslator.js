@@ -2647,9 +2647,12 @@ class RdfGraphInterpreter {
       let sources = assertedSourcesByTarget.get(key);
       if (!sources) {
         sources = new Set();
-        for (const quad of this.#dataset.match(null, predicate, target, null)) {
+        // An object-only match selects the incoming-edge index on compact graphs.
+        // Binding the predicate here would rescan all subclass edges for each target.
+        for (const quad of this.#dataset.match(null, null, target, null)) {
           this.#execution.check();
-          sources.add(this.#termIndexKey(quad.subject));
+          if (quad.predicate.value === predicate.value)
+            sources.add(this.#termIndexKey(quad.subject));
         }
         assertedSourcesByTarget.set(key, sources);
       }
