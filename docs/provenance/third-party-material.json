@@ -25,7 +25,7 @@
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
     "digestAlgorithm": "sha256-sorted-json-v1",
-    "factsSha256": "9b13d46ef02a424bcf526dae4693f62e05785b554ba3c71c1f5286dc88c2f0d1",
+    "factsSha256": "3025d274439b7d7111954742ee2ead8e00c36355021e8a2265e77d32e8cf6502",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
@@ -43783,7 +43783,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "dd23dcf0b687cc77039ef2a7d29b8b42ad32cb0a3af6823e2e0e2fe51e554f49"
+          "sha256": "513769be99479a7ff154ef7b591a458976f4a19d90339ee1c38006675e67a4b4"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -43821,7 +43821,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "dd23dcf0b687cc77039ef2a7d29b8b42ad32cb0a3af6823e2e0e2fe51e554f49"
+          "sha256": "513769be99479a7ff154ef7b591a458976f4a19d90339ee1c38006675e67a4b4"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -43859,7 +43859,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "dd23dcf0b687cc77039ef2a7d29b8b42ad32cb0a3af6823e2e0e2fe51e554f49"
+          "sha256": "513769be99479a7ff154ef7b591a458976f4a19d90339ee1c38006675e67a4b4"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -43897,7 +43897,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "dd23dcf0b687cc77039ef2a7d29b8b42ad32cb0a3af6823e2e0e2fe51e554f49"
+          "sha256": "513769be99479a7ff154ef7b591a458976f4a19d90339ee1c38006675e67a4b4"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -43921,7 +43921,7 @@
       "id": "jsonld-provider-rolldown",
       "relationship": "GENERATED_FROM_THIRD_PARTY",
       "name": "rolldown",
-      "versionOrRevision": "1.2.18",
+      "versionOrRevision": "1.2.19",
       "licenseAssessments": [
         {
           "scope": "Original bundler-runtime expression incorporated in the JSON-LD provider",
@@ -43931,24 +43931,24 @@
           "distributionDisposition": "PACKED_UNDER_RECORDED_BASIS"
         }
       ],
-      "sourceUrl": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.18.tgz",
+      "sourceUrl": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.19.tgz",
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "dd23dcf0b687cc77039ef2a7d29b8b42ad32cb0a3af6823e2e0e2fe51e554f49"
+          "sha256": "513769be99479a7ff154ef7b591a458976f4a19d90339ee1c38006675e67a4b4"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
           "sha256": "84b558e2fdb10314ad559a0d39cce4aba9c0b53648919fd336053b7914b08d2e"
         },
         {
-          "path": "internal/parsing/jsonld/provider/licenses/rolldown-1.2.18-LICENSE",
+          "path": "internal/parsing/jsonld/provider/licenses/rolldown-1.2.19-LICENSE",
           "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734"
         }
       ],
       "treeEvidence": null,
       "attributionText": [
-        "Original rolldown copyright and licence notices are retained verbatim in internal/parsing/jsonld/provider/licenses/rolldown-1.2.18-LICENSE."
+        "Original rolldown copyright and licence notices are retained verbatim in internal/parsing/jsonld/provider/licenses/rolldown-1.2.19-LICENSE."
       ],
       "packageTarballScope": true,
       "deployedApplicationScope": "REVIEW_REQUIRED_BY_CONSUMER",
@@ -43973,7 +43973,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "dd23dcf0b687cc77039ef2a7d29b8b42ad32cb0a3af6823e2e0e2fe51e554f49"
+          "sha256": "513769be99479a7ff154ef7b591a458976f4a19d90339ee1c38006675e67a4b4"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -44011,7 +44011,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "dd23dcf0b687cc77039ef2a7d29b8b42ad32cb0a3af6823e2e0e2fe51e554f49"
+          "sha256": "513769be99479a7ff154ef7b591a458976f4a19d90339ee1c38006675e67a4b4"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",

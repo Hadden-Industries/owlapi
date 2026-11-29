@@ -575,6 +575,9 @@ jobs:
           REFERENCE_ARTIFACT_DIGEST: ${{ steps.reference_upload.outputs.artifact-digest }}
         run: node scripts/java-reference-command.mjs publication
         timeout-minutes: 1
+      - name: Reproduce the embedded JSON-LD provider
+        run: node scripts/build-jsonld-provider.mjs --check
+        timeout-minutes: 5
       - name: Check complete JSON after every native producer
         run: npm run check:json
         timeout-minutes: 15
@@ -1463,6 +1466,9 @@ jobs:
       - name: Run native quality regressions
         run: npm run test:quality
         timeout-minutes: 30
+      - name: Reproduce the embedded JSON-LD provider
+        run: node scripts/build-jsonld-provider.mjs --check
+        timeout-minutes: 5
       - name: Check complete JSON after every native producer
         run: npm run check:json
         timeout-minutes: 15

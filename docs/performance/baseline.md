@@ -26,3 +26,12 @@ A new baseline requires the evidence and project approval specified by the polic
 Peak JavaScript heap measures a different quantity from the OS peak working set used in the [shared report’s memory tables](java-js-comparison/index.html#memory).
 The original per-phase tables and their environment details are available with the source that recorded them.
 [Accepted migration-phase measurements](https://github.com/Hadden-Industries/owlapi/blob/b203c00ea679e8eefe6f392d968cbc424f6a1b1a/docs/performance/baseline.md)
+
+## JSON-LD quad emission comparison
+
+Run `node --expose-gc util/benchmark-owlapi-jsonld.mjs --quad-budget` before and after changing the provider on the same quiet machine.
+The extended inventory includes 50,000 distinct class statements through syntax conversion and full manager loading, a 256-member RDF list, and a five-statement input with a four-statement limit.
+It exercises finite normative and Java policies and Java’s unlimited default.
+The original sampling program and result IDs remain available without the option.
+Compare the raw samples and medians for each matching case and record both source identities, lockfile, provider digests, runtime and host.
+The heap sampler can miss a synchronous allocation. A claim about peak process memory needs separate fresh-process RSS evidence.
