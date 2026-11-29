@@ -131,6 +131,32 @@ test("subclass sources sharing a self restriction keep their own annotation grou
   ]);
 });
 
+test.each([
+  ["_:r2", "OWLObjectHasSelf"],
+  ["[ a owl:Class; owl:complementOf _:r2 ]", "OWLObjectComplementOf"],
+])(
+  "a distinct reified self target remains available to a second class through %s",
+  async (use, expectedKind) => {
+    // Released 5.5.1 returns only the annotated C axiom and D's separate axiom.
+    const axioms =
+      await nativeTurtle(`:D a owl:Class . :p a owl:ObjectProperty .
+    _:r1 a owl:Restriction; owl:onProperty :p; owl:hasSelf true .
+    _:r2 a owl:Restriction; owl:onProperty :p; owl:hasSelf true .
+    :C rdfs:subClassOf _:r1 . :D rdfs:subClassOf ${use} .
+    [] a owl:Axiom; owl:annotatedSource :C; owl:annotatedProperty rdfs:subClassOf;
+      owl:annotatedTarget _:r2; rdfs:label "one" .`);
+    const subclasses = axioms.filter((a) => a.kind === "OWLSubClassOfAxiom");
+    expect(subclasses).toHaveLength(2);
+    const c = subclasses.find((a) => a.subClass.iri.value === "urn:test:C");
+    const d = subclasses.find((a) => a.subClass.iri.value === "urn:test:D");
+    expect(c.superClass.kind).toBe("OWLObjectHasSelf");
+    expect(c.annotations.map((a) => a.value.lexicalForm)).toEqual(["one"]);
+    expect(d.superClass.kind).toBe(expectedKind);
+    expect(d.annotations).toHaveLength(0);
+    expect(axioms).toHaveLength(5);
+  },
+);
+
 test("an orphan self restriction preserves typing from an unrelated hasValue before keys", async () => {
   const axioms = await nativeTurtle(`
     :i a [ a owl:Restriction; owl:onProperty :p; owl:hasValue "a" ] .
