@@ -370,3 +370,48 @@ test("repeated RDF saves observe new snapshots, format prefixes and writer setti
   expect(after.toString()).toContain("NewClass");
   expect(after.toString()).toContain('xmlns:perf="urn:performance:"');
 });
+
+test.each(["render", "renderBytes"])(
+  "OWL/XML %s charges each emitted IRI once",
+  (method) => {
+    const manager = OWLManager.createOWLOntologyManager(),
+      f = manager.getOWLDataFactory();
+    const name = "urn:example:" + "vocabulary".repeat(32);
+    const version = name + ":v1",
+      cls = name + ":é&b";
+    const ontology = manager.createOntology(
+      f.getOWLOntologyID(IRI.create(name), IRI.create(version)),
+    );
+    manager.addAxiom(
+      ontology,
+      f.getOWLDeclarationAxiom(f.getOWLClass(IRI.create(cls))),
+    );
+    const expected =
+      '<?xml version="1.0" encoding="UTF-8"?>\n<Ontology ontologyIRI="' +
+      name +
+      '" versionIRI="' +
+      version +
+      '" xmlns="http://www.w3.org/2002/07/owl#"><Declaration><Class IRI="' +
+      name +
+      ':é&amp;b"/></Declaration></Ontology>\n';
+    const measure = (limit) => {
+      const value = owlXmlStorer[method](
+        readOntologySnapshot(ontology),
+        OWLDocumentFormats.OWL_XML,
+        readOntologyWriterConfiguration(
+          manager.getOntologyWriterConfiguration(),
+        ),
+        { ...defaultDocumentStoragePolicy, maxOutputBytes: limit },
+      );
+      return method === "render"
+        ? value
+        : Buffer.concat([...value]).toString("utf8");
+    };
+    expect(measure(Infinity)).toBe(expected);
+    const bytes = Buffer.byteLength(expected);
+    expect(measure(bytes)).toBe(expected);
+    expect(() => measure(bytes - 1)).toThrow(
+      expect.objectContaining({ resource: "outputBytes", limit: bytes - 1 }),
+    );
+  },
+);

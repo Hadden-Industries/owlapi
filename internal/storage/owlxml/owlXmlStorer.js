@@ -122,7 +122,8 @@ function* owlXmlFragments(
     }
     return text;
   }
-  const attribute = (name, value) => " " + xmlAttribute(name, admit(value));
+  // The value is admitted by its producer, once per emitted occurrence.
+  const attribute = (name, value) => " " + xmlAttribute(name, value);
   const labels = new Map(),
     active = new Set();
   let forceXsdString = !java;
@@ -191,11 +192,12 @@ function* owlXmlFragments(
       else if (value.kind === K.ANONYMOUS_INDIVIDUAL) {
         const key = value.structuralKey();
         if (!labels.has(key)) labels.set(key, "genid" + labels.size);
-        opening += attribute("nodeID", labels.get(key));
+        opening += attribute("nodeID", admit(labels.get(key)));
       } else if (value.kind === K.LITERAL) {
         validateStructuralShape(value.datatype);
         validate(value.datatype);
-        if (value.language) opening += attribute("xml:lang", value.language);
+        if (value.language)
+          opening += attribute("xml:lang", admit(value.language));
         else if (
           forceXsdString ||
           value.datatype.iri.value !== XSD_NAMESPACE + "string"
@@ -206,7 +208,7 @@ function* owlXmlFragments(
         if (value.kind === K.FACET_RESTRICTION)
           opening += attribute("facet", iri(value.facet));
         if (value.cardinality !== undefined)
-          opening += attribute("cardinality", String(value.cardinality));
+          opening += attribute("cardinality", admit(String(value.cardinality)));
         const items = chain ? value.chain.values() : children(value);
         const next = items.next();
         if (!next.done) {
@@ -237,9 +239,7 @@ function* owlXmlFragments(
 
   validateStructuralShape(snapshot.ontologyID);
   validate(snapshot.ontologyID);
-  const header = owlXmlHeader(snapshot.ontologyID, java, width, (value) =>
-    admit(iri(value)),
-  );
+  const header = owlXmlHeader(snapshot.ontologyID, java, width, iri);
   const axioms = sortedStructuralValues(snapshotAxioms(snapshot));
   function* content() {
     if (java)
