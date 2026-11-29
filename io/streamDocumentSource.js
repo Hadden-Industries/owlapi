@@ -1,8 +1,13 @@
-import { documentSourceMetadata } from "./documentSourceMetadata.js";
+import {
+  documentSourceMetadata,
+  readDocumentSourceMetadata,
+} from "./documentSourceMetadata.js";
+import { StringDocumentSource } from "./stringDocumentSource.js";
 
 const typedArray = Object.getOwnPropertyDescriptors(
   Object.getPrototypeOf(Uint8Array.prototype),
 );
+const bufferedBodies = new WeakMap();
 export function documentByteLength(value) {
   return ArrayBuffer.isView(value) &&
     typedArray[Symbol.toStringTag].get.call(value) === "Uint8Array"
@@ -31,20 +36,16 @@ export class StreamDocumentSource {
   #open;
   #metadata;
 
-  /** Snapshot a caller's bytes once and retain the document's IRI and format hints. */
-  static fromBytes(bytes, metadata) {
-    if (documentByteLength(bytes) === undefined)
-      throw new TypeError("Expected a Uint8Array of ontology document bytes");
-    return new StreamDocumentSource(
-      byteReader(new Uint8Array(bytes)),
-      metadata,
-    );
-  }
-
   constructor(open, metadata) {
-    if (typeof open !== "function")
-      throw new TypeError("open must be a factory for byte iterables");
-    this.#open = open;
+    if (typeof open === "function") this.#open = open;
+    else if (documentByteLength(open) !== undefined) {
+      const owned = new Uint8Array(open);
+      this.#open = byteReader(owned);
+      bufferedBodies.set(this, owned);
+    } else
+      throw new TypeError(
+        "Expected a Uint8Array or a factory for byte iterables",
+      );
     this.#metadata = documentSourceMetadata(metadata);
     Object.freeze(this);
   }
@@ -71,5 +72,35 @@ export class StreamDocumentSource {
 }
 
 export function streamOwnedDocumentBytes(bytes, metadata) {
-  return new StreamDocumentSource(byteReader(bytes), metadata);
+  const source = new StreamDocumentSource(byteReader(bytes), metadata);
+  bufferedBodies.set(source, bytes);
+  return source;
+}
+
+const nativeOpenBytes = StreamDocumentSource.prototype.openBytes;
+
+/** Retain the immutable byte snapshot only when the caller uses its original reader. */
+export function normalizeStreamDocumentSource(source, metadata) {
+  const bytes =
+    source.openBytes === nativeOpenBytes && bufferedBodies.get(source);
+  return bytes
+    ? streamOwnedDocumentBytes(bytes, metadata)
+    : new StreamDocumentSource((signal) => source.openBytes(signal), metadata);
+}
+
+/** A true stream keeps its streaming contract. A buffered source can also provide
+ * its original XML diagnostics or feed a parser that is faster on whole text. */
+export function bufferedTextDocument(source, limit) {
+  const bytes = bufferedBodies.get(source);
+  if (!bytes || source.openBytes !== nativeOpenBytes || bytes.length > limit)
+    return undefined;
+  let text;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+      bytes,
+    );
+  } catch {
+    return undefined;
+  }
+  return new StringDocumentSource(text, readDocumentSourceMetadata(source));
 }

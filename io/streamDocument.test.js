@@ -3,6 +3,8 @@ import { OWLDocumentFormat } from "../model/owlDocumentFormat.js";
 import { OWLParserRegistry } from "../internal/parsing/parserRegistry.js";
 import { functionalSyntaxParserDescriptor } from "../internal/parsing/functional/descriptor.js";
 import { streamTextSource } from "../internal/parsing/streamByteReader.js";
+import { xmlParserAdapter } from "../internal/parsing/xml/xmlParserAdapter.js";
+import { jest } from "@jest/globals";
 import {
   StreamDocumentSource,
   ParserMismatchError,
@@ -19,7 +21,7 @@ test("buffered UTF-8 documents snapshot only the supplied view and replay indepe
     backing = new Uint8Array(encoded.length + 8);
   backing.set(encoded, 4);
   const view = backing.subarray(4, 4 + encoded.length);
-  const source = StreamDocumentSource.fromBytes(view, {
+  const source = new StreamDocumentSource(view, {
     format: OWLDocumentFormats.FUNCTIONAL,
     documentIRI: "urn:byte-source",
   });
@@ -36,9 +38,7 @@ test("buffered UTF-8 documents snapshot only the supplied view and replay indepe
     code: "RESOURCE_LIMIT_EXCEEDED",
     resource: "maxInputBytes",
   });
-  expect(() => StreamDocumentSource.fromBytes(new Uint16Array(1))).toThrow(
-    TypeError,
-  );
+  expect(() => new StreamDocumentSource(new Uint16Array(1))).toThrow(TypeError);
 });
 
 function byteSource(text, format, chunkBytes) {
@@ -51,6 +51,90 @@ function byteSource(text, format, chunkBytes) {
     { format, documentIRI: "https://example.test/document" },
   );
 }
+
+test.each(["java-owlapi-5.5.1", "normative-v1"])(
+  "%s preserves input limit errors from raw imported bytes",
+  async (behaviorProfileId) => {
+    const manager = OWLManager.createOWLOntologyManager({
+      behaviorProfileId,
+      documentLoader: { load: () => new Uint8Array(160) },
+    });
+    const source = new StringDocumentSource(
+      "Ontology(<urn:root> Import(<urn:import>))",
+      { format: OWLDocumentFormats.FUNCTIONAL },
+    );
+    await expect(
+      manager.loadOntologyFromOntologyDocument(source, {
+        maxInputBytes: 64,
+        remoteImports: true,
+      }),
+    ).rejects.toMatchObject({
+      code: "RESOURCE_LIMIT_EXCEEDED",
+      resource: "maxInputBytes",
+      observed: 160,
+    });
+  },
+);
+
+test.each(["java-owlapi-5.5.1", "normative-v1"])(
+  "%s preserves buffered XML diagnostics and uses the whole-document OWL/XML parser",
+  async (behaviorProfileId) => {
+    const load = (source, format) =>
+      OWLManager.createOWLOntologyManager({
+        behaviorProfileId,
+      }).loadOntologyFromOntologyDocument(source, {
+        format,
+        sourceLocations: true,
+      });
+    const rdf =
+      '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\n<rdf:Description rdf:about="urn:bad">\n</rdf:RDF>';
+    const before = await load(rdf, OWLDocumentFormats.RDF_XML).catch((e) => e);
+    const after = await load(
+      new TextEncoder().encode(rdf),
+      OWLDocumentFormats.RDF_XML,
+    ).catch((e) => e);
+    expect(after.code).toBe(before.code);
+    const locations = (e) =>
+      (e.errors ?? [e]).map(({ code, line, column, offset }) => ({
+        code,
+        line,
+        column,
+        offset,
+      }));
+    expect(locations(after)).toEqual(locations(before));
+    expect(locations(after)).toContainEqual({
+      code: "XML_PARSE_ERROR",
+      line: 3,
+      column: 1,
+      offset: rdf.indexOf("</rdf:RDF>"),
+    });
+    const xml =
+      '<Ontology xmlns="http://www.w3.org/2002/07/owl#" ontologyIRI="urn:test:buffer">' +
+      Array.from(
+        { length: 24 },
+        (_, i) =>
+          '<Declaration><Class IRI="urn:test:C' + i + '"/></Declaration>',
+      ).join("") +
+      "</Ontology>";
+    const parse = jest.spyOn(xmlParserAdapter, "parsePreparedXml");
+    try {
+      expect(
+        (await load(xml, OWLDocumentFormats.OWL_XML)).getAxiomCount(),
+      ).toBe(24);
+      const calls = parse.mock.calls.length;
+      expect(calls).toBeGreaterThan(0);
+      parse.mockClear();
+      expect(
+        (
+          await load(new TextEncoder().encode(xml), OWLDocumentFormats.OWL_XML)
+        ).getAxiomCount(),
+      ).toBe(24);
+      expect(parse.mock.calls.length).toBe(calls);
+    } finally {
+      parse.mockRestore();
+    }
+  },
+);
 
 test.each([1, 2])(
   "the detection prefix excludes a chunk-split UTF-8 BOM at %i bytes",

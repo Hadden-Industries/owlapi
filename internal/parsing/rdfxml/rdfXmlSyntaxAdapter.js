@@ -20,7 +20,10 @@ import { rdfDataFactory } from "../../rdfjs/environment.js";
 import { prepareXml } from "../xml/xmlEntityPolicy.js";
 import { xmlParserAdapter } from "../xml/xmlParserAdapter.js";
 import { recordSourceStatementCount } from "../../rdfjs/sourceStatementCount.js";
-import { StreamDocumentSource } from "../../../io/streamDocumentSource.js";
+import {
+  bufferedTextDocument,
+  StreamDocumentSource,
+} from "../../../io/streamDocumentSource.js";
 import {
   prepareRdfXmlStream,
   rdfXmlRootMetadata,
@@ -1038,6 +1041,23 @@ export class RdfXmlSyntaxAdapter {
   }
 
   async parse(source, configuration = {}) {
+    const config = normalizeConfiguration(configuration);
+    const execution = new ExecutionController(config);
+    try {
+      return await this.#parse(source, config, execution);
+    } catch (error) {
+      // Previously buffered inputs used the text provider's authored offsets and
+      // error precedence. Reopen only immutable in-memory bytes on a syntax error.
+      if (error instanceof XmlParseError || error instanceof OWLSyntaxError) {
+        execution.check();
+        const original = bufferedTextDocument(source, config.maxInputBytes);
+        if (original) return this.#parse(original, config, execution);
+      }
+      throw error;
+    }
+  }
+
+  async #parse(source, normalizedConfiguration, execution) {
     const streamed = source instanceof StreamDocumentSource;
     if (
       (!streamed && typeof source?.getText !== "function") ||
@@ -1047,8 +1067,6 @@ export class RdfXmlSyntaxAdapter {
         "source must implement the OWL document-source contract",
       );
     }
-    const normalizedConfiguration = normalizeConfiguration(configuration);
-    const execution = new ExecutionController(normalizedConfiguration);
     execution.check();
     const { identity, normalizedText, classifications } = streamed
       ? { identity: { namespaces: new Map() }, classifications: [] }

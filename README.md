@@ -218,7 +218,7 @@ The [API reference](./API.md) lists supported members, call shapes, and errors f
 
 Use a byte stream to load a UTF-8 ontology from a Node.js file or a browser `Blob`.
 For bytes already in memory, pass a `Uint8Array` directly to `loadOntologyFromOntologyDocument`.
-Use `StreamDocumentSource.fromBytes(bytes, { documentIRI, format })` when the document needs an explicit base or format.
+Use `new StreamDocumentSource(bytes, { documentIRI, format })` when the document needs an explicit base or format.
 It snapshots the supplied view once and gives each reader independent chunks.
 
 ```js

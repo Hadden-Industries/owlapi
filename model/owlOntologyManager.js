@@ -17,7 +17,9 @@ import {
 } from "../io/errors.js";
 import { StringDocumentSource } from "../io/stringDocumentSource.js";
 import {
+  bufferedTextDocument,
   documentByteLength,
+  normalizeStreamDocumentSource,
   StreamDocumentSource,
 } from "../io/streamDocumentSource.js";
 import { readDocumentSourceMetadata } from "../io/documentSourceMetadata.js";
@@ -466,7 +468,7 @@ const normalizeSource = (source, documentIRI, configuration) => {
           observed: size,
         },
       );
-    return StreamDocumentSource.fromBytes(source, { documentIRI });
+    return new StreamDocumentSource(source, { documentIRI });
   }
   const streamed = source instanceof StreamDocumentSource;
   for (const method of [
@@ -485,7 +487,7 @@ const normalizeSource = (source, documentIRI, configuration) => {
   const metadata = readDocumentSourceMetadata(source);
   metadata.documentIRI ??= documentIRI;
   return streamed
-    ? new StreamDocumentSource((signal) => source.openBytes(signal), metadata)
+    ? normalizeStreamDocumentSource(source, metadata)
     : new StringDocumentSource(text, metadata);
 };
 
@@ -1566,6 +1568,7 @@ export class OWLOntologyManager {
     try {
       importedSource = normalizeSource(loaded, documentIRI, configuration);
     } catch (error) {
+      if (error instanceof ResourceLimitError) throw error;
       throw new UnloadableImportError(
         "The ontology document loader returned an unreadable source",
         { cause: error, documentIRI, importIRI },
@@ -2308,6 +2311,7 @@ export class OWLOntologyManager {
       configuration,
     );
     const mismatches = [];
+    let bufferedText;
 
     for (const candidate of candidates) {
       if (!candidate.eligible) {
@@ -2332,10 +2336,18 @@ export class OWLOntologyManager {
       );
 
       try {
+        // The file/HTTP loader may already own these bytes. OWL/XML in particular
+        // can build one DOM instead of reparsing each child as a separate document.
+        if (streamed && candidate.descriptor !== rdfXmlParserDescriptor)
+          bufferedText ??= bufferedTextDocument(
+            source,
+            configuration.maxInputBytes,
+          );
         const parserSource =
-          streamed && !byteStreamDescriptors.has(candidate.descriptor)
+          (candidate.descriptor !== rdfXmlParserDescriptor && bufferedText) ||
+          (streamed && !byteStreamDescriptors.has(candidate.descriptor)
             ? await streamTextSource(source, configuration)
-            : source;
+            : source);
         const prepared = await prepareRdfDocument(
           parser,
           parserSource,
