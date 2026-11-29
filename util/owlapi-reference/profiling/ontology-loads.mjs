@@ -64,7 +64,9 @@ async function inputs(cache, web, prepare) {
     pin,
     "Use the WebVOWL contract checkout",
   );
+  const webManifest = await json(join(web, "package.json"));
   cleanMeasuredPaths(web, [
+    ...webManifest.workspaces,
     "src",
     "package.json",
     "package-lock.json",
@@ -112,9 +114,18 @@ async function inputs(cache, web, prepare) {
     if (entry.presetKey) {
       const example = examples.find((x) => x.name === entry.presetKey);
       assert.equal(example.sourceSha256, document.sha256);
+      assert.equal(example.documentIri, document.documentIRI);
+      const syntaxByType = {
+        "application/rdf+xml": "rdfxml",
+        "text/turtle": "turtle",
+        "application/owl+xml": "owlxml",
+      };
+      assert.equal(syntaxByType[example.mediaType], document.syntax);
       assert.deepEqual(
-        example.imports.map((i) => [i.importIri, i.sha256]).sort(),
-        imports.map((i) => [i.ontologyIRI, i.sha256]).sort(),
+        example.imports
+          .map((i) => [i.importIri, i.documentIri, i.sha256])
+          .sort(),
+        imports.map((i) => [i.ontologyIRI, i.documentIRI, i.sha256]).sort(),
       );
       asset = join(web, "src/canonical-examples", example.name + ".json");
       assert.equal(sha256(await readFile(asset)), example.artifactSha256);
@@ -132,12 +143,13 @@ async function inputs(cache, web, prepare) {
 function publicPin({ path, ...pin }) {
   return pin;
 }
-function request(c, engine, source) {
+function request(c, engine, source, selected) {
   const id = comparisonIdentity({
     document: publicPin(c.document),
     imports: c.imports.map(publicPin),
     engine,
     source,
+    selectedCase: selected.caseId,
   });
   return {
     schemaVersion: 1,
@@ -153,8 +165,8 @@ function request(c, engine, source) {
       ? { oracleVersion, captureUnpairedModel: false }
       : {
           behaviorProfileId: engine,
-          parsingMode: "compatible",
-          loaderOptions: { remoteImports: true },
+          parsingMode: selected.settings.parsingMode,
+          loaderOptions: selected.settings.jsLoaderOptions ?? {},
           packageDirectory: root,
           consumerDirectory: null,
         }),
@@ -198,22 +210,20 @@ const cache = resolve(
   values.cache ?? join(root, ".release/java-js-comparison/cache"),
 );
 const web = resolve(values.webvowl ?? join(root, "../webvowl"));
+const manifest = await json(join(root, "package.json"));
 const shippedPaths = [
-  "index.js",
-  "apibinding",
-  "formats",
-  "io",
-  "internal",
-  "model",
-  "modularity",
-  "reasoner",
-  "search",
-  "util/owlapi-reference/profiling",
-  "util/owlapi-reference/run-comparison-js.mjs",
+  ...manifest.files.filter(
+    (path) =>
+      path.endsWith("/") || (path.endsWith(".js") && !path.startsWith("!")),
+  ),
   "package.json",
   "package-lock.json",
 ];
-cleanMeasuredPaths(root, shippedPaths);
+cleanMeasuredPaths(root, [
+  ...shippedPaths,
+  "util/owlapi-reference/profiling",
+  "util/owlapi-reference/run-comparison-js.mjs",
+]);
 const measuredSource = git(root, "rev-parse", "HEAD");
 const selectedIds = values.only ? new Set(values.only.split(",")) : undefined;
 const selected = (await inputs(cache, web, values.prepare)).filter(
@@ -307,8 +317,7 @@ try {
     const shift = engines.length ? index % engines.length : 0;
     const ordered = [...engines.slice(shift), ...engines.slice(0, shift)];
     for (const engine of ordered) {
-      const req = request(c, engine, measuredSource),
-        folder = join(scratch, c.menuId + "-" + engine);
+      const folder = join(scratch, c.menuId + "-" + engine);
       await mkdir(folder);
       const worker = engine === "java" ? java.performanceWorker : jsWorker;
       const shard = report.ontologies.find((s) => s.id === c.name);
@@ -333,13 +342,20 @@ try {
           report.index.subjects[paired.subject].commit,
           "HEAD",
           "--",
-          ...shippedPaths.filter((p) => !p.startsWith("util/")),
+          ...shippedPaths,
         ),
         "",
         "CPU target differs from the measured package",
       );
       assert.deepEqual(shard.definition.input, publicPin(c.document));
       assert.deepEqual(shard.definition.imports, c.imports.map(publicPin));
+      const reference = engine === "java" ? shard.javaSeries : paired;
+      row.series ??= {};
+      row.series[engine] = {
+        caseId: reference.caseId,
+        executionId: reference.executionId,
+      };
+      const req = request(c, engine, measuredSource, paired);
       const { profileLoad } = await import("./profile-load-worker.mjs");
       row.engines[engine] = await profileLoad(
         req,

@@ -96,10 +96,13 @@ for (const [id, name] of Object.entries(named)) {
   );
   assert.ok(compatible.every(Boolean));
   assert.equal(compatible[0].subject, compatible[1].subject);
-  const references = compatible.map((c) => ({
-    caseId: c.caseId,
-    executionId: c.executionId,
-  }));
+  const reference = ({ caseId, executionId }) => ({ caseId, executionId });
+  assert.deepEqual(row.series, {
+    java: reference(shard.javaSeries),
+    ...Object.fromEntries(
+      compatible.map((c) => [c.settings.behaviorProfileId, reference(c)]),
+    ),
+  });
   const engines = {};
   for (const [engine, profile] of Object.entries(row.engines)) {
     assert.equal(profile.warmups, 2);
@@ -118,7 +121,7 @@ for (const [id, name] of Object.entries(named)) {
   cases[id] = {
     id: name,
     evidence: reportShardPath("ontologies", name),
-    compatible: references,
+    series: row.series,
     profile: engines,
   };
   if (application.rows[id]) {
@@ -147,6 +150,18 @@ for (const [id, name] of Object.entries(named)) {
         ),
       );
     }
+    const fingerprints = Object.fromEntries(
+      Object.entries(app.engines).map(([engine, samples]) => {
+        const hashes = new Set(samples.runs.map((r) => r.viewSha256));
+        return [engine, hashes];
+      }),
+    );
+    const stable = Object.values(fingerprints).every((s) => s.size === 1);
+    cases[id].inspection = !stable
+      ? "varied-between-opens"
+      : [...fingerprints.locked][0] === [...fingerprints.source][0]
+        ? "match"
+        : "different";
     cases[id].application = app.engines;
   }
 }
