@@ -47,7 +47,8 @@ class ReadLoadRecording {
     }
 
     private static void readSample(RecordedEvent event, List<Sample> samples) {
-        if (!event.getThread("sampledThread").getJavaName().equals("main")
+        var thread = event.getThread("sampledThread");
+        if (thread == null || !"main".equals(thread.getJavaName())
             || event.getStackTrace() == null) return;
         List<String> stack = new ArrayList<>();
         String owner = null;
@@ -84,7 +85,7 @@ class ReadLoadRecording {
                 switch (event.getEventType().getName()) {
                     case "jdk.MethodTrace" -> {
                         RecordedMethod method = event.getValue("method");
-                        if (event.getThread().getJavaName().equals("main")
+                        if (event.getThread() != null && "main".equals(event.getThread().getJavaName())
                             && method.getName().equals("loadOntologyFromOntologyDocument")
                             && method.getType().getName().equals(
                                 "uk.ac.manchester.cs.owl.owlapi.OWLOntologyManagerImpl")) {
