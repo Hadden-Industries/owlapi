@@ -32,6 +32,7 @@ import {
   hasMemoryCheckpoints,
   measureComparisonWorker,
   median,
+  summarizeBenchmarkMemory,
 } from "./comparison-performance.mjs";
 import { verifyBenchmarkApiSemantics } from "../verify-benchmark-api-semantics.mjs";
 import { verifyBenchmarkIoSemantics } from "../verify-benchmark-io-semantics.mjs";
@@ -587,16 +588,7 @@ export function benchmarkMemoryVerdict(
       if (trial.verificationCount !== row.verificationCount)
         reason ??= "Cold workload checksum differs from the timed workload";
     }
-    summary[engine] = {
-      beforeRssBytes: median(trials.map((t) => t.checkpoints[0].rssBytes)),
-      afterRssBytes: median(trials.map((t) => t.checkpoints[1].rssBytes)),
-      peakRssBytes: median(trials.map((t) => t.checkpoints[1].peakRssBytes)),
-      peakGrowthBytes: median(
-        trials.map(
-          (t) => t.checkpoints[1].peakRssBytes - t.checkpoints[0].peakRssBytes,
-        ),
-      ),
-    };
+    summary[engine] = summarizeBenchmarkMemory(trials);
   }
   return reason
     ? { ...summary, status: "diagnostic-only", reason }

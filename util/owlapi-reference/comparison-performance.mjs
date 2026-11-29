@@ -191,6 +191,20 @@ export const median = (values) => {
     : (sorted[center - 1] + sorted[center]) / 2;
 };
 
+/** Compute process-footprint medians from paired OS checkpoints in each cold trial. */
+export function summarizeBenchmarkMemory(trials) {
+  return {
+    beforeRssBytes: median(trials.map((t) => t.checkpoints[0].rssBytes)),
+    afterRssBytes: median(trials.map((t) => t.checkpoints[1].rssBytes)),
+    peakRssBytes: median(trials.map((t) => t.checkpoints[1].peakRssBytes)),
+    peakGrowthBytes: median(
+      trials.map(
+        (t) => t.checkpoints[1].peakRssBytes - t.checkpoints[0].peakRssBytes,
+      ),
+    ),
+  };
+}
+
 const byteCount = (value) => Number.isSafeInteger(value) && value >= 0;
 
 function hasTimings(sample, identity, repetitions, slot) {

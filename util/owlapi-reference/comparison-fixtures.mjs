@@ -44,19 +44,14 @@ function versionedFixture(fixture, version) {
   };
 }
 
-function readComparisonCatalogue() {
-  const catalogue = JSON.parse(
-    readFileSync(
-      new URL("./comparison-fixtures.json", import.meta.url),
-      "utf8",
-    ),
-  );
+/** Resolve collection versions and import expectations in a selected catalogue revision. */
+export function resolveComparisonCatalogue(catalogue) {
   const collections = new Map(
     catalogue.collections.map((row) => [row.id, row]),
   );
-  const fixtures = catalogue.fixtures.map((fixture) =>
-    versionedFixture(fixture, collections.get(fixture.collection)?.version),
-  );
+  const fixtures = catalogue.fixtures.map((fixture) => ({
+    ...versionedFixture(fixture, collections.get(fixture.collection)?.version),
+  }));
   const byId = new Map(fixtures.map((fixture) => [fixture.id, fixture]));
   for (const fixture of fixtures) {
     const { expectedImports, ...verification } = fixture.verification ?? {};
@@ -81,7 +76,14 @@ function readComparisonCatalogue() {
   return { ...catalogue, fixtures };
 }
 
-export const comparisonCatalogue = readComparisonCatalogue();
+export const comparisonCatalogue = resolveComparisonCatalogue(
+  JSON.parse(
+    readFileSync(
+      new URL("./comparison-fixtures.json", import.meta.url),
+      "utf8",
+    ),
+  ),
+);
 
 export const comparisonSyntaxes = Object.freeze({
   rdfxml: { mime: "application/rdf+xml", format: "RDF_XML" },

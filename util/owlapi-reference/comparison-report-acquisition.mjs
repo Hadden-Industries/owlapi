@@ -1,0 +1,166 @@
+import assert from "node:assert/strict";
+import { lstat, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { comparisonIdentity, sha256 } from "./comparison-evidence.mjs";
+import {
+  projectApiWorkload,
+  projectOntologyObservation,
+  readReportFile,
+} from "./comparison-report-evidence.mjs";
+
+/** Read a worker JSON file using the filename and digest authenticated by its parent receipt. */
+export async function readPinnedReportJson(directory, pin, name) {
+  assert.ok(/^[a-z0-9][a-z0-9._-]*$/iu.test(name), "Unsafe receipt filename");
+  assert.equal(pin.name, name);
+  const file = join(directory, name);
+  assert.ok(
+    (await lstat(file)).isFile(),
+    "Expected a regular comparison result",
+  );
+  const bytes = await readFile(file);
+  assert.equal(bytes.length, pin.byteLength, name + " length changed");
+  assert.equal(sha256(bytes), pin.sha256, name + " digest changed");
+  return JSON.parse(bytes);
+}
+
+/** Authenticate the full run/verify roster before admitting an individual observation. */
+export async function readVerifiedReportAttempt(directory) {
+  const [attempt, report, proof] = await Promise.all(
+    ["attempt.json", "report.json", "independent-verification.json"].map(
+      (name) => readReportFile(directory, name),
+    ),
+  );
+  assert.equal(report.action, "run");
+  assert.equal(proof.action, "verify");
+  assert.equal(report.executionId, attempt.executionId);
+  assert.equal(proof.executionId, attempt.executionId);
+  const {
+    candidate,
+    oracle,
+    node,
+    protocols,
+    attemptId,
+    harnessSha256,
+    measurements,
+  } = attempt;
+  assert.equal(
+    comparisonIdentity({
+      candidate,
+      oracle,
+      node,
+      protocols,
+      attemptId,
+      harnessSha256,
+      measurements,
+    }),
+    attempt.executionId,
+    "Acquisition identity changed",
+  );
+  const verified = new Map(proof.cases.map((c) => [c.caseId, c])),
+    cases = new Map(report.cases.map((c) => [c.caseId, c]));
+  assert.equal(verified.size, proof.cases.length);
+  assert.equal(cases.size, report.cases.length);
+  assert.equal(cases.size, verified.size);
+  for (const entry of cases.values()) {
+    const witness = verified.get(entry.caseId);
+    assert.ok(witness, "Unverified report case");
+    assert.equal(witness.input, entry.input);
+    assert.equal(witness.status, entry.status);
+    assert.deepEqual(witness.measures, entry.measures);
+  }
+  return { directory, attempt, cases };
+}
+
+/** Convert an already verified ontology attempt to observed facts. Source files stay in the attempt. */
+export async function readOntologyReportObservation(
+  run,
+  caseId,
+  subject,
+  series,
+  paired,
+) {
+  assert.match(caseId, /^[a-f0-9]{64}$/u);
+  const row = run.cases.get(caseId);
+  assert.ok(row, "Case absent from verified attempt");
+  const directory = join(run.directory, caseId);
+  const [definition, result] = await Promise.all([
+    readReportFile(directory, "case.json"),
+    readPinnedReportJson(directory, row.receipt, "result.json"),
+  ]);
+  assert.equal(result.executionId, run.attempt.executionId);
+  assert.equal(result.status, row.status);
+  assert.deepEqual(result.measures, row.measures);
+  const [js, native, performance] = await Promise.all([
+    readPinnedReportJson(directory, result.js.evidence, "js-load.json"),
+    readPinnedReportJson(directory, result.java.evidence, "native-result.json"),
+    result.performance
+      ? readPinnedReportJson(directory, result.performance, "performance.json")
+      : null,
+  ]);
+  assert.equal(definition.input.id, row.input);
+  if (paired) {
+    assert.equal(paired.caseId, caseId);
+    assert.equal(paired.executionId, result.executionId);
+  }
+  return projectOntologyObservation({
+    definition,
+    result,
+    js,
+    native,
+    performance,
+    qualification: paired?.comparison ?? performance?.comparison,
+    subject,
+    series,
+  });
+}
+
+/** Join actual API timing, memory and semantic observations by their independently verified identity. */
+export async function readApiReportWorkloads(directory, subject) {
+  const [report, verified, semantic] = await Promise.all(
+    [
+      "benchmarks.json",
+      "independent-verification.json",
+      "semantic-witness/api-semantics.json",
+    ].map((name) => readReportFile(directory, name)),
+  );
+  assert.deepEqual(verified.cases, report.cases, "API verification differs");
+  assert.equal(report.mode, "live");
+  assert.equal(report.javaBasis.kind, "fresh-observation");
+  assert.deepEqual(report.subject.candidate, semantic.subject.candidate);
+  assert.equal(report.fixtureSha256, semantic.fixtureSha256);
+  assert.equal(report.witnessSha256, comparisonIdentity(semantic));
+  const definitions = new Map(report.definitions.map((c) => [c.caseId, c]));
+  const witnesses = new Map(
+    semantic.cases.map((c) => [c.groupId + "\0" + c.behaviorProfileId, c]),
+  );
+  assert.equal(witnesses.size, semantic.cases.length);
+  const semantics = new Map(
+    semantic.definitions.map(({ caseId, ...definition }) => [
+      caseId,
+      comparisonIdentity(definition),
+    ]),
+  );
+  for (const c of witnesses.values())
+    assert.equal(
+      semantics.get(c.caseId),
+      c.caseId,
+      "API witness definition changed",
+    );
+  const pins = new Map(report.memoryReceipts.map((p) => [p.name, p])),
+    workloads = [];
+  for (const [group, cases] of Map.groupBy(report.cases, (c) => c.input)) {
+    const name = group + ".json",
+      pin = pins.get(name);
+    assert.ok(pin, "Missing API memory receipt");
+    const memory = await readPinnedReportJson(
+      join(directory, "memory"),
+      pin,
+      name,
+    );
+    assert.equal(memory.executionId, report.memoryProtocol.executionId);
+    workloads.push(
+      projectApiWorkload(cases, definitions, witnesses, memory, subject),
+    );
+  }
+  return { report, semantic, workloads };
+}

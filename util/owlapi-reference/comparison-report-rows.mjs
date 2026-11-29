@@ -1,0 +1,241 @@
+import assert from "node:assert/strict";
+import { summarizeBenchmarkMemory } from "./comparison-performance.mjs";
+import { comparisonIdentity } from "./comparison-evidence.mjs";
+import {
+  reportApiTiming,
+  reportLoadSummary,
+  reportShardPath,
+} from "./comparison-report-evidence.mjs";
+
+export const profileNames = new Map([
+  ["java-owlapi-5.5.1", "Java-compatible"],
+  ["normative-v1", "Normative v1"],
+]);
+
+/** Compare only observed metric values with a positive native denominator. */
+export function observedRatio(js, java) {
+  return Number.isFinite(js) && Number.isFinite(java) && java > 0
+    ? js / java
+    : null;
+}
+
+/** Include every axiom and anonymous component in the evidence; the table previews examples. */
+function structure(result) {
+  const delta = result?.differences,
+    axioms = delta?.axioms,
+    graphs = delta?.anonymousIndividualGraphs;
+  return {
+    status: result?.status ?? "blocked",
+    category: result?.category ?? null,
+    reason: result?.reason ?? null,
+    delta,
+    java: axioms?.javaOnly ?? [],
+    js: axioms?.jsOnly ?? [],
+    anonJava: graphs?.javaOnly ?? [],
+    anonJs: graphs?.jsOnly ?? [],
+  };
+}
+function diagnosticCounts(load) {
+  const counts = new Map();
+  for (const group of load?.diagnostics ?? [])
+    for (const entry of group.diagnostics ?? [])
+      counts.set(entry.code, (counts.get(entry.code) ?? 0) + 1);
+  return Object.fromEntries(counts);
+}
+
+/** Join selected observations to their own native series and portable Git-backed subjects. */
+export function comparisonReportRows({ index, catalogue, ontologies, api }) {
+  const rows = [],
+    groups = [],
+    nativeRoots = [],
+    nativeWorkloads = [];
+  const roster = new Map(
+    catalogue.fixtures.map((f) => [
+      f.id,
+      { ...f, mappedBy: new Set(), requestedBy: new Set(), cases: 0 },
+    ]),
+  );
+  for (const shard of ontologies) {
+    const file = reportShardPath("ontologies", shard.id);
+    const series = shard.javaSeries,
+      java = reportLoadSummary(series);
+    if (java) nativeRoots.push({ root: shard.id, series, java, file });
+    const fixture = roster.get(shard.id);
+    assert.ok(fixture, "Selected ontology absent from catalogue");
+    const mapped = new Map();
+    for (const entry of shard.definition?.imports ?? []) {
+      const imported = roster.get(entry.id);
+      assert.ok(imported, "Unknown mapped ontology");
+      imported.mappedBy.add(shard.id);
+      mapped.set(entry.ontologyIRI, imported);
+    }
+    const observations = shard.cases.length
+      ? shard.cases
+      : [
+          {
+            caseId: series?.caseId ?? shard.nativeObservation?.caseId,
+            executionId:
+              series?.executionId ?? shard.nativeObservation?.executionId,
+            settings: {},
+            native: shard.nativeObservation ?? {
+              javaLoad: series?.load,
+              structure: {
+                status: "blocked",
+                reason: "JS has no recorded observation.",
+              },
+            },
+            measures: { structure: "blocked", behavior: "unavailable" },
+          },
+        ];
+    for (const c of observations) {
+      const id = c.caseId,
+        js = c.js,
+        native = c.native,
+        settings = c.settings;
+      assert.ok(
+        id && index.executions[c.executionId],
+        "Unknown ontology execution",
+      );
+      const write = js ? c.subject : null,
+        subject = write ? index.subjects[write] : null;
+      if (js) {
+        assert.ok(subject, "JS measurement has no subject");
+        fixture.cases++;
+      }
+      const source = index.executions[c.executionId];
+      if (js)
+        assert.equal(
+          source.subject,
+          write,
+          "JS run belongs to a different subject",
+        );
+      const measured = reportLoadSummary(c.jsTrials);
+      const sameSeries = Boolean(
+        series &&
+        c.javaSeries?.caseId === series.caseId &&
+        c.javaSeries?.executionId === series.executionId,
+      );
+      const comparison = sameSeries ? c.work : null;
+      const paired = Boolean(
+        comparison && java && measured && comparison.status !== "unavailable",
+      );
+      assert.ok(
+        c.work?.status !== "qualified" || paired,
+        "Missing qualified Java series",
+      );
+      for (const iri of [
+        ...(js?.importRequests ?? []).map((d) => d.ontologyIRI),
+        ...Object.keys(native?.importRequests ?? {}),
+      ])
+        mapped.get(iri)?.requestedBy.add(shard.id);
+      const docChecks = (native?.documentComparisons ?? []).map((d) => ({
+        iri: d.documentIRI,
+        result: structure(d.comparison ?? d),
+        unparsed: d.unparsedRdf?.length ?? null,
+      }));
+      rows.push({
+        id,
+        root: shard.id,
+        profile: settings.behaviorProfileId,
+        mode: settings.parsingMode,
+        exec: c.executionId,
+        subject,
+        subjectId: write,
+        file,
+        collection: fixture.collection,
+        def: { ...shard.definition, ...settings },
+        js,
+        native,
+        structure: c.measures?.structure ?? "blocked",
+        behavior: c.measures?.behavior ?? "unavailable",
+        rootDiff: structure(native?.structure),
+        docChecks,
+        diagnostics: diagnosticCounts(js?.load),
+        java,
+        series,
+        s: measured,
+        comparable: paired && comparison.status === "qualified",
+        reason: comparison?.reason ?? c.work?.reason ?? null,
+        ratios: {
+          cold: paired ? observedRatio(measured.coldNs, java.coldNs) : null,
+          warm: paired ? observedRatio(measured.warmNs, java.warmNs) : null,
+          peak: paired ? observedRatio(measured.peak, java.peak) : null,
+        },
+      });
+    }
+  }
+  for (const shard of api) {
+    const javaTime = reportApiTiming(shard.javaTime),
+      javaTrials = shard.memory?.java,
+      javaMemory = javaTrials?.length
+        ? summarizeBenchmarkMemory(javaTrials)
+        : null;
+    const file = reportShardPath("api", shard.id);
+    nativeWorkloads.push({
+      group: shard.id,
+      time: javaTime,
+      mem: javaTrials,
+      summary: javaMemory,
+      file,
+    });
+    for (const c of shard.cases) {
+      const jsTime = reportApiTiming(c.jsTime),
+        jsTrials = shard.memory?.[c.profile],
+        jsMemory = jsTrials?.length ? summarizeBenchmarkMemory(jsTrials) : null;
+      const witness = c.witness,
+        subject = index.subjects[c.subject];
+      assert.ok(
+        subject && witness?.caseId,
+        "API result lacks a subject or semantic observation",
+      );
+      const key = comparisonIdentity([
+        shard.id,
+        witness.reasonId,
+        witness.javaSha256,
+        witness.jsSha256,
+      ]);
+      groups.push({
+        id: c.caseId,
+        group: shard.id,
+        profile: c.profile,
+        subject,
+        subjectId: c.subject,
+        file,
+        witness,
+        operation: c.operation,
+        memoryExecution: shard.memoryExecution,
+        jsTime,
+        javaTime,
+        jsTrials,
+        javaTrials,
+        javaMemory,
+        jsMemory,
+        explanation:
+          index.interpretations?.[key] ??
+          witness.firstDifference ??
+          witness.reasonId,
+        comparable: c.admission === "qualified",
+        memoryComparable: c.memoryStatus === "qualified",
+        timeRatio: observedRatio(
+          jsTime?.median.wallMs,
+          javaTime?.median.wallMs,
+        ),
+        peakRatio: observedRatio(
+          jsMemory?.peakRssBytes,
+          javaMemory?.peakRssBytes,
+        ),
+      });
+    }
+  }
+  const compare = (a, b) => a.localeCompare(b, "en");
+  rows.sort(
+    (a, b) =>
+      compare(a.root, b.root) ||
+      compare(a.profile ?? "", b.profile ?? "") ||
+      compare(a.mode ?? "", b.mode ?? ""),
+  );
+  groups.sort(
+    (a, b) => compare(a.group, b.group) || compare(a.profile, b.profile),
+  );
+  return { ont: rows, api: groups, nativeRoots, nativeWorkloads, roster };
+}
