@@ -2,31 +2,31 @@
   "id": "universal-ontology/reference-data",
   "javaSeries": {
     "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
-    "executionId": "01aaf01b6d82080db53370c45d78a088d1e76238e0e5f8b68fdf061b00041382",
+    "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26",
     "cold": [
       {
         "axioms": 7579,
         "checkpoints": [
           {
             "heapTotalBytes": 534773760,
-            "heapUsedBytes": 37899328,
-            "peakRssBytes": 108007424,
+            "heapUsedBytes": 38423616,
+            "peakRssBytes": 107421696,
             "phase": "before",
-            "rssBytes": 108007424
+            "rssBytes": 107421696
           },
           {
             "heapTotalBytes": 534773760,
-            "heapUsedBytes": 69313888,
-            "peakRssBytes": 238432256,
+            "heapUsedBytes": 69739824,
+            "peakRssBytes": 227176448,
             "phase": "after",
-            "rssBytes": 206913536
+            "rssBytes": 202924032
           }
         ],
         "networkAttempts": 0,
         "sampleId": "java-cold-0",
         "status": "completed",
         "wallNanos": [
-          470703100
+          388469000
         ]
       },
       {
@@ -35,23 +35,23 @@
           {
             "heapTotalBytes": 534773760,
             "heapUsedBytes": 37899328,
-            "peakRssBytes": 109600768,
+            "peakRssBytes": 108249088,
             "phase": "before",
-            "rssBytes": 109600768
+            "rssBytes": 108249088
           },
           {
             "heapTotalBytes": 534773760,
-            "heapUsedBytes": 68707616,
-            "peakRssBytes": 234135552,
+            "heapUsedBytes": 70105280,
+            "peakRssBytes": 247721984,
             "phase": "after",
-            "rssBytes": 204255232
+            "rssBytes": 211791872
           }
         ],
         "networkAttempts": 0,
         "sampleId": "java-cold-1",
         "status": "completed",
         "wallNanos": [
-          391707300
+          383280200
         ]
       },
       {
@@ -59,24 +59,24 @@
         "checkpoints": [
           {
             "heapTotalBytes": 534773760,
-            "heapUsedBytes": 36850752,
-            "peakRssBytes": 107683840,
+            "heapUsedBytes": 37899328,
+            "peakRssBytes": 107679744,
             "phase": "before",
-            "rssBytes": 107683840
+            "rssBytes": 107679744
           },
           {
             "heapTotalBytes": 534773760,
-            "heapUsedBytes": 70629568,
-            "peakRssBytes": 239865856,
+            "heapUsedBytes": 69674272,
+            "peakRssBytes": 230338560,
             "phase": "after",
-            "rssBytes": 210321408
+            "rssBytes": 204234752
           }
         ],
         "networkAttempts": 0,
         "sampleId": "java-cold-2",
         "status": "completed",
         "wallNanos": [
-          398361700
+          384184400
         ]
       }
     ],
@@ -87,16 +87,15 @@
       "sampleId": "java-warm-0",
       "status": "completed",
       "wallNanos": [
-        135342300,
-        107437000,
-        73323300,
-        64313500,
-        63110200
+        138720000,
+        89391400,
+        84842000,
+        76583100,
+        63666600
       ]
     },
     "basis": "c7dc8a349723eed927a09eeafb8dd1a6d7e957f9406cc8afeffa5647014370ea",
     "load": {
-      "status": "completed",
       "ontology": {
         "identity": {
           "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
@@ -126,14 +125,15 @@
           }
         ],
         "unparsedRdf": []
-      }
+      },
+      "status": "completed"
     }
   },
   "cases": [
     {
       "caseId": "0eb9be816a22796f1ac524fdca04bea3e4a7a17012221d60de3d83dfde589984",
-      "executionId": "01aaf01b6d82080db53370c45d78a088d1e76238e0e5f8b68fdf061b00041382",
-      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26",
+      "subject": "25a23767980608e05f6d0f34fe1b311b4f99fda3a7083bfdafc8a1bdf4d9ce19",
       "settings": {
         "behaviorProfileId": "normative-v1",
         "jsLoaderOptions": {
@@ -229,11 +229,11 @@
       },
       "native": {
         "effectiveSettings": {
-          "strict": false,
-          "syntax": "rdfxml",
-          "format": "RDFXMLDocumentFormat",
-          "missingImports": "THROW_EXCEPTION",
           "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912",
+          "missingImports": "THROW_EXCEPTION",
+          "format": "RDFXMLDocumentFormat",
+          "syntax": "rdfxml",
+          "strict": false,
           "loadAnnotationAxioms": true
         },
         "xmlSettings": {
@@ -245,7 +245,6 @@
           "javax.xml.accessExternalSchema": ""
         },
         "javaLoad": {
-          "status": "completed",
           "ontology": {
             "identity": {
               "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
@@ -275,7 +274,8 @@
               }
             ],
             "unparsedRdf": []
-          }
+          },
+          "status": "completed"
         },
         "documentComparisons": [
           {
@@ -285,7 +285,7 @@
               "category": null,
               "path": null,
               "elapsedNanos": {
-                "groundComparison": 3749100
+                "groundComparison": 4826400
               }
             },
             "unparsedRdf": []
@@ -297,7 +297,7 @@
               "category": null,
               "path": null,
               "elapsedNanos": {
-                "groundComparison": 21338800
+                "groundComparison": 21521900
               }
             },
             "unparsedRdf": []
@@ -309,14 +309,13 @@
               "category": null,
               "path": null,
               "elapsedNanos": {
-                "groundComparison": 29740300
+                "groundComparison": 26167400
               }
             },
             "unparsedRdf": []
           }
         ],
         "functionalReparse": {
-          "status": "completed",
           "ontology": {
             "identity": {
               "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
@@ -338,14 +337,15 @@
               }
             ],
             "unparsedRdf": []
-          }
+          },
+          "status": "completed"
         },
         "structure": {
           "status": "match",
           "category": null,
           "path": null,
           "elapsedNanos": {
-            "groundComparison": 27367600
+            "groundComparison": 16647300
           }
         },
         "importRequests": {
@@ -360,87 +360,87 @@
             "axioms": 7579,
             "checkpoints": [
               {
-                "arrayBufferBytes": 1483532,
-                "externalBytes": 7242940,
-                "heapTotalBytes": 31121408,
-                "heapUsedBytes": 20669216,
-                "peakRssBytes": 87834624,
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5182199,
+                "heapTotalBytes": 30605312,
+                "heapUsedBytes": 20729288,
+                "peakRssBytes": 91860992,
                 "phase": "before",
-                "rssBytes": 87699456
+                "rssBytes": 91385856
               },
               {
-                "arrayBufferBytes": 2239262,
-                "externalBytes": 7960246,
-                "heapTotalBytes": 110919680,
-                "heapUsedBytes": 55191528,
-                "peakRssBytes": 177905664,
+                "arrayBufferBytes": 1467349,
+                "externalBytes": 6026558,
+                "heapTotalBytes": 62656512,
+                "heapUsedBytes": 39469392,
+                "peakRssBytes": 134414336,
                 "phase": "after",
-                "rssBytes": 169668608
+                "rssBytes": 129015808
               }
             ],
             "networkAttempts": 0,
             "sampleId": "js-cold-0",
             "status": "completed",
             "wallNanos": [
-              389640600
+              275145800
             ]
           },
           {
             "axioms": 7579,
             "checkpoints": [
               {
-                "arrayBufferBytes": 1417896,
-                "externalBytes": 7242940,
-                "heapTotalBytes": 29728768,
-                "heapUsedBytes": 14859232,
-                "peakRssBytes": 87355392,
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5182199,
+                "heapTotalBytes": 30343168,
+                "heapUsedBytes": 20484024,
+                "peakRssBytes": 91947008,
                 "phase": "before",
-                "rssBytes": 87355392
+                "rssBytes": 91250688
               },
               {
-                "arrayBufferBytes": 2211038,
-                "externalBytes": 7932022,
-                "heapTotalBytes": 112517120,
-                "heapUsedBytes": 52964112,
-                "peakRssBytes": 181026816,
+                "arrayBufferBytes": 1435541,
+                "externalBytes": 5994750,
+                "heapTotalBytes": 62132224,
+                "heapUsedBytes": 33734632,
+                "peakRssBytes": 135024640,
                 "phase": "after",
-                "rssBytes": 170332160
+                "rssBytes": 129011712
               }
             ],
             "networkAttempts": 0,
             "sampleId": "js-cold-1",
             "status": "completed",
             "wallNanos": [
-              415669500
+              282132600
             ]
           },
           {
             "axioms": 7579,
             "checkpoints": [
               {
-                "arrayBufferBytes": 1417896,
-                "externalBytes": 7242940,
-                "heapTotalBytes": 30515200,
-                "heapUsedBytes": 14858976,
-                "peakRssBytes": 87826432,
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5247799,
+                "heapTotalBytes": 30867456,
+                "heapUsedBytes": 20938408,
+                "peakRssBytes": 92397568,
                 "phase": "before",
-                "rssBytes": 87826432
+                "rssBytes": 92139520
               },
               {
-                "arrayBufferBytes": 2239710,
-                "externalBytes": 7960694,
-                "heapTotalBytes": 111181824,
-                "heapUsedBytes": 55141264,
-                "peakRssBytes": 179195904,
+                "arrayBufferBytes": 1483733,
+                "externalBytes": 6042942,
+                "heapTotalBytes": 62656512,
+                "heapUsedBytes": 39941216,
+                "peakRssBytes": 133980160,
                 "phase": "after",
-                "rssBytes": 169197568
+                "rssBytes": 129204224
               }
             ],
             "networkAttempts": 0,
             "sampleId": "js-cold-2",
             "status": "completed",
             "wallNanos": [
-              408513300
+              264888200
             ]
           }
         ],
@@ -451,11 +451,11 @@
           "sampleId": "js-warm-0",
           "status": "completed",
           "wallNanos": [
-            254048200,
-            261703700,
-            333527800,
-            328769500,
-            279087100
+            174284000,
+            149593300,
+            144682200,
+            150482800,
+            141307400
           ]
         }
       },
@@ -464,13 +464,13 @@
       },
       "javaSeries": {
         "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
-        "executionId": "01aaf01b6d82080db53370c45d78a088d1e76238e0e5f8b68fdf061b00041382"
+        "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26"
       }
     },
     {
       "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
-      "executionId": "01aaf01b6d82080db53370c45d78a088d1e76238e0e5f8b68fdf061b00041382",
-      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26",
+      "subject": "25a23767980608e05f6d0f34fe1b311b4f99fda3a7083bfdafc8a1bdf4d9ce19",
       "settings": {
         "behaviorProfileId": "java-owlapi-5.5.1",
         "parsingMode": "compatible"
@@ -599,7 +599,6 @@
           "javax.xml.accessExternalSchema": ""
         },
         "javaLoad": {
-          "status": "completed",
           "ontology": {
             "identity": {
               "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
@@ -629,7 +628,8 @@
               }
             ],
             "unparsedRdf": []
-          }
+          },
+          "status": "completed"
         },
         "documentComparisons": [
           {
@@ -639,7 +639,7 @@
               "category": null,
               "path": null,
               "elapsedNanos": {
-                "groundComparison": 4501200
+                "groundComparison": 7632000
               }
             },
             "unparsedRdf": []
@@ -651,7 +651,7 @@
               "category": null,
               "path": null,
               "elapsedNanos": {
-                "groundComparison": 19489400
+                "groundComparison": 24081200
               }
             },
             "unparsedRdf": []
@@ -663,14 +663,13 @@
               "category": null,
               "path": null,
               "elapsedNanos": {
-                "groundComparison": 34578200
+                "groundComparison": 30926300
               }
             },
             "unparsedRdf": []
           }
         ],
         "functionalReparse": {
-          "status": "completed",
           "ontology": {
             "identity": {
               "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
@@ -692,14 +691,15 @@
               }
             ],
             "unparsedRdf": []
-          }
+          },
+          "status": "completed"
         },
         "structure": {
           "status": "match",
           "category": null,
           "path": null,
           "elapsedNanos": {
-            "groundComparison": 28981400
+            "groundComparison": 26958000
           }
         },
         "importRequests": {
@@ -714,87 +714,87 @@
             "axioms": 7579,
             "checkpoints": [
               {
-                "arrayBufferBytes": 1483532,
-                "externalBytes": 7242881,
-                "heapTotalBytes": 30597120,
-                "heapUsedBytes": 20666952,
-                "peakRssBytes": 87810048,
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5182140,
+                "heapTotalBytes": 30343168,
+                "heapUsedBytes": 20693408,
+                "peakRssBytes": 91979776,
                 "phase": "before",
-                "rssBytes": 87625728
+                "rssBytes": 91762688
               },
               {
-                "arrayBufferBytes": 2161866,
-                "externalBytes": 7882850,
-                "heapTotalBytes": 112758784,
-                "heapUsedBytes": 69871504,
-                "peakRssBytes": 178454528,
+                "arrayBufferBytes": 1427017,
+                "externalBytes": 5986226,
+                "heapTotalBytes": 64086016,
+                "heapUsedBytes": 30360096,
+                "peakRssBytes": 137736192,
                 "phase": "after",
-                "rssBytes": 171065344
+                "rssBytes": 131162112
               }
             ],
             "networkAttempts": 0,
             "sampleId": "js-cold-0",
             "status": "completed",
             "wallNanos": [
-              401688100
+              280882900
             ]
           },
           {
             "axioms": 7579,
             "checkpoints": [
               {
-                "arrayBufferBytes": 1483532,
-                "externalBytes": 7242881,
-                "heapTotalBytes": 30859264,
-                "heapUsedBytes": 20668976,
-                "peakRssBytes": 88068096,
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5182140,
+                "heapTotalBytes": 30343168,
+                "heapUsedBytes": 20724160,
+                "peakRssBytes": 92078080,
                 "phase": "before",
-                "rssBytes": 87584768
+                "rssBytes": 91713536
               },
               {
-                "arrayBufferBytes": 2190538,
-                "externalBytes": 7911522,
-                "heapTotalBytes": 112234496,
-                "heapUsedBytes": 69973704,
-                "peakRssBytes": 179052544,
+                "arrayBufferBytes": 1361481,
+                "externalBytes": 5920690,
+                "heapTotalBytes": 64094208,
+                "heapUsedBytes": 33026728,
+                "peakRssBytes": 138514432,
                 "phase": "after",
-                "rssBytes": 171188224
+                "rssBytes": 130707456
               }
             ],
             "networkAttempts": 0,
             "sampleId": "js-cold-1",
             "status": "completed",
             "wallNanos": [
-              399648600
+              266980300
             ]
           },
           {
             "axioms": 7579,
             "checkpoints": [
               {
-                "arrayBufferBytes": 1417896,
-                "externalBytes": 7242881,
-                "heapTotalBytes": 29990912,
-                "heapUsedBytes": 14836408,
-                "peakRssBytes": 87498752,
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5182140,
+                "heapTotalBytes": 30867456,
+                "heapUsedBytes": 20721232,
+                "peakRssBytes": 92499968,
                 "phase": "before",
-                "rssBytes": 87498752
+                "rssBytes": 92233728
               },
               {
-                "arrayBufferBytes": 2161866,
-                "externalBytes": 7882850,
-                "heapTotalBytes": 111972352,
-                "heapUsedBytes": 69509184,
-                "peakRssBytes": 178221056,
+                "arrayBufferBytes": 1427017,
+                "externalBytes": 5986226,
+                "heapTotalBytes": 63561728,
+                "heapUsedBytes": 30086144,
+                "peakRssBytes": 141328384,
                 "phase": "after",
-                "rssBytes": 170385408
+                "rssBytes": 130699264
               }
             ],
             "networkAttempts": 0,
             "sampleId": "js-cold-2",
             "status": "completed",
             "wallNanos": [
-              405304900
+              277372300
             ]
           }
         ],
@@ -805,11 +805,11 @@
           "sampleId": "js-warm-0",
           "status": "completed",
           "wallNanos": [
-            260554800,
-            251596500,
-            241774500,
-            249733300,
-            224221100
+            160195000,
+            155652900,
+            153780500,
+            143554700,
+            138610000
           ]
         }
       },
@@ -818,13 +818,13 @@
       },
       "javaSeries": {
         "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
-        "executionId": "01aaf01b6d82080db53370c45d78a088d1e76238e0e5f8b68fdf061b00041382"
+        "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26"
       }
     },
     {
       "caseId": "65542ec39c22c19bdfba6972b133d8272ad1c953d7358911db6bbd908a818ace",
-      "executionId": "01aaf01b6d82080db53370c45d78a088d1e76238e0e5f8b68fdf061b00041382",
-      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26",
+      "subject": "25a23767980608e05f6d0f34fe1b311b4f99fda3a7083bfdafc8a1bdf4d9ce19",
       "settings": {
         "behaviorProfileId": "java-owlapi-5.5.1",
         "parsingMode": "strict"
@@ -937,12 +937,12 @@
       },
       "native": {
         "effectiveSettings": {
-          "loadAnnotationAxioms": true,
-          "strict": false,
-          "syntax": "rdfxml",
-          "format": "RDFXMLDocumentFormat",
+          "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912",
           "missingImports": "THROW_EXCEPTION",
-          "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+          "format": "RDFXMLDocumentFormat",
+          "syntax": "rdfxml",
+          "strict": false,
+          "loadAnnotationAxioms": true
         },
         "xmlSettings": {
           "jdk.xml.entityExpansionLimit": null,
@@ -953,7 +953,6 @@
           "javax.xml.accessExternalSchema": ""
         },
         "javaLoad": {
-          "status": "completed",
           "ontology": {
             "identity": {
               "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
@@ -983,7 +982,8 @@
               }
             ],
             "unparsedRdf": []
-          }
+          },
+          "status": "completed"
         },
         "documentComparisons": [
           {
@@ -993,7 +993,7 @@
               "category": null,
               "path": null,
               "elapsedNanos": {
-                "groundComparison": 4829900
+                "groundComparison": 3920400
               }
             },
             "unparsedRdf": []
@@ -1005,7 +1005,7 @@
               "category": null,
               "path": null,
               "elapsedNanos": {
-                "groundComparison": 18045900
+                "groundComparison": 20037300
               }
             },
             "unparsedRdf": []
@@ -1017,14 +1017,13 @@
               "category": null,
               "path": null,
               "elapsedNanos": {
-                "groundComparison": 26651800
+                "groundComparison": 28557600
               }
             },
             "unparsedRdf": []
           }
         ],
         "functionalReparse": {
-          "status": "completed",
           "ontology": {
             "identity": {
               "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
@@ -1046,14 +1045,15 @@
               }
             ],
             "unparsedRdf": []
-          }
+          },
+          "status": "completed"
         },
         "structure": {
           "status": "match",
           "category": null,
           "path": null,
           "elapsedNanos": {
-            "groundComparison": 22513800
+            "groundComparison": 23405000
           }
         },
         "importRequests": {
@@ -1068,87 +1068,87 @@
             "axioms": 7579,
             "checkpoints": [
               {
-                "arrayBufferBytes": 1483532,
-                "externalBytes": 7242877,
-                "heapTotalBytes": 30334976,
-                "heapUsedBytes": 20407392,
-                "peakRssBytes": 87597056,
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5182136,
+                "heapTotalBytes": 30081024,
+                "heapUsedBytes": 20466640,
+                "peakRssBytes": 91844608,
                 "phase": "before",
-                "rssBytes": 87101440
+                "rssBytes": 91201536
               },
               {
-                "arrayBufferBytes": 2117602,
-                "externalBytes": 7838586,
-                "heapTotalBytes": 94806016,
-                "heapUsedBytes": 46765256,
-                "peakRssBytes": 159059968,
+                "arrayBufferBytes": 1457725,
+                "externalBytes": 6016934,
+                "heapTotalBytes": 61456384,
+                "heapUsedBytes": 40249464,
+                "peakRssBytes": 132255744,
                 "phase": "after",
-                "rssBytes": 152846336
+                "rssBytes": 129384448
               }
             ],
             "networkAttempts": 0,
             "sampleId": "js-cold-0",
             "status": "completed",
             "wallNanos": [
-              367976300
+              253053300
             ]
           },
           {
             "axioms": 7579,
             "checkpoints": [
               {
-                "arrayBufferBytes": 1483532,
-                "externalBytes": 7242877,
-                "heapTotalBytes": 31645696,
-                "heapUsedBytes": 20664720,
-                "peakRssBytes": 87547904,
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5182136,
+                "heapTotalBytes": 30081024,
+                "heapUsedBytes": 20710248,
+                "peakRssBytes": 91971584,
                 "phase": "before",
-                "rssBytes": 87379968
+                "rssBytes": 91631616
               },
               {
-                "arrayBufferBytes": 2189282,
-                "externalBytes": 7910266,
-                "heapTotalBytes": 99397632,
-                "heapUsedBytes": 63237760,
-                "peakRssBytes": 164552704,
+                "arrayBufferBytes": 1470525,
+                "externalBytes": 6029734,
+                "heapTotalBytes": 61980672,
+                "heapUsedBytes": 37680112,
+                "peakRssBytes": 132886528,
                 "phase": "after",
-                "rssBytes": 157143040
+                "rssBytes": 129855488
               }
             ],
             "networkAttempts": 0,
             "sampleId": "js-cold-1",
             "status": "completed",
             "wallNanos": [
-              419695800
+              243283400
             ]
           },
           {
             "axioms": 7579,
             "checkpoints": [
               {
-                "arrayBufferBytes": 1417896,
-                "externalBytes": 7242877,
-                "heapTotalBytes": 29728768,
-                "heapUsedBytes": 14884680,
-                "peakRssBytes": 87572480,
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5182136,
+                "heapTotalBytes": 30605312,
+                "heapUsedBytes": 20726936,
+                "peakRssBytes": 91840512,
                 "phase": "before",
-                "rssBytes": 87572480
+                "rssBytes": 91549696
               },
               {
-                "arrayBufferBytes": 2117602,
-                "externalBytes": 7838586,
-                "heapTotalBytes": 79618048,
-                "heapUsedBytes": 47516008,
-                "peakRssBytes": 143310848,
+                "arrayBufferBytes": 1457725,
+                "externalBytes": 6016934,
+                "heapTotalBytes": 61718528,
+                "heapUsedBytes": 40411384,
+                "peakRssBytes": 132710400,
                 "phase": "after",
-                "rssBytes": 135983104
+                "rssBytes": 130031616
               }
             ],
             "networkAttempts": 0,
             "sampleId": "js-cold-2",
             "status": "completed",
             "wallNanos": [
-              356516900
+              258391600
             ]
           }
         ],
@@ -1159,11 +1159,11 @@
           "sampleId": "js-warm-0",
           "status": "completed",
           "wallNanos": [
-            222398500,
-            210740900,
-            212533100,
-            213116500,
-            238474100
+            140050000,
+            132514900,
+            132175200,
+            125661500,
+            121586800
           ]
         }
       },
@@ -1172,13 +1172,13 @@
       },
       "javaSeries": {
         "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
-        "executionId": "01aaf01b6d82080db53370c45d78a088d1e76238e0e5f8b68fdf061b00041382"
+        "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26"
       }
     },
     {
       "caseId": "a5c4d88be24478c97962c00545f30e0751bb876f5bd4ce2fe4554721ea7786b6",
-      "executionId": "01aaf01b6d82080db53370c45d78a088d1e76238e0e5f8b68fdf061b00041382",
-      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26",
+      "subject": "25a23767980608e05f6d0f34fe1b311b4f99fda3a7083bfdafc8a1bdf4d9ce19",
       "settings": {
         "behaviorProfileId": "normative-v1",
         "jsLoaderOptions": {
@@ -1274,12 +1274,12 @@
       },
       "native": {
         "effectiveSettings": {
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat",
           "missingImports": "THROW_EXCEPTION",
           "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912",
           "loadAnnotationAxioms": true,
-          "strict": false,
-          "syntax": "rdfxml",
-          "format": "RDFXMLDocumentFormat"
+          "strict": false
         },
         "xmlSettings": {
           "jdk.xml.entityExpansionLimit": null,
@@ -1330,7 +1330,7 @@
               "category": null,
               "path": null,
               "elapsedNanos": {
-                "groundComparison": 4296400
+                "groundComparison": 3937200
               }
             },
             "unparsedRdf": []
@@ -1342,7 +1342,7 @@
               "category": null,
               "path": null,
               "elapsedNanos": {
-                "groundComparison": 20336000
+                "groundComparison": 21179900
               }
             },
             "unparsedRdf": []
@@ -1354,7 +1354,7 @@
               "category": null,
               "path": null,
               "elapsedNanos": {
-                "groundComparison": 33854900
+                "groundComparison": 32603500
               }
             },
             "unparsedRdf": []
@@ -1390,7 +1390,7 @@
           "category": null,
           "path": null,
           "elapsedNanos": {
-            "groundComparison": 26486300
+            "groundComparison": 19869100
           }
         },
         "importRequests": {
@@ -1405,87 +1405,87 @@
             "axioms": 7579,
             "checkpoints": [
               {
-                "arrayBufferBytes": 1483532,
-                "externalBytes": 7242944,
-                "heapTotalBytes": 30597120,
-                "heapUsedBytes": 20675368,
-                "peakRssBytes": 87453696,
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5182203,
+                "heapTotalBytes": 30605312,
+                "heapUsedBytes": 20728632,
+                "peakRssBytes": 92086272,
                 "phase": "before",
-                "rssBytes": 87240704
+                "rssBytes": 91615232
               },
               {
-                "arrayBufferBytes": 959252,
-                "externalBytes": 6650972,
-                "heapTotalBytes": 115929088,
-                "heapUsedBytes": 47874360,
-                "peakRssBytes": 200716288,
+                "arrayBufferBytes": 1415937,
+                "externalBytes": 5975146,
+                "heapTotalBytes": 63426560,
+                "heapUsedBytes": 31009744,
+                "peakRssBytes": 139038720,
                 "phase": "after",
-                "rssBytes": 194539520
+                "rssBytes": 129785856
               }
             ],
             "networkAttempts": 0,
             "sampleId": "js-cold-0",
             "status": "completed",
             "wallNanos": [
-              442006500
+              294824800
             ]
           },
           {
             "axioms": 7579,
             "checkpoints": [
               {
-                "arrayBufferBytes": 1417896,
-                "externalBytes": 7242944,
-                "heapTotalBytes": 29728768,
-                "heapUsedBytes": 14863072,
-                "peakRssBytes": 87035904,
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5182203,
+                "heapTotalBytes": 30343168,
+                "heapUsedBytes": 20482112,
+                "peakRssBytes": 92012544,
                 "phase": "before",
-                "rssBytes": 87035904
+                "rssBytes": 91418624
               },
               {
-                "arrayBufferBytes": 2264074,
-                "externalBytes": 7985058,
-                "heapTotalBytes": 113311744,
-                "heapUsedBytes": 65311280,
-                "peakRssBytes": 181198848,
+                "arrayBufferBytes": 1431873,
+                "externalBytes": 5991082,
+                "heapTotalBytes": 63561728,
+                "heapUsedBytes": 30393904,
+                "peakRssBytes": 136364032,
                 "phase": "after",
-                "rssBytes": 170053632
+                "rssBytes": 130445312
               }
             ],
             "networkAttempts": 0,
             "sampleId": "js-cold-1",
             "status": "completed",
             "wallNanos": [
-              418245100
+              319992800
             ]
           },
           {
             "axioms": 7579,
             "checkpoints": [
               {
-                "arrayBufferBytes": 1417896,
-                "externalBytes": 7242944,
-                "heapTotalBytes": 29728768,
-                "heapUsedBytes": 14875840,
-                "peakRssBytes": 87216128,
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5182203,
+                "heapTotalBytes": 30867456,
+                "heapUsedBytes": 20723040,
+                "peakRssBytes": 92061696,
                 "phase": "before",
-                "rssBytes": 87216128
+                "rssBytes": 91860992
               },
               {
-                "arrayBufferBytes": 1743226,
-                "externalBytes": 7464210,
-                "heapTotalBytes": 116391936,
-                "heapUsedBytes": 66780336,
-                "peakRssBytes": 189112320,
+                "arrayBufferBytes": 1432321,
+                "externalBytes": 5991530,
+                "heapTotalBytes": 62902272,
+                "heapUsedBytes": 31405064,
+                "peakRssBytes": 138833920,
                 "phase": "after",
-                "rssBytes": 181657600
+                "rssBytes": 130707456
               }
             ],
             "networkAttempts": 0,
             "sampleId": "js-cold-2",
             "status": "completed",
             "wallNanos": [
-              426308200
+              294412400
             ]
           }
         ],
@@ -1496,11 +1496,11 @@
           "sampleId": "js-warm-0",
           "status": "completed",
           "wallNanos": [
-            276010500,
-            278659900,
-            274234800,
-            277859300,
-            300944900
+            193068300,
+            177683300,
+            164649600,
+            184023000,
+            168410900
           ]
         }
       },
@@ -1509,7 +1509,7 @@
       },
       "javaSeries": {
         "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
-        "executionId": "01aaf01b6d82080db53370c45d78a088d1e76238e0e5f8b68fdf061b00041382"
+        "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26"
       }
     }
   ],

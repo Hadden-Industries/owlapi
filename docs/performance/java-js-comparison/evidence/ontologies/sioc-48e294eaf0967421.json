@@ -1,0 +1,1184 @@
+{
+  "id": "sioc",
+  "definition": {
+    "schemaVersion": 1,
+    "scenario": "direct-load",
+    "scenarioVersion": 1,
+    "input": {
+      "byteLength": 53703,
+      "documentIRI": "http://rdfs.org/sioc/ns#",
+      "id": "sioc",
+      "sha256": "2b9cf727f4364e1832036487dbc3b49464f1d76e25b80fd5fb98ce89f467f8d2",
+      "syntax": "rdfxml"
+    },
+    "imports": [],
+    "importPolicy": "mapped",
+    "observationPoint": "public-direct-load"
+  },
+  "cases": [
+    {
+      "caseId": "00687d28b804f8d348e931a12a6a95ce141a1afd2b0ef9b00a31b77f1a1e4425",
+      "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26",
+      "subject": "25a23767980608e05f6d0f34fe1b311b4f99fda3a7083bfdafc8a1bdf4d9ce19",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "parsingMode": "strict"
+      },
+      "status": "incomplete",
+      "measures": {
+        "behavior": "incomplete",
+        "performance": "diagnostic-only",
+        "structure": "blocked"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://rdfs.org/sioc/ns#",
+          "parsingMode": "strict",
+          "remoteImports": false,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "category": "OWL_SYNTAX_ERROR",
+          "details": {
+            "iri": "http://rdfs.org/sioc/ns#delivered_at"
+          },
+          "message": "An IRI cannot identify conflicting OWL property categories",
+          "phase": "load",
+          "status": "failed"
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat",
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://rdfs.org/sioc/ns#"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://rdfs.org/sioc/ns#",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 634,
+              "directImports": 0,
+              "ontologyAnnotations": 2,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://rdfs.org/sioc/ns#",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "reason": "JS Functional model is unavailable",
+          "status": "blocked"
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "category": "OWL_SYNTAX_ERROR",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181140,
+                "heapTotalBytes": 30081024,
+                "heapUsedBytes": 20466896,
+                "peakRssBytes": 92119040,
+                "phase": "before",
+                "rssBytes": 91369472
+              },
+              {
+                "arrayBufferBytes": 448384,
+                "externalBytes": 5007593,
+                "heapTotalBytes": 31047680,
+                "heapUsedBytes": 18659688,
+                "peakRssBytes": 97607680,
+                "phase": "after",
+                "rssBytes": 93167616
+              }
+            ],
+            "details": {
+              "iri": "http://rdfs.org/sioc/ns#delivered_at"
+            },
+            "message": "An IRI cannot identify conflicting OWL property categories",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              51494400
+            ],
+            "sampleId": "js-cold-0",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "OWL_SYNTAX_ERROR",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181140,
+                "heapTotalBytes": 30605312,
+                "heapUsedBytes": 20716888,
+                "peakRssBytes": 91848704,
+                "phase": "before",
+                "rssBytes": 91299840
+              },
+              {
+                "arrayBufferBytes": 448384,
+                "externalBytes": 5007593,
+                "heapTotalBytes": 31571968,
+                "heapUsedBytes": 18824296,
+                "peakRssBytes": 97722368,
+                "phase": "after",
+                "rssBytes": 92884992
+              }
+            ],
+            "details": {
+              "iri": "http://rdfs.org/sioc/ns#delivered_at"
+            },
+            "message": "An IRI cannot identify conflicting OWL property categories",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              48660300
+            ],
+            "sampleId": "js-cold-1",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "OWL_SYNTAX_ERROR",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181140,
+                "heapTotalBytes": 30343168,
+                "heapUsedBytes": 20695272,
+                "peakRssBytes": 91820032,
+                "phase": "before",
+                "rssBytes": 91688960
+              },
+              {
+                "arrayBufferBytes": 448384,
+                "externalBytes": 5007593,
+                "heapTotalBytes": 31571968,
+                "heapUsedBytes": 18734240,
+                "peakRssBytes": 98070528,
+                "phase": "after",
+                "rssBytes": 93499392
+              }
+            ],
+            "details": {
+              "iri": "http://rdfs.org/sioc/ns#delivered_at"
+            },
+            "message": "An IRI cannot identify conflicting OWL property categories",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              43086200
+            ],
+            "sampleId": "js-cold-2",
+            "status": "failed",
+            "wallNanos": []
+          }
+        ],
+        "warm": {
+          "category": "OWL_SYNTAX_ERROR",
+          "checkpoints": [],
+          "details": {
+            "iri": "http://rdfs.org/sioc/ns#delivered_at"
+          },
+          "message": "An IRI cannot identify conflicting OWL property categories",
+          "networkAttempts": 0,
+          "phase": "public-load",
+          "refusalNanos": [
+            5525600,
+            4614600,
+            4283600,
+            3800000,
+            3805700
+          ],
+          "sampleId": "js-warm-0",
+          "status": "failed",
+          "wallNanos": []
+        }
+      },
+      "work": {
+        "status": "diagnostic-only",
+        "reason": "An independent untimed comparison has not established equivalent completed loads"
+      },
+      "javaSeries": {
+        "caseId": "28dc936673b80c5568bae14ae0fed738bdebcb9d98269fe73450fcd0515ec3be",
+        "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26"
+      }
+    },
+    {
+      "caseId": "28dc936673b80c5568bae14ae0fed738bdebcb9d98269fe73450fcd0515ec3be",
+      "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26",
+      "subject": "25a23767980608e05f6d0f34fe1b311b4f99fda3a7083bfdafc8a1bdf4d9ce19",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "compatible"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://rdfs.org/sioc/ns#",
+          "parsingMode": "compatible",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 634,
+          "closure": [
+            {
+              "ontologyIRI": "http://rdfs.org/sioc/ns#",
+              "versionIRI": null
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                },
+                {
+                  "code": "RDF_PROPERTY_CATEGORY_PUNNING",
+                  "declaredCategories": [
+                    "data",
+                    "object"
+                  ],
+                  "evidence": "range",
+                  "iri": "http://rdfs.org/sioc/ns#delivered_at",
+                  "message": "An IRI was declared in more than one OWL property category",
+                  "resolvedCategory": "data",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_PROPERTY_CATEGORY_PUNNING",
+                  "declaredCategories": [
+                    "data",
+                    "object"
+                  ],
+                  "evidence": "range",
+                  "iri": "http://rdfs.org/sioc/ns#read_at",
+                  "message": "An IRI was declared in more than one OWL property category",
+                  "resolvedCategory": "data",
+                  "severity": "warning"
+                }
+              ],
+              "documentIRI": "http://rdfs.org/sioc/ns#"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://rdfs.org/sioc/ns#",
+            "versionIRI": null
+          },
+          "imports": [],
+          "ontologyAnnotations": 2,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "strict": false,
+          "loadAnnotationAxioms": true,
+          "documentIRI": "http://rdfs.org/sioc/ns#",
+          "missingImports": "THROW_EXCEPTION",
+          "format": "RDFXMLDocumentFormat",
+          "syntax": "rdfxml"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://rdfs.org/sioc/ns#",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 634,
+              "directImports": 0,
+              "ontologyAnnotations": 2,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://rdfs.org/sioc/ns#",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "functionalReparse": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://rdfs.org/sioc/ns#",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 634,
+              "directImports": 0,
+              "ontologyAnnotations": 2,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://rdfs.org/sioc/ns#",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 5083400
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 634,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181149,
+                "heapTotalBytes": 30343168,
+                "heapUsedBytes": 20694648,
+                "peakRssBytes": 91840512,
+                "phase": "before",
+                "rssBytes": 91549696
+              },
+              {
+                "arrayBufferBytes": 374637,
+                "externalBytes": 4933846,
+                "heapTotalBytes": 37601280,
+                "heapUsedBytes": 20825136,
+                "peakRssBytes": 100753408,
+                "phase": "after",
+                "rssBytes": 99602432
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              60662500
+            ]
+          },
+          {
+            "axioms": 634,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181149,
+                "heapTotalBytes": 30867456,
+                "heapUsedBytes": 20690944,
+                "peakRssBytes": 92545024,
+                "phase": "before",
+                "rssBytes": 91987968
+              },
+              {
+                "arrayBufferBytes": 374637,
+                "externalBytes": 4933846,
+                "heapTotalBytes": 37863424,
+                "heapUsedBytes": 20943856,
+                "peakRssBytes": 101326848,
+                "phase": "after",
+                "rssBytes": 100118528
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              61144100
+            ]
+          },
+          {
+            "axioms": 634,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181149,
+                "heapTotalBytes": 30605312,
+                "heapUsedBytes": 20720288,
+                "peakRssBytes": 92065792,
+                "phase": "before",
+                "rssBytes": 91697152
+              },
+              {
+                "arrayBufferBytes": 376429,
+                "externalBytes": 4935638,
+                "heapTotalBytes": 37863424,
+                "heapUsedBytes": 21080344,
+                "peakRssBytes": 101044224,
+                "phase": "after",
+                "rssBytes": 99987456
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              68175100
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 634,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            11973900,
+            9239600,
+            8381600,
+            8907900,
+            8021200
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "28dc936673b80c5568bae14ae0fed738bdebcb9d98269fe73450fcd0515ec3be",
+        "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26"
+      }
+    },
+    {
+      "caseId": "652113fe311819486a3a0ab8a16622e06dcadfe196bde6a00dc695759b6f2d07",
+      "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26",
+      "subject": "25a23767980608e05f6d0f34fe1b311b4f99fda3a7083bfdafc8a1bdf4d9ce19",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "strict"
+      },
+      "status": "incomplete",
+      "measures": {
+        "behavior": "incomplete",
+        "performance": "diagnostic-only",
+        "structure": "blocked"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://rdfs.org/sioc/ns#",
+          "parsingMode": "strict",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "category": "UNPARSABLE_ONTOLOGY",
+          "details": {},
+          "message": "No eligible parser recognized the ontology document",
+          "parserFailures": [
+            {
+              "category": "OWL_SYNTAX_ERROR",
+              "details": {
+                "iri": "http://rdfs.org/sioc/ns#delivered_at"
+              },
+              "message": "An IRI cannot identify conflicting OWL property categories"
+            }
+          ],
+          "phase": "load",
+          "status": "failed"
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat",
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://rdfs.org/sioc/ns#",
+          "loadAnnotationAxioms": true,
+          "strict": false
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://rdfs.org/sioc/ns#",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 634,
+              "directImports": 0,
+              "ontologyAnnotations": 2,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://rdfs.org/sioc/ns#",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "status": "blocked",
+          "reason": "JS Functional model is unavailable"
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "category": "UNPARSABLE_ONTOLOGY",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181145,
+                "heapTotalBytes": 30605312,
+                "heapUsedBytes": 20702912,
+                "peakRssBytes": 91987968,
+                "phase": "before",
+                "rssBytes": 91922432
+              },
+              {
+                "arrayBufferBytes": 440208,
+                "externalBytes": 4999417,
+                "heapTotalBytes": 32096256,
+                "heapUsedBytes": 18650880,
+                "peakRssBytes": 98414592,
+                "phase": "after",
+                "rssBytes": 94400512
+              }
+            ],
+            "details": {},
+            "message": "No eligible parser recognized the ontology document",
+            "networkAttempts": 0,
+            "parserFailures": [
+              {
+                "category": "OWL_SYNTAX_ERROR",
+                "details": {
+                  "iri": "http://rdfs.org/sioc/ns#delivered_at"
+                },
+                "message": "An IRI cannot identify conflicting OWL property categories"
+              }
+            ],
+            "phase": "public-load",
+            "refusalNanos": [
+              45433500
+            ],
+            "sampleId": "js-cold-0",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNPARSABLE_ONTOLOGY",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181145,
+                "heapTotalBytes": 30343168,
+                "heapUsedBytes": 20459880,
+                "peakRssBytes": 91635712,
+                "phase": "before",
+                "rssBytes": 91340800
+              },
+              {
+                "arrayBufferBytes": 440208,
+                "externalBytes": 4999417,
+                "heapTotalBytes": 31309824,
+                "heapUsedBytes": 18637840,
+                "peakRssBytes": 97660928,
+                "phase": "after",
+                "rssBytes": 93376512
+              }
+            ],
+            "details": {},
+            "message": "No eligible parser recognized the ontology document",
+            "networkAttempts": 0,
+            "parserFailures": [
+              {
+                "category": "OWL_SYNTAX_ERROR",
+                "details": {
+                  "iri": "http://rdfs.org/sioc/ns#delivered_at"
+                },
+                "message": "An IRI cannot identify conflicting OWL property categories"
+              }
+            ],
+            "phase": "public-load",
+            "refusalNanos": [
+              45188600
+            ],
+            "sampleId": "js-cold-1",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNPARSABLE_ONTOLOGY",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181145,
+                "heapTotalBytes": 30343168,
+                "heapUsedBytes": 20481048,
+                "peakRssBytes": 92016640,
+                "phase": "before",
+                "rssBytes": 91254784
+              },
+              {
+                "arrayBufferBytes": 440208,
+                "externalBytes": 4999417,
+                "heapTotalBytes": 31309824,
+                "heapUsedBytes": 18604016,
+                "peakRssBytes": 98164736,
+                "phase": "after",
+                "rssBytes": 93327360
+              }
+            ],
+            "details": {},
+            "message": "No eligible parser recognized the ontology document",
+            "networkAttempts": 0,
+            "parserFailures": [
+              {
+                "category": "OWL_SYNTAX_ERROR",
+                "details": {
+                  "iri": "http://rdfs.org/sioc/ns#delivered_at"
+                },
+                "message": "An IRI cannot identify conflicting OWL property categories"
+              }
+            ],
+            "phase": "public-load",
+            "refusalNanos": [
+              45066200
+            ],
+            "sampleId": "js-cold-2",
+            "status": "failed",
+            "wallNanos": []
+          }
+        ],
+        "warm": {
+          "category": "UNPARSABLE_ONTOLOGY",
+          "checkpoints": [],
+          "details": {},
+          "message": "No eligible parser recognized the ontology document",
+          "networkAttempts": 0,
+          "parserFailures": [
+            {
+              "category": "OWL_SYNTAX_ERROR",
+              "details": {
+                "iri": "http://rdfs.org/sioc/ns#delivered_at"
+              },
+              "message": "An IRI cannot identify conflicting OWL property categories"
+            }
+          ],
+          "phase": "public-load",
+          "refusalNanos": [
+            5950100,
+            4603200,
+            4428000,
+            4002600,
+            3687300
+          ],
+          "sampleId": "js-warm-0",
+          "status": "failed",
+          "wallNanos": []
+        }
+      },
+      "work": {
+        "status": "diagnostic-only",
+        "reason": "An independent untimed comparison has not established equivalent completed loads"
+      },
+      "javaSeries": {
+        "caseId": "28dc936673b80c5568bae14ae0fed738bdebcb9d98269fe73450fcd0515ec3be",
+        "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26"
+      }
+    },
+    {
+      "caseId": "874ef9e5d31b355460ee7c863ca2742bfc3f8bcb09b02006848051ed5f421476",
+      "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26",
+      "subject": "25a23767980608e05f6d0f34fe1b311b4f99fda3a7083bfdafc8a1bdf4d9ce19",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "parsingMode": "compatible"
+      },
+      "status": "failed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "diagnostic-only",
+        "structure": "mismatch"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://rdfs.org/sioc/ns#",
+          "parsingMode": "compatible",
+          "remoteImports": false,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 634,
+          "closure": [
+            {
+              "ontologyIRI": "http://rdfs.org/sioc/ns#",
+              "versionIRI": null
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_PROPERTY_CATEGORY_PUNNING",
+                  "declaredCategories": [
+                    "data",
+                    "object"
+                  ],
+                  "evidence": "range",
+                  "iri": "http://rdfs.org/sioc/ns#delivered_at",
+                  "message": "An IRI was declared in more than one OWL property category",
+                  "resolvedCategory": "data",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_PROPERTY_CATEGORY_PUNNING",
+                  "declaredCategories": [
+                    "data",
+                    "object"
+                  ],
+                  "evidence": "range",
+                  "iri": "http://rdfs.org/sioc/ns#read_at",
+                  "message": "An IRI was declared in more than one OWL property category",
+                  "resolvedCategory": "data",
+                  "severity": "warning"
+                }
+              ],
+              "documentIRI": "http://rdfs.org/sioc/ns#"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://rdfs.org/sioc/ns#",
+            "versionIRI": null
+          },
+          "imports": [],
+          "ontologyAnnotations": 2,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat",
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://rdfs.org/sioc/ns#",
+          "loadAnnotationAxioms": true,
+          "strict": false
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://rdfs.org/sioc/ns#",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 634,
+              "directImports": 0,
+              "ontologyAnnotations": 2,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://rdfs.org/sioc/ns#",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "functionalReparse": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://rdfs.org/sioc/ns#",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 634,
+              "directImports": 0,
+              "ontologyAnnotations": 2,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://rdfs.org/sioc/ns#",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "status": "mismatch",
+          "category": "AXIOMS",
+          "path": "ontology.axioms",
+          "differences": {
+            "ontologyId": null,
+            "imports": {
+              "javaOnly": [],
+              "jsOnly": []
+            },
+            "annotations": {
+              "javaOnly": [],
+              "jsOnly": []
+            },
+            "axioms": {
+              "javaOnly": [
+                "ObjectPropertyDomain(<http://rdfs.org/sioc/ns#delivered_at> <http://rdfs.org/sioc/ns#Item>)",
+                "ObjectPropertyDomain(<http://rdfs.org/sioc/ns#read_at> <http://rdfs.org/sioc/ns#Item>)"
+              ],
+              "jsOnly": [
+                "DataPropertyDomain(<http://rdfs.org/sioc/ns#delivered_at> <http://rdfs.org/sioc/ns#Item>)",
+                "DataPropertyDomain(<http://rdfs.org/sioc/ns#read_at> <http://rdfs.org/sioc/ns#Item>)"
+              ]
+            },
+            "anonymousIndividualGraphs": {
+              "javaOnly": [],
+              "jsOnly": []
+            },
+            "anonymousIndividualComparison": "NOT_REQUIRED"
+          },
+          "detailStatus": "completed",
+          "elapsedNanos": {
+            "groundComparison": 2560400,
+            "differenceRendering": 9989200
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 634,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181144,
+                "heapTotalBytes": 30867456,
+                "heapUsedBytes": 20462656,
+                "peakRssBytes": 92102656,
+                "phase": "before",
+                "rssBytes": 91406336
+              },
+              {
+                "arrayBufferBytes": 376429,
+                "externalBytes": 4935638,
+                "heapTotalBytes": 37601280,
+                "heapUsedBytes": 23896376,
+                "peakRssBytes": 101376000,
+                "phase": "after",
+                "rssBytes": 99803136
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              61046600
+            ]
+          },
+          {
+            "axioms": 634,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181144,
+                "heapTotalBytes": 30605312,
+                "heapUsedBytes": 20719144,
+                "peakRssBytes": 92348416,
+                "phase": "before",
+                "rssBytes": 91897856
+              },
+              {
+                "arrayBufferBytes": 376429,
+                "externalBytes": 4935638,
+                "heapTotalBytes": 37601280,
+                "heapUsedBytes": 23792856,
+                "peakRssBytes": 102100992,
+                "phase": "after",
+                "rssBytes": 100438016
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              62373000
+            ]
+          },
+          {
+            "axioms": 634,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181144,
+                "heapTotalBytes": 30605312,
+                "heapUsedBytes": 20712936,
+                "peakRssBytes": 92749824,
+                "phase": "before",
+                "rssBytes": 92045312
+              },
+              {
+                "arrayBufferBytes": 376429,
+                "externalBytes": 4935638,
+                "heapTotalBytes": 37601280,
+                "heapUsedBytes": 23844816,
+                "peakRssBytes": 101904384,
+                "phase": "after",
+                "rssBytes": 100298752
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              61177900
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 634,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            13116900,
+            12215100,
+            10228400,
+            9348400,
+            9119800
+          ]
+        }
+      },
+      "work": {
+        "status": "diagnostic-only",
+        "reason": "An independent untimed comparison has not established equivalent completed loads"
+      },
+      "javaSeries": {
+        "caseId": "28dc936673b80c5568bae14ae0fed738bdebcb9d98269fe73450fcd0515ec3be",
+        "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26"
+      }
+    }
+  ],
+  "catalogueCommit": "2e3eb9085468cbfdcbf22ad45e4cc0659b1da879",
+  "javaSeries": {
+    "caseId": "28dc936673b80c5568bae14ae0fed738bdebcb9d98269fe73450fcd0515ec3be",
+    "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26",
+    "cold": [
+      {
+        "axioms": 634,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 37899328,
+            "peakRssBytes": 108429312,
+            "phase": "before",
+            "rssBytes": 108429312
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 11209792,
+            "peakRssBytes": 135184384,
+            "phase": "after",
+            "rssBytes": 135168000
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-0",
+        "status": "completed",
+        "wallNanos": [
+          154312000
+        ]
+      },
+      {
+        "axioms": 634,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 36850752,
+            "peakRssBytes": 106999808,
+            "phase": "before",
+            "rssBytes": 106999808
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 10589856,
+            "peakRssBytes": 134266880,
+            "phase": "after",
+            "rssBytes": 134266880
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-1",
+        "status": "completed",
+        "wallNanos": [
+          159651400
+        ]
+      },
+      {
+        "axioms": 634,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 37375040,
+            "peakRssBytes": 107528192,
+            "phase": "before",
+            "rssBytes": 107528192
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 11758656,
+            "peakRssBytes": 133545984,
+            "phase": "after",
+            "rssBytes": 133545984
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-2",
+        "status": "completed",
+        "wallNanos": [
+          144471100
+        ]
+      }
+    ],
+    "warm": {
+      "axioms": 634,
+      "checkpoints": [],
+      "networkAttempts": 0,
+      "sampleId": "java-warm-0",
+      "status": "completed",
+      "wallNanos": [
+        16186800,
+        12228100,
+        10103600,
+        11327200,
+        9820600
+      ]
+    },
+    "basis": "142caa9d3d62d729b5bb971e1965af5948664d772d0d5840ffcca8772c40290a",
+    "load": {
+      "ontology": {
+        "identity": {
+          "ontologyIRI": "http://rdfs.org/sioc/ns#",
+          "versionIRI": null
+        },
+        "counts": {
+          "axioms": 634,
+          "directImports": 0,
+          "ontologyAnnotations": 2,
+          "anonymousIndividuals": 0
+        },
+        "imports": [],
+        "closure": [
+          {
+            "ontologyIRI": "http://rdfs.org/sioc/ns#",
+            "versionIRI": null
+          }
+        ],
+        "unparsedRdf": []
+      },
+      "status": "completed"
+    }
+  }
+}

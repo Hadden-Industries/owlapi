@@ -1,0 +1,1110 @@
+{
+  "id": "muto",
+  "definition": {
+    "schemaVersion": 1,
+    "scenario": "direct-load",
+    "scenarioVersion": 1,
+    "input": {
+      "byteLength": 18020,
+      "documentIRI": "https://muto.socialtagging.org/core/v1.rdf",
+      "id": "muto",
+      "sha256": "e0e8c27a46d982266e6e5edce87b878162c83b56e456200d9bc43ddc89465472",
+      "syntax": "rdfxml"
+    },
+    "imports": [],
+    "importPolicy": "mapped",
+    "observationPoint": "public-direct-load"
+  },
+  "cases": [
+    {
+      "caseId": "1159086cdc89f7c9fced9a2252ef9f19e262c1c2392ee22daf9fd893a2f8b767",
+      "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26",
+      "subject": "25a23767980608e05f6d0f34fe1b311b4f99fda3a7083bfdafc8a1bdf4d9ce19",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "strict"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "https://muto.socialtagging.org/core/v1.rdf",
+          "parsingMode": "strict",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 158,
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.org/muto/core",
+              "versionIRI": null
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "https://muto.socialtagging.org/core/v1.rdf"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://purl.org/muto/core",
+            "versionIRI": null
+          },
+          "imports": [],
+          "ontologyAnnotations": 11,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "strict": false,
+          "loadAnnotationAxioms": true,
+          "documentIRI": "https://muto.socialtagging.org/core/v1.rdf",
+          "missingImports": "THROW_EXCEPTION",
+          "format": "RDFXMLDocumentFormat",
+          "syntax": "rdfxml"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.org/muto/core",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 158,
+              "directImports": 0,
+              "ontologyAnnotations": 11,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.org/muto/core",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "functionalReparse": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.org/muto/core",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 158,
+              "directImports": 0,
+              "ontologyAnnotations": 11,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.org/muto/core",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 2329100
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 158,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181163,
+                "heapTotalBytes": 30081024,
+                "heapUsedBytes": 20477152,
+                "peakRssBytes": 91426816,
+                "phase": "before",
+                "rssBytes": 90890240
+              },
+              {
+                "arrayBufferBytes": 532749,
+                "externalBytes": 5091958,
+                "heapTotalBytes": 31047680,
+                "heapUsedBytes": 23199872,
+                "peakRssBytes": 93421568,
+                "phase": "after",
+                "rssBytes": 93089792
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              50199900
+            ]
+          },
+          {
+            "axioms": 158,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181163,
+                "heapTotalBytes": 30081024,
+                "heapUsedBytes": 20459920,
+                "peakRssBytes": 91586560,
+                "phase": "before",
+                "rssBytes": 91033600
+              },
+              {
+                "arrayBufferBytes": 532749,
+                "externalBytes": 5091958,
+                "heapTotalBytes": 31309824,
+                "heapUsedBytes": 23299272,
+                "peakRssBytes": 93622272,
+                "phase": "after",
+                "rssBytes": 93212672
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              47976400
+            ]
+          },
+          {
+            "axioms": 158,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181163,
+                "heapTotalBytes": 30081024,
+                "heapUsedBytes": 20454400,
+                "peakRssBytes": 91734016,
+                "phase": "before",
+                "rssBytes": 91426816
+              },
+              {
+                "arrayBufferBytes": 532749,
+                "externalBytes": 5091958,
+                "heapTotalBytes": 31571968,
+                "heapUsedBytes": 23188336,
+                "peakRssBytes": 93851648,
+                "phase": "after",
+                "rssBytes": 93356032
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              46602200
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 158,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            4935800,
+            4513800,
+            3844000,
+            3690600,
+            3283800
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "65ba51d973ddfa2dc78881800ec09a93a7b29c253c553c7396f499ef106b1b60",
+        "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26"
+      }
+    },
+    {
+      "caseId": "65ba51d973ddfa2dc78881800ec09a93a7b29c253c553c7396f499ef106b1b60",
+      "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26",
+      "subject": "25a23767980608e05f6d0f34fe1b311b4f99fda3a7083bfdafc8a1bdf4d9ce19",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "compatible"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "https://muto.socialtagging.org/core/v1.rdf",
+          "parsingMode": "compatible",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 158,
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.org/muto/core",
+              "versionIRI": null
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "https://muto.socialtagging.org/core/v1.rdf"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://purl.org/muto/core",
+            "versionIRI": null
+          },
+          "imports": [],
+          "ontologyAnnotations": 11,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "https://muto.socialtagging.org/core/v1.rdf",
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.org/muto/core",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 158,
+              "directImports": 0,
+              "ontologyAnnotations": 11,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.org/muto/core",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "functionalReparse": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.org/muto/core",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 158,
+              "directImports": 0,
+              "ontologyAnnotations": 11,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.org/muto/core",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 2374100
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 158,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181167,
+                "heapTotalBytes": 31391744,
+                "heapUsedBytes": 20745112,
+                "peakRssBytes": 92053504,
+                "phase": "before",
+                "rssBytes": 91815936
+              },
+              {
+                "arrayBufferBytes": 532749,
+                "externalBytes": 5091958,
+                "heapTotalBytes": 31834112,
+                "heapUsedBytes": 23859728,
+                "peakRssBytes": 94388224,
+                "phase": "after",
+                "rssBytes": 93900800
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              48423900
+            ]
+          },
+          {
+            "axioms": 158,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181167,
+                "heapTotalBytes": 30605312,
+                "heapUsedBytes": 20702560,
+                "peakRssBytes": 91918336,
+                "phase": "before",
+                "rssBytes": 91598848
+              },
+              {
+                "arrayBufferBytes": 532749,
+                "externalBytes": 5091958,
+                "heapTotalBytes": 31571968,
+                "heapUsedBytes": 23977304,
+                "peakRssBytes": 93892608,
+                "phase": "after",
+                "rssBytes": 93556736
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              48348100
+            ]
+          },
+          {
+            "axioms": 158,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181167,
+                "heapTotalBytes": 30605312,
+                "heapUsedBytes": 20714184,
+                "peakRssBytes": 92438528,
+                "phase": "before",
+                "rssBytes": 91897856
+              },
+              {
+                "arrayBufferBytes": 532749,
+                "externalBytes": 5091958,
+                "heapTotalBytes": 31834112,
+                "heapUsedBytes": 23852832,
+                "peakRssBytes": 94519296,
+                "phase": "after",
+                "rssBytes": 94187520
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              46340600
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 158,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            5564300,
+            4798500,
+            4232900,
+            3810800,
+            3658400
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "65ba51d973ddfa2dc78881800ec09a93a7b29c253c553c7396f499ef106b1b60",
+        "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26"
+      }
+    },
+    {
+      "caseId": "6dfa7b4c75820cce2de00bcb89945c4c45b80f2ef4d8e301a4b6bd1c654f874a",
+      "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26",
+      "subject": "25a23767980608e05f6d0f34fe1b311b4f99fda3a7083bfdafc8a1bdf4d9ce19",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "parsingMode": "strict"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "https://muto.socialtagging.org/core/v1.rdf",
+          "parsingMode": "strict",
+          "remoteImports": false,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 158,
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.org/muto/core",
+              "versionIRI": null
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [],
+              "documentIRI": "https://muto.socialtagging.org/core/v1.rdf"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://purl.org/muto/core",
+            "versionIRI": null
+          },
+          "imports": [],
+          "ontologyAnnotations": 11,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat",
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "https://muto.socialtagging.org/core/v1.rdf",
+          "loadAnnotationAxioms": true,
+          "strict": false
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.org/muto/core",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 158,
+              "directImports": 0,
+              "ontologyAnnotations": 11,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.org/muto/core",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "functionalReparse": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.org/muto/core",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 158,
+              "directImports": 0,
+              "ontologyAnnotations": 11,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.org/muto/core",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 2565200
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 158,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181158,
+                "heapTotalBytes": 30343168,
+                "heapUsedBytes": 20476344,
+                "peakRssBytes": 92078080,
+                "phase": "before",
+                "rssBytes": 91353088
+              },
+              {
+                "arrayBufferBytes": 535053,
+                "externalBytes": 5094262,
+                "heapTotalBytes": 31309824,
+                "heapUsedBytes": 23881184,
+                "peakRssBytes": 93802496,
+                "phase": "after",
+                "rssBytes": 93708288
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              49147300
+            ]
+          },
+          {
+            "axioms": 158,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181158,
+                "heapTotalBytes": 30605312,
+                "heapUsedBytes": 20709480,
+                "peakRssBytes": 91975680,
+                "phase": "before",
+                "rssBytes": 91693056
+              },
+              {
+                "arrayBufferBytes": 535053,
+                "externalBytes": 5094262,
+                "heapTotalBytes": 31834112,
+                "heapUsedBytes": 23859032,
+                "peakRssBytes": 93978624,
+                "phase": "after",
+                "rssBytes": 93970432
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              49904600
+            ]
+          },
+          {
+            "axioms": 158,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181158,
+                "heapTotalBytes": 30605312,
+                "heapUsedBytes": 20711696,
+                "peakRssBytes": 92246016,
+                "phase": "before",
+                "rssBytes": 91959296
+              },
+              {
+                "arrayBufferBytes": 535053,
+                "externalBytes": 5094262,
+                "heapTotalBytes": 31834112,
+                "heapUsedBytes": 23857120,
+                "peakRssBytes": 94228480,
+                "phase": "after",
+                "rssBytes": 94130176
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              58884100
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 158,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            5269400,
+            5625700,
+            4507300,
+            4044200,
+            3460900
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "65ba51d973ddfa2dc78881800ec09a93a7b29c253c553c7396f499ef106b1b60",
+        "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26"
+      }
+    },
+    {
+      "caseId": "dc2c2644a396a978b9c0f359f24ccab6c0e210adeb83515d44e25e9b8a638c55",
+      "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26",
+      "subject": "25a23767980608e05f6d0f34fe1b311b4f99fda3a7083bfdafc8a1bdf4d9ce19",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "parsingMode": "compatible"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "https://muto.socialtagging.org/core/v1.rdf",
+          "parsingMode": "compatible",
+          "remoteImports": false,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 158,
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.org/muto/core",
+              "versionIRI": null
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [],
+              "documentIRI": "https://muto.socialtagging.org/core/v1.rdf"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://purl.org/muto/core",
+            "versionIRI": null
+          },
+          "imports": [],
+          "ontologyAnnotations": 11,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "strict": false,
+          "loadAnnotationAxioms": true,
+          "documentIRI": "https://muto.socialtagging.org/core/v1.rdf",
+          "missingImports": "THROW_EXCEPTION",
+          "format": "RDFXMLDocumentFormat",
+          "syntax": "rdfxml"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.org/muto/core",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 158,
+              "directImports": 0,
+              "ontologyAnnotations": 11,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.org/muto/core",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "functionalReparse": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.org/muto/core",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 158,
+              "directImports": 0,
+              "ontologyAnnotations": 11,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.org/muto/core",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 2297000
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 158,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181162,
+                "heapTotalBytes": 30867456,
+                "heapUsedBytes": 20740920,
+                "peakRssBytes": 92397568,
+                "phase": "before",
+                "rssBytes": 91852800
+              },
+              {
+                "arrayBufferBytes": 535053,
+                "externalBytes": 5094262,
+                "heapTotalBytes": 31309824,
+                "heapUsedBytes": 24581328,
+                "peakRssBytes": 94351360,
+                "phase": "after",
+                "rssBytes": 93704192
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              47895600
+            ]
+          },
+          {
+            "axioms": 158,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181162,
+                "heapTotalBytes": 30867456,
+                "heapUsedBytes": 20699704,
+                "peakRssBytes": 91906048,
+                "phase": "before",
+                "rssBytes": 91373568
+              },
+              {
+                "arrayBufferBytes": 535053,
+                "externalBytes": 5094262,
+                "heapTotalBytes": 31571968,
+                "heapUsedBytes": 24613680,
+                "peakRssBytes": 94269440,
+                "phase": "after",
+                "rssBytes": 93618176
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              47309400
+            ]
+          },
+          {
+            "axioms": 158,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181162,
+                "heapTotalBytes": 30343168,
+                "heapUsedBytes": 20723160,
+                "peakRssBytes": 91635712,
+                "phase": "before",
+                "rssBytes": 91357184
+              },
+              {
+                "arrayBufferBytes": 535053,
+                "externalBytes": 5094262,
+                "heapTotalBytes": 31571968,
+                "heapUsedBytes": 24558232,
+                "peakRssBytes": 93659136,
+                "phase": "after",
+                "rssBytes": 93065216
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              53981600
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 158,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            5947600,
+            6380000,
+            4700000,
+            4490800,
+            3714400
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "65ba51d973ddfa2dc78881800ec09a93a7b29c253c553c7396f499ef106b1b60",
+        "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26"
+      }
+    }
+  ],
+  "catalogueCommit": "2e3eb9085468cbfdcbf22ad45e4cc0659b1da879",
+  "javaSeries": {
+    "caseId": "65ba51d973ddfa2dc78881800ec09a93a7b29c253c553c7396f499ef106b1b60",
+    "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26",
+    "cold": [
+      {
+        "axioms": 158,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 37375040,
+            "peakRssBytes": 107319296,
+            "phase": "before",
+            "rssBytes": 107319296
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 50482240,
+            "peakRssBytes": 124768256,
+            "phase": "after",
+            "rssBytes": 124768256
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-0",
+        "status": "completed",
+        "wallNanos": [
+          115046200
+        ]
+      },
+      {
+        "axioms": 158,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 37375040,
+            "peakRssBytes": 107302912,
+            "phase": "before",
+            "rssBytes": 107302912
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 50482240,
+            "peakRssBytes": 124809216,
+            "phase": "after",
+            "rssBytes": 124809216
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-1",
+        "status": "completed",
+        "wallNanos": [
+          117340900
+        ]
+      },
+      {
+        "axioms": 158,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 37375040,
+            "peakRssBytes": 108240896,
+            "phase": "before",
+            "rssBytes": 108240896
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 50482240,
+            "peakRssBytes": 125837312,
+            "phase": "after",
+            "rssBytes": 125837312
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-2",
+        "status": "completed",
+        "wallNanos": [
+          117455700
+        ]
+      }
+    ],
+    "warm": {
+      "axioms": 158,
+      "checkpoints": [],
+      "networkAttempts": 0,
+      "sampleId": "java-warm-0",
+      "status": "completed",
+      "wallNanos": [
+        10282900,
+        8647500,
+        6357700,
+        5599700,
+        5296500
+      ]
+    },
+    "basis": "b33534ce2ba020da84a7af19aa1a9c110d8d9db4399d2bf3c2af348c1c0828e4",
+    "load": {
+      "ontology": {
+        "identity": {
+          "ontologyIRI": "http://purl.org/muto/core",
+          "versionIRI": null
+        },
+        "counts": {
+          "axioms": 158,
+          "directImports": 0,
+          "ontologyAnnotations": 11,
+          "anonymousIndividuals": 0
+        },
+        "imports": [],
+        "closure": [
+          {
+            "ontologyIRI": "http://purl.org/muto/core",
+            "versionIRI": null
+          }
+        ],
+        "unparsedRdf": []
+      },
+      "status": "completed"
+    }
+  }
+}

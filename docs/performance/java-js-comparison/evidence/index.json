@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "measuredAt": "2026-11-28T21:44:53.600Z",
+  "measuredAt": "2026-11-29T13:45:08.295Z",
   "catalogue": {
     "commit": "7981ed692b0fe6a15ffb3b6a958086bb80e16f33",
     "path": "util/owlapi-reference/comparison-fixtures.json"
@@ -37,6 +37,19 @@
       "bytes": 569443,
       "contentSha256": "40eb5b8c1ba6593544472bc1924012f72bae6f9ac55ae1c54b6559d3884e4c04",
       "dependencyGraphSha256": "34542c54f6cd96f3476ebf94ea62b50a90ded99aff1443be0ce4399e4676ffbe",
+      "importMapSha256": "c744764ebf6739d2e7d5c960a97aaa1db7c32376825cac5b3eae57b18bce7f86"
+    },
+    "25a23767980608e05f6d0f34fe1b311b4f99fda3a7083bfdafc8a1bdf4d9ce19": {
+      "kind": "INSTALLED_CANDIDATE",
+      "commit": "2e3eb9085468cbfdcbf22ad45e4cc0659b1da879",
+      "package": {
+        "name": "@hadden-industries/owlapi",
+        "version": "0.1.0"
+      },
+      "tarballSha256": "e65a9135815ecd4e31452ae57a96cf19d299bc5e4242d499f576a971c6d0d67c",
+      "bytes": 574754,
+      "contentSha256": "598848c053d52dbe0b382627f907dd2480dad093940a48e305773123b17cc090",
+      "dependencyGraphSha256": "e7f8ecc30d34df216e3684ce092d03782c75b1e0593b275242941d58113191df",
       "importMapSha256": "c744764ebf6739d2e7d5c960a97aaa1db7c32376825cac5b3eae57b18bce7f86"
     }
   },
@@ -454,46 +467,6 @@
     "ba3e4edb19cd7c2444d1973056166421d1b494ecbe60308391c4c1cb60c45277": {
       "subject": "3f1f387529a42c4ae6847760365a09faf0c190aac94092e433a3f001138b5690",
       "harness": "d1e4f447232599562b693fcc100228fe6e50b79f5ca6358c16a85d53ea658ccf",
-      "node": "v26.13.1",
-      "oracle": "53caf8d60ad073dc9485df59d67abd250c61a56a35cab7851c9ab1c88ab26374",
-      "workers": "386d4ffb3c3058080c1c8a4fa09753c5c334be7e9cccf4d81d361f93d9179c05",
-      "jdk": "dbe46069227512620d13c52da42529e09f35a5afd7707a2c16a49b8169635424",
-      "host": "3545a743abbcf67194cab57afce127c7a12e0600da532eb868cbcbff6bfd719b",
-      "protocol": "83f9d56c3b44f572256d87d874029b2436f0730e3567c9c9ce2b18076c7a6bba"
-    },
-    "bd9bacedc91561ce11eafd72048903db9b5ef72bbb2f7897423a602f1e2a7483": {
-      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
-      "harness": "190220eb84f4a5862d45f593cd37bace97147cff7735cc11a9303821b4a17b5d",
-      "node": "v26.13.1",
-      "oracle": "53caf8d60ad073dc9485df59d67abd250c61a56a35cab7851c9ab1c88ab26374",
-      "workers": "386d4ffb3c3058080c1c8a4fa09753c5c334be7e9cccf4d81d361f93d9179c05",
-      "jdk": "dbe46069227512620d13c52da42529e09f35a5afd7707a2c16a49b8169635424",
-      "host": "3545a743abbcf67194cab57afce127c7a12e0600da532eb868cbcbff6bfd719b",
-      "protocol": "57df7fd66c1a25985f27a77d84562c4c8892f4faef78876d782f12932488370a"
-    },
-    "ea95b6bf632325f1bc1dad1ba6905f994beac17d03a8b0170b645df0eff5e50e": {
-      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
-      "harness": "190220eb84f4a5862d45f593cd37bace97147cff7735cc11a9303821b4a17b5d",
-      "node": "v26.13.1",
-      "oracle": "53caf8d60ad073dc9485df59d67abd250c61a56a35cab7851c9ab1c88ab26374",
-      "workers": "386d4ffb3c3058080c1c8a4fa09753c5c334be7e9cccf4d81d361f93d9179c05",
-      "jdk": "dbe46069227512620d13c52da42529e09f35a5afd7707a2c16a49b8169635424",
-      "host": "3545a743abbcf67194cab57afce127c7a12e0600da532eb868cbcbff6bfd719b",
-      "protocol": "57df7fd66c1a25985f27a77d84562c4c8892f4faef78876d782f12932488370a"
-    },
-    "691d43a3cab0d0214866df5d3625579afcf2ee2c26f277c8aa903cdcd36c25a5": {
-      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
-      "harness": "3106f442b8bf35c440a57f29202f5239c8d62cc5e9f0d211e80a69c6da3ac58e",
-      "node": "v26.13.1",
-      "oracle": "53caf8d60ad073dc9485df59d67abd250c61a56a35cab7851c9ab1c88ab26374",
-      "workers": "386d4ffb3c3058080c1c8a4fa09753c5c334be7e9cccf4d81d361f93d9179c05",
-      "jdk": "dbe46069227512620d13c52da42529e09f35a5afd7707a2c16a49b8169635424",
-      "host": "3545a743abbcf67194cab57afce127c7a12e0600da532eb868cbcbff6bfd719b",
-      "protocol": "83f9d56c3b44f572256d87d874029b2436f0730e3567c9c9ce2b18076c7a6bba"
-    },
-    "01aaf01b6d82080db53370c45d78a088d1e76238e0e5f8b68fdf061b00041382": {
-      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
-      "harness": "3106f442b8bf35c440a57f29202f5239c8d62cc5e9f0d211e80a69c6da3ac58e",
       "node": "v26.13.1",
       "oracle": "53caf8d60ad073dc9485df59d67abd250c61a56a35cab7851c9ab1c88ab26374",
       "workers": "386d4ffb3c3058080c1c8a4fa09753c5c334be7e9cccf4d81d361f93d9179c05",
@@ -1031,85 +1004,16 @@
       "host": "3545a743abbcf67194cab57afce127c7a12e0600da532eb868cbcbff6bfd719b",
       "protocol": "c498e3dca4cc6be27c8f13dbea29b77e7b7c48ff82bba030dd104790303d7088"
     },
-    "8b7cb945dd78fa3cdf159851ebedcf5fc1fae3ff31ed9aacc40c176ef755ff3d": {
-      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
-      "harness": "190220eb84f4a5862d45f593cd37bace97147cff7735cc11a9303821b4a17b5d",
-      "node": "v26.13.1",
+    "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26": {
+      "subject": "25a23767980608e05f6d0f34fe1b311b4f99fda3a7083bfdafc8a1bdf4d9ce19",
+      "harness": "c7a3f2f6a1433a92c2f5f6cf207069a597f16c0904077f3905c526e08e28c80a",
       "oracle": "53caf8d60ad073dc9485df59d67abd250c61a56a35cab7851c9ab1c88ab26374",
-      "workers": "386d4ffb3c3058080c1c8a4fa09753c5c334be7e9cccf4d81d361f93d9179c05",
+      "workers": "07733037250d75deeeaef3e0ec12b878ee5ac0cc93653c1a38d63565277c9020",
       "jdk": "dbe46069227512620d13c52da42529e09f35a5afd7707a2c16a49b8169635424",
-      "host": "3545a743abbcf67194cab57afce127c7a12e0600da532eb868cbcbff6bfd719b",
-      "protocol": "57df7fd66c1a25985f27a77d84562c4c8892f4faef78876d782f12932488370a"
-    },
-    "6975874ddbda3ef75ecf757714096a3e93bbc3fc943d5570a01107abd61a1f91": {
-      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
-      "harness": "190220eb84f4a5862d45f593cd37bace97147cff7735cc11a9303821b4a17b5d",
+      "host": "d8c2513f3d3b644c0822b134d6b22bfd875bb6a3e9fb1d3fa2f3717d99e39685",
+      "protocol": "3b016b28e92182b9a49ad7825773e4f067eefa0eb4e9ab5f3657cd2d9cb52b59",
       "node": "v26.13.1",
-      "oracle": "53caf8d60ad073dc9485df59d67abd250c61a56a35cab7851c9ab1c88ab26374",
-      "workers": "386d4ffb3c3058080c1c8a4fa09753c5c334be7e9cccf4d81d361f93d9179c05",
-      "jdk": "dbe46069227512620d13c52da42529e09f35a5afd7707a2c16a49b8169635424",
-      "host": "3545a743abbcf67194cab57afce127c7a12e0600da532eb868cbcbff6bfd719b",
-      "protocol": "57df7fd66c1a25985f27a77d84562c4c8892f4faef78876d782f12932488370a"
-    },
-    "df10b74cc3510ed35f16ef49c97cb29b8410e4888858cad8e57a2d0601998dfb": {
-      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
-      "harness": "190220eb84f4a5862d45f593cd37bace97147cff7735cc11a9303821b4a17b5d",
-      "node": "v26.13.1",
-      "oracle": "53caf8d60ad073dc9485df59d67abd250c61a56a35cab7851c9ab1c88ab26374",
-      "workers": "386d4ffb3c3058080c1c8a4fa09753c5c334be7e9cccf4d81d361f93d9179c05",
-      "jdk": "dbe46069227512620d13c52da42529e09f35a5afd7707a2c16a49b8169635424",
-      "host": "3545a743abbcf67194cab57afce127c7a12e0600da532eb868cbcbff6bfd719b",
-      "protocol": "57df7fd66c1a25985f27a77d84562c4c8892f4faef78876d782f12932488370a"
-    },
-    "8d8df9c6c01aebe8176d0cf092bdfb831ce056633f56f99c3cbcac447566c1de": {
-      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
-      "harness": "190220eb84f4a5862d45f593cd37bace97147cff7735cc11a9303821b4a17b5d",
-      "node": "v26.13.1",
-      "oracle": "53caf8d60ad073dc9485df59d67abd250c61a56a35cab7851c9ab1c88ab26374",
-      "workers": "386d4ffb3c3058080c1c8a4fa09753c5c334be7e9cccf4d81d361f93d9179c05",
-      "jdk": "dbe46069227512620d13c52da42529e09f35a5afd7707a2c16a49b8169635424",
-      "host": "3545a743abbcf67194cab57afce127c7a12e0600da532eb868cbcbff6bfd719b",
-      "protocol": "57df7fd66c1a25985f27a77d84562c4c8892f4faef78876d782f12932488370a"
-    },
-    "265c9cc459079721cdedfea34be275dd16d0926d29fc3d7b901ca437ea962f06": {
-      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
-      "harness": "190220eb84f4a5862d45f593cd37bace97147cff7735cc11a9303821b4a17b5d",
-      "node": "v26.13.1",
-      "oracle": "53caf8d60ad073dc9485df59d67abd250c61a56a35cab7851c9ab1c88ab26374",
-      "workers": "386d4ffb3c3058080c1c8a4fa09753c5c334be7e9cccf4d81d361f93d9179c05",
-      "jdk": "dbe46069227512620d13c52da42529e09f35a5afd7707a2c16a49b8169635424",
-      "host": "3545a743abbcf67194cab57afce127c7a12e0600da532eb868cbcbff6bfd719b",
-      "protocol": "57df7fd66c1a25985f27a77d84562c4c8892f4faef78876d782f12932488370a"
-    },
-    "9184caabf3b9e2f8556f71948cd94cd1007824bb78d0acc349df0e3be2469442": {
-      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
-      "harness": "190220eb84f4a5862d45f593cd37bace97147cff7735cc11a9303821b4a17b5d",
-      "node": "v26.13.1",
-      "oracle": "53caf8d60ad073dc9485df59d67abd250c61a56a35cab7851c9ab1c88ab26374",
-      "workers": "386d4ffb3c3058080c1c8a4fa09753c5c334be7e9cccf4d81d361f93d9179c05",
-      "jdk": "dbe46069227512620d13c52da42529e09f35a5afd7707a2c16a49b8169635424",
-      "host": "3545a743abbcf67194cab57afce127c7a12e0600da532eb868cbcbff6bfd719b",
-      "protocol": "57df7fd66c1a25985f27a77d84562c4c8892f4faef78876d782f12932488370a"
-    },
-    "eb28881b91c3eaea04bac8d7f9ccaa173d85aaecf8b44f1ba684750fe1ae1eba": {
-      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
-      "harness": "190220eb84f4a5862d45f593cd37bace97147cff7735cc11a9303821b4a17b5d",
-      "node": "v26.13.1",
-      "oracle": "53caf8d60ad073dc9485df59d67abd250c61a56a35cab7851c9ab1c88ab26374",
-      "workers": "386d4ffb3c3058080c1c8a4fa09753c5c334be7e9cccf4d81d361f93d9179c05",
-      "jdk": "dbe46069227512620d13c52da42529e09f35a5afd7707a2c16a49b8169635424",
-      "host": "3545a743abbcf67194cab57afce127c7a12e0600da532eb868cbcbff6bfd719b",
-      "protocol": "57df7fd66c1a25985f27a77d84562c4c8892f4faef78876d782f12932488370a"
-    },
-    "f174a0266b6a5a584c22934e76a2326d3c9caf5a1848ba2bfec9b2bdc89b15cc": {
-      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
-      "harness": "190220eb84f4a5862d45f593cd37bace97147cff7735cc11a9303821b4a17b5d",
-      "node": "v26.13.1",
-      "oracle": "53caf8d60ad073dc9485df59d67abd250c61a56a35cab7851c9ab1c88ab26374",
-      "workers": "386d4ffb3c3058080c1c8a4fa09753c5c334be7e9cccf4d81d361f93d9179c05",
-      "jdk": "dbe46069227512620d13c52da42529e09f35a5afd7707a2c16a49b8169635424",
-      "host": "3545a743abbcf67194cab57afce127c7a12e0600da532eb868cbcbff6bfd719b",
-      "protocol": "57df7fd66c1a25985f27a77d84562c4c8892f4faef78876d782f12932488370a"
+      "startedAt": "2026-11-29T13:45:08.295Z"
     }
   },
   "protocols": {
@@ -1153,11 +1057,50 @@
       },
       "windowsJobMemoryMiB": 4096,
       "worker": 3
+    },
+    "3b016b28e92182b9a49ad7825773e4f067eefa0eb4e9ab5f3657cd2d9cb52b59": {
+      "captureUnpairedModel": false,
+      "case": 1,
+      "comparison": 1,
+      "javaHeapMiB": 2048,
+      "javaLoadSeries": "per-native-input",
+      "nodeHeapMiB": 2048,
+      "performance": {
+        "coldSamples": 3,
+        "repetitions": 5,
+        "warmups": 2
+      },
+      "reportCampaign": {
+        "harnessCommit": "2e3eb9085468cbfdcbf22ad45e4cc0659b1da879",
+        "host": {
+          "arch": "x64",
+          "cohort": "2430dce2b12ef31870330eca1b0e6393408fc8739e3824728382a93afac6856b",
+          "cpuModel": "12th Gen Intel(R) Core(TM) i9-12900K",
+          "logicalProcessors": 16,
+          "physicalMemoryBytes": 34053869568,
+          "platform": "win32",
+          "release": "10.0.26300"
+        },
+        "predecessor": "eff8c3b5c2430f727b53009aa7e3581202be4d70",
+        "sourceCommit": "2e3eb9085468cbfdcbf22ad45e4cc0659b1da879",
+        "startedAt": "2026-11-29T13:45:08.295Z"
+      },
+      "windowsJobMemoryMiB": 4096,
+      "worker": 3
     }
   },
   "hosts": {
     "3545a743abbcf67194cab57afce127c7a12e0600da532eb868cbcbff6bfd719b": {
       "arch": "x64",
+      "logicalProcessors": 16,
+      "physicalMemoryBytes": 34053869568,
+      "platform": "win32",
+      "release": "10.0.26300"
+    },
+    "d8c2513f3d3b644c0822b134d6b22bfd875bb6a3e9fb1d3fa2f3717d99e39685": {
+      "arch": "x64",
+      "cohort": "2430dce2b12ef31870330eca1b0e6393408fc8739e3824728382a93afac6856b",
+      "cpuModel": "12th Gen Intel(R) Core(TM) i9-12900K",
       "logicalProcessors": 16,
       "physicalMemoryBytes": 34053869568,
       "platform": "win32",
@@ -1192,6 +1135,24 @@
       "06e49ba9466f8584bc65caf072a4c74c83b904df8d5d871887e3a0d3466cfbcd",
       "37db924b4c814cef83a52345bce467a41a6344d846941cbe7a2496924b9057d9",
       "dfecd76f3cc6cbe6adc94dc1bb87343cb4ad8e1dc14dbb988ab80d51dfb603b9",
+      "a7c13e094d4bfa4148b58054fd034c18b91d94df95109dd8232d7a9d67cf3a6c"
+    ],
+    "07733037250d75deeeaef3e0ec12b878ee5ac0cc93653c1a38d63565277c9020": [
+      "57a881ca4a04658dd4e7d1088f4a50c4e77cd03dda4f9b1890640ec1940c520a",
+      "955d0ed64484768da3d284b865ed6ef184882ff2e7f804b0c69b325fdf3d8f12",
+      "40ad11b09afa758c010db807cb5859daaab33da6a126ea30399a1d889a354650",
+      "e4412600bf4b60e67a1514cd8afd9dde5cfe41074bf0fdfffdd4df649b3def59",
+      "83ecc11456f18b5caa456aa8ea89940dfc10d9b91eb7ab4322fc0848813b9c01",
+      "ee55a05100ae9ec212c87211aa35cd6eb9e60ed1a894a67fa5ea0ff40e44753c",
+      "5526347931d3504051ccfb569fcfe40968674b00d9fc37f422b849c395704e4b",
+      "bca24f93a2b029a44e05ac57b7379698e8dd29295d914c3f676f382e0a9fb370",
+      "e84d731ae9a9740d623d9f86dea5dec859f3f842a6be66304ec38186cde57c70",
+      "b83d9c68c6e7b288964173df2e493d6cd3e5d5baca91d9d82459aeb5301d2774",
+      "01be1a520060b5fff848f10df64370884ed25b0ed35be9f24e0cada45389a55f",
+      "4f55627ea14000c10a912adc86760e9c8c9455c207c59b58a4c8db5ce0848165",
+      "06e49ba9466f8584bc65caf072a4c74c83b904df8d5d871887e3a0d3466cfbcd",
+      "37db924b4c814cef83a52345bce467a41a6344d846941cbe7a2496924b9057d9",
+      "1490c986b4dba8244ba7a538a3c7715487c3dd5bbb77b67167f1990b6f36a95e",
       "a7c13e094d4bfa4148b58054fd034c18b91d94df95109dd8232d7a9d67cf3a6c"
     ]
   },
@@ -1233,6 +1194,9 @@
         "util/owlapi-reference/comparison-performance.mjs",
         "util/owlapi-reference/run-comparison-js.mjs"
       ]
+    },
+    "c7a3f2f6a1433a92c2f5f6cf207069a597f16c0904077f3905c526e08e28c80a": {
+      "base": "2e3eb9085468cbfdcbf22ad45e4cc0659b1da879"
     }
   },
   "interpretations": {
@@ -1700,18 +1664,6 @@
     "5bc7445f0a4216dfd804fda4f6538cd4e584d82c921a9b05fdc013bc7a9e3ec6": "2026-11-28T17:50:40.0575890Z",
     "ee475131321aa24f0c98c18dd8f8654c28fc864368a1c4ad5f1038c707a4b3e1": "2026-11-28T17:50:40.0575890Z",
     "4d4c9f4a3230194d7f28064e69e755083a0245cc48aba70d5a98a6e96838089d": "2026-11-28T17:50:40.0575890Z",
-    "bd9bacedc91561ce11eafd72048903db9b5ef72bbb2f7897423a602f1e2a7483": "2026-11-28T17:50:40.0575890Z",
-    "8b7cb945dd78fa3cdf159851ebedcf5fc1fae3ff31ed9aacc40c176ef755ff3d": "2026-11-28T17:50:40.0575890Z",
-    "6975874ddbda3ef75ecf757714096a3e93bbc3fc943d5570a01107abd61a1f91": "2026-11-28T17:50:40.0575890Z",
-    "df10b74cc3510ed35f16ef49c97cb29b8410e4888858cad8e57a2d0601998dfb": "2026-11-28T17:50:40.0575890Z",
-    "ea95b6bf632325f1bc1dad1ba6905f994beac17d03a8b0170b645df0eff5e50e": "2026-11-28T17:50:40.0575890Z",
-    "8d8df9c6c01aebe8176d0cf092bdfb831ce056633f56f99c3cbcac447566c1de": "2026-11-28T17:50:40.0575890Z",
-    "265c9cc459079721cdedfea34be275dd16d0926d29fc3d7b901ca437ea962f06": "2026-11-28T17:50:40.0575890Z",
-    "9184caabf3b9e2f8556f71948cd94cd1007824bb78d0acc349df0e3be2469442": "2026-11-28T17:50:40.0575890Z",
-    "eb28881b91c3eaea04bac8d7f9ccaa173d85aaecf8b44f1ba684750fe1ae1eba": "2026-11-28T17:50:40.0575890Z",
-    "f174a0266b6a5a584c22934e76a2326d3c9caf5a1848ba2bfec9b2bdc89b15cc": "2026-11-28T17:50:40.0575890Z",
-    "691d43a3cab0d0214866df5d3625579afcf2ee2c26f277c8aa903cdcd36c25a5": "2026-11-28T17:50:40.0575890Z",
-    "01aaf01b6d82080db53370c45d78a088d1e76238e0e5f8b68fdf061b00041382": "2026-11-28T17:50:40.0575890Z",
     "c363f326ec6c9c2d3138b6fc9ea8e452827d57e201eee7dddeed53f6e5f88b90": "2026-11-28T17:50:40.0575890Z",
     "3c7af0021252caaf8dedc6680505837d2ca2a8b921575fc180e6c6fce614abb7": "2026-11-28T17:50:40.0575890Z",
     "71d7acde3833be3203de1861f7ed9be37f849ffe99c938d8375f580396f029ed": "2026-11-28T17:50:40.0575890Z",
@@ -2203,6 +2155,9 @@
     }
   },
   "ontologies": [
+    "foaf",
+    "goodrelations",
+    "muto",
     "obo-ado",
     "obo-agro",
     "obo-aism",
@@ -2278,6 +2233,9 @@
     "obo-xlmod",
     "obo-zfa",
     "obo-zfs",
+    "ontovibe",
+    "personasonto",
+    "sioc",
     "universal-ontology/core",
     "universal-ontology/extended",
     "universal-ontology/iso11179-3",

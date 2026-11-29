@@ -1,0 +1,1455 @@
+{
+  "id": "foaf",
+  "definition": {
+    "schemaVersion": 1,
+    "scenario": "direct-load",
+    "scenarioVersion": 1,
+    "input": {
+      "byteLength": 44209,
+      "documentIRI": "https://xmlns.com/foaf/spec/index.rdf",
+      "id": "foaf",
+      "sha256": "3d859b5d92a2c3d041545d014fa826f682ca06d056af8c7b31e32d930abf2bc5",
+      "syntax": "rdfxml"
+    },
+    "imports": [],
+    "importPolicy": "mapped",
+    "observationPoint": "public-direct-load"
+  },
+  "cases": [
+    {
+      "caseId": "1e01d706d2059393d257a25447544852db6d26b45b7c880a3e9ae77c63b1834f",
+      "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26",
+      "subject": "25a23767980608e05f6d0f34fe1b311b4f99fda3a7083bfdafc8a1bdf4d9ce19",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "parsingMode": "strict"
+      },
+      "status": "incomplete",
+      "measures": {
+        "behavior": "incomplete",
+        "performance": "diagnostic-only",
+        "structure": "blocked"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "https://xmlns.com/foaf/spec/index.rdf",
+          "parsingMode": "strict",
+          "remoteImports": false,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "category": "OWL_SYNTAX_ERROR",
+          "details": {
+            "iri": "http://xmlns.com/foaf/0.1/mbox_sha1sum"
+          },
+          "message": "An IRI cannot identify conflicting OWL property categories",
+          "phase": "load",
+          "status": "failed"
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "https://xmlns.com/foaf/spec/index.rdf",
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://xmlns.com/foaf/0.1/",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 551,
+              "directImports": 0,
+              "ontologyAnnotations": 2,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://xmlns.com/foaf/0.1/",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": [
+              "<http://xmlns.com/foaf/0.1/maker> <http://www.w3.org/2002/07/owl#equivalentProperty> <http://purl.org/dc/terms/creator>."
+            ]
+          }
+        },
+        "structure": {
+          "status": "blocked",
+          "reason": "JS Functional model is unavailable"
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "category": "OWL_SYNTAX_ERROR",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181153,
+                "heapTotalBytes": 30867456,
+                "heapUsedBytes": 20704392,
+                "peakRssBytes": 92602368,
+                "phase": "before",
+                "rssBytes": 91729920
+              },
+              {
+                "arrayBufferBytes": 670667,
+                "externalBytes": 5229876,
+                "heapTotalBytes": 31309824,
+                "heapUsedBytes": 24115664,
+                "peakRssBytes": 96391168,
+                "phase": "after",
+                "rssBytes": 93503488
+              }
+            ],
+            "details": {
+              "iri": "http://xmlns.com/foaf/0.1/mbox_sha1sum"
+            },
+            "message": "An IRI cannot identify conflicting OWL property categories",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              42112000
+            ],
+            "sampleId": "js-cold-0",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "OWL_SYNTAX_ERROR",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181153,
+                "heapTotalBytes": 30605312,
+                "heapUsedBytes": 20726616,
+                "peakRssBytes": 92180480,
+                "phase": "before",
+                "rssBytes": 91639808
+              },
+              {
+                "arrayBufferBytes": 670667,
+                "externalBytes": 5229876,
+                "heapTotalBytes": 31571968,
+                "heapUsedBytes": 24117360,
+                "peakRssBytes": 96337920,
+                "phase": "after",
+                "rssBytes": 93626368
+              }
+            ],
+            "details": {
+              "iri": "http://xmlns.com/foaf/0.1/mbox_sha1sum"
+            },
+            "message": "An IRI cannot identify conflicting OWL property categories",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              41541000
+            ],
+            "sampleId": "js-cold-1",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "OWL_SYNTAX_ERROR",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181153,
+                "heapTotalBytes": 30605312,
+                "heapUsedBytes": 20726696,
+                "peakRssBytes": 92041216,
+                "phase": "before",
+                "rssBytes": 91779072
+              },
+              {
+                "arrayBufferBytes": 670667,
+                "externalBytes": 5229876,
+                "heapTotalBytes": 31309824,
+                "heapUsedBytes": 24141672,
+                "peakRssBytes": 96288768,
+                "phase": "after",
+                "rssBytes": 93470720
+              }
+            ],
+            "details": {
+              "iri": "http://xmlns.com/foaf/0.1/mbox_sha1sum"
+            },
+            "message": "An IRI cannot identify conflicting OWL property categories",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              42600400
+            ],
+            "sampleId": "js-cold-2",
+            "status": "failed",
+            "wallNanos": []
+          }
+        ],
+        "warm": {
+          "category": "OWL_SYNTAX_ERROR",
+          "checkpoints": [],
+          "details": {
+            "iri": "http://xmlns.com/foaf/0.1/mbox_sha1sum"
+          },
+          "message": "An IRI cannot identify conflicting OWL property categories",
+          "networkAttempts": 0,
+          "phase": "public-load",
+          "refusalNanos": [
+            5103000,
+            3960100,
+            3790100,
+            3518100,
+            3432200
+          ],
+          "sampleId": "js-warm-0",
+          "status": "failed",
+          "wallNanos": []
+        }
+      },
+      "work": {
+        "status": "diagnostic-only",
+        "reason": "An independent untimed comparison has not established equivalent completed loads"
+      },
+      "javaSeries": {
+        "caseId": "4433d2d03dbba3757cdb0847f56333d1fb50dc1b3136c194563156d0de752a2d",
+        "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26"
+      }
+    },
+    {
+      "caseId": "4433d2d03dbba3757cdb0847f56333d1fb50dc1b3136c194563156d0de752a2d",
+      "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26",
+      "subject": "25a23767980608e05f6d0f34fe1b311b4f99fda3a7083bfdafc8a1bdf4d9ce19",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "compatible"
+      },
+      "status": "incomplete",
+      "measures": {
+        "behavior": "observed",
+        "performance": "diagnostic-only",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "https://xmlns.com/foaf/spec/index.rdf",
+          "parsingMode": "compatible",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 551,
+          "closure": [
+            {
+              "ontologyIRI": "http://xmlns.com/foaf/0.1/",
+              "versionIRI": null
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                },
+                {
+                  "code": "RDF_PROPERTY_CATEGORY_PUNNING",
+                  "declaredCategories": [
+                    "data",
+                    "object"
+                  ],
+                  "evidence": "range",
+                  "iri": "http://xmlns.com/foaf/0.1/mbox_sha1sum",
+                  "message": "An IRI was declared in more than one OWL property category",
+                  "resolvedCategory": "data",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_PROPERTY_CATEGORY_PUNNING",
+                  "declaredCategories": [
+                    "data",
+                    "object"
+                  ],
+                  "evidence": "range",
+                  "iri": "http://xmlns.com/foaf/0.1/jabberID",
+                  "message": "An IRI was declared in more than one OWL property category",
+                  "resolvedCategory": "data",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_PROPERTY_CATEGORY_PUNNING",
+                  "declaredCategories": [
+                    "data",
+                    "object"
+                  ],
+                  "evidence": "range",
+                  "iri": "http://xmlns.com/foaf/0.1/aimChatID",
+                  "message": "An IRI was declared in more than one OWL property category",
+                  "resolvedCategory": "data",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_PROPERTY_CATEGORY_PUNNING",
+                  "declaredCategories": [
+                    "data",
+                    "object"
+                  ],
+                  "evidence": "range",
+                  "iri": "http://xmlns.com/foaf/0.1/icqChatID",
+                  "message": "An IRI was declared in more than one OWL property category",
+                  "resolvedCategory": "data",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_PROPERTY_CATEGORY_PUNNING",
+                  "declaredCategories": [
+                    "data",
+                    "object"
+                  ],
+                  "evidence": "range",
+                  "iri": "http://xmlns.com/foaf/0.1/yahooChatID",
+                  "message": "An IRI was declared in more than one OWL property category",
+                  "resolvedCategory": "data",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_PROPERTY_CATEGORY_PUNNING",
+                  "declaredCategories": [
+                    "data",
+                    "object"
+                  ],
+                  "evidence": "range",
+                  "iri": "http://xmlns.com/foaf/0.1/msnChatID",
+                  "message": "An IRI was declared in more than one OWL property category",
+                  "resolvedCategory": "data",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_PROPERTY_CATEGORY_REUSE",
+                  "existingCategories": [
+                    "data"
+                  ],
+                  "iri": "http://xmlns.com/foaf/0.1/mbox_sha1sum",
+                  "message": "A property was reused in another OWL property category for this axiom",
+                  "requestedCategory": "object",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_PROPERTY_CATEGORY_REUSE",
+                  "existingCategories": [
+                    "data"
+                  ],
+                  "iri": "http://xmlns.com/foaf/0.1/jabberID",
+                  "message": "A property was reused in another OWL property category for this axiom",
+                  "requestedCategory": "object",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_PROPERTY_CATEGORY_REUSE",
+                  "existingCategories": [
+                    "data"
+                  ],
+                  "iri": "http://xmlns.com/foaf/0.1/aimChatID",
+                  "message": "A property was reused in another OWL property category for this axiom",
+                  "requestedCategory": "object",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_PROPERTY_CATEGORY_REUSE",
+                  "existingCategories": [
+                    "data"
+                  ],
+                  "iri": "http://xmlns.com/foaf/0.1/icqChatID",
+                  "message": "A property was reused in another OWL property category for this axiom",
+                  "requestedCategory": "object",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_PROPERTY_CATEGORY_REUSE",
+                  "existingCategories": [
+                    "data"
+                  ],
+                  "iri": "http://xmlns.com/foaf/0.1/yahooChatID",
+                  "message": "A property was reused in another OWL property category for this axiom",
+                  "requestedCategory": "object",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_PROPERTY_CATEGORY_REUSE",
+                  "existingCategories": [
+                    "data"
+                  ],
+                  "iri": "http://xmlns.com/foaf/0.1/msnChatID",
+                  "message": "A property was reused in another OWL property category for this axiom",
+                  "requestedCategory": "object",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNCONSUMED_OWL_TRIPLE",
+                  "graph": "",
+                  "message": "An RDF statement could not be reconstructed and was ignored",
+                  "object": "http://purl.org/dc/terms/creator",
+                  "predicate": "http://www.w3.org/2002/07/owl#equivalentProperty",
+                  "quad": {
+                    "graph": {
+                      "termType": "DefaultGraph",
+                      "value": ""
+                    },
+                    "object": {
+                      "termType": "NamedNode",
+                      "value": "http://purl.org/dc/terms/creator"
+                    },
+                    "predicate": {
+                      "termType": "NamedNode",
+                      "value": "http://www.w3.org/2002/07/owl#equivalentProperty"
+                    },
+                    "subject": {
+                      "termType": "NamedNode",
+                      "value": "http://xmlns.com/foaf/0.1/maker"
+                    }
+                  },
+                  "severity": "warning",
+                  "subject": "http://xmlns.com/foaf/0.1/maker"
+                }
+              ],
+              "documentIRI": "https://xmlns.com/foaf/spec/index.rdf"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://xmlns.com/foaf/0.1/",
+            "versionIRI": null
+          },
+          "imports": [],
+          "ontologyAnnotations": 2,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "documentIRI": "https://xmlns.com/foaf/spec/index.rdf",
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat",
+          "missingImports": "THROW_EXCEPTION"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://xmlns.com/foaf/0.1/",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 551,
+              "directImports": 0,
+              "ontologyAnnotations": 2,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://xmlns.com/foaf/0.1/",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": [
+              "<http://xmlns.com/foaf/0.1/maker> <http://www.w3.org/2002/07/owl#equivalentProperty> <http://purl.org/dc/terms/creator>."
+            ]
+          },
+          "status": "completed"
+        },
+        "functionalReparse": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://xmlns.com/foaf/0.1/",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 551,
+              "directImports": 0,
+              "ontologyAnnotations": 2,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://xmlns.com/foaf/0.1/",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 3024700
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 551,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181162,
+                "heapTotalBytes": 30605312,
+                "heapUsedBytes": 20742032,
+                "peakRssBytes": 92504064,
+                "phase": "before",
+                "rssBytes": 92504064
+              },
+              {
+                "arrayBufferBytes": 375914,
+                "externalBytes": 4935123,
+                "heapTotalBytes": 36552704,
+                "heapUsedBytes": 25735920,
+                "peakRssBytes": 99926016,
+                "phase": "after",
+                "rssBytes": 99926016
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              62261700
+            ]
+          },
+          {
+            "axioms": 551,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181162,
+                "heapTotalBytes": 30605312,
+                "heapUsedBytes": 20739680,
+                "peakRssBytes": 92274688,
+                "phase": "before",
+                "rssBytes": 91779072
+              },
+              {
+                "arrayBufferBytes": 375914,
+                "externalBytes": 4935123,
+                "heapTotalBytes": 36814848,
+                "heapUsedBytes": 25754568,
+                "peakRssBytes": 99491840,
+                "phase": "after",
+                "rssBytes": 99381248
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              58293300
+            ]
+          },
+          {
+            "axioms": 551,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181162,
+                "heapTotalBytes": 29818880,
+                "heapUsedBytes": 20713512,
+                "peakRssBytes": 92155904,
+                "phase": "before",
+                "rssBytes": 91660288
+              },
+              {
+                "arrayBufferBytes": 375914,
+                "externalBytes": 4935123,
+                "heapTotalBytes": 36552704,
+                "heapUsedBytes": 25683800,
+                "peakRssBytes": 99536896,
+                "phase": "after",
+                "rssBytes": 99536896
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              57603800
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 551,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            10806300,
+            8679100,
+            8521500,
+            7527600,
+            7065600
+          ]
+        }
+      },
+      "work": {
+        "status": "diagnostic-only",
+        "reason": "An independent untimed comparison has not established equivalent completed loads"
+      },
+      "javaSeries": {
+        "caseId": "4433d2d03dbba3757cdb0847f56333d1fb50dc1b3136c194563156d0de752a2d",
+        "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26"
+      }
+    },
+    {
+      "caseId": "751f2b75e731ec65464c30aff81bb6de4df0b42031d6b2cab3112f0f33ec656a",
+      "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26",
+      "subject": "25a23767980608e05f6d0f34fe1b311b4f99fda3a7083bfdafc8a1bdf4d9ce19",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "parsingMode": "compatible"
+      },
+      "status": "failed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "diagnostic-only",
+        "structure": "mismatch"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "https://xmlns.com/foaf/spec/index.rdf",
+          "parsingMode": "compatible",
+          "remoteImports": false,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 551,
+          "closure": [
+            {
+              "ontologyIRI": "http://xmlns.com/foaf/0.1/",
+              "versionIRI": null
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_PROPERTY_CATEGORY_PUNNING",
+                  "declaredCategories": [
+                    "data",
+                    "object"
+                  ],
+                  "evidence": "range",
+                  "iri": "http://xmlns.com/foaf/0.1/mbox_sha1sum",
+                  "message": "An IRI was declared in more than one OWL property category",
+                  "resolvedCategory": "data",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_PROPERTY_CATEGORY_PUNNING",
+                  "declaredCategories": [
+                    "data",
+                    "object"
+                  ],
+                  "evidence": "range",
+                  "iri": "http://xmlns.com/foaf/0.1/jabberID",
+                  "message": "An IRI was declared in more than one OWL property category",
+                  "resolvedCategory": "data",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_PROPERTY_CATEGORY_PUNNING",
+                  "declaredCategories": [
+                    "data",
+                    "object"
+                  ],
+                  "evidence": "range",
+                  "iri": "http://xmlns.com/foaf/0.1/aimChatID",
+                  "message": "An IRI was declared in more than one OWL property category",
+                  "resolvedCategory": "data",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_PROPERTY_CATEGORY_PUNNING",
+                  "declaredCategories": [
+                    "data",
+                    "object"
+                  ],
+                  "evidence": "range",
+                  "iri": "http://xmlns.com/foaf/0.1/icqChatID",
+                  "message": "An IRI was declared in more than one OWL property category",
+                  "resolvedCategory": "data",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_PROPERTY_CATEGORY_PUNNING",
+                  "declaredCategories": [
+                    "data",
+                    "object"
+                  ],
+                  "evidence": "range",
+                  "iri": "http://xmlns.com/foaf/0.1/yahooChatID",
+                  "message": "An IRI was declared in more than one OWL property category",
+                  "resolvedCategory": "data",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_PROPERTY_CATEGORY_PUNNING",
+                  "declaredCategories": [
+                    "data",
+                    "object"
+                  ],
+                  "evidence": "range",
+                  "iri": "http://xmlns.com/foaf/0.1/msnChatID",
+                  "message": "An IRI was declared in more than one OWL property category",
+                  "resolvedCategory": "data",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_CROSS_CATEGORY_SUBPROPERTY",
+                  "message": "A sub-property triple related two different property categories and was ignored",
+                  "severity": "warning",
+                  "subProperty": "http://xmlns.com/foaf/0.1/name",
+                  "superProperty": "http://www.w3.org/2000/01/rdf-schema#label"
+                },
+                {
+                  "code": "RDF_PROPERTY_CATEGORY_REUSE",
+                  "existingCategories": [
+                    "data"
+                  ],
+                  "iri": "http://xmlns.com/foaf/0.1/mbox_sha1sum",
+                  "message": "A property was reused in another OWL property category for this axiom",
+                  "requestedCategory": "object",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_PROPERTY_CATEGORY_REUSE",
+                  "existingCategories": [
+                    "data"
+                  ],
+                  "iri": "http://xmlns.com/foaf/0.1/jabberID",
+                  "message": "A property was reused in another OWL property category for this axiom",
+                  "requestedCategory": "object",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_PROPERTY_CATEGORY_REUSE",
+                  "existingCategories": [
+                    "data"
+                  ],
+                  "iri": "http://xmlns.com/foaf/0.1/aimChatID",
+                  "message": "A property was reused in another OWL property category for this axiom",
+                  "requestedCategory": "object",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_PROPERTY_CATEGORY_REUSE",
+                  "existingCategories": [
+                    "data"
+                  ],
+                  "iri": "http://xmlns.com/foaf/0.1/icqChatID",
+                  "message": "A property was reused in another OWL property category for this axiom",
+                  "requestedCategory": "object",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_PROPERTY_CATEGORY_REUSE",
+                  "existingCategories": [
+                    "data"
+                  ],
+                  "iri": "http://xmlns.com/foaf/0.1/yahooChatID",
+                  "message": "A property was reused in another OWL property category for this axiom",
+                  "requestedCategory": "object",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_PROPERTY_CATEGORY_REUSE",
+                  "existingCategories": [
+                    "data"
+                  ],
+                  "iri": "http://xmlns.com/foaf/0.1/msnChatID",
+                  "message": "A property was reused in another OWL property category for this axiom",
+                  "requestedCategory": "object",
+                  "severity": "warning"
+                }
+              ],
+              "documentIRI": "https://xmlns.com/foaf/spec/index.rdf"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://xmlns.com/foaf/0.1/",
+            "versionIRI": null
+          },
+          "imports": [],
+          "ontologyAnnotations": 2,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "https://xmlns.com/foaf/spec/index.rdf",
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://xmlns.com/foaf/0.1/",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 551,
+              "directImports": 0,
+              "ontologyAnnotations": 2,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://xmlns.com/foaf/0.1/",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": [
+              "<http://xmlns.com/foaf/0.1/maker> <http://www.w3.org/2002/07/owl#equivalentProperty> <http://purl.org/dc/terms/creator>."
+            ]
+          }
+        },
+        "functionalReparse": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://xmlns.com/foaf/0.1/",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 551,
+              "directImports": 0,
+              "ontologyAnnotations": 2,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://xmlns.com/foaf/0.1/",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "status": "mismatch",
+          "category": "AXIOMS",
+          "path": "ontology.axioms",
+          "differences": {
+            "ontologyId": null,
+            "imports": {
+              "javaOnly": [],
+              "jsOnly": []
+            },
+            "annotations": {
+              "javaOnly": [],
+              "jsOnly": []
+            },
+            "axioms": {
+              "javaOnly": [
+                "ObjectPropertyDomain(<http://xmlns.com/foaf/0.1/aimChatID> <http://xmlns.com/foaf/0.1/Agent>)",
+                "ObjectPropertyDomain(<http://xmlns.com/foaf/0.1/icqChatID> <http://xmlns.com/foaf/0.1/Agent>)",
+                "ObjectPropertyDomain(<http://xmlns.com/foaf/0.1/jabberID> <http://xmlns.com/foaf/0.1/Agent>)",
+                "ObjectPropertyDomain(<http://xmlns.com/foaf/0.1/mbox_sha1sum> <http://xmlns.com/foaf/0.1/Agent>)",
+                "ObjectPropertyDomain(<http://xmlns.com/foaf/0.1/msnChatID> <http://xmlns.com/foaf/0.1/Agent>)",
+                "ObjectPropertyDomain(<http://xmlns.com/foaf/0.1/yahooChatID> <http://xmlns.com/foaf/0.1/Agent>)",
+                "SubAnnotationPropertyOf(<http://xmlns.com/foaf/0.1/name> rdfs:label)"
+              ],
+              "jsOnly": [
+                "DataPropertyDomain(<http://xmlns.com/foaf/0.1/aimChatID> <http://xmlns.com/foaf/0.1/Agent>)",
+                "DataPropertyDomain(<http://xmlns.com/foaf/0.1/icqChatID> <http://xmlns.com/foaf/0.1/Agent>)",
+                "DataPropertyDomain(<http://xmlns.com/foaf/0.1/jabberID> <http://xmlns.com/foaf/0.1/Agent>)",
+                "DataPropertyDomain(<http://xmlns.com/foaf/0.1/mbox_sha1sum> <http://xmlns.com/foaf/0.1/Agent>)",
+                "DataPropertyDomain(<http://xmlns.com/foaf/0.1/msnChatID> <http://xmlns.com/foaf/0.1/Agent>)",
+                "DataPropertyDomain(<http://xmlns.com/foaf/0.1/yahooChatID> <http://xmlns.com/foaf/0.1/Agent>)",
+                "EquivalentObjectProperties(<http://purl.org/dc/terms/creator> <http://xmlns.com/foaf/0.1/maker>)"
+              ]
+            },
+            "anonymousIndividualGraphs": {
+              "javaOnly": [],
+              "jsOnly": []
+            },
+            "anonymousIndividualComparison": "NOT_REQUIRED"
+          },
+          "detailStatus": "completed",
+          "elapsedNanos": {
+            "groundComparison": 2418000,
+            "differenceRendering": 9621600
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 551,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181157,
+                "heapTotalBytes": 30867456,
+                "heapUsedBytes": 20726160,
+                "peakRssBytes": 92041216,
+                "phase": "before",
+                "rssBytes": 91410432
+              },
+              {
+                "arrayBufferBytes": 368339,
+                "externalBytes": 4935123,
+                "heapTotalBytes": 38125568,
+                "heapUsedBytes": 21243848,
+                "peakRssBytes": 102338560,
+                "phase": "after",
+                "rssBytes": 100061184
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              63687200
+            ]
+          },
+          {
+            "axioms": 551,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181157,
+                "heapTotalBytes": 30081024,
+                "heapUsedBytes": 20475328,
+                "peakRssBytes": 91934720,
+                "phase": "before",
+                "rssBytes": 91189248
+              },
+              {
+                "arrayBufferBytes": 368339,
+                "externalBytes": 4935571,
+                "heapTotalBytes": 37601280,
+                "heapUsedBytes": 21280360,
+                "peakRssBytes": 101294080,
+                "phase": "after",
+                "rssBytes": 99971072
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              59808600
+            ]
+          },
+          {
+            "axioms": 551,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181157,
+                "heapTotalBytes": 30343168,
+                "heapUsedBytes": 20699848,
+                "peakRssBytes": 92073984,
+                "phase": "before",
+                "rssBytes": 91873280
+              },
+              {
+                "arrayBufferBytes": 368339,
+                "externalBytes": 4935571,
+                "heapTotalBytes": 37339136,
+                "heapUsedBytes": 21298040,
+                "peakRssBytes": 102289408,
+                "phase": "after",
+                "rssBytes": 100397056
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              68141000
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 551,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            11651800,
+            9323200,
+            8962400,
+            8520200,
+            8806500
+          ]
+        }
+      },
+      "work": {
+        "status": "diagnostic-only",
+        "reason": "An independent untimed comparison has not established equivalent completed loads"
+      },
+      "javaSeries": {
+        "caseId": "4433d2d03dbba3757cdb0847f56333d1fb50dc1b3136c194563156d0de752a2d",
+        "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26"
+      }
+    },
+    {
+      "caseId": "bb471d9f7bc6e73d25320a00675f06e244e473dc9a3f53bc3d32520f51f8ffef",
+      "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26",
+      "subject": "25a23767980608e05f6d0f34fe1b311b4f99fda3a7083bfdafc8a1bdf4d9ce19",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "strict"
+      },
+      "status": "incomplete",
+      "measures": {
+        "behavior": "incomplete",
+        "performance": "diagnostic-only",
+        "structure": "blocked"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "https://xmlns.com/foaf/spec/index.rdf",
+          "parsingMode": "strict",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "category": "UNPARSABLE_ONTOLOGY",
+          "details": {},
+          "message": "No eligible parser recognized the ontology document",
+          "parserFailures": [
+            {
+              "category": "OWL_SYNTAX_ERROR",
+              "details": {
+                "iri": "http://xmlns.com/foaf/0.1/mbox_sha1sum"
+              },
+              "message": "An IRI cannot identify conflicting OWL property categories"
+            }
+          ],
+          "phase": "load",
+          "status": "failed"
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "format": "RDFXMLDocumentFormat",
+          "syntax": "rdfxml",
+          "strict": false,
+          "loadAnnotationAxioms": true,
+          "documentIRI": "https://xmlns.com/foaf/spec/index.rdf",
+          "missingImports": "THROW_EXCEPTION"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://xmlns.com/foaf/0.1/",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 551,
+              "directImports": 0,
+              "ontologyAnnotations": 2,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://xmlns.com/foaf/0.1/",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": [
+              "<http://xmlns.com/foaf/0.1/maker> <http://www.w3.org/2002/07/owl#equivalentProperty> <http://purl.org/dc/terms/creator>."
+            ]
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "reason": "JS Functional model is unavailable",
+          "status": "blocked"
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "category": "UNPARSABLE_ONTOLOGY",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181158,
+                "heapTotalBytes": 30605312,
+                "heapUsedBytes": 20715272,
+                "peakRssBytes": 91934720,
+                "phase": "before",
+                "rssBytes": 91795456
+              },
+              {
+                "arrayBufferBytes": 663475,
+                "externalBytes": 5222684,
+                "heapTotalBytes": 31571968,
+                "heapUsedBytes": 23979552,
+                "peakRssBytes": 96280576,
+                "phase": "after",
+                "rssBytes": 92823552
+              }
+            ],
+            "details": {},
+            "message": "No eligible parser recognized the ontology document",
+            "networkAttempts": 0,
+            "parserFailures": [
+              {
+                "category": "OWL_SYNTAX_ERROR",
+                "details": {
+                  "iri": "http://xmlns.com/foaf/0.1/mbox_sha1sum"
+                },
+                "message": "An IRI cannot identify conflicting OWL property categories"
+              }
+            ],
+            "phase": "public-load",
+            "refusalNanos": [
+              45876400
+            ],
+            "sampleId": "js-cold-0",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNPARSABLE_ONTOLOGY",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181158,
+                "heapTotalBytes": 30343168,
+                "heapUsedBytes": 20713200,
+                "peakRssBytes": 91897856,
+                "phase": "before",
+                "rssBytes": 91852800
+              },
+              {
+                "arrayBufferBytes": 663475,
+                "externalBytes": 5222684,
+                "heapTotalBytes": 32096256,
+                "heapUsedBytes": 23824512,
+                "peakRssBytes": 96567296,
+                "phase": "after",
+                "rssBytes": 93364224
+              }
+            ],
+            "details": {},
+            "message": "No eligible parser recognized the ontology document",
+            "networkAttempts": 0,
+            "parserFailures": [
+              {
+                "category": "OWL_SYNTAX_ERROR",
+                "details": {
+                  "iri": "http://xmlns.com/foaf/0.1/mbox_sha1sum"
+                },
+                "message": "An IRI cannot identify conflicting OWL property categories"
+              }
+            ],
+            "phase": "public-load",
+            "refusalNanos": [
+              45057800
+            ],
+            "sampleId": "js-cold-1",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNPARSABLE_ONTOLOGY",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181158,
+                "heapTotalBytes": 31129600,
+                "heapUsedBytes": 20702944,
+                "peakRssBytes": 92274688,
+                "phase": "before",
+                "rssBytes": 91602944
+              },
+              {
+                "arrayBufferBytes": 663475,
+                "externalBytes": 5222684,
+                "heapTotalBytes": 31571968,
+                "heapUsedBytes": 23841424,
+                "peakRssBytes": 96165888,
+                "phase": "after",
+                "rssBytes": 93589504
+              }
+            ],
+            "details": {},
+            "message": "No eligible parser recognized the ontology document",
+            "networkAttempts": 0,
+            "parserFailures": [
+              {
+                "category": "OWL_SYNTAX_ERROR",
+                "details": {
+                  "iri": "http://xmlns.com/foaf/0.1/mbox_sha1sum"
+                },
+                "message": "An IRI cannot identify conflicting OWL property categories"
+              }
+            ],
+            "phase": "public-load",
+            "refusalNanos": [
+              43303300
+            ],
+            "sampleId": "js-cold-2",
+            "status": "failed",
+            "wallNanos": []
+          }
+        ],
+        "warm": {
+          "category": "UNPARSABLE_ONTOLOGY",
+          "checkpoints": [],
+          "details": {},
+          "message": "No eligible parser recognized the ontology document",
+          "networkAttempts": 0,
+          "parserFailures": [
+            {
+              "category": "OWL_SYNTAX_ERROR",
+              "details": {
+                "iri": "http://xmlns.com/foaf/0.1/mbox_sha1sum"
+              },
+              "message": "An IRI cannot identify conflicting OWL property categories"
+            }
+          ],
+          "phase": "public-load",
+          "refusalNanos": [
+            6304600,
+            4241200,
+            4698100,
+            3535500,
+            3405400
+          ],
+          "sampleId": "js-warm-0",
+          "status": "failed",
+          "wallNanos": []
+        }
+      },
+      "work": {
+        "status": "diagnostic-only",
+        "reason": "An independent untimed comparison has not established equivalent completed loads"
+      },
+      "javaSeries": {
+        "caseId": "4433d2d03dbba3757cdb0847f56333d1fb50dc1b3136c194563156d0de752a2d",
+        "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26"
+      }
+    }
+  ],
+  "catalogueCommit": "2e3eb9085468cbfdcbf22ad45e4cc0659b1da879",
+  "javaSeries": {
+    "caseId": "4433d2d03dbba3757cdb0847f56333d1fb50dc1b3136c194563156d0de752a2d",
+    "executionId": "a46df045c985d169a9fa78b15cf4126d1cd50462342864bfc9a481a7287bfb26",
+    "cold": [
+      {
+        "axioms": 551,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 37391440,
+            "peakRssBytes": 107294720,
+            "phase": "before",
+            "rssBytes": 107294720
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 9841120,
+            "peakRssBytes": 134082560,
+            "phase": "after",
+            "rssBytes": 134066176
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-0",
+        "status": "completed",
+        "wallNanos": [
+          140092600
+        ]
+      },
+      {
+        "axioms": 551,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 37375040,
+            "peakRssBytes": 107823104,
+            "phase": "before",
+            "rssBytes": 107823104
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 10648640,
+            "peakRssBytes": 134176768,
+            "phase": "after",
+            "rssBytes": 134176768
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-1",
+        "status": "completed",
+        "wallNanos": [
+          142174000
+        ]
+      },
+      {
+        "axioms": 551,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 37375040,
+            "peakRssBytes": 107528192,
+            "phase": "before",
+            "rssBytes": 107528192
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 10701224,
+            "peakRssBytes": 133722112,
+            "phase": "after",
+            "rssBytes": 133705728
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-2",
+        "status": "completed",
+        "wallNanos": [
+          140634000
+        ]
+      }
+    ],
+    "warm": {
+      "axioms": 551,
+      "checkpoints": [],
+      "networkAttempts": 0,
+      "sampleId": "java-warm-0",
+      "status": "completed",
+      "wallNanos": [
+        15481500,
+        11534800,
+        10468300,
+        9461000,
+        10620800
+      ]
+    },
+    "basis": "8a9b725a584cdbdc5045ed9913bd499a50d6aa4fcc144d026d4bd5bafaffa338",
+    "load": {
+      "ontology": {
+        "identity": {
+          "ontologyIRI": "http://xmlns.com/foaf/0.1/",
+          "versionIRI": null
+        },
+        "counts": {
+          "axioms": 551,
+          "directImports": 0,
+          "ontologyAnnotations": 2,
+          "anonymousIndividuals": 0
+        },
+        "imports": [],
+        "closure": [
+          {
+            "ontologyIRI": "http://xmlns.com/foaf/0.1/",
+            "versionIRI": null
+          }
+        ],
+        "unparsedRdf": [
+          "<http://xmlns.com/foaf/0.1/maker> <http://www.w3.org/2002/07/owl#equivalentProperty> <http://purl.org/dc/terms/creator>."
+        ]
+      },
+      "status": "completed"
+    }
+  }
+}
