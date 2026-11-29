@@ -10,6 +10,8 @@ Historical observations below retain their original JDK identities.
 
 Open the [Java and JavaScript comparison report](../../docs/performance/java-js-comparison/index.html) from a checkout to use its filters, sortable tables and evidence links.
 It includes structural and load observations, all timing and memory groups, and the separate equal-work summaries.
+For the four Universal Ontology roots and six WebVOWL examples, the [profiling study](../../docs/performance/ontology-load-profiling/README.md) explains the costs behind the load and worker timings.
+The [API member inventory](../../docs/compatibility/0.1.0-api-delta.md#complete-member-performance-disposition) maps public symbols to the workload IDs used in the report.
 The selected measurements live beside the HTML.
 These commands regenerate and check the report offline in a full clone with the repository tools installed.
 
@@ -68,9 +70,7 @@ Use `--capture-unpaired-model` when a diagnosis specifically needs a Java Functi
 The report gives the pinned input and the local `materialize` command for each source-backed literal range.
 The [one-time migration adapter](https://github.com/Hadden-Industries/owlapi/blob/79e1b96d3dc803a869974e9797af242dd345781f/util/owlapi-reference/import-comparison-report.mjs) records how the first portable selection was assembled.
 
-For the two packages in the first portable selection, npm 12.2.3 packed 225 files from each linked source commit.
-Run `npm pack --ignore-scripts` at the measured revision and compare its archive digest with the subject table.
-The [plans at the cutover](https://github.com/Hadden-Industries/owlapi/tree/343a2e5717955e12f685b106818e25d5563fa451/docs/plans) retain their links to the corresponding performance studies.
+For an installed candidate, run `npm pack --ignore-scripts` at the recorded source revision and compare its archive digest with the subject table.
 
 ## Java/JS comparison
 
@@ -253,8 +253,6 @@ A ratio requires equivalent untimed structural evidence at the selected profile 
 The verifier checks the requested sample counts and calculates the summary from the retained observations.
 Imported loads qualify for ratios only after independent agreement on every model in the loaded closure.
 Mixed or incomplete loads retain their diagnostic observations.
-The November six-ontology run includes full string/stream model comparisons, individual trial peaks, allocation samples and heap readings after releasing each ontology.
-[Six-ontology transport measurements](https://github.com/Hadden-Industries/owlapi/blob/343a2e5717955e12f685b106818e25d5563fa451/docs/performance/2026-11-25-six-ontology-memory.json)
 The `api-benchmarks` suite carries the 70 generated workload IDs and their raw historical or live observations.
 Use `--benchmark-mode live` to collect fresh Java timings with the selected JDK and run the independent API witness on the same fixture sizes and source.
 Use the same `--candidate` directory for the API timings, their semantic witness, and the ontology comparisons.
@@ -269,7 +267,7 @@ The `memory/` receipts preserve the individual observations.
 Memory ratios require matching work and an independent semantic witness for the selected profile.
 Warm timing samples keep their engine-specific heap deltas as diagnostics.
 Each workload/profile row records a ratio only when its observations pass the equal-work checks.
-Historical rows retain their Java baseline digest and diagnostic status.
+The subject and method columns identify the recorded Java baseline and its relationship to each JS observation.
 
 Use `--suite paired-corpus --measure structure,behavior,performance` for the catalogue's selected benchmark roots.
 The roster includes 75 OBO roots, four published Universal Ontology roots, four W3C inputs (SKOS, OWL-Time in Turtle and RDF/XML, and Gregorian time), and the six OWL sources behind WebVOWL’s packaged chooser entries.
@@ -299,7 +297,7 @@ Run `prepare`, `run`, and `verify` with the same selection, retained candidate, 
 `--benchmark-mode refresh --java-baseline <absolute-file>` replaces a complete Java baseline.
 `--benchmark-mode missing --java-baseline <absolute-file>` measures only missing workload IDs using the same generator, parameters, platform, Java version and OWLAPI distribution.
 Run `verify` with the same mode, baseline path and fixture selectors.
-The default frozen mode reads the rc.3 Java observations from their immutable Git revision.
+The frozen API mode reads the rc.3 Java observations from their immutable Git revision for reproduction.
 Refresh and missing-row operations write to a caller-supplied path or the ignored campaign baseline directory.
 
 Use `--scenario strict-first` to measure a separate downstream retry.

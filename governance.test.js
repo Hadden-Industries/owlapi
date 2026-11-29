@@ -22,6 +22,7 @@ import {
 import { verifyLocalReleaseTag } from "./scripts/verify-release-tag.mjs";
 import { stableJson } from "./scripts/canonical-json.mjs";
 import { CI_RUNTIME } from "./scripts/runtime-policy.mjs";
+import { BENCHMARK_DEFINITIONS } from "./util/benchmark-owlapi-java-parity.mjs";
 import { refreshReviewFacts } from "./util/refresh-review-facts.mjs";
 
 const require = createRequire(import.meta.url);
@@ -2184,7 +2185,7 @@ describe("owlapi governance artifacts", () => {
     );
     expect(delta).toContain(`Current registry SHA-256: \`${digest}\``);
     expect(delta).toContain(
-      `Performance coverage SHA-256: \`${sha256(readFileSync(new URL("./docs/performance/java-api-benchmark-coverage.json", import.meta.url)))}\``,
+      `Shared API workload definitions have SHA-256 \`${sha256(stableJson(BENCHMARK_DEFINITIONS))}\``,
     );
     for (const path of ["API.md", "docs/compatibility/java-api-surface.md"]) {
       const view = readFileSync(new URL(`./${path}`, import.meta.url), "utf8");
@@ -3652,7 +3653,7 @@ Neither this NOTICE nor the package licence replaces those upstream terms.
       "utf8",
     );
     expect(migrationStatus).toContain(
-      "310/312 reconstructed; 2/2 governed strict rejections",
+      "(../conformance/generated/w3c-owl2-rdf-to-owl.json)",
     );
     const normalizedRdfToOwlLesson = rdfToOwlLesson.replace(/\s+/gu, " ");
     expect(normalizedRdfToOwlLesson).toContain(

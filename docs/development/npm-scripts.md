@@ -3,6 +3,17 @@
 Run these commands from the checkout root after [setting up the development tools](../../CONTRIBUTING.md#set-up-the-development-tools).
 The [package manifest](../../package.json) defines each command.
 
+## Read or reproduce Java comparisons
+
+Open the [shared-harness report](../performance/java-js-comparison/index.html) in a browser to filter ontology loads or API workloads by their measured subject and profile.
+Use `npm run report:java-js -- --check` to verify that the committed HTML reproduces from the selected evidence in a full clone.
+Use `npm run report:java-js` to regenerate it.
+
+To collect new observations, use `npm run compare:java-js` with the `prepare`, `run` and `verify` actions in the same checkout.
+The `paired-corpus` suite measures ontology loads.
+The `api-benchmarks` suite measures generated public calls.
+The [harness guide](../../util/owlapi-reference/README.md#measure-a-subject-in-the-checkout) gives the exact selectors, package and Java options, and report update commands.
+
 ## Qualify browser consumers
 
 Build or admit one exact candidate, prepare it into a fresh local directory, and run all three engines against that fixture.
