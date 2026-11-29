@@ -70,6 +70,19 @@ test("a reified self target missing its property retains the literal and uses th
   ).toBe(false);
 });
 
+test("a reified target uses its declared complement before native error recovery", async () => {
+  const axioms =
+    await nativeTurtle(`:D a owl:Class . _:r a owl:Class; owl:complementOf :D; owl:hasSelf true .
+    [] a owl:Axiom; owl:annotatedSource :C; owl:annotatedProperty rdfs:subClassOf;
+      owl:annotatedTarget _:r; rdfs:label "one" .`);
+  const subclass = axioms.find((a) => a.kind === "OWLSubClassOfAxiom");
+  expect(subclass.superClass.kind).toBe("OWLObjectComplementOf");
+  expect(subclass.annotations.map((a) => a.value.lexicalForm)).toEqual(["one"]);
+  expect(
+    axioms.filter((a) => a.kind === "OWLAnnotationAssertionAxiom"),
+  ).toHaveLength(1);
+});
+
 test("an orphan self restriction preserves typing from an unrelated hasValue before keys", async () => {
   const axioms = await nativeTurtle(`
     :i a [ a owl:Restriction; owl:onProperty :p; owl:hasValue "a" ] .

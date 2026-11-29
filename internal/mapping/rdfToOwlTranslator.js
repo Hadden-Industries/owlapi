@@ -1346,7 +1346,7 @@ class RdfGraphInterpreter {
       this.#addAxiomWithAnnotationGroups(
         this.#dataFactory.getOWLSubClassOfAxiom(
           await this.#classExpression(base.subject, 0),
-          await this.#reifiedSelfClass(base.object),
+          await this.#classExpression(base.object, 0, true),
         ),
         await this.#axiomAnnotationGroups(base),
       );
@@ -1436,19 +1436,6 @@ class RdfGraphInterpreter {
       }
     }
     return visited;
-  }
-
-  #reifiedSelfClass(term) {
-    if (this.#outgoing(term, OWL_VOCABULARY.onProperty).length)
-      return this.#classExpression(term, 0);
-    const key = termKey(term);
-    if (!this.#classExpressionCache.has(key)) {
-      const iri = this.#iri.create(
-        "http://org.semanticweb.owlapi/error#Error" + ++javaParseErrorNumber,
-      );
-      this.#classExpressionCache.set(key, this.#dataFactory.getOWLClass(iri));
-    }
-    return this.#classExpressionCache.get(key);
   }
 
   #recordRdfsRole(term, type, origin = "use") {
@@ -4710,7 +4697,7 @@ class RdfGraphInterpreter {
     }
   }
 
-  async #classExpression(term, depth) {
+  async #classExpression(term, depth, recoverUnrecognized = false) {
     this.#checkExpressionDepth(depth);
     if (term.termType === "NamedNode") {
       if (
@@ -4764,7 +4751,16 @@ class RdfGraphInterpreter {
       const hasRestrictionShape =
         this.#outgoing(term, OWL_VOCABULARY.onProperty).length > 0 ||
         this.#outgoing(term, OWL_VOCABULARY.onProperties).length > 0;
-      if (patterns.length + Number(hasRestrictionShape) !== 1) {
+      const shapeCount = patterns.length + Number(hasRestrictionShape);
+      if (recoverUnrecognized && shapeCount === 0) {
+        const iri = this.#iri.create(
+          "http://org.semanticweb.owlapi/error#Error" + ++javaParseErrorNumber,
+        );
+        const recovered = this.#dataFactory.getOWLClass(iri);
+        this.#classExpressionCache.set(key, recovered);
+        return recovered;
+      }
+      if (shapeCount !== 1) {
         throw new OWLSyntaxError(
           "An anonymous class expression must have exactly one recognized OWL shape",
           { nodeID: term.value },
