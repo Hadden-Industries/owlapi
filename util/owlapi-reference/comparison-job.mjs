@@ -48,6 +48,71 @@ export async function runWindowsComparisonJob(request, environment, worker) {
     "v1.0",
     "powershell.exe",
   );
+  return comparisonChild(
+    request,
+    { ...environment, memoryBudgetMiB: budgetMiB, nodeHeapMiB, javaHeapMiB },
+    (path) =>
+      execute(
+        powershell,
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-File",
+          launcher,
+          "-NodeExecutable",
+          process.execPath,
+          "-Worker",
+          worker,
+          "-RequestFile",
+          path,
+          "-BudgetMiB",
+          String(budgetMiB),
+          "-NodeHeapMiB",
+          String(nodeHeapMiB),
+          "-ParentProcessId",
+          String(process.pid),
+          ...(process.execArgv.includes("--expose-gc") ? ["-ExposeGc"] : []),
+        ],
+        { windowsHide: true, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 },
+      ),
+  );
+}
+
+/** Warm API calls run inside the controller; apply the requested heap before any candidate code is imported. */
+export function runNodeHeapComparison(request, environment, worker) {
+  const flag = comparisonNodeHeapFlag(environment.nodeHeapMiB);
+  return comparisonChild(request, environment, (path) =>
+    execute(
+      process.execPath,
+      [
+        ...(process.execArgv.includes("--expose-gc") ? ["--expose-gc"] : []),
+        flag,
+        worker,
+        "--node-heap-comparison",
+        path,
+      ],
+      {
+        windowsHide: true,
+        encoding: "utf8",
+        maxBuffer: 32 * 1024 * 1024,
+        env: {
+          ...process.env,
+          NODE_OPTIONS: [process.env.NODE_OPTIONS, flag]
+            .filter(Boolean)
+            .join(" "),
+        },
+      },
+    ),
+  );
+}
+
+export function comparisonNodeHeapFlag(heap) {
+  if (!Number.isSafeInteger(heap) || heap < 64)
+    throw Error("Node heap must be an integer of at least 64 MiB");
+  return "--max-old-space-size=" + heap;
+}
+
+async function comparisonChild(request, environment, launch) {
   const directory = await mkdtemp(join(tmpdir(), "owlapi-comparison-job-"));
   try {
     const path = join(directory, "request.json");
@@ -58,36 +123,11 @@ export async function runWindowsComparisonJob(request, environment, worker) {
         environment: {
           ...environment,
           localSeeds: [...(environment.localSeeds ?? [])],
-          memoryBudgetMiB: budgetMiB,
-          nodeHeapMiB,
-          javaHeapMiB,
         },
-      }),
+      }) + "\n",
       { flag: "wx" },
     );
-    const { stderr } = await execute(
-      powershell,
-      [
-        "-NoProfile",
-        "-NonInteractive",
-        "-File",
-        launcher,
-        "-NodeExecutable",
-        process.execPath,
-        "-Worker",
-        worker,
-        "-RequestFile",
-        path,
-        "-BudgetMiB",
-        String(budgetMiB),
-        "-NodeHeapMiB",
-        String(nodeHeapMiB),
-        "-ParentProcessId",
-        String(process.pid),
-        ...(process.execArgv.includes("--expose-gc") ? ["-ExposeGc"] : []),
-      ],
-      { windowsHide: true, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 },
-    );
+    const { stderr } = await launch(path);
     try {
       return JSON.parse(await readFile(join(directory, "result.json"), "utf8"));
     } catch (cause) {
@@ -98,7 +138,7 @@ export async function runWindowsComparisonJob(request, environment, worker) {
       );
     }
   } catch (error) {
-    const diagnostic = error.stderr?.trim() ?? error.message;
+    const diagnostic = error.stderr?.trim() || error.message;
     throw new Error(
       `Comparison memory job failed: ${diagnostic.slice(0, 4096)}`,
       { cause: error },

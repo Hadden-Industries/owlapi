@@ -63,7 +63,11 @@ import {
   installedDependencyGraphIdentity,
   reconcileCorpusReceipts,
 } from "./comparison-release-evidence.mjs";
-import { runWindowsComparisonJob } from "./comparison-job.mjs";
+import {
+  comparisonNodeHeapFlag,
+  runNodeHeapComparison,
+  runWindowsComparisonJob,
+} from "./comparison-job.mjs";
 import { normalizeTransportCapture } from "./comparison-transport.mjs";
 import {
   matchesRecordedIfcowlMismatch,
@@ -301,7 +305,7 @@ async function observeJs(request, directory, environment) {
   const resultPath = join(directory, "js-load.json");
   const process = await executeComparisonProcess(
     processExecPath,
-    [jsWorker, requestPath, resultPath],
+    [...nodeHeapArguments(environment), jsWorker, requestPath, resultPath],
     {
       cwd: directory,
       timeout: environment.timeoutMs ?? 120_000,
@@ -522,7 +526,8 @@ function matchesStrictFirstAttempts(attempts) {
         attempts[1].status === "completed";
 }
 
-function caseVerdict(definition, measurements, js, native, performance) {
+/** Reconcile the independently observed settings and outcomes for the requested measurements. */
+export function caseVerdict(definition, measurements, js, native, performance) {
   const offline =
     js.networkRequests?.length === 0 &&
     (definition.transport
@@ -790,6 +795,10 @@ function caseVerdict(definition, measurements, js, native, performance) {
               accepted &&
               performance.comparison.completedSamples) ||
             (performance?.comparison.status === "diagnostic-only" &&
+              offline &&
+              matchedProfiles &&
+              matchedDocument &&
+              matchedLoader &&
               (measurements.length === 1 ||
                 (definition.scenario === "strict-first" && accepted)))
           ? "diagnostic-only"
@@ -836,8 +845,12 @@ function summarizeLoadPerformance(
   );
   if (
     limits.length &&
-    ![...samples.js.cold, samples.js.warm].every((sample) =>
-      limits.every(([name, value]) => sample?.documentLimits?.[name] === value),
+    ![...samples.js.cold, samples.js.warm].every(
+      (sample) =>
+        (sample?.kind === "worker-error" && sample.status === "failed") ||
+        limits.every(
+          ([name, value]) => sample?.documentLimits?.[name] === value,
+        ),
     )
   ) {
     throw new Error(
@@ -908,11 +921,7 @@ async function samplePublicLoads({
         worker = {
           file: processExecPath,
           args: [
-            ...(isolated &&
-            environment.nodeHeapMiB &&
-            process.platform !== "win32"
-              ? [`--max-old-space-size=${environment.nodeHeapMiB}`]
-              : []),
+            ...nodeHeapArguments(environment),
             ...(isolated?.allocationProfile
               ? [
                   "--heap-prof",
@@ -947,6 +956,7 @@ async function samplePublicLoads({
     } catch (error) {
       return {
         ...errorRecord(error),
+        kind: "worker-error",
         caseId,
         executionId,
         sampleId: name,
@@ -1156,19 +1166,20 @@ async function observeCase(
   try {
     const observed = await observeJs(jsRequest, directory, environment);
     js = observed.result;
+    if (
+      js.effectiveSettings?.behaviorProfileId !==
+        definition.behaviorProfileId ||
+      js.effectiveSettings?.parsingMode !== definition.parsingMode ||
+      js.effectiveSettings?.defaultBehaviorProfileId !== normativeProfile
+    )
+      throw new Error(
+        "JS worker returned the wrong effective behavior profile or parsing mode",
+      );
     jsEvidence = {
       name: "js-load.json",
       sha256: sha256(observed.bytes),
       byteLength: observed.bytes.length,
     };
-    if (
-      js.effectiveSettings?.behaviorProfileId !==
-        definition.behaviorProfileId ||
-      js.effectiveSettings?.defaultBehaviorProfileId !== normativeProfile
-    )
-      throw new Error(
-        "JS worker returned the wrong effective behavior profile",
-      );
   } catch (error) {
     js = { load: errorRecord(error) };
   }
@@ -1308,6 +1319,15 @@ function publicCorpusRow({
     ...(receipt ? { receipt } : {}),
     ...(artifacts ? { artifacts } : {}),
   };
+}
+
+/** Authenticate the outer row against the complete case under the same presentation as the writer. */
+export function assertPublishedComparisonRow(row, complete, publicReceipts) {
+  if (
+    comparisonIdentity(row) !==
+    comparisonIdentity(publicReceipts ? publicCorpusRow(complete) : complete)
+  )
+    throw Error("Published comparison row differs from its case receipt");
 }
 
 /** Bind installed qualification to the original tarball and actual module bytes. */
@@ -1671,7 +1691,10 @@ async function verifyNativeObservations(entries, measurements, options) {
     if (
       full &&
       (full.executionId !== executionId ||
-        comparisonIdentity(full.java?.evidence) !== comparisonIdentity(pin))
+        full.caseId !== caseId ||
+        (full.java?.evidence
+          ? comparisonIdentity(full.java.evidence) !== comparisonIdentity(pin)
+          : full.status !== "failed"))
     )
       throw Error("Native result disagrees with completed case");
     const observation = { input: definition.input.id, caseId, native: pin };
@@ -1827,6 +1850,19 @@ async function verifyComparison(entries, measurements, options) {
         caseId,
         executionId,
       );
+      const {
+        schemaVersion: version,
+        executionId: origin,
+        ...caseResult
+      } = receipt;
+      const fromReceipt = {
+        input: input.id,
+        ...caseResult,
+        receipt: row.receipt,
+      };
+      if (version !== 1 || origin !== executionId)
+        throw Error("Unexpected comparison receipt identity");
+      assertPublishedComparisonRow(row, fromReceipt, options.publicReceipts);
       if (options.isolatedLoad) {
         const raw = await readEvidence(
           caseDirectory,
@@ -1888,15 +1924,7 @@ async function verifyComparison(entries, measurements, options) {
           evidence: receipt.evidence,
           receipt: row.receipt,
         };
-        if (
-          comparisonIdentity(row) !==
-          comparisonIdentity(
-            options.publicReceipts ? publicCorpusRow(published) : published,
-          )
-        )
-          throw new Error(
-            "Published isolated load row disagrees with its receipt",
-          );
+        assertPublishedComparisonRow(row, published, options.publicReceipts);
         cases.push({ input: input.id, caseId, ...rebuilt });
         continue;
       }
@@ -1914,6 +1942,22 @@ async function verifyComparison(entries, measurements, options) {
         caseId,
         executionId,
       );
+      for (const [summary, load] of [
+        [receipt.js, js.load],
+        [receipt.java, native.javaLoad],
+      ]) {
+        if (
+          !load ||
+          summary.load !== load.status ||
+          (load.status === "failed"
+            ? !summary.failure ||
+              comparisonIdentity(summary.failure) !== comparisonIdentity(load)
+            : summary.failure !== undefined)
+        )
+          throw Error(
+            "Engine load summary differs from its worker observation",
+          );
+      }
       await verifyWorkerArtifacts(caseDirectory, js, native);
       const performance = measurements.includes("performance")
         ? await readEvidence(
@@ -2747,6 +2791,12 @@ async function executeComparisonCases(request, environment, available) {
   return report;
 }
 
+function nodeHeapArguments(environment) {
+  if (process.platform === "win32" || environment.nodeHeapMiB === undefined)
+    return [];
+  return [comparisonNodeHeapFlag(environment.nodeHeapMiB)];
+}
+
 /** Run the same plan, workers and report protocol from CLI and programmatic callers. */
 export function runComparison(request, environment = {}) {
   if (
@@ -2775,6 +2825,16 @@ export function runComparison(request, environment = {}) {
       fileURLToPath(import.meta.url),
     );
   }
+  if (
+    request.action === "run" &&
+    request.suite === "api-benchmarks" &&
+    nodeHeapArguments(environment).length
+  )
+    return runNodeHeapComparison(
+      request,
+      environment,
+      fileURLToPath(import.meta.url),
+    );
   return executeComparison(request, environment);
 }
 
@@ -2936,9 +2996,21 @@ if (
   pathToFileURL(resolve(process.argv[1])).href === import.meta.url
 ) {
   try {
-    if (process.argv[2] === "--protected-comparison") {
+    if (
+      ["--protected-comparison", "--node-heap-comparison"].includes(
+        process.argv[2],
+      )
+    ) {
       const { request, environment } = await readJson(process.argv[3]);
-      if (
+      if (process.argv[2] === "--node-heap-comparison") {
+        if (
+          process.platform === "win32" ||
+          request.action !== "run" ||
+          request.suite !== "api-benchmarks" ||
+          !process.execArgv.includes(nodeHeapArguments(environment)[0])
+        )
+          throw Error("The API comparison requires its requested Node heap");
+      } else if (
         process.platform !== "win32" ||
         process.env.OWLAPI_COMPARISON_JOB_MIB !==
           String(environment.memoryBudgetMiB) ||

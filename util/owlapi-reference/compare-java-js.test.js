@@ -5,16 +5,22 @@ import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 import {
+  assertPublishedComparisonRow,
+  caseVerdict,
   captureHarnessIdentity,
   comparisonCases,
   runComparison,
 } from "./compare-java-js.mjs";
+
 import {
   bindLinuxBehaviorBaseline,
   referenceCaptureBaseline,
   referenceCaptureVerdicts,
 } from "./comparison-reference-captures.mjs";
-import { runWindowsComparisonJob } from "./comparison-job.mjs";
+import {
+  runNodeHeapComparison,
+  runWindowsComparisonJob,
+} from "./comparison-job.mjs";
 import {
   executeComparisonProcess,
   oracleLockPath,
@@ -68,6 +74,74 @@ import {
   matchesScopedRules,
   observeScopedRules,
 } from "./comparison-scoped-swrl.mjs";
+
+test("a performance-only diagnostic requires the requested offline worker settings", () => {
+  const input = { documentIRI: "urn:probe", syntax: "turtle" };
+  const definition = {
+    input,
+    imports: [],
+    behaviorProfileId: "normative-v1",
+    parsingMode: "strict",
+    scenario: "direct-load",
+  };
+  const js = {
+    effectiveSettings: {
+      ...input,
+      behaviorProfileId: "normative-v1",
+      parsingMode: "strict",
+      defaultBehaviorProfileId: "normative-v1",
+    },
+    load: { status: "completed" },
+    networkRequests: [],
+  };
+  const native = {
+    effectiveSettings: input,
+    javaLoad: { status: "completed" },
+    networkAttempts: 0,
+    structure: { status: "match" },
+  };
+  const verdict = () =>
+    caseVerdict(definition, ["performance"], js, native, {
+      comparison: { status: "diagnostic-only" },
+    });
+  expect(verdict().status).toBe("diagnostic-only");
+  native.networkAttempts = 1;
+  expect(verdict().status).toBe("incomplete");
+  native.networkAttempts = 0;
+  js.effectiveSettings.parsingMode = "compatible";
+  expect(verdict().status).toBe("incomplete");
+});
+test("full and public report rows must reproduce the verdict and the fields they expose", () => {
+  const publicRow = {
+    caseId: "a",
+    input: "root",
+    status: "incomplete",
+    measures: { structure: "blocked" },
+    receipt: { name: "result.json" },
+  };
+  const actual = {
+    ...publicRow,
+    offline: true,
+    js: { load: "failed" },
+    java: { load: "completed" },
+  };
+  assertPublishedComparisonRow(actual, actual, false);
+  assertPublishedComparisonRow(publicRow, actual, true);
+  expect(() =>
+    assertPublishedComparisonRow(
+      { ...actual, js: { load: "completed" } },
+      actual,
+      false,
+    ),
+  ).toThrow(/row differs/u);
+  expect(() =>
+    assertPublishedComparisonRow(
+      { ...publicRow, status: "passed" },
+      actual,
+      true,
+    ),
+  ).toThrow(/row differs/u);
+});
 
 test("scoped rule evidence requires the reviewed digest, counts, annotation and head memberships", () => {
   const profile = {
@@ -3094,4 +3168,32 @@ test("a multi-megabyte completed diff is usable and a partial result is refused"
     await expect(readNativeComparisonResult(request)).rejects.toThrow(
       "length differs",
     );
+  }));
+
+test("the API timing controller and its ordinary Node children inherit the selected heap", () =>
+  withScratch(async (directory) => {
+    const worker = join(directory, "heap-probe.mjs");
+    await writeFile(
+      worker,
+      `import {execFileSync} from "node:child_process";
+import {readFileSync,writeFileSync} from "node:fs";
+import {dirname,join} from "node:path";
+import {getHeapStatistics} from "node:v8";
+const file=process.argv[3],bytes=readFileSync(file);
+const child=Number(execFileSync(process.execPath,["-p","require('node:v8').getHeapStatistics().heap_size_limit"],{encoding:"utf8"}));
+writeFileSync(join(dirname(file),"result.json"),JSON.stringify({main:getHeapStatistics().heap_size_limit,child,flag:process.execArgv.includes("--max-old-space-size=96"),lf:bytes.at(-1)}));`,
+    );
+    const result = await runNodeHeapComparison(
+      { action: "run", suite: "api-benchmarks" },
+      { nodeHeapMiB: 96 },
+      worker,
+    );
+    expect(result).toMatchObject({ flag: true, lf: 10 });
+    const reference = await executeComparisonProcess(process.execPath, [
+      "--max-old-space-size=96",
+      "-p",
+      "require('node:v8').getHeapStatistics().heap_size_limit",
+    ]);
+    expect(result.main).toBe(Number(reference.stdout));
+    expect(result.child).toBe(Number(reference.stdout));
   }));

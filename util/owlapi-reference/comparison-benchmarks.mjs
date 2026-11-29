@@ -710,7 +710,7 @@ async function collectBenchmarkMemory(
                   packageDirectory: selected.packageDirectory,
                   consumerDirectory: selected.consumerDirectory,
                 }),
-          }),
+          }) + "\n",
         );
         try {
           samples[engine].push(
