@@ -1,12 +1,22 @@
 import { execFileSync } from "node:child_process";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
+import {
+  access,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { comparisonIdentity } from "./comparison-evidence.mjs";
-import { sha256 } from "./comparison-evidence.mjs";
+import { comparisonIdentity, sha256 } from "./comparison-evidence.mjs";
 import { verifySourceAtCommit } from "./comparison-report-git.mjs";
 import { nativeReportBasis } from "./comparison-report-evidence.mjs";
-import { mergeReportUpdate } from "./comparison-report-update.mjs";
+import {
+  mergeReportUpdate,
+  reconcileAbandonedPromotion,
+} from "./comparison-report-update.mjs";
 
 const runA = "a".repeat(64),
   runB = "b".repeat(64);
@@ -41,6 +51,48 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   if (repository) await rm(repository, { recursive: true, force: true });
+});
+
+test("another promoter preserves a live publication, authenticates a crashed predecessor, and restores it before retry", async () => {
+  const root = await mkdtemp(join(repository, "promotion-")),
+    stage = await mkdtemp(join(root, "selection-"));
+  const directory = join(repository, "report"),
+    predecessor = join(stage, "predecessor"),
+    claim = join(root, "promotion.json"),
+    content = "retained report\n";
+  const blob = git(["hash-object", "-w", "--stdin"], content),
+    tree = git(["mktree"], "100644 blob " + blob + "\tindex.html\n");
+  await mkdir(predecessor);
+  await writeFile(join(predecessor, "index.html"), content);
+  const owner = {
+    pid: process.pid,
+    path: "report",
+    stage,
+    tree,
+    token: "test-owned-attempt",
+  };
+  await writeFile(claim, JSON.stringify(owner));
+  await expect(
+    reconcileAbandonedPromotion(repository, directory, root),
+  ).rejects.toThrow(/already in progress/u);
+  const exited = Number(
+    execFileSync(process.execPath, ["-p", "process.pid"], {
+      encoding: "utf8",
+      windowsHide: true,
+    }),
+  );
+  await writeFile(claim, JSON.stringify({ ...owner, pid: exited }));
+  await writeFile(join(predecessor, "index.html"), "a concurrent local edit");
+  await expect(
+    reconcileAbandonedPromotion(repository, directory, root),
+  ).rejects.toThrow(/different predecessor/u);
+  expect(await readFile(join(predecessor, "index.html"), "utf8")).toBe(
+    "a concurrent local edit",
+  );
+  await writeFile(join(predecessor, "index.html"), content);
+  await reconcileAbandonedPromotion(repository, directory, root);
+  expect(await readFile(join(directory, "index.html"), "utf8")).toBe(content);
+  await expect(access(claim)).rejects.toMatchObject({ code: "ENOENT" });
 });
 
 function fixture() {

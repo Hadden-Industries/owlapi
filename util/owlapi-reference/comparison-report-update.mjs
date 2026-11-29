@@ -79,7 +79,6 @@ async function verifiedContext(
   const revision = options.sourceCommit ?? binding.sourceCommit,
     method = options.harnessCommit ?? binding.harnessCommit;
   assert.match(revision, /^[a-f0-9]{40}$/u);
-  assert.match(method, /^[a-f0-9]{40}$/u);
   const target =
     options.targetLineage ??
     reportGit(repository, ["rev-parse", "HEAD"]).trim();
@@ -87,11 +86,7 @@ async function verifiedContext(
     isAncestor(repository, revision, target),
     "Source commit is outside the selected lineage",
   );
-  assert.equal(
-    await captureHarnessIdentity(method),
-    harness,
-    "The measured harness differs from its proposed Git revision",
-  );
+  await verifyMethodRevision(repository, method, harness, target);
   if (measured.mode === "SOURCE")
     await verifySourceAtCommit(repository, measured, revision);
   else
@@ -111,6 +106,23 @@ function share(map, value) {
   const key = comparisonIdentity(value);
   map[key] = value;
   return key;
+}
+
+async function verifyMethodRevision(repository, method, digest, target) {
+  assert.match(method, /^[a-f0-9]{40}$/u);
+  assert.ok(
+    isAncestor(
+      repository,
+      method,
+      target ?? reportGit(repository, ["rev-parse", "HEAD"]).trim(),
+    ),
+    "The measured method is outside the selected lineage",
+  );
+  assert.equal(
+    await captureHarnessIdentity(method),
+    digest,
+    "The measured harness differs from its proposed Git revision",
+  );
 }
 
 async function readNativeReportUpdate(directory, options, delta) {
@@ -153,10 +165,11 @@ async function readNativeReportUpdate(directory, options, delta) {
     executionId,
   );
   const method = options.harnessCommit ?? binding.harnessCommit;
-  assert.equal(
-    await captureHarnessIdentity(method),
+  await verifyMethodRevision(
+    options.repository ?? reportRepository,
+    method,
     harnessSha256,
-    "Native method differs from its recorded revision",
+    options.targetLineage,
   );
   delta.methods[harnessSha256] = { base: method };
   delta.executions[executionId] = {
@@ -488,6 +501,12 @@ export function mergeReportUpdate(
   }
   index.executions = { ...old.executions };
   for (const [id, fields] of Object.entries(incoming.executions ?? {})) {
+    if (old.javaOracle?.sha256)
+      assert.equal(
+        fields.oracle,
+        old.javaOracle.sha256,
+        "Java oracle classpath differs from the report baseline",
+      );
     const prior = index.executions[id] ?? {};
     for (const key of Object.keys(fields))
       if (Object.hasOwn(prior, key))
@@ -874,7 +893,8 @@ function livingProcess(pid) {
     throw error;
   }
 }
-async function reconcileAbandonedPromotion(repository, directory, root) {
+/** Recover a displaced, Git-authenticated predecessor only after its publisher has exited. */
+export async function reconcileAbandonedPromotion(repository, directory, root) {
   const claim = join(root, "promotion.json");
   if (!(await exists(claim))) return;
   const record = await json(claim);
