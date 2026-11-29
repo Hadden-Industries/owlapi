@@ -2916,7 +2916,10 @@ class RdfGraphInterpreter {
       subclassTargetsBySource.set(sourceKey, bySignature);
     }
     const baseTarget = bySignature.get(signature);
-    return baseTarget ? { baseTarget, targetQuads, source } : undefined;
+    return baseTarget &&
+      this.#termIndexKey(baseTarget) !== this.#termIndexKey(target)
+      ? { baseTarget, targetQuads, source }
+      : undefined;
   }
 
   #flatRestrictionSignature(quads) {

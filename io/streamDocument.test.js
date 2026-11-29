@@ -16,6 +16,14 @@ import {
 const input =
   'Ontology(<urn:streams> Declaration(Class(<urn:café>)) Declaration(AnnotationProperty(<urn:label>)) AnnotationAssertion(<urn:label> <urn:café> "🐈"))';
 
+test("an empty byte source observes a cancellation before its first read", () => {
+  const reason = new Error("cancelled");
+  const source = new StreamDocumentSource(new Uint8Array());
+  expect(() => source.openBytes(AbortSignal.abort(reason)).next()).toThrow(
+    reason,
+  );
+});
+
 test("buffered UTF-8 documents snapshot only the supplied view and replay independent chunks", async () => {
   const encoded = new TextEncoder().encode(input),
     backing = new Uint8Array(encoded.length + 8);

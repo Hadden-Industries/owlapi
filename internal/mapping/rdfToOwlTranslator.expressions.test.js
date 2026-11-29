@@ -13,6 +13,34 @@ const OWL = "http://www.w3.org/2002/07/owl#";
 const XSD = "http://www.w3.org/2001/XMLSchema#";
 const EX = "https://example.com/";
 
+test("an exact reified self target attaches its annotation without a detached-copy warning", async () => {
+  const source = new StringDocumentSource(
+    `@prefix : <urn:test:> . @prefix owl: <${OWL}> . @prefix rdfs: <${RDFS}> .
+    :o a owl:Ontology . :C a owl:Class . :p a owl:ObjectProperty .
+    :C rdfs:subClassOf _:r . _:r a owl:Restriction; owl:onProperty :p; owl:hasSelf true .
+    [] a owl:Axiom; owl:annotatedSource :C; owl:annotatedProperty rdfs:subClassOf; owl:annotatedTarget _:r; rdfs:label "one" .`,
+    { contentType: "text/turtle" },
+  );
+  const { ontology, documents } = await OWLManager.createOWLOntologyManager({
+    behaviorProfileId: "java-owlapi-5.5.1",
+  }).loadOntologyGraphFromOntologyDocument(source, {
+    parsingMode: "compatible",
+    collectWarnings: true,
+  });
+  const subclasses = [...ontology.getAxioms()].filter(
+    (a) => a.kind === "OWLSubClassOfAxiom",
+  );
+  expect(subclasses).toHaveLength(1);
+  expect(subclasses[0].annotations.map((a) => a.value.lexicalForm)).toEqual([
+    "one",
+  ]);
+  expect(
+    documents[0].context.diagnostics.some(
+      (d) => d.code === "RDF_DETACHED_SUBCLASS_ANNOTATION",
+    ),
+  ).toBe(false);
+});
+
 const nativeTurtle = async (body) => {
   const text = `@prefix : <urn:test:> . @prefix owl: <${OWL}> . @prefix rdfs: <${RDFS}> .
     :o a owl:Ontology . :C a owl:Class . ${body}`;

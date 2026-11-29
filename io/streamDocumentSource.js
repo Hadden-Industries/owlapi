@@ -24,9 +24,10 @@ function byteReader(bytes) {
     typedArray.byteLength.get.call(bytes),
   );
   return function* (signal) {
+    signal?.throwIfAborted();
     for (let start = 0; start < view.length; start += 65536) {
-      signal?.throwIfAborted();
       yield view.slice(start, start + 65536);
+      signal?.throwIfAborted();
     }
   };
 }
