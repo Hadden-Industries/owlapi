@@ -310,6 +310,34 @@
         "url": "https://raw.githubusercontent.com/BRENDA-Enzymes/BTO/fcba7305e162314d91e2886a615f48481ca0a49b/bto.owl",
         "redirects": []
       }
+    },
+    "f4605fa84dc63355ec792220cdeb4c89e11eb6a9afdbe964d58fc5337535a009": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/Hadden-Industries/universal-ontology/9a3b5bff5aeaff4540f14bdf65baeffc1c0d188d/src/external/goodrelations.owl",
+        "redirects": []
+      }
+    },
+    "e0e8c27a46d982266e6e5edce87b878162c83b56e456200d9bc43ddc89465472": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/Hadden-Industries/universal-ontology/9a3b5bff5aeaff4540f14bdf65baeffc1c0d188d/src/external/muto.rdf",
+        "redirects": []
+      }
+    },
+    "f38d4d259a922046c3de70010b84a6a922c5f1cbed5ead315a8007e29a461102": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/Hadden-Industries/universal-ontology/9a3b5bff5aeaff4540f14bdf65baeffc1c0d188d/src/external/personasonto.owl",
+        "redirects": []
+      }
+    },
+    "940b3992b2255d901e20839e930351b71bb10eef2f1d6550d54cefca28a67194": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/Hadden-Industries/universal-ontology/9a3b5bff5aeaff4540f14bdf65baeffc1c0d188d/src/external/protege-dc.owl",
+        "redirects": []
+      }
     }
   }
 }

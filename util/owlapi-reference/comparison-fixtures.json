@@ -2,6 +2,8 @@
   "schemaVersion": 1,
   "pairedCorpus": [
     "foaf",
+    "goodrelations",
+    "muto",
     "obo-ado",
     "obo-agro",
     "obo-aism",
@@ -78,6 +80,7 @@
     "obo-zfa",
     "obo-zfs",
     "ontovibe",
+    "personasonto",
     "sioc",
     "universal-ontology/core",
     "universal-ontology/extended",
@@ -745,6 +748,81 @@
       "acquisition": "publisher",
       "licenseLead": "SIOC Core Ontology publisher attribution and terms",
       "role": "root"
+    },
+    {
+      "id": "goodrelations",
+      "collection": "webvowl-examples",
+      "syntax": "rdfxml",
+      "byteLength": 186478,
+      "sha256": "f4605fa84dc63355ec792220cdeb4c89e11eb6a9afdbe964d58fc5337535a009",
+      "documentIRI": "http://purl.org/goodrelations/v1.owl",
+      "basePolicy": "recorded-request",
+      "source": {
+        "kind": "https",
+        "url": "https://www.heppnetz.de/ontologies/goodrelations/v1.owl",
+        "redirects": []
+      },
+      "acquisition": "publisher",
+      "licenseLead": "CC BY 3.0",
+      "role": "root"
+    },
+    {
+      "id": "muto",
+      "collection": "webvowl-examples",
+      "syntax": "rdfxml",
+      "byteLength": 18020,
+      "sha256": "e0e8c27a46d982266e6e5edce87b878162c83b56e456200d9bc43ddc89465472",
+      "documentIRI": "https://muto.socialtagging.org/core/v1.rdf",
+      "basePolicy": "recorded-request",
+      "source": {
+        "kind": "https",
+        "url": "https://muto.socialtagging.org/core/v1.rdf",
+        "redirects": []
+      },
+      "acquisition": "publisher",
+      "licenseLead": "CC BY 3.0",
+      "role": "root"
+    },
+    {
+      "id": "personasonto",
+      "collection": "webvowl-examples",
+      "syntax": "owlxml",
+      "byteLength": 74550,
+      "sha256": "f38d4d259a922046c3de70010b84a6a922c5f1cbed5ead315a8007e29a461102",
+      "documentIRI": "http://blankdots.com/open/personasonto.owl",
+      "basePolicy": "recorded-request",
+      "source": {
+        "kind": "https",
+        "url": "https://blankdots.com/open/personasonto.owl",
+        "redirects": []
+      },
+      "acquisition": "publisher",
+      "licenseLead": "CC BY-SA 3.0",
+      "imports": [
+        "protege-dc"
+      ],
+      "role": "root"
+    },
+    {
+      "id": "protege-dc",
+      "collection": "webvowl-examples",
+      "syntax": "rdfxml",
+      "byteLength": 11430,
+      "sha256": "940b3992b2255d901e20839e930351b71bb10eef2f1d6550d54cefca28a67194",
+      "documentIRI": "https://haddenindustries.com/ontology/external/protege-dc.owl",
+      "ontologyIRI": "http://protege.stanford.edu/plugins/owl/dc/protege-dc.owl",
+      "importIRIs": [
+        "http://protege.stanford.edu/plugins/owl/dc/protege-dc.owl"
+      ],
+      "basePolicy": "recorded-request",
+      "source": {
+        "kind": "https",
+        "url": "https://protege.stanford.edu/plugins/owl/dc/protege-dc.owl",
+        "redirects": []
+      },
+      "acquisition": "publisher",
+      "licenseLead": "Publisher terms for the Protege Dublin Core ontology",
+      "role": "module"
     },
     {
       "id": "eu-epo-core",
