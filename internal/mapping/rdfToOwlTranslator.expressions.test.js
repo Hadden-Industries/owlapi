@@ -25,6 +25,51 @@ const nativeTurtle = async (body) => {
   return [...ontology.getAxioms()];
 };
 
+test("repeated reifications of a copied self target preserve both axiom annotations", async () => {
+  const axioms = await nativeTurtle(`
+    :p a owl:ObjectProperty . :C rdfs:subClassOf [a owl:Restriction; owl:onProperty :p; owl:hasSelf false] .
+    _:copy a owl:Restriction; owl:onProperty :p; owl:hasSelf false .
+    [] a owl:Axiom; owl:annotatedSource :C; owl:annotatedProperty rdfs:subClassOf; owl:annotatedTarget _:copy; rdfs:label "one" .
+    [] a owl:Axiom; owl:annotatedSource :C; owl:annotatedProperty rdfs:subClassOf; owl:annotatedTarget _:copy; rdfs:label "two" .`);
+  const labels = axioms
+    .filter((a) => a.kind === "OWLSubClassOfAxiom")
+    .map((a) =>
+      a.annotations.map((annotation) => annotation.value.lexicalForm),
+    );
+  expect(labels.sort()).toEqual([["one"], ["two"]]);
+});
+
+test("an invalid literal subclass source leaves the self expression unowned", async () => {
+  const axioms = await nativeTurtle(`:p a owl:ObjectProperty .
+    [] a owl:Axiom; owl:annotatedProperty rdfs:subClassOf; owl:annotatedSource "C";
+      owl:annotatedTarget [a owl:Restriction; owl:onProperty :p; owl:hasSelf true] .`);
+  expect(
+    axioms.filter((a) => a.kind === "OWLAnnotationAssertionAxiom"),
+  ).toHaveLength(1);
+  expect(axioms.some((a) => a.kind === "OWLSubClassOfAxiom")).toBe(false);
+});
+
+test("a reified self target missing its property retains the literal and uses the native error class", async () => {
+  const axioms = await nativeTurtle(`
+    _:r owl:hasSelf true . [] a owl:Axiom; owl:annotatedSource :C;
+      owl:annotatedProperty rdfs:subClassOf; owl:annotatedTarget _:r; rdfs:label "one" .`);
+  const subclass = axioms.find((a) => a.kind === "OWLSubClassOfAxiom");
+  expect(subclass.superClass.iri.value).toMatch(
+    /^http:\/\/org\.semanticweb\.owlapi\/error#Error[1-9]\d*$/u,
+  );
+  expect(subclass.annotations.map((a) => a.value.lexicalForm)).toEqual(["one"]);
+  expect(
+    axioms.filter((a) => a.kind === "OWLAnnotationAssertionAxiom"),
+  ).toHaveLength(1);
+  expect(
+    axioms.some(
+      (a) =>
+        a.kind === "OWLDeclarationAxiom" &&
+        a.entity.iri.value === subclass.superClass.iri.value,
+    ),
+  ).toBe(false);
+});
+
 test("an orphan self restriction preserves typing from an unrelated hasValue before keys", async () => {
   const axioms = await nativeTurtle(`
     :i a [ a owl:Restriction; owl:onProperty :p; owl:hasValue "a" ] .
@@ -38,6 +83,22 @@ test("an orphan self restriction preserves typing from an unrelated hasValue bef
     ]),
   );
 });
+
+test.each(["owl:complementOf _:self", "owl:intersectionOf (:C _:self)"])(
+  "an independent anonymous %s does not claim its enclosed self restriction",
+  async (definition) => {
+    const axioms = await nativeTurtle(`:p a owl:ObjectProperty .
+      _:outer a owl:Class; ${definition} .
+      _:self a owl:Restriction; owl:onProperty :p; owl:hasSelf true .`);
+    expect(
+      axioms.filter(
+        (a) =>
+          a.kind === "OWLAnnotationAssertionAxiom" &&
+          a.property.iri.value === OWL + "hasSelf",
+      ),
+    ).toHaveLength(1);
+  },
+);
 
 test.each([
   [true, ""],

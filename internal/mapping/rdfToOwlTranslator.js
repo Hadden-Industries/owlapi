@@ -99,6 +99,8 @@ const classExpressionAxiomPredicates = new Set([
   RDFS_VOCABULARY.range,
   OWL_VOCABULARY.equivalentClass,
 ]);
+// OWLRDFConsumer.getErrorEntity numbers recovered error IRIs across managers.
+let javaParseErrorNumber = 0;
 const NON_ASSERTION_TYPES = new Set([
   ...RDF_AXIOM_NODE_TYPES,
   OWL_VOCABULARY.AnnotationProperty,
@@ -1329,8 +1331,11 @@ class RdfGraphInterpreter {
             null,
           )
         : undefined;
-    const deferredClasses = selfStatements?.size ? [] : undefined;
-    await this.#readExpressionDefinitions(deferredClasses);
+    const selfAncestors = selfStatements?.size
+      ? this.#selfExpressionAncestors(selfStatements)
+      : undefined;
+    const deferredClasses =
+      await this.#readExpressionDefinitions(selfAncestors);
     await this.#readNamedDatatypeRestrictions();
     await this.#readRetainedRdfs();
     await this.#readClassAxioms();
@@ -1341,7 +1346,7 @@ class RdfGraphInterpreter {
       this.#addAxiomWithAnnotationGroups(
         this.#dataFactory.getOWLSubClassOfAxiom(
           await this.#classExpression(base.subject, 0),
-          await this.#classExpression(base.object, 0),
+          await this.#reifiedSelfClass(base.object),
         ),
         await this.#axiomAnnotationGroups(base),
       );
@@ -1398,6 +1403,52 @@ class RdfGraphInterpreter {
       const yielded = this.#execution.cooperate();
       if (yielded) await yielded;
     }
+  }
+
+  #selfExpressionAncestors(statements) {
+    const edges = new Set([
+      RDF_VOCABULARY.first,
+      RDF_VOCABULARY.rest,
+      OWL_VOCABULARY.intersectionOf,
+      OWL_VOCABULARY.unionOf,
+      OWL_VOCABULARY.complementOf,
+      OWL_VOCABULARY.someValuesFrom,
+      OWL_VOCABULARY.allValuesFrom,
+      OWL_VOCABULARY.onClass,
+    ]);
+    const visited = new Set();
+    const pending = Array.from(statements, ({ subject }) => subject);
+    while (pending.length) {
+      this.#execution.check();
+      const term = pending.pop();
+      if (term.termType !== "BlankNode") continue;
+      const key = this.#termIndexKey(term);
+      if (visited.has(key)) continue;
+      visited.add(key);
+      for (const { subject, predicate } of this.#dataset.match(
+        null,
+        null,
+        term,
+        null,
+      )) {
+        if (subject.termType === "BlankNode" && edges.has(predicate.value))
+          pending.push(subject);
+      }
+    }
+    return visited;
+  }
+
+  #reifiedSelfClass(term) {
+    if (this.#outgoing(term, OWL_VOCABULARY.onProperty).length)
+      return this.#classExpression(term, 0);
+    const key = termKey(term);
+    if (!this.#classExpressionCache.has(key)) {
+      const iri = this.#iri.create(
+        "http://org.semanticweb.owlapi/error#Error" + ++javaParseErrorNumber,
+      );
+      this.#classExpressionCache.set(key, this.#dataFactory.getOWLClass(iri));
+    }
+    return this.#classExpressionCache.get(key);
   }
 
   #recordRdfsRole(term, type, origin = "use") {
@@ -1671,7 +1722,8 @@ class RdfGraphInterpreter {
     });
   }
 
-  async #readExpressionDefinitions(deferredClasses) {
+  async #readExpressionDefinitions(selfAncestors) {
+    const deferredClasses = selfAncestors ? [] : undefined;
     const preservesOrphanDatatypeUnions =
       this.#configuration.parsingMode === "compatible" &&
       this.#rdfReconstructionPolicy.preservesUnparsedOrphanDatatypeUnions;
@@ -1715,10 +1767,7 @@ class RdfGraphInterpreter {
               continue;
             }
           }
-          if (
-            deferredClasses &&
-            this.#outgoing(currentQuad.subject, OWL_VOCABULARY.hasSelf).length
-          ) {
+          if (selfAncestors?.has(this.#termIndexKey(currentQuad.subject))) {
             this.#anonymousClassNodes.add(termKey(currentQuad.subject));
             deferredClasses.push(currentQuad.subject);
           } else await this.#classExpression(currentQuad.subject, 0);
@@ -1740,6 +1789,7 @@ class RdfGraphInterpreter {
         }
       }
     }
+    return deferredClasses;
   }
 
   #orphanDatatypeUnion(subject) {
@@ -2658,6 +2708,15 @@ class RdfGraphInterpreter {
       const hasAnonymousAxiomTarget =
         currentQuad.object.value === OWL_VOCABULARY.Axiom &&
         target.object.termType === "BlankNode";
+      const nativeSelfTarget =
+        hasAnonymousAxiomTarget &&
+        predicate === RDFS_VOCABULARY.subClassOf &&
+        source.object.termType !== "Literal" &&
+        this.#configuration.parsingMode === "compatible" &&
+        this.#rdfReconstructionPolicy.recoversUnusedSelfRestrictions &&
+        this.#outgoing(target.object, OWL_VOCABULARY.hasSelf).some(
+          (q) => q.object.termType === "Literal",
+        );
       let detachedRestriction;
       if (
         recoversDetachedRestrictions &&
@@ -2673,6 +2732,7 @@ class RdfGraphInterpreter {
           subclassTargetsBySource,
           checkedSubclassTargets,
           isExclusiveCopy,
+          nativeSelfTarget,
         );
       }
       const key = this.#reificationKey(
@@ -2684,11 +2744,7 @@ class RdfGraphInterpreter {
         this.#detachedSubclassRestrictions.set(nodeKey, detachedRestriction);
       if (
         !detachedRestriction &&
-        hasAnonymousAxiomTarget &&
-        predicate === RDFS_VOCABULARY.subClassOf &&
-        this.#configuration.parsingMode === "compatible" &&
-        this.#rdfReconstructionPolicy.recoversUnusedSelfRestrictions &&
-        this.#outgoing(target.object, OWL_VOCABULARY.hasSelf).length &&
+        nativeSelfTarget &&
         !this.#dataset.match(
           source.object,
           property.object,
@@ -2811,14 +2867,15 @@ class RdfGraphInterpreter {
     subclassTargetsBySource,
     checkedSubclassTargets,
     isExclusiveCopy,
+    nativeSelfTarget,
   ) {
     if (
       target.termType !== "BlankNode" ||
-      checkedSubclassTargets.has(target.value)
+      (!nativeSelfTarget && checkedSubclassTargets.has(target.value))
     )
       return undefined;
     checkedSubclassTargets.add(target.value);
-    if (!isExclusiveCopy(target)) return undefined;
+    if (!nativeSelfTarget && !isExclusiveCopy(target)) return undefined;
     const targetQuads = this.#outgoing(target);
     const signature = this.#flatRestrictionSignature(targetQuads);
     if (signature === undefined) return undefined;
@@ -4861,7 +4918,11 @@ class RdfGraphInterpreter {
     }
     if (hasSelf) {
       this.#consume(hasSelf);
-      if (!this.#booleanLiteral(hasSelf.object)) {
+      const nativeLiteral =
+        this.#configuration.parsingMode === "compatible" &&
+        this.#rdfReconstructionPolicy.recoversUnusedSelfRestrictions &&
+        hasSelf.object.termType === "Literal";
+      if (!nativeLiteral && !this.#booleanLiteral(hasSelf.object)) {
         throw new OWLSyntaxError("owl:hasSelf requires the literal true");
       }
       return this.#dataFactory.getOWLObjectHasSelf(
@@ -5875,10 +5936,11 @@ class RdfGraphInterpreter {
       return false;
     const subRole = this.#propertyCategoryOf(subject);
     const superRole = this.#propertyCategoryOf(object);
+    if (!subRole || !superRole) return false;
     return (
       this.#javaPunnedPropertyRoles?.has(subject.value) ||
       this.#javaPunnedPropertyRoles?.has(object.value) ||
-      (subRole && superRole && subRole !== superRole)
+      subRole !== superRole
     );
   }
 

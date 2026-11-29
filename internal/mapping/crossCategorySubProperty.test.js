@@ -56,6 +56,36 @@ const objectPropertySubPropertyOf = `
   </owl:ObjectProperty>`;
 
 describe("rdfs:subPropertyOf across two property categories", () => {
+  it("infers an undeclared super-property before translating the next edge", async () => {
+    const body = `<owl:Class rdf:about="urn:test:C"/>
+      <owl:ObjectProperty rdf:about="urn:test:p"><rdf:type rdf:resource="${OWL}DatatypeProperty"/>
+      <rdfs:range rdf:resource="urn:test:C"/><rdfs:subPropertyOf rdf:resource="urn:test:q"/></owl:ObjectProperty>
+      <owl:AnnotationProperty rdf:about="urn:test:a"/>
+      <rdf:Description rdf:about="urn:test:q"><rdfs:subPropertyOf rdf:resource="urn:test:a"/></rdf:Description>`;
+    const ontology = await OWLManager.createOWLOntologyManager({
+      behaviorProfileId: "java-owlapi-5.5.1",
+    }).loadOntologyFromOntologyDocument(
+      new StringDocumentSource(document(body), {
+        contentType: "application/rdf+xml",
+      }),
+      { parsingMode: "compatible" },
+    );
+    const links = [...ontology.getAxioms()].filter(
+      (a) => a.kind.includes("Sub") && a.superProperty,
+    );
+    expect(
+      links.map((a) => [
+        a.kind,
+        a.subProperty.iri.value,
+        a.superProperty.iri.value,
+      ]),
+    ).toEqual(
+      expect.arrayContaining([
+        ["OWLSubObjectPropertyOfAxiom", "urn:test:p", "urn:test:q"],
+        ["OWLSubAnnotationPropertyOfAxiom", "urn:test:q", "urn:test:a"],
+      ]),
+    );
+  });
   it("selects the native logical role of punned endpoints when annotation loading is disabled", async () => {
     const manager = OWLManager.createOWLOntologyManager({
       behaviorProfileId: "java-owlapi-5.5.1",
