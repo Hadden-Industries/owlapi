@@ -226,7 +226,14 @@ The portable adapter cannot contain concurrent replacement of parent directories
 
 See the [approved local-file boundary](profiles/java-owlapi-5.5.1/file-transport-boundary.md).
 Resolved addresses are pinned for the authorized connection.
-Cache reuse requires current authority; distinct loader authorities never share context contents.
+Cache reuse requires current authority.
+Different loader authorities keep separate context caches.
+For a manager-mediated ontology load, the normative Node source reports the final resource IRI.
+The manager checks use of the requested IRI and a distinct source-reported final IRI, including when reusing externally acquired imports.
+The Java Node ontology transport reports the originally requested IRI, preserving its parsing base and document-use identity.
+Each concrete redirect destination still requires transport permission.
+A custom loader reporting a distinct final IRI gets both document-use checks with either profile.
+Java JSON-LD context transport retains its own final-URL rules.
 
 The adapter implements HTTP, HTTPS and local files.
 It uses Node's native gzip and raw DEFLATE, the selected `lzma-native` binding for XZ and CRC32, and a first-entry ZIP envelope reader.

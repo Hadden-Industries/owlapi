@@ -103,6 +103,16 @@ beforeAll(async () => {
           : `${base}/redirect/${status}/${Number(remaining) - 1}`,
       );
       response.end("redirect-body");
+    } else if (path === "/managed/requested/model") {
+      response.writeHead(302, { Location: "/managed/final/model" });
+      response.end();
+    } else if (path === "/managed/final/model") {
+      response.setHeader("Content-Type", "application/rdf+xml");
+      response.setHeader("ETag", '"catalog-version"');
+      response.write(
+        "<rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#' xmlns:owl='http://www.w3.org/2002/07/owl#'><owl:Ontology rdf:about='urn:catalog:model'/><owl:Class rdf:about='C'/></rdf:RDF>",
+      );
+      response.end();
     } else if (path === "/relative/rdf") {
       response.statusCode = 302;
       response.setHeader("Location", `${base}/base/final.rdf`);
@@ -670,3 +680,101 @@ test.each(["java-owlapi-5.5.1", "normative-v1"])(
     ).toEqual([`${base}/${expectedBase}/C`]);
   },
 );
+
+test.each(["normative-v1", "java-owlapi-5.5.1"])(
+  "%s keeps transport grants distinct from manager document use",
+  async (behaviorProfileId) => {
+    for (const [requestedPath, finalPath, ontologyIRI] of [
+      ["/relative/rdf", "/base/final.rdf", null],
+      ["/managed/requested/model", "/managed/final/model", "urn:catalog:model"],
+    ]) {
+      const requested = base + requestedPath,
+        final = base + finalPath,
+        calls = [];
+      const normative = behaviorProfileId === "normative-v1";
+      let denyUse = normative ? undefined : final,
+        denyTransport = false;
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId,
+        documentLoader: new NodeDocumentLoader({
+          authorize(iri, { operation }) {
+            calls.push([operation, iri.value]);
+            return !(
+              (operation === "use-document" && iri.value === denyUse) ||
+              (operation === "request-document" &&
+                iri.value === final &&
+                denyTransport)
+            );
+          },
+        }),
+      });
+      const config = manager
+        .getOntologyLoaderConfiguration()
+        .with({ maxRedirects: 1, remoteImports: true });
+      const ontology = await manager.loadOntologyFromOntologyDocument(
+        IRI.create(requested),
+        config,
+      );
+      const expected = normative ? [requested, final] : [requested];
+      const uses = () =>
+        calls
+          .filter(([operation]) => operation === "use-document")
+          .map(([, iri]) => iri);
+      expect(uses()).toEqual(expected);
+      expect(
+        [...ontology.getClassesInSignature()].map((c) => c.iri.value),
+      ).toEqual([new URL("C", normative ? final : requested).href]);
+      const importId = ontologyIRI ?? (normative ? final : requested);
+      const importInto = (id) =>
+        manager.loadOntologyFromOntologyDocument(
+          "Ontology(<urn:catalog:" + id + "> Import(<" + importId + ">))",
+          config,
+        );
+      const requests = events.length;
+      calls.length = 0;
+      expect(manager.getImportsClosure(await importInto("accepted"))).toContain(
+        ontology,
+      );
+      expect(uses()).toEqual(expected);
+      expect(events).toHaveLength(requests);
+      for (const denied of expected) {
+        denyUse = denied;
+        await expect(importInto("refused")).rejects.toMatchObject({
+          code: "SECURITY_POLICY_VIOLATION",
+        });
+        expect(events).toHaveLength(requests);
+      }
+      denyUse = undefined;
+      denyTransport = true;
+      await expect(
+        manager.loadOntologyFromOntologyDocument(IRI.create(requested), config),
+      ).rejects.toMatchObject({ code: "SECURITY_POLICY_VIOLATION" });
+    }
+  },
+);
+
+test("normative manager distinguishes final-use denial from an identity shared by both ends", async () => {
+  const final = base + "/base/final.rdf",
+    requested = base + "/relative/rdf",
+    uses = [];
+  let allow = false;
+  const manager = OWLManager.createOWLOntologyManager({
+    documentLoader: new NodeDocumentLoader({
+      authorize(iri, { operation }) {
+        if (operation !== "use-document") return true;
+        uses.push(iri.value);
+        return allow || iri.value !== final;
+      },
+    }),
+  });
+  await expect(
+    manager.loadOntologyFromOntologyDocument(IRI.create(requested), {
+      maxRedirects: 1,
+    }),
+  ).rejects.toMatchObject({ code: "SECURITY_POLICY_VIOLATION" });
+  expect(uses).toEqual([requested, final]);
+  allow = true;
+  uses.length = 0;
+  await manager.loadOntologyFromOntologyDocument(IRI.create(final));
+  expect(uses).toEqual([final]);
+});
