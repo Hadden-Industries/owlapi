@@ -1,4 +1,5 @@
 import { lookup } from "node:dns/promises";
+import { isUtf8 } from "node:buffer";
 import { isIP } from "node:net";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
@@ -12,7 +13,10 @@ import {
 } from "./documentBytes.js";
 import { DocumentLoadError, ResourceLimitError } from "../errors.js";
 import { StringDocumentSource } from "../stringDocumentSource.js";
-import { StreamDocumentSource } from "../streamDocumentSource.js";
+import {
+  StreamDocumentSource,
+  streamOwnedDocumentBytes,
+} from "../streamDocumentSource.js";
 import { OWLDocumentFormats } from "../../formats/owlDocumentFormats.js";
 import { IRI } from "../../model/structural.js";
 import { OWLOntologyLoaderConfiguration } from "../../model/owlOntologyLoaderConfiguration.js";
@@ -29,6 +33,13 @@ const defaultAcceptHeader =
   "application/rdf+xml, application/xml; q=0.7, text/xml; q=0.6, text/plain; q=0.1, */*; q=0.09";
 
 const inMemoryBytes = 65_536;
+// Keep the direct loader's synchronous text contract and historical replacement
+// decoding. A manager can consume a valid UTF-8 acquisition without a text copy.
+function bufferedDocument(bytes, metadata, preferByteSource) {
+  return preferByteSource && isUtf8(bytes)
+    ? streamOwnedDocumentBytes(bytes, metadata)
+    : new StringDocumentSource(bytes.toString("utf8"), metadata);
+}
 const strongEntityTag = /^"[\x21\x23-\x7e\x80-\xff]*"$/u;
 const ontologyMediaTypes = new Set(
   Object.values(OWLDocumentFormats).flatMap((format) => format.mediaTypes),
@@ -153,6 +164,7 @@ export class NodeDocumentLoader {
     {
       config = new OWLOntologyLoaderConfiguration(),
       purpose = "ontology-document",
+      preferByteSource = false,
       signal = config.signal,
     } = {},
   ) {
@@ -178,6 +190,7 @@ export class NodeDocumentLoader {
         this.#loadDocument(documentIRI, {
           config,
           purpose,
+          preferByteSource: preferByteSource && purpose !== "jsonld-context",
           signal: effectiveSignal,
           ownerSignal: signal,
           policy,
@@ -198,6 +211,7 @@ export class NodeDocumentLoader {
     {
       config,
       purpose,
+      preferByteSource,
       signal,
       ownerSignal,
       policy,
@@ -234,6 +248,7 @@ export class NodeDocumentLoader {
         return this.#readFile(url, {
           config,
           purpose,
+          preferByteSource,
           signal,
           ownerSignal,
           redirectFrom,
@@ -439,7 +454,7 @@ export class NodeDocumentLoader {
               "remoteDocumentBytes",
               config.maxRemoteDocumentBytes,
             );
-        return new StringDocumentSource(bytes.toString("utf8"), metadata);
+        return bufferedDocument(bytes, metadata, preferByteSource);
       } finally {
         response.destroy();
       }
@@ -552,9 +567,11 @@ export class NodeDocumentLoader {
             signal,
           })
         : await readDocumentBytes(stream, "inputBytes", config.maxInputBytes);
-      return new StringDocumentSource(bytes.toString("utf8"), {
-        documentIRI: context.sourceIRI,
-      });
+      return bufferedDocument(
+        bytes,
+        { documentIRI: context.sourceIRI },
+        context.preferByteSource,
+      );
     } finally {
       await file.close();
     }

@@ -690,7 +690,9 @@ async function observe(request, directory) {
   const usesByteStream = (document) =>
     (request.sourceTransport === "stream" ||
       (request.sourceTransport !== "string" &&
-        document.byteLength > bufferLimits.MAX_STRING_LENGTH)) &&
+        (document.syntax === "rdfxml" ||
+          document.syntax === "turtle" ||
+          document.byteLength > bufferLimits.MAX_STRING_LENGTH))) &&
     typeof api.StreamDocumentSource === "function";
   const loadMemory = usesByteStream(request.document) ? [] : null;
   let ingressRecorded = false;

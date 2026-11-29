@@ -16,7 +16,10 @@ import {
   UnsupportedConstructError,
 } from "../io/errors.js";
 import { StringDocumentSource } from "../io/stringDocumentSource.js";
-import { StreamDocumentSource } from "../io/streamDocumentSource.js";
+import {
+  documentByteLength,
+  StreamDocumentSource,
+} from "../io/streamDocumentSource.js";
 import { readDocumentSourceMetadata } from "../io/documentSourceMetadata.js";
 import { ManagedOntologyIndex } from "../internal/loading/managedOntologyIndex.js";
 import {
@@ -448,9 +451,22 @@ const normalizeConfiguration = (configuration, behaviorProfileId) => {
   return normalizeConfiguration(normalized, behaviorProfileId);
 };
 
-const normalizeSource = (source, documentIRI) => {
+const normalizeSource = (source, documentIRI, configuration) => {
   if (typeof source === "string") {
     return new StringDocumentSource(source, { documentIRI });
+  }
+  const size = documentByteLength(source);
+  if (size !== undefined) {
+    if (size > configuration.maxInputBytes)
+      throw new ResourceLimitError(
+        "The ontology input byte limit was exceeded",
+        {
+          resource: "maxInputBytes",
+          limit: configuration.maxInputBytes,
+          observed: size,
+        },
+      );
+    return StreamDocumentSource.fromBytes(source, { documentIRI });
   }
   const streamed = source instanceof StreamDocumentSource;
   for (const method of [
@@ -998,6 +1014,7 @@ export class OWLOntologyManager {
         Object.freeze({
           config: normalizedConfiguration,
           purpose: "ontology-document",
+          preferByteSource: true,
           signal: normalizedConfiguration.signal,
         }),
       );
@@ -1008,7 +1025,11 @@ export class OWLOntologyManager {
           { documentIRI },
         );
     }
-    const normalizedSource = normalizeSource(source, documentIRI);
+    const normalizedSource = normalizeSource(
+      source,
+      documentIRI,
+      normalizedConfiguration,
+    );
 
     if (
       this.#behaviorContext.behaviorProfileDefinition.ontologyLoadingPolicy
@@ -1497,6 +1518,7 @@ export class OWLOntologyManager {
       const requestContext = Object.freeze({
         config: configuration,
         purpose: "ontology-import",
+        preferByteSource: true,
         importIRI,
         importingDocumentIRI: importingEntry.context.documentIRI,
         signal: configuration.signal,
@@ -1542,7 +1564,7 @@ export class OWLOntologyManager {
 
     let importedSource;
     try {
-      importedSource = normalizeSource(loaded, documentIRI);
+      importedSource = normalizeSource(loaded, documentIRI, configuration);
     } catch (error) {
       throw new UnloadableImportError(
         "The ontology document loader returned an unreadable source",

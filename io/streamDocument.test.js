@@ -14,6 +14,33 @@ import {
 const input =
   'Ontology(<urn:streams> Declaration(Class(<urn:café>)) Declaration(AnnotationProperty(<urn:label>)) AnnotationAssertion(<urn:label> <urn:café> "🐈"))';
 
+test("buffered UTF-8 documents snapshot only the supplied view and replay independent chunks", async () => {
+  const encoded = new TextEncoder().encode(input),
+    backing = new Uint8Array(encoded.length + 8);
+  backing.set(encoded, 4);
+  const view = backing.subarray(4, 4 + encoded.length);
+  const source = StreamDocumentSource.fromBytes(view, {
+    format: OWLDocumentFormats.FUNCTIONAL,
+    documentIRI: "urn:byte-source",
+  });
+  backing.fill(0);
+  for (const chunk of source.openBytes()) chunk.fill(0);
+  const manager = () => OWLManager.createOWLOntologyManager();
+  const buffered = await manager().loadOntologyFromOntologyDocument(source);
+  const raw = await manager().loadOntologyFromOntologyDocument(encoded);
+  expect(buffered.getOntologyID().ontologyIRI.value).toBe("urn:streams");
+  expect(raw.getAxiomCount()).toBe(buffered.getAxiomCount());
+  await expect(
+    manager().loadOntologyFromOntologyDocument(encoded, { maxInputBytes: 4 }),
+  ).rejects.toMatchObject({
+    code: "RESOURCE_LIMIT_EXCEEDED",
+    resource: "maxInputBytes",
+  });
+  expect(() => StreamDocumentSource.fromBytes(new Uint16Array(1))).toThrow(
+    TypeError,
+  );
+});
+
 function byteSource(text, format, chunkBytes) {
   const bytes = new TextEncoder().encode(text);
   return new StreamDocumentSource(

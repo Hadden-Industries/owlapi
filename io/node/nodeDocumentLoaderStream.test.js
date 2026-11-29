@@ -15,6 +15,39 @@ const text = `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" x
 <owl:Ontology rdf:about="urn:streamed-file"/>${" ".repeat(150_000)}</rdf:RDF>`;
 const config = new OWLOntologyLoaderConfiguration({ format: "rdfxml" });
 
+test("a managed buffered load keeps UTF-8 bytes while direct callers can still request text", async () => {
+  const dir = await realpath(
+    await mkdtemp(join(tmpdir(), "owlapi-small-byte-source-")),
+  );
+  const path = join(dir, "small.rdf"),
+    iri = IRI.create(pathToFileURL(path).href);
+  const small = text.replace(/ {1000,}/u, " ");
+  try {
+    await writeFile(path, small);
+    const loader = new NodeDocumentLoader({ authorize: () => true });
+    expect((await loader.load(iri, { config })).getText()).toBe(small);
+    const observed = [];
+    const manager = OWLManager.createOWLOntologyManager({
+      documentLoader: {
+        load: async (requested, options) => {
+          const source = await loader.load(requested, options);
+          observed.push(source);
+          return source;
+        },
+      },
+    });
+    expect(
+      (
+        await manager.loadOntologyFromOntologyDocument(iri, config)
+      ).getOntologyID().ontologyIRI.value,
+    ).toBe("urn:streamed-file");
+    expect(observed[0]).toBeInstanceOf(StreamDocumentSource);
+  } finally {
+    await unlink(path);
+    await rmdir(dir);
+  }
+});
+
 test("file sources authorize each open, enforce limits, and release the handle after early return or abort", async () => {
   const dir = await realpath(
     await mkdtemp(join(tmpdir(), "owlapi-stream-source-")),

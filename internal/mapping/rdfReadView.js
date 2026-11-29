@@ -167,6 +167,7 @@ export function createRdfReadView(
       matchedQuads: () => dataset.statements(true),
       rowOf: (quad) => dataset.rowOf(quad),
       createRowMarks: () => dataset.createRowMarks(),
+      termId: (term) => dataset.termId(term),
       termById: (id) => dataset.termById(id),
       forEachMatchingRow: (...args) => dataset.forEachMatchingRow(...args),
       forEachOutgoingRow: (...args) => dataset.forEachOutgoingRow(...args),

@@ -4,6 +4,30 @@ import { CompactRdfGraph, isCompactRdfGraph } from "./compactRdfGraph.js";
 import { createRdfReadView } from "../mapping/rdfReadView.js";
 import { selectOntologyGraph } from "./graphPolicy.js";
 
+test("reuses ordering scratch without leaking ranks between overlapping predicate matches", () => {
+  const packed = new CompactRdfGraph(),
+    native = rdfDatasetFactory.dataset();
+  const names = Array.from({ length: 9 }, (_, i) =>
+    data.namedNode("urn:rank:" + i),
+  );
+  for (let i = 0; i < 27; i++) {
+    const quad = data.quad(
+      names[(7 * i) % 9],
+      names[i % 3],
+      names[(i + Math.floor(i / 9)) % 9],
+      i % 2 ? names[8] : data.defaultGraph(),
+    );
+    packed.add(quad);
+    native.add(quad);
+  }
+  packed.seal();
+  for (const graph of [null, names[8], data.defaultGraph(), null])
+    for (const p of [names[1], names[0], names[2], names[1]])
+      expect([...packed.match(null, p, null, graph)]).toEqual([
+        ...native.match(null, p, null, graph),
+      ]);
+});
+
 test.each([
   ["default", data.defaultGraph()],
   ["named", data.namedNode("urn:graph")],

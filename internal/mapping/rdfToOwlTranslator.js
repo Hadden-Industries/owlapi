@@ -1921,7 +1921,11 @@ class RdfGraphInterpreter {
     // annotation by construction: the mapping makes every triple on such a node
     // beyond the three `owl:annotated*` ones part of the annotation set. The
     // object may be anything, so no further test applies.
-    if (annotationCarriers.has(termKey(quad.subject))) return true;
+    if (
+      annotationCarriers.size &&
+      annotationCarriers.has(this.#termIndexKey(quad.subject))
+    )
+      return true;
     if (quad.subject.termType !== "NamedNode") {
       return false;
     }
@@ -1970,7 +1974,7 @@ class RdfGraphInterpreter {
             (quad.object.value === OWL_VOCABULARY.Axiom ||
               quad.object.value === OWL_VOCABULARY.Annotation)))
       ) {
-        annotationCarriers.add(termKey(quad.subject));
+        annotationCarriers.add(this.#termIndexKey(quad.subject));
       }
     }
     const recovered = new Set();
@@ -2229,7 +2233,7 @@ class RdfGraphInterpreter {
         allOntologyTypeQuads.push(currentQuad);
     }
     const ontologyNodeKeys = new Set(
-      allOntologyTypeQuads.map(({ subject }) => termKey(subject)),
+      allOntologyTypeQuads.map(({ subject }) => this.#termIndexKey(subject)),
     );
     this.#headerState =
       ontologyNodeKeys.size === 0
@@ -2243,18 +2247,19 @@ class RdfGraphInterpreter {
     // properties and explicit ontology-property declarations in this category.
     for (const currentQuad of this.#read.quads) {
       if (
-        !ontologyNodeKeys.has(termKey(currentQuad.subject)) ||
-        !ontologyNodeKeys.has(termKey(currentQuad.object)) ||
         !this.#ontologyHeaderReferencePropertyIris.has(
           currentQuad.predicate.value,
-        )
+        ) ||
+        !ontologyNodeKeys.has(this.#termIndexKey(currentQuad.subject)) ||
+        !ontologyNodeKeys.has(this.#termIndexKey(currentQuad.object))
       ) {
         continue;
       }
-      referencedOntologyNodeKeys.add(termKey(currentQuad.object));
+      referencedOntologyNodeKeys.add(this.#termIndexKey(currentQuad.object));
     }
     const ontologyTypeQuads = allOntologyTypeQuads.filter(
-      ({ subject }) => !referencedOntologyNodeKeys.has(termKey(subject)),
+      ({ subject }) =>
+        !referencedOntologyNodeKeys.has(this.#termIndexKey(subject)),
     );
     if (ontologyTypeQuads.length > 1) {
       // OWL 2 expects a document to carry one ontology header, so strict mode
@@ -2329,7 +2334,11 @@ class RdfGraphInterpreter {
     const ontologyNode = ontologyTypeQuad.subject;
     this.#consume(ontologyTypeQuad);
     for (const referencedTypeQuad of allOntologyTypeQuads) {
-      if (referencedOntologyNodeKeys.has(termKey(referencedTypeQuad.subject))) {
+      if (
+        referencedOntologyNodeKeys.has(
+          this.#termIndexKey(referencedTypeQuad.subject),
+        )
+      ) {
         this.#consume(referencedTypeQuad);
       }
     }
@@ -2437,13 +2446,13 @@ class RdfGraphInterpreter {
     imported.delete(ontologyNode.value);
     // A single candidate is assigned before the native annotation filter.
     if (imported.size === 0) return undefined;
-    const headerKey = termKey(ontologyNode);
+    const headerKey = this.#termIndexKey(ontologyNode);
     // The released consumer also creates candidates from other imports statements.
     // This recovery applies to the sole declared header's own import starts.
     for (const { predicate, subject } of this.#read.quads) {
       if (
         predicate.value === OWL_VOCABULARY.imports &&
-        termKey(subject) !== headerKey
+        this.#termIndexKey(subject) !== headerKey
       )
         return undefined;
     }
@@ -2529,7 +2538,7 @@ class RdfGraphInterpreter {
         currentQuad.predicate.value === OWL_VOCABULARY.propertyChainAxiom
       ) {
         explicitChains.add(
-          tripleKey(
+          this.#reificationKey(
             currentQuad.subject,
             currentQuad.predicate,
             currentQuad.object,
@@ -2561,7 +2570,7 @@ class RdfGraphInterpreter {
         property.object,
         "owl:annotatedProperty requires an IRI object",
       );
-      const nodeKey = termKey(currentQuad.subject);
+      const nodeKey = this.#termIndexKey(currentQuad.subject);
       const predicate = property.object.value;
       const hasAnonymousAxiomTarget =
         currentQuad.object.value === OWL_VOCABULARY.Axiom &&
@@ -2583,7 +2592,7 @@ class RdfGraphInterpreter {
           isExclusiveCopy,
         );
       }
-      const key = tripleKey(
+      const key = this.#reificationKey(
         source.object,
         property.object,
         detachedRestriction?.baseTarget ?? target.object,
@@ -2607,7 +2616,7 @@ class RdfGraphInterpreter {
           isExclusiveCopy,
         );
         if (repeated) {
-          const baseKey = tripleKey(
+          const baseKey = this.#reificationKey(
             source.object,
             property.object,
             repeated.baseTarget,
@@ -2711,7 +2720,7 @@ class RdfGraphInterpreter {
     if (signature === undefined) return undefined;
     // An RDF/XML exporter can repeat a restriction under owl:annotatedTarget.
     // Attach its annotations only when one asserted subclass triple has that shape.
-    const sourceKey = termKey(source);
+    const sourceKey = this.#termIndexKey(source);
     let bySignature = subclassTargetsBySource.get(sourceKey);
     if (!bySignature) {
       bySignature = new Map();
@@ -2825,7 +2834,7 @@ class RdfGraphInterpreter {
     ) {
       return [];
     }
-    const key = tripleKey(
+    const key = this.#reificationKey(
       baseQuad.subject,
       baseQuad.predicate,
       baseQuad.object,
@@ -2840,7 +2849,9 @@ class RdfGraphInterpreter {
     for (const node of this.#axiomReificationNodes(baseQuad)) {
       const nested = await this.#nodeAnnotations(node, 0);
       groups.push(nested);
-      const detached = this.#detachedSubclassRestrictions.get(termKey(node));
+      const detached = this.#detachedSubclassRestrictions.get(
+        this.#termIndexKey(node),
+      );
       if (!detached || !nested.length) continue;
       for (const quad of detached.targetQuads) this.#consume(quad);
       if (this.#configuration.collectWarnings) {
@@ -2888,7 +2899,7 @@ class RdfGraphInterpreter {
       !classExpressionAxiomPredicates.has(baseQuad.predicate.value)
     )
       return undefined;
-    const key = tripleKey(
+    const key = this.#reificationKey(
       baseQuad.subject,
       baseQuad.predicate,
       baseQuad.object,
@@ -2945,7 +2956,7 @@ class RdfGraphInterpreter {
     }
     let nestedNodes = [];
     if (this.#annotationReifications.size > 0) {
-      const key = tripleKey(
+      const key = this.#reificationKey(
         currentQuad.subject,
         currentQuad.predicate,
         currentQuad.object,
@@ -3661,7 +3672,11 @@ class RdfGraphInterpreter {
       // Reification payload belongs to its original owner even if that owner
       // is encountered later. It must never become an assertion about the
       // reification blank node merely because the dataset order changed.
-      if (this.#reificationNodes.has(termKey(currentQuad.subject))) continue;
+      if (
+        this.#reificationNodes.size &&
+        this.#reificationNodes.has(this.#termIndexKey(currentQuad.subject))
+      )
+        continue;
       const selectedCategory = this.#preservedUniqueCategory(
         [currentQuad.predicate],
         currentQuad.object.termType === "Literal"
@@ -5291,7 +5306,7 @@ class RdfGraphInterpreter {
           this.#dataPropertyIris.has(predicate)
         )
           continue;
-        const key = tripleKey(subject, row.predicate, row.object);
+        const key = this.#reificationKey(subject, row.predicate, row.object);
         if (
           row.object.termType !== "Literal" ||
           this.#annotationReifications.has(key) ||
@@ -5310,12 +5325,12 @@ class RdfGraphInterpreter {
         const edge = this.#exactlyZeroOrOne(subject, predicate);
         if (!edge) return empty;
         claimed.push(edge);
-        const key = termKey(edge.object);
+        const key = this.#termIndexKey(edge.object);
         if (!lists.has(key)) {
           const items = await this.#rdfList(
             edge.object,
             async (atom) => {
-              const key = termKey(atom);
+              const key = this.#termIndexKey(atom);
               let value = atoms.get(key);
               if (value === undefined) {
                 value = await this.#readSwrlAtom(
@@ -5496,7 +5511,7 @@ class RdfGraphInterpreter {
           "An RDF collection must terminate in rdf:nil and use blank list nodes",
         );
       }
-      const key = termKey(node);
+      const key = this.#termIndexKey(node);
       if (path.has(key)) {
         throw new OWLSyntaxError("Cyclic RDF list");
       }
@@ -5739,6 +5754,23 @@ class RdfGraphInterpreter {
           termType: term.termType,
         });
     }
+  }
+
+  // These keys never leave this graph's reconstruction. Source locations,
+  // diagnostics and role proofs keep their original, dataset-independent spelling.
+  #termIndexKey(term) {
+    return this.#read.termId?.(term) ?? termKey(term);
+  }
+
+  #reificationKey(subject, predicate, object) {
+    if (this.#read.termId) {
+      const s = this.#read.termId(subject);
+      const p = this.#read.termId(predicate);
+      const o = this.#read.termId(object);
+      if (s !== undefined && p !== undefined && o !== undefined)
+        return `${s}/${p}/${o}`;
+    }
+    return tripleKey(subject, predicate, object);
   }
 
   #consume(quad) {

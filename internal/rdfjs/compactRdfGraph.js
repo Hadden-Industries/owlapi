@@ -2,6 +2,9 @@ import { rdfDataFactory } from "./environment.js";
 
 const rowsPerBlock = 65_536;
 const width = 3;
+// Two Uint32 entries per term, capped at 4 MiB for a sealed graph.
+const maxDenseMatchTerms =
+  (4 * 1024 ** 2) / (2 * Uint32Array.BYTES_PER_ELEMENT);
 const defaultGraph = rdfDataFactory.defaultGraph();
 const graphs = new WeakSet();
 const emptyRows = new Uint32Array(0);
@@ -83,6 +86,8 @@ export class CompactRdfGraph {
   #orders;
   #ranks;
   #replay;
+  #matchRanks;
+  #matchTerms;
 
   constructor() {
     graphs.add(this);
@@ -376,6 +381,7 @@ export class CompactRdfGraph {
       this.#graphRanges =
         undefined;
     this.#orders = this.#ranks = this.#replay = undefined;
+    this.#matchRanks = this.#matchTerms = undefined;
     this.#rowCount = 0;
   }
 
@@ -506,12 +512,33 @@ export class CompactRdfGraph {
 
   #matchedOrder(rows) {
     if (rows.length < 2) return rows;
-    const ranks = new Map();
-    for (const row of rows) {
-      for (let column = 0; column < width; column += 1) {
-        const term = this.#term(row, column);
-        if (!ranks.has(term)) ranks.set(term, ranks.size);
+    let rankOf;
+    if (this.#terms.length <= maxDenseMatchTerms) {
+      const ranks = (this.#matchRanks ??= new Uint32Array(this.#terms.length));
+      const terms = (this.#matchTerms ??= new Uint32Array(this.#terms.length));
+      // A rank belongs to this match only if its inverse points back to the term.
+      // Resetting the populated length starts a new ordering without clearing either array.
+      let used = 0;
+      for (const row of rows) {
+        for (let column = 0; column < width; column += 1) {
+          const term = this.#term(row, column);
+          const rank = ranks[term];
+          if (rank >= used || terms[rank] !== term) {
+            terms[used] = term;
+            ranks[term] = used++;
+          }
+        }
       }
+      rankOf = (term) => ranks[term];
+    } else {
+      const ranks = new Map();
+      for (const row of rows) {
+        for (let column = 0; column < width; column += 1) {
+          const term = this.#term(row, column);
+          if (!ranks.has(term)) ranks.set(term, ranks.size);
+        }
+      }
+      rankOf = (term) => ranks.get(term);
     }
     return rows.slice().sort((left, right) => {
       if (this.#graphRanks) {
@@ -522,8 +549,7 @@ export class CompactRdfGraph {
       }
       for (let column = 0; column < width; column += 1) {
         const difference =
-          ranks.get(this.#term(left, column)) -
-          ranks.get(this.#term(right, column));
+          rankOf(this.#term(left, column)) - rankOf(this.#term(right, column));
         if (difference !== 0) return difference;
       }
       return 0;
