@@ -748,6 +748,12 @@ test("issues an authoritative native npm10 observation while preserving canonica
 
 const approvedAt = "2026-11-25T00:00:00.000Z";
 const expiresAt = "2026-11-28T13:00:00.000Z";
+const lockedDevelopmentTool = {
+  version: "1.2.3",
+  dev: true,
+  resolved: "https://registry.npmjs.org/fixture/-/fixture-1.2.3.tgz",
+  integrity: "sha512-" + Buffer.alloc(64).toString("base64"),
+};
 const approvedReference = {
   id: "case-dev-tool",
   owner: "MaksymShostak",
@@ -764,13 +770,10 @@ test("an exact non-release-reachable development finding can pass only after ori
   finding.nodes = [location];
   finding.via = [{ url: `https://github.com/advisories/${advisory}` }];
   const root = { ...manifest, devDependencies: { fixture: "1.2.3" } };
-  const pkg = {
-    version: "1.2.3",
-    dev: true,
-    resolved: "https://registry.npmjs.org/fixture/-/fixture-1.2.3.tgz",
-    integrity: "sha512-" + Buffer.alloc(64).toString("base64"),
+  const lock = {
+    lockfileVersion: 3,
+    packages: { "": root, [location]: lockedDevelopmentTool },
   };
-  const lock = { lockfileVersion: 3, packages: { "": root, [location]: pkg } };
   const original = {
     ...input,
     manifestBytes: bytes(root),
@@ -790,7 +793,7 @@ test("an exact non-release-reachable development finding can pass only after ori
       sha256: digest(Buffer.from(canonicalJson(finding))),
       severity: "high",
       advisories: [advisory],
-      occurrences: [{ location, version: pkg.version }],
+      occurrences: [{ location, version: lockedDevelopmentTool.version }],
     },
   };
   const records = [subject, buildReleaseAuditSubject(original)].map(
@@ -1011,33 +1014,76 @@ test("transient full producer audit includes development dependencies and permit
   );
 });
 
-test("high-severity transport development findings deny the ordinary and protected full check", () =>
-  withAuditCli(
-    `
-    const output = process.argv.includes("--include=dev") ? "${report(1).toString("base64")}" : "${report().toString("base64")}";
-    process.stdout.write(Buffer.from(output, "base64"));
+test.each(["producer", "transport"])(
+  "a private %s build-tool warning holds only the affected release subjects",
+  async (role) => {
+    const root = { ...manifest, devDependencies: { fixture: "1.2.3" } };
+    const manifestBytes = bytes(root);
+    const lockBytes = bytes({
+      lockfileVersion: 3,
+      packages: {
+        "": root,
+        "node_modules/fixture": lockedDevelopmentTool,
+      },
+    });
+    const production = { ...input, role, manifestBytes, lockBytes },
+      full = { ...production, scope: "full" };
+    const entries = [production, full].map((native) => ({
+      source,
+      subject: buildReleaseAuditSubject(native),
+    }));
+    await withAuditCli(
+      `
+    const full=process.argv.includes("--include=dev");
+    process.stdout.write(Buffer.from(full ? "${report(1).toString("base64")}" : "${report().toString("base64")}", "base64"));
+    process.stderr.write("${privateMarker}"); process.exitCode=full?1:0;
   `,
-    async (npmCli) => {
-      issueSignature.mockClear();
-      const transport = { ...input, role: "transport" };
-      const full = { ...transport, scope: "full" };
-      await expect(
-        preflightFullReleaseAudit(full, { npmCli }),
-      ).resolves.toMatchObject({ eligible: false });
-      const entries = [transport, full].map((native) => ({
-        source,
-        subject: buildReleaseAuditSubject(native),
-      }));
-      await expect(
-        evaluateReleaseAudit(entries, {
+      async (npmCli) => {
+        const options = {
           trust,
           npmCli,
+          now: () => utc,
           authenticate: async ({ subject }) => ({
-            ...(subject.scope === "full" ? full : transport),
+            ...production,
+            scope: subject.scope,
             source,
           }),
-        }),
-      ).rejects.toThrow(/^Release audit did not satisfy policy$/u);
-      expect(issueSignature).not.toHaveBeenCalled();
-    },
-  ));
+        };
+        const preflight = await preflightFullReleaseAudit(full, {
+          npmCli,
+          now: () => utc,
+        });
+        expect(preflight).toEqual({
+          schemaVersion: 1,
+          eligible: false,
+          subject: entries[1].subject,
+          observedAt: new Date(utc).toISOString(),
+        });
+        expect(canonicalJson(preflight)).not.toContain(privateMarker);
+        issueSignature.mockClear();
+        await expect(evaluateReleaseAudit(entries, options)).rejects.toThrow(
+          /^Release audit did not satisfy policy$/u,
+        );
+        expect(issueSignature).not.toHaveBeenCalled();
+        const allowed = await evaluateReleaseAudit([entries[0]], options);
+        expect(allowed.statement.toString()).not.toContain(privateMarker);
+        await expect(
+          verifyReleaseAuditReceipt(allowed, {
+            trust,
+            npmCli,
+            now: utc,
+            entries: [entries[0]],
+          }),
+        ).resolves.toMatchObject({ decision: "ACCEPTED" });
+        await expect(
+          verifyReleaseAuditReceipt(allowed, {
+            trust,
+            npmCli,
+            now: utc,
+            entries,
+          }),
+        ).rejects.toThrow("Invalid public audit receipt");
+      },
+    );
+  },
+);
