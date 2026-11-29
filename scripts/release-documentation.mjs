@@ -83,7 +83,9 @@ const projectRepositoryLinks = (readme, manifest, required = false) => {
 
   const source = `${repository}/blob/main`;
   const links = {
-    "Upgrade or migrate": `${source}/docs/migration/0.1.0-java-api-parity.md`,
+    "Upgrade or migrate": readme.includes("\n### Upgrade or migrate\n")
+      ? "#upgrade-or-migrate"
+      : `${source}/docs/migration/0.1.0-java-api-parity.md`,
     "Browse GitHub releases": `${repository}/releases`,
     "Check the npm package": `https://www.npmjs.com/package/${manifest.name}?activeTab=versions`,
     "runtime support policy": `${source}/docs/release/runtime-policy.json`,
@@ -102,15 +104,17 @@ const projectRepositoryLinks = (readme, manifest, required = false) => {
     repository +
     "/blob/" +
     encodeURIComponent("v" + manifest.version) +
-    "/docs/performance";
-  const reportLinks = {
+    "/docs";
+  const releaseLinks = {
     "Download the release report":
-      releaseTree + "/java-js-comparison/index.html?raw=true",
+      releaseTree + "/performance/java-js-comparison/index.html?raw=true",
     "Read the release study":
-      releaseTree + "/ontology-load-profiling/README.md",
+      releaseTree + "/performance/ontology-load-profiling/README.md",
+    "read the release migration guide":
+      releaseTree + "/migration/0.1.0-java-api-parity.md",
   };
   // Previously published READMEs have no comparison links to project.
-  for (const [label, url] of Object.entries(reportLinks))
+  for (const [label, url] of Object.entries(releaseLinks))
     if (readme.includes("[" + label + "](")) links[label] = url;
   let result = readme;
   for (const [label, url] of Object.entries(links)) {

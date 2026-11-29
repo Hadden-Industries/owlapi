@@ -5,7 +5,7 @@ OwlAPI uses native JavaScript ES modules and provides a structural object model,
 
 <!-- release-documentation:repository-links -->
 
-[Install the library](#install) · [Load an ontology](#load-an-ontology) · [Compare Java and JavaScript](#compare-java-and-javascript) · [Browse the API](./API.md) · [Upgrade or migrate](https://github.com/Hadden-Industries/owlapi/blob/main/docs/migration/0.1.0-java-api-parity.md)
+[Install the library](#install) · [Load an ontology](#load-an-ontology) · [Compare Java and JavaScript](#compare-java-and-javascript) · [Browse the API](./API.md) · [Upgrade or migrate](#upgrade-or-migrate)
 
 ## Install
 
@@ -81,6 +81,7 @@ The 29 November 2026 report covers 89 ontology roots in four JavaScript configur
 | Published npm package                 | [Download the release report](https://github.com/Hadden-Industries/owlapi/blob/v0.1.0/docs/performance/java-js-comparison/index.html?raw=true) | [Read the release study](https://github.com/Hadden-Industries/owlapi/blob/v0.1.0/docs/performance/ontology-load-profiling/README.md) |
 
 Open the HTML in a browser to use its filters.
+Keep the adjacent `evidence/` directory with it to follow the per-case links offline.
 On GitHub, choose **Download raw file**.
 The package links become available when the corresponding GitHub release tag is published.
 For a local development tarball, use the checkout that produced it.
@@ -102,6 +103,11 @@ The [source manifest](./package.json) identifies the candidate.
 Publication requires separate approval for the verified artifact under the [publication control](https://github.com/Hadden-Industries/owlapi/blob/main/docs/release/publication-control.json).
 To install a verified local tarball with the same import paths, use `npm install --save-exact "owlapi@file:/absolute/path/hadden-industries-owlapi-<version>.tgz"`.
 [Check the npm package](https://www.npmjs.com/package/@hadden-industries/owlapi?activeTab=versions) for available versions and tags.
+
+### Upgrade or migrate
+
+[Read the checkout migration guide](./docs/migration/0.1.0-java-api-parity.md) for help moving from rc.3, an earlier prerelease or Java OWLAPI.
+For a published npm version, [read the release migration guide](https://github.com/Hadden-Industries/owlapi/blob/v0.1.0/docs/migration/0.1.0-java-api-parity.md) at its GitHub tag.
 
 ## Inspect parse metadata
 

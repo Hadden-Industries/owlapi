@@ -46,7 +46,7 @@ These changes build on rc.3.
 - From rc.3, update the exact version in your manifest and lockfile.
   The public import paths and default `normative-v1` profile carry over.
   Check your application's loading and storage workflows after upgrading.
-- From an earlier prerelease or Java OWLAPI, review mutation results, storage targets, and resource defaults in the [migration guide](https://github.com/Hadden-Industries/owlapi/blob/main/docs/migration/0.1.0-java-api-parity.md).
+- From an earlier prerelease or Java OWLAPI, review mutation results, storage targets, and resource defaults in the [migration guide](README.md#upgrade-or-migrate).
   Choose `java-owlapi-5.5.1` explicitly if you rely on Java's `ChangeApplied` results, sequential changes, or append behavior.
 
 ### Limitations
@@ -62,7 +62,8 @@ General rule authoring, rule execution, reasoning and browser transport through 
 
 ### Contributor tooling
 
-- Use the npm producer version in the [runtime policy](https://github.com/Hadden-Industries/owlapi/blob/main/docs/release/runtime-policy.json) and the development minimum in the [package manifest](package.json).
+- Development installs enforce the npm minimum declared in the [package manifest](package.json).
+  Release builds use the exact producer toolchain.
   Refresh locked development dependencies.
 - Install Markdown Quality and its matching native package from the root npm lockfile.
   Keep read-only Markdown checks and previews separate from explicit formatting writes.

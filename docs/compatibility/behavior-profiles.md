@@ -12,7 +12,7 @@ See [selection and authority](#selection-and-authority) for a working example an
 
 This is the behavior-profile contract for [this package version](../../README.md#release-status).
 Both profiles are implemented within the documented compatibility scope.
-The [implementation record](https://github.com/Hadden-Industries/owlapi/blob/main/docs/compatibility/profiles/java-owlapi-5.5.1/implementation-qualification.md) records the original Java profile verification and the rc.3 exception for an interrupted security review.
+The [implementation record](https://github.com/Hadden-Industries/owlapi/blob/v0.1.0-rc.3/docs/compatibility/profiles/java-owlapi-5.5.1/implementation-qualification.md) records the original Java profile verification and the rc.3 exception for an interrupted security review.
 The [current decision ledger](java-api-parity-decisions.json) records paired expectations, native probes, tests and accepted-plan traceability.
 Its `currentBehaviorContracts` section is separate from the retained phase 21/22 receipts and their historical Java revision.
 
@@ -21,7 +21,7 @@ Its `currentBehaviorContracts` section is separate from the retained phase 21/22
 Both columns describe the JavaScript package.
 The examples use the same document bytes, import mappings and `parsingMode: "compatible"` in each profile.
 The [shared-harness report](../../README.md#compare-java-and-javascript) records each profile’s structure, load outcome, time and peak memory against released Java OWLAPI 5.5.1.
-The [comparison fixture catalogue](https://github.com/Hadden-Industries/owlapi/blob/main/util/owlapi-reference/comparison-fixtures.json) records the pins for the corpus examples.
+Use the report’s **Methods and coverage** section to trace each selected root and mapped import to its pinned source.
 
 | Ontology                                       | `java-owlapi-5.5.1`                                                                                      | `normative-v1`                                                         |
 | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |

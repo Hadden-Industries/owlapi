@@ -137,8 +137,8 @@ const main = async () => {
   lines.push(
     "## Complete member performance disposition",
     "",
-    "Look up a member to find the shared-harness workloads that exercise its exact public symbol. Each workload times a complete operation and can call several members. A class-level workload covers only the class symbol listed in its definition.",
-    "Search for the workload ID in the [Java and JavaScript report](../performance/java-js-comparison/index.html). Its [timing](../performance/java-js-comparison/index.html#timing) and [memory](../performance/java-js-comparison/index.html#memory) tables give the measured build and qualification for each profile. Members without a matching workload list their functional tests.",
+    "Look up a member to find the shared-harness workloads that exercise its exact public symbol. Each workload times a complete operation and can call several members. A class-level workload covers only the class symbol listed in its definition. Grouped results cover the measured operation. A timing claim for an individual member or overload requires its own measurement.",
+    "Search for the workload ID in the [Java and JavaScript report](../performance/java-js-comparison/index.html). Its [timing](../performance/java-js-comparison/index.html#timing) and [memory](../performance/java-js-comparison/index.html#memory) tables give the measured build and qualification for each profile. Independent observations of equivalent work qualify each profile separately. A matching checksum alone is insufficient. Members marked functional coverage only have no member-specific timing claim.",
     "",
     "| Binding/member | Exact grouped workloads or disposition | Functional evidence owners |",
     "| --- | --- | --- |",

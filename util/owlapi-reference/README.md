@@ -13,6 +13,10 @@ It includes structural and load observations, all timing and memory groups, and 
 For the four Universal Ontology roots and six WebVOWL examples, the [profiling study](../../docs/performance/ontology-load-profiling/README.md) explains the costs behind the load and worker timings.
 The [API member inventory](../../docs/compatibility/0.1.0-api-delta.md#complete-member-performance-disposition) maps public symbols to the workload IDs used in the report.
 The selected measurements live beside the HTML.
+An installed-candidate report records the SHA-256 of the finished npm tarball.
+Keeping the report in the tagged source lets it identify the exact bytes that were measured.
+The HTML contains the tables and filters.
+Keep its `evidence/` directory alongside it for offline access to the underlying observations.
 These commands regenerate and check the report offline in a full clone with the repository tools installed.
 
 ```sh

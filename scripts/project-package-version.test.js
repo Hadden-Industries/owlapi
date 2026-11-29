@@ -121,6 +121,12 @@ test("README links follow the supplied manifest inline and current source must e
     "[Open the checkout report](./docs/performance/java-js-comparison/index.html)",
   );
   expect(output["README.md"]).toContain(
+    "[Upgrade or migrate](#upgrade-or-migrate)",
+  );
+  expect(output["README.md"]).toContain(
+    "[read the release migration guide](https://github.com/example/moved/blob/v0.1.7/docs/migration/0.1.0-java-api-parity.md)",
+  );
+  expect(output["README.md"]).toContain(
     "[Browse GitHub releases](https://github.com/example/moved/releases)",
   );
   expect(output["README.md"]).toContain(

@@ -21,6 +21,7 @@ The [0.1.0 roadmap](../plans/2026-10-29-0.1.0-release-reconciliation.md) and [rc
 The shared harness loads the four versioned Universal Ontology roots and maps their actual imports to pinned documents using the released Java OWLAPI 5.5.1 distribution.
 Use the [current measurements](../performance/ontology-load-profiling/README.md) for structure, behavior, timing and memory and the [installed contract](../compatibility/installed-owl-contract.md) for package-level assertions.
 Universal Ontology verifies its own generation pipeline before adopting a package.
+OwlAPI qualifies and releases its package independently of that consumer decision.
 
 ## 1. Purpose and authority
 
