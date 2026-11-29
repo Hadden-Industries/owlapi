@@ -1053,6 +1053,19 @@ export class RdfXmlSyntaxAdapter {
         const original = bufferedTextDocument(source, config.maxInputBytes);
         if (original) return this.#parse(original, config, execution);
       }
+      if (
+        error instanceof ResourceLimitError &&
+        error.resource === "maxXmlNestingDepth" &&
+        config.sourceLocations
+      ) {
+        const original = bufferedTextDocument(source, config.maxInputBytes);
+        if (original) {
+          execution.check();
+          // Recover the authored location at the same XML preflight boundary.
+          // If preflight completes, the original resource refusal still stands.
+          await this.#prepareString(original, config, execution);
+        }
+      }
       throw error;
     }
   }

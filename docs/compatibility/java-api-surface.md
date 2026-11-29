@@ -1,4 +1,4 @@
-<!-- registry-sha256: 3ee2deb5d95722586a1677e3077b5b1cbfd9d5845943c9251dece76cae97f747 -->
+<!-- registry-sha256: 4c3544431cca65c3be3039fb2d5d8ce738e024864c9daeb2b4e0a9c771430894 -->
 
 # Java OWLAPI compatibility surface
 

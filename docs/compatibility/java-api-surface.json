@@ -3029,7 +3029,8 @@
       "relationship": "JS_EXTENSION",
       "compatibility": "NOT_APPLICABLE",
       "callShapes": [
-        "new StreamDocumentSource(open, { contentType, documentIRI, fileName, format }?)"
+        "new StreamDocumentSource(open, { contentType, documentIRI, fileName, format }?)",
+        "new StreamDocumentSource(bytes, { contentType, documentIRI, fileName, format }?)"
       ],
       "supportedMembers": [
         "prototype.getContentType",
@@ -3045,6 +3046,7 @@
       "semanticQualifications": [
         "This helper is public because it makes the supported structural API practical in JavaScript; it is not claimed as a Java type translation.",
         "The factory receives an AbortSignal and opens a fresh synchronous or asynchronous iterable of UTF-8 Uint8Array chunks, or a ReadableStream, for each sniff or parser attempt.",
+        "Passing a Uint8Array takes a private snapshot that each parser attempt can read again.",
         "Metadata and format selection follow StringDocumentSource. The manager counts bytes before decoding and releases the reader on parser failure or cancellation."
       ],
       "verification": [

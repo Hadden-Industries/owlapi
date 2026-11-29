@@ -41,7 +41,7 @@ export class StreamDocumentSource {
     else if (documentByteLength(open) !== undefined) {
       const owned = new Uint8Array(open);
       this.#open = byteReader(owned);
-      bufferedBodies.set(this, owned);
+      bufferedBodies.set(this, { bytes: owned, preserveBOM: false });
     } else
       throw new TypeError(
         "Expected a Uint8Array or a factory for byte iterables",
@@ -71,9 +71,9 @@ export class StreamDocumentSource {
   }
 }
 
-export function streamOwnedDocumentBytes(bytes, metadata) {
+export function streamOwnedDocumentBytes(bytes, metadata, preserveBOM = true) {
   const source = new StreamDocumentSource(byteReader(bytes), metadata);
-  bufferedBodies.set(source, bytes);
+  bufferedBodies.set(source, { bytes, preserveBOM });
   return source;
 }
 
@@ -81,24 +81,29 @@ const nativeOpenBytes = StreamDocumentSource.prototype.openBytes;
 
 /** Retain the immutable byte snapshot only when the caller uses its original reader. */
 export function normalizeStreamDocumentSource(source, metadata) {
-  const bytes =
+  const body =
     source.openBytes === nativeOpenBytes && bufferedBodies.get(source);
-  return bytes
-    ? streamOwnedDocumentBytes(bytes, metadata)
+  return body
+    ? streamOwnedDocumentBytes(body.bytes, metadata, body.preserveBOM)
     : new StreamDocumentSource((signal) => source.openBytes(signal), metadata);
 }
 
 /** A true stream keeps its streaming contract. A buffered source can also provide
  * its original XML diagnostics or feed a parser that is faster on whole text. */
 export function bufferedTextDocument(source, limit) {
-  const bytes = bufferedBodies.get(source);
-  if (!bytes || source.openBytes !== nativeOpenBytes || bytes.length > limit)
+  const body = bufferedBodies.get(source);
+  if (
+    !body ||
+    source.openBytes !== nativeOpenBytes ||
+    body.bytes.length > limit
+  )
     return undefined;
   let text;
   try {
-    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
-      bytes,
-    );
+    text = new TextDecoder("utf-8", {
+      fatal: true,
+      ignoreBOM: body.preserveBOM,
+    }).decode(body.bytes);
   } catch {
     return undefined;
   }

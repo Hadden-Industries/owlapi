@@ -108,6 +108,26 @@ test.each(["java-owlapi-5.5.1", "normative-v1"])(
       column: 1,
       offset: rdf.indexOf("</rdf:RDF>"),
     });
+    const nested = rdf.replace("</rdf:RDF>", "</rdf:Description></rdf:RDF>");
+    const depthError = (source) =>
+      OWLManager.createOWLOntologyManager({ behaviorProfileId })
+        .loadOntologyFromOntologyDocument(source, {
+          format: OWLDocumentFormats.RDF_XML,
+          sourceLocations: true,
+          maxXmlNestingDepth: 1,
+        })
+        .catch((e) => e);
+    const depthBefore = locations(await depthError(nested));
+    expect(depthBefore).toContainEqual(
+      expect.objectContaining({
+        code: "RESOURCE_LIMIT_EXCEEDED",
+        line: 2,
+        column: 1,
+      }),
+    );
+    expect(
+      locations(await depthError(new TextEncoder().encode(nested))),
+    ).toEqual(depthBefore);
     const xml =
       '<Ontology xmlns="http://www.w3.org/2002/07/owl#" ontologyIRI="urn:test:buffer">' +
       Array.from(
@@ -212,6 +232,23 @@ test("auto-detection rejects a factory that returns the same exhausted Web strea
     ),
   ).rejects.toThrow("fresh byte stream");
 });
+
+test.each(["java-owlapi-5.5.1", "normative-v1"])(
+  "%s raw JSON-LD bytes use the same UTF-8 BOM policy as a replayable byte stream",
+  async (behaviorProfileId) => {
+    const bytes = new TextEncoder().encode(
+      '\uFEFF{"@id":"urn:bom","@type":"http://www.w3.org/2002/07/owl#Ontology"}',
+    );
+    for (const source of [bytes, new StreamDocumentSource(() => [bytes])]) {
+      const loaded = await OWLManager.createOWLOntologyManager({
+        behaviorProfileId,
+      }).loadOntologyFromOntologyDocument(source, {
+        format: OWLDocumentFormats.JSON_LD,
+      });
+      expect(loaded.getOntologyID().ontologyIRI.value).toBe("urn:bom");
+    }
+  },
+);
 
 test("a mismatching foreign parser receives full text, then the native parser reopens independent bytes", async () => {
   let opens = 0;

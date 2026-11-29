@@ -1,4 +1,4 @@
-<!-- registry-sha256: 3ee2deb5d95722586a1677e3077b5b1cbfd9d5845943c9251dece76cae97f747 -->
+<!-- registry-sha256: 4c3544431cca65c3be3039fb2d5d8ce738e024864c9daeb2b4e0a9c771430894 -->
 
 # owlapi API reference
 
@@ -981,11 +981,11 @@ A format-independent UTF-8 ontology document source backed by a replayable byte 
 - Java authority: org.semanticweb.owlapi.io.StreamDocumentSource
 - Relationship: JS_EXTENSION; compatibility: NOT_APPLICABLE
 - First public release target: `0.1.0`
-- Call shape: new StreamDocumentSource(open, { contentType, documentIRI, fileName, format }?)
+- Call shape: new StreamDocumentSource(open, { contentType, documentIRI, fileName, format }?); new StreamDocumentSource(bytes, { contentType, documentIRI, fileName, format }?)
 - Supported members: prototype.getContentType; prototype.getDocumentIRI; prototype.getFileName; prototype.getFormat; prototype.openBytes
 - Omitted Java members: none recorded
 - Public errors: TypeError
-- Qualification: This helper is public because it makes the supported structural API practical in JavaScript; it is not claimed as a Java type translation. The factory receives an AbortSignal and opens a fresh synchronous or asynchronous iterable of UTF-8 Uint8Array chunks, or a ReadableStream, for each sniff or parser attempt. Metadata and format selection follow StringDocumentSource. The manager counts bytes before decoding and releases the reader on parser failure or cancellation.
+- Qualification: This helper is public because it makes the supported structural API practical in JavaScript; it is not claimed as a Java type translation. The factory receives an AbortSignal and opens a fresh synchronous or asynchronous iterable of UTF-8 Uint8Array chunks, or a ReadableStream, for each sniff or parser attempt. Passing a Uint8Array takes a private snapshot that each parser attempt can read again. Metadata and format selection follow StringDocumentSource. The manager counts bytes before decoding and releases the reader on parser failure or cancellation.
 - Evidence: io/streamDocument.test.js, io/node/nodeDocumentLoaderStream.test.js, internal/parsing/rdfxml/rdfXmlStream.test.js, test/package-boundary.test.mjs
 
 Use this export only through its documented package specifier; do not infer additional Java API compatibility from its namespace.

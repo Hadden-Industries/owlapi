@@ -879,6 +879,7 @@ const SEMANTIC_QUALIFICATIONS_BY_EXPORT = Object.freeze({
   ],
   StreamDocumentSource: [
     "The factory receives an AbortSignal and opens a fresh synchronous or asynchronous iterable of UTF-8 Uint8Array chunks, or a ReadableStream, for each sniff or parser attempt.",
+    "Passing a Uint8Array takes a private snapshot that each parser attempt can read again.",
     "Metadata and format selection follow StringDocumentSource. The manager counts bytes before decoding and releases the reader on parser failure or cancellation.",
   ],
   OWLOntologyLoaderConfiguration: [
@@ -1197,6 +1198,7 @@ const callShapesFor = (binding, exportName, publicSpecifier) => {
   if (exportName === "StreamDocumentSource") {
     return [
       "new StreamDocumentSource(open, { contentType, documentIRI, fileName, format }?)",
+      "new StreamDocumentSource(bytes, { contentType, documentIRI, fileName, format }?)",
     ];
   }
   if (exportName === "OWLManager") {
