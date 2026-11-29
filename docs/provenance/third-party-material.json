@@ -25,7 +25,7 @@
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
     "digestAlgorithm": "sha256-sorted-json-v1",
-    "factsSha256": "3025d274439b7d7111954742ee2ead8e00c36355021e8a2265e77d32e8cf6502",
+    "factsSha256": "89e10c1a9d983c4ce30643b132b109947a50d0526c1c022bf4b681d346ed5afc",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
@@ -43775,7 +43775,7 @@
           "scope": "Original bundled-source expression incorporated in the JSON-LD provider",
           "declaredLicenseExpression": "Apache-2.0",
           "concludedLicenseExpression": "Apache-2.0",
-          "licenseConclusionRationale": "The provider retains the original component's complete licence and notices. The manifest binds the input source and generated output; the approved two-file jsonld source change is identified there. Original component terms continue to apply to their expression.",
+          "licenseConclusionRationale": "The provider retains the original component's complete licence and notices. The manifest binds the input source and generated output; the approved jsonld context and RDF emission source changes is identified there. Original component terms continue to apply to their expression.",
           "distributionDisposition": "PACKED_UNDER_RECORDED_BASIS"
         }
       ],
@@ -43783,11 +43783,11 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "513769be99479a7ff154ef7b591a458976f4a19d90339ee1c38006675e67a4b4"
+          "sha256": "f1016bd5d8bbf7f9630cbfac69222512c7649d7f98bfc86a4891c31737d7d4dc"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
-          "sha256": "84b558e2fdb10314ad559a0d39cce4aba9c0b53648919fd336053b7914b08d2e"
+          "sha256": "52c19dff6817f47754ca10b39e48d53d94effadebce6e427461a8ee2591593fd"
         },
         {
           "path": "internal/parsing/jsonld/provider/licenses/canonicalize-2.1.0-LICENSE",
@@ -43813,7 +43813,7 @@
           "scope": "Original bundled-source expression incorporated in the JSON-LD provider",
           "declaredLicenseExpression": "BSD-3-Clause",
           "concludedLicenseExpression": "BSD-3-Clause",
-          "licenseConclusionRationale": "The provider retains the original component's complete licence and notices. The manifest binds the input source and generated output; the approved two-file jsonld source change is identified there. Original component terms continue to apply to their expression.",
+          "licenseConclusionRationale": "The provider retains the original component's complete licence and notices. The manifest binds the input source and generated output; the approved jsonld context and RDF emission source changes is identified there. Original component terms continue to apply to their expression.",
           "distributionDisposition": "PACKED_UNDER_RECORDED_BASIS"
         }
       ],
@@ -43821,11 +43821,11 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "513769be99479a7ff154ef7b591a458976f4a19d90339ee1c38006675e67a4b4"
+          "sha256": "f1016bd5d8bbf7f9630cbfac69222512c7649d7f98bfc86a4891c31737d7d4dc"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
-          "sha256": "84b558e2fdb10314ad559a0d39cce4aba9c0b53648919fd336053b7914b08d2e"
+          "sha256": "52c19dff6817f47754ca10b39e48d53d94effadebce6e427461a8ee2591593fd"
         },
         {
           "path": "internal/parsing/jsonld/provider/licenses/jsonld-9.0.0-LICENSE",
@@ -43851,7 +43851,7 @@
           "scope": "Original bundled-source expression incorporated in the JSON-LD provider",
           "declaredLicenseExpression": "ISC",
           "concludedLicenseExpression": "ISC",
-          "licenseConclusionRationale": "The provider retains the original component's complete licence and notices. The manifest binds the input source and generated output; the approved two-file jsonld source change is identified there. Original component terms continue to apply to their expression.",
+          "licenseConclusionRationale": "The provider retains the original component's complete licence and notices. The manifest binds the input source and generated output; the approved jsonld context and RDF emission source changes is identified there. Original component terms continue to apply to their expression.",
           "distributionDisposition": "PACKED_UNDER_RECORDED_BASIS"
         }
       ],
@@ -43859,11 +43859,11 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "513769be99479a7ff154ef7b591a458976f4a19d90339ee1c38006675e67a4b4"
+          "sha256": "f1016bd5d8bbf7f9630cbfac69222512c7649d7f98bfc86a4891c31737d7d4dc"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
-          "sha256": "84b558e2fdb10314ad559a0d39cce4aba9c0b53648919fd336053b7914b08d2e"
+          "sha256": "52c19dff6817f47754ca10b39e48d53d94effadebce6e427461a8ee2591593fd"
         },
         {
           "path": "internal/parsing/jsonld/provider/licenses/lru-cache-6.0.0-LICENSE",
@@ -43889,7 +43889,7 @@
           "scope": "Original bundled-source expression incorporated in the JSON-LD provider",
           "declaredLicenseExpression": "BSD-3-Clause",
           "concludedLicenseExpression": "BSD-3-Clause",
-          "licenseConclusionRationale": "The provider retains the original component's complete licence and notices. The manifest binds the input source and generated output; the approved two-file jsonld source change is identified there. Original component terms continue to apply to their expression.",
+          "licenseConclusionRationale": "The provider retains the original component's complete licence and notices. The manifest binds the input source and generated output; the approved jsonld context and RDF emission source changes is identified there. Original component terms continue to apply to their expression.",
           "distributionDisposition": "PACKED_UNDER_RECORDED_BASIS"
         }
       ],
@@ -43897,11 +43897,11 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "513769be99479a7ff154ef7b591a458976f4a19d90339ee1c38006675e67a4b4"
+          "sha256": "f1016bd5d8bbf7f9630cbfac69222512c7649d7f98bfc86a4891c31737d7d4dc"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
-          "sha256": "84b558e2fdb10314ad559a0d39cce4aba9c0b53648919fd336053b7914b08d2e"
+          "sha256": "52c19dff6817f47754ca10b39e48d53d94effadebce6e427461a8ee2591593fd"
         },
         {
           "path": "internal/parsing/jsonld/provider/licenses/rdf-canonize-5.0.0-LICENSE",
@@ -43927,7 +43927,7 @@
           "scope": "Original bundler-runtime expression incorporated in the JSON-LD provider",
           "declaredLicenseExpression": "MIT",
           "concludedLicenseExpression": "MIT",
-          "licenseConclusionRationale": "The provider retains the original component's complete licence and notices. The manifest binds the input source and generated output; the approved two-file jsonld source change is identified there. Original component terms continue to apply to their expression.",
+          "licenseConclusionRationale": "The provider retains the original component's complete licence and notices. The manifest binds the input source and generated output; the approved jsonld context and RDF emission source changes is identified there. Original component terms continue to apply to their expression.",
           "distributionDisposition": "PACKED_UNDER_RECORDED_BASIS"
         }
       ],
@@ -43935,11 +43935,11 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "513769be99479a7ff154ef7b591a458976f4a19d90339ee1c38006675e67a4b4"
+          "sha256": "f1016bd5d8bbf7f9630cbfac69222512c7649d7f98bfc86a4891c31737d7d4dc"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
-          "sha256": "84b558e2fdb10314ad559a0d39cce4aba9c0b53648919fd336053b7914b08d2e"
+          "sha256": "52c19dff6817f47754ca10b39e48d53d94effadebce6e427461a8ee2591593fd"
         },
         {
           "path": "internal/parsing/jsonld/provider/licenses/rolldown-1.2.19-LICENSE",
@@ -43965,7 +43965,7 @@
           "scope": "Original bundled-source expression incorporated in the JSON-LD provider",
           "declaredLicenseExpression": "MIT",
           "concludedLicenseExpression": "MIT",
-          "licenseConclusionRationale": "The provider retains the original component's complete licence and notices. The manifest binds the input source and generated output; the approved two-file jsonld source change is identified there. Original component terms continue to apply to their expression.",
+          "licenseConclusionRationale": "The provider retains the original component's complete licence and notices. The manifest binds the input source and generated output; the approved jsonld context and RDF emission source changes is identified there. Original component terms continue to apply to their expression.",
           "distributionDisposition": "PACKED_UNDER_RECORDED_BASIS"
         }
       ],
@@ -43973,11 +43973,11 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "513769be99479a7ff154ef7b591a458976f4a19d90339ee1c38006675e67a4b4"
+          "sha256": "f1016bd5d8bbf7f9630cbfac69222512c7649d7f98bfc86a4891c31737d7d4dc"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
-          "sha256": "84b558e2fdb10314ad559a0d39cce4aba9c0b53648919fd336053b7914b08d2e"
+          "sha256": "52c19dff6817f47754ca10b39e48d53d94effadebce6e427461a8ee2591593fd"
         },
         {
           "path": "internal/parsing/jsonld/provider/licenses/setimmediate-1.0.5-LICENSE.txt",
@@ -44003,7 +44003,7 @@
           "scope": "Original bundled-source expression incorporated in the JSON-LD provider",
           "declaredLicenseExpression": "ISC",
           "concludedLicenseExpression": "ISC",
-          "licenseConclusionRationale": "The provider retains the original component's complete licence and notices. The manifest binds the input source and generated output; the approved two-file jsonld source change is identified there. Original component terms continue to apply to their expression.",
+          "licenseConclusionRationale": "The provider retains the original component's complete licence and notices. The manifest binds the input source and generated output; the approved jsonld context and RDF emission source changes is identified there. Original component terms continue to apply to their expression.",
           "distributionDisposition": "PACKED_UNDER_RECORDED_BASIS"
         }
       ],
@@ -44011,11 +44011,11 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "513769be99479a7ff154ef7b591a458976f4a19d90339ee1c38006675e67a4b4"
+          "sha256": "f1016bd5d8bbf7f9630cbfac69222512c7649d7f98bfc86a4891c31737d7d4dc"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
-          "sha256": "84b558e2fdb10314ad559a0d39cce4aba9c0b53648919fd336053b7914b08d2e"
+          "sha256": "52c19dff6817f47754ca10b39e48d53d94effadebce6e427461a8ee2591593fd"
         },
         {
           "path": "internal/parsing/jsonld/provider/licenses/yallist-4.0.0-LICENSE",

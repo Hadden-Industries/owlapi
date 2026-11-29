@@ -6,6 +6,7 @@ import {
   StringDocumentSource,
 } from "../../../index.js";
 
+import processor from "./provider/jsonld.js";
 import { JsonLdSyntaxAdapter } from "./jsonLdSyntaxAdapter.js";
 
 const contextDocument = JSON.stringify({
@@ -269,3 +270,101 @@ it.each(["text", "stream"])(
     }
   },
 );
+
+describe("JSON-LD producer quad budget", () => {
+  const namedList = {
+    "@id": "urn:budget:graph",
+    "@graph": [
+      {
+        "@id": "urn:budget:subject",
+        "urn:budget:items": { "@list": ["first", "second"] },
+      },
+    ],
+  };
+  it("stops before retaining the first excess RDF list statement", async () => {
+    const unlimited = await processor.toRDF(namedList);
+    expect(unlimited).toHaveLength(5);
+    expect(unlimited.every((q) => q.graph.value === "urn:budget:graph")).toBe(
+      true,
+    );
+    await expect(processor.toRDF(namedList, { maxQuads: 5 })).resolves.toEqual(
+      unlimited,
+    );
+    const nativePush = Array.prototype.push;
+    let retained = 0,
+      result;
+    const observe = jest
+      .spyOn(Array.prototype, "push")
+      .mockImplementation(function (...items) {
+        for (const item of items)
+          if (
+            item?.graph?.value === "urn:budget:graph" &&
+            item?.predicate?.termType === "NamedNode"
+          )
+            retained++;
+        return nativePush.apply(this, items);
+      });
+    try {
+      result = await processor
+        .toRDF(namedList, { maxQuads: 2 })
+        .catch((error) => error);
+    } finally {
+      observe.mockRestore();
+    }
+    expect(result).toMatchObject({
+      name: "jsonld.QuadLimitExceeded",
+      details: { limit: 2, observed: 3 },
+    });
+    expect(retained).toBe(2);
+    await expect(processor.toRDF({}, { maxQuads: 0 })).resolves.toEqual([]);
+  });
+  it.each(["java-owlapi-5.5.1", "normative-v1"])(
+    "%s counts occurrences before compacting duplicate RDF statements",
+    async (behaviorProfileId) => {
+      const duplicate = {
+        "@id": "urn:budget:entity",
+        "@type": "urn:budget:Class",
+        "http://www.w3.org/1999/02/22-rdf-syntax-ns#type": {
+          "@id": "urn:budget:Class",
+        },
+      };
+      const raw = await processor.toRDF(duplicate);
+      expect(raw).toHaveLength(2);
+      expect(raw[0]).toEqual(raw[1]);
+      const doc = new StringDocumentSource(JSON.stringify(duplicate)),
+        adapter = new JsonLdSyntaxAdapter();
+      await expect(
+        adapter.parse(doc, configuration({ behaviorProfileId, maxQuads: 2 })),
+      ).resolves.toHaveProperty("dataset.size", 1);
+      await expect(
+        adapter.parse(doc, configuration({ behaviorProfileId, maxQuads: 1 })),
+      ).rejects.toMatchObject({
+        code: "RESOURCE_LIMIT_EXCEEDED",
+        resource: "maxQuads",
+        limit: 1,
+        observed: 2,
+      });
+    },
+  );
+  it("charges an emitted occurrence even when adapter term admission discards it", async () => {
+    const doc = new StringDocumentSource(
+      JSON.stringify({
+        "@id": "urn:budget:label",
+        "urn:budget:text": { "@value": "label", "@language": "a_b" },
+      }),
+    );
+    const raw = await processor.toRDF(JSON.parse(doc.getText()));
+    expect(raw).toHaveLength(1);
+    const adapter = new JsonLdSyntaxAdapter();
+    await expect(
+      adapter.parse(doc, configuration({ maxQuads: 1 })),
+    ).resolves.toHaveProperty("dataset.size", 0);
+    await expect(
+      adapter.parse(doc, configuration({ maxQuads: 0 })),
+    ).rejects.toMatchObject({
+      code: "RESOURCE_LIMIT_EXCEEDED",
+      resource: "maxQuads",
+      observed: 1,
+    });
+  });
+});

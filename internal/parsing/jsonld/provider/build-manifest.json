@@ -7,7 +7,7 @@
   },
   "builder": {
     "path": "scripts/build-jsonld-provider.mjs",
-    "sha256": "cb760a05a2ae25e28d695e21c441c2be0b636804d27fc4ba8de6f8cb1dfc9ae7",
+    "sha256": "851ac1f31e922cba2607b83d58eee91d4702d3d7859925700a338de6411197d1",
     "viteVersion": "8.3.8",
     "rolldownVersion": "1.2.19",
     "prettierVersion": "3.10.1",
@@ -15,8 +15,8 @@
   },
   "output": {
     "path": "jsonld.js",
-    "sha256": "84b558e2fdb10314ad559a0d39cce4aba9c0b53648919fd336053b7914b08d2e",
-    "byteLength": 268655
+    "sha256": "52c19dff6817f47754ca10b39e48d53d94effadebce6e427461a8ee2591593fd",
+    "byteLength": 269186
   },
   "sourceChanges": [
     {
@@ -46,6 +46,29 @@
         [
           "{sharedCache: _resolvedContextCache})",
           "{sharedCache: _resolvedContextCache, maxContextUrls: options?.maxContextUrls})"
+        ]
+      ]
+    },
+    {
+      "path": "lib/toRdf.js",
+      "originalSha256": "569a8cc0cee3c06c8b217f0c7682c7c792a17c43e6e61301a5150022ee7f866c",
+      "patchedSha256": "dbe530f465e1453b9fd29ad27f44f7ce3343fbd552217c25b2a359f54d024bdd",
+      "replacements": [
+        [
+          "const dataset = [];",
+          "const dataset = [];\n  const maxQuads = options.maxQuads === undefined ? Infinity : options.maxQuads;\n  if(maxQuads !== Infinity && (!Number.isSafeInteger(maxQuads) || maxQuads < 0)) {\n    throw new RangeError('maxQuads must be a nonnegative safe integer or Infinity');\n  }\n  // All producers append to this destination. Unlimited conversions retain\n  // the native array and its original push path.\n  const output = maxQuads === Infinity ? dataset : {\n    push(quad) {\n      if(dataset.length >= maxQuads) {\n        throw new JsonLdError('RDF statement limit exceeded', 'jsonld.QuadLimitExceeded',\n          {limit: maxQuads, observed: dataset.length + 1});\n      }\n      dataset.push(quad);\n    }\n  };"
+        ],
+        [
+          "_graphToRDF(dataset, nodeMap[graphName]",
+          "_graphToRDF(output, nodeMap[graphName]"
+        ],
+        [
+          "@param dataset the dataset to append RDF quads to.",
+          "@param dataset the destination for admitted RDF quads."
+        ],
+        [
+          "@param dataset the array of quads to append to.",
+          "@param dataset the destination for admitted RDF quads."
         ]
       ]
     }

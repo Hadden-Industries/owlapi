@@ -5105,6 +5105,15 @@ var require_toRdf = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		const nodeMap = { "@default": {} };
 		createNodeMap(input, nodeMap, "@default", issuer);
 		const dataset = [];
+		const maxQuads = options.maxQuads === void 0 ? Infinity : options.maxQuads;
+		if (maxQuads !== Infinity && (!Number.isSafeInteger(maxQuads) || maxQuads < 0)) throw new RangeError("maxQuads must be a nonnegative safe integer or Infinity");
+		const output = maxQuads === Infinity ? dataset : { push(quad) {
+			if (dataset.length >= maxQuads) throw new JsonLdError("RDF statement limit exceeded", "jsonld.QuadLimitExceeded", {
+				limit: maxQuads,
+				observed: dataset.length + 1
+			});
+			dataset.push(quad);
+		} };
 		const graphNames = Object.keys(nodeMap).sort();
 		for (const graphName of graphNames) {
 			let graphTerm;
@@ -5126,14 +5135,14 @@ var require_toRdf = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 				});
 				continue;
 			}
-			_graphToRDF(dataset, nodeMap[graphName], graphTerm, issuer, options);
+			_graphToRDF(output, nodeMap[graphName], graphTerm, issuer, options);
 		}
 		return dataset;
 	};
 	/**
 	* Adds RDF quads for a particular graph to the given dataset.
 	*
-	* @param dataset the dataset to append RDF quads to.
+	* @param dataset the destination for admitted RDF quads.
 	* @param graph the graph to create RDF quads for.
 	* @param graphTerm the graph term for each quad.
 	* @param issuer a IdentifierIssuer for assigning blank node names.
@@ -5209,7 +5218,7 @@ var require_toRdf = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	*
 	* @param list the @list value.
 	* @param issuer a IdentifierIssuer for assigning blank node names.
-	* @param dataset the array of quads to append to.
+	* @param dataset the destination for admitted RDF quads.
 	* @param graphTerm the graph term for each quad.
 	* @param options the RDF serialization options.
 	*
@@ -5277,7 +5286,7 @@ var require_toRdf = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	*
 	* @param item the JSON-LD value or node object.
 	* @param issuer a IdentifierIssuer for assigning blank node names.
-	* @param dataset the dataset to append RDF quads to.
+	* @param dataset the destination for admitted RDF quads.
 	* @param graphTerm the graph term for each quad.
 	* @param options the RDF serialization options.
 	*

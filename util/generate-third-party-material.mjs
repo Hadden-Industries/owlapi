@@ -652,7 +652,7 @@ const createJsonLdProviderMaterials = () => {
             scope: `Original ${role} expression incorporated in the JSON-LD provider`,
             declaredLicenseExpression: license,
             licenseConclusionRationale:
-              "The provider retains the original component's complete licence and notices. The manifest binds the input source and generated output; the approved two-file jsonld source change is identified there. Original component terms continue to apply to their expression.",
+              "The provider retains the original component's complete licence and notices. The manifest binds the input source and generated output; the approved jsonld context and RDF emission source changes is identified there. Original component terms continue to apply to their expression.",
             distributionDisposition: "PACKED_UNDER_RECORDED_BASIS",
           }),
         ],

@@ -58,8 +58,11 @@ test("the SBOM includes all executable provider contributors and retains ordinar
     },
   ]);
   expect(
-    provider.components.find(({ name }) => name === "jsonld").pedigree.patches,
-  ).toHaveLength(2);
+    provider.components
+      .find(({ name }) => name === "jsonld")
+      .pedigree.patches.map((patch) => JSON.parse(patch.diff.text.content).path)
+      .sort(),
+  ).toEqual(["lib/ContextResolver.js", "lib/jsonld.js", "lib/toRdf.js"]);
   expect(
     provider.components.find(({ name }) => name === "rolldown").licenses,
   ).toEqual([{ license: { id: "MIT" } }]);

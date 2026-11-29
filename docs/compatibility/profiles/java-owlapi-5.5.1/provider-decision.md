@@ -24,3 +24,12 @@ Broader source changes require a new decision.
 Containment and evidence include pinned upstream identity, original/modified source digests, complete replacements, generated output digest, upstream licensing, chain and cycle boundaries, existing JSON-LD regressions, and packed Node/browser consumers.
 A source or replacement-count drift fails the build.
 The processor's output and access callbacks are the observable boundaries; successful bundling alone does not qualify behavior.
+
+## RDF statement budget amendment
+
+On 29 November 2026 the repository owner approved DEC-007 in the [remediation plan](../../../plans/2026-11-29-owlapi-security-audit-remediation-implementation-plan.md), including a before-and-after benchmark.
+Extend the existing jsonld 9.0.0 integration only at RDF emission in `lib/toRdf.js`.
+Both profiles charge a finite caller budget before retaining an ordinary or auxiliary quad.
+Java’s omitted limit stays unlimited.
+The adapter continues to own term admission and public error mapping.
+The context limit, source identities, licence evidence, reproducibility and upstream removal conditions above continue to apply.

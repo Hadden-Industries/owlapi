@@ -16,6 +16,22 @@ if (packageMetadata.version !== "9.0.0")
   throw new Error(
     "Requalify the JSON-LD source change before updating its upstream version",
   );
+const rdfOutputEmitter = `const dataset = [];
+  const maxQuads = options.maxQuads === undefined ? Infinity : options.maxQuads;
+  if(maxQuads !== Infinity && (!Number.isSafeInteger(maxQuads) || maxQuads < 0)) {
+    throw new RangeError('maxQuads must be a nonnegative safe integer or Infinity');
+  }
+  // All producers append to this destination. Unlimited conversions retain
+  // the native array and its original push path.
+  const output = maxQuads === Infinity ? dataset : {
+    push(quad) {
+      if(dataset.length >= maxQuads) {
+        throw new JsonLdError('RDF statement limit exceeded', 'jsonld.QuadLimitExceeded',
+          {limit: maxQuads, observed: dataset.length + 1});
+      }
+      dataset.push(quad);
+    }
+  };`;
 const patches = new Map([
   [
     "ContextResolver.js",
@@ -37,8 +53,43 @@ const patches = new Map([
       [
         "{sharedCache: _resolvedContextCache})",
         "{sharedCache: _resolvedContextCache, maxContextUrls: options?.maxContextUrls})",
+        9,
       ],
     ],
+  ],
+  [
+    "toRdf.js",
+    [
+      ["const dataset = [];", rdfOutputEmitter],
+      [
+        "_graphToRDF(dataset, nodeMap[graphName]",
+        "_graphToRDF(output, nodeMap[graphName]",
+      ],
+      [
+        "@param dataset the dataset to append RDF quads to.",
+        "@param dataset the destination for admitted RDF quads.",
+        2,
+      ],
+      [
+        "@param dataset the array of quads to append to.",
+        "@param dataset the destination for admitted RDF quads.",
+      ],
+    ],
+  ],
+]);
+// The authorization for these source changes is recorded in provider-decision.md.
+const originalDigests = new Map([
+  [
+    "ContextResolver.js",
+    "2f8e65f3d73c5309e4312e7e81da427533745b800030f591a55056c69d1d3bf6",
+  ],
+  [
+    "jsonld.js",
+    "14fd60de8ce342f47c105e6fa4ceeae1278452536de5fa8b79332f0487c8f252",
+  ],
+  [
+    "toRdf.js",
+    "569a8cc0cee3c06c8b217f0c7682c7c792a17c43e6e61301a5150022ee7f866c",
   ],
 ]);
 const sourceChanges = [];
@@ -99,13 +150,18 @@ const result = await build({
       name: "qualified-jsonld-source-options",
       enforce: "pre",
       async transform(original, path) {
-        if (!/jsonld[\\/]lib[\\/](?:ContextResolver|jsonld)\.js$/u.test(path))
+        if (
+          !/jsonld[\\/]lib[\\/](?:ContextResolver|jsonld|toRdf)\.js$/u.test(
+            path,
+          )
+        )
           return;
         let contents = original;
         const file = path.split(/[\\/]/u).at(-1);
-        for (const [before, after] of patches.get(file)) {
+        if (sha256(original) !== originalDigests.get(file))
+          throw new Error("Unreviewed provider source: " + file);
+        for (const [before, after, expectedCount = 1] of patches.get(file)) {
           const count = contents.split(before).length - 1;
-          const expectedCount = file === "jsonld.js" ? 9 : 1;
           if (count !== expectedCount)
             throw new Error(
               `Upstream source drift in ${file}: expected ${expectedCount}, found ${count}`,
@@ -116,7 +172,9 @@ const result = await build({
           path: `lib/${file}`,
           originalSha256: sha256(original),
           patchedSha256: sha256(contents),
-          replacements: patches.get(file),
+          replacements: patches
+            .get(file)
+            .map(([before, after]) => [before, after]),
         });
         return { code: contents, map: null };
       },
@@ -126,9 +184,13 @@ const result = await build({
 const chunks = (Array.isArray(result) ? result : [result])
   .flatMap((entry) => entry.output)
   .filter((entry) => entry.type === "chunk");
-if (chunks.length !== 1 || sourceChanges.length !== 2)
+if (
+  chunks.length !== 1 ||
+  sourceChanges.length !== patches.size ||
+  new Set(sourceChanges.map((change) => change.path)).size !== patches.size
+)
   throw new Error(
-    "The qualified provider must contain one bundle and exactly two changed upstream sources",
+    "The qualified provider must contain one bundle and exactly the reviewed upstream sources",
   );
 const bytes = Buffer.from(chunks[0].code);
 await publishOrCheck("jsonld.js", bytes);

@@ -24,7 +24,7 @@ import {
   rejectJsonLd10ListsOfLists,
 } from "./jsonLd10Compatibility.js";
 
-// The maintained source build exposes the qualified context limit control.
+// The maintained source build owns admission at context resolution and quad emission.
 // See provider/README.md and the owner's scoped provider decision.
 const defaultImplementationLoader = () => import("./provider/jsonld.js");
 
@@ -509,6 +509,7 @@ export class JsonLdSyntaxAdapter {
           policy,
         ),
         maxContextUrls: policy.maxContextUrls,
+        maxQuads: normalizedConfiguration.maxQuads,
         ...jsonLdOptions,
         // Generalized RDF permits blank-node predicates, which cannot cross
         // the ordinary RDF/JS-to-OWL property boundary. It remains an explicit
@@ -546,6 +547,19 @@ export class JsonLdSyntaxAdapter {
         throw (
           normalizedConfiguration.signal.reason ??
           new DOMException("JSON-LD parse aborted", "AbortError")
+        );
+      if (
+        error?.name === "jsonld.QuadLimitExceeded" &&
+        error.details?.limit === normalizedConfiguration.maxQuads &&
+        error.details.observed === normalizedConfiguration.maxQuads + 1
+      )
+        throw new ResourceLimitError(
+          "The JSON-LD RDF statement limit was exceeded",
+          {
+            resource: "maxQuads",
+            limit: normalizedConfiguration.maxQuads,
+            observed: error.details.observed,
+          },
         );
       // jsonld wraps document-loader failures in its own JsonLdError. Preserve
       // project policy errors so callers can handle them by stable error code.

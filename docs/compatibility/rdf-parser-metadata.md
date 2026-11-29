@@ -46,6 +46,10 @@ A real RDF parse replaces caller-supplied loader metadata with its own result.
 | `getUnparsedTriples()`     | Frozen array of frozen `{subject, predicate, object}` records. Each term has `termType` and `value`; a literal also has `language` and `datatype: {termType: "NamedNode", value}`, and optionally `direction`. Exact lexical strings survive. These are RDF/JS-shaped data records, not Java RDFTriple wrappers or live RDF datasets.      |
 | `getGuessedDeclarations()` | Frozen array of `{iri: IRI, entityType: OWLObjectKind}` records for entity roles used in the reconstructed document without explicit local/imported declarations or built-in status. Unused imported roles are excluded. This is the JavaScript counterpart to Java's Class-valued multimap and does not itself create declaration axioms. |
 
+For JSON-LD, `maxQuads` counts each provider-produced statement before retention, including list statements and occurrences later filtered or deduplicated.
+Java metadata counts well-formed emitted occurrences. Normative metadata counts distinct triples in the selected reconstruction graph.
+The emission ceiling applies after JSON-LD expansion and node-map creation.
+
 Blank-node identifiers belong to the containing document metadata.
 Keep that association when copying records into a consumer model; matching labels from separate documents are not an identity guarantee.
 Metadata survives `collectWarnings: false`; optional explanatory diagnostics do not.
