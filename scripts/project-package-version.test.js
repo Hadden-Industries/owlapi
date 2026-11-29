@@ -101,6 +101,7 @@ test("README links follow the supplied manifest inline and current source must e
   const files = sources();
   const moved = {
     ...manifest,
+    version: "0.1.7",
     repository: {
       ...manifest.repository,
       url: "git+https://github.com/example/moved.git",
@@ -108,10 +109,16 @@ test("README links follow the supplied manifest inline and current source must e
   };
   const output = await projectPackageVersion(files, moved);
   expect(output["README.md"].split("\n## Install\n")[0]).toContain(
-    "[Compare Java and JavaScript](./docs/performance/java-js-comparison/index.html)",
+    "[Compare Java and JavaScript](#compare-java-and-javascript)",
   );
   expect(output["README.md"]).toContain(
-    "[source repository](https://github.com/example/moved)",
+    "[Download the release report](https://github.com/example/moved/blob/v0.1.7/docs/performance/java-js-comparison/index.html?raw=true)",
+  );
+  expect(output["README.md"]).toContain(
+    "[Read the release study](https://github.com/example/moved/blob/v0.1.7/docs/performance/ontology-load-profiling/README.md)",
+  );
+  expect(output["README.md"]).toContain(
+    "[Open the checkout report](./docs/performance/java-js-comparison/index.html)",
   );
   expect(output["README.md"]).toContain(
     "[Browse GitHub releases](https://github.com/example/moved/releases)",

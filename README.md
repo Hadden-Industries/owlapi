@@ -5,7 +5,7 @@ OwlAPI uses native JavaScript ES modules and provides a structural object model,
 
 <!-- release-documentation:repository-links -->
 
-[Install the library](#install) · [Load an ontology](#load-an-ontology) · [Compare Java and JavaScript](./docs/performance/java-js-comparison/index.html) · [Browse the API](./API.md) · [Upgrade or migrate](https://github.com/Hadden-Industries/owlapi/blob/main/docs/migration/0.1.0-java-api-parity.md)
+[Install the library](#install) · [Load an ontology](#load-an-ontology) · [Compare Java and JavaScript](#compare-java-and-javascript) · [Browse the API](./API.md) · [Upgrade or migrate](https://github.com/Hadden-Industries/owlapi/blob/main/docs/migration/0.1.0-java-api-parity.md)
 
 ## Install
 
@@ -72,16 +72,21 @@ The axiom count is `0` because the document declares the ontology but adds no ax
 
 ## Compare Java and JavaScript
 
-**[Open the shared-harness report](./docs/performance/java-js-comparison/index.html)** to compare load outcomes, OWL axioms, time and peak memory against released Java OWLAPI 5.5.1.
+The shared harness compares ontology structure, load behavior, timing and peak memory against released Java OWLAPI 5.5.1.
 The 29 November 2026 report covers 89 ontology roots in four JavaScript configurations and 70 API workloads in both behavior profiles.
-Filter by ontology or API name, then check the measured build and the reason a row qualifies for a speed comparison.
-Diagnostic rows include the available observations for refusals and unequal work.
 
-Open the HTML in a browser to use the filters.
+| Where you’re reading                  | Comparison report                                                                                                                              | Universal Ontology and WebVOWL                                                                                                       |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Source checkout or development branch | [Open the checkout report](./docs/performance/java-js-comparison/index.html)                                                                   | [Read the checkout study](./docs/performance/ontology-load-profiling/README.md)                                                      |
+| Published npm package                 | [Download the release report](https://github.com/Hadden-Industries/owlapi/blob/v0.1.0/docs/performance/java-js-comparison/index.html?raw=true) | [Read the release study](https://github.com/Hadden-Industries/owlapi/blob/v0.1.0/docs/performance/ontology-load-profiling/README.md) |
+
+Open the HTML in a browser to use its filters.
 On GitHub, choose **Download raw file**.
-If you installed from npm, open `docs/performance/java-js-comparison/index.html` in the [source repository](https://github.com/Hadden-Industries/owlapi) at the revision you want to inspect.
-The [Universal Ontology and WebVOWL study](./docs/performance/ontology-load-profiling/README.md) explains the ten chooser results.
-The [profile guide](./docs/compatibility/behavior-profiles.md#profile-differences-on-tested-ontologies) explains which differences affect application code.
+The package links become available when the corresponding GitHub release tag is published.
+For a local development tarball, use the checkout that produced it.
+Look up an ontology or API name, then check the measured build and qualification reason before comparing speeds.
+Diagnostic rows retain the available measurements for refusals and unequal work.
+[How the behavior profiles differ](./docs/compatibility/behavior-profiles.md#profile-differences-on-tested-ontologies)
 
 ## Release status
 

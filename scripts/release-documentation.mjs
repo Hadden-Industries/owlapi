@@ -83,9 +83,6 @@ const projectRepositoryLinks = (readme, manifest, required = false) => {
 
   const source = `${repository}/blob/main`;
   const links = {
-    ...(readme.includes("[source repository](")
-      ? { "source repository": repository }
-      : {}),
     "Upgrade or migrate": `${source}/docs/migration/0.1.0-java-api-parity.md`,
     "Browse GitHub releases": `${repository}/releases`,
     "Check the npm package": `https://www.npmjs.com/package/${manifest.name}?activeTab=versions`,
@@ -101,6 +98,20 @@ const projectRepositoryLinks = (readme, manifest, required = false) => {
     "how to contribute": `${source}/CONTRIBUTING.md`,
     "private vulnerability reporting process": `${source}/SECURITY.md#privately-report-a-vulnerability`,
   };
+  const releaseTree =
+    repository +
+    "/blob/" +
+    encodeURIComponent("v" + manifest.version) +
+    "/docs/performance";
+  const reportLinks = {
+    "Download the release report":
+      releaseTree + "/java-js-comparison/index.html?raw=true",
+    "Read the release study":
+      releaseTree + "/ontology-load-profiling/README.md",
+  };
+  // Previously published READMEs have no comparison links to project.
+  for (const [label, url] of Object.entries(reportLinks))
+    if (readme.includes("[" + label + "](")) links[label] = url;
   let result = readme;
   for (const [label, url] of Object.entries(links)) {
     const prefix = `[${label}](`;
