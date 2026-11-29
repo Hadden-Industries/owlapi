@@ -43,6 +43,7 @@ const jsProgram = resolve(here, "../run-comparison-js.mjs");
 function cleanMeasuredPaths(cwd, paths) {
   const status = git(
     cwd,
+    "--literal-pathspecs",
     "status",
     "--porcelain",
     "--untracked-files=all",
@@ -53,8 +54,8 @@ function cleanMeasuredPaths(cwd, paths) {
 }
 
 async function inputs(cache, web, prepare) {
-  const contract = await json(
-    join(root, "docs/release/owl-contract-sources.json"),
+  const contract = JSON.parse(
+    git(root, "show", "HEAD:docs/release/owl-contract-sources.json"),
   );
   const pin = contract.snapshots.find(
     (s) => s.repository === "Hadden-Industries/webvowl",
@@ -64,7 +65,7 @@ async function inputs(cache, web, prepare) {
     pin,
     "Use the WebVOWL contract checkout",
   );
-  const webManifest = await json(join(web, "package.json"));
+  const webManifest = JSON.parse(git(web, "show", pin + ":package.json"));
   cleanMeasuredPaths(web, [
     ...webManifest.workspaces,
     "src",
@@ -210,7 +211,7 @@ const cache = resolve(
   values.cache ?? join(root, ".release/java-js-comparison/cache"),
 );
 const web = resolve(values.webvowl ?? join(root, "../webvowl"));
-const manifest = await json(join(root, "package.json"));
+const manifest = JSON.parse(git(root, "show", "HEAD:package.json"));
 const shippedPaths = [
   ...manifest.files.filter(
     (path) =>
@@ -337,6 +338,7 @@ try {
       assert.equal(
         git(
           root,
+          "--literal-pathspecs",
           "diff",
           "--name-only",
           report.index.subjects[paired.subject].commit,
