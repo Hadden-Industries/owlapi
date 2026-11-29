@@ -183,6 +183,10 @@ Java's actual XML provider retains other limits: 100,000 code units per general 
 The normative internal-entity controls remain 256 declarations, expansion depth 16, replacement length 65,536 code units and 33,554,432 expanded UTF-8 bytes.
 Native limits and explicit host extensions are separate controls, not interchangeable aliases.
 
+The loading timeout applies per acquisition, context operation or parser phase.
+A JSON-LD context subscriber shares one deadline across the initial grant, acquisition and final grant.
+Local JSON parsing and provider expansion are synchronous or provider-owned work and have no aggregate wall-clock deadline.
+RDF reconstruction has a separate cooperative clock that pauses across import discovery.
 Caller-selected JS budgets and cancellation remain available as explicit host restrictions.
 An exhausted assessment is unverified; `isInProfile()` cannot turn that into a verified negative verdict.
 Physical memory, runtime stack limits and unsupported host capabilities are not promises of unlimited execution.

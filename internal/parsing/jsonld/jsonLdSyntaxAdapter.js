@@ -10,6 +10,7 @@ import { rdfDataFactory } from "../../rdfjs/environment.js";
 import { CompactRdfGraph } from "../../rdfjs/compactRdfGraph.js";
 import { RDF_NAMESPACE } from "../../rdfjs/vocabulary.js";
 import { OntologyBehaviorContext } from "../../behavior/ontologyBehaviorContext.js";
+import { documentAcquisitionScope } from "../../loading/operationDeadline.js";
 import { assertDocumentLoaderAuthorization } from "../../loading/documentLoaderAuthorization.js";
 import { parseJavaJsonStructure } from "./javaJsonStructure.js";
 import { StreamDocumentSource } from "../../../io/streamDocumentSource.js";
@@ -82,11 +83,14 @@ const readContextDocument = async (
     documentUrl: loaded?.getDocumentIRI?.()?.value ?? requestedIRI.value,
   });
 };
-const loadCachedContext = (authority, iri, options, policy) => {
+const loadCachedContext = (authority, iri, options, policy, signal) => {
   const lifetimeMilliseconds = policy.contextCacheLifetimeMilliseconds;
   const acquire = () =>
     Promise.resolve()
-      .then(() => authority.load(iri, options))
+      .then(() => {
+        signal.throwIfAborted();
+        return authority.load(iri, options);
+      })
       .then((loaded) =>
         readContextDocument(loaded, iri, policy, options.config),
       );
@@ -265,19 +269,6 @@ const jsonLdOptionsFrom = (configuration) => {
   };
 };
 
-const abortError = (signal) => {
-  if (typeof signal?.throwIfAborted === "function") {
-    try {
-      signal.throwIfAborted();
-    } catch (error) {
-      return error;
-    }
-  }
-  const error = new Error("The JSON-LD parse was aborted");
-  error.name = "AbortError";
-  return error;
-};
-
 const isPrivateIpv4 = (hostname) => {
   const octets = hostname.split(".").map(Number);
   if (
@@ -359,45 +350,6 @@ const findProjectError = (error) => {
   return undefined;
 };
 
-const awaitControlledLoad = (loading, configuration) => {
-  const { signal, timeoutMs } = configuration;
-  if (signal?.aborted) {
-    return Promise.reject(abortError(signal));
-  }
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const controls = {};
-    const finish = (callback, value) => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      globalThis.clearTimeout(controls.timeout);
-      signal?.removeEventListener("abort", controls.onAbort);
-      callback(value);
-    };
-    controls.onAbort = () => finish(reject, abortError(signal));
-    if (Number.isFinite(timeoutMs))
-      controls.timeout = globalThis.setTimeout(
-        () =>
-          finish(
-            reject,
-            new ResourceLimitError("JSON-LD context loading timed out", {
-              limit: timeoutMs,
-              observed: timeoutMs,
-              resource: "timeoutMs",
-            }),
-          ),
-        timeoutMs,
-      );
-    signal?.addEventListener("abort", controls.onAbort, { once: true });
-    Promise.resolve(loading).then(
-      (value) => finish(resolve, value),
-      (error) => finish(reject, error),
-    );
-  });
-};
-
 export class JsonLdSyntaxAdapter {
   #documentLoader;
   #loadImplementation;
@@ -444,6 +396,16 @@ export class JsonLdSyntaxAdapter {
       const url = policy.validatesContextURLHost
         ? requireSafeRemoteUrl(contextIRI)
         : new URL(contextIRI);
+      const scope = documentAcquisitionScope(
+        configuration,
+        [configuration.signal],
+        () =>
+          new ResourceLimitError("JSON-LD context loading timed out", {
+            limit: configuration.timeoutMs,
+            observed: configuration.timeoutMs,
+            resource: "timeoutMs",
+          }),
+      );
       let loaded;
       try {
         const options = Object.freeze({
@@ -451,30 +413,27 @@ export class JsonLdSyntaxAdapter {
           purpose: "jsonld-context",
           signal: configuration.signal,
         });
-        await assertDocumentLoaderAuthorization(
-          this.#documentLoader,
-          IRI.create(url.href),
-          options,
+        const iri = IRI.create(url.href);
+        await scope.run(() =>
+          assertDocumentLoaderAuthorization(this.#documentLoader, iri, options),
         );
-        loaded = await awaitControlledLoad(
+        loaded = await scope.run(() =>
           loadCachedContext(
             this.#documentLoader,
-            IRI.create(url.href),
+            iri,
             options,
             policy,
+            scope.signal,
           ),
-          configuration,
         );
-        if (loaded.documentUrl !== url.href) {
-          await assertDocumentLoaderAuthorization(
-            this.#documentLoader,
-            IRI.create(loaded.documentUrl),
-            Object.freeze({
-              ...options,
-              requestedDocumentIRI: IRI.create(url.href),
-            }),
+        if (loaded.documentUrl !== url.href)
+          await scope.run(() =>
+            assertDocumentLoaderAuthorization(
+              this.#documentLoader,
+              IRI.create(loaded.documentUrl),
+              Object.freeze({ ...options, requestedDocumentIRI: iri }),
+            ),
           );
-        }
       } catch (error) {
         const projectError = findProjectError(error);
         if (projectError) {
@@ -488,6 +447,8 @@ export class JsonLdSyntaxAdapter {
             resource: "jsonLdContext",
           },
         );
+      } finally {
+        scope.close();
       }
       const byteLength = loaded.utf8ByteLength;
       if (byteLength > configuration.maxRemoteDocumentBytes) {
@@ -597,6 +558,11 @@ export class JsonLdSyntaxAdapter {
         quads = await implementation.toRDF(document, processorOptions);
       }
     } catch (error) {
+      if (normalizedConfiguration.signal?.aborted)
+        throw (
+          normalizedConfiguration.signal.reason ??
+          new DOMException("JSON-LD parse aborted", "AbortError")
+        );
       // jsonld wraps document-loader failures in its own JsonLdError. Preserve
       // project policy errors so callers can handle them by stable error code.
       const projectError = findProjectError(error);

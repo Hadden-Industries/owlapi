@@ -123,3 +123,115 @@ describe("JSON-LD remote-context resource safety", () => {
     await expect(parsing).rejects.toMatchObject({ name: "AbortError" });
   });
 });
+
+it.each(["requested", "final"])(
+  "settles a canceled %s context grant before the host replies",
+  async (phase) => {
+    const controller = new AbortController();
+    const started = Promise.withResolvers(),
+      grant = Promise.withResolvers();
+    const load = jest.fn(
+      () =>
+        new StringDocumentSource(contextDocument, {
+          documentIRI: "https://example.test/final",
+        }),
+    );
+    const adapter = new JsonLdSyntaxAdapter({
+      documentLoader: {
+        load,
+        authorize(iri) {
+          if (
+            (iri.value.endsWith("/final") ? "final" : "requested") === phase
+          ) {
+            started.resolve();
+            return grant.promise;
+          }
+          return true;
+        },
+      },
+    });
+    const outcome = adapter
+      .parse(
+        source(),
+        configuration({ signal: controller.signal, maxRedirects: 1 }),
+      )
+      .catch((error) => error);
+    await started.promise;
+    controller.abort();
+    try {
+      expect(
+        await Promise.race([
+          outcome,
+          new Promise((resolve) => setImmediate(() => resolve("pending"))),
+        ]),
+      ).toMatchObject({ name: "AbortError" });
+    } finally {
+      grant.resolve(true);
+      await outcome;
+    }
+    expect(load).toHaveBeenCalledTimes(phase === "final" ? 1 : 0);
+  },
+);
+it("uses native timer-sized intervals for long context deadlines", async () => {
+  jest.useFakeTimers();
+  const timer = jest.spyOn(globalThis, "setTimeout");
+  try {
+    const adapter = new JsonLdSyntaxAdapter({
+      documentLoader: { load: () => contextDocument },
+    });
+    await adapter.parse(
+      source(),
+      configuration({ timeoutMs: Number.MAX_SAFE_INTEGER }),
+    );
+    expect(timer.mock.calls.some(([, ms]) => ms === 2147483647)).toBe(true);
+    expect(timer.mock.calls.every(([, ms]) => ms <= 2147483647)).toBe(true);
+    expect(jest.getTimerCount()).toBe(0);
+  } finally {
+    timer.mockRestore();
+    jest.useRealTimers();
+  }
+});
+
+it("shares one five-millisecond deadline across both context grants", async () => {
+  jest.useFakeTimers();
+  const first = Promise.withResolvers(),
+    final = Promise.withResolvers(),
+    firstStarted = Promise.withResolvers(),
+    finalStarted = Promise.withResolvers();
+  const adapter = new JsonLdSyntaxAdapter({
+    documentLoader: {
+      authorize(iri) {
+        if (iri.value.endsWith("/final")) {
+          finalStarted.resolve();
+          return final.promise;
+        }
+        firstStarted.resolve();
+        return first.promise;
+      },
+      load: () =>
+        new StringDocumentSource(contextDocument, {
+          documentIRI: "https://example.test/final",
+        }),
+    },
+  });
+  try {
+    const result = adapter
+      .parse(source(), configuration({ timeoutMs: 5, maxRedirects: 1 }))
+      .catch((error) => error);
+    await firstStarted.promise;
+    await jest.advanceTimersByTimeAsync(3);
+    first.resolve(true);
+    await finalStarted.promise;
+    await jest.advanceTimersByTimeAsync(2);
+    expect(await result).toMatchObject({
+      code: "RESOURCE_LIMIT_EXCEEDED",
+      resource: "timeoutMs",
+      limit: 5,
+    });
+    expect(jest.getTimerCount()).toBe(0);
+  } finally {
+    first.resolve(true);
+    final.resolve(true);
+    jest.useRealTimers();
+  }
+});

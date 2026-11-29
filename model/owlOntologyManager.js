@@ -1,6 +1,5 @@
 import { RDFXMLDocumentFormat } from "../formats/rdfXMLDocumentFormat.js";
 import { assertDocumentLoaderAuthorization } from "../internal/loading/documentLoaderAuthorization.js";
-import { awaitAbortableOperation } from "../internal/loading/awaitAbortableOperation.js";
 import { documentAcquisitionScope } from "../internal/loading/operationDeadline.js";
 import { copyDocumentFormatState } from "./owlDocumentFormat.js";
 import {
@@ -500,31 +499,19 @@ async function loadAuthorizedDocument(loader, documentIRI, context) {
       ? Object.freeze({ ...context, signal })
       : context;
   try {
-    signal.throwIfAborted();
-    await awaitAbortableOperation(
+    await scope.run(() =>
       assertDocumentLoaderAuthorization(loader, documentIRI, options),
-      signal,
     );
-    signal.throwIfAborted();
-    const loaded = await awaitAbortableOperation(
-      loader.load(documentIRI, options),
-      signal,
-    );
-    signal.throwIfAborted();
+    const loaded = await scope.run(() => loader.load(documentIRI, options));
     const finalIRI = loaded?.getDocumentIRI?.();
     if (finalIRI && finalIRI.value !== documentIRI.value)
-      await awaitAbortableOperation(
+      await scope.run(() =>
         assertDocumentLoaderAuthorization(
           loader,
           finalIRI,
-          Object.freeze({
-            ...options,
-            requestedDocumentIRI: documentIRI,
-          }),
+          Object.freeze({ ...options, requestedDocumentIRI: documentIRI }),
         ),
-        signal,
       );
-    signal.throwIfAborted();
     return loaded;
   } finally {
     scope.close();
@@ -1622,17 +1609,25 @@ export class OWLOntologyManager {
         .importResolution === "retained-id"
         ? this.#readImportsClosure(ontology, "authorizeImportedOntology")
         : index.getImportsClosure(ontology);
-    for (const member of importsClosure) {
-      for (const documentIRI of this.#externalDocumentIRIsByOntology.get(
-        member,
-      ) ?? []) {
-        await assertDocumentLoaderAuthorization(
-          this.#documentLoader,
-          documentIRI,
-          context,
-        );
-        this.#throwIfAborted(configuration);
+    const scope = documentAcquisitionScope(configuration, [
+      configuration.signal,
+    ]);
+    try {
+      for (const member of importsClosure) {
+        for (const documentIRI of this.#externalDocumentIRIsByOntology.get(
+          member,
+        ) ?? []) {
+          await scope.run(() =>
+            assertDocumentLoaderAuthorization(
+              this.#documentLoader,
+              documentIRI,
+              context,
+            ),
+          );
+        }
       }
+    } finally {
+      scope.close();
     }
   }
 

@@ -455,3 +455,43 @@ test.each(["java-owlapi-5.5.1", "normative-v1"])(
     ).toBeUndefined();
   },
 );
+
+test("a cached import grant can be canceled while the host is deciding", async () => {
+  const started = Promise.withResolvers(),
+    grant = Promise.withResolvers();
+  const controller = new AbortController();
+  const manager = createManager({
+    documentLoader: {
+      authorize(_iri, options) {
+        if (options.purpose === "ontology-import") {
+          started.resolve();
+          return grant.promise;
+        }
+        return true;
+      },
+      load: () => source("Ontology(<urn:catalog:member>)"),
+    },
+  });
+  await manager.loadOntologyFromOntologyDocument(
+    IRI.create("urn:catalog:member"),
+  );
+  const result = manager
+    .loadOntologyFromOntologyDocument(
+      source("Ontology(<urn:catalog:reader> Import(<urn:catalog:member>))"),
+      { signal: controller.signal },
+    )
+    .catch((error) => error);
+  await started.promise;
+  controller.abort();
+  try {
+    expect(
+      await Promise.race([
+        result,
+        new Promise((resolve) => setImmediate(() => resolve("pending"))),
+      ]),
+    ).toMatchObject({ name: "AbortError" });
+  } finally {
+    grant.resolve(true);
+    await result;
+  }
+});
