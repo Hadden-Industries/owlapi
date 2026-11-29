@@ -534,3 +534,37 @@ test.each(["FUNCTIONAL", "OWL_XML", "TURTLE", "RDF_XML", "JSON_LD"])(
     expect(input.locked).toBe(false);
   },
 );
+
+test.each([
+  [2, "A"],
+  [3, "Aé"],
+])(
+  "detectors receive the same text and split-stream UTF-8 prefix at %i bytes",
+  async (limit, expected) => {
+    const text = "   AéZ",
+      observed = [];
+    const registry = new OWLParserRegistry([
+      {
+        ...functionalSyntaxParserDescriptor,
+        detect: (source) => {
+          observed.push(source.getText());
+          return { result: "MATCH", reason: "fixture", reasonCode: "FIXTURE" };
+        },
+      },
+    ]);
+    const config = { maxSniffBytes: limit, maxInputBytes: 32, timeoutMs: 1000 };
+    registry.resolveCandidates(new StringDocumentSource(text), config);
+    const stream = byteSource(text, undefined, 1);
+    registry.resolveCandidates(
+      await streamTextSource(stream, config, true),
+      config,
+    );
+    expect(observed).toEqual([expected, expected]);
+    await expect(
+      streamTextSource(stream, { ...config, maxInputBytes: 1 }, true),
+    ).rejects.toMatchObject({
+      code: "RESOURCE_LIMIT_EXCEEDED",
+      resource: "maxInputBytes",
+    });
+  },
+);

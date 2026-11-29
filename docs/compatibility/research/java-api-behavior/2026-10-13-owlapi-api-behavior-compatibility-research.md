@@ -151,7 +151,7 @@ The scope of enforcement is narrower than the presence of a field suggests.
 | `maxRetries`                 |          0 | Defined and validated, but no package-side retry consumer found; passed to an injected loader in configuration                                   | Java `setRetriesToAttempt(int)` actually controls a helper loop                                             |
 
 Enforcement sources: [manager][JS-manager-load], [N3 adapter][JS-n3], [RDF/XML adapter][JS-rdfxml], [translator dataset/structural limits][JS-translator-limits], [XML entity policy][JS-entity], [JSON-LD loader][JS-jsonld].
-The independent `resource-budgets.json` is incomplete: it omits profile and private storage/transform budgets, lists a sniff-limit failure mode that is not the actual behavior, and cannot establish transport enforcement for `maxRetries`.
+The independent `resource-budgets.json` is incomplete: it omits profile and private storage/transform budgets, describes sniff-window saturation, and cannot establish transport enforcement for `maxRetries`.
 [Budget document][JS-budget-doc]
 
 The 1 MiB token field is not enforced uniformly.

@@ -180,7 +180,9 @@ Negative/zero Java integer values retain the observed setter and consumer timing
 | OWL profile elapsed deadline           | None                         | None; explicit nonnegative `timeoutMs` remains available |
 
 Java's actual XML provider retains other limits: 100,000 code units per general entity and in total, 15,000 per parameter entity, 1,000 per XML name and 200 attributes per element.
-The normative internal-entity controls remain 256 declarations, expansion depth 16, replacement length 65,536 code units and 33,554,432 expanded UTF-8 bytes.
+The normative internal-entity controls remain 256 declarations, expansion depth 16, replacement length 65,536 UTF-8 bytes for each raw or resolved replacement and 33,554,432 expanded UTF-8 bytes per document.
+The normative detection window provides up to 8,192 UTF-8 bytes after leading trivia.
+Reaching the window returns the available prefix. Full document input has its own byte limit.
 Native limits and explicit host extensions are separate controls, not interchangeable aliases.
 
 The loading timeout applies per acquisition, context operation or parser phase.
