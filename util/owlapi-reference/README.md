@@ -66,6 +66,7 @@ For an interrupted ontology attempt, `verify --native-observations` under the sa
 Pass `--native-only` to the update to retain those facts without asserting a JS observation or ratio.
 Use `--capture-unpaired-model` when a diagnosis specifically needs a Java Functional Syntax export.
 The report gives the pinned input and the local `materialize` command for each source-backed literal range.
+The [one-time migration adapter](https://github.com/Hadden-Industries/owlapi/blob/79e1b96d3dc803a869974e9797af242dd345781f/util/owlapi-reference/import-comparison-report.mjs) records how the first portable selection was assembled.
 
 For the two packages in the first portable selection, npm 12.2.3 packed 225 files from each linked source commit.
 Run `npm pack --ignore-scripts` at the measured revision and compare its archive digest with the subject table.
