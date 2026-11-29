@@ -94,19 +94,18 @@ test("complete read-only checking removes admission ceilings while preserving fi
   }
 });
 
-test("checkout campaign receipts retain their wire formats and semantic checks", async () => {
+test("Java and JavaScript campaign files require compact JSON and one final LF", async () => {
   const policy = await readPolicyFixture(repository),
     session = await openJsonSourceSession();
   try {
-    for (const [path, body] of [
-      [
-        ".release/java-js-comparison/runs/smoke/workload/js-load.json",
-        '{"n":1}\n',
-      ],
-      [
-        ".release/java-js-comparison/runs/smoke/workload/native-result.json",
-        '{"n":1}',
-      ],
+    const body = '{"n":1}\n';
+    for (const path of [
+      ".release/java-js-comparison/runs/smoke/workload/js-load.json",
+      ".release/java-js-comparison/runs/smoke/workload/native-result.json",
+      ".release/java-js-comparison/runs/smoke/workload/native-source-load.json",
+      ".release/java-js-comparison/runs/smoke/workload/native-request.json",
+      ".release/java-js-comparison/runs/smoke/workload/java-cold-0-request.json",
+      ".release/java-js-comparison/runs/smoke/workload/java-warm-0-request.json",
     ]) {
       const rules = resolveJsonSourceContract(path, policy);
       assert.equal(rules.excludeUntrackedSources, false);
@@ -118,6 +117,18 @@ test("checkout campaign receipts retain their wire formats and semantic checks",
         contract,
       );
       assert.equal(accepted.at(-1).contractSatisfied, true);
+      for (const unexpected of [
+        body.trimEnd(),
+        body + "\n",
+        body.replace("\n", "\r\n"),
+      ]) {
+        const result = await collectSourceEvents(
+          session,
+          Buffer.from(unexpected),
+          contract,
+        );
+        assert.equal(result.at(-1).contractSatisfied, false, path);
+      }
       const duplicate = await collectSourceEvents(
         session,
         Buffer.from(body.replace('"n":1', '"n":1,"n":2')),

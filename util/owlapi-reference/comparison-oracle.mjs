@@ -319,7 +319,9 @@ export async function compileComparisonOracle(
     const requestPath = join(caseDirectory, `${name}-request.json`);
     const resultPath = join(caseDirectory, `${name}-result.pending`);
     const argumentFile = join(caseDirectory, `${name}-java.args`);
-    await writeFile(requestPath, JSON.stringify(request), { flag: "wx" });
+    await writeFile(requestPath, JSON.stringify(request) + "\n", {
+      flag: "wx",
+    });
     const arguments_ = [
       `-Djava.io.tmpdir=${directory}`,
       `-XX:ErrorFile=${join(caseDirectory, "hs_err_pid%p.log")}`,

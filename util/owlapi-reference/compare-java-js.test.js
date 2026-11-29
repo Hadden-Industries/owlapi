@@ -3048,7 +3048,7 @@ test("a multi-megabyte completed diff is usable and a partial result is refused"
         differences: "x".repeat(2 * 1024 * 1024),
       },
     };
-    const bytes = Buffer.from(JSON.stringify(result));
+    const bytes = Buffer.from(JSON.stringify(result) + "\n");
     await writeFile(resultPath, bytes);
     const header = {
       caseId,
@@ -3090,6 +3090,7 @@ test("a multi-megabyte completed diff is usable and a partial result is refused"
       readNativeComparisonResult({ ...request, maxResultBytes: 1024 * 1024 }),
     ).rejects.toThrow("byte limit");
     await writeFile(resultPath, bytes.subarray(0, -1));
+    expect(JSON.parse(bytes.subarray(0, -1))).toEqual(result);
     await expect(readNativeComparisonResult(request)).rejects.toThrow(
       "length differs",
     );

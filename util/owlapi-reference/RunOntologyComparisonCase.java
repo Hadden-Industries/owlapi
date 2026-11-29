@@ -1,5 +1,8 @@
+import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.ObjectWriter;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
@@ -52,8 +55,15 @@ import org.xml.sax.SAXParseException;
 /** Public OWLAPI observations from one verified Java/JS case. */
 public final class RunOntologyComparisonCase {
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ObjectWriter RECORD_WRITER = JSON.writer().without(JsonGenerator.Feature.AUTO_CLOSE_TARGET);
 
     private RunOntologyComparisonCase() {}
+
+    /** Include the wire terminator in the published byte length and digest. */
+    private static void writeJsonRecord(OutputStream output, Object value) throws IOException {
+        RECORD_WRITER.writeValue(output, value);
+        output.write('\n');
+    }
 
     public static void main(String[] args) throws Exception {
         if (args.length != 2) throw new IllegalArgumentException("Expected request and result paths");
@@ -74,7 +84,7 @@ public final class RunOntologyComparisonCase {
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
         try (DigestOutputStream output = new DigestOutputStream(
                 Files.newOutputStream(resultPath, StandardOpenOption.CREATE_NEW), digest)) {
-            JSON.writeValue(output, result);
+            writeJsonRecord(output, result);
         }
         System.out.println(JSON.writeValueAsString(Map.of(
             "schemaVersion", 1, "caseId", caseId, "executionId", executionId, "stage", "native-comparison",
@@ -410,7 +420,7 @@ public final class RunOntologyComparisonCase {
         stage.put("networkAttempts", OntologyReferenceContract.networkAccessAttemptCount());
         Path pending = resultPath.resolveSibling("native-source-load.pending");
         try (OutputStream output = Files.newOutputStream(pending, StandardOpenOption.CREATE_NEW)) {
-            JSON.writeValue(output, stage);
+            writeJsonRecord(output, stage);
         }
         Files.move(pending, resultPath.resolveSibling("native-source-load.json"),
             StandardCopyOption.ATOMIC_MOVE);

@@ -233,21 +233,14 @@
         ".release/java-js-comparison/runs/*/*/result.json",
         ".release/java-js-comparison/runs/*/*/performance.json",
         ".release/java-js-comparison/runs/*/*/java-performance.json",
-        ".release/java-js-comparison/runs/*/*/js-*.json"
-      ],
-      "owner": "Shared Java and JavaScript comparison harness",
-      "reason": "The comparator writes compact JSON and a final LF. Its case receipts authenticate those original bytes.",
-      "formatContract": "producer-json-compact"
-    },
-    {
-      "paths": [
+        ".release/java-js-comparison/runs/*/*/js-*.json",
         ".release/java-js-comparison/runs/*/*/native-*.json",
         ".release/java-js-comparison/runs/*/*/java-cold-*-request.json",
         ".release/java-js-comparison/runs/*/*/java-warm-*-request.json"
       ],
-      "owner": "Released Java reference worker and its launcher",
-      "reason": "The launcher and worker exchange compact JSON bodies without a final LF. The verifier checks the original request and result bytes.",
-      "formatContract": "producer-json-compact-body"
+      "owner": "Shared Java and JavaScript comparison harness",
+      "reason": "The launchers and workers write compact JSON and one final LF. Receipts authenticate the complete file, including its final byte.",
+      "formatContract": "producer-json-compact"
     },
     {
       "paths": [
