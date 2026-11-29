@@ -245,7 +245,19 @@ function axiomDetail(d) {
       " named-axiom differences and " +
       fmt(graphs.length) +
       " anonymous graph differences.</p>" +
-      (axioms.length ? p(noteItems(kinds)) + htmlList(examples) : "")
+      (axioms.length ? p(noteItems(kinds)) + htmlList(examples) : "") +
+      axioms
+        .slice(2)
+        .filter((a) => typeof a !== "string")
+        .map((a) =>
+          p(
+            linkTo(
+              "source-literals-" + a.sourceLiterals,
+              fmt(a.count) + " statements use verified source text",
+            ),
+          ),
+        )
+        .join("")
     );
   };
   const dlt = d.delta;

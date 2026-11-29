@@ -61,6 +61,11 @@ export async function readVerifiedReportAttempt(directory) {
   assert.equal(verified.size, proof.cases.length);
   assert.equal(cases.size, report.cases.length);
   assert.equal(cases.size, verified.size);
+  assert.deepEqual(
+    [...cases.keys()].sort(),
+    [...attempt.required].sort(),
+    "Incomplete attempt selection",
+  );
   for (const entry of cases.values()) {
     const witness = verified.get(entry.caseId);
     assert.ok(witness, "Unverified report case");
@@ -123,7 +128,11 @@ export async function readApiReportWorkloads(directory, subject) {
       "semantic-witness/api-semantics.json",
     ].map((name) => readReportFile(directory, name)),
   );
-  assert.deepEqual(verified.cases, report.cases, "API verification differs");
+  const { action: verifiedAction, ...verifiedFacts } = verified;
+  const { action: reportAction, ...reportedFacts } = report;
+  assert.equal(verifiedAction, "verify");
+  assert.equal(reportAction, "run");
+  assert.deepEqual(verifiedFacts, reportedFacts, "API verification differs");
   assert.equal(report.mode, "live");
   assert.equal(report.javaBasis.kind, "fresh-observation");
   assert.deepEqual(report.subject.candidate, semantic.subject.candidate);
@@ -162,5 +171,24 @@ export async function readApiReportWorkloads(directory, subject) {
       projectApiWorkload(cases, definitions, witnesses, memory, subject),
     );
   }
-  return { report, semantic, workloads };
+  const method = {
+    timeHarness: report.subject.harnessSha256,
+    behaviorHarness: semantic.subject.harnessSha256,
+    semanticGenerator: semantic.evidence.harnessSha256,
+    semanticSink: semantic.evidence.sinkSha256,
+    memoryProtocol: report.memoryProtocol,
+    limits: report.limits,
+    javaBasis: report.javaBasis.kind,
+    jdk: comparisonIdentity(report.javaBasis.jdk),
+    javascript: report.javascript,
+    fixtureGenerator: report.fixtureGeneratorSha256,
+    fixture: report.fixtureSha256,
+    semanticInputs: semantic.evidence.inputSha256,
+  };
+  const methodId = comparisonIdentity(method);
+  for (const workload of workloads) {
+    workload.javaMethod = methodId;
+    for (const slot of workload.cases) slot.method = methodId;
+  }
+  return { report, semantic, workloads, method, methodId };
 }

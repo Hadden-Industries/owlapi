@@ -15,6 +15,7 @@ import {
 import { materializeReportStatements } from "./comparison-report-source-text.mjs";
 import { assertSourceQualificationOutputDirectory } from "./comparison-subject.mjs";
 import { renderComparisonReport } from "./comparison-report-render.mjs";
+import { comparisonReportRows } from "./comparison-report-rows.mjs";
 
 /** Render or check a committed selection without acquiring new samples or contacting a publisher. */
 export async function comparisonReport({
@@ -23,13 +24,30 @@ export async function comparisonReport({
 } = {}) {
   const snapshot = await readComparisonReport(directory),
     output = join(directory, "index.html");
-  const html = Buffer.from(renderComparisonReport(snapshot), "utf8");
-  if (check)
-    assert.ok(
-      (await readFile(output)).equals(html),
-      "Tracked report differs from its evidence; run npm run report:java-js",
-    );
-  else {
+  const rows = comparisonReportRows(snapshot);
+  const html = Buffer.from(renderComparisonReport(snapshot, rows), "utf8");
+  if (check) {
+    const tracked = await readFile(output);
+    if (!tracked.equals(html)) {
+      let at = 0;
+      while (
+        at < Math.min(tracked.length, html.length) &&
+        tracked[at] === html[at]
+      )
+        at++;
+      const before = html.subarray(0, at).toString("utf8"),
+        section =
+          [...before.matchAll(/<section\b[^>]*\bid="([^"]+)"/gu)].at(-1)?.[1] ??
+          "document header";
+      throw Error(
+        "Tracked report differs at byte " +
+          at +
+          " in " +
+          section +
+          ". Regenerate with npm run report:java-js",
+      );
+    }
+  } else {
     const temporary = join(directory, ".report-" + randomUUID() + ".pending");
     try {
       await writeFile(temporary, html, { flag: "wx", flush: true });
@@ -47,6 +65,10 @@ export async function comparisonReport({
     ),
     apiConfigurations: snapshot.api.reduce((n, s) => n + s.cases.length, 0),
     subjects: Object.keys(snapshot.index.subjects).length,
+    comparableOntologyConfigurations: rows.ont.filter((r) => r.comparable)
+      .length,
+    comparableApiConfigurations: rows.api.filter((r) => r.comparable).length,
+    diagnosticApiConfigurations: rows.api.filter((r) => !r.comparable).length,
     htmlSha256: sha256(html),
   };
 }
@@ -55,7 +77,34 @@ if (
   pathToFileURL(resolve(process.argv[1])).href === import.meta.url
 ) {
   try {
-    if (process.argv[2] === "materialize") {
+    if (process.argv[2] === "update") {
+      const { values } = parseArgs({
+        args: process.argv.slice(3),
+        options: {
+          from: { type: "string" },
+          "expected-tree": { type: "string" },
+          "source-commit": { type: "string" },
+          "harness-commit": { type: "string" },
+          "target-lineage": { type: "string" },
+          "native-only": { type: "boolean" },
+          preview: { type: "boolean" },
+          cache: { type: "string" },
+        },
+      });
+      const { updateComparisonReport } =
+        await import("./comparison-report-update.mjs");
+      const result = await updateComparisonReport({
+        from: values.from,
+        expectedTree: values["expected-tree"],
+        sourceCommit: values["source-commit"],
+        harnessCommit: values["harness-commit"],
+        targetLineage: values["target-lineage"],
+        nativeOnly: values["native-only"],
+        preview: values.preview,
+        cache: values.cache,
+      });
+      process.stdout.write(JSON.stringify(result) + "\n");
+    } else if (process.argv[2] === "materialize") {
       const { values } = parseArgs({
         args: process.argv.slice(3),
         options: {

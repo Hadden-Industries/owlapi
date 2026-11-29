@@ -1,0 +1,357 @@
+import { execFileSync } from "node:child_process";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { comparisonIdentity } from "./comparison-evidence.mjs";
+import { sha256 } from "./comparison-evidence.mjs";
+import { verifySourceAtCommit } from "./comparison-report-git.mjs";
+import { nativeReportBasis } from "./comparison-report-evidence.mjs";
+import { mergeReportUpdate } from "./comparison-report-update.mjs";
+
+const runA = "a".repeat(64),
+  runB = "b".repeat(64);
+let repository, oldCommit, newCommit;
+function git(args, input) {
+  return execFileSync("git", args, {
+    cwd: repository,
+    input,
+    windowsHide: true,
+    encoding: "utf8",
+  }).trim();
+}
+beforeAll(async () => {
+  const parent = await realpath(tmpdir());
+  repository = await mkdtemp(join(parent, "owlapi-lineage-"));
+  if (dirname(repository) !== parent) throw Error("Unexpected test directory");
+  // Unreferenced commits in a disposable bare object database exercise real ancestry without creating branches.
+  git(["init", "--bare", "--quiet"]);
+  const tree = git(["mktree"], "");
+  const command = [
+    "-c",
+    "user.name=Report test",
+    "-c",
+    "user.email=test@example.invalid",
+    "-c",
+    "commit.gpgsign=false",
+    "commit-tree",
+    tree,
+  ];
+  oldCommit = git(command, "first\n");
+  newCommit = git([...command, "-p", oldCommit], "second\n");
+});
+afterAll(async () => {
+  if (repository) await rm(repository, { recursive: true, force: true });
+});
+
+function fixture() {
+  const previous = { kind: "INSTALLED_CANDIDATE", commit: oldCommit },
+    source = { kind: "SOURCE", commit: newCommit };
+  const prevId = comparisonIdentity(previous),
+    newId = comparisonIdentity(source);
+  const definition = {
+      schemaVersion: 1,
+      input: { id: "root", sha256: "c".repeat(64) },
+      imports: [],
+      scenario: "direct-load",
+    },
+    settings = { behaviorProfileId: "normative-v1", parsingMode: "compatible" };
+  const caseId = comparisonIdentity({ ...definition, ...settings });
+  const native = {
+    javaLoad: { status: "completed", ontology: { counts: { axioms: 13 } } },
+    effectiveSettings: { strict: false },
+  };
+  const observation = {
+    caseId,
+    executionId: runA,
+    subject: prevId,
+    settings,
+    native,
+    js: { load: { status: "completed" } },
+    jsTrials: { warm: { status: "completed" } },
+    work: { status: "qualified" },
+    measures: { structure: "match", behavior: "observed" },
+    javaSeries: { caseId, executionId: runA },
+  };
+  const run = {
+    subject: prevId,
+    harness: "method",
+    host: "host",
+    jdk: "jdk",
+    oracle: "oracle",
+    protocol: "budgets",
+    startedAt: "2026-11-26T00:00:00Z",
+  };
+  const series = {
+    caseId,
+    executionId: runA,
+    basis: nativeReportBasis(definition, native),
+    warm: { status: "completed" },
+    cold: [],
+  };
+  const current = {
+    index: {
+      subjects: { [prevId]: previous },
+      catalogue: { commit: oldCommit },
+      executions: { [runA]: run },
+      protocols: { budgets: { javaHeapMiB: 512 } },
+      hosts: { host: {} },
+      jdks: { jdk: {} },
+      methods: { method: {} },
+      apiMethods: {},
+      measuredAt: run.startedAt,
+      notes: [{ subjects: [prevId], text: "Dependency note" }],
+    },
+    ontologies: [
+      { id: "root", definition, javaSeries: series, cases: [observation] },
+    ],
+    api: [],
+    attachments: new Map(),
+  };
+  const startedAt = "2026-11-28T00:00:00Z";
+  const incoming = {
+    subjects: { [newId]: source },
+    executions: { [runB]: { ...run, subject: newId, startedAt } },
+    binding: { startedAt },
+    catalogueCommit: newCommit,
+    api: [],
+    ontologies: [
+      {
+        id: "root",
+        definition,
+        javaSeries: { ...series, executionId: runB },
+        cases: [
+          {
+            ...observation,
+            executionId: runB,
+            subject: newId,
+            javaSeries: { caseId, executionId: runB },
+          },
+        ],
+      },
+    ],
+  };
+  return {
+    current,
+    incoming,
+    previous,
+    source,
+    prevId,
+    newId,
+    observation,
+    series,
+  };
+}
+test("a verified checkout replaces the installed row for the same case, remains traceable, and retires the last dependency note", () => {
+  const { current, incoming, newId, prevId } = fixture();
+  const next = mergeReportUpdate(current, incoming, { repository });
+  expect(next.ontologies[0].cases).toHaveLength(1);
+  expect(next.ontologies[0].cases[0]).toMatchObject({
+    subject: newId,
+    executionId: runB,
+    work: { status: "qualified" },
+  });
+  expect(next.index.subjects[newId]).toEqual({
+    kind: "SOURCE",
+    commit: newCommit,
+  });
+  expect(next.index.notes).toEqual([]);
+  expect(current.ontologies[0].cases[0].subject).toBe(prevId);
+  expect(mergeReportUpdate(next, incoming, { repository })).toBe(next);
+  const stale = {
+    ...incoming,
+    subjects: current.index.subjects,
+    executions: current.index.executions,
+    ontologies: current.ontologies,
+  };
+  expect(() => mergeReportUpdate(next, stale, { repository })).toThrow(
+    /older JS subject/u,
+  );
+});
+test("a native-only refresh keeps the JS samples and removes eligibility when the native resource budget changes", () => {
+  const { current, incoming, observation } = fixture(),
+    native = incoming.ontologies[0];
+  incoming.protocols = { newBudget: { javaHeapMiB: 2048 } };
+  incoming.executions[runB].protocol = "newBudget";
+  native.cases = [];
+  native.nativeObservation = {
+    caseId: observation.caseId,
+    executionId: runB,
+    javaLoad: observation.native.javaLoad,
+  };
+  const next = mergeReportUpdate(current, incoming, { repository });
+  expect(next.ontologies[0].cases[0].jsTrials).toEqual(observation.jsTrials);
+  expect(next.ontologies[0].cases[0].work.status).toBe("qualified");
+  expect(next.ontologies[0].cases[0].pairingIssue).toMatch(
+    /resource protocol/u,
+  );
+  expect(next.ontologies[0].cases[0].javaSeries).toBeUndefined();
+  expect(next.index.notes).toEqual(current.index.notes);
+});
+test("partial native verification can add facts without replacing the subject of an independently verified JS execution", () => {
+  const { current, incoming, observation, series } = fixture(),
+    shard = incoming.ontologies[0];
+  incoming.executions = {
+    [runA]: {
+      harness: "method",
+      host: "host",
+      jdk: "jdk",
+      oracle: "oracle",
+      protocol: "budgets",
+      startedAt: current.index.measuredAt,
+    },
+  };
+  shard.cases = [];
+  shard.javaSeries = series;
+  shard.nativeObservation = {
+    caseId: observation.caseId,
+    executionId: runA,
+    javaLoad: observation.native.javaLoad,
+  };
+  const next = mergeReportUpdate(current, incoming, { repository });
+  expect(next.index.executions[runA].subject).toBe(observation.subject);
+  expect(next.ontologies[0].cases[0].javaSeries).toEqual(
+    observation.javaSeries,
+  );
+  incoming.executions[runA].host = "different-host";
+  expect(() => mergeReportUpdate(current, incoming, { repository })).toThrow(
+    /Conflicting evidence/u,
+  );
+});
+test("keeps the installation note while a single API profile still needs it and excludes ratios across different measured hosts", () => {
+  const { current, incoming, prevId, newId } = fixture();
+  const method = {
+    memoryProtocol: {
+      platform: "win32",
+      arch: "x64",
+      coldSamples: 3,
+      boundary: "call",
+    },
+    host: { model: "old" },
+    jdk: "jdk",
+    timeHarness: "method",
+    fixture: "same",
+    fixtureGenerator: "generator",
+    limits: { javaHeapMiB: 512, nodeHeapMiB: 512, windowsJobMiB: 1536 },
+  };
+  const apiCase = {
+    caseId: "first",
+    profile: "normative-v1",
+    subject: prevId,
+    method: "first",
+    operation: { runCount: 5 },
+  };
+  current.api = [
+    {
+      id: "model",
+      memoryExecution: "older",
+      javaMethod: "first",
+      memory: { "normative-v1": [1] },
+      cases: [apiCase],
+    },
+  ];
+  current.index.apiMethods = { first: method };
+  const ontologyUpdate = mergeReportUpdate(current, incoming, { repository });
+  expect(ontologyUpdate.index.notes).toEqual(current.index.notes);
+  const newer = {
+    ...incoming,
+    ontologies: [],
+    apiMethods: { second: { ...method, host: { model: "new" } } },
+    api: [
+      {
+        id: "model",
+        memoryExecution: "newer",
+        javaMethod: "second",
+        memory: { java: [2], "java-owlapi-5.5.1": [3] },
+        cases: [
+          {
+            ...apiCase,
+            caseId: "second",
+            profile: "java-owlapi-5.5.1",
+            subject: newId,
+            method: "second",
+          },
+        ],
+      },
+    ],
+  };
+  const mixed = mergeReportUpdate(ontologyUpdate, newer, { repository });
+  expect(
+    mixed.api[0].cases.find((c) => c.profile === "normative-v1").unpairedReason,
+  ).toMatch(/protocol changed/u);
+  expect(mixed.api[0].memoryExecutions["normative-v1"]).toBe("older");
+  expect(mixed.api[0].memory["normative-v1"]).toEqual([1]);
+  const final = {
+    ...newer,
+    api: [
+      {
+        ...newer.api[0],
+        memory: { "normative-v1": [4], java: [2] },
+        cases: [{ ...apiCase, method: "second", subject: newId }],
+      },
+    ],
+  };
+  expect(mergeReportUpdate(mixed, final, { repository }).index.notes).toEqual(
+    [],
+  );
+});
+test("a measured fixture change starts a new input basis instead of attaching prior JS observations to the new bytes", () => {
+  const { current, incoming } = fixture(),
+    native = incoming.ontologies[0];
+  native.definition = {
+    ...native.definition,
+    input: { id: "root", sha256: "d".repeat(64) },
+  };
+  native.cases = [];
+  native.nativeObservation = {
+    caseId: native.javaSeries.caseId,
+    executionId: runB,
+    javaLoad: { status: "completed" },
+  };
+  const next = mergeReportUpdate(current, incoming, { repository });
+  expect(next.ontologies[0]).toMatchObject({
+    catalogueCommit: newCommit,
+    cases: [],
+    definition: { input: { sha256: "d".repeat(64) } },
+  });
+});
+test("source promotion checks the actual bytes at the reachable commit", async () => {
+  const bytes = "export default 'measured';\n",
+    blob = git(["hash-object", "-w", "--stdin"], bytes);
+  const tree = git(["mktree"], "100644 blob " + blob + "\tindex.js\n");
+  const commit = git(
+    [
+      "-c",
+      "user.name=Report test",
+      "-c",
+      "user.email=test@example.invalid",
+      "-c",
+      "commit.gpgsign=false",
+      "commit-tree",
+      tree,
+      "-p",
+      newCommit,
+    ],
+    "candidate\n",
+  );
+  const files = [
+    { path: "index.js", sha256: sha256(bytes) },
+    { path: "removed.js", sha256: null },
+  ];
+  await verifySourceAtCommit(
+    repository,
+    { mode: "SOURCE", files, contentSha256: sha256(JSON.stringify(files)) },
+    commit,
+  );
+  const changed = [{ path: "index.js", sha256: sha256(bytes + " ") }];
+  await expect(
+    verifySourceAtCommit(
+      repository,
+      {
+        mode: "SOURCE",
+        files: changed,
+        contentSha256: sha256(JSON.stringify(changed)),
+      },
+      commit,
+    ),
+  ).rejects.toThrow(/Measured content differs/u);
+});

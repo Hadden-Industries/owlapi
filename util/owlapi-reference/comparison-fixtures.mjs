@@ -30,6 +30,10 @@ const recovery = JSON.parse(
   ),
 );
 
+export function comparisonFixtureRecovery(fixture) {
+  return recovery.objects[fixture.sha256] ?? null;
+}
+
 function versionedFixture(fixture, version) {
   const { versionFromCollection, ...source } = fixture.source;
   if (!versionFromCollection) return fixture;
@@ -623,7 +627,7 @@ export async function resolveComparisonFixture(
   }
   if (seed)
     return publishPinnedBytes(path, fixture, () => createReadStream(seed));
-  const mirror = recovery.objects[fixture.sha256];
+  const mirror = comparisonFixtureRecovery(fixture);
   const failures = [];
   if (!environment.offline) {
     const locations = mirror

@@ -7,6 +7,16 @@ import {
   reportShardPath,
 } from "./comparison-report-evidence.mjs";
 
+const matchedInterpretations = {
+  "equivalent-workload": "Independent workload observations agree.",
+  "equivalent-workload-generated-namespace":
+    "The semantic witness reconciles generated namespaces.",
+  "equivalent-workload-strict-reserved-prefix-cross-reload":
+    "An independent strict cross-reload verifies reserved-prefix behavior.",
+  "equivalent-workload-alpha-bnodes":
+    "The semantic witness matches anonymous individuals under consistent renaming.",
+};
+
 export const profileNames = new Map([
   ["java-owlapi-5.5.1", "Java-compatible"],
   ["normative-v1", "Normative v1"],
@@ -44,7 +54,13 @@ function diagnosticCounts(load) {
 }
 
 /** Join selected observations to their own native series and portable Git-backed subjects. */
-export function comparisonReportRows({ index, catalogue, ontologies, api }) {
+export function comparisonReportRows({
+  index,
+  catalogue,
+  ontologies,
+  api,
+  selectedFixtures,
+}) {
   const rows = [],
     groups = [],
     nativeRoots = [],
@@ -55,6 +71,13 @@ export function comparisonReportRows({ index, catalogue, ontologies, api }) {
       { ...f, mappedBy: new Set(), requestedBy: new Set(), cases: 0 },
     ]),
   );
+  for (const [id, fixture] of selectedFixtures ?? [])
+    roster.set(id, {
+      ...fixture,
+      mappedBy: new Set(),
+      requestedBy: new Set(),
+      cases: 0,
+    });
   for (const shard of ontologies) {
     const file = reportShardPath("ontologies", shard.id);
     const series = shard.javaSeries,
@@ -73,9 +96,9 @@ export function comparisonReportRows({ index, catalogue, ontologies, api }) {
       ? shard.cases
       : [
           {
-            caseId: series?.caseId ?? shard.nativeObservation?.caseId,
+            caseId: shard.nativeObservation?.caseId ?? series?.caseId,
             executionId:
-              series?.executionId ?? shard.nativeObservation?.executionId,
+              shard.nativeObservation?.executionId ?? series?.executionId,
             settings: {},
             native: shard.nativeObservation ?? {
               javaLoad: series?.load,
@@ -115,12 +138,12 @@ export function comparisonReportRows({ index, catalogue, ontologies, api }) {
         c.javaSeries?.caseId === series.caseId &&
         c.javaSeries?.executionId === series.executionId,
       );
-      const comparison = sameSeries ? c.work : null;
+      const comparison = sameSeries && !c.pairingIssue ? c.work : null;
       const paired = Boolean(
         comparison && java && measured && comparison.status !== "unavailable",
       );
       assert.ok(
-        c.work?.status !== "qualified" || paired,
+        c.work?.status !== "qualified" || paired || c.pairingIssue,
         "Missing qualified Java series",
       );
       for (const iri of [
@@ -154,8 +177,14 @@ export function comparisonReportRows({ index, catalogue, ontologies, api }) {
         java,
         series,
         s: measured,
-        comparable: paired && comparison.status === "qualified",
-        reason: comparison?.reason ?? c.work?.reason ?? null,
+        comparable:
+          paired &&
+          (comparison.status === "qualified" ||
+            (comparison.status === "js-only" &&
+              comparison.equivalentLoad === true &&
+              comparison.completedSamples === true &&
+              java.outcome === "load")),
+        reason: c.pairingIssue ?? comparison?.reason ?? c.work?.reason ?? null,
         ratios: {
           cold: paired ? observedRatio(measured.coldNs, java.coldNs) : null,
           warm: paired ? observedRatio(measured.warmNs, java.warmNs) : null,
@@ -203,7 +232,8 @@ export function comparisonReportRows({ index, catalogue, ontologies, api }) {
         file,
         witness,
         operation: c.operation,
-        memoryExecution: shard.memoryExecution,
+        memoryExecution:
+          shard.memoryExecutions?.[c.profile] ?? shard.memoryExecution,
         jsTime,
         javaTime,
         jsTrials,
@@ -213,17 +243,17 @@ export function comparisonReportRows({ index, catalogue, ontologies, api }) {
         explanation:
           index.interpretations?.[key] ??
           witness.firstDifference ??
+          matchedInterpretations[witness.reasonId] ??
           witness.reasonId,
-        comparable: c.admission === "qualified",
-        memoryComparable: c.memoryStatus === "qualified",
-        timeRatio: observedRatio(
-          jsTime?.median.wallMs,
-          javaTime?.median.wallMs,
-        ),
-        peakRatio: observedRatio(
-          jsMemory?.peakRssBytes,
-          javaMemory?.peakRssBytes,
-        ),
+        unpairedReason: c.unpairedReason,
+        comparable: !c.unpairedReason && c.admission === "qualified",
+        memoryComparable: !c.unpairedReason && c.memoryStatus === "qualified",
+        timeRatio: c.unpairedReason
+          ? null
+          : observedRatio(jsTime?.median.wallMs, javaTime?.median.wallMs),
+        peakRatio: c.unpairedReason
+          ? null
+          : observedRatio(jsMemory?.peakRssBytes, javaMemory?.peakRssBytes),
       });
     }
   }

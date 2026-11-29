@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stageComparisonReport } from "./comparison-report-evidence.mjs";
 import { axiomDetail } from "./comparison-report-tables.mjs";
+import { comparisonCatalogue } from "./comparison-fixtures.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const manifest = new URL("../../package.json", import.meta.url);
@@ -80,6 +81,9 @@ describe("portable Java and JavaScript report", () => {
         definition: {
           input: {
             id: "w3c-time",
+            sha256: comparisonCatalogue.fixtures.find(
+              (f) => f.id === "w3c-time",
+            ).sha256,
             documentIRI: "https://www.w3.org/2006/time",
           },
           imports: [],
@@ -131,7 +135,7 @@ describe("portable Java and JavaScript report", () => {
       await writeFile(join(directory, "index.html"), html + "unexpected edit");
       const stale = run(directory, "--check");
       expect(stale.status).toBe(1);
-      expect(stale.stderr).toContain("differs from its evidence");
+      expect(stale.stderr).toMatch(/differs at byte \d+ in methods/u);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }

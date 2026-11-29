@@ -270,6 +270,8 @@ export async function importComparisonCampaigns({
   const {
     report,
     semantic,
+    method,
+    methodId,
     workloads: allApi,
   } = await readApiReportWorkloads(apiDir, apiSubject);
   const api = allApi
@@ -370,20 +372,7 @@ export async function importComparisonCampaigns({
     attributions: context.attributions ?? [],
     bootSessions: matrix.runSessions,
     observedBoots,
-    apiMethod: {
-      timeHarness: report.subject.harnessSha256,
-      behaviorHarness: semantic.subject.harnessSha256,
-      semanticGenerator: semantic.evidence.harnessSha256,
-      semanticSink: semantic.evidence.sinkSha256,
-      memoryProtocol: report.memoryProtocol,
-      limits: report.limits,
-      javaBasis: report.javaBasis.kind,
-      jdk: addShared(jdks, report.javaBasis.jdk),
-      javascript: report.javascript,
-      fixtureGenerator: report.fixtureGeneratorSha256,
-      fixture: report.fixtureSha256,
-      semanticInputs: semantic.evidence.inputSha256,
-    },
+    apiMethods: { [methodId]: method },
     notes: [
       {
         subjects: Object.keys(subjects),

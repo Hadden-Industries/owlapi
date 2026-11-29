@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { comparisonFixtureRecovery } from "./comparison-fixtures.mjs";
 import { median } from "./comparison-performance.mjs";
 import {
   comparisonReportRows,
@@ -132,11 +133,13 @@ const groupBy = (rows, fields) => [
   ).values(),
 ];
 const apiOutcome = (r) =>
-  r.comparable
-    ? "Comparable"
-    : r.witness.semanticMatch
-      ? "Equal outputs, different work"
-      : "Different outputs";
+  r.unpairedReason
+    ? "Unpaired resource series"
+    : r.comparable
+      ? "Comparable"
+      : r.witness.semanticMatch
+        ? "Equal outputs, different work"
+        : "Different outputs";
 
 function ontologyOutcome(r) {
   if (!r.js) return "JS unavailable";
@@ -313,7 +316,13 @@ function publicMethods(index, roster, ont, api, nativeRoots, nativeWorkloads) {
           number(count(api, (r) => r.subjectId === id)),
           htmlCell(
             id,
-            href("evidence/index.json", "Subject record") + esc(marked),
+            href("evidence/index.json", "Subject record") +
+              esc(marked) +
+              " · " +
+              href(
+                "../../../util/owlapi-reference/README.md",
+                "Run and recovery guide",
+              ),
           ),
         ],
       };
@@ -420,6 +429,14 @@ function publicMethods(index, roster, ont, api, nativeRoots, nativeWorkloads) {
           ? ["Requested by " + [...f.requestedBy].sort().join(", ")]
           : []),
       ];
+      const recovery = comparisonFixtureRecovery(f);
+      const recoveryLinks = [
+        [recovery?.source?.url, "Verified recovery source"],
+        [recovery?.recipe?.source?.url, "Pinned converter input"],
+      ].filter(
+        ([candidate]) =>
+          typeof candidate === "string" && candidate.startsWith("https://"),
+      );
       return {
         attrs: { "data-catalogue": f.id, "data-role": f.role },
         v: [
@@ -437,6 +454,9 @@ function publicMethods(index, roster, ont, api, nativeRoots, nativeWorkloads) {
               p(esc(f.documentIRI ?? f.id)) +
                 p(pinCode(f.sha256 ?? "No byte pin")) +
                 p(external) +
+                recoveryLinks
+                  .map(([candidate, label]) => p(href(candidate, label)))
+                  .join("") +
                 rows.map((v) => p(esc(v))).join(""),
             ),
           ),
@@ -567,19 +587,21 @@ function publicMethods(index, roster, ont, api, nativeRoots, nativeWorkloads) {
           ),
         )
         .join("") +
-      (index.apiMethod
-        ? p(
+      Object.values(index.apiMethods ?? {})
+        .map((method) =>
+          p(
             "API cold memory probes per engine: " +
-              index.apiMethod.memoryProtocol.coldSamples +
+              method.memoryProtocol.coldSamples +
               ". Java and Node heaps: " +
-              index.apiMethod.limits.javaHeapMiB +
+              method.limits.javaHeapMiB +
               " / " +
-              index.apiMethod.limits.nodeHeapMiB +
+              method.limits.nodeHeapMiB +
               " MiB. Process-tree cap: " +
-              index.apiMethod.limits.windowsJobMiB +
+              method.limits.windowsJobMiB +
               " MiB.",
-          )
-        : "") +
+          ),
+        )
+        .join("") +
       (sourceMethods.length
         ? table(
             "measured-methods",
@@ -632,10 +654,12 @@ function publicMethods(index, roster, ont, api, nativeRoots, nativeWorkloads) {
 }
 
 /** Render the entire offline report from verified portable observations and owned static assets. */
-export function renderComparisonReport(snapshot) {
+export function renderComparisonReport(
+  snapshot,
+  rows = comparisonReportRows(snapshot),
+) {
   const { index } = snapshot,
-    { ont, api, nativeRoots, nativeWorkloads, roster } =
-      comparisonReportRows(snapshot);
+    { ont, api, nativeRoots, nativeWorkloads, roster } = rows;
   const compatible = ont.filter((r) => r.mode === "compatible" && r.subject),
     summaryParts = [];
   for (const group of groupBy(compatible, ["profile", "subjectId"])) {
@@ -799,6 +823,42 @@ export function renderComparisonReport(snapshot) {
           )
         : "") +
       behaviorTable(ont) +
+      (snapshot.ontologies.some(
+        (shard) => shard.nativeObservation && shard.cases.length,
+      )
+        ? detailTable(
+            "independent-native-observations",
+            "Independently verified Java loads",
+            [
+              n("Ontology"),
+              n("Java outcome"),
+              numeric("Java axioms"),
+              n("Acquisition"),
+            ],
+            snapshot.ontologies
+              .filter((shard) => shard.nativeObservation && shard.cases.length)
+              .map((shard) => {
+                const native = shard.nativeObservation;
+                return {
+                  v: [
+                    textCell(shard.id),
+                    textCell(native.javaLoad.status),
+                    number(native.javaLoad.ontology?.counts.axioms),
+                    htmlCell(
+                      native.executionId,
+                      href(
+                        ont.find((r) => r.root === shard.id).file,
+                        "Native observation",
+                      ) +
+                        " · " +
+                        pinCode(native.executionId),
+                    ),
+                  ],
+                };
+              }),
+            "independent Java loads",
+          )
+        : "") +
       "<h3>API results</h3>" +
       p(
         count(api, (r) => r.witness.semanticMatch) +
@@ -1284,6 +1344,7 @@ function apiResources(api, timing) {
             timingHeap(r.jsTime, "sampledHeapDeltaBytes")
           : "";
       const details =
+        (r.unpairedReason ? p(esc(r.unpairedReason)) : "") +
         (r.comparable
           ? ""
           : p(

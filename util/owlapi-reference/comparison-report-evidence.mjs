@@ -1,11 +1,19 @@
 import assert from "node:assert/strict";
-import { lstat, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+import {
+  link,
+  lstat,
+  mkdir,
+  readFile,
+  realpath,
+  writeFile,
+} from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readControllerBlob } from "../../scripts/release-controller-blob.mjs";
 import { comparisonIdentity, sha256 } from "./comparison-evidence.mjs";
 import { resolveComparisonCatalogue } from "./comparison-fixtures.mjs";
 import { median } from "./comparison-performance.mjs";
+import { reportAxiomArrays } from "./comparison-report-source-text.mjs";
 
 export const reportRepository = fileURLToPath(
   new URL("../../", import.meta.url),
@@ -90,6 +98,10 @@ export function reportSubject(measured, commit) {
     };
     if (measured.dependencyGraphSha256)
       subject.dependencyGraphSha256 = measured.dependencyGraphSha256;
+    if (measured.runtimeContentSha256)
+      subject.runtimeContentSha256 = measured.runtimeContentSha256;
+    if (measured.sourceLockSha256)
+      subject.sourceLockSha256 = measured.sourceLockSha256;
   }
   return { id: comparisonIdentity(subject), ...subject };
 }
@@ -214,6 +226,10 @@ export function projectOntologyObservation({
   }
   if (qualification) {
     observation.work = { status: qualification.status };
+    if (typeof qualification.equivalentLoad === "boolean")
+      observation.work.equivalentLoad = qualification.equivalentLoad;
+    if (typeof qualification.completedSamples === "boolean")
+      observation.work.completedSamples = qualification.completedSamples;
     if (qualification.reason) observation.work.reason = qualification.reason;
     if (series)
       observation.javaSeries = {
@@ -389,6 +405,7 @@ export async function readComparisonReport(
     JSON.parse(readControllerBlob(commit, path, repository)),
   );
   const byId = new Map(catalogue.fixtures.map((f) => [f.id, f]));
+  const revisions = new Map([[commit, byId]]);
   const loaded = {
     index,
     catalogue,
@@ -417,7 +434,79 @@ export async function readComparisonReport(
       names.add(file);
       const row = await readReportFile(directory, file);
       assert.equal(row.id, id);
+      let selectedCatalogue = byId;
+      if (family === "ontologies" && row.catalogueCommit) {
+        if (!revisions.has(row.catalogueCommit)) {
+          const pinned = resolveComparisonCatalogue(
+            JSON.parse(
+              readControllerBlob(row.catalogueCommit, path, repository),
+            ),
+          );
+          revisions.set(
+            row.catalogueCommit,
+            new Map(pinned.fixtures.map((f) => [f.id, f])),
+          );
+        }
+        selectedCatalogue = revisions.get(row.catalogueCommit);
+        for (const key of [
+          row.id,
+          ...(row.definition?.imports ?? []).map((x) => x.id),
+        ]) {
+          const fixture = selectedCatalogue.get(key);
+          assert.ok(
+            fixture,
+            "Missing selected fixture in its acquisition catalogue",
+          );
+          loaded.selectedFixtures ??= new Map();
+          loaded.selectedFixtures.set(key, fixture);
+        }
+      }
       const caseIds = new Set();
+      if (family === "ontologies") {
+        assert.equal(row.definition.input.id, id);
+        const fixture = selectedCatalogue.get(id);
+        assert.ok(
+          fixture?.sha256 && row.definition.input.sha256 === fixture.sha256,
+          "Pinned ontology differs from catalogue",
+        );
+        for (const imported of row.definition.imports)
+          assert.equal(
+            imported.sha256,
+            selectedCatalogue.get(imported.id)?.sha256,
+            "Pinned import differs from catalogue",
+          );
+        if (row.nativeObservation) {
+          assert.match(row.nativeObservation.caseId, hexDigest);
+          assert.ok(
+            index.executions[row.nativeObservation.executionId] &&
+              row.nativeObservation.javaLoad?.status,
+            "Missing independent native observation",
+          );
+        }
+        for (const source of reportAxiomArrays(row)) {
+          for (const statement of [...source.javaOnly, ...source.jsOnly]) {
+            if (typeof statement === "string") continue;
+            const policy = index.sourceTexts?.[statement?.sourceLiterals];
+            assert.ok(
+              policy &&
+                policy.sha256 === selectedCatalogue.get(policy.fixture)?.sha256,
+              "Unpinned source-backed statement",
+            );
+            assert.ok(
+              ["AnnotationAssertion", "DataPropertyAssertion"].includes(
+                statement.axiom,
+              ) &&
+                Number.isSafeInteger(statement.start) &&
+                statement.start >= 0 &&
+                Number.isSafeInteger(statement.count) &&
+                statement.count > 0 &&
+                statement.start + statement.count <= policy.count,
+              "Invalid source-backed statement range",
+            );
+            assert.match(statement.sha256, hexDigest);
+          }
+        }
+      }
       for (const c of row.cases) {
         assert.match(c.caseId, hexDigest);
         assert.ok(!caseIds.has(c.caseId), "Duplicate report case");
@@ -433,20 +522,25 @@ export async function readComparisonReport(
             c.caseId,
             "Report case pin or settings changed",
           );
-          assert.equal(row.definition.input.id, id);
-          const fixture = byId.get(id);
-          assert.equal(
-            row.definition.input.sha256,
-            fixture?.sha256,
-            "Pinned ontology differs from catalogue",
-          );
-          for (const imported of row.definition.imports)
-            assert.equal(
-              imported.sha256,
-              byId.get(imported.id)?.sha256,
-              "Pinned import differs from catalogue",
+          if (c.javaSeries) {
+            assert.ok(
+              row.javaSeries && c.native,
+              "An asserted pair needs a measured native basis",
             );
+            assert.equal(c.javaSeries.caseId, row.javaSeries.caseId);
+            assert.equal(c.javaSeries.executionId, row.javaSeries.executionId);
+            assert.equal(
+              nativeReportBasis({ ...row.definition, ...c.settings }, c.native),
+              row.javaSeries.basis,
+              "Java series differs from the case input or native model facts",
+            );
+          }
         } else {
+          assert.ok(
+            Object.hasOwn(index.apiMethods, c.method) &&
+              Object.hasOwn(index.apiMethods, row.javaMethod),
+            "Missing API method identity",
+          );
           assert.equal(
             comparisonIdentity({
               ...c.operation,
@@ -472,6 +566,7 @@ export async function readComparisonReport(
 export async function stageComparisonReport(
   directory,
   { index, ontologies, api, attachments = new Map() },
+  { reuse } = {},
 ) {
   for (const [family, shards] of [
     ["ontologies", ontologies],
@@ -483,8 +578,16 @@ export async function stageComparisonReport(
       "Selection and shard order differ",
     );
     await mkdir(join(directory, "evidence", family), { recursive: true });
+    const prior = new Map((reuse?.current[family] ?? []).map((s) => [s.id, s]));
     for (const shard of shards) {
       const target = join(directory, reportShardPath(family, shard.id));
+      if (prior.get(shard.id) === shard) {
+        await link(
+          join(reuse.directory, reportShardPath(family, shard.id)),
+          target,
+        );
+        continue;
+      }
       await writeFile(target, JSON.stringify(shard, null, 2) + "\n", {
         flag: "wx",
       });
