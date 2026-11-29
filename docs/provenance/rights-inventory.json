@@ -7,13 +7,13 @@
     "repository": "https://github.com/Hadden-Industries/owlapi",
     "scopeAuthority": {
       "method": "npm pack --dry-run --json plus local source-byte hashing",
-      "fileCount": 225,
-      "sourceManifestSha256": "ce87a9da8edf7d13440d11ff1e0f311d399296681f5dcfd24cfe86d1d46b1744"
+      "fileCount": 227,
+      "sourceManifestSha256": "aca62a85b5b598e50f53d24b567be2d44ee3606ec13122f968bfd989e0a58c75"
     }
   },
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
-    "factsSha256": "29c6df629523ea918810a409b87d5e799d89b9255a369e70eac8d5b7e97645fc",
+    "factsSha256": "fa8a34d9ea5e7e2ed8633517c045815ecfd8997746ceb95e7ddd989909ad8169",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
@@ -91,7 +91,7 @@
       "rightsHolder": "Original component holders identified in the complete retained notices; Maksym Shostak for project-authored modifications and metadata",
       "licenceBasis": "BSD-3-Clause (jsonld and rdf-canonize), Apache-2.0 (canonicalize), ISC (lru-cache and yallist), MIT (setimmediate and rolldown runtime); AGPL-3.0-only for project-authored modifications and metadata",
       "source": "internal/parsing/jsonld/provider/build-manifest.json",
-      "distributionAuthority": "Original permissive component grants with complete notices packed under provider/licenses; the approved two-file source change and all build inputs and outputs are recorded in the manifest.",
+      "distributionAuthority": "Original permissive component grants with complete notices packed under provider/licenses; the approved context-count and quad-emission source changes and all build inputs and outputs are recorded in the manifest.",
       "rationale": "Generated executable dependency material remains separately attributed from the project's independently authored source. The seven individual components and notice hashes are recorded in the third-party-material inventory."
     },
     {
@@ -152,7 +152,7 @@
   "externalDependencies": {
     "bundled": true,
     "authority": "docs/provenance/third-party-material.json",
-    "inventoryFactsSha256": "38c17d42ef32df465bd7de99fbc62b6e006e83c4d71a1e8d5a2f0d0280cc894d",
+    "inventoryFactsSha256": "89e10c1a9d983c4ce30643b132b109947a50d0526c1c022bf4b681d346ed5afc",
     "noticeRule": "Ordinary npm dependencies are installed separately under their own licences. The generated JSON-LD provider embeds seven separately inventoried components and retains their complete original licences and notices under internal/parsing/jsonld/provider/licenses/. The provider manifest binds the incorporated source, approved modifications, generated runtime and output."
   },
   "unresolvedExternalContributions": [],

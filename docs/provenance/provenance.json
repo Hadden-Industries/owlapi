@@ -49,7 +49,8 @@
     "BOUNDED-READS-2026-10-23": "Owner authorization on 23 October 2026 for PERF-DEC-014 Option A, followed by implementation of the OWLAPI read-path audit recommendations and separate private comparison snapshot cleanup; exact implementation and metadata scope in docs/adr/0013-bounded-private-read-models.md.",
     "JAVA-PEAK-MEMORY-AND-STREAM-IO-2026-11-24": "The repository owner's 24 November 2026 plan confirms the streaming API cutover (DEC-002), memory and latency targets (DEC-001), and architectural review condition (DEC-007). The implementation slices, acceptance requirements and verification scopes are recorded in docs/plans/2026-11-24-java-peak-memory-parity-and-stream-io-implementation-plan.md.",
     "RDFXML-CORPUS-STREAMING-2026-11-23": "Commit 5135af93b4677ece6ebe2e26d2abafdea1a7be33 introduced the original RDF/XML byte preparation, XML lexical framing, and compact default-graph implementation for inputs exceeding the JavaScript string limit.",
-    "RDF-REPEATED-EXPRESSIONS-2026-11-23": "Commit 97b452d454e5a6a0204af9448cc2968a56235a1e introduced the repeated-expression RDF mapping for Java OWLAPI corpus parity, with the focused structural examples in model/rdfConsumerCompatibility.test.js."
+    "RDF-REPEATED-EXPRESSIONS-2026-11-23": "Commit 97b452d454e5a6a0204af9448cc2968a56235a1e introduced the repeated-expression RDF mapping for Java OWLAPI corpus parity, with the focused structural examples in model/rdfConsumerCompatibility.test.js.",
+    "OWLAPI-AUDIT-REMEDIATION-2026-11-29": "Owner-approved remediation plan at docs/plans/2026-11-29-owlapi-security-audit-remediation-implementation-plan.md. The planned profile boundaries, narrow jsonld emission change, and paired benchmark were confirmed on 29 November 2026."
   },
   "provenanceCategories": {
     "A_PROJECT_ORIGINAL": "Project-authored implementation with no identified upstream-derived semantic implementation",
@@ -5674,7 +5675,7 @@
       "id": "JAVA-BEHAVIOR-INTERNAL-PARSING-JSONLD-PROVIDER-JSONLD",
       "path": "internal/parsing/jsonld/provider/jsonld.js",
       "phase": 25,
-      "scope": "Maintained generated jsonld provider with the approved two-file context-limit patch, seven embedded components and reproducible build manifest.",
+      "scope": "Maintained jsonld provider with approved context-count and quad-emission controls, seven embedded components and reproducible build manifest.",
       "legacyWebVowlSources": [],
       "provenanceCategory": "F_GOVERNED_DERIVED_MATERIAL",
       "normativePublicSources": [
@@ -5685,11 +5686,14 @@
       "compatibilityReferences": [
         "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json",
         "docs/compatibility/java-api-parity-decisions.json",
-        "docs/provenance/rights-inventory.json"
+        "docs/provenance/rights-inventory.json",
+        "docs/compatibility/profiles/java-owlapi-5.5.1/provider-decision.md"
       ],
       "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
       "focusedEvidence": [
-        "internal/parsing/jsonld/behaviorJsonLd.test.js"
+        "internal/parsing/jsonld/behaviorJsonLd.test.js",
+        "internal/parsing/jsonld/jsonLdSyntaxAdapter.resource.test.js",
+        "docs/performance/jsonld-quad-budget/README.md"
       ],
       "thirdPartyDependencies": [
         "jsonld",
@@ -6751,6 +6755,59 @@
       "decisionRef": "JAVA-PEAK-MEMORY-AND-STREAM-IO-2026-11-24",
       "recordedOn": "2026-11-24",
       "origin": "Replaces the format-specific io/functionalSyntaxStreamDocumentTarget.js introduced at 5135af93b4677ece6ebe2e26d2abafdea1a7be33."
+    },
+    {
+      "id": "JSONLD-CONTEXT-DOCUMENT-CACHE",
+      "path": "internal/parsing/jsonld/contextDocumentCache.js",
+      "phase": 25,
+      "scope": "Coordinate authority-scoped Java JSON-LD context acquisition, subscriber cancellation, expiry and byte admission.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "A_PROJECT_ORIGINAL",
+      "normativePublicSources": [
+        "https://www.w3.org/TR/json-ld11-api/",
+        "docs/compatibility/behavior-profiles.md"
+      ],
+      "compatibilityReferences": [
+        "docs/plans/2026-11-29-owlapi-security-audit-remediation-implementation-plan.md",
+        "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/parsing/jsonld/behaviorJsonLd.test.js",
+        "internal/parsing/jsonld/jsonLdSyntaxAdapter.resource.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "OWLAPI-AUDIT-REMEDIATION-2026-11-29",
+      "recordedOn": "2026-11-29",
+      "origin": "Separates cache ownership from the project-authored syntax adapter."
+    },
+    {
+      "id": "INTERNAL-UTF8-LENGTH",
+      "path": "internal/utf8Length.js",
+      "phase": 25,
+      "scope": "Measure UTF-8 byte length without allocating an encoded copy for normative parsing and writer policies.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "A_PROJECT_ORIGINAL",
+      "normativePublicSources": [
+        "https://encoding.spec.whatwg.org/",
+        "docs/compatibility/behavior-profiles.md"
+      ],
+      "compatibilityReferences": [
+        "docs/plans/2026-11-29-owlapi-security-audit-remediation-implementation-plan.md",
+        "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/storage/functional/functionalSyntaxStorer.test.js",
+        "internal/parsing/xml/xmlEntityPolicy.test.js",
+        "util/performancePreservation.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "OWLAPI-AUDIT-REMEDIATION-2026-11-29",
+      "recordedOn": "2026-11-29",
+      "origin": "Extracted from the project-authored XML storage token utilities."
     }
   ],
   "compatibilityResearch": [
