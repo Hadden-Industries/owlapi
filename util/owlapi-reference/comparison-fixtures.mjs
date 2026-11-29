@@ -1,7 +1,15 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream, readFileSync } from "node:fs";
-import { link, lstat, mkdir, readFile, rm } from "node:fs/promises";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import {
+  link,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+} from "node:fs/promises";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip } from "node:zlib";
@@ -15,6 +23,12 @@ const project = JSON.parse(
   readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
 );
 const publisherUserAgent = `owlapi-corpus-qualification/${project.version} (+${project.bugs.url})`;
+const recovery = JSON.parse(
+  readFileSync(
+    new URL("./comparison-fixture-recovery.json", import.meta.url),
+    "utf8",
+  ),
+);
 
 function versionedFixture(fixture, version) {
   const { versionFromCollection, ...source } = fixture.source;
@@ -607,26 +621,108 @@ export async function resolveComparisonFixture(
   if (!seed && fixture.acquisition === "local-only") {
     throw new Error(`An authorized local seed is required for ${fixture.id}`);
   }
-  const archive = seed ? undefined : fixture.source.archive;
-  return publishPinnedBytes(
-    path,
-    fixture,
-    () =>
-      seed
-        ? createReadStream(seed)
-        : fetchPinnedBytes(fixture.source, {
-            fetchImpl: environment.fetchImpl,
-            accept:
-              fixture.source.accept ??
-              (archive
-                ? "application/gzip"
-                : comparisonSyntaxes[fixture.syntax].mime),
-          }),
-    archive
-      ? () => [
-          pinnedByteStream({ ...archive, id: `${fixture.id} gzip archive` }),
-          createGunzip(),
-        ]
-      : undefined,
+  if (seed)
+    return publishPinnedBytes(path, fixture, () => createReadStream(seed));
+  const mirror = recovery.objects[fixture.sha256];
+  const failures = [];
+  if (!environment.offline) {
+    const locations = mirror
+      ? [mirror.source, fixture.source]
+      : [fixture.source];
+    for (const source of locations) {
+      const archive = source.archive;
+      try {
+        return await publishPinnedBytes(
+          path,
+          fixture,
+          () =>
+            fetchPinnedBytes(source, {
+              fetchImpl: environment.fetchImpl,
+              accept:
+                source.accept ??
+                (archive
+                  ? "application/gzip"
+                  : comparisonSyntaxes[fixture.syntax].mime),
+            }),
+          archive
+            ? () => [
+                pinnedByteStream({
+                  ...archive,
+                  id: fixture.id + " gzip archive",
+                }),
+                createGunzip(),
+              ]
+            : undefined,
+        );
+      } catch (error) {
+        if (locations.length === 1) throw error;
+        failures.push(error.message);
+      }
+    }
+  }
+  if (mirror?.recipe)
+    return recoverRobotRdfXml(path, fixture, mirror.recipe, environment);
+  throw new Error(
+    "No verified source available for " +
+      fixture.id +
+      (failures.length ? ": " + failures.join(" / ") : " in offline cache"),
   );
+}
+
+/** Recreate an exact publisher RDF/XML file from a pinned upstream OBO revision. */
+async function recoverRobotRdfXml(path, fixture, recipe, environment) {
+  const tool = recovery.tools[recipe.tool];
+  if (!tool || recipe.tool !== "ROBOT-1.4.1-convert-owl")
+    throw Error("Unknown fixture recovery tool");
+  const objects = join(environment.cacheDirectory, "objects");
+  async function materialize(pin, source, id) {
+    const destination = join(objects, pin.sha256),
+      identity = { id, sha256: pin.sha256, byteLength: pin.byteLength };
+    if (await verifyPinnedFile(destination, identity)) return destination;
+    if (environment.offline)
+      throw Error("Missing offline recovery input: " + id);
+    return publishPinnedBytes(destination, identity, () =>
+      fetchPinnedBytes(source, { fetchImpl: environment.fetchImpl }),
+    );
+  }
+  const [jar, obo] = await Promise.all([
+    materialize(tool, tool, recipe.tool),
+    materialize(recipe, recipe.source, fixture.id + " source"),
+  ]);
+  const { comparisonJavaTools } = await import("./comparison-oracle.mjs");
+  const root = await realpath(environment.cacheDirectory),
+    temporary = await mkdtemp(join(root, "robot-"));
+  try {
+    const name = basename(new URL(recipe.source.url).pathname);
+    if (!/^[a-z0-9_-]+\.obo$/iu.test(name))
+      throw Error("Invalid pinned OBO recovery filename");
+    const input = join(temporary, name),
+      output = join(temporary, name.slice(0, -4) + ".rdf");
+    await link(obo, input);
+    const { executeProcess } = comparisonJavaTools(environment, temporary);
+    const result = await executeProcess("java", [
+      "-jar",
+      jar,
+      "convert",
+      "--input",
+      input,
+      "--format",
+      "owl",
+      "--output",
+      output,
+    ]);
+    if (result.exitCode !== 0)
+      throw Error(
+        "ROBOT conversion failed for " +
+          fixture.id +
+          ": " +
+          result.stderr.slice(-500),
+      );
+    return await publishPinnedBytes(path, fixture, () =>
+      createReadStream(output),
+    );
+  } finally {
+    if (dirname(await realpath(temporary)) === root)
+      await rm(temporary, { recursive: true, force: true });
+  }
 }
