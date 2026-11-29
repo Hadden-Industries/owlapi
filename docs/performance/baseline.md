@@ -34,4 +34,6 @@ The extended inventory includes 50,000 distinct class statements through syntax 
 It exercises finite normative and Java policies and Java’s unlimited default.
 The original sampling program and result IDs remain available without the option.
 Compare the raw samples and medians for each matching case and record both source identities, lockfile, provider digests, runtime and host.
-The heap sampler can miss a synchronous allocation. A claim about peak process memory needs separate fresh-process RSS evidence.
+The heap sampler can miss a synchronous allocation.
+A claim about peak process memory needs separate fresh-process RSS evidence.
+[Measured provider comparison and raw samples](jsonld-quad-budget/README.md)
