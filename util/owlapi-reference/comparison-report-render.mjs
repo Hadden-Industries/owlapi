@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { readFileSync } from "node:fs";
 import { comparisonFixtureRecovery } from "./comparison-fixtures.mjs";
 import { median } from "./comparison-performance.mjs";
@@ -516,34 +517,33 @@ function publicMethods(
     if (m.patch) steps.push(href(m.patch, "Measured source patch"));
     return { v: [textCell(id), number(rows), htmlCell(id, steps.join(" · "))] };
   });
-  const apiProtocols = [
-    ...new Set(
-      api.map((r) =>
-        JSON.stringify({
-          warmups: r.operation.warmupCount,
-          runs: r.operation.runCount,
-          items: r.operation.syntaxCount,
-          imports: r.operation.importClosureCount,
-        }),
-      ),
-    ),
-  ].map((s) => JSON.parse(s));
-  const sampling = [
-    ...new Set(
-      pv
-        .filter((p) => p.performance)
-        .map((p) =>
-          JSON.stringify({
-            cold: p.performance.coldSamples,
-            warmups: p.performance.warmups,
-            warm: p.performance.repetitions,
-            java: p.javaHeapMiB,
-            node: p.nodeHeapMiB,
-            job: p.windowsJobMemoryMiB,
-          }),
-        ),
-    ),
-  ].map((s) => JSON.parse(s));
+  const distinct = (rows) => {
+    const result = [];
+    for (const row of rows)
+      if (!result.some((previous) => isDeepStrictEqual(previous, row)))
+        result.push(row);
+    return result;
+  };
+  const apiProtocols = distinct(
+    api.map(({ operation }) => ({
+      warmups: operation.warmupCount,
+      runs: operation.runCount,
+      items: operation.syntaxCount,
+      imports: operation.importClosureCount,
+    })),
+  );
+  const sampling = distinct(
+    pv
+      .filter((p) => p.performance)
+      .map((p) => ({
+        cold: p.performance.coldSamples,
+        warmups: p.performance.warmups,
+        warm: p.performance.repetitions,
+        java: p.javaHeapMiB,
+        node: p.nodeHeapMiB,
+        job: p.windowsJobMemoryMiB,
+      })),
+  );
   return summarySection(
     "methods",
     "Methods and coverage",

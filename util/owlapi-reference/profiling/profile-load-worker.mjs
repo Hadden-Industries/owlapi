@@ -29,14 +29,7 @@ function javaSummary(data) {
   return r;
 }
 
-export async function profileLoad(
-  req,
-  folder,
-  worker,
-  baselineMs,
-  javaHome,
-  ranks = false,
-) {
+export async function profileLoad(req, folder, worker, baselineMs, javaHome) {
   const warmups = 2,
     repetitions = Math.min(96, Math.max(4, Math.ceil(800 / baselineMs)));
   const sampleId = "profile";
@@ -83,11 +76,6 @@ export async function profileLoad(
       "--import",
       new URL("./js-stages.mjs", import.meta.url).href,
     );
-    if (ranks)
-      w.args.unshift(
-        "--import",
-        new URL("./experimental-ranks.mjs", import.meta.url).href,
-      );
   }
   const observed = await executeComparisonProcess(w.file, w.args, {
     ...w.options,
@@ -100,7 +88,7 @@ export async function profileLoad(
     .filter((l) => l.startsWith("{"))
     .map((l) => JSON.parse(l))
     .find((v) => v.kind === "sample" && v.sampleId === sampleId);
-  assert.equal(sample?.status, "completed", JSON.stringify(sample));
+  assert.equal(sample?.status, "completed", sample?.message);
   assert.equal(sample.networkAttempts, 0);
   let report;
   if (isJava) {

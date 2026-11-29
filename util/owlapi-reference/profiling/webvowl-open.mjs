@@ -64,6 +64,12 @@ const resolver = async (iri) => {
 const packageInfo = JSON.parse(
   await readFile(join(web, "node_modules/owlapi/package.json"), "utf8"),
 );
+const lock = JSON.parse(await readFile(join(web, "package-lock.json"), "utf8"));
+assert.equal(
+  packageInfo.version,
+  lock.packages["node_modules/owlapi"].version,
+  "Installed WebVOWL dependency differs from its lock",
+);
 const result = {
   operation,
   inputBytes: bytes.length,
@@ -130,31 +136,23 @@ if (reopen) {
     performance.clearMeasures();
     if (sampler && i > 0) await sampler.start();
     const start = performance.now();
-    let previewMs, rows, err, inspection;
-    try {
-      const value = await runCanonicalVowlOperation(
-        request,
-        resolver,
-        entry.asset
-          ? undefined
-          : {
-              publishPreview: async (preview) => {
-                previewMs = performance.now() - start;
-                rows = preview.inspection?.occurrences?.length;
-                if (compareView) inspection = preview.inspection;
-              },
+    let previewMs, rows, inspection;
+    const value = await runCanonicalVowlOperation(
+      request,
+      resolver,
+      entry.asset
+        ? undefined
+        : {
+            publishPreview: async (preview) => {
+              previewMs = performance.now() - start;
+              rows = preview.inspection?.occurrences?.length;
+              if (compareView) inspection = preview.inspection;
             },
-      );
-      rows ??= value.inspection?.occurrences?.length;
-      if (compareView) inspection ??= value.inspection;
-      assert.equal(typeof rows, "number", "No admitted inspection");
-    } catch (error) {
-      err = {
-        code: error.code ?? error.name,
-        message: error.message,
-        details: error.details,
-      };
-    }
+          },
+    );
+    rows ??= value.inspection?.occurrences?.length;
+    if (compareView) inspection ??= value.inspection;
+    assert.equal(typeof rows, "number", "No admitted inspection");
     const totalMs = performance.now() - start,
       phases = {};
     if (sampler && i > 0) await sampler.stop();
@@ -163,6 +161,7 @@ if (reopen) {
         phases[e.name] = (phases[e.name] ?? 0) + e.duration;
     const viewSha256 = inspection
       ? createHash("sha256")
+          // json-identity-contract: digest; owner: WebVOWL inspection observation; reason: Preserve the exact serialized records and occurrence order of the public inspection.
           .update(JSON.stringify([inspection.records, inspection.occurrences]))
           .digest("hex")
       : undefined;
@@ -172,9 +171,7 @@ if (reopen) {
       occurrences: rows,
       phases,
       viewSha256,
-      ...(err ? { error: err } : {}),
     });
-    if (err || totalMs > 8000) break;
   }
   if (sampler) result.cpu = sampler.finish();
   await writeFile(output, JSON.stringify(result) + "\n");

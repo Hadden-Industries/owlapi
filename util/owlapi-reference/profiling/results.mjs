@@ -1,66 +1,48 @@
-// Pack the observed samples by input and subject. The normal comparison report has its own selection.
+// Keep CPU attribution and actual application opens. Uninstrumented trials belong to the shared corpus report.
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { jsonFormatOptions } from "@hadden-industries/json-quality";
 import { format } from "prettier";
-
+import {
+  defaultReportDirectory,
+  readComparisonReport,
+  reportShardPath,
+} from "../comparison-report-evidence.mjs";
 const [input, output] = process.argv.slice(2);
 if (!input || !output)
   throw Error("Usage: node results.mjs <run directory> <new JSON file>");
-const names = [
-  "baseline",
-  "semantics",
-  "cpu",
-  "application",
-  "app-cpu",
-  "web-source",
-  "reopen",
-  "experiments",
-  "combined",
-  "candidate-cpu",
-];
-const files = Object.fromEntries(
-  await Promise.all(
-    names.map(async (name) => [
-      name,
-      JSON.parse(await readFile(join(input, name + ".json"), "utf8")),
-    ]),
-  ),
-);
-const baseline = files.baseline;
-const all = Object.keys(baseline.rows);
-const uo = all.filter(
-  (id) => files.application.rows[id].application.operation === "open-owl-model",
-);
-const others = all.filter(
-  (id) =>
-    files.application.rows[id].application.operation === "open-canonical-model",
-);
-assert.equal(all.length, 10);
-assert.equal(uo.length, 4);
-const required = {
-  experiments: [...uo, "O2", "O3"],
-  combined: uo,
-  "candidate-cpu": uo,
-  "web-source": uo,
-  reopen: others,
+const read = (name) =>
+  readFile(join(input, name + ".json"), "utf8").then(JSON.parse);
+const [cpu, application, report] = await Promise.all([
+  read("cpu"),
+  read("web-source"),
+  readComparisonReport(defaultReportDirectory),
+]);
+assert.equal(cpu.part, "profile");
+assert.equal(application.part, "application-source");
+for (const key of ["source", "webvowl", "node", "host"])
+  assert.deepEqual(cpu[key], application[key], key);
+assert.equal(cpu.javaLock, report.index.javaOracle.sha256);
+assert.ok(cpu.jdk?.runtime && cpu.host?.cpu);
+const named = {
+  H1: "universal-ontology/iso11179-3",
+  H2: "universal-ontology/reference-data",
+  H3: "universal-ontology/core",
+  H4: "universal-ontology/extended",
+  O1: "foaf",
+  O2: "goodrelations",
+  O3: "muto",
+  O4: "ontovibe",
+  O5: "personasonto",
+  O6: "sioc",
 };
-for (const [name, part] of Object.entries(files)) {
-  assert.equal(part.source, baseline.source);
-  assert.equal(part.webvowl, baseline.webvowl);
-  assert.equal(part.node, baseline.node);
-  if (part.javaLock) assert.equal(part.javaLock, baseline.javaLock);
-  assert.deepEqual(
-    Object.keys(part.rows).sort(),
-    (required[name] ?? all).toSorted(),
-  );
-  for (const [id, r] of Object.entries(part.rows)) {
-    assert.deepEqual(r.document, baseline.rows[id].document);
-    assert.deepEqual(r.imports, baseline.rows[id].imports);
-  }
-}
-
+const profiles = ["java-owlapi-5.5.1", "normative-v1"];
+assert.deepEqual(Object.keys(cpu.rows).sort(), Object.keys(named).sort());
+assert.deepEqual(
+  Object.keys(application.rows).sort(),
+  Object.keys(named).filter((id) => id.startsWith("H")),
+);
 function cpuSummary(profile) {
   const { iterations, ...stats } = profile;
   assert.equal(
@@ -94,87 +76,101 @@ function cpuSummary(profile) {
   };
 }
 
-function perEngine(entries, fn) {
-  return Object.fromEntries(
-    Object.entries(entries).map(([key, value]) => [key, fn(value)]),
+const cases = {};
+for (const [id, name] of Object.entries(named)) {
+  const row = cpu.rows[id];
+  const shard = report.ontologies.find((s) => s.id === name);
+  assert.equal(row.name, name);
+  assert.deepEqual(row.document, shard.definition.input);
+  assert.deepEqual(row.imports, shard.definition.imports);
+  assert.deepEqual(
+    Object.keys(row.engines).sort(),
+    ["java", ...profiles].sort(),
   );
-}
-
-const docs = {},
-  cases = {};
-function inputReference(doc) {
-  const { ontologyIRI, ...identity } = doc;
-  const key = doc.sha256;
-  if (docs[key]) assert.deepEqual(identity, docs[key]);
-  else docs[key] = identity;
-  return ontologyIRI ? { ontologyIRI, sha256: key } : key;
-}
-for (const id of all) {
-  const row = baseline.rows[id];
-  for (const series of Object.values(row.engines)) {
-    assert.equal(series.warm.length, 1);
-    assert.equal(series.warm[0].ms.length, 5);
-    assert.equal(series.cold.length, 3);
-    assert.ok(
-      series.cold.every(
-        (s) =>
-          s.ms.length === 1 &&
-          s.peakBytes > 0 &&
-          s.axioms === series.warm[0].axioms,
-      ),
+  const compatible = profiles.map((profile) =>
+    shard.cases.find(
+      (c) =>
+        c.settings.parsingMode === "compatible" &&
+        c.settings.behaviorProfileId === profile,
+    ),
+  );
+  assert.ok(compatible.every(Boolean));
+  assert.equal(compatible[0].subject, compatible[1].subject);
+  const references = compatible.map((c) => ({
+    caseId: c.caseId,
+    executionId: c.executionId,
+  }));
+  const engines = {};
+  for (const [engine, profile] of Object.entries(row.engines)) {
+    assert.equal(profile.warmups, 2);
+    assert.ok(profile.repetitions >= 4 && profile.totalSamples > 0);
+    const series =
+      engine === "java"
+        ? shard.javaSeries
+        : compatible[profiles.indexOf(engine)].jsTrials;
+    assert.equal(profile.axioms, series.warm.axioms);
+    assert.equal(
+      (profile.iterations ?? profile.windowsMs).length,
+      profile.repetitions,
     );
+    engines[engine] = cpuSummary(profile);
   }
-  const c = {
-    name: row.name,
-    root: inputReference(row.document),
-    imports: row.imports.map(inputReference),
-    load: row.engines,
-    structure: files.semantics.rows[id].engines,
-    profile: perEngine(files.cpu.rows[id].engines, cpuSummary),
-    application: files.application.rows[id].application,
-    applicationCpu: cpuSummary(files["app-cpu"].rows[id].application.cpu),
+  cases[id] = {
+    id: name,
+    evidence: reportShardPath("ontologies", name),
+    compatible: references,
+    profile: engines,
   };
-  for (const name of ["experiments", "combined", "web-source"]) {
-    if (files[name].rows[id]) c[name] = files[name].rows[id].engines;
+  if (application.rows[id]) {
+    const app = application.rows[id];
+    assert.equal(app.name, name);
+    assert.deepEqual(app.document, row.document);
+    assert.deepEqual(app.imports, row.imports);
+    assert.deepEqual(Object.keys(app.engines).sort(), ["locked", "source"]);
+    for (const [key, observed] of Object.entries(app.engines)) {
+      assert.equal(observed.operation, "open-owl-model");
+      assert.equal(observed.runs.length, 4);
+      assert.ok(
+        key === "source"
+          ? observed.owlapi === "SOURCE"
+          : /^\d+\.\d+\.\d+/u.test(observed.owlapi),
+      );
+      assert.equal(observed.inputBytes, row.document.byteLength);
+      assert.ok(
+        observed.runs.every(
+          (r) =>
+            r.totalMs > 0 &&
+            r.previewMs > 0 &&
+            r.occurrences > 0 &&
+            /^[a-f0-9]{64}$/u.test(r.viewSha256) &&
+            !r.error,
+        ),
+      );
+    }
+    cases[id].application = app.engines;
   }
-  const candidate = files["candidate-cpu"].rows[id];
-  if (candidate) c.candidateProfile = perEngine(candidate.engines, cpuSummary);
-  if (files.reopen.rows[id]) c.reopen = files.reopen.rows[id].application;
-  cases[id] = c;
 }
-const subjects = {
-  owlapiSource: baseline.source,
-  webvowl: baseline.webvowl,
-  node: baseline.node,
-  jdk: baseline.jdk,
-  javaClasspathLockSha256: baseline.javaLock,
-};
 const evidence = {
-  schemaVersion: 1,
-  observedOn: baseline.observedOn,
-  subjects,
-  host: baseline.host,
+  schemaVersion: 2,
+  observedOn: cpu.observedOn,
+  subjects: {
+    owlapiSource: cpu.source,
+    webvowl: cpu.webvowl,
+    node: cpu.node,
+    jdk: cpu.jdk,
+    javaClasspathLockSha256: cpu.javaLock,
+  },
+  host: cpu.host,
   protocol: {
-    scenario: "direct-load",
     mode: "compatible",
-    mappedImportsOnly: true,
-    heapMiB: 2048,
-    warmups: 2,
-    warmSamples: 5,
-    coldProcesses: 3,
-    workingSetUnit: "bytes",
-    timeUnit: "ms",
-    variantProcessBlocks: 3,
+    javaMaxHeapMiB: 2048,
+    nodeMaxOldSpaceMiB: 2048,
     v8SamplingIntervalUs: 500,
     jfrExecutionSamplePeriodMs: 2,
-    applicationRuntime: "Node worker operation",
+    applicationOpensPerWorker: 4,
   },
-  documents: docs,
   cases,
 };
-assert.ok(
-  baseline.host?.cpu && /^\d{4}-\d{2}-\d{2}$/u.test(baseline.observedOn),
-);
 const formatted = await format(
   JSON.stringify(evidence),
   await jsonFormatOptions(),
