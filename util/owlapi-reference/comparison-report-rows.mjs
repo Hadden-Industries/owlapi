@@ -85,6 +85,9 @@ export function comparisonReportRows({
     if (java) nativeRoots.push({ root: shard.id, series, java, file });
     const fixture = roster.get(shard.id);
     assert.ok(fixture, "Selected ontology absent from catalogue");
+    fixture.measuredJava = Boolean(
+      series || shard.nativeObservation || shard.cases.some((c) => c.native),
+    );
     const mapped = new Map();
     for (const entry of shard.definition?.imports ?? []) {
       const imported = roster.get(entry.id);
@@ -246,6 +249,11 @@ export function comparisonReportRows({
           matchedInterpretations[witness.reasonId] ??
           witness.reasonId,
         unpairedReason: c.unpairedReason,
+        timingReason:
+          c.timingReason ??
+          (c.admission === "diagnostic-only" ? c.memoryReason : null),
+        memoryReason: c.memoryReason,
+        memoryStatus: c.memoryStatus,
         comparable: !c.unpairedReason && c.admission === "qualified",
         memoryComparable: !c.unpairedReason && c.memoryStatus === "qualified",
         timeRatio: c.unpairedReason

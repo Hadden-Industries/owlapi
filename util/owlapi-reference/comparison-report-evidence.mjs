@@ -13,7 +13,11 @@ import { readControllerBlob } from "../../scripts/release-controller-blob.mjs";
 import { comparisonIdentity, sha256 } from "./comparison-evidence.mjs";
 import { resolveComparisonCatalogue } from "./comparison-fixtures.mjs";
 import { median } from "./comparison-performance.mjs";
-import { reportAxiomArrays } from "./comparison-report-source-text.mjs";
+import {
+  assertPublicReportText,
+  reportAxiomArrays,
+  reviewedReportSourceTexts,
+} from "./comparison-report-source-text.mjs";
 
 export const reportRepository = fileURLToPath(
   new URL("../../", import.meta.url),
@@ -248,8 +252,9 @@ export function projectApiWorkload(
   memory,
   subject,
 ) {
-  const id = memory.input;
-  const { executionId, samples } = memory;
+  const id = cases[0].input;
+  if (memory) assert.equal(memory.input, id);
+  const { executionId, samples } = memory ?? { samples: {} };
   const compactSamples = {};
   for (const [engine, trials] of Object.entries(samples)) {
     compactSamples[engine] = trials.map(
@@ -263,8 +268,7 @@ export function projectApiWorkload(
   }
   const shard = {
     id,
-    memoryExecution: executionId,
-    memory: compactSamples,
+    ...(memory ? { memoryExecution: executionId, memory: compactSamples } : {}),
     cases: [],
   };
   function runtime({ id: workload, median: derived, ...observed }) {
@@ -299,6 +303,9 @@ export function projectApiWorkload(
       subject,
       operation,
       admission: raw.status,
+      ...(raw.reason && raw.reason !== raw.memory.reason
+        ? { timingReason: raw.reason }
+        : {}),
       memoryStatus: raw.memory.status,
       ...(raw.memory.reason ? { memoryReason: raw.memory.reason } : {}),
       witness: semantic,
@@ -395,6 +402,8 @@ export async function readComparisonReport(
   repository = reportRepository,
 ) {
   const index = await readReportFile(directory, "evidence/index.json");
+  const policies = reviewedReportSourceTexts(repository);
+  assertPublicReportText(index, policies);
   assert.equal(index.schemaVersion, 1);
   assert.ok(
     Number.isFinite(Date.parse(index.measuredAt)),
@@ -412,6 +421,7 @@ export async function readComparisonReport(
     ontologies: [],
     api: [],
     attachments: new Map(),
+    sourceTexts: {},
   };
   for (const method of Object.values(index.methods ?? {})) {
     if (!method.patch || loaded.attachments.has(method.patch)) continue;
@@ -434,6 +444,7 @@ export async function readComparisonReport(
       names.add(file);
       const row = await readReportFile(directory, file);
       assert.equal(row.id, id);
+      assertPublicReportText(row, policies);
       let selectedCatalogue = byId;
       if (family === "ontologies" && row.catalogueCommit) {
         if (!revisions.has(row.catalogueCommit)) {
@@ -486,12 +497,15 @@ export async function readComparisonReport(
         for (const source of reportAxiomArrays(row)) {
           for (const statement of [...source.javaOnly, ...source.jsOnly]) {
             if (typeof statement === "string") continue;
-            const policy = index.sourceTexts?.[statement?.sourceLiterals];
+            const policy = policies[statement?.sourceLiterals];
             assert.ok(
               policy &&
-                policy.sha256 === selectedCatalogue.get(policy.fixture)?.sha256,
+                [row.definition.input, ...row.definition.imports].some(
+                  (pin) => pin.sha256 === policy.sha256,
+                ),
               "Unpinned source-backed statement",
             );
+            loaded.sourceTexts[statement.sourceLiterals] = policy;
             assert.ok(
               ["AnnotationAssertion", "DataPropertyAssertion"].includes(
                 statement.axiom,
@@ -568,6 +582,8 @@ export async function stageComparisonReport(
   { index, ontologies, api, attachments = new Map() },
   { reuse } = {},
 ) {
+  const policies = reviewedReportSourceTexts();
+  assertPublicReportText(index, policies);
   for (const [family, shards] of [
     ["ontologies", ontologies],
     ["api", api],
@@ -588,6 +604,7 @@ export async function stageComparisonReport(
         );
         continue;
       }
+      assertPublicReportText(shard, policies);
       await writeFile(target, JSON.stringify(shard, null, 2) + "\n", {
         flag: "wx",
       });

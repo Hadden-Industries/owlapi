@@ -1,11 +1,21 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { stageComparisonReport } from "./comparison-report-evidence.mjs";
+import {
+  readComparisonReport,
+  stageComparisonReport,
+} from "./comparison-report-evidence.mjs";
+import { readApiReportWorkloads } from "./comparison-report-acquisition.mjs";
+import { renderComparisonReport } from "./comparison-report-render.mjs";
 import { axiomDetail } from "./comparison-report-tables.mjs";
 import { comparisonCatalogue } from "./comparison-fixtures.mjs";
+import {
+  assertPublicReportText,
+  prepareReportSourceTexts,
+} from "./comparison-report-source-text.mjs";
+import { comparisonIdentity, sha256 } from "./comparison-evidence.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const manifest = new URL("../../package.json", import.meta.url);
@@ -20,6 +30,171 @@ function run(directory, ...args) {
 }
 
 describe("portable Java and JavaScript report", () => {
+  it("retains verified API timings and behavior on a platform with no working-set sampler", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "owlapi-api-report-")),
+      group = "provider",
+      profile = "normative-v1";
+    const timing = { input: group, behaviorProfileId: profile, runCount: 1 },
+      witness = {
+        groupId: group,
+        behaviorProfileId: profile,
+        operation: "observe",
+      };
+    const id = comparisonIdentity(timing),
+      witnessId = comparisonIdentity(witness),
+      subject = { candidate: { id: "test" }, harnessSha256: "method" };
+    const fixtureSha256 = sha256("fixture"),
+      oracle = {
+        kind: "fresh-observation",
+        jdk: { version: "25" },
+        oracle: { lockSha256: "baseline" },
+      };
+    const semantic = {
+      subject,
+      fixtureSha256,
+      definitions: [{ caseId: witnessId, ...witness }],
+      cases: [
+        {
+          caseId: witnessId,
+          groupId: group,
+          behaviorProfileId: profile,
+          semanticMatch: true,
+        },
+      ],
+      evidence: {
+        harnessSha256: "generator",
+        sinkSha256: "sink",
+        inputSha256: {},
+      },
+    };
+    const sample = {
+      id: group,
+      firstUseWallMs: 2,
+      measurements: [{ wallMs: 1 }],
+    };
+    const report = {
+      action: "run",
+      subject,
+      fixtureSha256,
+      witnessSha256: comparisonIdentity(semantic),
+      mode: "live",
+      javaBasis: oracle,
+      javascript: { node: "26" },
+      fixtureGeneratorSha256: "generator",
+      limits: {},
+      definitions: [{ caseId: id, ...timing }],
+      memoryProtocol: { supported: false, platform: "darwin", coldSamples: 3 },
+      memoryReceipts: [],
+      cases: [
+        {
+          caseId: id,
+          input: group,
+          behaviorProfileId: profile,
+          status: "qualified",
+          java: sample,
+          js: sample,
+          memory: {
+            status: "unavailable",
+            reason: "OS working-set sampler unavailable",
+          },
+        },
+      ],
+    };
+    try {
+      await mkdir(join(directory, "semantic-witness"));
+      await writeFile(
+        join(directory, "semantic-witness", "api-semantics.json"),
+        JSON.stringify(semantic),
+      );
+      for (const [file, action] of [
+        ["benchmarks.json", "run"],
+        ["independent-verification.json", "verify"],
+      ])
+        await writeFile(
+          join(directory, file),
+          JSON.stringify({ ...report, action }),
+        );
+      const [shard] = (await readApiReportWorkloads(directory, "subject"))
+        .workloads;
+      expect(shard.javaTime.firstUseWallMs).toBe(2);
+      expect(shard.cases[0].jsTime.measurements).toHaveLength(1);
+      expect(shard.cases[0].witness.semanticMatch).toBe(true);
+      expect(shard.memory).toBeUndefined();
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+  it("classifies memory and timing by their own verdicts while retaining the semantic result", async () => {
+    const snapshot = await readComparisonReport(),
+      group = snapshot.api.find((g) =>
+        g.cases.every(
+          (c) => c.admission === "qualified" && c.memoryStatus === "qualified",
+        ),
+      );
+    snapshot.api = [group];
+    snapshot.ontologies = [];
+    const c = group.cases[0];
+    c.admission = "diagnostic-only";
+    c.timingReason = "Timer resolution";
+    const html = renderComparisonReport(snapshot);
+    const row = (section) =>
+      html
+        .split('id="api-' + section + "-" + c.caseId + '"')[1]
+        .split("</tr>")[0];
+    expect(row("timing")).toContain('data-comparable="false"');
+    expect(row("timing")).toContain("Timer resolution");
+    expect(row("memory")).toContain('data-comparable="true"');
+    expect(row("behavior")).toContain('data-comparable="true"');
+  });
+  it("requires a reviewed source for protected literals in imports, after a selection with no occurrences", async () => {
+    const document =
+      '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:p="urn:test:"><rdf:Description rdf:about="urn:a"><p:name>Example</p:name></rdf:Description></rdf:RDF>';
+    const source = {
+      fixture: "import",
+      documentIRI: "urn:doc",
+      predicate: "urn:test:name",
+      count: 1,
+      byteLength: Buffer.byteLength(document),
+      sha256: sha256(document),
+    };
+    const policies = { example: source },
+      axiom =
+        'AnnotationAssertion(<urn:test:name> <urn:a> "Example"^^xsd:string)';
+    const make = (pin) => ({
+      definition: {
+        input: { id: "root", sha256: "root" },
+        imports: [{ id: "import", sha256: pin }],
+      },
+      cases: [
+        {
+          native: {
+            structure: {
+              differences: { axioms: { javaOnly: [axiom], jsOnly: [] } },
+            },
+          },
+        },
+      ],
+    });
+    const directory = await mkdtemp(join(tmpdir(), "owlapi-source-policy-"));
+    try {
+      const input = join(directory, "ontology.rdf");
+      await writeFile(input, document);
+      await prepareReportSourceTexts([], policies, () => input);
+      await expect(
+        prepareReportSourceTexts([make("changed")], policies, () => input),
+      ).rejects.toThrow(/no reviewed/u);
+      const selected = make(source.sha256);
+      await prepareReportSourceTexts([selected], policies, () => input);
+      expect(
+        selected.cases[0].native.structure.differences.axioms.javaOnly[0],
+      ).toMatchObject({ sourceLiterals: "example", count: 1 });
+      expect(() =>
+        assertPublicReportText({ diagnostic: axiom }, policies),
+      ).toThrow(/verified reference/u);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
   it("counts a source-backed span by its observed statements in the offline model detail", () => {
     const span = {
       sourceLiterals: "examples",
@@ -125,6 +300,7 @@ describe("portable Java and JavaScript report", () => {
       const html = await readFile(join(directory, "index.html"), "utf8");
       expect(html).toContain("JS unavailable");
       expect(html).toContain("Java trials");
+      expect(html).toContain("Java measured");
       const check = run(directory, "--check");
       expect(JSON.parse(check.stdout)).toMatchObject({
         status: "current",

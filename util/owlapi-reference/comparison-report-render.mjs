@@ -122,7 +122,13 @@ const attributes = (r, section) => ({
     r.collection === "universal-ontology"
       ? "UO Universal Ontology"
       : (r.collection ?? ""),
-  "data-comparable": String(r.comparable),
+  "data-comparable": String(
+    section === "api-memory"
+      ? r.memoryComparable
+      : section === "api-behavior"
+        ? r.witness?.admission === "independently-witnessed"
+        : r.comparable,
+  ),
   ...(r.exec ? { "data-execution": r.exec } : {}),
 });
 const importsOf = (r) =>
@@ -132,14 +138,21 @@ const groupBy = (rows, fields) => [
     JSON.stringify(fields.map((k) => r[k] ?? null)),
   ).values(),
 ];
-const apiOutcome = (r) =>
-  r.unpairedReason
-    ? "Unpaired resource series"
-    : r.comparable
+function apiOutcome(r, measure) {
+  const semantic =
+    r.witness.admission === "independently-witnessed"
       ? "Comparable"
       : r.witness.semanticMatch
         ? "Equal outputs, different work"
         : "Different outputs";
+  if (measure === "behavior") return semantic;
+  if (r.unpairedReason) return "Unpaired resource series";
+  if (measure === "memory" && r.memoryStatus === "unavailable")
+    return "Memory unavailable";
+  if (measure === "timing" ? r.comparable : r.memoryComparable)
+    return "Comparable";
+  return semantic === "Comparable" ? "Diagnostic" : semantic;
+}
 
 function ontologyOutcome(r) {
   if (!r.js) return "JS unavailable";
@@ -293,7 +306,15 @@ function linkToRows(rows, key) {
     .join(", ");
 }
 
-function publicMethods(index, roster, ont, api, nativeRoots, nativeWorkloads) {
+function publicMethods(
+  index,
+  roster,
+  ont,
+  api,
+  nativeRoots,
+  nativeWorkloads,
+  sourceTexts,
+) {
   const active = new Set(
     [...ont, ...api].map((r) => r.subjectId).filter(Boolean),
   );
@@ -340,7 +361,7 @@ function publicMethods(index, roster, ont, api, nativeRoots, nativeWorkloads) {
     ],
     subjectRows,
   );
-  const referencedText = Object.entries(index.sourceTexts ?? {})
+  const referencedText = Object.entries(sourceTexts ?? {})
     .map(([id, ref]) => {
       if (!/^https:\/\//u.test(ref.url))
         throw new Error("Invalid source recovery URL");
@@ -407,15 +428,17 @@ function publicMethods(index, roster, ont, api, nativeRoots, nativeWorkloads) {
     fixtures.map((f) => {
       const state = f.cases
         ? "Measured"
-        : f.role === "root"
-          ? f.sha256
-            ? "Outside selection"
-            : "Source unavailable"
-          : f.requestedBy.size
-            ? "Requested import"
-            : f.mappedBy.size
-              ? "Mapped import"
-              : "Supporting document";
+        : f.measuredJava
+          ? "Java measured"
+          : f.role === "root"
+            ? f.sha256
+              ? "Outside selection"
+              : "Source unavailable"
+            : f.requestedBy.size
+              ? "Requested import"
+              : f.mappedBy.size
+                ? "Mapped import"
+                : "Supporting document";
       const url = f.source?.url ?? f.documentIRI,
         external =
           typeof url === "string" && /^https?:\/\//iu.test(url)
@@ -591,7 +614,9 @@ function publicMethods(index, roster, ont, api, nativeRoots, nativeWorkloads) {
         .map((method) =>
           p(
             "API cold memory probes per engine: " +
-              method.memoryProtocol.coldSamples +
+              (method.memoryProtocol.supported
+                ? method.memoryProtocol.coldSamples
+                : "unavailable on the measured platform") +
               ". Java and Node heaps: " +
               method.limits.javaHeapMiB +
               " / " +
@@ -911,6 +936,7 @@ export function renderComparisonReport(
     api,
     nativeRoots,
     nativeWorkloads,
+    snapshot.sourceTexts,
   );
   const date = new Intl.DateTimeFormat("en-GB", {
     year: "numeric",
@@ -1148,7 +1174,7 @@ function behaviorApi(api) {
         ...apiKeys(r),
         textCell(r.jsTime?.category ?? r.witness.category),
         textCell(r.witness.semanticMatch ? "Match" : "Different"),
-        textCell(apiOutcome(r)),
+        textCell(apiOutcome(r, "behavior")),
         htmlCell(
           r.witness.reasonId,
           p(
@@ -1343,9 +1369,11 @@ function apiResources(api, timing) {
           ? memorySamples(r.jsTrials) +
             timingHeap(r.jsTime, "sampledHeapDeltaBytes")
           : "";
+      const reason =
+        r.unpairedReason ?? (timing ? r.timingReason : r.memoryReason);
       const details =
-        (r.unpairedReason ? p(esc(r.unpairedReason)) : "") +
-        (r.comparable
+        (reason ? p(esc(reason)) : "") +
+        ((timing ? r.comparable : r.memoryComparable)
           ? ""
           : p(
               esc(
@@ -1361,7 +1389,9 @@ function apiResources(api, timing) {
             source(
               r,
               "Recorded samples",
-              timing ? r.id : (r.jsTrials?.[0]?.caseId ?? r.memoryExecution),
+              timing
+                ? r.id
+                : (r.jsTrials?.[0]?.caseId ?? r.memoryExecution ?? r.id),
             ) +
             " · " +
             linkTo("api-behavior-" + r.id, "Behavior"),
@@ -1371,7 +1401,7 @@ function apiResources(api, timing) {
         v: [
           ...apiKeys(r),
           ...components,
-          textCell(apiOutcome(r)),
+          textCell(apiOutcome(r, section)),
           htmlCell(r.group, smallInfo("Inspect samples", details)),
         ],
       };

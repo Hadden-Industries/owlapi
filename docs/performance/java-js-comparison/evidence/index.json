@@ -1246,18 +1246,6 @@
     "d01ed3291665ff46a6e4fc264a2cdcda858048f7a446c87512e82a2d32f55b28": "Both providers return the same eight members on 1,000 calls. Java uses Stream.count(), which can use the known size. JavaScript constructs a fresh defensive Set on every call.",
     "39b9e7aa9d02a64db484509d9d48878f3f3da20b2116a50ba3dbce9a7d19dae3": "All 300 rendered axiom strings agree. Whitespace differs in 60 of 120 complex expressions, changing the renderer workload’s character count."
   },
-  "sourceTexts": {
-    "cido-mesh": {
-      "fixture": "obo-cido",
-      "documentIRI": "http://purl.obolibrary.org/obo/cido.owl",
-      "predicate": "http://evs.nci.nih.gov/ftp1/NDF-RT/NDF-RT.owl#MeSH_Definition",
-      "count": 602,
-      "byteLength": 46951577,
-      "sha256": "bb17610749edccc346921524ed1836475e91421fa1b391f90b9dc9c37691376a",
-      "gitBlob": "6baa4bebc2a1cf5ef9e416f2707de83098ae1816",
-      "url": "https://raw.githubusercontent.com/CIDO-ontology/cido/d1ebe2ef89ffba408df45b1e83621c989f3d18e6/src/ontology/cido.owl"
-    }
-  },
   "attributions": [
     {
       "text": "The selected ontology statements are rendered comparisons from AGRO, AISM, BTO, CIDO, CLO, CMO, DPO, FBCV, HANCESTRO, NCRO, OCCO, OHPI, ONTONEO, PBPKO, PREFER, PSO, PW, RS, SWO, TXPO, VBO, WBBT, WBPHENOTYPE, XCO. Credit their respective ontology authors and contributors. CC BY 4.0 applies to the named source editions.",

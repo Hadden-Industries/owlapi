@@ -157,16 +157,23 @@ export async function readApiReportWorkloads(directory, subject) {
     );
   const pins = new Map(report.memoryReceipts.map((p) => [p.name, p])),
     workloads = [];
+  assert.equal(typeof report.memoryProtocol.supported, "boolean");
+  if (!report.memoryProtocol.supported)
+    assert.equal(
+      pins.size,
+      0,
+      "Unexpected memory sample for unsupported sampler",
+    );
   for (const [group, cases] of Map.groupBy(report.cases, (c) => c.input)) {
     const name = group + ".json",
       pin = pins.get(name);
-    assert.ok(pin, "Missing API memory receipt");
-    const memory = await readPinnedReportJson(
-      join(directory, "memory"),
-      pin,
-      name,
-    );
-    assert.equal(memory.executionId, report.memoryProtocol.executionId);
+    if (report.memoryProtocol.supported)
+      assert.ok(pin, "Missing API memory receipt");
+    const memory = pin
+      ? await readPinnedReportJson(join(directory, "memory"), pin, name)
+      : null;
+    if (memory)
+      assert.equal(memory.executionId, report.memoryProtocol.executionId);
     workloads.push(
       projectApiWorkload(cases, definitions, witnesses, memory, subject),
     );

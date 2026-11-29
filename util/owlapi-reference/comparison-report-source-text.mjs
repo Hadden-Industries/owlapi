@@ -3,9 +3,104 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { Transform, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { readControllerBlob } from "../../scripts/release-controller-blob.mjs";
 import { sha256 } from "./comparison-evidence.mjs";
 
 const kinds = new Set(["AnnotationAssertion", "DataPropertyAssertion"]);
+
+/** The redistribution decision follows this reviewed publisher input even when no current row uses it. */
+export function reviewedReportSourceTexts(repository) {
+  const catalogue = JSON.parse(
+    readControllerBlob(
+      "7981ed692b0fe6a15ffb3b6a958086bb80e16f33",
+      "util/owlapi-reference/comparison-fixtures.json",
+      repository,
+    ),
+  );
+  const { id, documentIRI, byteLength, sha256, source } =
+    catalogue.fixtures.find((f) => f.id === "obo-cido");
+  return {
+    "cido-mesh": {
+      fixture: id,
+      documentIRI,
+      predicate:
+        "http://evs.nci.nih.gov/ftp1/NDF-RT/NDF-RT.owl#MeSH_Definition",
+      count: 602,
+      byteLength,
+      sha256,
+      gitBlob: source.gitBlob,
+      url: source.url,
+    },
+  };
+}
+
+function bearsLiteral(text, source) {
+  if (
+    typeof text !== "string" ||
+    !text.includes(source.predicate) ||
+    !text.includes('"')
+  )
+    return false;
+  // An assertion about the property itself (for example its catalogue code) doesn't quote a definition.
+  const named =
+    /^(?:AnnotationAssertion|DataPropertyAssertion)\(<([^<>]+)> <([^<>]+)> "/u.exec(
+      text,
+    );
+  return (
+    !named || named[1] === source.predicate || named[2] !== source.predicate
+  );
+}
+
+/** Refuse unsupported occurrences anywhere in the public record, including diagnostics outside the axiom lists. */
+export function assertPublicReportText(value, policies) {
+  const rules = Object.values(policies);
+  function inspect(v) {
+    if (typeof v === "string") {
+      assert.ok(
+        !rules.some((rule) => bearsLiteral(v, rule)),
+        "Protected source literal requires a verified reference",
+      );
+    } else if (v && typeof v === "object") {
+      if (Object.hasOwn(v, "object") || Object.hasOwn(v, "value"))
+        assert.ok(
+          !rules.some((rule) => v.predicate === rule.predicate),
+          "Unsupported protected predicate/object observation",
+        );
+      for (const item of Object.values(v)) inspect(item);
+    }
+  }
+  inspect(value);
+}
+
+/** Resolve covered literals from a reviewed root or mapped import. An unknown pin or representation stops publication. */
+export async function prepareReportSourceTexts(shards, policies, locateInput) {
+  const loaded = new Map();
+  for (const shard of shards) {
+    const pins = [shard.definition.input, ...shard.definition.imports],
+      lists = reportAxiomArrays(shard);
+    for (const [id, source] of Object.entries(policies)) {
+      const sides = lists
+        .flatMap((a) => ["javaOnly", "jsOnly"].map((side) => [a, side]))
+        .filter(([a, side]) => a[side].some((s) => bearsLiteral(s, source)));
+      if (!sides.length) continue;
+      assert.ok(
+        pins.some((pin) => pin.sha256 === source.sha256) &&
+          !pins.some(
+            (pin) => pin.id === source.fixture && pin.sha256 !== source.sha256,
+          ),
+        "Protected source literal has no reviewed root or import pin",
+      );
+      if (!loaded.has(id))
+        loaded.set(
+          id,
+          await readSourceLiterals(source, locateInput(id, source)),
+        );
+      for (const [a, side] of sides)
+        a[side] = compactSourceStatements(a[side], id, source, loaded.get(id));
+    }
+    assertPublicReportText(shard, policies);
+  }
+}
 
 /** Count original statement occurrences even when a run of source literals is held by reference. */
 export function statementCount(statements) {

@@ -29,6 +29,7 @@ The campaign packs the selected checkout and shares its verified installation ac
 Alternatively, `--candidate DIRECTORY` accepts an existing candidate manifest and tarball.
 The package’s runtime versions come from the measured checkout lock or an appropriate consumer lock at `--consumer-lock GIT-RELATIVE-PATH`.
 The workers validate the actual installation before using it.
+Checkout measurements verify installed module bytes and dependency resolution against the Git-pinned npm archives.
 
 ```sh
 npm run compare:java-js -- prepare --suite paired-corpus --input w3c-time-gregorian --attempt gregorian --measure structure,behavior,performance
@@ -39,6 +40,8 @@ npm run compare:java-js -- verify --suite paired-corpus --input w3c-time-gregori
 Supply the selected JDK with `--java-home` when needed.
 For reproducible resource comparisons, specify the same `--memory-budget-mib`, `--java-heap-mib` and `--node-heap-mib` for the run and verification.
 Shard by ontology to give its four JS configurations one fresh Java series.
+Cross-execution resource ratios require the same identified measurement host, workload, method and limits.
+On platforms without a working-set sampler, API timings and behavior remain available, and memory is marked unavailable.
 Use `--js-performance-only` for an extension that retains an eligible measured native series.
 Select `--suite api-benchmarks --benchmark-mode live` and the desired workload IDs to measure API calls in the same campaign.
 For example, `--input util.OWLOntologyImportsClosureSetProvider` collects both profile observations of the import-closure provider.

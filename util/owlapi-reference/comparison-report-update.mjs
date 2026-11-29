@@ -41,9 +41,8 @@ import {
   verifySourceAtCommit,
 } from "./comparison-report-git.mjs";
 import {
-  compactSourceStatements,
-  readSourceLiterals,
-  reportAxiomArrays,
+  prepareReportSourceTexts,
+  reviewedReportSourceTexts,
 } from "./comparison-report-source-text.mjs";
 import { renderComparisonReport } from "./comparison-report-render.mjs";
 
@@ -284,6 +283,7 @@ export async function readComparisonUpdate(directory, options = {}) {
       options,
     );
     const acquired = await readApiReportWorkloads(directory, context.subjectId);
+    delta.apiOracle = acquired.report.javaBasis.oracle.lockSha256;
     acquired.method.startedAt = context.binding.startedAt;
     if (context.binding.host) acquired.method.host = context.binding.host;
     const methodId = comparisonIdentity(acquired.method);
@@ -374,7 +374,7 @@ export async function readComparisonUpdate(directory, options = {}) {
         oracle: attempt.oracle.lockSha256,
         workers: share(delta.oracleWorkers, attempt.oracle.harnessDigests),
         jdk: share(delta.jdks, attempt.oracle.jdk),
-        host: share(delta.hosts, performance.host),
+        host: share(delta.hosts, context.binding.host ?? performance.host),
         protocol: share(delta.protocols, attempt.protocols),
         node: attempt.node,
         startedAt: context.binding.startedAt,
@@ -435,6 +435,8 @@ function rebindJava(index, shard, c) {
     work &&
     nativeReportBasis({ ...shard.definition, ...c.settings }, c.native) ===
       series.basis &&
+    (c.executionId === series.executionId ||
+      Boolean(index.hosts[index.executions[c.executionId]?.host]?.cohort)) &&
     same(
       nativeResources(index, c.executionId),
       nativeResources(index, series.executionId),
@@ -487,6 +489,12 @@ export function mergeReportUpdate(
   { repository = reportRepository, targetLineage } = {},
 ) {
   const old = current.index;
+  if (incoming.api.length && old.javaOracle?.sha256)
+    assert.equal(
+      incoming.apiOracle,
+      old.javaOracle.sha256,
+      "API Java classpath differs from the report baseline",
+    );
   const index = { ...old };
   for (const field of [
     "subjects",
@@ -652,6 +660,9 @@ export function mergeReportUpdate(
       memory: { ...previous?.memory, ...next.memory },
       memoryExecutions: { ...previous?.memoryExecutions },
     };
+    if (!next.memory?.java) delete shard.memory.java;
+    for (const c of next.cases)
+      if (!next.memory?.[c.profile]) delete shard.memory[c.profile];
     for (const c of shard.cases) {
       if (c.method === next.javaMethod) {
         delete shard.memoryExecutions[c.profile];
@@ -659,7 +670,7 @@ export function mergeReportUpdate(
       }
       shard.memoryExecutions[c.profile] ??= previous.memoryExecution;
       if (
-        !index.apiMethods[c.method].host ||
+        !index.apiMethods[c.method].host?.cohort ||
         !same(
           apiBasis(index, c.method, c.operation),
           apiBasis(index, next.javaMethod, next.cases[0].operation),
@@ -757,16 +768,6 @@ export function mergeReportUpdate(
     ),
   );
   index.interpretations = retain(index.interpretations, witnessKeys);
-  const sourceIds = new Set(
-    ontologies.flatMap((r) =>
-      reportAxiomArrays(r).flatMap((a) =>
-        [...a.javaOnly, ...a.jsOnly]
-          .filter((s) => typeof s !== "string")
-          .map((s) => s.sourceLiterals),
-      ),
-    ),
-  );
-  index.sourceTexts = retain(index.sourceTexts, sourceIds);
   const patchPaths = new Set(
     Object.values(index.methods)
       .map((m) => m.patch)
@@ -856,31 +857,6 @@ function assertUnchanged(repository, directory, expected) {
     "Preserve or commit pending report edits before promotion",
   );
 }
-async function prepareSourceReferences(current, incoming, cache) {
-  const policies = current.index.sourceTexts ?? {};
-  for (const shard of incoming.ontologies) {
-    for (const [id, source] of Object.entries(policies)) {
-      if (shard.definition.input.sha256 !== source.sha256) continue;
-      const lists = reportAxiomArrays(shard);
-      if (
-        !lists.some((a) =>
-          [...a.javaOnly, ...a.jsOnly].some(
-            (s) =>
-              typeof s === "string" && s.includes("<" + source.predicate + ">"),
-          ),
-        )
-      )
-        continue;
-      const values = await readSourceLiterals(
-        source,
-        join(cache, "objects", source.sha256),
-      );
-      for (const a of lists)
-        for (const k of ["javaOnly", "jsOnly"])
-          a[k] = compactSourceStatements(a[k], id, source, values);
-    }
-  }
-}
 
 function livingProcess(pid) {
   assert.ok(Number.isSafeInteger(pid) && pid > 0, "Invalid publication owner");
@@ -969,10 +945,12 @@ export async function updateComparisonReport({
       targetLineage,
       nativeOnly,
     });
-  await prepareSourceReferences(
-    current,
-    incoming,
-    cache ?? join(repository, ".release", "java-js-comparison", "cache"),
+  const inputs =
+    cache ?? join(repository, ".release", "java-js-comparison", "cache");
+  await prepareReportSourceTexts(
+    incoming.ontologies,
+    reviewedReportSourceTexts(repository),
+    (_id, s) => join(inputs, "objects", s.sha256),
   );
   const next = mergeReportUpdate(current, incoming, {
     repository,

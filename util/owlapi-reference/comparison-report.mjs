@@ -12,8 +12,10 @@ import {
   reportRepository,
   reportShardPath,
 } from "./comparison-report-evidence.mjs";
-import { materializeReportStatements } from "./comparison-report-source-text.mjs";
-import { assertSourceQualificationOutputDirectory } from "./comparison-subject.mjs";
+import {
+  materializeReportStatements,
+  reviewedReportSourceTexts,
+} from "./comparison-report-source-text.mjs";
 import { renderComparisonReport } from "./comparison-report-render.mjs";
 import { comparisonReportRows } from "./comparison-report-rows.mjs";
 
@@ -138,13 +140,15 @@ if (
           reportShardPath("ontologies", values.root),
         ),
         target = resolve(values.output);
+      const { assertSourceQualificationOutputDirectory } =
+        await import("./comparison-subject.mjs");
       assertSourceQualificationOutputDirectory(
         reportRepository,
         dirname(target),
       );
       const result = await materializeReportStatements(
         shard,
-        index.sourceTexts ?? {},
+        reviewedReportSourceTexts(reportRepository),
         files,
       );
       await publishComparisonFile(

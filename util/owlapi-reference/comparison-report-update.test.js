@@ -239,6 +239,28 @@ test("a native-only refresh keeps the JS samples and removes eligibility when th
   expect(next.ontologies[0].cases[0].javaSeries).toBeUndefined();
   expect(next.index.notes).toEqual(current.index.notes);
 });
+
+test("cross-execution reuse requires a verified common measurement host", () => {
+  const { current, incoming, observation } = fixture(),
+    shard = incoming.ontologies[0];
+  shard.cases = [];
+  shard.nativeObservation = {
+    caseId: observation.caseId,
+    executionId: runB,
+    javaLoad: observation.native.javaLoad,
+  };
+  const unknown = mergeReportUpdate(current, incoming, { repository });
+  expect(unknown.ontologies[0].cases[0].javaSeries).toBeUndefined();
+  current.index.hosts.host = { cohort: "measured-host-a" };
+  const sameHost = mergeReportUpdate(current, incoming, { repository });
+  expect(sameHost.ontologies[0].cases[0].javaSeries.executionId).toBe(runB);
+  incoming.hosts = { other: { cohort: "measured-host-b" } };
+  incoming.executions[runB].host = "other";
+  expect(
+    mergeReportUpdate(current, incoming, { repository }).ontologies[0].cases[0]
+      .javaSeries,
+  ).toBeUndefined();
+});
 test("partial native verification can add facts without replacing the subject of an independently verified JS execution", () => {
   const { current, incoming, observation, series } = fixture(),
     shard = incoming.ontologies[0];

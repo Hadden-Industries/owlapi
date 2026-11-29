@@ -243,14 +243,17 @@ describe("Public API performance parity harness (JS vs Java OWLAPI 5.5.1)", () =
         expect(c.witness.caseId).toMatch(/^[0-9a-f]{64}$/u);
         expect(c.jsTime.verificationCount).toBeGreaterThanOrEqual(0);
         expect(c.jsTime.measurements).toHaveLength(c.operation.runCount);
-        expect(group.memory[c.profile]).toHaveLength(
-          method.memoryProtocol.coldSamples,
+        expect(group.memory?.[c.profile] ?? []).toHaveLength(
+          method.memoryProtocol.supported
+            ? method.memoryProtocol.coldSamples
+            : 0,
         );
       }
       expect(group.javaTime.verificationCount).toBeGreaterThanOrEqual(0);
       expect(group.javaTime.measurements.length).toBeGreaterThan(0);
-      expect(group.memory.java).toHaveLength(
-        index.apiMethods[group.javaMethod].memoryProtocol.coldSamples,
+      const nativeProtocol = index.apiMethods[group.javaMethod].memoryProtocol;
+      expect(group.memory?.java ?? []).toHaveLength(
+        nativeProtocol.supported ? nativeProtocol.coldSamples : 0,
       );
     }
   });

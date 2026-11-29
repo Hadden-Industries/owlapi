@@ -28,9 +28,8 @@ import {
   stageComparisonReport,
 } from "./comparison-report-evidence.mjs";
 import {
-  compactSourceStatements,
-  readSourceLiterals,
-  reportAxiomArrays,
+  prepareReportSourceTexts,
+  reviewedReportSourceTexts,
 } from "./comparison-report-source-text.mjs";
 
 const fixturePath = "util/owlapi-reference/comparison-fixtures.json";
@@ -274,6 +273,12 @@ export async function importComparisonCampaigns({
     methodId,
     workloads: allApi,
   } = await readApiReportWorkloads(apiDir, apiSubject);
+  for (const acquisition of Object.values(executions))
+    assert.equal(
+      acquisition.oracle,
+      report.javaBasis.oracle.lockSha256,
+      "API and ontology classpaths differ",
+    );
   const api = allApi
     .filter((w) => !workloads || workloads.has(w.id))
     .sort(byId);
@@ -310,18 +315,12 @@ export async function importComparisonCampaigns({
   };
   const context = JSON.parse(await readFile(contextFile, "utf8")),
     interpretations = {},
-    attachments = new Map(),
-    sourceTexts = {};
-  for (const [key, source] of Object.entries(context.sourceTexts ?? {})) {
-    const shard = shards.get(source.fixture);
-    if (!shard) continue;
-    assert.equal(source.sha256, shard.definition.input.sha256);
-    const values = await readSourceLiterals(source, sourceFiles.get(key));
-    for (const ax of reportAxiomArrays(shard))
-      for (const side of ["javaOnly", "jsOnly"])
-        ax[side] = compactSourceStatements(ax[side], key, source, values);
-    sourceTexts[key] = source;
-  }
+    attachments = new Map();
+  await prepareReportSourceTexts(
+    shards.values(),
+    reviewedReportSourceTexts(),
+    (id) => sourceFiles.get(id),
+  );
   for (const entry of semantic.cases.filter(
     (c) => c.admission !== "independently-witnessed",
   )) {
@@ -368,7 +367,6 @@ export async function importComparisonCampaigns({
     oracleWorkers,
     methods: context.methods,
     interpretations,
-    sourceTexts,
     attributions: context.attributions ?? [],
     bootSessions: matrix.runSessions,
     observedBoots,
