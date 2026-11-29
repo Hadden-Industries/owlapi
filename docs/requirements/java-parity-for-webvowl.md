@@ -15,8 +15,10 @@ The originator's governing constraint is: "it still needs to conform to the func
 The request is to bring the JavaScript library closer to Java OWLAPI in richness of functionality in ways that benefit WebVOWL.
 Java functionality therefore determines the candidate set; a consumer preference alone cannot authorize a new library responsibility.
 
-The selected Java authority is OWLAPI 5.5.1 at revision `d7e997a53b470e32700de89cc610d9daf01ea769`, as recorded in [the reference pin](../../util/owlapi-reference/pinned-version.json) and [the public surface registry](../compatibility/java-api-surface.json).
-All Java source references below resolve at that revision, regardless of the branch or HEAD of a local Java checkout.
+The source citations in this proposal use OWLAPI revision `d7e997a53b470e32700de89cc610d9daf01ea769`.
+Current differential tests run against the [released OWLAPI 5.5.1 reference](../compatibility/profiles/java-owlapi-5.5.1/README.md).
+The [installed OWL contract](../compatibility/installed-owl-contract.md) identifies the reviewed WebVOWL code and package assertions.
+The [chooser study](../performance/ontology-load-profiling/README.md) distinguishes raw ontology loads from opening packaged Canonical VOWL in the application.
 Changing the Java authority requires a separate reconciliation decision.
 The OWL2VOWL shaded JAR embeds a different Java OWLAPI version and is not the library parity oracle.
 

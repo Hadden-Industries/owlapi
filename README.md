@@ -5,7 +5,7 @@ OwlAPI uses native JavaScript ES modules and provides a structural object model,
 
 <!-- release-documentation:repository-links -->
 
-[Install the library](#install) · [Load an ontology](#load-an-ontology) · [Browse the API](./API.md) · [Upgrade or migrate](https://github.com/Hadden-Industries/owlapi/blob/main/docs/migration/0.1.0-java-api-parity.md)
+[Install the library](#install) · [Load an ontology](#load-an-ontology) · [Compare Java and JavaScript](./docs/performance/java-js-comparison/index.html) · [Browse the API](./API.md) · [Upgrade or migrate](https://github.com/Hadden-Industries/owlapi/blob/main/docs/migration/0.1.0-java-api-parity.md)
 
 ## Install
 
@@ -69,6 +69,19 @@ console.log(ontology.getAxioms().size);
 
 The ontology ID contains `https://example.com/my-ontology`.
 The axiom count is `0` because the document declares the ontology but adds no axioms.
+
+## Compare Java and JavaScript
+
+**[Open the shared-harness report](./docs/performance/java-js-comparison/index.html)** to compare load outcomes, OWL axioms, time and peak memory against released Java OWLAPI 5.5.1.
+The 29 November 2026 report covers 89 ontology roots in four JavaScript configurations and 70 API workloads in both behavior profiles.
+Filter by ontology or API name, then check the measured build and the reason a row qualifies for a speed comparison.
+Diagnostic rows include the available observations for refusals and unequal work.
+
+Open the HTML in a browser to use the filters.
+On GitHub, choose **Download raw file**.
+If you installed from npm, open `docs/performance/java-js-comparison/index.html` in the [source repository](https://github.com/Hadden-Industries/owlapi) at the revision you want to inspect.
+The [Universal Ontology and WebVOWL study](./docs/performance/ontology-load-profiling/README.md) explains the ten chooser results.
+The [profile guide](./docs/compatibility/behavior-profiles.md#profile-differences-on-tested-ontologies) explains which differences affect application code.
 
 ## Release status
 
@@ -216,6 +229,8 @@ const classes = ontology.getClassesInSignature();
 Use the [public imports above](#public-imports-and-behavior-profiles).
 The [API reference](./API.md) lists supported members, call shapes, and errors for each binding.
 
+### Load and save UTF-8 bytes
+
 Use a byte stream to load a UTF-8 ontology from a Node.js file or a browser `Blob`.
 For bytes already in memory, pass a `Uint8Array` directly to `loadOntologyFromOntologyDocument`.
 Use `new StreamDocumentSource(bytes, { documentIRI, format })` when the document needs an explicit base or format.
@@ -241,7 +256,10 @@ Each parser attempt opens a fresh stream.
 In a browser, pass `() => blob.stream()`.
 The optional `format`, `contentType`, `fileName`, and `documentIRI` fields have the same meanings as on `StringDocumentSource`.
 The manager enforces `maxInputBytes` before decoding each chunk.
-RDF/XML, Turtle, TriG, N-Triples, and N-Quads feed their parsers incrementally. Functional Syntax reads tokens as the grammar needs them. OWL/XML processes one top-level child element at a time.
+RDF/XML, Turtle, TriG, N-Triples, and N-Quads feed their parsers incrementally.
+Functional Syntax reads tokens as the grammar needs them.
+For OWL/XML supplied by a stream factory, the reader processes one top-level child element at a time.
+Buffered OWL/XML uses the text parser.
 Other parsers currently read the admitted text into one JavaScript string.
 The sink receives UTF-8 `Uint8Array` chunks and must consume them to the end before it resolves.
 In the example, `destination` is a writer supplied by the application.
@@ -253,6 +271,8 @@ For HTTP, a strong ETag allows replay of a body larger than 64 KiB or an unknown
 Other HTTP responses retain the bounded contents of the original request.
 Each open reauthorizes the resolved file or pinned HTTP destination.
 Explicit JSON-LD context requests use the context loader and its existing byte limits.
+
+### Check a language profile or extract a module
 
 `owlapi/profiles` exposes the asynchronous `OWL2DLProfile` checker and immutable `OWLProfileReport`.
 Use `checkOntology(ontology, {sourceAssessment: true})` after loading with `parsingMode: "preserve"` to assess retained source structures as well as the formal OWL model across the managed import closure.
@@ -334,7 +354,7 @@ Add mappings for the dependencies your application uses.
 
 <!-- release-documentation:import-map:end -->
 
-The [reference import map](https://github.com/Hadden-Industries/owlapi/blob/main/test/consumers/browser/import-map/reference-import-map.json) shows the dependencies used by the browser tests.
+The [reference import map](https://github.com/Hadden-Industries/owlapi/blob/main/test/consumers/browser/import-map/reference-import-map.json) records the dependency mappings and SHA-384 integrity pins for the JSPM modules used by the browser tests.
 
 ### Bundled dedicated module worker
 

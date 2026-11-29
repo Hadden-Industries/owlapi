@@ -20,13 +20,24 @@ Its `currentBehaviorContracts` section is separate from the retained phase 21/22
 
 Both columns describe the JavaScript package.
 The examples use the same document bytes, import mappings and `parsingMode: "compatible"` in each profile.
+The [shared-harness report](../../README.md#compare-java-and-javascript) records each profile’s structure, load outcome, time and peak memory against released Java OWLAPI 5.5.1.
 The [comparison fixture catalogue](https://github.com/Hadden-Industries/owlapi/blob/main/util/owlapi-reference/comparison-fixtures.json) records the pins for the corpus examples.
 
-| Tested example                                            | `java-owlapi-5.5.1`                                                  | `normative-v1`                                         | Effect on application code                                           |
-| --------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------ | -------------------------------------------------------------------- |
-| ifcOWL IFC4 ADD2 with the mapped EXPRESS and LIST imports | Retains one-operand `ObjectUnionOf` expressions.                     | Replaces each of those unions with its single operand. | Code that inspects expression kinds encounters the operand directly. |
-| STATO in RDF/XML                                          | Exposes one structural `SWRLRule`, including a same-individual atom. | Loads the ontology with zero `SWRLRule` axioms.        | `getAxiomsByType("SWRLRule")` returns different results.             |
-| The OWL/XML fixture `phase4-structural.owx`               | Omits the anonymous individual inside an `ObjectOneOf` expression.   | Retains the anonymous individual in the enumeration.   | The enumeration's members and structural identity differ.            |
+| Ontology                                       | `java-owlapi-5.5.1`                                                                                      | `normative-v1`                                                         |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| FOAF                                           | 551 axioms. Six object-property domains and the annotation subproperty axiom for `foaf:name` match Java. | Also 551 axioms. Seven ground axioms are unique to each model.         |
+| OntoViBe                                       | 217 root axioms, including an annotation assertion for the detached `owl:hasSelf` literal.               | 216 root axioms. Both profiles match the imported module.              |
+| SIOC                                           | 634 axioms, with object-property domains for `sioc:delivered_at` and `sioc:read_at`.                     | 634 axioms. Both domains use data properties.                          |
+| ifcOWL IFC4 ADD2 with EXPRESS and LIST imports | Keeps one-operand `ObjectUnionOf` expressions.                                                           | Applications inspecting an expression get the single operand directly. |
+| STATO in RDF/XML                               | Exposes one `SWRLRule`, including a same-individual atom.                                                | `getAxiomsByType("SWRLRule")` returns an empty set.                    |
+| OWL/XML fixture `phase4-structural.owx`        | Omits the anonymous individual inside an `ObjectOneOf` enumeration.                                      | Includes the anonymous individual as a member.                         |
+
+In FOAF and SIOC, domain and subproperty queries can therefore differ even when the total axiom count agrees.
+
+All four pinned Universal Ontology roots matched Java’s structural output in compatible mode under both JS profiles.
+Java leaves one FOAF equivalence statement unparsed, so the harness records its timing as diagnostic even when the resulting Java-profile model matches.
+The shared Java performance baseline uses `setStrict(false)` for all four JS profile and mode configurations.
+For separate observations with Java’s own strict switch enabled, see the [ECO and HAO controls](#failure-metadata-and-query-contracts).
 
 With compatible parsing, both profiles load the original OWL-Time RDF/XML, SKOS and Gregorian time documents to the same direct ontology structures as Java OWLAPI 5.5.1.
 With the normative profile's default strict parsing, each load fails on an undeclared ontology annotation property (`UNSUPPORTED_CONSTRUCT`).
@@ -324,12 +335,14 @@ The ledger and public API registry distinguish these timing contracts from Java/
 
 ## Qualification and recovery
 
-Admission requires paired independent tests, exact installed candidate checks, the declared Node/browser/worker matrix, provider/rights evidence, consolidated reviews and the HISEW final verification.
-Current native observations compare Central with an unmodified source reconstruction; that agreement alone does not qualify the shipped JS implementation.
+Use the [comparison report](../../README.md#compare-java-and-javascript) to find the Java release, the measured JS subject, the parsing mode, and the outcome on the ontology or API workload you use.
+A checkout observation is labelled `SOURCE`.
+An `INSTALLED_CANDIDATE` observation identifies the actual installed tarball.
+The report records partial coverage, strict refusals and diagnostic timings.
+Package qualification applies to the artifact identified in its own release record.
 
-Pin exact package bytes and select the profile explicitly during migration.
-Keep the previously accepted package for rollback.
-Abort promotion on an unclassified behavioral mismatch, missing authorization enforcement, stale oracle identity or a failed required lane.
-
-Recovery restores the prior package and application state under its own policy; it does not erase remote requests already authorized by a failed operation.
-Historical release and research records keep their original identities and hashes.
+During migration, pin the package bytes and select the behavior profile explicitly.
+Keep the previous package and application state available for rollback.
+If a load or save fails, inspect the manager and target before retrying.
+The two profiles have different publication and append behavior.
+[Ownership and lifetime](#ownership-and-lifetime) · [Release status](../../README.md#release-status)

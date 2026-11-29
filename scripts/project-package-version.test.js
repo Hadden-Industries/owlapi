@@ -107,6 +107,12 @@ test("README links follow the supplied manifest inline and current source must e
     },
   };
   const output = await projectPackageVersion(files, moved);
+  expect(output["README.md"].split("\n## Install\n")[0]).toContain(
+    "[Compare Java and JavaScript](./docs/performance/java-js-comparison/index.html)",
+  );
+  expect(output["README.md"]).toContain(
+    "[source repository](https://github.com/example/moved)",
+  );
   expect(output["README.md"]).toContain(
     "[Browse GitHub releases](https://github.com/example/moved/releases)",
   );

@@ -16,9 +16,11 @@ Original SHA-256: `be7a5f9dca79d24cdcd71d6f4872a3b556763e1e94adb606bd05acdc83fef
 The source was untracked in a checkout at `1489362d54b1c2a614a780e16e8190cca6416d88`; that revision identifies the inspected UO baseline, not a commit containing this document.
 The relocation preserves the requirement text and identifiers; UO source links now target that fixed revision.
 
-See [what shipped in 0.1.0](../../CHANGELOG.md#010) for the producer's APIs and [migrate import-closure composition](../migration/0.1.0-java-api-parity.md#consumer-owned-import-closure-composition) for usage.
+See [the 0.1.0 release notes](../../CHANGELOG.md#010) for the producer's APIs and [migrate import-closure composition](../migration/0.1.0-java-api-parity.md#consumer-owned-import-closure-composition) for usage.
 The [0.1.0 roadmap](../plans/2026-10-29-0.1.0-release-reconciliation.md) and [rc.2 plan](../plans/0.1.0-rc.2-java-parity.md) record the earlier scope and requirement decisions.
-Universal Ontology's integration, acceptance and adoption proceed at its own pace and do not gate any owlapi release.
+The shared harness loads the four versioned Universal Ontology roots and maps their actual imports to pinned documents using the released Java OWLAPI 5.5.1 distribution.
+Use the [current measurements](../performance/ontology-load-profiling/README.md) for structure, behavior, timing and memory and the [installed contract](../compatibility/installed-owl-contract.md) for package-level assertions.
+Universal Ontology verifies its own generation pipeline before adopting a package.
 
 ## 1. Purpose and authority
 

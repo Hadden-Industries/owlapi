@@ -25,7 +25,7 @@
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
     "digestAlgorithm": "sha256-sorted-json-v1",
-    "factsSha256": "836a42e968efd2762fdc2f632d6ac7bff4c5db24905a8c5f84fe6bca1af33d79",
+    "factsSha256": "38c17d42ef32df465bd7de99fbc62b6e006e83c4d71a1e8d5a2f0d0280cc894d",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
@@ -43600,7 +43600,7 @@
       "evidenceFiles": [
         {
           "path": "API.md",
-          "sha256": "940ae1cae38aca53c164f802c7ae575be0551e5a84c0a59275771a16b0727185"
+          "sha256": "f259ee631c39259addb1ac38ab8d7cdca041173e370f30bb0bb9b32d9b74cc38"
         },
         {
           "path": "docs/compatibility/java-api-surface.json",
@@ -43608,7 +43608,7 @@
         },
         {
           "path": "docs/compatibility/java-api-surface.md",
-          "sha256": "84312ef4cc539b5a1b59f7f5cc2e7db8cdd3d06a9a2d20f87a5630e9d1b641e4"
+          "sha256": "9b323638e1e13d1d8cf7a7c7d655116ab9518b3612538a6744e6edb1112ecccb"
         }
       ],
       "treeEvidence": null,

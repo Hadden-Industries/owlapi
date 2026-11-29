@@ -3,9 +3,14 @@
 Look up a format in the table to find its Java parser or factory, JavaScript capability ID and v1 status.
 For ambiguous input, see [RDF filename hints](#rdf-filename-hints) or [KRSS dialect selection](#krss-dialect-selection).
 
+Supply a `documentIRI` when RDF/XML contains relative IRIs and the document does not declare an applicable `xml:base`.
+Multiline RDF/XML can be recognized without a format or filename hint, so the parser reports the missing base at the RDF/XML load boundary.
+For replayable input, including the streaming behavior of each syntax, see [load and save UTF-8 bytes](../../README.md#load-and-save-utf-8-bytes).
+
 ## Parser and factory reference
 
-The Java identities come from OWLAPI checkout `d7e997a53b470e32700de89cc610d9daf01ea769` (`owlapi-parent-5.5.1-7-gd7e997a53`).
+The table names the parser and factory classes in the API inventory originally taken at `d7e997a53b470e32700de89cc610d9daf01ea769`.
+The [current differential report](../performance/java-js-comparison/index.html) compares the selected public operations with the released OWLAPI 5.5.1 distribution.
 
 | OWLAPI identity                                                               | owlapi-js capability         | v1 status                                 |
 | ----------------------------------------------------------------------------- | ---------------------------- | ----------------------------------------- |

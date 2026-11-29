@@ -2,6 +2,8 @@
 
 # Java OWLAPI compatibility surface
 
+Use this reference to find public JavaScript names. For measured outcomes on ontologies and API calls, [open the shared-harness report](../../README.md#compare-java-and-javascript).
+
 This generated view compares `@hadden-industries/owlapi` 0.1.0 with Java OWLAPI 5.5.1 at `f760b3a4c107c6d5f90f856e5680c39b18af646f`. The JSON registry beside this file is authoritative.
 
 This independently maintained JavaScript implementation is not affiliated with, sponsored by, or endorsed by the Java OWLAPI project. Compatibility rows describe a bounded technical relationship and do not claim complete API parity.

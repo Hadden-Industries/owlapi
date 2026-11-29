@@ -83,6 +83,9 @@ const projectRepositoryLinks = (readme, manifest, required = false) => {
 
   const source = `${repository}/blob/main`;
   const links = {
+    ...(readme.includes("[source repository](")
+      ? { "source repository": repository }
+      : {}),
     "Upgrade or migrate": `${source}/docs/migration/0.1.0-java-api-parity.md`,
     "Browse GitHub releases": `${repository}/releases`,
     "Check the npm package": `https://www.npmjs.com/package/${manifest.name}?activeTab=versions`,

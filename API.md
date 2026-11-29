@@ -9,6 +9,7 @@ Import paths use the [npm alias from the installation guide](README.md#install).
 - [Choose a document format](#owldocumentformats) or [configure RDF/XML output](docs/compatibility/rdfxml-writer-configuration.md).
 - [Check an OWL 2 DL profile](#owl2dlprofile).
 - [Find the JavaScript equivalent of a Java type](docs/compatibility/java-api-surface.md#public-bindings).
+- [Compare measured Java and JavaScript behavior, timing and memory](README.md#compare-java-and-javascript).
 
 API reference for `@hadden-industries/owlapi` 0.1.0. It reflects the [compatibility registry](docs/compatibility/java-api-surface.json).
 
