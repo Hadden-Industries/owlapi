@@ -16,9 +16,7 @@ import {
 
 const PREDEFINED_ENTITIES = new Set(["amp", "apos", "gt", "lt", "quot"]);
 import { XML_ENTITY_DEFAULTS as DEFAULT_LIMITS } from "./xmlEntityDefaults.js";
-const textEncoder = new TextEncoder();
-
-const byteLength = (value) => textEncoder.encode(value).byteLength;
+import { utf8Length as byteLength } from "../../utf8Length.js";
 
 const xmlError = (message, details = {}) => {
   throw new XmlParseError(message, details);
@@ -474,10 +472,37 @@ const parseEntityDeclarations = (subset, limits, policy, counters) => {
 const isBuiltInReference = (name) =>
   name.startsWith("#") || PREDEFINED_ENTITIES.has(name);
 
-const replaceEntityReferences = (value, replace) =>
-  value.replace(/&([^;\s]+);/gu, (reference, name) =>
-    isBuiltInReference(name) ? reference : replace(name),
-  );
+/** Admit each fragment before retaining it. Cached children carry their
+ * measured size, including when one child occurs several times in a parent. */
+function appendEntityFragment(frame, text, bytes, limits, policy) {
+  if (!text.length) return;
+  const first = text.charCodeAt(0);
+  // Separate strings can complete one UTF-16 surrogate pair at the join.
+  const joinsPair =
+    frame.last >= 0xd800 &&
+    frame.last <= 0xdbff &&
+    first >= 0xdc00 &&
+    first <= 0xdfff;
+  const next = frame.bytes + bytes - (joinsPair ? 2 : 0);
+  if (next > limits.maxEntityReplacementLength)
+    resourceLimit(
+      "maxEntityReplacementLength",
+      limits.maxEntityReplacementLength,
+      next,
+      { entityName: frame.name },
+    );
+  const units = frame.units + text.length;
+  if (units > policy.maxGeneralEntityCodeUnits)
+    resourceLimit(
+      "maxGeneralEntityCodeUnits",
+      policy.maxGeneralEntityCodeUnits,
+      units,
+    );
+  frame.parts.push(text);
+  frame.bytes = next;
+  frame.units = units;
+  frame.last = text.charCodeAt(text.length - 1);
+}
 
 const createEntityResolver = (
   declarations,
@@ -487,69 +512,93 @@ const createEntityResolver = (
   unparsedEntities,
 ) => {
   const resolved = new Map();
-
-  const resolve = (name, stack = []) => {
-    if (unparsedEntities.has(name))
-      xmlError(
-        "An unparsed XML entity cannot be referenced as parsed content",
-        { entityName: name },
-      );
-    const cached = resolved.get(name);
-    if (cached) {
-      return cached;
-    }
-    const replacement = declarations.get(name);
-    if (replacement === undefined) {
-      xmlError(`The XML entity ${name} is not declared`, { entityName: name });
-    }
-    if (stack.includes(name)) {
-      xmlError(`The XML entity ${name} is recursively defined`, {
-        entityName: name,
+  const resolve = (name) => {
+    const previous = resolved.get(name);
+    if (previous) return previous;
+    const stack = [];
+    const active = new Set();
+    const open = (key) => {
+      if (unparsedEntities.has(key))
+        xmlError(
+          "An unparsed XML entity cannot be referenced as parsed content",
+          { entityName: key },
+        );
+      const replacement = declarations.get(key);
+      if (replacement === undefined)
+        xmlError("The XML entity " + key + " is not declared", {
+          entityName: key,
+        });
+      if (active.has(key))
+        xmlError("The XML entity " + key + " is recursively defined", {
+          entityName: key,
+        });
+      const cached = resolved.get(key);
+      const requiredDepth = stack.length + (cached?.depth ?? 1);
+      if (requiredDepth > limits.maxEntityExpansionDepth)
+        resourceLimit(
+          "maxEntityExpansionDepth",
+          limits.maxEntityExpansionDepth,
+          requiredDepth,
+          { entityName: key },
+        );
+      if (cached) return cached;
+      active.add(key);
+      stack.push({
+        name: key,
+        replacement,
+        references: /&([^;\s]+);/gu,
+        offset: 0,
+        parts: [],
+        bytes: 0,
+        units: 0,
+        last: 0,
+        depth: 1,
+        expansionCount: 1,
+        usesExternalEntity: externalEntities.has(key),
       });
-    }
-    let maximumNestedDepth = 0;
-    let expansionCount = 1;
-    let usesExternalEntity = externalEntities.has(name);
-    const text = replaceEntityReferences(replacement, (nestedName) => {
-      const nested = resolve(nestedName, [...stack, name]);
-      maximumNestedDepth = Math.max(maximumNestedDepth, nested.depth);
-      expansionCount += nested.expansionCount;
-      usesExternalEntity ||= nested.usesExternalEntity;
-      if (expansionCount > policy.maxEntityExpansions)
+      return undefined;
+    };
+    const appendChild = (frame, child) => {
+      frame.depth = Math.max(frame.depth, child.depth + 1);
+      frame.expansionCount += child.expansionCount;
+      frame.usesExternalEntity ||= child.usesExternalEntity;
+      if (frame.expansionCount > policy.maxEntityExpansions)
         resourceLimit(
           "entityExpansionLimit",
           policy.maxEntityExpansions,
-          expansionCount,
+          frame.expansionCount,
         );
-      return nested.text;
-    });
-    const depth = maximumNestedDepth + 1;
-    if (depth > limits.maxEntityExpansionDepth) {
-      resourceLimit(
-        "maxEntityExpansionDepth",
-        limits.maxEntityExpansionDepth,
-        depth,
-        { entityName: name },
-      );
+      appendEntityFragment(frame, child.text, child.bytes, limits, policy);
+    };
+    const alreadyResolved = open(name);
+    if (alreadyResolved) return alreadyResolved;
+    // One frame per active declaration. Validate remaining depth on descent,
+    // then cache a child only after every replacement in it has been admitted.
+    for (;;) {
+      const frame = stack.at(-1);
+      const match = frame.references.exec(frame.replacement);
+      if (match && isBuiltInReference(match[1])) continue;
+      const literal = frame.replacement.slice(frame.offset, match?.index);
+      appendEntityFragment(frame, literal, byteLength(literal), limits, policy);
+      if (match) {
+        frame.offset = frame.references.lastIndex;
+        const child = open(match[1]);
+        if (child) appendChild(frame, child);
+      } else {
+        const value = {
+          text: frame.parts.join(""),
+          bytes: frame.bytes,
+          depth: frame.depth,
+          expansionCount: frame.expansionCount,
+          usesExternalEntity: frame.usesExternalEntity,
+        };
+        resolved.set(frame.name, value);
+        stack.pop();
+        active.delete(frame.name);
+        if (!stack.length) return value;
+        appendChild(stack.at(-1), value);
+      }
     }
-    const replacementBytes = byteLength(text);
-    if (replacementBytes > limits.maxEntityReplacementLength) {
-      resourceLimit(
-        "maxEntityReplacementLength",
-        limits.maxEntityReplacementLength,
-        replacementBytes,
-        { entityName: name },
-      );
-    }
-    if (text.length > policy.maxGeneralEntityCodeUnits)
-      resourceLimit(
-        "maxGeneralEntityCodeUnits",
-        policy.maxGeneralEntityCodeUnits,
-        text.length,
-      );
-    const result = { depth, text, expansionCount, usesExternalEntity };
-    resolved.set(name, result);
-    return result;
   };
 
   if (policy.resolvesUnusedEntities)

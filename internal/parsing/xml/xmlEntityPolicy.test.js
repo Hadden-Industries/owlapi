@@ -40,3 +40,36 @@ describe("XML entity preparation boundaries", () => {
     ).toBe(text);
   });
 });
+
+it.each([true, false])(
+  "admits each child before growing the parent, cached child first: %s",
+  (childFirst) => {
+    const child = '<!ENTITY x "éabc">',
+      parent = '<!ENTITY phrase "&x;&x;&x;">';
+    const text =
+      "<!DOCTYPE r [" +
+      (childFirst ? child + parent : parent + child) +
+      "]><r>&phrase;</r>";
+    expect(
+      prepareXml(text, {
+        maxEntityReplacementLength: 15,
+        maxEntityExpansionDepth: 2,
+      }),
+    ).toBe("<r>éabcéabcéabc</r>");
+    // Nine raw parent bytes fit. Its second five-byte child is the first excess.
+    expect(() => prepareXml(text, { maxEntityReplacementLength: 9 })).toThrow(
+      expect.objectContaining({
+        resource: "maxEntityReplacementLength",
+        limit: 9,
+        observed: 10,
+      }),
+    );
+    expect(() => prepareXml(text, { maxEntityExpansionDepth: 1 })).toThrow(
+      expect.objectContaining({
+        resource: "maxEntityExpansionDepth",
+        limit: 1,
+        observed: 2,
+      }),
+    );
+  },
+);
