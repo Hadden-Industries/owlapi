@@ -161,6 +161,8 @@ function ontologyOutcome(r) {
     return r.native?.javaLoad?.status === "completed"
       ? "JS refusal / Java load"
       : "JS refusal";
+  if (r.native?.javaLoad?.status === "failed")
+    return "Java load failed / JS loaded";
   if (r.structure === "mismatch") return "Different structures";
   if (r.behavior !== "observed") return "Behavior incomplete";
   if (importsOf(r).some((d) => d.result.status === "mismatch"))
@@ -618,11 +620,11 @@ function publicMethods(
                 ? method.memoryProtocol.coldSamples
                 : "unavailable on the measured platform") +
               ". Java and Node heaps: " +
-              method.limits.javaHeapMiB +
+              (method.limits?.javaHeapMiB ?? "unspecified") +
               " / " +
-              method.limits.nodeHeapMiB +
+              (method.limits?.nodeHeapMiB ?? "unspecified") +
               " MiB. Process-tree cap: " +
-              method.limits.windowsJobMiB +
+              (method.limits?.windowsJobMiB ?? "unspecified") +
               " MiB.",
           ),
         )
@@ -643,7 +645,7 @@ function publicMethods(
         "The catalogue contains " +
           pinned.length +
           " byte-pinned roots. " +
-          pinned.filter((f) => !f.cases).length +
+          pinned.filter((f) => !f.cases && !f.measuredJava).length +
           " are outside the measured selection. " +
           (roots.length - pinned.length) +
           " root records have no source pin. " +
@@ -1228,7 +1230,9 @@ function ontologyResources(ont, timing) {
         : [peakCell(java?.peak), peakCell(js?.peak), ratioCell(ratio.peak)];
       const basis = java
         ? p(
-            "Java baseline · " +
+            (r.hasJavaDenominator
+              ? "Java baseline · "
+              : "Observed Java series · ") +
               (r.exec === r.series.executionId
                 ? "same execution"
                 : "separate verified execution") +
@@ -1266,7 +1270,10 @@ function ontologyResources(ont, timing) {
           textCell(ontologyOutcome(r)),
           htmlCell(
             js?.outcome,
-            smallInfo("Inspect trials", basis + samples + p(links)),
+            smallInfo(
+              "Inspect trials",
+              basis + (r.reason ? p(esc(r.reason)) : "") + samples + p(links),
+            ),
           ),
         ],
       };

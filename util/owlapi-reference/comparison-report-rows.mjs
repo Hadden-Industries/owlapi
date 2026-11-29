@@ -180,6 +180,7 @@ export function comparisonReportRows({
         java,
         series,
         s: measured,
+        hasJavaDenominator: paired,
         comparable:
           paired &&
           (comparison.status === "qualified" ||
@@ -251,7 +252,9 @@ export function comparisonReportRows({
         unpairedReason: c.unpairedReason,
         timingReason:
           c.timingReason ??
-          (c.admission === "diagnostic-only" ? c.memoryReason : null),
+          (c.admission === "diagnostic-only" && c.memoryStatus === c.admission
+            ? c.memoryReason
+            : null),
         memoryReason: c.memoryReason,
         memoryStatus: c.memoryStatus,
         comparable: !c.unpairedReason && c.admission === "qualified",

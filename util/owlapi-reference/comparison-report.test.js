@@ -1,5 +1,12 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -31,7 +38,9 @@ function run(directory, ...args) {
 
 describe("portable Java and JavaScript report", () => {
   it("retains verified API timings and behavior on a platform with no working-set sampler", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "owlapi-api-report-")),
+    const directory = await mkdtemp(
+        join(await realpath(tmpdir()), "owlapi-api-report-"),
+      ),
       group = "provider",
       profile = "normative-v1";
     const timing = { input: group, behaviorProfileId: profile, runCount: 1 },
@@ -134,9 +143,13 @@ describe("portable Java and JavaScript report", () => {
     snapshot.api = [group];
     snapshot.ontologies = [];
     const c = group.cases[0];
+    const method = snapshot.index.apiMethods[c.method];
+    method.limits = {};
     c.admission = "diagnostic-only";
     c.timingReason = "Timer resolution";
     const html = renderComparisonReport(snapshot);
+    expect(html).not.toContain("undefined MiB");
+    expect(html).toContain("unspecified / unspecified MiB");
     const row = (section) =>
       html
         .split('id="api-' + section + "-" + c.caseId + '"')[1]
@@ -217,8 +230,9 @@ describe("portable Java and JavaScript report", () => {
   it("renders and verifies a Java-only observation without any JS samples or raw run directory", async () => {
     const { scripts } = JSON.parse(await readFile(manifest, "utf8"));
     expect(scripts["report:java-js"]).toBe("node " + cli);
-    const directory = await mkdtemp(join(tmpdir(), "owlapi-report-test-"));
-    if (dirname(directory) !== tmpdir())
+    const parent = await realpath(tmpdir());
+    const directory = await mkdtemp(join(parent, "owlapi-report-test-"));
+    if (dirname(directory) !== parent)
       throw new Error("Unexpected test cleanup root");
     try {
       const commit = execFileSync("git", ["rev-parse", "HEAD"], {
@@ -277,6 +291,14 @@ describe("portable Java and JavaScript report", () => {
           version: "5.5.1",
           jars: 64,
           commit,
+          sha256: sha256(
+            await readFile(
+              join(
+                repository,
+                "docs/compatibility/profiles/java-owlapi-5.5.1/java-dependencies.lock.json",
+              ),
+            ),
+          ),
           path: "docs/compatibility/profiles/java-owlapi-5.5.1/java-dependencies.lock.json",
         },
         subjects: {},
