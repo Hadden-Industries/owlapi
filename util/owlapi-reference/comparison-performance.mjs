@@ -13,6 +13,17 @@ import { createInterface } from "node:readline";
 import { executeComparisonProcess } from "./comparison-oracle.mjs";
 import { comparisonIdentity } from "./comparison-evidence.mjs";
 
+/** Identify the host basis of a native or JS resource series, including independently retained series. */
+export function comparisonMeasurementHost() {
+  return {
+    platform: platform(),
+    release: release(),
+    arch: arch(),
+    logicalProcessors: availableParallelism(),
+    physicalMemoryBytes: totalmem(),
+  };
+}
+
 /** Suspend a JS worker outside its operation while the parent reads its OS counters. */
 export function performanceWorkerReporter({ caseId, executionId, sampleId }) {
   const emit = (message) =>
@@ -493,13 +504,7 @@ export function loadPerformanceReport({
   return {
     schemaVersion: 1,
     boundary: "loadOntologyFromOntologyDocument",
-    host: {
-      platform: platform(),
-      release: release(),
-      arch: arch(),
-      logicalProcessors: availableParallelism(),
-      physicalMemoryBytes: totalmem(),
-    },
+    host: comparisonMeasurementHost(),
     samples,
     summary,
     comparison: jsOnly

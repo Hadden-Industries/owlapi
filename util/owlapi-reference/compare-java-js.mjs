@@ -1,9 +1,15 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readdir, readFile, rm } from "node:fs/promises";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { lstat, mkdir, readFile, rm } from "node:fs/promises";
+import { dirname, isAbsolute, join, posix, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { PACKAGE_VERSION } from "../../scripts/package-identity.mjs";
+import {
+  campaignEnvironment,
+  campaignSubject,
+  publishCampaignRecord,
+} from "./comparison-campaign.mjs";
+import { gitContentFingerprints } from "./comparison-report-git.mjs";
 import {
   fetchRegistryMetadata,
   installRegistryConsumer,
@@ -36,6 +42,7 @@ import {
 } from "./comparison-oracle.mjs";
 import {
   isolatedLoadReport,
+  hasMemoryCheckpoints,
   loadPerformanceReport,
   measureComparisonWorker,
   planJavaLoadSeries,
@@ -76,6 +83,7 @@ import {
   assertRegistryQualificationOutputDirectory,
   assertSourceQualificationOutputDirectory,
   captureSourceIdentity,
+  installedContentDigest,
   installCandidate,
   loadPublicApi,
 } from "./comparison-subject.mjs";
@@ -96,6 +104,9 @@ import { matchesScopedRules } from "./comparison-scoped-swrl.mjs";
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const comparisonInputs = [
   "./compare-java-js.mjs",
+  "./comparison-campaign.mjs",
+  "./comparison-report-git.mjs",
+  "./comparison-frozen-baselines.mjs",
   "./comparison-cases.mjs",
   "./comparison-scoped-swrl.mjs",
   "./comparison-ifcowl.mjs",
@@ -105,6 +116,7 @@ const comparisonInputs = [
   "./comparison-evidence.mjs",
   "./comparison-fixtures.mjs",
   "./comparison-fixtures.json",
+  "./comparison-fixture-recovery.json",
   "./comparison-job.mjs",
   "./run-comparison-job.ps1",
   "./comparison-oracle.mjs",
@@ -173,7 +185,21 @@ const comparisonInputs = [
   "../../test/consumers/browser/import-map/reference-import-map.json",
 ];
 
-export async function captureHarnessIdentity() {
+export async function captureHarnessIdentity(commit) {
+  if (commit) {
+    const paths = comparisonInputs.map((path) =>
+      posix.normalize("util/owlapi-reference/" + path),
+    );
+    const blobs = new Map(
+      (await gitContentFingerprints(repository, commit, paths)).map((f) => [
+        f.path,
+        f.sha256,
+      ]),
+    );
+    return comparisonIdentity(
+      comparisonInputs.map((path, i) => [path, blobs.get(paths[i])]),
+    );
+  }
   const files = [];
   for (const path of comparisonInputs) {
     files.push([path, sha256(await readFile(new URL(path, import.meta.url)))]);
@@ -1029,6 +1055,9 @@ async function observeCase(
     caseId,
     executionId,
     oracleVersion: java.identity.version,
+    ...(environment.campaignDirectory
+      ? { captureUnpairedModel: environment.captureUnpairedModel === true }
+      : {}),
     ...(java.identity.kind === "pinned-source"
       ? { oracleVersionLine: true }
       : {}),
@@ -1303,38 +1332,28 @@ export async function captureInstalledIdentity(
   };
 }
 
-async function installedContentDigest(consumerDirectory) {
-  const files = [];
-  async function visit(relative) {
-    for (const entry of await readdir(join(consumerDirectory, relative), {
-      withFileTypes: true,
-    })) {
-      if (entry.name === ".bin" && entry.isDirectory()) continue;
-      // npm's private install cache repeats the host-relative candidate alias.
-      if (
-        relative === "node_modules" &&
-        entry.name === ".package-lock.json" &&
-        entry.isFile()
-      )
-        continue;
-      const child = relative + "/" + entry.name;
-      if (entry.isDirectory()) await visit(child);
-      else {
-        if (!entry.isFile())
-          throw new Error(`Unexpected installed dependency entry: ${child}`);
-        files.push([
-          child,
-          sha256(await readFile(join(consumerDirectory, child))),
-        ]);
-      }
-    }
-  }
-  await visit("node_modules");
-  files.sort(([left], [right]) => (left < right ? -1 : left === right ? 0 : 1));
-  return comparisonIdentity(files);
-}
-
 async function observeComparisonSubject(options) {
+  if (options.campaignDirectory) {
+    const observed = await campaignSubject(
+      options,
+      repository,
+      captureInstalledIdentity,
+      false,
+    );
+    if (observed.source) {
+      const source = await captureSourceIdentity(options.packageDirectory);
+      return {
+        ...source,
+        sourceCommit: options.campaignRevision,
+        dependencyGraphSha256: observed.dependencyGraphSha256,
+        sourceLockSha256: observed.lockSha256,
+        runtimeContentSha256: observed.runtimeContentSha256,
+      };
+    }
+    options.consumerDirectory = observed.consumerDirectory;
+    options.packageDirectory = observed.packageDirectory;
+    return { ...observed.identity, sourceCommit: options.campaignRevision };
+  }
   const directory = join(options.outputDirectory, "consumer");
   if (options.candidateDirectory)
     return captureInstalledIdentity(options.candidateDirectory, directory);
@@ -1354,7 +1373,16 @@ async function observeComparisonSubject(options) {
 }
 
 async function installComparisonSubject(options) {
-  if (options.registryMetadata) {
+  if (options.campaignDirectory && options.candidateDirectory) {
+    const installed = await campaignSubject(
+      options,
+      repository,
+      captureInstalledIdentity,
+      true,
+    );
+    options.consumerDirectory = installed.consumerDirectory;
+    options.packageDirectory = installed.packageDirectory;
+  } else if (options.registryMetadata) {
     const directory = join(options.outputDirectory, "consumer");
     installRegistryConsumer({ directory, metadata: options.registryMetadata });
     options.consumerDirectory = directory;
@@ -1379,12 +1407,16 @@ function benchmarkEnvironment(environment) {
     ...options,
     async benchmarkSubject(install = false) {
       if (install) await installComparisonSubject(options);
+      const candidate = await observeComparisonSubject(options);
       return {
         packageDirectory: options.packageDirectory,
         consumerDirectory: options.consumerDirectory,
         identity: {
-          candidate: await observeComparisonSubject(options),
+          candidate,
           harnessSha256: await captureHarnessIdentity(),
+          ...(options.campaignBinding
+            ? { reportCampaign: options.campaignBinding }
+            : {}),
         },
       };
     },
@@ -1511,6 +1543,169 @@ async function verifiedLoadSamples(
   return { js: performance.samples.js, java: group.samples };
 }
 
+/** Admit completed Java workers from a campaign even if other cases never produced a result. */
+async function verifyNativeObservations(entries, measurements, options) {
+  const directory = options.outputDirectory,
+    attempt = await readJson(join(directory, "attempt.json"));
+  const {
+    candidate,
+    oracle,
+    node,
+    protocols,
+    attemptId,
+    harnessSha256,
+    executionId,
+  } = attempt;
+  if (
+    !protocols.reportCampaign ||
+    attempt.schemaVersion !== 2 ||
+    comparisonIdentity({
+      candidate,
+      oracle,
+      node,
+      protocols,
+      attemptId,
+      harnessSha256,
+      measurements,
+    }) !== executionId ||
+    comparisonIdentity(attempt.required) !==
+      comparisonIdentity(entries.map((e) => e.caseId)) ||
+    harnessSha256 !== (await captureHarnessIdentity())
+  ) {
+    throw new Error("Native observation attempt, scope or method changed");
+  }
+  const released = await admitReleasedClasspath(options),
+    { jdk } = comparisonJavaTools(options, directory);
+  if (
+    oracle.lockSha256 !== released.identity.lockSha256 ||
+    comparisonIdentity(oracle.jars) !==
+      comparisonIdentity(released.identity.jars) ||
+    comparisonIdentity(oracle.jdk) !== comparisonIdentity(jdk.identity)
+  ) {
+    throw new Error(
+      "Native observation has a different released oracle or JDK",
+    );
+  }
+  const observations = [];
+  for (const entry of entries) {
+    const { caseId, definition } = entry,
+      where = join(directory, caseId),
+      file = join(where, "native-result.json");
+    const present = await lstat(file).catch((e) => {
+      if (e.code !== "ENOENT") throw e;
+      return null;
+    });
+    if (!present) continue;
+    if (!present.isFile())
+      throw Error("Native observation must be a completed regular file");
+    const original = await readJson(join(where, "case.json"));
+    if (
+      comparisonIdentity(original) !==
+      comparisonIdentity({ caseId, ...definition })
+    )
+      throw Error("Native observation case differs from selected pins");
+    await resolvedDocuments(entry, options, false);
+    const request = await readJson(join(where, "native-request.json")),
+      bytes = await readFile(file),
+      native = JSON.parse(bytes);
+    const withoutPath = ({ path, ...identity }) => identity;
+    if (
+      request.caseId !== caseId ||
+      request.executionId !== executionId ||
+      native.caseId !== caseId ||
+      native.executionId !== executionId ||
+      comparisonIdentity(withoutPath(request.document)) !==
+        comparisonIdentity(definition.input) ||
+      comparisonIdentity(request.imports.map(withoutPath)) !==
+        comparisonIdentity(definition.imports) ||
+      !matchesNativeVersion(native.oracleVersion, oracle) ||
+      native.networkAttempts !== 0 ||
+      native.effectiveSettings?.documentIRI !== definition.input.documentIRI ||
+      native.effectiveSettings?.syntax !== definition.input.syntax ||
+      !["completed", "failed"].includes(native.javaLoad?.status)
+    )
+      throw Error("Native worker identity, load or input mismatch");
+    if (
+      native.javaLoad.status === "completed" &&
+      !Number.isSafeInteger(native.javaLoad.ontology?.counts.axioms)
+    )
+      throw Error("Incomplete native model counts");
+    const pin = {
+      name: "native-result.json",
+      byteLength: bytes.length,
+      sha256: sha256(bytes),
+    };
+    const full = await readJson(join(where, "result.json")).catch((e) => {
+      if (e.code !== "ENOENT") throw e;
+      return null;
+    });
+    if (
+      full &&
+      (full.executionId !== executionId ||
+        comparisonIdentity(full.java?.evidence) !== comparisonIdentity(pin))
+    )
+      throw Error("Native result disagrees with completed case");
+    const observation = { input: definition.input.id, caseId, native: pin };
+    const nativeFile = join(where, "java-performance.json");
+    const seriesBytes = await readFile(nativeFile).catch((e) => {
+      if (e.code !== "ENOENT") throw e;
+      return null;
+    });
+    if (seriesBytes) {
+      const series = JSON.parse(seriesBytes),
+        group = options.javaLoadSeries?.get(caseId),
+        protocol = protocols.performance;
+      if (
+        !group ||
+        group.caseId !== caseId ||
+        group.key !== series.nativeLoadKey ||
+        series.caseId !== caseId ||
+        series.executionId !== executionId ||
+        comparisonIdentity(protocol) !== comparisonIdentity(series.protocol) ||
+        series.samples?.cold?.length !== protocol.coldSamples
+      )
+        throw Error("Native sampling basis mismatch");
+      for (const [i, t] of [
+        ...series.samples.cold,
+        series.samples.warm,
+      ].entries()) {
+        const warm = i === protocol.coldSamples,
+          field = t.status === "completed" ? "wallNanos" : "refusalNanos";
+        if (
+          t.caseId !== caseId ||
+          t.executionId !== executionId ||
+          t.sampleId !== (warm ? "java-warm-0" : "java-cold-" + i) ||
+          t.status !== native.javaLoad.status ||
+          t.networkAttempts !== 0 ||
+          t[field]?.length !== (warm ? protocol.repetitions : 1) ||
+          !t[field].every((n) => Number.isSafeInteger(n) && n > 0) ||
+          (t.status === "completed"
+            ? t.axioms !== native.javaLoad.ontology.counts.axioms
+            : t.category !== native.javaLoad.category) ||
+          (!warm && !hasMemoryCheckpoints(t, ["before", "after"], "java"))
+        )
+          throw Error(
+            "Native trial differs from its independently identified load",
+          );
+      }
+      observation.series = {
+        name: "java-performance.json",
+        byteLength: seriesBytes.length,
+        sha256: sha256(seriesBytes),
+      };
+    }
+    observations.push(observation);
+  }
+  if (!observations.length)
+    throw Error("The attempt has no complete verified native observation");
+  return {
+    schemaVersion: 1,
+    action: "verify-native",
+    executionId,
+    observations,
+  };
+}
+
 /** Verify original artifacts against the requested roster and trusted subject. */
 async function verifyComparison(entries, measurements, options) {
   const directory = options.outputDirectory;
@@ -1551,6 +1746,11 @@ async function verifyComparison(entries, measurements, options) {
     comparisonIdentity(candidate) !== comparisonIdentity(expectedCandidate) ||
     comparisonIdentity(attempt.measurements) !==
       comparisonIdentity(measurements) ||
+    (options.campaignBinding &&
+      (comparisonIdentity(protocols.reportCampaign) !==
+        comparisonIdentity(options.campaignBinding) ||
+        protocols.captureUnpairedModel !==
+          (options.captureUnpairedModel === true))) ||
     Boolean(protocols.publicReceipts) !== Boolean(options.publicReceipts) ||
     Boolean(protocols.jsPerformanceOnly) !==
       Boolean(options.jsPerformanceOnly) ||
@@ -1899,6 +2099,40 @@ async function executePinnedSourceComparison(request, options, entries) {
 }
 
 async function executeComparison(request, environment = {}) {
+  const options = await campaignEnvironment(request, environment, repository);
+  if (options.campaignDirectory && request.action === "prepare") {
+    await campaignSubject(options, repository, captureInstalledIdentity, true);
+    if (
+      request.suite === "api-benchmarks" ||
+      request.suite === "api-semantics"
+    ) {
+      const classpath = await admitReleasedClasspath(options, true);
+      const roster = await executeSelectedComparison(
+        { ...request, action: "list" },
+        options,
+      );
+      return {
+        schemaVersion: 1,
+        action: "prepare",
+        oracle: classpath.identity,
+        cases: roster.cases.map((c) => ({ ...c, status: "prepared" })),
+      };
+    }
+  }
+  const result = await executeSelectedComparison(request, options);
+  if (options.campaignDirectory && request.action === "verify") {
+    await publishCampaignRecord(
+      options.outputDirectory,
+      options.nativeObservations
+        ? "native-verification.json"
+        : "independent-verification.json",
+      result,
+    );
+  }
+  return result;
+}
+
+async function executeSelectedComparison(request, environment = {}) {
   const suite = request.suite ?? request.scenario;
   if (
     request.jsPerformanceOnly &&
@@ -2329,6 +2563,17 @@ async function executeComparisonCases(request, environment, available) {
     !options.jsPerformanceOnly
   )
     options.javaLoadSeries = planJavaLoadSeries(entries);
+  if (options.nativeObservations) {
+    if (
+      !options.campaignDirectory ||
+      request.suite !== "paired-corpus" ||
+      request.action !== "verify"
+    )
+      throw Error(
+        "Native observation verification requires a paired-corpus campaign verify",
+      );
+    return verifyNativeObservations(entries, measurements, options);
+  }
   if (request.action === "verify")
     return verifyComparison(entries, measurements, options);
   const cases = [];
@@ -2389,6 +2634,12 @@ async function executeComparisonCases(request, environment, available) {
       comparison: 1,
       case: 1,
       worker: 3,
+      ...(options.campaignBinding
+        ? { reportCampaign: options.campaignBinding }
+        : {}),
+      ...(options.campaignDirectory
+        ? { captureUnpairedModel: options.captureUnpairedModel === true }
+        : {}),
       ...(options.jsPerformanceOnly ? { jsPerformanceOnly: true } : {}),
       ...(options.javaLoadSeries?.size
         ? { javaLoadSeries: "per-native-input" }
@@ -2518,6 +2769,10 @@ const optionNames = [
   "reference-distribution",
   "java-build-cache",
   "candidate",
+  "campaign",
+  "attempt",
+  "subject-commit",
+  "consumer-lock",
   "registry-version",
   "java-xml",
   "java-turtle",
@@ -2547,6 +2802,9 @@ function parseComparisonArguments([action, ...args]) {
       seed: { type: "string", multiple: true },
       "load-only": { type: "boolean" },
       "js-performance-only": { type: "boolean" },
+      packed: { type: "boolean" },
+      "capture-unpaired-model": { type: "boolean" },
+      "native-observations": { type: "boolean" },
       "materialize-axioms": { type: "boolean" },
       "allocation-profile": { type: "boolean" },
       offline: { type: "boolean" },
@@ -2594,6 +2852,13 @@ function parseComparisonArguments([action, ...args]) {
       referenceDistribution: values["reference-distribution"],
       javaBuildCacheDirectory: values["java-build-cache"],
       candidateDirectory: values.candidate,
+      campaignDirectory: values.campaign,
+      campaignAttempt: values.attempt,
+      campaignPacked: values.packed,
+      captureUnpairedModel: values["capture-unpaired-model"],
+      nativeObservations: values["native-observations"],
+      campaignRevision: values["subject-commit"],
+      campaignLock: values["consumer-lock"],
       registryVersion: values["registry-version"],
       offline: values.offline,
       benchmarkMode: values["benchmark-mode"],

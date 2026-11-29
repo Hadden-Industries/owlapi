@@ -1,7 +1,7 @@
 /** Source and installed-package helpers for ontology qualification. */
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { existsSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import {
@@ -21,9 +21,44 @@ import {
   assertPackageIdentity,
 } from "../../scripts/package-identity.mjs";
 import { bindRetainedConsumerLock } from "./comparison-release-evidence.mjs";
+import { comparisonIdentity, sha256 } from "./comparison-evidence.mjs";
 
 const REPOSITORY_ROOT = fileURLToPath(new URL("../../", import.meta.url));
-const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+/** Fingerprint the installed bytes. A checkout campaign can scope the walk to its pinned runtime occurrences. */
+export async function installedContentDigest(consumerDirectory, locations) {
+  const files = [];
+  async function visit(relative, packageRoot) {
+    for (const entry of await readdir(join(consumerDirectory, relative), {
+      withFileTypes: true,
+    })) {
+      if (entry.name === ".bin" && entry.isDirectory()) continue;
+      if (relative === packageRoot && entry.name === "node_modules") continue;
+      // npm's private install cache repeats the host-relative candidate alias.
+      if (
+        relative === "node_modules" &&
+        entry.name === ".package-lock.json" &&
+        entry.isFile()
+      )
+        continue;
+      const child = relative + "/" + entry.name;
+      if (entry.isDirectory()) await visit(child, packageRoot);
+      else {
+        if (!entry.isFile())
+          throw new Error(`Unexpected installed dependency entry: ${child}`);
+        files.push([
+          child,
+          sha256(await readFile(join(consumerDirectory, child))),
+        ]);
+      }
+    }
+  }
+  if (locations) {
+    for (const location of locations) await visit(location, location);
+  } else await visit("node_modules");
+  files.sort(([left], [right]) => (left < right ? -1 : left === right ? 0 : 1));
+  return comparisonIdentity(files);
+}
 const writeJson = (path, value) =>
   writeFile(path, `${JSON.stringify(value, null, 2)}\n`, { flag: "wx" });
 

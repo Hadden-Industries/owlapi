@@ -280,14 +280,17 @@ public final class RunOntologyComparisonCase {
                     logicalBase, configuration, writer));
             }
             if (request.path("functionalPath").isNull() || request.path("functionalPath").isMissingNode()) {
-                Path sourceModel = resultPath.resolveSibling("java-direct.ofn");
-                try {
-                    try (OutputStream stream = Files.newOutputStream(sourceModel, StandardOpenOption.CREATE_NEW)) {
-                        expected.getOWLOntologyManager().saveOntology(expected, new FunctionalSyntaxDocumentFormat(), stream);
+                // An independent native load can report counts and resource use without saving a model.
+                if (request.path("captureUnpairedModel").asBoolean(true)) {
+                    Path sourceModel = resultPath.resolveSibling("java-direct.ofn");
+                    try {
+                        try (OutputStream stream = Files.newOutputStream(sourceModel, StandardOpenOption.CREATE_NEW)) {
+                            expected.getOWLOntologyManager().saveOntology(expected, new FunctionalSyntaxDocumentFormat(), stream);
+                        }
+                        result.put("javaModel", Map.of("status", "completed", "artifact", pin(sourceModel)));
+                    } catch (Exception failure) {
+                        result.put("javaModel", failure("java-functional-write", failure));
                     }
-                    result.put("javaModel", Map.of("status", "completed", "artifact", pin(sourceModel)));
-                } catch (Exception failure) {
-                    result.put("javaModel", failure("java-functional-write", failure));
                 }
                 result.put("structure", blocked("JS Functional model is unavailable"));
                 return result;
