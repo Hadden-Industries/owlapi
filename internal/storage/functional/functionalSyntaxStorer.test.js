@@ -5,6 +5,7 @@ import {
   OWLOntologyStorageError,
   StringDocumentSource,
   StringDocumentTarget,
+  StreamDocumentTarget,
 } from "../../../io/index.js";
 import { replaceStringDocumentTargetText } from "../../../io/stringDocumentTarget.js";
 import {
@@ -14,6 +15,10 @@ import {
   OWLObjectKind,
 } from "../../../model/index.js";
 import { compareOntologies } from "../../model/ontologyStructuralIsomorphism.js";
+
+import { defaultBehaviorProfileDefinition } from "../../behavior/ontologyBehaviorContext.js";
+import { createDefaultStorerRegistry } from "../storerRegistry.js";
+import { readOntologySnapshot } from "../../../model/owlOntology.js";
 
 const fixture = readFileSync(
   new URL(
@@ -239,5 +244,85 @@ describe("manager-selected Functional Syntax storage", () => {
     expect(target.toString()).toContain("urn:before");
     expect(target.toString()).not.toContain("urn:after");
     expect(ontology.getAxioms().size).toBe(2);
+  });
+});
+
+describe.each(["string", "stream"])("Functional %s target limits", (kind) => {
+  const registry = createDefaultStorerRegistry();
+  const manager = OWLManager.createOWLOntologyManager();
+  const f = manager.getOWLDataFactory();
+  const save = async (ontology, limits) => {
+    const chunks = [];
+    const target =
+      kind === "string"
+        ? new StringDocumentTarget()
+        : new StreamDocumentTarget(async (parts) => {
+            for await (const part of parts) chunks.push(part);
+          });
+    if (kind === "string") replaceStringDocumentTargetText(target, "prior");
+    try {
+      await registry.store(
+        readOntologySnapshot(ontology),
+        OWLDocumentFormats.FUNCTIONAL,
+        target,
+        undefined,
+        {
+          ...defaultBehaviorProfileDefinition,
+          documentStoragePolicy: {
+            ...defaultBehaviorProfileDefinition.documentStoragePolicy,
+            ...limits,
+          },
+        },
+      );
+    } catch (error) {
+      if (kind === "string") expect(target.toString()).toBe("prior");
+      throw error;
+    }
+    return kind === "string"
+      ? target.toString()
+      : Buffer.concat(chunks).toString("utf8");
+  };
+  it("counts encoded bytes once and includes the closing delimiter", async () => {
+    const ontology = manager.createOntology(
+      f.getOWLOntologyID(IRI.create("urn:writer:é")),
+    );
+    const expected = "Ontology(<urn:writer:é>\n)\n";
+    const size = Buffer.byteLength(expected);
+    await expect(save(ontology, { maxOutputBytes: size })).resolves.toBe(
+      expected,
+    );
+    await expect(
+      save(ontology, { maxOutputBytes: size - 1 }),
+    ).rejects.toMatchObject({
+      cause: {
+        code: "RESOURCE_LIMIT_EXCEEDED",
+        resource: "outputBytes",
+        limit: size - 1,
+      },
+    });
+  });
+  it("counts structural levels and nested annotations independently", async () => {
+    const ontology = manager.createOntology();
+    const property = f.getRDFSLabel(),
+      value = f.getOWLLiteral("label", "en");
+    const child = f.getOWLAnnotation(property, value);
+    manager.applyChange(
+      new AddOntologyAnnotation(
+        ontology,
+        f.getOWLAnnotation(property, value, [child]),
+      ),
+    );
+    // Ontology, outer annotation, child annotation, property, IRI.
+    await expect(
+      save(ontology, { maxStructureDepth: 5, maxAnnotationDepth: 2 }),
+    ).resolves.toContain("Annotation(");
+    await expect(
+      save(ontology, { maxStructureDepth: 4, maxAnnotationDepth: 2 }),
+    ).rejects.toMatchObject({ cause: { resource: "outputDepth", limit: 4 } });
+    await expect(
+      save(ontology, { maxStructureDepth: 5, maxAnnotationDepth: 1 }),
+    ).rejects.toMatchObject({
+      cause: { resource: "annotationDepth", limit: 1 },
+    });
   });
 });

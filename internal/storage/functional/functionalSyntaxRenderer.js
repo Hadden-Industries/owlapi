@@ -1,6 +1,11 @@
 import { parseIri } from "@hyperjump/uri";
 import { parse as parseLanguageTag } from "bcp-47";
-import { OWLOntologyStorageError } from "../../../io/errors.js";
+import { defaultDocumentStoragePolicy } from "../../behavior/ontologyBehaviorContext.js";
+import { utf8Length } from "../xmlTokens.js";
+import {
+  OWLOntologyStorageError,
+  ResourceLimitError,
+} from "../../../io/errors.js";
 import { OWLObjectKind } from "../../../model/kinds.js";
 import { snapshotAxioms, sortedStructuralValues } from "../snapshotValues.js";
 import { chunksOf } from "../../parsing/rdf/streamPrimitives.js";
@@ -459,31 +464,89 @@ export const FUNCTIONAL_SYNTAX_RENDERER_KINDS = Object.freeze(
   Object.keys(renderers),
 );
 
-/** Render complete, validated productions as bounded text fragments. */
-export function* renderFunctionalSyntaxChunks(
+/** Render the captured ontology, validating structural depth before each production. */
+function* documentFragments(
   snapshot,
-  { forceXsdString = true, supportsScopedSwrl = false } = {},
+  { forceXsdString, supportsScopedSwrl, storagePolicy },
 ) {
   const labels = new Map();
   const handlers = supportsScopedSwrl ? swrlRenderers : renderers;
-  const render = (object) => {
-    if (!object || !Object.hasOwn(handlers, object.kind)) {
+  const dispatch = (object, renderChild) => {
+    if (!object || !Object.hasOwn(handlers, object.kind))
       notRepresentable(
-        `No Functional Syntax rendering for structural kind ${object?.kind}`,
+        "No Functional Syntax rendering for structural kind " + object?.kind,
       );
-    }
-    return handlers[object.kind](object, render, labels, { forceXsdString });
+    return handlers[object.kind](object, renderChild, labels, {
+      forceXsdString,
+    });
   };
-  yield* fragments(joined(["Ontology(", render(snapshot.ontologyID), "\n"]));
+  // Choose once: Java's unbounded policy needs no recursive accounting.
+  const unbounded = (object) => dispatch(object, unbounded);
+  const bounded = (object, depth, parentAnnotations) => {
+    if (depth > storagePolicy.maxStructureDepth)
+      throw new ResourceLimitError(
+        "Functional Syntax output depth limit exceeded",
+        { resource: "outputDepth", limit: storagePolicy.maxStructureDepth },
+      );
+    const annotations =
+      parentAnnotations + Number(object?.kind === OWLObjectKind.ANNOTATION);
+    if (annotations > storagePolicy.maxAnnotationDepth)
+      throw new ResourceLimitError(
+        "Functional Syntax annotation depth limit exceeded",
+        {
+          resource: "annotationDepth",
+          limit: storagePolicy.maxAnnotationDepth,
+        },
+      );
+    return dispatch(object, (child) => bounded(child, depth + 1, annotations));
+  };
+  const render =
+    storagePolicy.maxStructureDepth === Infinity &&
+    storagePolicy.maxAnnotationDepth === Infinity
+      ? unbounded
+      : bounded;
+  yield* fragments(
+    joined(["Ontology(", render(snapshot.ontologyID, 1, 0), "\n"]),
+  );
   for (const values of [
     snapshot.authoredImportDeclarations,
     snapshot.directOntologyAnnotations,
     snapshotAxioms(snapshot),
   ]) {
     for (const value of sortedStructuralValues(values))
-      yield* fragments(joined([render(value), "\n"]));
+      yield* fragments(joined([render(value, 2, 0), "\n"]));
   }
   yield ")\n";
+}
+
+/** Charge exactly the encoded document fragments shared by both target types. */
+export function* renderFunctionalSyntaxChunks(
+  snapshot,
+  {
+    forceXsdString = true,
+    supportsScopedSwrl = false,
+    storagePolicy = defaultDocumentStoragePolicy,
+  } = {},
+) {
+  const parts = documentFragments(snapshot, {
+    forceXsdString,
+    supportsScopedSwrl,
+    storagePolicy,
+  });
+  if (storagePolicy.maxOutputBytes === Infinity) {
+    yield* parts;
+    return;
+  }
+  let bytes = 0;
+  for (const part of parts) {
+    bytes += utf8Length(part);
+    if (bytes > storagePolicy.maxOutputBytes)
+      throw new ResourceLimitError(
+        "Functional Syntax output byte limit exceeded",
+        { resource: "outputBytes", limit: storagePolicy.maxOutputBytes },
+      );
+    yield part;
+  }
 }
 
 export const renderFunctionalSyntax = (snapshot, options) =>

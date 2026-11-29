@@ -83,7 +83,7 @@ test("OWL/XML rejects XML 1.0 control characters with its representability reaso
   expect(target.toString()).toBe("prior text");
 });
 
-test.each(["OWL_XML", "TURTLE"])(
+test.each(["OWL_XML", "TURTLE", "FUNCTIONAL"])(
   "%s enforces the admitted annotation-depth ceiling before target publication",
   async (format) => {
     const manager = new OWLOntologyManager();
