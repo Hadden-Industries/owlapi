@@ -77,19 +77,19 @@ export function acquireCachedContext(
       );
   }
   return new Promise((resolve, reject) => {
-    const complete = (success, value) => {
+    function complete(success, value) {
       signal.removeEventListener("abort", abandon);
       if (success) resolve(value);
       else reject(value);
-    };
-    const abandon = () => {
+    }
+    function abandon() {
       entry.subscribers.delete(complete);
       if (!entry.subscribers.size) {
         retire(entry);
         entry.controller.abort(signal.reason);
       }
       reject(signal.reason);
-    };
+    }
     entry.subscribers.add(complete);
     if (signal.aborted) abandon();
     else signal.addEventListener("abort", abandon, { once: true });

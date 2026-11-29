@@ -703,8 +703,7 @@ describe("frozen upload subject", () => {
     await mkdir(workspace);
     await mkdir(temp);
     await writeFile(join(workspace, "payload.txt"), "owned fixture");
-    let calls = 0,
-      endpoint;
+    let calls = 0;
     const service = createServer((request, response) => {
       calls++;
       if (!request.url.endsWith("/CreateArtifact")) {
@@ -717,13 +716,16 @@ describe("frozen upload subject", () => {
       response.end(
         JSON.stringify({
           ok: false,
-          signed_upload_url: endpoint + "/ignored?sig=fixture%2Bsignature",
+          signed_upload_url:
+            "http://127.0.0.1:" +
+            request.socket.localPort +
+            "/ignored?sig=fixture%2Bsignature",
           msg: "inert-private-response-text",
         }),
       );
     });
     await new Promise((resolve) => service.listen(0, "127.0.0.1", resolve));
-    endpoint = "http://127.0.0.1:" + service.address().port;
+    const endpoint = "http://127.0.0.1:" + service.address().port;
     try {
       const result = await promisify(execFile)(
         process.execPath,

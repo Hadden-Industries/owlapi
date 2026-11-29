@@ -47,7 +47,8 @@ A real RDF parse replaces caller-supplied loader metadata with its own result.
 | `getGuessedDeclarations()` | Frozen array of `{iri: IRI, entityType: OWLObjectKind}` records for entity roles used in the reconstructed document without explicit local/imported declarations or built-in status. Unused imported roles are excluded. This is the JavaScript counterpart to Java's Class-valued multimap and does not itself create declaration axioms. |
 
 For JSON-LD, `maxQuads` counts each provider-produced statement before retention, including list statements and occurrences later filtered or deduplicated.
-Java metadata counts well-formed emitted occurrences. Normative metadata counts distinct triples in the selected reconstruction graph.
+Java metadata counts well-formed emitted occurrences.
+Normative metadata counts distinct triples in the selected reconstruction graph.
 The emission ceiling applies after JSON-LD expansion and node-map creation.
 
 Blank-node identifiers belong to the containing document metadata.
