@@ -1,4 +1,4 @@
-import { C as require_tunnel, D as __require, E as __exportAll, O as __toCommonJS, S as require_undici, T as __esmMin, _ as setSecret, b as HttpClient, c as hashBytes, d as debug, f as error, k as __toESM, m as info, o as inspectArchive, t as classifyUploadError, u as artifact_transport_policy_default, v as warning, w as __commonJSMin, x as HttpCodes, y as BearerCredentialHandler } from "./transport.mjs";
+import { C as require_tunnel, D as __require, E as __exportAll, O as __toCommonJS, S as require_undici, T as __esmMin, b as HttpClient, c as hashBytes, d as debug, f as error, k as __toESM, m as info, o as inspectArchive, t as classifyUploadError, u as artifact_transport_policy_default, v as warning, w as __commonJSMin, x as HttpCodes, y as BearerCredentialHandler } from "./transport.mjs";
 import os, { EOL } from "os";
 import * as crypto from "crypto";
 import * as fs$2 from "fs";
@@ -22,6 +22,13 @@ import { Readable as Readable$1 } from "stream";
 import { Buffer as Buffer$1 } from "buffer";
 import fs from "node:fs";
 import fs$1, { realpath as realpath$1 } from "fs/promises";
+// tooling/artifact-transport/sdk-runner-signals.mjs
+function setSecret(value) {
+	process.send({
+		type: "register-mask",
+		value
+	});
+}
 // tooling/artifact-transport/node_modules/@actions/artifact/lib/internal/shared/config.js
 function getUploadChunkSize() {
 	return 8388608;

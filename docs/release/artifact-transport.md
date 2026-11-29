@@ -63,6 +63,9 @@ SDK calls run in child processes so cancellation or deadline expiry can terminat
 Handle closure precedes temporary-file retirement.
 Callers with formerly shorter receipt steps now allow five minutes.
 Safe diagnostics retain physical names, ordinal, elapsed and remaining budget, and terminal upload disposition, including cancellation and deadline expiry.
+The SDK worker discards its standard output and error streams.
+SDK mask registrations travel through ordered private IPC, where the parent calls the native Actions toolkit before reporting the worker’s result.
+The parent never interprets worker log lines as workflow commands.
 
 Only structured SDK network errors and the narrowly specified network wrapper from the pinned SDK qualify for recovery.
 Exhausted HTTP retry cycles, quota, authentication, invalid input, unknown errors and integrity contradictions fail closed.

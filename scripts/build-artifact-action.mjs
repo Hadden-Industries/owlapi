@@ -2,7 +2,7 @@
 import { build } from "vite";
 import { readFile, writeFile, mkdir, readdir, unlink } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { resolve } from "node:path";
+import { resolve, sep } from "node:path";
 import { hashBytes } from "../tooling/artifact-transport/identity.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -21,6 +21,30 @@ try {
 const generated = new Map();
 const builds = await build({
   configFile: false,
+  plugins: [
+    {
+      name: "artifact-sdk-runner-signals",
+      enforce: "pre",
+      // Bind the SDK's public setSecret calls to IPC without interpreting its
+      // textual diagnostics. The action entry uses the real toolkit directly.
+      resolveId(specifier, importer) {
+        if (
+          specifier === "@actions/core" &&
+          importer &&
+          resolve(importer).startsWith(
+            resolve(
+              root,
+              "tooling/artifact-transport/node_modules/@actions/artifact",
+            ) + sep,
+          )
+        )
+          return resolve(
+            root,
+            "tooling/artifact-transport/sdk-runner-signals.mjs",
+          );
+      },
+    },
+  ],
   root,
   logLevel: "error",
   ssr: { noExternal: true },
