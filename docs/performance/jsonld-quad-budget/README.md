@@ -57,5 +57,9 @@ The superseded candidate was uncommitted, with provider SHA-256 `0bfd47c04dc7296
 
 ## Repeat the comparison
 
-Run `node --expose-gc util/benchmark-owlapi-jsonld.mjs --quad-budget` for each revision with the same prepared dependencies on a quiet host.
+`npm test` checks statement counting and where processing stops in the [JSON-LD resource tests](../../../internal/parsing/jsonld/jsonLdSyntaxAdapter.resource.test.js).
+
+To measure a change to statement generation or counting, run `node --expose-gc util/benchmark-owlapi-jsonld.mjs --quad-budget` on both revisions with the same prepared dependencies on a quiet host.
+The workloads include 50,000 class statements, a 256-member RDF list and five statements with a limit of four.
+Both profiles exercise finite limits, and the Java profile also exercises its unlimited default.
 Compare identical case identifiers and preserve the original outputs.
