@@ -8,12 +8,12 @@
     "scopeAuthority": {
       "method": "npm pack --dry-run --json plus local source-byte hashing",
       "fileCount": 225,
-      "sourceManifestSha256": "68fd0d48de998a824158fdd2df8f436d0d0979e9d50d006f183d91e3fbb1b94f"
+      "sourceManifestSha256": "d693ff794ccbc524432802c8295baf2cb2345bbcccc8542d0692d6e654cf4f70"
     }
   },
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
-    "factsSha256": "0e5bba91a86421fcc560d4b78ba616a2e18c5135b62a4a2c9955348eec671079",
+    "factsSha256": "202d7edc859e2b1c17342ac9a7dcd968c6d79a6e1e52834da0fa2211d11bef0d",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
@@ -152,7 +152,7 @@
   "externalDependencies": {
     "bundled": true,
     "authority": "docs/provenance/third-party-material.json",
-    "inventoryFactsSha256": "ebdf503217399274299609db12ee8d62f0107b9f2703c2cc6c02dea7821a7110",
+    "inventoryFactsSha256": "abae1b4dcca0752135c251855da53016c0f7e4ca9c2d93a726a429a5f86dd1f7",
     "noticeRule": "Ordinary npm dependencies are installed separately under their own licences. The generated JSON-LD provider embeds seven separately inventoried components and retains their complete original licences and notices under internal/parsing/jsonld/provider/licenses/. The provider manifest binds the incorporated source, approved modifications, generated runtime and output."
   },
   "unresolvedExternalContributions": [],
