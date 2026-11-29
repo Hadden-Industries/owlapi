@@ -25,7 +25,7 @@
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
     "digestAlgorithm": "sha256-sorted-json-v1",
-    "factsSha256": "38c17d42ef32df465bd7de99fbc62b6e006e83c4d71a1e8d5a2f0d0280cc894d",
+    "factsSha256": "9b13d46ef02a424bcf526dae4693f62e05785b554ba3c71c1f5286dc88c2f0d1",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
@@ -44891,7 +44891,7 @@
         },
         {
           "path": ".github/actions/setup-scancode/action.yml",
-          "sha256": "02d1c8d9cb515342e12cf1dc449b33b9796fdf06711af2fc02ed985a06c91423"
+          "sha256": "0efa8dfc1e369f5352373b3eaf1a6edadfc3f8b0386ff0fd93d011b146ae5339"
         },
         {
           "path": "LICENSES/development/uv-0.13.10-MIT.txt",
