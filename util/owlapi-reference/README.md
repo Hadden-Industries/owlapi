@@ -272,7 +272,8 @@ Each workload/profile row records a ratio only when its observations pass the eq
 Historical rows retain their Java baseline digest and diagnostic status.
 
 Use `--suite paired-corpus --measure structure,behavior,performance` for the catalogue's selected benchmark roots.
-The roster includes the 75 OBO roots, the four published Universal Ontology roots and four W3C inputs (SKOS, OWL-Time in Turtle and RDF/XML, and Gregorian time).
+The roster includes 75 OBO roots, four published Universal Ontology roots, four W3C inputs (SKOS, OWL-Time in Turtle and RDF/XML, and Gregorian time), and the six OWL sources behind WebVOWL’s packaged chooser entries.
+The [chooser profiling report](../../docs/performance/ontology-load-profiling/README.md) uses the four Universal Ontology roots and those six WebVOWL sources.
 The default run covers both JS profiles in strict and compatible modes using the same root and mapped import pins.
 Use `--suite paired-corpus --input <root-id>` to run all four configurations for one ontology.
 Split longer campaigns by root so each ontology stays in one attempt.

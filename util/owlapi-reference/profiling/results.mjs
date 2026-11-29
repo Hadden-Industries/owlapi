@@ -43,6 +43,21 @@ assert.deepEqual(
   Object.keys(application.rows).sort(),
   Object.keys(named).filter((id) => id.startsWith("H")),
 );
+const { cpu: processor, ...hostBasis } = cpu.host;
+assert.ok(processor);
+function checkExecution({ executionId }) {
+  const execution = report.index.executions[executionId];
+  assert.equal(execution.node, cpu.node);
+  assert.equal(execution.oracle, cpu.javaLock);
+  assert.deepEqual(report.index.jdks[execution.jdk], cpu.jdk);
+  const measuredHost = report.index.hosts[execution.host];
+  for (const [key, value] of Object.entries(hostBasis))
+    assert.equal(measuredHost[key], value, key);
+  assert.equal(measuredHost.cpuModel, processor);
+  const protocol = report.index.protocols[execution.protocol];
+  assert.equal(protocol.javaHeapMiB, 2048);
+  assert.equal(protocol.nodeHeapMiB, 2048);
+}
 function cpuSummary(profile) {
   const { iterations, ...stats } = profile;
   assert.equal(
@@ -103,6 +118,7 @@ for (const [id, name] of Object.entries(named)) {
       compatible.map((c) => [c.settings.behaviorProfileId, reference(c)]),
     ),
   });
+  for (const series of Object.values(row.series)) checkExecution(series);
   const engines = {};
   for (const [engine, profile] of Object.entries(row.engines)) {
     assert.equal(profile.warmups, 2);
