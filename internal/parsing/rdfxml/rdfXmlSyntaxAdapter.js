@@ -1032,6 +1032,7 @@ export class RdfXmlSyntaxAdapter {
     const identity = rdfXmlRootMetadata(
       preparedText.slice(root.start, root.end + 1),
       documentIRI?.value,
+      execution,
     );
     const normalizedText = normalizeOptionalRdfRoot(
       parseTypeNormalizedText,
@@ -1214,6 +1215,7 @@ export class RdfXmlSyntaxAdapter {
             source,
             configuration: normalizedConfiguration,
             signal: streamAbort.signal,
+            execution,
             metadata: identity,
             noteLiteral: (value) => classifications.push(value),
             canonicalizeLiteral: async (fragment) =>

@@ -7,7 +7,17 @@ import { xmlProcessingPolicy } from "../xml/xmlProcessingPolicy.js";
 import { xmlProviderLimitFailure } from "../xml/xmlParserAdapter.js";
 
 const tagName = /^<\/?([^\s/>]+)/u;
-const attributes = /\s+([^\s=/>]+)\s*=\s*(["'])([\s\S]*?)\2/gu;
+function* startTagAttributes(text, execution) {
+  const attribute = /\s+([^\s=/>]+)\s*=\s*(["'])([\s\S]*?)\2/uy;
+  attribute.lastIndex = tagName.exec(text)?.[0].length ?? 0;
+  // Start each match exactly where the preceding XML token ended. The XML
+  // provider owns syntax errors, so no search for a later attribute is needed.
+  for (let match = attribute.exec(text); match; match = attribute.exec(text)) {
+    execution?.check();
+    yield match;
+  }
+  execution?.check();
+}
 const literalDatatype = RDF_NAMESPACE + "XMLLiteral";
 const rdfWrapper = '<owlapiRdf:RDF xmlns:owlapiRdf="' + RDF_NAMESPACE + '">';
 const encoder = new TextEncoder();
@@ -48,7 +58,7 @@ function elementNamespace(name, namespaces, isAttribute = false) {
   return namespaces.get(name.slice(0, separator));
 }
 
-function openElement(text, parent, inheritedBase) {
+function openElement(text, parent, inheritedBase, execution) {
   const name = tagName.exec(text)?.[1];
   if (!name) throw new XmlParseError("The XML start tag has no name");
   let namespaces = parent?.namespaces ?? new Map();
@@ -62,7 +72,7 @@ function openElement(text, parent, inheritedBase) {
     text.includes("parseType") ||
     text.includes("datatype")
   ) {
-    const entries = [...text.matchAll(attributes)];
+    const entries = [...startTagAttributes(text, execution)];
     for (const [, name, , value] of entries) {
       if (name === "xml:base")
         baseIRI = resolve(attributeValue(value), baseIRI);
@@ -91,8 +101,8 @@ const isRdfRoot = ({ name, namespaces }) =>
   elementNamespace(name, namespaces) === RDF_NAMESPACE;
 
 /** Read the root's namespaces and authored base after XML entity preparation. */
-export function rdfXmlRootMetadata(startTag, retrievalIRI) {
-  const root = openElement(startTag, undefined, retrievalIRI);
+export function rdfXmlRootMetadata(startTag, retrievalIRI, execution) {
+  const root = openElement(startTag, undefined, retrievalIRI, execution);
   return {
     baseIRI: root.baseIRI,
     namespaces: root.namespaces,
@@ -139,6 +149,7 @@ export async function* prepareRdfXmlStream({
   source,
   configuration,
   signal,
+  execution,
   metadata,
   canonicalizeLiteral,
   noteLiteral,
@@ -165,7 +176,7 @@ export async function* prepareRdfXmlStream({
   function emitToken({ kind, text }) {
     if (kind === "open") {
       const parent = elements.at(-1);
-      const frame = openElement(text, parent, documentIRI);
+      const frame = openElement(text, parent, documentIRI, execution);
       if (
         !providerFailure &&
         text.length >
@@ -176,7 +187,7 @@ export async function* prepareRdfXmlStream({
       ) {
         providerFailure = xmlProviderLimitFailure(
           frame.name,
-          Array.from(text.matchAll(attributes), ([, name]) => name),
+          Array.from(startTagAttributes(text, execution), ([, name]) => name),
           providerPolicy,
         );
       }

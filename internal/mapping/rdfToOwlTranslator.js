@@ -2654,6 +2654,26 @@ class RdfGraphInterpreter {
     const explicitChains = new Set();
     const chainReifications = [];
     const subclassTargetsBySource = new Map();
+    const subclassTargetShapes = new Map();
+    const shapeOf = (term) => {
+      const key = this.#termIndexKey(term);
+      let shape = subclassTargetShapes.get(key);
+      if (!shape) {
+        const quads = this.#outgoing(term);
+        const signature = this.#flatRestrictionSignature(quads);
+        shape = {
+          self: quads.some(
+            (q) =>
+              q.predicate.value === OWL_VOCABULARY.hasSelf &&
+              q.object.termType === "Literal",
+          ),
+          signature,
+          quads: signature === undefined ? undefined : quads,
+        };
+        subclassTargetShapes.set(key, shape);
+      }
+      return shape;
+    };
     const checkedSubclassTargets = new Set();
     const classExpressionTargets = new Map();
     const exclusiveCopies = new Map();
@@ -2714,9 +2734,7 @@ class RdfGraphInterpreter {
         source.object.termType !== "Literal" &&
         this.#configuration.parsingMode === "compatible" &&
         this.#rdfReconstructionPolicy.recoversUnusedSelfRestrictions &&
-        this.#outgoing(target.object, OWL_VOCABULARY.hasSelf).some(
-          (q) => q.object.termType === "Literal",
-        );
+        shapeOf(target.object).self;
       let detachedRestriction;
       if (
         recoversDetachedRestrictions &&
@@ -2733,6 +2751,7 @@ class RdfGraphInterpreter {
           checkedSubclassTargets,
           isExclusiveCopy,
           nativeSelfTarget,
+          shapeOf,
         );
       }
       const key = this.#reificationKey(
@@ -2745,6 +2764,7 @@ class RdfGraphInterpreter {
       if (
         !detachedRestriction &&
         nativeSelfTarget &&
+        !this.#axiomReifications.has(key) &&
         !this.#dataset.match(
           source.object,
           property.object,
@@ -2868,6 +2888,7 @@ class RdfGraphInterpreter {
     checkedSubclassTargets,
     isExclusiveCopy,
     nativeSelfTarget,
+    shapeOf,
   ) {
     if (
       target.termType !== "BlankNode" ||
@@ -2876,8 +2897,7 @@ class RdfGraphInterpreter {
       return undefined;
     checkedSubclassTargets.add(target.value);
     if (!nativeSelfTarget && !isExclusiveCopy(target)) return undefined;
-    const targetQuads = this.#outgoing(target);
-    const signature = this.#flatRestrictionSignature(targetQuads);
+    const { signature, quads: targetQuads } = shapeOf(target);
     if (signature === undefined) return undefined;
     // An RDF/XML exporter can repeat a restriction under owl:annotatedTarget.
     // Attach its annotations only when one asserted subclass triple has that shape.
@@ -2890,7 +2910,7 @@ class RdfGraphInterpreter {
         RDFS_VOCABULARY.subClassOf,
       )) {
         if (object.termType !== "BlankNode") continue;
-        const shape = this.#flatRestrictionSignature(this.#outgoing(object));
+        const shape = shapeOf(object).signature;
         if (shape !== undefined)
           bySignature.set(shape, bySignature.has(shape) ? null : object);
       }
