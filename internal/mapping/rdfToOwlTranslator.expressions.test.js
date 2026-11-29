@@ -83,6 +83,26 @@ test("a reified target uses its declared complement before native error recovery
   ).toHaveLength(1);
 });
 
+test("subclass sources sharing a self restriction keep their own annotation groups", async () => {
+  const axioms = await nativeTurtle(`:D a owl:Class . :p a owl:ObjectProperty .
+    _:r a owl:Restriction; owl:onProperty :p; owl:hasSelf true .
+    :C rdfs:subClassOf _:r .
+    [] a owl:Axiom; owl:annotatedSource :C; owl:annotatedProperty rdfs:subClassOf; owl:annotatedTarget _:r; rdfs:label "c" .
+    [] a owl:Axiom; owl:annotatedSource :D; owl:annotatedProperty rdfs:subClassOf; owl:annotatedTarget _:r; rdfs:label "d" .`);
+  const subclasses = axioms.filter((a) => a.kind === "OWLSubClassOfAxiom");
+  expect(
+    subclasses
+      .map((a) => [
+        a.subClass.iri.value,
+        a.annotations.map((annotation) => annotation.value.lexicalForm),
+      ])
+      .sort(),
+  ).toEqual([
+    ["urn:test:C", ["c"]],
+    ["urn:test:D", ["d"]],
+  ]);
+});
+
 test("an orphan self restriction preserves typing from an unrelated hasValue before keys", async () => {
   const axioms = await nativeTurtle(`
     :i a [ a owl:Restriction; owl:onProperty :p; owl:hasValue "a" ] .

@@ -2641,6 +2641,20 @@ class RdfGraphInterpreter {
     const explicitChains = new Set();
     const chainReifications = [];
     const subclassTargetsBySource = new Map();
+    const assertedSourcesByTarget = new Map();
+    const isAssertedSubclass = (source, predicate, target) => {
+      const key = this.#termIndexKey(target);
+      let sources = assertedSourcesByTarget.get(key);
+      if (!sources) {
+        sources = new Set();
+        for (const quad of this.#dataset.match(null, predicate, target, null)) {
+          this.#execution.check();
+          sources.add(this.#termIndexKey(quad.subject));
+        }
+        assertedSourcesByTarget.set(key, sources);
+      }
+      return sources.has(this.#termIndexKey(source));
+    };
     const subclassTargetShapes = new Map();
     const shapeOf = (term) => {
       const key = this.#termIndexKey(term);
@@ -2752,12 +2766,7 @@ class RdfGraphInterpreter {
         !detachedRestriction &&
         nativeSelfTarget &&
         !this.#axiomReifications.has(key) &&
-        !this.#dataset.match(
-          source.object,
-          property.object,
-          target.object,
-          null,
-        ).size
+        !isAssertedSubclass(source.object, property.object, target.object)
       ) {
         this.#reifiedSelfSubclasses ??= new Map();
         this.#reifiedSelfSubclasses.set(key, {
