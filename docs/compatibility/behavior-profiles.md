@@ -12,7 +12,8 @@ See [selection and authority](#selection-and-authority) for a working example an
 
 This is the behavior-profile contract for [this package version](../../README.md#release-status).
 Both profiles are implemented within the documented compatibility scope.
-The [implementation record](https://github.com/Hadden-Industries/owlapi/blob/v0.1.0-rc.3/docs/compatibility/profiles/java-owlapi-5.5.1/implementation-qualification.md) records the original Java profile verification and the rc.3 exception for an interrupted security review.
+The [original implementation record](https://github.com/Hadden-Industries/owlapi/blob/v0.1.0-rc.3/docs/compatibility/profiles/java-owlapi-5.5.1/implementation-qualification.md) documents the initial profile verification, the interrupted security review and the decision to integrate that source.
+The [rc.3 publication decision](https://github.com/Hadden-Industries/owlapi/blob/v0.1.0-rc.3/docs/plans/2026-10-29-0.1.0-release-reconciliation.md#authorized-rc3-publication-30-october) records the owner’s separate acceptance of that gap for the prerelease.
 The [current decision ledger](java-api-parity-decisions.json) records paired expectations, native probes, tests and accepted-plan traceability.
 Its `currentBehaviorContracts` section is separate from the retained phase 21/22 receipts and their historical Java revision.
 
