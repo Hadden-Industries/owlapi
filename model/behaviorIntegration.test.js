@@ -398,3 +398,60 @@ test.each(["java-owlapi-5.5.1", "normative-v1"])(
     ).rejects.toThrow(/denied/);
   },
 );
+
+test.each(["java-owlapi-5.5.1", "normative-v1"])(
+  "%s checks every external member when a loaded alias identifies a managed document",
+  async (profile) => {
+    const final = IRI.create("urn:catalog:document");
+    const checks = [];
+    let permitChild = true;
+    const manager = createManager({
+      behaviorProfileId: profile,
+      documentLoader: {
+        authorize(iri) {
+          checks.push(iri.value);
+          return permitChild || iri.value !== "urn:catalog:child";
+        },
+        load(iri) {
+          return iri.value === "urn:catalog:child"
+            ? source("Ontology(<urn:catalog:child>)", iri)
+            : source(
+                "Ontology(<urn:catalog:parent> Import(<urn:catalog:child>))",
+                final,
+              );
+        },
+      },
+    });
+    const parent = await manager.loadOntologyFromOntologyDocument(
+      IRI.create("urn:catalog:first"),
+    );
+    checks.length = 0;
+    const included = await manager.loadOntologyFromOntologyDocument(
+      source("Ontology(<urn:catalog:accepted> Import(<urn:catalog:alias>))"),
+    );
+    expect(manager.getImportsClosure(included)).toContain(parent);
+    expect(new Set(checks)).toEqual(
+      new Set([
+        "urn:catalog:alias",
+        final.value,
+        "urn:catalog:first",
+        "urn:catalog:child",
+      ]),
+    );
+    permitChild = false;
+    await expect(
+      manager.loadOntologyFromOntologyDocument(
+        source(
+          "Ontology(<urn:catalog:refused> Import(<urn:catalog:second-alias>))",
+        ),
+      ),
+    ).rejects.toMatchObject({ code: "SECURITY_POLICY_VIOLATION" });
+    expect(
+      manager.getOntology(
+        manager
+          .getOWLDataFactory()
+          .getOWLOntologyID(IRI.create("urn:catalog:refused")),
+      ),
+    ).toBeUndefined();
+  },
+);

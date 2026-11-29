@@ -1350,11 +1350,38 @@ export class OWLOntologyManager {
     }
   }
 
-  async #loadDocument(source, configuration, session, depth, requested) {
+  async #loadDocument(
+    source,
+    configuration,
+    session,
+    depth,
+    requested,
+    importingEntry,
+    importIRI,
+  ) {
     this.#throwIfAborted(configuration);
     if (source instanceof StringDocumentSource)
       this.#checkTextInputSize(source.getText(), configuration);
 
+    const sourceDocumentIRI = source.getDocumentIRI?.();
+    if (importingEntry && sourceDocumentIRI) {
+      const index =
+        session.managedOntologyIndexSession ?? this.#managedOntologyIndex;
+      const existing = index.getOntologyByDocumentIRI(sourceDocumentIRI);
+      if (existing) {
+        // A newly resolved alias can identify an already managed import closure.
+        // Its earlier external members require the same current grants as an early hit.
+        await this.#authorizeImportedOntology(
+          existing,
+          importIRI,
+          importingEntry,
+          configuration,
+          index,
+        );
+        this.#rememberExternalDocument(existing, requested, sourceDocumentIRI);
+        return existing;
+      }
+    }
     if (!session.managedOntologyIndexSession)
       return this.#loadPublishedDocument(
         source,
@@ -1363,22 +1390,6 @@ export class OWLOntologyManager {
         depth,
         requested,
       );
-
-    const sourceDocumentIRI = source.getDocumentIRI?.();
-    const existingOntology =
-      depth > 0 && sourceDocumentIRI
-        ? session.managedOntologyIndexSession.getOntologyByDocumentIRI(
-            sourceDocumentIRI,
-          )
-        : undefined;
-    if (existingOntology) {
-      this.#rememberExternalDocument(
-        existingOntology,
-        requested,
-        sourceDocumentIRI,
-      );
-      return existingOntology;
-    }
 
     const committed = await this.#parseDocument(source, configuration);
     this.#managedOntologyStates.set(
@@ -1580,6 +1591,8 @@ export class OWLOntologyManager {
       session,
       depth + 1,
       documentIRI,
+      importingEntry,
+      importIRI,
     );
     this.#recordLoadedImport(
       session,
@@ -1659,13 +1672,6 @@ export class OWLOntologyManager {
     requested,
   ) {
     const documentIRI = source.getDocumentIRI?.();
-    const existing =
-      documentIRI &&
-      this.#managedOntologyIndex.getOntologyByDocumentIRI(documentIRI);
-    if (existing && depth > 0) {
-      this.#rememberExternalDocument(existing, requested, documentIRI);
-      return existing;
-    }
     let publication;
     const committed = await this.#parseDocument(
       source,
