@@ -1,6 +1,7 @@
 {
   "schemaVersion": 1,
   "pairedCorpus": [
+    "foaf",
     "obo-ado",
     "obo-agro",
     "obo-aism",
@@ -76,6 +77,8 @@
     "obo-xlmod",
     "obo-zfa",
     "obo-zfs",
+    "ontovibe",
+    "sioc",
     "universal-ontology/core",
     "universal-ontology/extended",
     "universal-ontology/iso11179-3",
@@ -86,6 +89,11 @@
     "w3c-time-gregorian"
   ],
   "collections": [
+    {
+      "id": "webvowl-examples",
+      "name": "WebVOWL chooser ontology sources",
+      "licenseLead": "Publisher terms for each selected source"
+    },
     {
       "id": "eu-epo-core",
       "name": "eProcurement Ontology Core",
@@ -656,6 +664,88 @@
     }
   ],
   "fixtures": [
+    {
+      "id": "foaf",
+      "collection": "webvowl-examples",
+      "suite": "webvowl-examples",
+      "syntax": "rdfxml",
+      "byteLength": 44209,
+      "sha256": "3d859b5d92a2c3d041545d014fa826f682ca06d056af8c7b31e32d930abf2bc5",
+      "documentIRI": "https://xmlns.com/foaf/spec/index.rdf",
+      "basePolicy": "recorded-request",
+      "source": {
+        "kind": "https",
+        "url": "https://xmlns.com/foaf/spec/index.rdf",
+        "redirects": []
+      },
+      "acquisition": "publisher",
+      "licenseLead": "FOAF Vocabulary Specification attribution and terms",
+      "role": "root"
+    },
+    {
+      "id": "ontovibe",
+      "collection": "webvowl-examples",
+      "suite": "webvowl-examples",
+      "syntax": "turtle",
+      "byteLength": 14200,
+      "sha256": "c7e2ee984aeb745fcdfdea8bf5b6f46f421c8b9c779a3d38decddd86d61d8dfc",
+      "documentIRI": "http://ontovibe.visualdataweb.org",
+      "basePolicy": "recorded-request",
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/VisualDataWeb/OWL2VOWL/c6331c4c79b0034b8537a11cccd1a6587cedb0b9/ontologies/ontovibe/BenchmarkOntology.ttl",
+        "redirects": []
+      },
+      "acquisition": "publisher",
+      "licenseLead": "CC BY 4.0 as declared by OntoViBe",
+      "imports": [
+        "ontovibe-imported"
+      ],
+      "verification": {
+        "compareMappedModels": true
+      },
+      "role": "root"
+    },
+    {
+      "id": "ontovibe-imported",
+      "collection": "webvowl-examples",
+      "syntax": "turtle",
+      "byteLength": 1450,
+      "sha256": "d5ecbaee4bfd8d3789d199c5ac87632630b150fb0851f25517cc99724b136e8d",
+      "documentIRI": "https://haddenindustries.com/ontology/external/BenchmarkOntologyModule.ttl",
+      "ontologyIRI": "http://ontovibe.visualdataweb.org/imported",
+      "declaredVersionIRI": "http://ontovibe.visualdataweb.org/2.0/imported",
+      "importIRIs": [
+        "http://ontovibe.visualdataweb.org/2.0/imported"
+      ],
+      "basePolicy": "recorded-request",
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/VisualDataWeb/OWL2VOWL/c6331c4c79b0034b8537a11cccd1a6587cedb0b9/ontologies/ontovibe/BenchmarkOntologyModule.ttl",
+        "redirects": []
+      },
+      "acquisition": "publisher",
+      "licenseLead": "OntoViBe publisher terms for the module",
+      "role": "module"
+    },
+    {
+      "id": "sioc",
+      "collection": "webvowl-examples",
+      "suite": "webvowl-examples",
+      "syntax": "rdfxml",
+      "byteLength": 53703,
+      "sha256": "2b9cf727f4364e1832036487dbc3b49464f1d76e25b80fd5fb98ce89f467f8d2",
+      "documentIRI": "http://rdfs.org/sioc/ns#",
+      "basePolicy": "recorded-request",
+      "source": {
+        "kind": "https",
+        "url": "https://rdfs.org/sioc/ns.rdf",
+        "redirects": []
+      },
+      "acquisition": "publisher",
+      "licenseLead": "SIOC Core Ontology publisher attribution and terms",
+      "role": "root"
+    },
     {
       "id": "eu-epo-core",
       "collection": "eu-epo-core",

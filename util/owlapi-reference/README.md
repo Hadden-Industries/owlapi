@@ -118,6 +118,10 @@ npm run compare:java-js -- list --input w3c-owl-time-rdfxml --input w3c-skos --i
 ```
 
 Use the same inputs with `prepare`, `run` and `verify`.
+The `webvowl-examples` differential suite compares the pinned raw FOAF, OntoViBe and SIOC models to released OWLAPI 5.5.1 in compatible parsing mode.
+Use `--suite webvowl-examples --profile java-owlapi-5.5.1 --parsing-mode compatible --scenario direct-load --imports mapped` with each action.
+OntoViBe also checks the model of its sole versioned import.
+The catalogue names the publishers, and its recovery index locates byte-identical Git blobs for the chooser's pinned line endings.
 Run them with `--profile normative-v1 --parsing-mode compatible` and `--profile normative-v1 --parsing-mode strict` to check the two normative parsing modes.
 The W3C SKOS and Gregorian time pins match the pre-declaration copies in Universal Ontology byte for byte.
 Gregorian time maps its import to the same pinned W3C RDF/XML document used by the OWL-Time case.

@@ -12,6 +12,34 @@
     }
   },
   "objects": {
+    "2b9cf727f4364e1832036487dbc3b49464f1d76e25b80fd5fb98ce89f467f8d2": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/Hadden-Industries/universal-ontology/9a3b5bff5aeaff4540f14bdf65baeffc1c0d188d/src/external/sioc.rdf",
+        "redirects": []
+      }
+    },
+    "3d859b5d92a2c3d041545d014fa826f682ca06d056af8c7b31e32d930abf2bc5": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/Hadden-Industries/universal-ontology/9a3b5bff5aeaff4540f14bdf65baeffc1c0d188d/src/external/foaf.rdf",
+        "redirects": []
+      }
+    },
+    "c7e2ee984aeb745fcdfdea8bf5b6f46f421c8b9c779a3d38decddd86d61d8dfc": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/Hadden-Industries/universal-ontology/9a3b5bff5aeaff4540f14bdf65baeffc1c0d188d/src/external/BenchmarkOntology.ttl",
+        "redirects": []
+      }
+    },
+    "d5ecbaee4bfd8d3789d199c5ac87632630b150fb0851f25517cc99724b136e8d": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/Hadden-Industries/universal-ontology/9a3b5bff5aeaff4540f14bdf65baeffc1c0d188d/src/external/BenchmarkOntologyModule.ttl",
+        "redirects": []
+      }
+    },
     "09125c379b53f6bbf5eb8e25a5d2a142fa5031b7aded5ddec758908f2c1fd2c0": {
       "source": {
         "kind": "https",

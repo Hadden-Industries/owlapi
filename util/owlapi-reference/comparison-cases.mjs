@@ -242,7 +242,10 @@ function importedDocuments(input, all, standIns, policy) {
     for (const id of imports ?? []) {
       if (!all.has(id)) continue;
       const dependency = all.get(id);
-      for (const alias of [dependency.ontologyIRI, dependency.documentIRI]) {
+      for (const alias of dependency.importIRIs ?? [
+        dependency.ontologyIRI,
+        dependency.documentIRI,
+      ]) {
         if (alias) add(alias, dependency);
       }
       visit(dependency);
@@ -786,6 +789,9 @@ export function comparisonCases(request, catalogue = comparisonCatalogue) {
         const definition = {
           schemaVersion: 1,
           scenario,
+          ...(scenario === "direct-load" && verification?.compareMappedModels
+            ? { compareMappedModels: true }
+            : {}),
           ...(expectedScopedRules ? { expectedScopedRules } : {}),
           scenarioVersion: scenario === "direct-load" ? 1 : 2,
           observationPoint:

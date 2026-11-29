@@ -745,7 +745,29 @@ export function caseVerdict(definition, measurements, js, native, performance) {
       : null;
   let structure = sourceStructure;
   if (inapplicable) structure = "not-applicable";
-  else if (definition.originalRdfXml && sourceStructure === "match") {
+  else if (
+    definition.compareMappedModels &&
+    sourceStructure === "match" &&
+    measurements.includes("structure")
+  ) {
+    const members = native.documentComparisons;
+    const required = [
+      ...new Set([
+        definition.input.documentIRI,
+        ...definition.imports.map((d) => d.documentIRI),
+      ]),
+    ].sort();
+    if (
+      !exactComparedDocuments(js.documentModels, members) ||
+      comparisonIdentity(required) !==
+        comparisonIdentity(members.map((d) => d.documentIRI).sort())
+    )
+      structure = "inconclusive";
+    else if (members.some((d) => d.comparison?.status === "mismatch"))
+      structure = "mismatch";
+    else if (members.some((d) => d.comparison?.status !== "match"))
+      structure = "inconclusive";
+  } else if (definition.originalRdfXml && sourceStructure === "match") {
     structure = compareExpandedRdfXmlDocuments(definition, js, native);
   } else if (definition.scenario === "closure-roundtrip") {
     if (sourceStructure === "match") {
@@ -1046,7 +1068,9 @@ async function observeCase(
 ) {
   const { caseId, definition } = entry;
   const compareLoadedDocuments =
-    (definition.originalRdfXml || measurements.includes("performance")) &&
+    (definition.originalRdfXml ||
+      definition.compareMappedModels ||
+      measurements.includes("performance")) &&
     definition.scenario === "direct-load";
   const compareStructure =
     !definition.expectedLoadRefusals &&

@@ -671,7 +671,7 @@ test("the reviewed roster preserves all original, closure and held cases", async
   expect(
     corpusQualificationRoster(comparisonCases).held.map(({ input }) => input),
   ).toEqual(["obo-ogg"]);
-  expect(comparisonCatalogue.collections).toHaveLength(25);
+  expect(comparisonCatalogue.collections).toHaveLength(26);
   expect(comparisonCatalogue.standIns).toHaveLength(57);
   const universalOntology = comparisonCases({
     suite: "universal-ontology",
@@ -825,6 +825,9 @@ test("the paired corpus selects the same pinned roots and imports in all four co
   expect(java.map(({ input }) => input.id)).toEqual(
     expect.arrayContaining([
       ...currentRoots,
+      "foaf",
+      "ontovibe",
+      "sioc",
       "w3c-skos",
       "w3c-time",
       "w3c-owl-time-rdfxml",
@@ -846,6 +849,66 @@ test("the paired corpus selects the same pinned roots and imports in all four co
   expect(selected.get("obo-ovae-entity-free").originalRdfXml.document.id).toBe(
     "obo-ovae",
   );
+});
+
+test("FOAF, OntoViBe and SIOC are released Java differential cases with their exact mapped closure", () => {
+  const cases = comparisonCases({
+    suite: "webvowl-examples",
+    profile: "java-owlapi-5.5.1",
+    parsingMode: "compatible",
+    scenario: "direct-load",
+    imports: "mapped",
+  });
+  expect(cases.map((c) => c.input.id).sort()).toEqual([
+    "foaf",
+    "ontovibe",
+    "sioc",
+  ]);
+  const cells = corpusQualificationRoster(comparisonCases).cells;
+  for (const c of cases) {
+    expect(c.definition.oracle).toBeUndefined();
+    expect(c.definition.expectedDifferences).toBeUndefined();
+    expect(
+      cells
+        .filter((x) => x.caseId === c.caseId)
+        .map((x) => [x.platform, x.measurement].join("/"))
+        .sort(),
+    ).toEqual([
+      "linux/behavior",
+      "linux/structure",
+      "win32/behavior",
+      "win32/structure",
+    ]);
+  }
+  const { definition } = cases.find((c) => c.input.id === "ontovibe");
+  expect(definition.imports.map((d) => d.ontologyIRI)).toEqual([
+    "http://ontovibe.visualdataweb.org/2.0/imported",
+  ]);
+  const iris = [
+    definition.input.documentIRI,
+    definition.imports[0].documentIRI,
+  ];
+  const js = {
+    documentModels: iris.map((documentIRI) => ({
+      documentIRI,
+      status: "completed",
+      artifact: { sha256: "a".repeat(64) },
+    })),
+  };
+  const native = {
+    structure: { status: "match" },
+    documentComparisons: iris.map((documentIRI) => ({
+      documentIRI,
+      comparison: { status: "match" },
+    })),
+  };
+  const verdict = () =>
+    caseVerdict(definition, ["structure"], js, native, null).measures.structure;
+  expect(verdict()).toBe("match");
+  native.documentComparisons[1].comparison.status = "mismatch";
+  expect(verdict()).toBe("mismatch");
+  native.documentComparisons.pop();
+  expect(verdict()).toBe("inconclusive");
 });
 
 test("only large paired RDF/XML roots raise both normative document limits", () => {

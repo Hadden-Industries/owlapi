@@ -19,6 +19,13 @@ const releaseSuites = [
     scenario,
   })),
   { suite: "wider" },
+  {
+    suite: "webvowl-examples",
+    profile: "java-owlapi-5.5.1",
+    parsingMode: "compatible",
+    scenario: "direct-load",
+    imports: "mapped",
+  },
   { suite: "universal-ontology" },
   { scenario: "large-literal-roundtrip" },
   { scenario: "large-literal-rendering" },
