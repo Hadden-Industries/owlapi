@@ -46,7 +46,11 @@ export const SCANCODE_PRE_SCAN_EXCLUDED_FILE_SUFFIXES = Object.freeze([
 // regression when it fans out across many workers. A single worker also makes
 // release-evidence acquisition resource-bounded and repeatable across hosts.
 export const SCANCODE_EXECUTION_OPTIONS = Object.freeze(["--processes", "1"]);
-export const SCANCODE_MAX_PER_FILE_TIMEOUT_SECONDS = 600;
+// ScanCode 32.5.0 can return partial analyzer results after its internal soft
+// deadline of int(timeout / 2.5) seconds. Keep the native process deadline
+// below that allowance so a successful collection cannot reach it.
+export const SCANCODE_MAX_PER_FILE_TIMEOUT_SECONDS = 9_600;
+export const SCANCODE_NATIVE_PROCESS_TIMEOUT_MS = 60 * 60 * 1_000;
 
 /** A partial, byte-consistent native report may be replaced by a fresh scan. */
 export class IncompleteScanCoverageError extends Error {
@@ -178,7 +182,7 @@ export function validateScanExecutionObservation(execution) {
     execution.perFileTimeoutSeconds > SCANCODE_MAX_PER_FILE_TIMEOUT_SECONDS
   )
     throw new TypeError(
-      "ScanCode execution requires a finite per-file timeout from 1 to 600 seconds",
+      `ScanCode execution requires a finite per-file timeout from 1 to ${SCANCODE_MAX_PER_FILE_TIMEOUT_SECONDS} seconds`,
     );
 }
 

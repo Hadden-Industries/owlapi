@@ -7,7 +7,7 @@
     "tooling/artifact-transport/rights-review.json": "afcb5a2d48192de120133f1b00c53b3d35007416bba96b52e09b8ac95c49c486",
     "tooling/artifact-transport/docs/provenance/npm-package-evidence.json": "f7ac1e0380d044acb1886fde46465f0db9e9718fb5ba2fe941c8c47dcfb81f86",
     "tooling/artifact-transport/docs/provenance/npm-package-evidence.schema.json": "ef7d6409fd2d501944b13f46571ed0cc632bf7fae7adb06bd77c85e6b9fee38d",
-    "docs/provenance/npm-package-evidence.schema.json": "fcd97da070219a34d76e856c36d393a63dc76e693d407d96a49d372abc471b0d",
+    "docs/provenance/npm-package-evidence.schema.json": "2a96ff2c27dc5b36c6341ba827d5212be352b74c31d6b5479584ca06e626e22b",
     ".github/actions/retain-artifact/action.yml": "a5e7adc8efa443f8438409068d889ff0e0de3f1245872115a59ffea4c72734f9",
     ".github/actions/collect-artifacts/action.yml": "a9cf39f65db3adadbb9c6fce40717e97df0753deda9273e4964156a81d77ea66",
     "package-lock.json": "b5a344cbf0f56bf56f2caea54a5c24f5268d7d513f9c2f776a1366c7fad1fd93",

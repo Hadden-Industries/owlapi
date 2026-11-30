@@ -388,12 +388,12 @@ describe("SCANCODE_TOOL", () => {
   it("adds an explicit finite resource budget without changing omitted-budget argv or normalized findings", () => {
     const options = { outputPath: "report.json", inputRoot: UBUNTU_ROOT };
     expect(
-      buildScancodeArguments({ ...options, perFileTimeoutSeconds: 600 }),
+      buildScancodeArguments({ ...options, perFileTimeoutSeconds: 9_600 }),
     ).toEqual([
       ...SCANCODE_SEMANTIC_OPTIONS,
       ...SCANCODE_EXECUTION_OPTIONS,
       "--timeout",
-      "600",
+      "9600",
       "--json-pp",
       "report.json",
       UBUNTU_ROOT,
@@ -404,9 +404,9 @@ describe("SCANCODE_TOOL", () => {
       artifactId: "artifact-a",
       inputRoot: UBUNTU_ROOT,
     });
-    report.headers[0].options["--timeout"] = "600.0";
+    report.headers[0].options["--timeout"] = "9600.0";
     expect(scanExecutionObservation(report)).toEqual({
-      perFileTimeoutSeconds: 600,
+      perFileTimeoutSeconds: 9_600,
     });
     expect(
       normalizeScancodeReport(report, {
@@ -414,9 +414,11 @@ describe("SCANCODE_TOOL", () => {
         inputRoot: UBUNTU_ROOT,
       }),
     ).toEqual(original);
-    expect(report.headers[0].options["--timeout"]).toBe("600.0");
+    expect(report.headers[0].options["--timeout"]).toBe("9600.0");
   });
   it.each([
+    [9_600, 9_600],
+    ["9600.0", 9_600],
     [600, 600],
     [120, 120],
     [1, 1],
@@ -458,12 +460,12 @@ describe("SCANCODE_TOOL", () => {
     "Infinity",
     "0",
     "0.0",
-    "601",
-    "601.0",
+    "9601",
+    "9601.0",
     "99999999999999999999999999999999999999999999",
     0,
     -1,
-    601,
+    9_601,
     1.5,
     Infinity,
     NaN,
@@ -478,7 +480,7 @@ describe("SCANCODE_TOOL", () => {
       }),
     ).toThrow(),
   );
-  it.each([0, -1, 601, 1.5, Infinity, null, "600", "600.0"])(
+  it.each([0, -1, 9_601, 1.5, Infinity, null, "600", "600.0"])(
     "refuses invalid explicit resource budget %s",
     (perFileTimeoutSeconds) => {
       expect(() =>

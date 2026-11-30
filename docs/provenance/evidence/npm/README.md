@@ -34,6 +34,8 @@ The reviewed bootstrap baseline has these exact identities:
 - 192 verified npm-provenance records and 447 explicit `NOT_PUBLISHED` provenance observations.
 
 An absent npm provenance publication is reported, not converted into a false failure.
+When the registry advertises provenance, acquisition requires the advertised SLSA build statement and npm's signed publish statement for that package version.
+If either is absent from the verified response, the collector retries once with a fresh package metadata cache. A second incomplete response stops acquisition. [npm provenance documentation](https://docs.npmjs.com/generating-provenance-statements/)
 Integrity, package identity, registry signature, archive safety, ScanCode, schema, closure, or digest failures remain blocking.
 
 ## Chain of custody
@@ -100,9 +102,13 @@ Reused artifacts keep their original scan records and execution observations.
 The existing hosted acquisition routes omit reuse options and perform fresh native scans; shard acquisition continues to reject `--write`.
 Corrupt evidence is an error, not a reason to silently trust or skip an artifact.
 
-The native acquisition collector explicitly uses a finite 600-second per-file, per-scanner ScanCode timeout and the existing one-hour artifact deadline.
-Optional `artifact.scan.execution.perFileTimeoutSeconds` records the actual raw report header value.
-Legacy records retain their original observation presence or absence, while normalized licensing findings and their independent hashes retain the existing contract.
+The native acquisition collector passes `--timeout 9600` to ScanCode and enforces a one-hour process deadline.
+ScanCode 32.5.0 can return partial analyzer results after an internal soft deadline of `int(timeout / 2.5)` seconds per analyzer per file.
+The requested timeout sets that deadline to 3,840 seconds, giving the collector's 3,600-second process limit time to stop the scan first.
+The collector checks both elapsed process time and the timeout reported in the native header before accepting a report.
+Optional `artifact.scan.execution.perFileTimeoutSeconds` records the numeric timeout from the native report header.
+Reused records retain their original observation, including historical 600-second values or absent headers.
+Execution observations remain outside the normalized licensing findings and their independent hashes.
 The generic ScanCode argument builder retains its legacy arguments unless a budget is explicitly requested.
 
 Each ScanCode invocation uses one worker; concurrent shard processes each need their own memory headroom.

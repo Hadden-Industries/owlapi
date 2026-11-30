@@ -625,7 +625,7 @@
             "perFileTimeoutSeconds": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 600
+              "maximum": 9600
             }
           }
         }

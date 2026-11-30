@@ -18,6 +18,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
+import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import { promisify, TextDecoder } from "node:util";
 import Ajv2020 from "ajv/dist/2020.js";
@@ -56,6 +57,8 @@ import {
 } from "./third-party-evidence/registry-signatures.mjs";
 import {
   IncompleteScanCoverageError,
+  SCANCODE_MAX_PER_FILE_TIMEOUT_SECONDS,
+  SCANCODE_NATIVE_PROCESS_TIMEOUT_MS,
   SCANCODE_PRE_SCAN_EXCLUDED_FILE_SUFFIXES,
   SCANCODE_TOOL,
   bindScanCoverage,
@@ -69,6 +72,8 @@ const UTF8_DECODER = new TextDecoder("utf-8", { fatal: true });
 
 const PUBLIC_REGISTRY = `${PUBLIC_REGISTRY_ORIGIN}/`;
 const REGISTRY_KEYS_URL = `${PUBLIC_REGISTRY_ORIGIN}/-/npm/v1/keys`;
+const NPM_PUBLISH_PREDICATE =
+  "https://github.com/npm/attestation/tree/main/specs/publish/v0.1";
 const DEFAULT_REPOSITORY_ROOT = fileURLToPath(new URL("../", import.meta.url));
 const MAX_JSON_BYTES = 64 * 1024 * 1024;
 
@@ -572,22 +577,30 @@ export const collectNativeScancodeReport = async (
       "ScanCode must be invoked through a native executable without a command shell",
     );
   }
+  const perFileTimeoutSeconds = SCANCODE_MAX_PER_FILE_TIMEOUT_SECONDS;
   const arguments_ = buildScancodeArguments({
     outputPath,
     inputRoot,
-    perFileTimeoutSeconds: 600,
+    perFileTimeoutSeconds,
   });
   try {
+    const startedAt = performance.now();
     await execute(scancode, arguments_, {
-      timeout: 60 * 60 * 1_000,
+      timeout: SCANCODE_NATIVE_PROCESS_TIMEOUT_MS,
       maxBuffer: 8 * 1024 * 1024,
       windowsHide: true,
       shell: false,
     });
+    // Reject a late completion even if the child-process timer was delayed.
+    if (performance.now() - startedAt >= SCANCODE_NATIVE_PROCESS_TIMEOUT_MS)
+      throw new Error("Native ScanCode exceeded the one-hour process deadline");
     const report = JSON.parse(await readFile(outputPath, "utf8"));
-    if (scanExecutionObservation(report)?.perFileTimeoutSeconds !== 600)
+    if (
+      scanExecutionObservation(report)?.perFileTimeoutSeconds !==
+      perFileTimeoutSeconds
+    )
       throw new Error(
-        "Native ScanCode report does not confirm the requested 600-second per-file budget",
+        `Native ScanCode report does not confirm the requested ${perFileTimeoutSeconds}-second per-file budget`,
       );
     return report;
   } catch (error) {
@@ -681,17 +694,89 @@ const validatePacoteVerification = ({
       `Pacote did not verify the exact locked identity for ${identity.artifactId}`,
     );
   }
-  const hasAttestations = Boolean(versionManifest.dist.attestations);
+};
+
+// Pacote authenticates each returned bundle and its package subject. Its
+// predicateType wrapper is unsigned, and it does not check for missing bundles.
+const missingProvenancePredicates = (
+  identity,
+  advertisement,
+  attestations = [],
+) => {
+  const buildPredicate = advertisement?.provenance?.predicateType;
   if (
-    hasAttestations &&
-    (!Array.isArray(metadata._attestationBundles) ||
-      metadata._attestationBundles.length === 0)
+    typeof buildPredicate !== "string" ||
+    !/^https:\/\/slsa\.dev\/provenance\/v\d+(?:\.\d+)*$/u.test(buildPredicate)
   ) {
     productFailure(
       "PROVENANCE_VERIFICATION_FAILED",
-      `Published provenance was not verified for ${identity.artifactId}`,
+      `Missing or invalid advertised SLSA predicate for ${identity.artifactId}`,
     );
   }
+  const missing = new Set([buildPredicate, NPM_PUBLISH_PREDICATE]);
+  if (!Array.isArray(attestations)) {
+    productFailure(
+      "PROVENANCE_VERIFICATION_FAILED",
+      `Invalid attestation collection for ${identity.artifactId}`,
+    );
+  }
+  for (const attestation of attestations) {
+    const envelope = attestation?.bundle?.dsseEnvelope;
+    const material = attestation?.bundle?.verificationMaterial;
+    let statement;
+    try {
+      statement = JSON.parse(
+        UTF8_DECODER.decode(Buffer.from(envelope.payload, "base64")),
+      );
+    } catch {
+      productFailure(
+        "PROVENANCE_VERIFICATION_FAILED",
+        `Invalid signed attestation payload for ${identity.artifactId}`,
+      );
+    }
+    const predicateType = statement?.predicateType;
+    if (
+      envelope.payloadType !== "application/vnd.in-toto+json" ||
+      typeof predicateType !== "string" ||
+      predicateType !== attestation.predicateType
+    ) {
+      productFailure(
+        "PROVENANCE_VERIFICATION_FAILED",
+        `Signed attestation type disagrees with registry metadata for ${identity.artifactId}`,
+      );
+    }
+    const certificate =
+      material?.certificate ??
+      material?.x509CertificateChain?.certificates?.[0];
+    if (
+      predicateType === buildPredicate &&
+      (!certificate?.rawBytes || material.publicKey)
+    ) {
+      productFailure(
+        "PROVENANCE_VERIFICATION_FAILED",
+        `Missing build signing certificate for ${identity.artifactId}`,
+      );
+    }
+    if (predicateType === NPM_PUBLISH_PREDICATE) {
+      const keyid = envelope.signatures?.[0]?.keyid;
+      const publish = statement.predicate;
+      if (
+        !keyid ||
+        certificate ||
+        material?.publicKey?.hint !== keyid ||
+        publish?.registry !== PUBLIC_REGISTRY_ORIGIN ||
+        publish.name !== identity.name ||
+        publish.version !== identity.version
+      ) {
+        productFailure(
+          "PROVENANCE_VERIFICATION_FAILED",
+          `Invalid npm publish attestation for ${identity.artifactId}`,
+        );
+      }
+    }
+    missing.delete(predicateType);
+  }
+  return [...missing];
 };
 
 /** Raw-report replay uses the original input root and the current authenticated
@@ -867,31 +952,48 @@ const acquireArtifact = async ({
     publishedAt,
     keyById,
   });
+  const advertisement = versionManifest.dist.attestations;
   let metadata;
-  try {
-    metadata = await verifyPackageMetadata({
-      identity,
-      versionManifest,
-      hasAttestations: Boolean(versionManifest.dist.attestations),
-      registryKeys,
-      cache,
-      pacoteClient,
-    });
-  } catch (error) {
-    if (isTransientRegistryError(error)) {
-      externalBlocked(
-        "PACKAGE_METADATA_UNAVAILABLE",
-        `Pacote metadata transport remained unavailable for ${identity.artifactId}`,
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      metadata = await verifyPackageMetadata({
+        identity,
+        versionManifest,
+        hasAttestations: Boolean(advertisement),
+        registryKeys,
+        cache: attempt === 1 ? cache : join(cache, identity.artifactId),
+        pacoteClient,
+      });
+    } catch (error) {
+      if (isTransientRegistryError(error)) {
+        externalBlocked(
+          "PACKAGE_METADATA_UNAVAILABLE",
+          `Pacote metadata transport remained unavailable for ${identity.artifactId}`,
+          error,
+        );
+      }
+      productFailure(
+        "PACKAGE_METADATA_VERIFICATION_FAILED",
+        `Pacote metadata verification failed for ${identity.artifactId}`,
         error,
       );
     }
-    productFailure(
-      "PACKAGE_METADATA_VERIFICATION_FAILED",
-      `Pacote metadata verification failed for ${identity.artifactId}`,
-      error,
+    validatePacoteVerification({ metadata, identity, versionManifest });
+    if (!advertisement) break;
+    const missing = missingProvenancePredicates(
+      identity,
+      advertisement,
+      metadata._attestationBundles,
     );
+    if (!missing.length) break;
+    if (attempt === 2) {
+      externalBlocked(
+        "PROVENANCE_ATTESTATIONS_INCOMPLETE",
+        `Registry did not return required attestations for ${identity.artifactId}: ${missing.join(", ")}`,
+      );
+    }
+    await sleep(REGISTRY_RETRY_MINIMUM_MS);
   }
-  validatePacoteVerification({ metadata, identity, versionManifest });
 
   const tarballPath = join(
     stagingRoot,
@@ -1387,10 +1489,8 @@ const retainReusableArtifact = async (
     ...(archive.evidence.bundledPackages ?? []).map(({ blob }) => blob),
   );
   for (const reference of references) {
-    const retained = await retainBlob(
-      destinationRoot,
-      await readFile(join(sourceRoot, reference.path)),
-    );
+    const bytes = await readFile(join(sourceRoot, reference.path));
+    const retained = await retainBlob(destinationRoot, bytes);
     if (
       retained.sha256 !== reference.sha256 ||
       retained.bytes !== reference.bytes
@@ -1399,6 +1499,22 @@ const retainReusableArtifact = async (
         "REUSE_BLOB_CHANGED",
         "Reusable evidence changed after verification",
       );
+    }
+    if (reference.kind === "NPM_PROVENANCE") {
+      const { advertisement, attestations } = JSON.parse(bytes).evidence;
+      if (!advertisement && artifact.provenance.state === "NOT_PUBLISHED")
+        continue;
+      const missing = missingProvenancePredicates(
+        artifact,
+        advertisement,
+        attestations,
+      );
+      if (missing.length) {
+        controlFailure(
+          "REUSE_PROVENANCE_INCOMPLETE",
+          `Reusable provenance lacks required attestations for ${artifact.artifactId}: ${missing.join(", ")}`,
+        );
+      }
     }
   }
   return {
