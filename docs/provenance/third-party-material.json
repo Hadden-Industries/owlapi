@@ -16,35 +16,35 @@
     "version": "0.1.0",
     "lockfile": "package-lock.json",
     "lockfileVersion": 3,
-    "lockfileSha256": "2378e0e16ece86307ea8c0ce36d8496501b4ea5e1e6bbc20b003ea67d1c31bb9",
+    "lockfileSha256": "71a5e68b151da6c03e9c8f5755e5a310e6c66bc7f8ccf01c89f595e15ec6aa8e",
     "evidenceManifest": "docs/provenance/npm-package-evidence.json",
-    "evidenceManifestSha256": "ec81294b14d578737ed7e5dd5903d107e20871cdd6e07672cb586ac3b41dd31d",
-    "evidenceCorpusRoot": "76f5d56f8f4d94a3579358af655d72c709c7872116be02529bb46b4f76b76ab2",
+    "evidenceManifestSha256": "4a0214b9859628b171bf0f8201496af9176cb22bd22c36aa0f3a4b87735247ac",
+    "evidenceCorpusRoot": "12bd1f8a79d6dcc297fdf0139738093aa40ad9eb9d42010c8fda5eb083662a45",
     "tarballDependenciesBundled": false
   },
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
     "digestAlgorithm": "sha256-sorted-json-v1",
-    "factsSha256": "89e10c1a9d983c4ce30643b132b109947a50d0526c1c022bf4b681d346ed5afc",
+    "factsSha256": "6239573e6d421a1e481ee9af7052d6ce90ec06546b38696858122a826694d965",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
     "conclusion": null
   },
   "summary": {
-    "componentCount": 712,
-    "artifactCount": 687,
+    "componentCount": 707,
+    "artifactCount": 682,
     "productionComponentCount": 47,
-    "developmentComponentCount": 665,
-    "authenticatedTarballArtifactCount": 687,
-    "registrySignatureVerifiedArtifactCount": 687,
-    "provenanceVerifiedArtifactCount": 206,
-    "provenanceNotPublishedArtifactCount": 481,
-    "scanVerifiedArtifactCount": 687,
-    "evidenceBlobCount": 3385,
-    "evidenceRetainedBytes": 134686518,
-    "inspectedLicenceFileCount": 672,
-    "inspectedNoticeFileCount": 347,
+    "developmentComponentCount": 660,
+    "authenticatedTarballArtifactCount": 682,
+    "registrySignatureVerifiedArtifactCount": 682,
+    "provenanceVerifiedArtifactCount": 203,
+    "provenanceNotPublishedArtifactCount": 479,
+    "scanVerifiedArtifactCount": 682,
+    "evidenceBlobCount": 3364,
+    "evidenceRetainedBytes": 134702601,
+    "inspectedLicenceFileCount": 670,
+    "inspectedNoticeFileCount": 348,
     "productionInspectedLicenceFileCount": 47,
     "productionInspectedNoticeFileCount": 23,
     "productionComponentsWithoutInspectedLicence": [
@@ -56,7 +56,6 @@
     "declaredLicenseCounts": {
       "(MIT AND Zlib)": 1,
       "(MIT OR CC0-1.0)": 1,
-      "0BSD": 1,
       "AGPL-3.0-only": 6,
       "Apache-2.0": 42,
       "BSD-2-Clause": 10,
@@ -66,7 +65,7 @@
       "CC-BY-4.0": 1,
       "CC0-1.0": 4,
       "ISC": 71,
-      "MIT": 525,
+      "MIT": 521,
       "MPL-2.0": 12,
       "PSF-2.0": 1
     },
@@ -79,7 +78,6 @@
     "developmentDeclaredLicenseCounts": {
       "(MIT AND Zlib)": 1,
       "(MIT OR CC0-1.0)": 1,
-      "0BSD": 1,
       "AGPL-3.0-only": 6,
       "Apache-2.0": 41,
       "BSD-2-Clause": 10,
@@ -89,7 +87,7 @@
       "CC-BY-4.0": 1,
       "CC0-1.0": 4,
       "ISC": 67,
-      "MIT": 487,
+      "MIT": 483,
       "MPL-2.0": 12,
       "PSF-2.0": 1
     },
@@ -3265,174 +3263,6 @@
       "noticeDisposition": "EXTERNAL_DEPENDENCY_RECORDED_NOT_PACKED",
       "rationale": "npm installs this authenticated component outside the owlapi tarball. Its own licence remains authoritative, while every downstream physical bundle must perform a separate distribution-scope review.",
       "optional": false,
-      "platformSelectors": {
-        "cpu": [],
-        "libc": [],
-        "os": []
-      }
-    },
-    {
-      "dependencyPath": "node_modules/@emnapi/core",
-      "artifactId": "4e08b83184b0e6d390ff45bdc242cba71af4f27c163433611109ba8ba7962ab1",
-      "name": "@emnapi/core",
-      "version": "2.0.0-beta.2",
-      "relationship": "DEVELOPMENT_ONLY",
-      "lockfileDeclaredLicenseExpressions": [
-        "MIT"
-      ],
-      "tarballDeclaredLicenseExpression": "MIT",
-      "scanObservedLicenseExpressions": [
-        "MIT"
-      ],
-      "declaredLicenseExpression": "MIT",
-      "concludedLicenseExpression": "MIT",
-      "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
-      "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
-      "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
-      "licenseFilePresence": "PRESENT",
-      "inspectedFiles": [
-        {
-          "path": "package/LICENSE",
-          "kind": "LICENCE",
-          "sha256": "2088f55c6731498410b20c95ebd345ed4a4a800bf74c0fba4d282fd2a021daaa",
-          "blobSha256": "2088f55c6731498410b20c95ebd345ed4a4a800bf74c0fba4d282fd2a021daaa",
-          "blobPath": "blobs/sha256/20/2088f55c6731498410b20c95ebd345ed4a4a800bf74c0fba4d282fd2a021daaa"
-        }
-      ],
-      "externalLicenseEvidence": [],
-      "authentication": {
-        "registrySignature": "VERIFIED",
-        "provenance": "VERIFIED",
-        "archive": "VERIFIED",
-        "scan": "VERIFIED"
-      },
-      "artifactEvidence": {
-        "archiveSha256": "dd7a782cb005c27afcfca17425ac97ec4f8496382448fa3ca43e6b76115dd53a",
-        "provenanceSha256": "87415eeb04e3de6973ff186a52e088c8a410c8844554a484aadcb1d43bd4e002",
-        "registrySignatureSha256": "8fa0020bf83424953142a690561eddcf413202ec4972a9cb8c035337195ad54a",
-        "scanSha256": "88a737584860885bd1290ac5b3e0836f2ec15f3c27bd4c2ee492866e61ef87b9"
-      },
-      "registryUrl": "https://registry.npmjs.org/@emnapi/core/-/core-2.0.0-beta.2.tgz",
-      "sourceReference": "git+https://github.com/toyobayashi/emnapi.git",
-      "sourceUrl": "https://github.com/toyobayashi/emnapi",
-      "packageAuthor": "toyobayashi",
-      "packageTarballScope": false,
-      "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
-      "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
-      "optional": true,
-      "platformSelectors": {
-        "cpu": [],
-        "libc": [],
-        "os": []
-      }
-    },
-    {
-      "dependencyPath": "node_modules/@emnapi/runtime",
-      "artifactId": "668516aea6d98f03bbbca160fdb0ef984ae137d8a298d1e37e9fd4c92cf1b37b",
-      "name": "@emnapi/runtime",
-      "version": "2.0.0-beta.2",
-      "relationship": "DEVELOPMENT_ONLY",
-      "lockfileDeclaredLicenseExpressions": [
-        "MIT"
-      ],
-      "tarballDeclaredLicenseExpression": "MIT",
-      "scanObservedLicenseExpressions": [
-        "MIT"
-      ],
-      "declaredLicenseExpression": "MIT",
-      "concludedLicenseExpression": "MIT",
-      "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
-      "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
-      "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
-      "licenseFilePresence": "PRESENT",
-      "inspectedFiles": [
-        {
-          "path": "package/LICENSE",
-          "kind": "LICENCE",
-          "sha256": "2088f55c6731498410b20c95ebd345ed4a4a800bf74c0fba4d282fd2a021daaa",
-          "blobSha256": "2088f55c6731498410b20c95ebd345ed4a4a800bf74c0fba4d282fd2a021daaa",
-          "blobPath": "blobs/sha256/20/2088f55c6731498410b20c95ebd345ed4a4a800bf74c0fba4d282fd2a021daaa"
-        }
-      ],
-      "externalLicenseEvidence": [],
-      "authentication": {
-        "registrySignature": "VERIFIED",
-        "provenance": "VERIFIED",
-        "archive": "VERIFIED",
-        "scan": "VERIFIED"
-      },
-      "artifactEvidence": {
-        "archiveSha256": "628c7ffbfe4f426feaff1f99733463a7902e37a5407c0de20d0098d6bc1dded3",
-        "provenanceSha256": "2c28a404b72ebaf42e87c6ce74a4162171835ef2860cdde6fe2ed5903f1041a1",
-        "registrySignatureSha256": "5254fabe78bc37cad1c51ea1465ff77f45e6dcd116b2b2bacf3487d598d2e7bb",
-        "scanSha256": "8c86d51b7e8c589b3af799bb827ff8cacdc97909d7da5a9e19243ce0e94c37c6"
-      },
-      "registryUrl": "https://registry.npmjs.org/@emnapi/runtime/-/runtime-2.0.0-beta.2.tgz",
-      "sourceReference": "git+https://github.com/toyobayashi/emnapi.git",
-      "sourceUrl": "https://github.com/toyobayashi/emnapi",
-      "packageAuthor": "toyobayashi",
-      "packageTarballScope": false,
-      "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
-      "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
-      "optional": true,
-      "platformSelectors": {
-        "cpu": [],
-        "libc": [],
-        "os": []
-      }
-    },
-    {
-      "dependencyPath": "node_modules/@emnapi/wasi-threads",
-      "artifactId": "0f3d4090126a55ecaea7fa89ff4ed203ced8234c5e654debfacd91045c575785",
-      "name": "@emnapi/wasi-threads",
-      "version": "2.2.0",
-      "relationship": "DEVELOPMENT_ONLY",
-      "lockfileDeclaredLicenseExpressions": [
-        "MIT"
-      ],
-      "tarballDeclaredLicenseExpression": "MIT",
-      "scanObservedLicenseExpressions": [
-        "MIT"
-      ],
-      "declaredLicenseExpression": "MIT",
-      "concludedLicenseExpression": "MIT",
-      "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
-      "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
-      "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
-      "licenseFilePresence": "PRESENT",
-      "inspectedFiles": [
-        {
-          "path": "package/LICENSE",
-          "kind": "LICENCE",
-          "sha256": "2088f55c6731498410b20c95ebd345ed4a4a800bf74c0fba4d282fd2a021daaa",
-          "blobSha256": "2088f55c6731498410b20c95ebd345ed4a4a800bf74c0fba4d282fd2a021daaa",
-          "blobPath": "blobs/sha256/20/2088f55c6731498410b20c95ebd345ed4a4a800bf74c0fba4d282fd2a021daaa"
-        }
-      ],
-      "externalLicenseEvidence": [],
-      "authentication": {
-        "registrySignature": "VERIFIED",
-        "provenance": "VERIFIED",
-        "archive": "VERIFIED",
-        "scan": "VERIFIED"
-      },
-      "artifactEvidence": {
-        "archiveSha256": "730a9d0bfdaa65da363e450aeaa4ba3f2b57a8f6dd67cf3a658289de6705cb87",
-        "provenanceSha256": "f30ae1f7674470f98c24b7ba09f6597c1649aced79ca8a718a81416bf5e9b590",
-        "registrySignatureSha256": "b17456a021fa2ba7d5e0ba845d3af8e275113af5301e3d53eaed1196b7efc29e",
-        "scanSha256": "977db340c05081fa4c58973da55edb5a7c6ac69c15081e415d6c81038f72359a"
-      },
-      "registryUrl": "https://registry.npmjs.org/@emnapi/wasi-threads/-/wasi-threads-2.2.0.tgz",
-      "sourceReference": "git+https://github.com/toyobayashi/emnapi.git",
-      "sourceUrl": "https://github.com/toyobayashi/emnapi",
-      "packageAuthor": "toyobayashi",
-      "packageTarballScope": false,
-      "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
-      "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
-      "optional": true,
       "platformSelectors": {
         "cpu": [],
         "libc": [],
@@ -7846,56 +7676,6 @@
       }
     },
     {
-      "dependencyPath": "node_modules/@napi-rs/wasm-runtime",
-      "artifactId": "7f51e227236b92f6cd1d659aa8bacd2754e681e27111b2de4d378950db165901",
-      "name": "@napi-rs/wasm-runtime",
-      "version": "1.2.6",
-      "relationship": "DEVELOPMENT_ONLY",
-      "lockfileDeclaredLicenseExpressions": [
-        "MIT"
-      ],
-      "tarballDeclaredLicenseExpression": "MIT",
-      "scanObservedLicenseExpressions": [
-        "(BSD-3-Clause AND mplus) AND MIT",
-        "BSD-3-Clause AND mplus",
-        "MIT"
-      ],
-      "declaredLicenseExpression": "MIT",
-      "concludedLicenseExpression": "MIT",
-      "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
-      "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
-      "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
-      "licenseFilePresence": "ABSENT",
-      "inspectedFiles": [],
-      "externalLicenseEvidence": [],
-      "authentication": {
-        "registrySignature": "VERIFIED",
-        "provenance": "VERIFIED",
-        "archive": "VERIFIED",
-        "scan": "VERIFIED"
-      },
-      "artifactEvidence": {
-        "archiveSha256": "0ddba0f15dfdaa2a7de7309076c93c3f9ac5f3919c05feacb1491d500aa573cc",
-        "provenanceSha256": "be02d69f25cc8cdfcfb74ccd3b083536bb1314f5329de1257f287f24aa618e73",
-        "registrySignatureSha256": "379da66d5f41cb873829f921561e5e89f25c243d444c332253063446a827a044",
-        "scanSha256": "11a6d69b6515fe3165d3f3ccc868b568a1e32f3b80d4c0d802c7f3f7c9c63d0e"
-      },
-      "registryUrl": "https://registry.npmjs.org/@napi-rs/wasm-runtime/-/wasm-runtime-1.2.6.tgz",
-      "sourceReference": "git+https://github.com/napi-rs/napi-rs.git",
-      "sourceUrl": "https://github.com/napi-rs/napi-rs",
-      "packageAuthor": "LongYinan | https://github.com/Brooooooklyn",
-      "packageTarballScope": false,
-      "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
-      "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
-      "optional": true,
-      "platformSelectors": {
-        "cpu": [],
-        "libc": [],
-        "os": []
-      }
-    },
-    {
       "dependencyPath": "node_modules/@npmcli/agent",
       "artifactId": "36236eefb82117f8427ed2783401cfa51824d8874b6548491996875303e3e7b2",
       "name": "@npmcli/agent",
@@ -9014,9 +8794,9 @@
     },
     {
       "dependencyPath": "node_modules/@oxc-project/types",
-      "artifactId": "780d229448437164f7acfbf1ec99b30f0cd00c02ff1b511e5737224ea212351a",
+      "artifactId": "db05cd8e1d4a435277938de1016e9d09cd751b06925b2c1cb5d8211603001606",
       "name": "@oxc-project/types",
-      "version": "0.156.0",
+      "version": "0.160.0",
       "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
@@ -9049,12 +8829,12 @@
         "scan": "VERIFIED"
       },
       "artifactEvidence": {
-        "archiveSha256": "bb36fd77aeac664014d6950ff11cd9483769918bbe8e2dba0f22a7bee1ba5353",
-        "provenanceSha256": "447a0a36415f94071f4f238a8fbabdb7b3fdf5a23a8d813e9cc9552fbc6a30bc",
-        "registrySignatureSha256": "a42b83749944f843a79cc68bcb2c4c6fb72b5bdbbea196e6583536e5f21dedcb",
-        "scanSha256": "34d076611185a116cdeb49dbba1f75f06cc8c9f86cd3a7239f1a4c850001f0ca"
+        "archiveSha256": "b87a49f2822db848154362c0f187b938bd0343b7dafa11b7e84d58622816f407",
+        "provenanceSha256": "4ff892b601fba884124ab62751f9f5a63c4f280a23b7be7ce6082e369ae4828c",
+        "registrySignatureSha256": "30bbae200d5683afc4d86e703626e3a135ff2be6e207db929d5cee0a15e37722",
+        "scanSha256": "e40301e544730377138d859c7829cfe60883a3ecce20cd78476d566ed10f874b"
       },
-      "registryUrl": "https://registry.npmjs.org/@oxc-project/types/-/types-0.156.0.tgz",
+      "registryUrl": "https://registry.npmjs.org/@oxc-project/types/-/types-0.160.0.tgz",
       "sourceReference": "git+https://github.com/oxc-project/oxc.git",
       "sourceUrl": "https://github.com/oxc-project/oxc",
       "packageAuthor": "Boshen and oxc contributors",
@@ -10207,9 +9987,9 @@
     },
     {
       "dependencyPath": "node_modules/@rolldown/binding-android-arm-eabi",
-      "artifactId": "c742f40ed013b5f91947ab7c3749877b573a18b7b965ee5627b738db8308496a",
+      "artifactId": "ef9d25c8ac68d6d9d43f870ba3924351af650c8487a55cdf7873a1cb4ff10d2c",
       "name": "@rolldown/binding-android-arm-eabi",
-      "version": "1.2.19",
+      "version": "1.3.4",
       "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
@@ -10234,12 +10014,12 @@
         "scan": "VERIFIED"
       },
       "artifactEvidence": {
-        "archiveSha256": "b24b27c9d4d9238db57b2bcfba53b7156ccc217ae8ca0862e4b4bb5660ef5937",
-        "provenanceSha256": "51a5011633a0f58d57e039ea1ec260696d80c61f4320ea352e02b03d2a8caaaf",
-        "registrySignatureSha256": "fed91062870bb307915bffacb08a25415fd2839ef59616bd2bbc02a4dd7982b1",
-        "scanSha256": "63733ffb0c8bff8126a4d81785a80ce659ad800ee898bdcd6a502d7cabf4e02c"
+        "archiveSha256": "391e5a0c0ca61934cdc494adcfecc8a5aae338658e81ffb601ac40a0287c9dab",
+        "provenanceSha256": "bd97f5ed6c93ddeabe7344d1b8c787a26747737865a6526825b2b78e60c49309",
+        "registrySignatureSha256": "55109a38bc08a1ddfe96131de4f19eb198b57bf2e73f61709a4edd45264f8563",
+        "scanSha256": "6a6617623c3be394973ea4a906c046ed4609e2fc24bc7454140a2c9c7a5d262d"
       },
-      "registryUrl": "https://registry.npmjs.org/@rolldown/binding-android-arm-eabi/-/binding-android-arm-eabi-1.2.19.tgz",
+      "registryUrl": "https://registry.npmjs.org/@rolldown/binding-android-arm-eabi/-/binding-android-arm-eabi-1.3.4.tgz",
       "sourceReference": "git+https://github.com/rolldown/rolldown.git",
       "sourceUrl": "https://github.com/rolldown/rolldown",
       "packageAuthor": null,
@@ -10259,9 +10039,9 @@
     },
     {
       "dependencyPath": "node_modules/@rolldown/binding-android-arm64",
-      "artifactId": "cb5280ab32af683545ff32c2c3cdae82be29e80f980c0cd4aa503aae6f20d467",
+      "artifactId": "d91b45f6a2e67dd4319ac9860437d26cd523c26028a40259af63a160b1a52565",
       "name": "@rolldown/binding-android-arm64",
-      "version": "1.2.19",
+      "version": "1.3.4",
       "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
@@ -10286,12 +10066,12 @@
         "scan": "VERIFIED"
       },
       "artifactEvidence": {
-        "archiveSha256": "fc1c6eeb175edf02aacbba3d1b8962ae71e8d575906dfcb317273edb7e4a79e2",
-        "provenanceSha256": "3cc2e6a03f7a735631a1e4814436e9a40be04adaf8d6e5332077634114f4c77e",
-        "registrySignatureSha256": "3dae230b1ae4dbdac53f1ecdfc7c51b4b915ee739197bccb6777cbb320722803",
-        "scanSha256": "94bf1c426626ec20058eaa52f261df8ce689b8bdad1ad33c1cb47bbbacb10048"
+        "archiveSha256": "e49469dc60205703a79e10769ded1d12a1f354332491b72371efb6cd6e28129f",
+        "provenanceSha256": "1d9a4909baabb2d89bc27c720812bb0049078779ad7cd18e539b0a7d088886ca",
+        "registrySignatureSha256": "d4bbc403b448a48c2118175c95285bfdd9b5264d1338cde9687d96e8c166b057",
+        "scanSha256": "f27e7ecb260fea62e61e9d4b938cea16b91dbc504fc84d482e3ab3ae62ff86cd"
       },
-      "registryUrl": "https://registry.npmjs.org/@rolldown/binding-android-arm64/-/binding-android-arm64-1.2.19.tgz",
+      "registryUrl": "https://registry.npmjs.org/@rolldown/binding-android-arm64/-/binding-android-arm64-1.3.4.tgz",
       "sourceReference": "git+https://github.com/rolldown/rolldown.git",
       "sourceUrl": "https://github.com/rolldown/rolldown",
       "packageAuthor": null,
@@ -10311,9 +10091,9 @@
     },
     {
       "dependencyPath": "node_modules/@rolldown/binding-darwin-arm64",
-      "artifactId": "be364bd3436d223b7bef9c556b9f347b28173ae8322af60be56ee720600b74ba",
+      "artifactId": "aef86af2204149f12d6d8fbc0f87347751f65abccd00fe514cfa9dc189a4d849",
       "name": "@rolldown/binding-darwin-arm64",
-      "version": "1.2.19",
+      "version": "1.3.4",
       "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
@@ -10338,12 +10118,12 @@
         "scan": "VERIFIED"
       },
       "artifactEvidence": {
-        "archiveSha256": "9d7082cf0e609ff3f744f8cf79db1c41c0634869d9c3230f438bce0231f778d2",
-        "provenanceSha256": "7c1e4b2e67668527d9456ceef6ba124f179cd087ba7bc994b7d536a364aa55ea",
-        "registrySignatureSha256": "664e57ca71386f9ea726016b8dd36a20803ce64e2dbbc62f6590451718bf4acf",
-        "scanSha256": "b4581449797292e51d4e7984ed22d58a1ead0173bce1dbcb917cebab767edf50"
+        "archiveSha256": "f2432bd93c25a228223e0145227590b4091f3bb33c44fc378fd2613fee4e5308",
+        "provenanceSha256": "2d57733208b8328ab97dd3c38f0956abf5ddfac6c5b304a7abd257906a5b6e20",
+        "registrySignatureSha256": "15b72ff14a3e90757ff03c61309881b3889ad8158beea4d988461d6c1569fcd7",
+        "scanSha256": "5188ec90c406e448a4eb9efa8407559940de8cf39490f58814b6cedce7f9a35c"
       },
-      "registryUrl": "https://registry.npmjs.org/@rolldown/binding-darwin-arm64/-/binding-darwin-arm64-1.2.19.tgz",
+      "registryUrl": "https://registry.npmjs.org/@rolldown/binding-darwin-arm64/-/binding-darwin-arm64-1.3.4.tgz",
       "sourceReference": "git+https://github.com/rolldown/rolldown.git",
       "sourceUrl": "https://github.com/rolldown/rolldown",
       "packageAuthor": null,
@@ -10363,9 +10143,9 @@
     },
     {
       "dependencyPath": "node_modules/@rolldown/binding-darwin-x64",
-      "artifactId": "c50901c25a8487e1e1ef8ee1a41377f9218b99094ae52c70a4f3deeb552511f2",
+      "artifactId": "00a5080c35fc87935391b5cdd9cd8ac4ad333aa6fc77f37ddfc02ec65d66cada",
       "name": "@rolldown/binding-darwin-x64",
-      "version": "1.2.19",
+      "version": "1.3.4",
       "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
@@ -10390,12 +10170,12 @@
         "scan": "VERIFIED"
       },
       "artifactEvidence": {
-        "archiveSha256": "3eee37a8597a16800bae3b614abd91a91b659097fdcc7b0f1bb47d4f364711c0",
-        "provenanceSha256": "8e4df47abfe390ec2d2489e50d1fdc62275a51ca16d4ccbd1a7d95252a96b9a2",
-        "registrySignatureSha256": "e4f403372566d49510846e3863620b607d18d63bad2e234c3e087b143b85fb1e",
-        "scanSha256": "eb17a43fd902d473dd6d6e8ddbf7aa80a7c4e9954f364a567bda6feea8b43e8e"
+        "archiveSha256": "580cc58ccf19c23d3ece4a3a133eb42adad27021061f04fff448c4c0693072a6",
+        "provenanceSha256": "fc3b0048046f33f544560f878acd936e87d9df220fd6a12b20084e8681b04055",
+        "registrySignatureSha256": "4ade46b09312ea503f143e54c983a265df0e867d6205725a9042e80a7e07ff5c",
+        "scanSha256": "d898f3afb64e683955c97aa44a37528dcb382a25d7e2e8d231839eacd67c8d46"
       },
-      "registryUrl": "https://registry.npmjs.org/@rolldown/binding-darwin-x64/-/binding-darwin-x64-1.2.19.tgz",
+      "registryUrl": "https://registry.npmjs.org/@rolldown/binding-darwin-x64/-/binding-darwin-x64-1.3.4.tgz",
       "sourceReference": "git+https://github.com/rolldown/rolldown.git",
       "sourceUrl": "https://github.com/rolldown/rolldown",
       "packageAuthor": null,
@@ -10415,9 +10195,9 @@
     },
     {
       "dependencyPath": "node_modules/@rolldown/binding-freebsd-x64",
-      "artifactId": "36d4afc7d2dcb4f1e311877cfc398f40214df5e915618da916fe0eddd20531d1",
+      "artifactId": "9cf2292cc189c845438dc660f23e10b5fb342b97a0ec199b57e3d2090fd6bcb0",
       "name": "@rolldown/binding-freebsd-x64",
-      "version": "1.2.19",
+      "version": "1.3.4",
       "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
@@ -10442,12 +10222,12 @@
         "scan": "VERIFIED"
       },
       "artifactEvidence": {
-        "archiveSha256": "0f9029cdf6a394317dd4c150c5dc0d3fcd4712c65442d1202e2c87d614952fd3",
-        "provenanceSha256": "7251896a242044a3e7a6959751d6173e3b04cacc27a699413a70a308cde9e097",
-        "registrySignatureSha256": "cf3e95eeb3a013a817783e04e9cfa20c4dcf5394fb602745c61cc0cb8bb929c6",
-        "scanSha256": "fcab63422ef5a117865a36936606b88a5b7ff99d59deefa5846e30c11e3cc2e2"
+        "archiveSha256": "f5c327281ce8cb1679b3a9a67a310b5ac9eb7953a1ad12f321bc1a04d0408b11",
+        "provenanceSha256": "6ac9232abb132f9fbebfc5ebabcf3a1a80278a5bf38d2d4b0d25d80e07533bc0",
+        "registrySignatureSha256": "0fe974766e5872050af3a59aa8fb9d7936047a4d5809d8290d75ddc5c59d05d4",
+        "scanSha256": "0c74fe78aaad95f54ff471e6a33bd770eb1e238cd6e0350c8d83c8da5e82763b"
       },
-      "registryUrl": "https://registry.npmjs.org/@rolldown/binding-freebsd-x64/-/binding-freebsd-x64-1.2.19.tgz",
+      "registryUrl": "https://registry.npmjs.org/@rolldown/binding-freebsd-x64/-/binding-freebsd-x64-1.3.4.tgz",
       "sourceReference": "git+https://github.com/rolldown/rolldown.git",
       "sourceUrl": "https://github.com/rolldown/rolldown",
       "packageAuthor": null,
@@ -10467,9 +10247,9 @@
     },
     {
       "dependencyPath": "node_modules/@rolldown/binding-linux-arm-gnueabihf",
-      "artifactId": "8e08918c230f20a99fbc82d10710a790a806265c1205679761ef6d2529c51fd6",
+      "artifactId": "76df48d806e362f29d1eea39648dc76c549d1100ce860767ec4fdf5170852c50",
       "name": "@rolldown/binding-linux-arm-gnueabihf",
-      "version": "1.2.19",
+      "version": "1.3.4",
       "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
@@ -10494,12 +10274,12 @@
         "scan": "VERIFIED"
       },
       "artifactEvidence": {
-        "archiveSha256": "5465f5a196e23a7c00ef670e39bf40a21a5540b3c0d5a2dc3efb1b606046095e",
-        "provenanceSha256": "243effe78c5344c7078d33f38347dbf8f8d84c07059d6e1b86392fcfcf8728fd",
-        "registrySignatureSha256": "feb1215657febd8061d3ad01b1bf4eab7b40c3cd0965eb4d89dcbef02536d5bd",
-        "scanSha256": "5d55b46a5d0e3d027befbc3c5584d595959f5a991c6a1e735c0e21d1679cdf1a"
+        "archiveSha256": "0d44fea0023b4a6f0c70b54f7bf2cbb16bf35043fbd1494c96d3f3e287fd7f09",
+        "provenanceSha256": "7ec68a8d71cc6eb4691dae5f897b5fe7dd826ababdfb416bc1ad6b57f0003028",
+        "registrySignatureSha256": "a788210eae97ec5398d7e5d5727d449aa11df17ef20d18349d05e572d2a9b9a3",
+        "scanSha256": "cb66048656e87cc856572e18f4e0906be6ec107ba0b1bd629b65c1d4a08a2411"
       },
-      "registryUrl": "https://registry.npmjs.org/@rolldown/binding-linux-arm-gnueabihf/-/binding-linux-arm-gnueabihf-1.2.19.tgz",
+      "registryUrl": "https://registry.npmjs.org/@rolldown/binding-linux-arm-gnueabihf/-/binding-linux-arm-gnueabihf-1.3.4.tgz",
       "sourceReference": "git+https://github.com/rolldown/rolldown.git",
       "sourceUrl": "https://github.com/rolldown/rolldown",
       "packageAuthor": null,
@@ -10519,9 +10299,9 @@
     },
     {
       "dependencyPath": "node_modules/@rolldown/binding-linux-arm64-gnu",
-      "artifactId": "59541d4f14abd262c66571c1200c3b20bef7edbecc46efe865a5f86e87e5ba6d",
+      "artifactId": "47dfe6045767e31a3323af83a532198ae1249b71c2854b9bddc1597a54de5eaf",
       "name": "@rolldown/binding-linux-arm64-gnu",
-      "version": "1.2.19",
+      "version": "1.3.4",
       "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
@@ -10546,12 +10326,12 @@
         "scan": "VERIFIED"
       },
       "artifactEvidence": {
-        "archiveSha256": "bca221b0dd624ede9f2202f19c95826915ed5035d6101b4c3e0aa29fab4fc524",
-        "provenanceSha256": "f59ee3258dda992e62d66b21c86f92e3211c44f1f9f69397bcf3ae2f2c5e427b",
-        "registrySignatureSha256": "bd3cee7277017a9cda0079f37d154b27ef1fa03ca1b20b6df437c20fd81042f6",
-        "scanSha256": "09663055a7d9bbb5c58d0dff8a39f7fcc0a27639b239faf55ef91f8047fbe4f9"
+        "archiveSha256": "5e45c29fa778c94dbc9fe218dfc643df173dda067b7f7fd31b3ea3e1ce5a293a",
+        "provenanceSha256": "10b814b170263156f7f3cb914c8cc56a838567b759027d39936167598e5296ff",
+        "registrySignatureSha256": "0f40931e9d83c111fc4fdba3d138ddcc0d210952cb2cc13c7724146d17ab15ef",
+        "scanSha256": "c19584b99999d3ba38d34d271057a14efcf7d83acdb2412cd6c9777a2fb14945"
       },
-      "registryUrl": "https://registry.npmjs.org/@rolldown/binding-linux-arm64-gnu/-/binding-linux-arm64-gnu-1.2.19.tgz",
+      "registryUrl": "https://registry.npmjs.org/@rolldown/binding-linux-arm64-gnu/-/binding-linux-arm64-gnu-1.3.4.tgz",
       "sourceReference": "git+https://github.com/rolldown/rolldown.git",
       "sourceUrl": "https://github.com/rolldown/rolldown",
       "packageAuthor": null,
@@ -10573,9 +10353,9 @@
     },
     {
       "dependencyPath": "node_modules/@rolldown/binding-linux-arm64-musl",
-      "artifactId": "eb9ee2026a93060e5818e83f6f5d7501839c958fcb3e2519bafa4cff5b010d3d",
+      "artifactId": "a94dbd268a7fe18b7e93744fe5d76acdd51caa907a26b9534f908ddaa2134127",
       "name": "@rolldown/binding-linux-arm64-musl",
-      "version": "1.2.19",
+      "version": "1.3.4",
       "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
@@ -10600,12 +10380,12 @@
         "scan": "VERIFIED"
       },
       "artifactEvidence": {
-        "archiveSha256": "7d428c24803a18c3cadbb294204e20fdca9486cbc83dd65f19ad471eed739598",
-        "provenanceSha256": "d521ed956131efa364c763a6c525af037670864dc336a4c1fb628bc068f0649b",
-        "registrySignatureSha256": "eb1299f564b40fa5809fe1faa9c3a3fe9880f51f4c2a64cb3fcda97e6c736e4a",
-        "scanSha256": "9e7510793bbc80fc5c9c5acfc1d2a043464d8895284e01a417ad3f056b2015f1"
+        "archiveSha256": "19b5c1169a784f288243dfe48c2dbf1498f650e797095389a7f35fb3a8d44afe",
+        "provenanceSha256": "d3911711e0309bce9dde7da2d72d6b293a69d5dd9b94c4b0711252de04388cd7",
+        "registrySignatureSha256": "4e512d631b5f43efbb7367a1eee16db5f49f398da08aaa0812f7b6775c55266f",
+        "scanSha256": "ae4779e709cd1ba9d2c3bd8cea1da068138aab102d7a9ae3cdd5a0f5fbe3ac45"
       },
-      "registryUrl": "https://registry.npmjs.org/@rolldown/binding-linux-arm64-musl/-/binding-linux-arm64-musl-1.2.19.tgz",
+      "registryUrl": "https://registry.npmjs.org/@rolldown/binding-linux-arm64-musl/-/binding-linux-arm64-musl-1.3.4.tgz",
       "sourceReference": "git+https://github.com/rolldown/rolldown.git",
       "sourceUrl": "https://github.com/rolldown/rolldown",
       "packageAuthor": null,
@@ -10627,9 +10407,9 @@
     },
     {
       "dependencyPath": "node_modules/@rolldown/binding-linux-ppc64-gnu",
-      "artifactId": "41e4cff755701248e0db5b8f5071f1b250ae294ccfe52a120b68dc20783cea10",
+      "artifactId": "e81833bf56cf80b125a406640acb716a635888402fb3b097097900ebc3c3b253",
       "name": "@rolldown/binding-linux-ppc64-gnu",
-      "version": "1.2.19",
+      "version": "1.3.4",
       "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
@@ -10654,12 +10434,12 @@
         "scan": "VERIFIED"
       },
       "artifactEvidence": {
-        "archiveSha256": "6efa77594474afe6d2aaac922269aa6ee4587cfd5cf010cdba87bbe8fde63b27",
-        "provenanceSha256": "b07fdde46123a2a5e9b758233d575fa2b3e9ae21836a382b280e4fc9bfdfdd12",
-        "registrySignatureSha256": "4e99583836394b89c0e3f11ce550abb63f42d6e5abb07dc348b0b3ce791213d8",
-        "scanSha256": "8ce52d38bfbb7222b3bc11794cbbb10576122fee71d4ba8b1444ab38b1f02120"
+        "archiveSha256": "3dfa9ab8a9118c4421c3c1a11ffbb3dc7122652c5066d0a7160404f7af2f6f73",
+        "provenanceSha256": "dd32dbc84714246318101954bab585056ecd001e6344572daf6cc5b00f47e4d4",
+        "registrySignatureSha256": "46673e5939e94abf636bc4c1e709ceb736535d630d0f5e808bde4ae40f20d991",
+        "scanSha256": "2020473903d37767a6b09978135c0701ffcda1c44e6ddddd042e1f0e89bf26a8"
       },
-      "registryUrl": "https://registry.npmjs.org/@rolldown/binding-linux-ppc64-gnu/-/binding-linux-ppc64-gnu-1.2.19.tgz",
+      "registryUrl": "https://registry.npmjs.org/@rolldown/binding-linux-ppc64-gnu/-/binding-linux-ppc64-gnu-1.3.4.tgz",
       "sourceReference": "git+https://github.com/rolldown/rolldown.git",
       "sourceUrl": "https://github.com/rolldown/rolldown",
       "packageAuthor": null,
@@ -10681,9 +10461,9 @@
     },
     {
       "dependencyPath": "node_modules/@rolldown/binding-linux-s390x-gnu",
-      "artifactId": "2670a7f430c536f4741f2120831cf0349ef815d15966128a1405c9dfad5df50f",
+      "artifactId": "7f69def9d078e9ce4789e43d57a862416741efd6071874555521e2169752146c",
       "name": "@rolldown/binding-linux-s390x-gnu",
-      "version": "1.2.19",
+      "version": "1.3.4",
       "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
@@ -10708,12 +10488,12 @@
         "scan": "VERIFIED"
       },
       "artifactEvidence": {
-        "archiveSha256": "a6ea158fd97cabe2acb0acee6d4679fbfb9d2b13ae4e5c2a5262d539778a01de",
-        "provenanceSha256": "c3feb56578b2fb21ef338b809daeaeedf97cd0ab5aa31e21988b8e3d8910bd36",
-        "registrySignatureSha256": "d669a92a95e6962f832b275cfa1bcc9ff8f134015163741100b97d91f6d33a90",
-        "scanSha256": "0926763124a673270451b494c509b54c6d3081f16f9a1ef47113ec56b1a7e2ea"
+        "archiveSha256": "a02620d8bd54447813c28b4e2fa1d3399615b351e74ecd2f5ba51dd7ae2f11b0",
+        "provenanceSha256": "0e9b786ef23f2ff73072185054541ae0cab3cd68632c37f191064e1e794163d1",
+        "registrySignatureSha256": "7a12ed63c4f8e4d056309396c7d40915f604e6b9093dd4f60f24a6c58313e788",
+        "scanSha256": "a9881ab7be22916c6c0a7d10aec7190f43c0e83b1d4692edf9ffcafab6cfb20f"
       },
-      "registryUrl": "https://registry.npmjs.org/@rolldown/binding-linux-s390x-gnu/-/binding-linux-s390x-gnu-1.2.19.tgz",
+      "registryUrl": "https://registry.npmjs.org/@rolldown/binding-linux-s390x-gnu/-/binding-linux-s390x-gnu-1.3.4.tgz",
       "sourceReference": "git+https://github.com/rolldown/rolldown.git",
       "sourceUrl": "https://github.com/rolldown/rolldown",
       "packageAuthor": null,
@@ -10735,9 +10515,9 @@
     },
     {
       "dependencyPath": "node_modules/@rolldown/binding-linux-x64-gnu",
-      "artifactId": "2e7857cb1f730c12c012a071cf47184f4136e11b6e0f90e2c486f39ed213db0a",
+      "artifactId": "0d8497b1328163c8ccfcb874276a4c35d3686d51b2ef32c586794de9f472d109",
       "name": "@rolldown/binding-linux-x64-gnu",
-      "version": "1.2.19",
+      "version": "1.3.4",
       "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
@@ -10762,12 +10542,12 @@
         "scan": "VERIFIED"
       },
       "artifactEvidence": {
-        "archiveSha256": "046149f6ac50c70adae29ba4ff683b1aee566259c31dad75ea5b701fbdf25811",
-        "provenanceSha256": "894d98b8ce1d9196cd9a41f614c2c5edea1e5e0fb2d01bd465666621a30d68c5",
-        "registrySignatureSha256": "c0dd0fed4bd20f9702bc9d1d4724d568c166b2d3aee6365946e160bb0c456306",
-        "scanSha256": "a3670b7d212c662864d84f70d4af1e4624a156ec40d51b03aac94b0830acc6ed"
+        "archiveSha256": "74f4ad59f5a65cd5378abcbeae9f864c53340fe332934d491a59ba8a3d6b5892",
+        "provenanceSha256": "c39783142b4b065c6522545a647f09db445cac869c51cc94a4562b5306537e8b",
+        "registrySignatureSha256": "6001e03f04940bde4f9d5dc83fc2e79f5d73ca548289d56787ad3369fcbaa41b",
+        "scanSha256": "94861facce033cc30a5a0c509f6c7131cad604e136aa0dde4eb0ef04f46d68f3"
       },
-      "registryUrl": "https://registry.npmjs.org/@rolldown/binding-linux-x64-gnu/-/binding-linux-x64-gnu-1.2.19.tgz",
+      "registryUrl": "https://registry.npmjs.org/@rolldown/binding-linux-x64-gnu/-/binding-linux-x64-gnu-1.3.4.tgz",
       "sourceReference": "git+https://github.com/rolldown/rolldown.git",
       "sourceUrl": "https://github.com/rolldown/rolldown",
       "packageAuthor": null,
@@ -10789,9 +10569,9 @@
     },
     {
       "dependencyPath": "node_modules/@rolldown/binding-linux-x64-musl",
-      "artifactId": "a9a328b0442b945d8c844c2737163023c139c9a1151d43c0ac014f72e14df8de",
+      "artifactId": "252c65cafd07ba3dffa6d3b97ee5bc21920150333a98114f46a2f0d5e48c29c1",
       "name": "@rolldown/binding-linux-x64-musl",
-      "version": "1.2.19",
+      "version": "1.3.4",
       "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
@@ -10816,12 +10596,12 @@
         "scan": "VERIFIED"
       },
       "artifactEvidence": {
-        "archiveSha256": "f7b832d59ff0489cd935859f9e5587768f3e275a9f01e9e160d0c3c484976e61",
-        "provenanceSha256": "c4242f2a38db07314b120bbe14644b8a572fdfdb23c008f4795816c9097aea59",
-        "registrySignatureSha256": "c68e37c1c0ff060827326ec67290b2526747e29c5d24abac4e0a8508e159cb45",
-        "scanSha256": "35e09a6bae080bb46a0588da185eda4e92df1fa1e47a05da6713fe41be684c0a"
+        "archiveSha256": "3cd597a93d001313c648fe1e40862f1ea2082720fa0c7cbcf1f4a561f717cd69",
+        "provenanceSha256": "e86ead19f48bab2e91efe6d9e0379396ae7aeb8ff774a88f129d8aafca5ad486",
+        "registrySignatureSha256": "e42d5fffaa6371b0aacfc8c88ed8c838347959ee6ec1f03fd1ef84540fced740",
+        "scanSha256": "79b6d489e20df1687180b0c928874b054cfd66837d00e6f982bc0ea1b4fef705"
       },
-      "registryUrl": "https://registry.npmjs.org/@rolldown/binding-linux-x64-musl/-/binding-linux-x64-musl-1.2.19.tgz",
+      "registryUrl": "https://registry.npmjs.org/@rolldown/binding-linux-x64-musl/-/binding-linux-x64-musl-1.3.4.tgz",
       "sourceReference": "git+https://github.com/rolldown/rolldown.git",
       "sourceUrl": "https://github.com/rolldown/rolldown",
       "packageAuthor": null,
@@ -10843,9 +10623,9 @@
     },
     {
       "dependencyPath": "node_modules/@rolldown/binding-openharmony-arm64",
-      "artifactId": "22e7e9d2b574960b3394ae80e3bceb795f3ac0bac1c55b6351666745dc0f020a",
+      "artifactId": "f846b034677745a9efd91de561f8f21681f19a6ed85b7900aaa9a8f0cddd0944",
       "name": "@rolldown/binding-openharmony-arm64",
-      "version": "1.2.19",
+      "version": "1.3.4",
       "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
@@ -10870,12 +10650,12 @@
         "scan": "VERIFIED"
       },
       "artifactEvidence": {
-        "archiveSha256": "50ba53a0d0014d98abd0c2ded8db9602ebfa1f84242d574df99de31fb212b16a",
-        "provenanceSha256": "1ce6c0b38b946fe52589ad778f8e4b3fb0b4f465445c381213d5509a57a86314",
-        "registrySignatureSha256": "9716eb3ff58bda94a8919c55258aed60ae2ec68b43a92b50bad31b448d48bcd8",
-        "scanSha256": "1226f558a33d1d9fda0f77ee3a27cf68c79b939a527ae0e6ac02581860e7ceef"
+        "archiveSha256": "05266e0f8abc7364443d266e5a28d38c305669401f505f6018f75ff0823707ee",
+        "provenanceSha256": "c4ede69ccc1d2aec5b24b231bbe10c8bd01688fb74bd5e3b2dee70d5b09d9404",
+        "registrySignatureSha256": "e50df80396869dea0f991d852f75f28524da9dfa993e4098b224ebedf55f468e",
+        "scanSha256": "2de8eadaadd2429d36ba5201af9251bd2da0d1c40c9fe96c0c52cb78014ce3b4"
       },
-      "registryUrl": "https://registry.npmjs.org/@rolldown/binding-openharmony-arm64/-/binding-openharmony-arm64-1.2.19.tgz",
+      "registryUrl": "https://registry.npmjs.org/@rolldown/binding-openharmony-arm64/-/binding-openharmony-arm64-1.3.4.tgz",
       "sourceReference": "git+https://github.com/rolldown/rolldown.git",
       "sourceUrl": "https://github.com/rolldown/rolldown",
       "packageAuthor": null,
@@ -10895,16 +10675,24 @@
     },
     {
       "dependencyPath": "node_modules/@rolldown/binding-wasm32-wasi",
-      "artifactId": "c4a420bac222b7813cf0a0b410a22d4f57a956a06dedb42aee2c3a72eb3cbfbc",
+      "artifactId": "b218d9bdf79ae70976128c7152b3a023b84bdabfd43d0234c502fb4ee90aaf6c",
       "name": "@rolldown/binding-wasm32-wasi",
-      "version": "1.2.19",
+      "version": "1.3.4",
       "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
       ],
       "tarballDeclaredLicenseExpression": "MIT",
       "scanObservedLicenseExpressions": [
-        "MIT"
+        "Apache-2.0",
+        "Apache-2.0 AND MIT",
+        "BSD-3-Clause",
+        "BSD-3-Clause AND mplus",
+        "MIT",
+        "MIT AND (BSD-3-Clause AND mplus)",
+        "MIT AND (MIT AND 0BSD) AND (MIT AND BSD-3-Clause) AND Apache-2.0 AND (Apache-2.0 AND MIT) AND BSD-3-Clause",
+        "MIT AND 0BSD",
+        "MIT AND BSD-3-Clause"
       ],
       "declaredLicenseExpression": "MIT",
       "concludedLicenseExpression": "MIT",
@@ -10912,8 +10700,23 @@
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
       "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
-      "licenseFilePresence": "ABSENT",
-      "inspectedFiles": [],
+      "licenseFilePresence": "PRESENT",
+      "inspectedFiles": [
+        {
+          "path": "package/LICENSE",
+          "kind": "LICENCE",
+          "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734",
+          "blobSha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734",
+          "blobPath": "blobs/sha256/23/23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734"
+        },
+        {
+          "path": "package/THIRD-PARTY-LICENSE",
+          "kind": "THIRD_PARTY_LICENCE",
+          "sha256": "06ca95d152cebd84d9b67ca6db331a35918fc6a4958f7fb4c6f235a86f74f8e0",
+          "blobSha256": "06ca95d152cebd84d9b67ca6db331a35918fc6a4958f7fb4c6f235a86f74f8e0",
+          "blobPath": "blobs/sha256/06/06ca95d152cebd84d9b67ca6db331a35918fc6a4958f7fb4c6f235a86f74f8e0"
+        }
+      ],
       "externalLicenseEvidence": [],
       "authentication": {
         "registrySignature": "VERIFIED",
@@ -10922,12 +10725,12 @@
         "scan": "VERIFIED"
       },
       "artifactEvidence": {
-        "archiveSha256": "70917174502b6c8de892178398978b7bb8702ab284f93b5c47592b458e8c012c",
-        "provenanceSha256": "8226721ffdaac70ba8e041d0ccceefce9261f59096d7d5fbfbeb5c182d6ed29f",
-        "registrySignatureSha256": "c825afee3d7016fdb51883be14208fb10faf02e5a6a49734dccd640cd7b2820c",
-        "scanSha256": "0f91db3a5d0a8ae945baaad88b713cc7925fcd1b2786d7e71f1012cc576ec530"
+        "archiveSha256": "bf1df39c51a69bf3cf137b344ab449443e5931c7e0431200eabd975b40ea8d52",
+        "provenanceSha256": "151b453c71a85ea5272015bd80257cb3b1edf0ab3362c10bedca554a25a7a839",
+        "registrySignatureSha256": "509ecff81da898fb4be75dc582a207ba3e4d99deb4a4661ccbfdd16388eba2c4",
+        "scanSha256": "abba7806ace6be47161b8d420143053524485c3be825fc8e2ca1a49c4ffead24"
       },
-      "registryUrl": "https://registry.npmjs.org/@rolldown/binding-wasm32-wasi/-/binding-wasm32-wasi-1.2.19.tgz",
+      "registryUrl": "https://registry.npmjs.org/@rolldown/binding-wasm32-wasi/-/binding-wasm32-wasi-1.3.4.tgz",
       "sourceReference": "git+https://github.com/rolldown/rolldown.git",
       "sourceUrl": "https://github.com/rolldown/rolldown",
       "packageAuthor": null,
@@ -10945,9 +10748,9 @@
     },
     {
       "dependencyPath": "node_modules/@rolldown/binding-win32-arm64-msvc",
-      "artifactId": "8a75002fd2492d6b5614891f447235424c57c8bab85b33fc8eb984a80e0d83a1",
+      "artifactId": "db5f010e8071c76cb09dc58d724e25dd4ab903c4add19b508ca0d55942f66113",
       "name": "@rolldown/binding-win32-arm64-msvc",
-      "version": "1.2.19",
+      "version": "1.3.4",
       "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
@@ -10972,12 +10775,12 @@
         "scan": "VERIFIED"
       },
       "artifactEvidence": {
-        "archiveSha256": "e782467247f8c8b55d209dc637fee73ea35629724ff109c7cb199ea20a820bd0",
-        "provenanceSha256": "fea8ed64178a24ed1287f70eb629a0119b8ef1e0c9f6447958edeae03cacc6f2",
-        "registrySignatureSha256": "b00f7afe2bbdc78e453441ee16a000f06e61871c21dc6ee45026f75f7a77c327",
-        "scanSha256": "00f48c0e0f4bc00fe33ba5fcedfb7caf7376837e5d9b627c77ea4c40345a5dbd"
+        "archiveSha256": "3e85e95ad3379ce9d22ef5de88519af6bfe376f062db56ffbad3b66bcbd448fd",
+        "provenanceSha256": "8b47a85bae04e00eccb2e4fb74fdaac4dcb5e59bdeba10aa56a3a30f079daaa9",
+        "registrySignatureSha256": "0eb82ec0a602d2a2250960d40c46339dcfc5067c0677b7242338cb8a27fdbf55",
+        "scanSha256": "255337b6c8fb114cf630df685de463727f02dea3e2b94f857689d251c576c24a"
       },
-      "registryUrl": "https://registry.npmjs.org/@rolldown/binding-win32-arm64-msvc/-/binding-win32-arm64-msvc-1.2.19.tgz",
+      "registryUrl": "https://registry.npmjs.org/@rolldown/binding-win32-arm64-msvc/-/binding-win32-arm64-msvc-1.3.4.tgz",
       "sourceReference": "git+https://github.com/rolldown/rolldown.git",
       "sourceUrl": "https://github.com/rolldown/rolldown",
       "packageAuthor": null,
@@ -10997,9 +10800,9 @@
     },
     {
       "dependencyPath": "node_modules/@rolldown/binding-win32-x64-msvc",
-      "artifactId": "0c3fed0c28058ae2339e18b70a5c19cbb0dca1fa8e00a4df2fe4147793d4e607",
+      "artifactId": "596d8533ddaf56e24e72af06e15aeef67c6fdf1cdc764241879c551bfac83306",
       "name": "@rolldown/binding-win32-x64-msvc",
-      "version": "1.2.19",
+      "version": "1.3.4",
       "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
@@ -11024,12 +10827,12 @@
         "scan": "VERIFIED"
       },
       "artifactEvidence": {
-        "archiveSha256": "bcd1d2b85e153e5a5de22d597385029d940e672c847e487085cc0c4909e93cf0",
-        "provenanceSha256": "91d9163f3593e28e40479a5076db86e6591d557428003a6de15ada3a4a9c99c9",
-        "registrySignatureSha256": "1b6d4edaaab78fc4ed6e6f52ff44cfa95fcceb3e9586fdd6b5e77f4a9a607c0c",
-        "scanSha256": "44f0d994a784bba2b52555089258fd3cb27c167e6a678324d256c97cff8c83bf"
+        "archiveSha256": "a0e5918b85c641726ec5c058cdeb50aa8acbb0710eba9b8e9bcb7d9ecb411ffd",
+        "provenanceSha256": "80edd45dcf2a3cd0fbda61ba3a90610364340f7db5453845039bf4abfd990c06",
+        "registrySignatureSha256": "20c506e51442c932ddee04b3e814177219c2406e75c7bfc7a0d501f0a9aabb5e",
+        "scanSha256": "4a6e51b6048f09566d7f30c048650a40e1fc1d1d8ba336d2180f4686d3e1cef6"
       },
-      "registryUrl": "https://registry.npmjs.org/@rolldown/binding-win32-x64-msvc/-/binding-win32-x64-msvc-1.2.19.tgz",
+      "registryUrl": "https://registry.npmjs.org/@rolldown/binding-win32-x64-msvc/-/binding-win32-x64-msvc-1.3.4.tgz",
       "sourceReference": "git+https://github.com/rolldown/rolldown.git",
       "sourceUrl": "https://github.com/rolldown/rolldown",
       "packageAuthor": null,
@@ -11784,62 +11587,6 @@
       "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
       "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
       "optional": false,
-      "platformSelectors": {
-        "cpu": [],
-        "libc": [],
-        "os": []
-      }
-    },
-    {
-      "dependencyPath": "node_modules/@tybys/wasm-util",
-      "artifactId": "a965b630169281e80f01735f6347fe2b188d93fb597e8208c704337fc944a8a0",
-      "name": "@tybys/wasm-util",
-      "version": "0.10.5",
-      "relationship": "DEVELOPMENT_ONLY",
-      "lockfileDeclaredLicenseExpressions": [
-        "MIT"
-      ],
-      "tarballDeclaredLicenseExpression": "MIT",
-      "scanObservedLicenseExpressions": [
-        "MIT"
-      ],
-      "declaredLicenseExpression": "MIT",
-      "concludedLicenseExpression": "MIT",
-      "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
-      "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
-      "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
-      "licenseFilePresence": "PRESENT",
-      "inspectedFiles": [
-        {
-          "path": "package/LICENSE",
-          "kind": "LICENCE",
-          "sha256": "09e436100bf926e78df875ec80cf3d0c643dfec779b52cfe2aa96afa0de714cb",
-          "blobSha256": "09e436100bf926e78df875ec80cf3d0c643dfec779b52cfe2aa96afa0de714cb",
-          "blobPath": "blobs/sha256/09/09e436100bf926e78df875ec80cf3d0c643dfec779b52cfe2aa96afa0de714cb"
-        }
-      ],
-      "externalLicenseEvidence": [],
-      "authentication": {
-        "registrySignature": "VERIFIED",
-        "provenance": "NOT_PUBLISHED",
-        "archive": "VERIFIED",
-        "scan": "VERIFIED"
-      },
-      "artifactEvidence": {
-        "archiveSha256": "faa47a98c13f7ca7663c95fad22987ac484e3bb34f6a7cbf4f0a929fa0380494",
-        "provenanceSha256": "b8610f9011792f05aa073b02db308b35d604fc1dd16797a1a4b5db23d3d7d6c4",
-        "registrySignatureSha256": "0bbef6459f4cdbb69babc65dcccc5303092993f43987238dc615cc8aaae45659",
-        "scanSha256": "23b8eb88b516b8bba633a458370d010c3e22bd80c33c68a51334d909316515cb"
-      },
-      "registryUrl": "https://registry.npmjs.org/@tybys/wasm-util/-/wasm-util-0.10.5.tgz",
-      "sourceReference": "https://github.com/toyobayashi/wasm-util.git",
-      "sourceUrl": "https://github.com/toyobayashi/wasm-util",
-      "packageAuthor": "toyobayashi",
-      "packageTarballScope": false,
-      "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
-      "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
-      "optional": true,
       "platformSelectors": {
         "cpu": [],
         "libc": [],
@@ -32950,6 +32697,74 @@
       }
     },
     {
+      "dependencyPath": "node_modules/napi-windows-process-start-time",
+      "artifactId": "33abbc309ce03b7e964da04d82ccc91df784538b73f156e6e64a00529eebea15",
+      "name": "napi-windows-process-start-time",
+      "version": "0.1.0",
+      "relationship": "DEVELOPMENT_ONLY",
+      "lockfileDeclaredLicenseExpressions": [
+        "MIT"
+      ],
+      "tarballDeclaredLicenseExpression": "MIT",
+      "scanObservedLicenseExpressions": [
+        "MIT"
+      ],
+      "declaredLicenseExpression": "MIT",
+      "concludedLicenseExpression": "MIT",
+      "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
+      "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
+      "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
+      "licenseFilePresence": "PRESENT",
+      "inspectedFiles": [
+        {
+          "path": "package/LICENSE",
+          "kind": "LICENCE",
+          "sha256": "a5fe7fa0c6e92903feb544166a42404b617dc468301df3c9d722b56ed52bd143",
+          "blobSha256": "a5fe7fa0c6e92903feb544166a42404b617dc468301df3c9d722b56ed52bd143",
+          "blobPath": "blobs/sha256/a5/a5fe7fa0c6e92903feb544166a42404b617dc468301df3c9d722b56ed52bd143"
+        },
+        {
+          "path": "package/README.md",
+          "kind": "README_ATTRIBUTION",
+          "sha256": "4edea4f70d67b964925a100394754431e9f25062e4bf01465a2e424ecc30c512",
+          "blobSha256": "4edea4f70d67b964925a100394754431e9f25062e4bf01465a2e424ecc30c512",
+          "blobPath": "blobs/sha256/4e/4edea4f70d67b964925a100394754431e9f25062e4bf01465a2e424ecc30c512"
+        }
+      ],
+      "externalLicenseEvidence": [],
+      "authentication": {
+        "registrySignature": "VERIFIED",
+        "provenance": "VERIFIED",
+        "archive": "VERIFIED",
+        "scan": "VERIFIED"
+      },
+      "artifactEvidence": {
+        "archiveSha256": "6042e917030ba3e6d9f477655411f8fe6464edcf319799ab67134c8cbac30496",
+        "provenanceSha256": "efae4b51ba877a9ef9149a41bcfceb37167260bb01a0a0f3adb47d671dd3a93f",
+        "registrySignatureSha256": "a738a8902c8cd1732af623ed9f8eb6b13410b62d7b8192a18101c64ac50e8e20",
+        "scanSha256": "1a4918c960a2d3558150de793ddaab26deab6706f1034a4ca2b2de0c8e6bedcc"
+      },
+      "registryUrl": "https://registry.npmjs.org/napi-windows-process-start-time/-/napi-windows-process-start-time-0.1.0.tgz",
+      "sourceReference": "git+https://github.com/sapphi-red/napi-windows-process-start-time.git",
+      "sourceUrl": "https://github.com/sapphi-red/napi-windows-process-start-time",
+      "packageAuthor": null,
+      "packageTarballScope": false,
+      "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
+      "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
+      "optional": true,
+      "platformSelectors": {
+        "cpu": [
+          "arm64",
+          "x64"
+        ],
+        "libc": [],
+        "os": [
+          "win32"
+        ]
+      }
+    },
+    {
       "dependencyPath": "node_modules/natural-compare",
       "artifactId": "1d325a73047c64384fb782654ac30fcf0e81c17933a8e5bb406256ade1b033b6",
       "name": "natural-compare",
@@ -38061,16 +37876,22 @@
     },
     {
       "dependencyPath": "node_modules/rolldown",
-      "artifactId": "e4cf91b01cb5088938dad68a6f842e5334f795e2e5b575846626f638f081b1f1",
+      "artifactId": "339e125a21ff5682279ec8167a3d8175595956a8c74c4eb4e97a1c474e368fb5",
       "name": "rolldown",
-      "version": "1.2.19",
+      "version": "1.3.4",
       "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
       ],
       "tarballDeclaredLicenseExpression": "MIT",
       "scanObservedLicenseExpressions": [
-        "MIT"
+        "Apache-2.0",
+        "Apache-2.0 AND MIT",
+        "BSD-3-Clause",
+        "MIT",
+        "MIT AND (MIT AND 0BSD) AND (MIT AND BSD-3-Clause) AND Apache-2.0 AND (Apache-2.0 AND MIT) AND BSD-3-Clause",
+        "MIT AND 0BSD",
+        "MIT AND BSD-3-Clause"
       ],
       "declaredLicenseExpression": "MIT",
       "concludedLicenseExpression": "MIT",
@@ -38090,9 +37911,9 @@
         {
           "path": "package/THIRD-PARTY-LICENSE",
           "kind": "THIRD_PARTY_LICENCE",
-          "sha256": "a877291d800ed43692f3f9ae09d8e01cc6f7293ad39d43896059c188ffbb8b7c",
-          "blobSha256": "a877291d800ed43692f3f9ae09d8e01cc6f7293ad39d43896059c188ffbb8b7c",
-          "blobPath": "blobs/sha256/a8/a877291d800ed43692f3f9ae09d8e01cc6f7293ad39d43896059c188ffbb8b7c"
+          "sha256": "06ca95d152cebd84d9b67ca6db331a35918fc6a4958f7fb4c6f235a86f74f8e0",
+          "blobSha256": "06ca95d152cebd84d9b67ca6db331a35918fc6a4958f7fb4c6f235a86f74f8e0",
+          "blobPath": "blobs/sha256/06/06ca95d152cebd84d9b67ca6db331a35918fc6a4958f7fb4c6f235a86f74f8e0"
         }
       ],
       "externalLicenseEvidence": [],
@@ -38103,12 +37924,12 @@
         "scan": "VERIFIED"
       },
       "artifactEvidence": {
-        "archiveSha256": "7eb42b083f2249b010ff29691cd774ab7d95433afca034abd1c48d05da73974b",
-        "provenanceSha256": "c282eecd01412b08ca64dbed0e9c42e9cd0cc26639cf75c73b535de092df80ac",
-        "registrySignatureSha256": "70ebedefb4f39cbea00c9d500f91f7147cbfaac4067996789f41f23edc84bb73",
-        "scanSha256": "16c88b6d0aab5ba17bf33ceaf820f2f9a85c847ab26c84c90e1afed322050a8d"
+        "archiveSha256": "cd99d02e330da298a3c78bd043b7ec230f686392b66ecb7c7373880bc4c18972",
+        "provenanceSha256": "90c716ac7336e56cb93b4d521431676df2999f70c42329e495306575c4a68411",
+        "registrySignatureSha256": "a581629cc38aeac3a557713787624101e826d4856e8cac7bbeacfe608abcfd96",
+        "scanSha256": "e655767a5e7143cb40a700e722ed66cb5f22b425c769354d458bb8cda00670c5"
       },
-      "registryUrl": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.19.tgz",
+      "registryUrl": "https://registry.npmjs.org/rolldown/-/rolldown-1.3.4.tgz",
       "sourceReference": "git+https://github.com/rolldown/rolldown.git",
       "sourceUrl": "https://github.com/rolldown/rolldown",
       "packageAuthor": null,
@@ -40522,9 +40343,9 @@
     },
     {
       "dependencyPath": "node_modules/tar",
-      "artifactId": "c97e35e84b7784b17ade4cd959ce1d260b8c604300f6eba60f98acb8765aefc2",
+      "artifactId": "2936823cd5728d0700c9162b98feec66aa0cd518604320f718588bad7b55e54d",
       "name": "tar",
-      "version": "7.5.23",
+      "version": "7.5.24",
       "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "BlueOak-1.0.0"
@@ -40557,12 +40378,12 @@
         "scan": "VERIFIED"
       },
       "artifactEvidence": {
-        "archiveSha256": "f06b05bbfe79113306c2712c22eb4986808a109c385535842f7ba0dd7429b85a",
-        "provenanceSha256": "9c4ec0478054c461189dfe004aa628122e62fb91f4ccb016e05dadd58360c004",
-        "registrySignatureSha256": "be9b17d2c32bb7078448e2fa2074d886d0586979cde35c531871956cecda9b89",
-        "scanSha256": "9124468f98439b8f78845ecd7648af67013e3770d0f37625b167cdf21316b5d7"
+        "archiveSha256": "f33c4c9ce13453f287affbaf18f227486cdf7c52cd4f9d27100b2af7ec43ad9d",
+        "provenanceSha256": "7e197929c80cfe74995fd0b525e7db814c83f62b9fb6c2e56e681b6f63f6285f",
+        "registrySignatureSha256": "743794d7ad0dd277d370691f14bf4eee3689da750861b5c8038ec8ea9c6b29e9",
+        "scanSha256": "ba5ffbe2daa86d75af219b1dadd58220f24126440a7310a0df5434ecd882a71f"
       },
-      "registryUrl": "https://registry.npmjs.org/tar/-/tar-7.5.23.tgz",
+      "registryUrl": "https://registry.npmjs.org/tar/-/tar-7.5.24.tgz",
       "sourceReference": "https://github.com/isaacs/node-tar.git",
       "sourceUrl": "https://github.com/isaacs/node-tar",
       "packageAuthor": "Isaac Z. Schlueter",
@@ -41173,62 +40994,6 @@
       "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
       "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
       "optional": false,
-      "platformSelectors": {
-        "cpu": [],
-        "libc": [],
-        "os": []
-      }
-    },
-    {
-      "dependencyPath": "node_modules/tslib",
-      "artifactId": "b93a8b3976bef433b153d122f71c517d036e3e3e751a5e735f54571ec03f2d10",
-      "name": "tslib",
-      "version": "2.9.1",
-      "relationship": "DEVELOPMENT_ONLY",
-      "lockfileDeclaredLicenseExpressions": [
-        "0BSD"
-      ],
-      "tarballDeclaredLicenseExpression": "0BSD",
-      "scanObservedLicenseExpressions": [
-        "0BSD"
-      ],
-      "declaredLicenseExpression": "0BSD",
-      "concludedLicenseExpression": "0BSD",
-      "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
-      "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
-      "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
-      "licenseFilePresence": "PRESENT",
-      "inspectedFiles": [
-        {
-          "path": "package/LICENSE.txt",
-          "kind": "LICENCE",
-          "sha256": "210b19e543130388c68654b7497e967119ce17145f66ab7d85688fbd70f08751",
-          "blobSha256": "210b19e543130388c68654b7497e967119ce17145f66ab7d85688fbd70f08751",
-          "blobPath": "blobs/sha256/21/210b19e543130388c68654b7497e967119ce17145f66ab7d85688fbd70f08751"
-        }
-      ],
-      "externalLicenseEvidence": [],
-      "authentication": {
-        "registrySignature": "VERIFIED",
-        "provenance": "NOT_PUBLISHED",
-        "archive": "VERIFIED",
-        "scan": "VERIFIED"
-      },
-      "artifactEvidence": {
-        "archiveSha256": "928f0147dd6fee2f24670c674464fd447197340dcac8b233dce64ccfe65ca45e",
-        "provenanceSha256": "706f825ad7db3a68d4f798d79a9c502a33fdde215330c23dac4e3adc9a6947d6",
-        "registrySignatureSha256": "5749e1b62b25087c0c59a71b6993a1b25bce28d1b9aa856945f901d376e459a7",
-        "scanSha256": "a9b351a3c06df8b7520c51c7f5a0907f471d16b445148ea31fe86542c9232a56"
-      },
-      "registryUrl": "https://registry.npmjs.org/tslib/-/tslib-2.9.1.tgz",
-      "sourceReference": "https://github.com/Microsoft/tslib.git",
-      "sourceUrl": "https://github.com/Microsoft/tslib",
-      "packageAuthor": "Microsoft Corp.",
-      "packageTarballScope": false,
-      "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
-      "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
-      "optional": true,
       "platformSelectors": {
         "cpu": [],
         "libc": [],
@@ -42487,9 +42252,9 @@
     },
     {
       "dependencyPath": "node_modules/vite",
-      "artifactId": "fd484476af8abffdda7001f6256b45e0b1692b1a87d34c30729057d413e588be",
+      "artifactId": "23b705196e94ebd123706a99c29ad320eb536f33eb598eba8e9c611f006514c1",
       "name": "vite",
-      "version": "8.3.8",
+      "version": "8.4.0",
       "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
@@ -42516,9 +42281,9 @@
         {
           "path": "package/LICENSE.md",
           "kind": "LICENCE",
-          "sha256": "a22152baa1aef74402443008e767e7c689a524c0909d19b0431d97f5ab066a13",
-          "blobSha256": "a22152baa1aef74402443008e767e7c689a524c0909d19b0431d97f5ab066a13",
-          "blobPath": "blobs/sha256/a2/a22152baa1aef74402443008e767e7c689a524c0909d19b0431d97f5ab066a13"
+          "sha256": "2766dec1874ab68acb200d6dd68c846482250d7fa245710eced29f6348c51d44",
+          "blobSha256": "2766dec1874ab68acb200d6dd68c846482250d7fa245710eced29f6348c51d44",
+          "blobPath": "blobs/sha256/27/2766dec1874ab68acb200d6dd68c846482250d7fa245710eced29f6348c51d44"
         }
       ],
       "externalLicenseEvidence": [],
@@ -42529,12 +42294,12 @@
         "scan": "VERIFIED"
       },
       "artifactEvidence": {
-        "archiveSha256": "b91c881704f1604ee4cad8a1207b2b9c475ae3b889f34301ebff962167671fbc",
-        "provenanceSha256": "496aa640905b2b279d70af7d32d5360a895a2eca68e073f935f0b8ca219f2dc5",
-        "registrySignatureSha256": "5c4580448db11de8e99a39007c351caf314cccefa4b5eefa6a990d36fc0c17b0",
-        "scanSha256": "a4cfdafc2cab1e6760a8251c68cb310f1e429a5cfc56c184c8eb301e6c76d8c9"
+        "archiveSha256": "a4c24f937d797df2c433a3aad7dc3c30414edc275ee0929088dc785c0a8a15c3",
+        "provenanceSha256": "a589e3a0c93a4e802fe207acee8d376d4d517e0a6fc7e677c11f5e09eb4e651e",
+        "registrySignatureSha256": "71148aee47672671679b30007cd750585c54d1e3b134b932781e9271259ae3ed",
+        "scanSha256": "d83943822f85093ed3346f16c482a1046965ada350096d508d5f5cf37ab4205d"
       },
-      "registryUrl": "https://registry.npmjs.org/vite/-/vite-8.3.8.tgz",
+      "registryUrl": "https://registry.npmjs.org/vite/-/vite-8.4.0.tgz",
       "sourceReference": "git+https://github.com/vitejs/vite.git",
       "sourceUrl": "https://github.com/vitejs/vite",
       "packageAuthor": "Evan You",
@@ -43783,11 +43548,11 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "f1016bd5d8bbf7f9630cbfac69222512c7649d7f98bfc86a4891c31737d7d4dc"
+          "sha256": "56c227e0b8831715d35da6aff848cdb35eb16d06b007f48592f6d4b7d1b6c3b6"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
-          "sha256": "52c19dff6817f47754ca10b39e48d53d94effadebce6e427461a8ee2591593fd"
+          "sha256": "e18f9a01f163943cd3014ffad349dfb72e17c0e931a779343723196c3db90a38"
         },
         {
           "path": "internal/parsing/jsonld/provider/licenses/canonicalize-2.1.0-LICENSE",
@@ -43821,11 +43586,11 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "f1016bd5d8bbf7f9630cbfac69222512c7649d7f98bfc86a4891c31737d7d4dc"
+          "sha256": "56c227e0b8831715d35da6aff848cdb35eb16d06b007f48592f6d4b7d1b6c3b6"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
-          "sha256": "52c19dff6817f47754ca10b39e48d53d94effadebce6e427461a8ee2591593fd"
+          "sha256": "e18f9a01f163943cd3014ffad349dfb72e17c0e931a779343723196c3db90a38"
         },
         {
           "path": "internal/parsing/jsonld/provider/licenses/jsonld-9.0.0-LICENSE",
@@ -43859,11 +43624,11 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "f1016bd5d8bbf7f9630cbfac69222512c7649d7f98bfc86a4891c31737d7d4dc"
+          "sha256": "56c227e0b8831715d35da6aff848cdb35eb16d06b007f48592f6d4b7d1b6c3b6"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
-          "sha256": "52c19dff6817f47754ca10b39e48d53d94effadebce6e427461a8ee2591593fd"
+          "sha256": "e18f9a01f163943cd3014ffad349dfb72e17c0e931a779343723196c3db90a38"
         },
         {
           "path": "internal/parsing/jsonld/provider/licenses/lru-cache-6.0.0-LICENSE",
@@ -43897,11 +43662,11 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "f1016bd5d8bbf7f9630cbfac69222512c7649d7f98bfc86a4891c31737d7d4dc"
+          "sha256": "56c227e0b8831715d35da6aff848cdb35eb16d06b007f48592f6d4b7d1b6c3b6"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
-          "sha256": "52c19dff6817f47754ca10b39e48d53d94effadebce6e427461a8ee2591593fd"
+          "sha256": "e18f9a01f163943cd3014ffad349dfb72e17c0e931a779343723196c3db90a38"
         },
         {
           "path": "internal/parsing/jsonld/provider/licenses/rdf-canonize-5.0.0-LICENSE",
@@ -43921,7 +43686,7 @@
       "id": "jsonld-provider-rolldown",
       "relationship": "GENERATED_FROM_THIRD_PARTY",
       "name": "rolldown",
-      "versionOrRevision": "1.2.19",
+      "versionOrRevision": "1.3.4",
       "licenseAssessments": [
         {
           "scope": "Original bundler-runtime expression incorporated in the JSON-LD provider",
@@ -43931,24 +43696,24 @@
           "distributionDisposition": "PACKED_UNDER_RECORDED_BASIS"
         }
       ],
-      "sourceUrl": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.19.tgz",
+      "sourceUrl": "https://registry.npmjs.org/rolldown/-/rolldown-1.3.4.tgz",
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "f1016bd5d8bbf7f9630cbfac69222512c7649d7f98bfc86a4891c31737d7d4dc"
+          "sha256": "56c227e0b8831715d35da6aff848cdb35eb16d06b007f48592f6d4b7d1b6c3b6"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
-          "sha256": "52c19dff6817f47754ca10b39e48d53d94effadebce6e427461a8ee2591593fd"
+          "sha256": "e18f9a01f163943cd3014ffad349dfb72e17c0e931a779343723196c3db90a38"
         },
         {
-          "path": "internal/parsing/jsonld/provider/licenses/rolldown-1.2.19-LICENSE",
+          "path": "internal/parsing/jsonld/provider/licenses/rolldown-1.3.4-LICENSE",
           "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734"
         }
       ],
       "treeEvidence": null,
       "attributionText": [
-        "Original rolldown copyright and licence notices are retained verbatim in internal/parsing/jsonld/provider/licenses/rolldown-1.2.19-LICENSE."
+        "Original rolldown copyright and licence notices are retained verbatim in internal/parsing/jsonld/provider/licenses/rolldown-1.3.4-LICENSE."
       ],
       "packageTarballScope": true,
       "deployedApplicationScope": "REVIEW_REQUIRED_BY_CONSUMER",
@@ -43973,11 +43738,11 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "f1016bd5d8bbf7f9630cbfac69222512c7649d7f98bfc86a4891c31737d7d4dc"
+          "sha256": "56c227e0b8831715d35da6aff848cdb35eb16d06b007f48592f6d4b7d1b6c3b6"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
-          "sha256": "52c19dff6817f47754ca10b39e48d53d94effadebce6e427461a8ee2591593fd"
+          "sha256": "e18f9a01f163943cd3014ffad349dfb72e17c0e931a779343723196c3db90a38"
         },
         {
           "path": "internal/parsing/jsonld/provider/licenses/setimmediate-1.0.5-LICENSE.txt",
@@ -44011,11 +43776,11 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "f1016bd5d8bbf7f9630cbfac69222512c7649d7f98bfc86a4891c31737d7d4dc"
+          "sha256": "56c227e0b8831715d35da6aff848cdb35eb16d06b007f48592f6d4b7d1b6c3b6"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
-          "sha256": "52c19dff6817f47754ca10b39e48d53d94effadebce6e427461a8ee2591593fd"
+          "sha256": "e18f9a01f163943cd3014ffad349dfb72e17c0e931a779343723196c3db90a38"
         },
         {
           "path": "internal/parsing/jsonld/provider/licenses/yallist-4.0.0-LICENSE",
@@ -44837,11 +44602,11 @@
         },
         {
           "path": "package.json",
-          "sha256": "a22804771ac384f1d11de03ab5a76a7b5161dde365e697b2a593eda0023ae5ea"
+          "sha256": "46dd6c503145e611d7de4779563c3cfd53237603d630c7122c3a88c15ce5e407"
         },
         {
           "path": "package-lock.json",
-          "sha256": "2378e0e16ece86307ea8c0ce36d8496501b4ea5e1e6bbc20b003ea67d1c31bb9"
+          "sha256": "71a5e68b151da6c03e9c8f5755e5a310e6c66bc7f8ccf01c89f595e15ec6aa8e"
         }
       ],
       "treeEvidence": null,

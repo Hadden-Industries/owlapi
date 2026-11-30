@@ -1,0 +1,92 @@
+{
+  "artifactId": "47dfe6045767e31a3323af83a532198ae1249b71c2854b9bddc1597a54de5eaf",
+  "evidence": {
+    "archiveRoot": "package",
+    "compressedBytes": 8917053,
+    "duplicateEntries": [],
+    "entries": [
+      {
+        "path": "package/README.md",
+        "sha256": "ac6d866d042c697683cb134124829f21b997f1dcf00dc69d33def096a3bb30b2",
+        "size": 112,
+        "type": "FILE"
+      },
+      {
+        "path": "package/package.json",
+        "sha256": "41912b44a5ba5b3c6e25783a5f03af47eb50484918dba2fce66dd8e5a519b140",
+        "size": 891,
+        "type": "FILE"
+      },
+      {
+        "path": "package/rolldown-binding.linux-arm64-gnu.node",
+        "sha256": "472a415b2ea672e7a551c54d0413a5d8ee2bcf73f1202b5c5b1b4e53e6024246",
+        "size": 19994912,
+        "type": "FILE"
+      }
+    ],
+    "evidenceFiles": [],
+    "expandedBytes": 19995915,
+    "packageIdentity": {
+      "author": null,
+      "homepage": "https://rolldown.rs/",
+      "license": "MIT",
+      "name": "@rolldown/binding-linux-arm64-gnu",
+      "repository": {
+        "directory": "packages/rolldown",
+        "type": "git",
+        "url": "git+https://github.com/rolldown/rolldown.git"
+      },
+      "version": "1.3.4"
+    },
+    "packageMetadata": {
+      "bugs": {
+        "url": "https://github.com/rolldown/rolldown/issues"
+      },
+      "cpu": [
+        "arm64"
+      ],
+      "description": "Fast JavaScript/TypeScript bundler in Rust with Rollup-compatible API.",
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      },
+      "files": [
+        "rolldown-binding.linux-arm64-gnu.node"
+      ],
+      "homepage": "https://rolldown.rs/",
+      "keywords": [
+        "bundler",
+        "esbuild",
+        "parcel",
+        "rolldown",
+        "rollup",
+        "webpack"
+      ],
+      "libc": [
+        "glibc"
+      ],
+      "license": "MIT",
+      "main": "rolldown-binding.linux-arm64-gnu.node",
+      "name": "@rolldown/binding-linux-arm64-gnu",
+      "os": [
+        "linux"
+      ],
+      "publishConfig": {
+        "access": "public",
+        "registry": "https://registry.npmjs.org/"
+      },
+      "repository": {
+        "directory": "packages/rolldown",
+        "type": "git",
+        "url": "git+https://github.com/rolldown/rolldown.git"
+      },
+      "version": "1.3.4"
+    },
+    "physicalEntryCount": 3,
+    "tarball": {
+      "bytes": 8917053,
+      "sha256": "65f3a1d829a842439b835bd26f9e005738ab6244c23709bb33e42cc03c945eda"
+    }
+  },
+  "kind": "ARCHIVE_INVENTORY",
+  "schemaVersion": 1
+}

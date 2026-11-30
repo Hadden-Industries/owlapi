@@ -1,9 +1,9 @@
 import { _ as setSecret, a as freezePayload, c as hashBytes, g as setOutput, h as setFailed, i as assertWorkspacePath, l as selectArtifactGroups, m as info, n as retainArtifact, o as inspectArchive, p as getInput, r as assertSameManifest, s as materializeArchive, u as artifact_transport_policy_default } from "./transport.mjs";
-import { crc32 } from "node:zlib";
 import { randomUUID } from "node:crypto";
 import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { setTimeout as setTimeout$1 } from "node:timers/promises";
+import { crc32 } from "node:zlib";
 import { fork } from "node:child_process";
 // tooling/artifact-transport/collection.mjs
 /** Collect verified copies with bounded downloads and newly owned output. */

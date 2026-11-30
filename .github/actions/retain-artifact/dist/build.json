@@ -10,7 +10,7 @@
     "docs/provenance/npm-package-evidence.schema.json": "fcd97da070219a34d76e856c36d393a63dc76e693d407d96a49d372abc471b0d",
     ".github/actions/retain-artifact/action.yml": "a5e7adc8efa443f8438409068d889ff0e0de3f1245872115a59ffea4c72734f9",
     ".github/actions/collect-artifacts/action.yml": "a9cf39f65db3adadbb9c6fce40717e97df0753deda9273e4964156a81d77ea66",
-    "package-lock.json": "2378e0e16ece86307ea8c0ce36d8496501b4ea5e1e6bbc20b003ea67d1c31bb9",
+    "package-lock.json": "71a5e68b151da6c03e9c8f5755e5a310e6c66bc7f8ccf01c89f595e15ec6aa8e",
     "scripts/release-zip-core.mjs": "c776a557d26bb7c40612528fe24c7c1906d25eb7824c1feb3e1205c12b53412d",
     "scripts/build-artifact-action.mjs": "c8e790a10026d0e1ac8374cba97e8399baf9f45b79af9f028291e7fd3d3e2eee",
     "scripts/artifact-tool-evidence.mjs": "9a3539c1ad20a8018337024a31e04497fd66477f85301973b2018c4d05cf9800",
@@ -25,9 +25,9 @@
     "tooling/artifact-transport/transport.mjs": "cd82a46d995a72b08666caa82b94c18165456b76131d82490e8914916a748a56"
   },
   "outputs": {
-    "action.mjs": "eaa8fc2a7f3210db3b1bc3e081420bdc428419f80df0eea41194795311362dbb",
-    "sdk-worker.mjs": "52822f20be8154798b8d3ac41c3f4782674c68f214574507e2836761b18545a7",
-    "transport.mjs": "6ef0f612dbfb3ef2820e1cae4f088a4f95cb0fba4503889e3e987d1f2cbadb69",
+    "action.mjs": "663ed9d887767e9a501fc1d70e5757fab2fe989bc77b1977283719d0a0fdd8f8",
+    "sdk-worker.mjs": "0bf6cb8b82af6e25c656655eb4492b0c5cbc82f83e834c0b668e784e639584b6",
+    "transport.mjs": "472f4bca0322a69f96364d31a098e353ac6cff561d7d56e05be43b0c95993b83",
     "third-party-licenses.txt": "0824ea9f33b3e6f166ce6315b27c3faef5a24e1700a64a051a9c655563fb70a5"
   }
 }

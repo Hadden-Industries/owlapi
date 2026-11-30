@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
-import * as os$1 from "os";
-import os, { EOL } from "os";
+import * as os from "os";
+import os$1, { EOL } from "os";
 import * as crypto from "crypto";
 import * as fs from "fs";
 import { constants, promises } from "fs";
@@ -14,7 +14,7 @@ import { createHash } from "node:crypto";
 import "string_decoder";
 import "child_process";
 import "timers";
-import { lstat, mkdir, open, readdir, realpath, writeFile } from "node:fs/promises";
+import { lstat as lstat$1, mkdir as mkdir$1, open as open$1, readdir as readdir$1, realpath, writeFile as writeFile$1 } from "node:fs/promises";
 import { dirname, relative, resolve as resolve$1, sep } from "node:path";
 // \0rolldown/runtime.js
 var __create = Object.create;
@@ -32,22 +32,24 @@ var __esmMin = (fn, res, err) => () => {
 	}
 };
 var __commonJSMin = (cb, mod) => () => (mod || (cb((mod = { exports: {} }).exports, mod, mod.exports), cb = null), mod.exports);
-var __exportAll = (all, no_symbols) => {
-	let target = {};
+var __exportAll = (all, flags) => {
+	let target = Object.setPrototypeOf({}, null);
 	for (var name in all) __defProp(target, name, {
 		get: all[name],
 		enumerable: true
 	});
-	if (!no_symbols) __defProp(target, Symbol.toStringTag, { value: "Module" });
-	return target;
+	if (!(flags & 1)) __defProp(target, Symbol.toStringTag, { value: "Module" });
+	return flags & 2 ? target : Object.preventExtensions(target);
 };
 var __copyProps = (to, from, except, desc) => {
-	if (from && typeof from === "object" || typeof from === "function") for (var keys = __getOwnPropNames(from), i = 0, n = keys.length, key; i < n; i++) {
-		key = keys[i];
-		if (!__hasOwnProp.call(to, key) && key !== except) __defProp(to, key, {
-			get: ((k) => from[k]).bind(null, key),
-			enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable
-		});
+	if (from && typeof from === "object" || typeof from === "function") {
+		for (let key of __getOwnPropNames(from)) if (!__hasOwnProp.call(to, key) && key !== except) {
+			desc = __getOwnPropDesc(from, key);
+			__defProp(to, key, {
+				get: desc && desc.get && !desc.configurable ? desc.get : () => from[key],
+				enumerable: !desc || desc.enumerable
+			});
+		}
 	}
 	return to;
 };
@@ -120,7 +122,7 @@ function toCommandProperties(annotationProperties) {
 */
 function issueCommand(command, properties, message) {
 	const cmd = new Command(command, properties, message);
-	process.stdout.write(cmd.toString() + os$1.EOL);
+	process.stdout.write(cmd.toString() + os.EOL);
 }
 var CMD_STRING = "::";
 var Command = class {
@@ -159,14 +161,14 @@ function issueFileCommand(command, message) {
 	const filePath = process.env[`GITHUB_${command}`];
 	if (!filePath) throw new Error(`Unable to find environment variable for file command ${command}`);
 	if (!fs.existsSync(filePath)) throw new Error(`Missing file at path: ${filePath}`);
-	fs.appendFileSync(filePath, `${toCommandValue(message)}${os$1.EOL}`, { encoding: "utf8" });
+	fs.appendFileSync(filePath, `${toCommandValue(message)}${os.EOL}`, { encoding: "utf8" });
 }
 function prepareKeyValueMessage(key, value) {
 	const delimiter = `ghadelimiter_${crypto.randomUUID()}`;
 	const convertedValue = toCommandValue(value);
 	if (key.includes(delimiter)) throw new Error(`Unexpected input: name should not contain the delimiter "${delimiter}"`);
 	if (convertedValue.includes(delimiter)) throw new Error(`Unexpected input: value should not contain the delimiter "${delimiter}"`);
-	return `${key}<<${delimiter}${os$1.EOL}${convertedValue}${os$1.EOL}${delimiter}`;
+	return `${key}<<${delimiter}${os.EOL}${convertedValue}${os.EOL}${delimiter}`;
 }
 // tooling/artifact-transport/node_modules/@actions/http-client/lib/proxy.js
 function getProxyUrl(reqUrl) {
@@ -185,8 +187,7 @@ function getProxyUrl(reqUrl) {
 }
 function checkBypass(reqUrl) {
 	if (!reqUrl.hostname) return false;
-	const reqHost = reqUrl.hostname;
-	if (isLoopbackAddress(reqHost)) return true;
+	if (isLoopbackAddress(reqUrl.hostname)) return true;
 	const noProxy = process.env["no_proxy"] || process.env["NO_PROXY"] || "";
 	if (!noProxy) return false;
 	let reqPort;
@@ -1970,7 +1971,7 @@ var require_dispatcher_base = /* @__PURE__ */ __commonJSMin(((exports, module) =
 		get webSocketOptions() {
 			return {
 				maxFragments: this[kWebSocketOptions].maxFragments ?? 131072,
-				maxPayloadSize: this[kWebSocketOptions].maxPayloadSize ?? 134217728
+				maxPayloadSize: this[kWebSocketOptions].maxPayloadSize ?? 0x8000000
 			};
 		}
 		get eventSourceOptions() {
@@ -5287,9 +5288,7 @@ Content-Type: ${value.type || "application/octet-stream"}\r\n\r\n`);
 	* @param {import('./response').Response|import('./request').Request} requestOrResponse
 	*/
 	function bodyMimeType(requestOrResponse) {
-		/** @type {import('./headers').HeadersList} */
-		const headers = requestOrResponse[kState].headersList;
-		const mimeType = extractMimeType(headers);
+		const mimeType = extractMimeType(requestOrResponse[kState].headersList);
 		if (mimeType === "failure") return null;
 		return mimeType;
 	}
@@ -6270,7 +6269,7 @@ var require_client_h2 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		});
 		return {
 			version: "h2",
-			defaultPipelining: Infinity,
+			defaultPipelining: 1e400,
 			write(...args) {
 				return writeH2(client, ...args);
 			},
@@ -9655,7 +9654,7 @@ var require_pending_interceptors_formatter = /* @__PURE__ */ __commonJSMin(((exp
 				"Status code": statusCode,
 				Persistent: persist ? PERSISTENT : NOT_PERSISTENT,
 				Invocations: timesInvoked,
-				Remaining: persist ? Infinity : times - timesInvoked
+				Remaining: persist ? 1e400 : times - timesInvoked
 			}));
 			this.logger.table(withPrettyHeaders);
 			return this.transform.read().toString();
@@ -10105,7 +10104,7 @@ var require_dns = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			pick: interceptorOpts?.pick ?? null,
 			dualStack,
 			affinity,
-			maxItems: interceptorOpts?.maxItems ?? Infinity
+			maxItems: interceptorOpts?.maxItems ?? 1e400
 		});
 		return (dispatch) => {
 			return function dnsInterceptor(origDispatchOpts, handler) {
@@ -13180,7 +13179,7 @@ var require_cache = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			}
 			return true;
 		}
-		#internalMatchAll(request, options, maxResponses = Infinity) {
+		#internalMatchAll(request, options, maxResponses = 1e400) {
 			let r = null;
 			if (request !== void 0) {
 				if (request instanceof Request) {
@@ -16801,7 +16800,7 @@ var __awaiter$6 = function(thisArg, _arguments, P, generator) {
 		step((generator = generator.apply(thisArg, _arguments || [])).next());
 	});
 };
-var { access, appendFile, writeFile: writeFile$1 } = promises;
+var { access, appendFile, writeFile } = promises;
 var SUMMARY_ENV_VAR = "GITHUB_STEP_SUMMARY";
 var Summary = class {
 	constructor() {
@@ -16852,7 +16851,7 @@ var Summary = class {
 		return __awaiter$6(this, void 0, void 0, function* () {
 			const overwrite = !!(options === null || options === void 0 ? void 0 : options.overwrite);
 			const filePath = yield this.filePath();
-			yield (overwrite ? writeFile$1 : appendFile)(filePath, this._buffer, { encoding: "utf8" });
+			yield (overwrite ? writeFile : appendFile)(filePath, this._buffer, { encoding: "utf8" });
 			return this.emptyBuffer();
 		});
 	}
@@ -17055,14 +17054,14 @@ var Summary = class {
 	}
 };
 new Summary();
-var { chmod, copyFile, lstat: lstat$1, mkdir: mkdir$1, open: open$1, readdir: readdir$1, rename, rm: rm$1, rmdir, stat: stat$1, symlink, unlink } = fs.promises;
+var { chmod, copyFile, lstat, mkdir, open, readdir, rename, rm, rmdir, stat, symlink, unlink } = fs.promises;
 process.platform;
 fs.constants.O_RDONLY;
 process.platform;
 events.EventEmitter;
 events.EventEmitter;
-os.platform();
-os.arch();
+os$1.platform();
+os$1.arch();
 /**
 * The code to exit an action
 */
@@ -17132,7 +17131,7 @@ function getInput(name, options) {
 */
 function setOutput(name, value) {
 	if (process.env["GITHUB_OUTPUT"] || "") return issueFileCommand("OUTPUT", prepareKeyValueMessage(name, value));
-	process.stdout.write(os$1.EOL);
+	process.stdout.write(os.EOL);
 	issueCommand("set-output", { name }, toCommandValue(value));
 }
 /**
@@ -17172,7 +17171,7 @@ function warning(message, properties = {}) {
 * @param message info message
 */
 function info(message) {
-	process.stdout.write(message + os$1.EOL);
+	process.stdout.write(message + os.EOL);
 }
 var artifact_transport_policy_default = {
 	version: 1,
@@ -17185,8 +17184,8 @@ var artifact_transport_policy_default = {
 	collectionDeadlineMilliseconds: 9e5,
 	maximumFiles: 1e4,
 	maximumVisitedEntries: 2e4,
-	maximumPayloadBytes: 1073741824,
-	maximumArchiveBytes: 1075838976,
+	maximumPayloadBytes: 0x40000000,
+	maximumArchiveBytes: 0x40200000,
 	maximumCollectionDownloadBytes: 4294967296,
 	maximumInventory: 5e3,
 	nameMarker: "--owlart-v1--"
@@ -17257,9 +17256,9 @@ var ZIP_END_OF_CENTRAL_DIRECTORY_SIZE = 22;
 var ZIP_LOCAL_FILE_HEADER_SIZE = 30;
 var ZIP_MAX_COMMENT_BYTES = 65535;
 var ZIP_MAX_ENTRIES = 1e4;
-var ZIP_MAX_UNCOMPRESSED_BYTES = 1073741824;
+var ZIP_MAX_UNCOMPRESSED_BYTES = 0x40000000;
 var ZIP_CENTRAL_FILE_SIGNATURE = 33639248;
-var ZIP_END_OF_CENTRAL_DIRECTORY_SIGNATURE = 101010256;
+var ZIP_END_OF_CENTRAL_DIRECTORY_SIGNATURE = 0x6054b50;
 var ZIP_LOCAL_FILE_SIGNATURE = 67324752;
 var ZIP_FLAG_ENCRYPTED = 1;
 var ZIP_FLAG_UTF8 = 2048;
@@ -17291,7 +17290,7 @@ var readZipArchiveFilesWith = (archiveInput, { crc32, expectedNames, maximumUnco
 	const centralDirectoryBytes = archive.readUInt32LE(endOffset + 12);
 	const centralDirectoryOffset = archive.readUInt32LE(endOffset + 16);
 	if (diskNumber !== 0 || centralDirectoryDisk !== 0 || entriesOnDisk !== entryCount) throw new Error("Multi-disk ZIP archives are not supported.");
-	if (entryCount === 65535 || centralDirectoryBytes === 4294967295 || centralDirectoryOffset === 4294967295) throw new Error("ZIP64 archives are not supported.");
+	if (entryCount === 65535 || centralDirectoryBytes === 0xffffffff || centralDirectoryOffset === 0xffffffff) throw new Error("ZIP64 archives are not supported.");
 	if (entryCount > ZIP_MAX_ENTRIES) throw new Error("ZIP archive exceeds the entry-count safety limit.");
 	if (expectedNames && entryCount !== expectedNames.size) throw new Error("ZIP member count differs from its expected inventory.");
 	if (centralDirectoryOffset + centralDirectoryBytes !== endOffset) throw new Error("ZIP central-directory bounds are invalid.");
@@ -17373,7 +17372,7 @@ async function assertWorkspacePath(base, path, { allowMissing = false } = {}) {
 		ancestor = resolve$1(ancestor, part);
 		let stats;
 		try {
-			stats = await lstat(ancestor);
+			stats = await lstat$1(ancestor);
 		} catch (error) {
 			if (allowMissing && error.code === "ENOENT") return;
 			throw error;
@@ -17396,15 +17395,15 @@ async function freezePayload({ paths, workspace, destination, signal, deadline =
 		fact$1(!/[!*?[\]{}]/u.test(input), "Artifact input must be a literal path");
 		const path = resolve$1(workspace, input);
 		await assertWorkspacePath(base, path);
-		const stats = await lstat(path);
+		const stats = await lstat$1(path);
 		roots.push(stats.isDirectory() ? path : dirname(path));
 		const visit = async (entry) => {
 			guard();
 			fact$1(++visited <= artifact_transport_policy_default.maximumVisitedEntries, "Artifact filesystem census exceeds policy");
-			const stat = await lstat(entry);
+			const stat = await lstat$1(entry);
 			fact$1(!stat.isSymbolicLink(), "Artifact payload contains a symlink");
 			if (stat.isDirectory()) {
-				for (const name of (await readdir(entry)).sort()) if (!name.startsWith(".")) await visit(resolve$1(entry, name));
+				for (const name of (await readdir$1(entry)).sort()) if (!name.startsWith(".")) await visit(resolve$1(entry, name));
 			} else {
 				fact$1(stat.isFile(), "Artifact payload contains a special file");
 				selected.set(entry, stat);
@@ -17426,7 +17425,7 @@ async function freezePayload({ paths, workspace, destination, signal, deadline =
 		folded.add(path.toLowerCase());
 		total += initial.size;
 		fact$1(total <= artifact_transport_policy_default.maximumPayloadBytes, "Artifact payload exceeds byte limit");
-		const file = await open(source, "r");
+		const file = await open$1(source, "r");
 		let bytes;
 		try {
 			const before = await file.stat();
@@ -17444,8 +17443,8 @@ async function freezePayload({ paths, workspace, destination, signal, deadline =
 		} finally {
 			await file.close();
 		}
-		await mkdir(dirname(resolve$1(destination, path)), { recursive: true });
-		await writeFile(resolve$1(destination, path), bytes, { flag: "wx" });
+		await mkdir$1(dirname(resolve$1(destination, path)), { recursive: true });
+		await writeFile$1(resolve$1(destination, path), bytes, { flag: "wx" });
 		manifest.push({
 			path,
 			bytes: bytes.length,
@@ -17490,12 +17489,12 @@ async function materializeArchive(files, destination, { signal, deadline = perfo
 		fact$1(performance.now() < deadline, "Artifact collection deadline exceeded");
 	};
 	guard();
-	await mkdir(destination, { recursive: false });
+	await mkdir$1(destination, { recursive: false });
 	for (const file of files) {
 		guard();
 		portable(file.path);
-		await mkdir(dirname(resolve$1(destination, file.path)), { recursive: true });
-		await writeFile(resolve$1(destination, file.path), file.content, { flag: "wx" });
+		await mkdir$1(dirname(resolve$1(destination, file.path)), { recursive: true });
+		await writeFile$1(resolve$1(destination, file.path), file.content, { flag: "wx" });
 	}
 	guard();
 }

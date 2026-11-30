@@ -1,27 +1,33 @@
-import { C as require_tunnel, D as __require, E as __exportAll, O as __toCommonJS, S as require_undici, T as __esmMin, b as HttpClient, c as hashBytes, d as debug, f as error, k as __toESM, m as info, o as inspectArchive, t as classifyUploadError, u as artifact_transport_policy_default, v as warning, w as __commonJSMin, x as HttpCodes, y as BearerCredentialHandler } from "./transport.mjs";
-import os, { EOL } from "os";
+import { C as require_tunnel, E as __exportAll, O as __toCommonJS, S as require_undici, T as __esmMin, b as HttpClient, c as hashBytes, d as debug, f as error, k as __toESM, m as info, o as inspectArchive, t as classifyUploadError, u as artifact_transport_policy_default, v as warning, w as __commonJSMin, x as HttpCodes, y as BearerCredentialHandler } from "./transport.mjs";
+import os, { EOL as EOL$1 } from "os";
 import * as crypto from "crypto";
-import * as fs$2 from "fs";
-import { existsSync, readFileSync } from "fs";
 import * as path from "path";
 import { normalize, resolve } from "path";
-import { EventEmitter } from "events";
-import http from "node:http";
-import Stream, { Readable, Transform, finished } from "node:stream";
-import buffer from "node:buffer";
-import util, { inspect, types } from "node:util";
-import zlib, { crc32 } from "node:zlib";
-import { createHmac } from "node:crypto";
-import { readFile, readdir, stat } from "node:fs/promises";
-import { resolve as resolve$1 } from "node:path";
-import os$1, { EOL as EOL$1 } from "node:os";
+import os$1, { EOL as EOL$2 } from "node:os";
+import util, { inspect, types as types$1 } from "node:util";
 import process$1 from "node:process";
-import https from "node:https";
+import Stream, { Readable, Transform, finished } from "node:stream";
+import { Buffer as Buffer$1 } from "buffer";
+import { createHmac } from "node:crypto";
+import { EventEmitter } from "events";
+import buffer from "node:buffer";
 import * as stream from "stream";
 import { Readable as Readable$1 } from "stream";
-import { Buffer as Buffer$1 } from "buffer";
-import fs from "node:fs";
-import fs$1, { realpath as realpath$1 } from "fs/promises";
+import http from "node:http";
+import https from "node:https";
+import zlib, { crc32 } from "node:zlib";
+import fs$1 from "node:fs";
+import fs$2, { realpath } from "fs/promises";
+import * as fs from "fs";
+import { existsSync, readFileSync } from "fs";
+import { readFile, readdir, stat } from "node:fs/promises";
+import { resolve as resolve$1 } from "node:path";
+import { createRequire as __createRequire } from "node:module";
+function __require() {
+	const require = __createRequire(import.meta.url);
+	__require = () => require;
+	return require;
+}
 // tooling/artifact-transport/sdk-runner-signals.mjs
 function setSecret(value) {
 	process.send({
@@ -399,8 +405,8 @@ function int64fromString(dec) {
 */
 function int64toString(bitsLow, bitsHigh) {
 	if (bitsHigh >>> 0 <= 2097151) return "" + (TWO_PWR_32_DBL$1 * bitsHigh + (bitsLow >>> 0));
-	let low = bitsLow & 16777215;
-	let mid = (bitsLow >>> 24 | bitsHigh << 8) >>> 0 & 16777215;
+	let low = bitsLow & 0xffffff;
+	let mid = (bitsLow >>> 24 | bitsHigh << 8) >>> 0 & 0xffffff;
 	let high = bitsHigh >> 16 & 65535;
 	let digitA = low + mid * 6777216 + high * 6710656;
 	let digitB = mid + high * 8147497;
@@ -499,7 +505,7 @@ function assertBi(bi) {
 }
 var RE_DECIMAL_STR = /^-?[0-9]+$/;
 var TWO_PWR_32_DBL = 4294967296;
-var HALF_2_PWR_32 = 2147483648;
+var HALF_2_PWR_32 = 0x80000000;
 var SharedPbLong = class {
 	/**
 	* Create a new instance with the given bits.
@@ -838,9 +844,9 @@ function assert(condition, msg) {
 }
 var FLOAT32_MAX = 34028234663852886e22;
 var FLOAT32_MIN = -34028234663852886e22;
-var UINT32_MAX = 4294967295;
-var INT32_MAX = 2147483647;
-var INT32_MIN = -2147483648;
+var UINT32_MAX = 0xffffffff;
+var INT32_MAX = 0x7fffffff;
+var INT32_MIN = -0x80000000;
 function assertInt32(arg) {
 	if (typeof arg !== "number") throw new Error("invalid int 32: " + typeof arg);
 	if (!Number.isInteger(arg) || arg > INT32_MAX || arg < INT32_MIN) throw new Error("invalid int 32: " + arg);
@@ -1649,6 +1655,12 @@ var ReflectionJsonReader = class {
 					if (json === null) return "";
 					if (typeof json !== "string") {
 						e = "extra whitespace";
+						break;
+					}
+					try {
+						encodeURIComponent(json);
+					} catch (e) {
+						e = "invalid UTF8";
 						break;
 					}
 					return json;
@@ -4129,9 +4141,9 @@ var package_exports = /* @__PURE__ */ __exportAll({
 	repository: () => repository,
 	scripts: () => scripts,
 	type: () => type,
-	types: () => types$1,
+	types: () => types,
 	version: () => version$2
-}), name, version$2, description, keywords, homepage, type, main, types$1, exports$1, directories, files, publishConfig, repository, scripts, bugs, dependencies, devDependencies, overrides, package_default;
+}), name, version$2, description, keywords, homepage, type, main, types, exports$1, directories, files, publishConfig, repository, scripts, bugs, dependencies, devDependencies, overrides, package_default;
 var init_package = __esmMin((() => {
 	name = "@actions/artifact";
 	version$2 = "6.3.1";
@@ -4144,7 +4156,7 @@ var init_package = __esmMin((() => {
 	homepage = "https://github.com/actions/toolkit/tree/main/packages/artifact";
 	type = "module";
 	main = "lib/artifact.js";
-	types$1 = "lib/artifact.d.ts";
+	types = "lib/artifact.d.ts";
 	exports$1 = { ".": {
 		"types": "./lib/artifact.d.ts",
 		"import": "./lib/artifact.js"
@@ -4207,7 +4219,7 @@ var init_package = __esmMin((() => {
 		license: "MIT",
 		type,
 		main,
-		types: types$1,
+		types,
 		exports: exports$1,
 		directories,
 		files,
@@ -4559,8 +4571,8 @@ function internalArtifactTwirpClient(options) {
 * @param rootDirectory an absolute root directory path common to all input files that that will be trimmed from the final zip structure
 */
 function validateRootDirectory(rootDirectory) {
-	if (!fs$2.existsSync(rootDirectory)) throw new Error(`The provided rootDirectory ${rootDirectory} does not exist`);
-	if (!fs$2.statSync(rootDirectory).isDirectory()) throw new Error(`The provided rootDirectory ${rootDirectory} is not a valid directory`);
+	if (!fs.existsSync(rootDirectory)) throw new Error(`The provided rootDirectory ${rootDirectory} does not exist`);
+	if (!fs.statSync(rootDirectory).isDirectory()) throw new Error(`The provided rootDirectory ${rootDirectory} is not a valid directory`);
 	info(`Root directory input is valid!`);
 }
 /**
@@ -4573,7 +4585,7 @@ function getUploadZipSpecification(filesToZip, rootDirectory) {
 	rootDirectory = normalize(rootDirectory);
 	rootDirectory = resolve(rootDirectory);
 	for (let file of filesToZip) {
-		const stats = fs$2.lstatSync(file, { throwIfNoEntry: false });
+		const stats = fs.lstatSync(file, { throwIfNoEntry: false });
 		if (!stats) throw new Error(`File ${file} does not exist`);
 		if (!stats.isDirectory()) {
 			file = normalize(file);
@@ -4636,7 +4648,7 @@ var AbortError$1 = class extends Error {
 };
 // tooling/artifact-transport/node_modules/@typespec/ts-http-runtime/dist/esm/logger/log.js
 function log$1(message, ...args) {
-	process$1.stderr.write(`${util.format(message, ...args)}${EOL$1}`);
+	process$1.stderr.write(`${util.format(message, ...args)}${EOL$2}`);
 }
 // tooling/artifact-transport/node_modules/@typespec/ts-http-runtime/dist/esm/env.js
 /**
@@ -4951,7 +4963,7 @@ function createHttpHeaders$1(rawHeaders) {
 *
 * @returns RFC4122 v4 UUID.
 */
-function randomUUID$2() {
+function randomUUID$1() {
 	return globalThis.crypto.randomUUID();
 }
 // tooling/artifact-transport/node_modules/@typespec/ts-http-runtime/dist/esm/pipelineRequest.js
@@ -4990,7 +5002,7 @@ var PipelineRequestImpl = class {
 		this.abortSignal = options.abortSignal;
 		this.onUploadProgress = options.onUploadProgress;
 		this.onDownloadProgress = options.onDownloadProgress;
-		this.requestId = options.requestId || randomUUID$2();
+		this.requestId = options.requestId || randomUUID$1();
 		this.allowInsecureConnection = options.allowInsecureConnection ?? false;
 		this.enableBrowserStreams = options.enableBrowserStreams ?? false;
 		this.requestOverrides = options.requestOverrides;
@@ -5812,7 +5824,7 @@ function isStreamComplete(stream) {
 	});
 }
 function isArrayBuffer(body) {
-	return types.isArrayBuffer(body) || ArrayBuffer.isView(body);
+	return types$1.isArrayBuffer(body) || ArrayBuffer.isView(body);
 }
 function arrayBufferToBuffer(body) {
 	if (Buffer.isBuffer(body)) return body;
@@ -7106,8 +7118,8 @@ var require_has_flag = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 }));
 // node_modules/supports-color/index.js
 var require_supports_color = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var os = __require("os");
-	var tty = __require("tty");
+	var os = (/* @__PURE__ */ __require())("os");
+	var tty = (/* @__PURE__ */ __require())("tty");
 	var hasFlag = require_has_flag();
 	var { env } = process;
 	var forceColor;
@@ -7178,8 +7190,8 @@ var require_node$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	/**
 	* Module dependencies.
 	*/
-	var tty = __require("tty");
-	var util = __require("util");
+	var tty = (/* @__PURE__ */ __require())("tty");
+	var util = (/* @__PURE__ */ __require())("util");
 	/**
 	* This is the Node.js implementation of `debug()`.
 	*/
@@ -7423,8 +7435,8 @@ var require_helpers$1 = /* @__PURE__ */ __commonJSMin(((exports, module, this$7)
 	};
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.req = exports.json = exports.toBuffer = void 0;
-	var http = __importStar(__require("http"));
-	var https = __importStar(__require("https"));
+	var http = __importStar((/* @__PURE__ */ __require())("http"));
+	var https = __importStar((/* @__PURE__ */ __require())("https"));
 	async function toBuffer(stream) {
 		let length = 0;
 		const chunks = [];
@@ -7494,9 +7506,9 @@ var require_dist$3 = /* @__PURE__ */ __commonJSMin(((exports, module, this$6) =>
 	};
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.Agent = void 0;
-	var net = __importStar(__require("net"));
-	var http = __importStar(__require("http"));
-	var https_1 = __require("https");
+	var net = __importStar((/* @__PURE__ */ __require())("net"));
+	var http = __importStar((/* @__PURE__ */ __require())("http"));
+	var https_1 = (/* @__PURE__ */ __require())("https");
 	__exportStar(require_helpers$1(), exports);
 	var INTERNAL = Symbol("AgentBaseInternalState");
 	var Agent = class extends http.Agent {
@@ -7517,7 +7529,7 @@ var require_dist$3 = /* @__PURE__ */ __commonJSMin(((exports, module, this$6) =>
 			return stack.split("\n").some((l) => l.indexOf("(https.js:") !== -1 || l.indexOf("node:https:") !== -1);
 		}
 		incrementSockets(name) {
-			if (this.maxSockets === Infinity && this.maxTotalSockets === Infinity) return null;
+			if (this.maxSockets === 1e400 && this.maxTotalSockets === 1e400) return null;
 			if (!this.sockets[name]) this.sockets[name] = [];
 			const fakeSocket = new net.Socket({ writable: false });
 			this.sockets[name].push(fakeSocket);
@@ -7702,12 +7714,12 @@ var require_dist$2 = /* @__PURE__ */ __commonJSMin(((exports, module, this$4) =>
 	};
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.HttpsProxyAgent = void 0;
-	var net = __importStar(__require("net"));
-	var tls = __importStar(__require("tls"));
-	var assert_1 = __importDefault(__require("assert"));
+	var net = __importStar((/* @__PURE__ */ __require())("net"));
+	var tls = __importStar((/* @__PURE__ */ __require())("tls"));
+	var assert_1 = __importDefault((/* @__PURE__ */ __require())("assert"));
 	var debug_1 = __importDefault(require_src());
 	var agent_base_1 = require_dist$3();
-	var url_1 = __require("url");
+	var url_1 = (/* @__PURE__ */ __require())("url");
 	var parse_proxy_response_1 = require_parse_proxy_response();
 	var debug = (0, debug_1.default)("https-proxy-agent");
 	var setServernameFromNonIpHost = (options) => {
@@ -7848,12 +7860,12 @@ var require_dist$1 = /* @__PURE__ */ __commonJSMin(((exports, module, this$3) =>
 	};
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.HttpProxyAgent = void 0;
-	var net = __importStar(__require("net"));
-	var tls = __importStar(__require("tls"));
+	var net = __importStar((/* @__PURE__ */ __require())("net"));
+	var tls = __importStar((/* @__PURE__ */ __require())("tls"));
 	var debug_1 = __importDefault(require_src());
-	var events_1 = __require("events");
+	var events_1 = (/* @__PURE__ */ __require())("events");
 	var agent_base_1 = require_dist$3();
-	var url_1 = __require("url");
+	var url_1 = (/* @__PURE__ */ __require())("url");
 	var debug = (0, debug_1.default)("http-proxy-agent");
 	/**
 	* The `HttpProxyAgent` implements an HTTP Agent subclass that connects
@@ -8176,7 +8188,7 @@ async function concat$2(sources) {
 }
 // tooling/artifact-transport/node_modules/@typespec/ts-http-runtime/dist/esm/policies/multipartPolicy.js
 function generateBoundary() {
-	return `----AzSDKFormBoundary${randomUUID$2()}`;
+	return `----AzSDKFormBoundary${randomUUID$1()}`;
 }
 function encodeHeaders(headers) {
 	let result = "";
@@ -8569,8 +8581,8 @@ function isError(e) {
 *
 * @returns RFC4122 v4 UUID.
 */
-function randomUUID$1() {
-	return randomUUID$2();
+function randomUUID() {
+	return randomUUID$1();
 }
 /**
 * A constant that indicates whether the environment the code is running is a Node.js compatible environment.
@@ -10141,10 +10153,9 @@ function getOperationArgumentValueFromParameter(operationArguments, parameter, f
 	} else {
 		if (parameterMapper.required) value = {};
 		for (const [propertyName, propertyPath] of Object.entries(parameterPath)) {
-			const propertyMapper = parameterMapper.type.modelProperties[propertyName];
 			const propertyValue = getOperationArgumentValueFromParameter(operationArguments, {
 				parameterPath: propertyPath,
-				mapper: propertyMapper
+				mapper: parameterMapper.type.modelProperties[propertyName]
 			}, fallbackObject);
 			if (propertyValue !== void 0) {
 				if (!value) value = {};
@@ -10216,8 +10227,7 @@ function deserializationPolicy(options = {}) {
 }
 function getOperationResponseMap(parsedResponse) {
 	let result;
-	const request = parsedResponse.request;
-	const operationInfo = getOperationRequestInfo(request);
+	const operationInfo = getOperationRequestInfo(parsedResponse.request);
 	const operationSpec = operationInfo?.operationSpec;
 	if (operationSpec) {
 		if (!operationInfo?.operationResponseGetter) result = operationSpec.responses[parsedResponse.status];
@@ -10226,8 +10236,7 @@ function getOperationResponseMap(parsedResponse) {
 	return result;
 }
 function shouldDeserializeResponse(parsedResponse) {
-	const request = parsedResponse.request;
-	const shouldDeserialize = getOperationRequestInfo(request)?.shouldDeserialize;
+	const shouldDeserialize = getOperationRequestInfo(parsedResponse.request)?.shouldDeserialize;
 	let result;
 	if (shouldDeserialize === void 0) result = true;
 	else if (typeof shouldDeserialize === "boolean") result = shouldDeserialize;
@@ -12138,7 +12147,7 @@ function normalizeProcessEntities(value, htmlEntities) {
 		enabled: value,
 		maxEntitySize: 1e4,
 		maxExpansionDepth: 1e4,
-		maxTotalExpansions: Infinity,
+		maxTotalExpansions: 1e400,
 		maxExpandedLength: 1e5,
 		maxEntityCount: 1e3,
 		allowedTags: null,
@@ -12149,7 +12158,7 @@ function normalizeProcessEntities(value, htmlEntities) {
 		enabled: value.enabled !== false,
 		maxEntitySize: Math.max(1, value.maxEntitySize ?? 1e4),
 		maxExpansionDepth: Math.max(1, value.maxExpansionDepth ?? 1e4),
-		maxTotalExpansions: Math.max(1, value.maxTotalExpansions ?? Infinity),
+		maxTotalExpansions: Math.max(1, value.maxTotalExpansions ?? 1e400),
 		maxExpandedLength: Math.max(1, value.maxExpandedLength ?? 1e5),
 		maxEntityCount: Math.max(1, value.maxEntityCount ?? 1e3),
 		allowedTags: value.allowedTags ?? null,
@@ -12828,7 +12837,7 @@ function parse_int(numStr, base) {
 * @returns {string|number|null} based on infinity option
 */
 function handleInfinity(str, num, options) {
-	const isPositive = num === Infinity;
+	const isPositive = num === 1e400;
 	switch (options.infinity.toLowerCase()) {
 		case "null": return null;
 		case "infinity": return num;
@@ -14183,72 +14192,72 @@ var REDOS_PATTERNS = [
 	}
 ];
 // tooling/artifact-transport/node_modules/is-unsafe/src/contexts/nosql.js
-var sep$2 = "[\"'\\s]*:";
+var sep$1 = "[\"'\\s]*:";
 var NOSQL_PATTERNS = [
 	{
 		id: "nosql-where-operator",
 		description: "$where — executes arbitrary JavaScript server-side in MongoDB",
-		pattern: new RegExp(`\\$where${sep$2}`, "i")
+		pattern: new RegExp(`\\$where${sep$1}`, "i")
 	},
 	{
 		id: "nosql-ne-operator",
 		description: "$ne — \"not equal\" operator used to bypass equality checks",
-		pattern: new RegExp(`\\$ne${sep$2}`, "i")
+		pattern: new RegExp(`\\$ne${sep$1}`, "i")
 	},
 	{
 		id: "nosql-gt-operator",
 		description: "$gt — \"greater than\" used to bypass password/value checks",
-		pattern: new RegExp(`\\$gte?${sep$2}`, "i")
+		pattern: new RegExp(`\\$gte?${sep$1}`, "i")
 	},
 	{
 		id: "nosql-lt-operator",
 		description: "$lt / $lte — \"less than\" bypass variants",
-		pattern: new RegExp(`\\$lte?${sep$2}`, "i")
+		pattern: new RegExp(`\\$lte?${sep$1}`, "i")
 	},
 	{
 		id: "nosql-regex-operator",
 		description: "$regex — can be used to extract data character by character (blind injection)",
-		pattern: new RegExp(`\\$regex${sep$2}`, "i")
+		pattern: new RegExp(`\\$regex${sep$1}`, "i")
 	},
 	{
 		id: "nosql-or-operator",
 		description: "$or — logical OR; used to create always-true conditions",
-		pattern: new RegExp(`\\$or${sep$2}\\s*\\[`, "i")
+		pattern: new RegExp(`\\$or${sep$1}\\s*\\[`, "i")
 	},
 	{
 		id: "nosql-and-operator",
 		description: "$and — logical AND operator injection",
-		pattern: new RegExp(`\\$and${sep$2}\\s*\\[`, "i")
+		pattern: new RegExp(`\\$and${sep$1}\\s*\\[`, "i")
 	},
 	{
 		id: "nosql-nor-operator",
 		description: "$nor — logical NOR operator injection",
-		pattern: new RegExp(`\\$nor${sep$2}\\s*\\[`, "i")
+		pattern: new RegExp(`\\$nor${sep$1}\\s*\\[`, "i")
 	},
 	{
 		id: "nosql-exists-operator",
 		description: "$exists — can enumerate fields to determine schema",
-		pattern: new RegExp(`\\$exists${sep$2}`, "i")
+		pattern: new RegExp(`\\$exists${sep$1}`, "i")
 	},
 	{
 		id: "nosql-in-operator",
 		description: "$in — matches any value in a list; can enumerate values",
-		pattern: new RegExp(`\\$in${sep$2}\\s*\\[`, "i")
+		pattern: new RegExp(`\\$in${sep$1}\\s*\\[`, "i")
 	},
 	{
 		id: "nosql-expr-operator",
 		description: "$expr — allows aggregation expressions in queries (MongoDB 3.6+)",
-		pattern: new RegExp(`\\$expr${sep$2}`, "i")
+		pattern: new RegExp(`\\$expr${sep$1}`, "i")
 	},
 	{
 		id: "nosql-function-operator",
 		description: "$function — executes arbitrary JavaScript in MongoDB 4.4+",
-		pattern: new RegExp(`\\$function${sep$2}`, "i")
+		pattern: new RegExp(`\\$function${sep$1}`, "i")
 	},
 	{
 		id: "nosql-accumulator-operator",
 		description: "$accumulator — custom aggregation with arbitrary JS execution",
-		pattern: new RegExp(`\\$accumulator${sep$2}`, "i")
+		pattern: new RegExp(`\\$accumulator${sep$1}`, "i")
 	},
 	{
 		id: "nosql-proto-pollution",
@@ -15313,7 +15322,7 @@ function resolveName(name, isAttribute, options, matcher, validator) {
 	return isPI ? "?" + result : result;
 }
 // tooling/artifact-transport/node_modules/fast-xml-builder/src/orderedJs2Xml.js
-var EOL$2 = "\n";
+var EOL = "\n";
 /**
 * Detect XML version from the first element of the ordered array input.
 * The first element must be a ?xml processing instruction with a version attribute.
@@ -15341,7 +15350,7 @@ function detectXmlVersionFromArray(jArray, options) {
 */
 function toXml(jArray, options) {
 	let indentation = "";
-	if (options.format) indentation = EOL$2;
+	if (options.format) indentation = EOL;
 	const stopNodeExpressions = [];
 	if (options.stopNodes && Array.isArray(options.stopNodes)) for (let i = 0; i < options.stopNodes.length; i++) {
 		const node = options.stopNodes[i];
@@ -15386,15 +15395,13 @@ function arrToStr(arr, options, indentation, matcher, stopNodeExpressions, qName
 			continue;
 		} else if (tagName === options.cdataPropName) {
 			if (isPreviousElementTag) xmlStr += indentation;
-			const val = tagObj[rawTagName][0][options.textNodeName];
-			const safeVal = safeCdata(val);
+			const safeVal = safeCdata(tagObj[rawTagName][0][options.textNodeName]);
 			xmlStr += `<![CDATA[${safeVal}]]>`;
 			isPreviousElementTag = false;
 			matcher.pop();
 			continue;
 		} else if (tagName === options.commentPropName) {
-			const val = tagObj[rawTagName][0][options.textNodeName];
-			const safeVal = safeComment(val);
+			const safeVal = safeComment(tagObj[rawTagName][0][options.textNodeName]);
 			xmlStr += indentation + `<!--${safeVal}-->`;
 			isPreviousElementTag = true;
 			matcher.pop();
@@ -16411,7 +16418,7 @@ var NativeCRC64 = (() => {
 				return "[Emscripten Module object]";
 			};
 		} else if (ENVIRONMENT_IS_SHELL) {
-			if (typeof process == "object" && typeof __require === "function" || typeof window == "object" || typeof importScripts == "function") throw new Error("not compiled for this environment (did you build to HTML and try to run it not on the web, or set ENVIRONMENT to something - like node - and run it someplace else - like on the web?)");
+			if (typeof process == "object" && typeof /* @__PURE__ */ __require() === "function" || typeof window == "object" || typeof importScripts == "function") throw new Error("not compiled for this environment (did you build to HTML and try to run it not on the web, or set ENVIRONMENT to something - like node - and run it someplace else - like on the web?)");
 			if (typeof scriptArgs != "undefined") arguments_ = scriptArgs;
 			else if (typeof arguments != "undefined") arguments_ = arguments;
 			if (typeof quit == "function") {}
@@ -16581,8 +16588,8 @@ var NativeCRC64 = (() => {
 			assert((max & 3) == 0);
 			if (max == 0) max += 4;
 			HEAPU32[max >> 2] = 34821223;
-			HEAPU32[max + 4 >> 2] = 2310721022;
-			HEAPU32[0] = 1668509029;
+			HEAPU32[max + 4 >> 2] = 0x89bacdfe;
+			HEAPU32[0] = 0x63736d65;
 		}
 		function checkStackCookie() {
 			if (ABORT) return;
@@ -16590,8 +16597,8 @@ var NativeCRC64 = (() => {
 			if (max == 0) max += 4;
 			var cookie1 = HEAPU32[max >> 2];
 			var cookie2 = HEAPU32[max + 4 >> 2];
-			if (cookie1 != 34821223 || cookie2 != 2310721022) abort("Stack overflow! Stack cookie has been overwritten at " + ptrToString(max) + ", expected hex dwords 0x89BACDFE and 0x2135467, but received " + ptrToString(cookie2) + " " + ptrToString(cookie1));
-			if (HEAPU32[0] !== 1668509029) abort("Runtime error: The application has corrupted its heap memory area (address zero)!");
+			if (cookie1 != 34821223 || cookie2 != 0x89bacdfe) abort("Stack overflow! Stack cookie has been overwritten at " + ptrToString(max) + ", expected hex dwords 0x89BACDFE and 0x2135467, but received " + ptrToString(cookie2) + " " + ptrToString(cookie1));
+			if (HEAPU32[0] !== 0x63736d65) abort("Runtime error: The application has corrupted its heap memory area (address zero)!");
 		}
 		(function() {
 			var h16 = /* @__PURE__ */ new Int16Array(1);
@@ -17460,7 +17467,7 @@ var NativeCRC64 = (() => {
 			abort("native code called abort()");
 		}
 		function getHeapMax() {
-			return 2147483648;
+			return 0x80000000;
 		}
 		function emscripten_realloc_buffer(size) {
 			try {
@@ -17483,7 +17490,7 @@ var NativeCRC64 = (() => {
 			let alignUp = (x, multiple) => x + (multiple - x % multiple) % multiple;
 			for (var cutDown = 1; cutDown <= 4; cutDown *= 2) {
 				var overGrownHeapSize = oldSize * (1 + .2 / cutDown);
-				overGrownHeapSize = Math.min(overGrownHeapSize, requestedSize + 100663296);
+				overGrownHeapSize = Math.min(overGrownHeapSize, requestedSize + 0x6000000);
 				var newSize = Math.min(maxHeapSize, alignUp(Math.max(requestedSize, overGrownHeapSize), 65536));
 				if (emscripten_realloc_buffer(newSize)) return true;
 			}
@@ -18141,8 +18148,7 @@ var NativeCRC64 = (() => {
 		VoidPtr.__cache__ = {};
 		Module["VoidPtr"] = VoidPtr;
 		VoidPtr.prototype["__destroy__"] = VoidPtr.prototype.__destroy__ = function() {
-			var self = this.ptr;
-			_emscripten_bind_VoidPtr___destroy___0(self);
+			_emscripten_bind_VoidPtr___destroy___0(this.ptr);
 		};
 		/** @suppress {undefinedVars, duplicate} @this{Object} */ function Crc64Hash() {
 			this.ptr = _emscripten_bind_Crc64Hash_Crc64Hash_0();
@@ -18167,8 +18173,7 @@ var NativeCRC64 = (() => {
 			_emscripten_bind_Crc64Hash_OnFinal_3(self, data, length, result);
 		};
 		Crc64Hash.prototype["__destroy__"] = Crc64Hash.prototype.__destroy__ = function() {
-			var self = this.ptr;
-			_emscripten_bind_Crc64Hash___destroy___0(self);
+			_emscripten_bind_Crc64Hash___destroy___0(this.ptr);
 		};
 		return NativeCRC64.ready;
 	});
@@ -34175,7 +34180,7 @@ var BlobLeaseClient = class {
 			this._isContainer = false;
 			this._containerOrBlobOperation = clientContext.blob;
 		}
-		if (!leaseId) leaseId = randomUUID$1();
+		if (!leaseId) leaseId = randomUUID();
 		this._leaseId = leaseId;
 	}
 	/**
@@ -36519,7 +36524,7 @@ async function streamToBuffer(stream, buffer, offset, end, encoding) {
 */
 async function readStreamToLocalFile(rs, file) {
 	return new Promise((resolve, reject) => {
-		const ws = fs.createWriteStream(file);
+		const ws = fs$1.createWriteStream(file);
 		rs.on("error", (err) => {
 			reject(err);
 		});
@@ -36535,8 +36540,8 @@ async function readStreamToLocalFile(rs, file) {
 *
 * Promisified version of fs.stat().
 */
-var fsStat = util.promisify(fs.stat);
-var fsCreateReadStream = fs.createReadStream;
+var fsStat = util.promisify(fs$1.stat);
+var fsCreateReadStream = fs$1.createReadStream;
 // tooling/artifact-transport/node_modules/@azure/storage-blob/dist/esm/Clients.js
 /**
 * A BlobClient represents a URL to an Azure Storage blob; the blob may be a block blob,
@@ -37275,15 +37280,14 @@ var BlobClient = class BlobClient extends StorageClient {
 			for (let off = offset; off < offset + count; off = off + blockSize) batch.addOperation(async () => {
 				let chunkEnd = offset + count;
 				if (off + blockSize < chunkEnd) chunkEnd = off + blockSize;
-				const stream = (await this.download(off, chunkEnd - off, {
+				await streamToBuffer((await this.download(off, chunkEnd - off, {
 					abortSignal: options.abortSignal,
 					conditions: options.conditions,
 					maxRetryRequests: options.maxRetryRequestsPerBlock,
 					customerProvidedKey: options.customerProvidedKey,
 					contentChecksumAlgorithm: options.contentChecksumAlgorithm,
 					tracingOptions: updatedOptions.tracingOptions
-				})).readableStreamBody;
-				await streamToBuffer(stream, buffer, off - offset, chunkEnd - offset);
+				})).readableStreamBody, buffer, off - offset, chunkEnd - offset);
 				transferProgress += chunkEnd - off;
 				if (options.onProgress) options.onProgress({ loadedBytes: transferProgress });
 			});
@@ -38256,7 +38260,7 @@ var BlockBlobClient = class BlockBlobClient extends BlobClient {
 		const maxSingleShotSize = options.maxSingleShotSize ?? 268435456;
 		if (maxSingleShotSize < 0 || maxSingleShotSize > 268435456) throw new RangeError(`maxSingleShotSize option must be >= 0 and <= ${BLOCK_BLOB_MAX_UPLOAD_BLOB_BYTES}`);
 		if (blockSize === 0) {
-			if (size > 4194304e3 * 5e4) throw new RangeError(`${size} is too larger to upload to a block blob.`);
+			if (size > 2097152e8) throw new RangeError(`${size} is too larger to upload to a block blob.`);
 			if (size > maxSingleShotSize) {
 				blockSize = Math.ceil(size / BLOCK_BLOB_MAX_BLOCKS);
 				if (blockSize < 4194304) blockSize = DEFAULT_BLOB_DOWNLOAD_BLOCK_BYTES;
@@ -38269,7 +38273,7 @@ var BlockBlobClient = class BlockBlobClient extends BlobClient {
 			const numBlocks = Math.floor((size - 1) / blockSize) + 1;
 			if (numBlocks > 5e4) throw new RangeError(`The buffer's size is too big or the BlockSize is too small;the number of blocks must be <= ${BLOCK_BLOB_MAX_BLOCKS}`);
 			const blockList = [];
-			const blockIDPrefix = randomUUID$1();
+			const blockIDPrefix = randomUUID();
 			let transferProgress = 0;
 			const batch = new Batch(options.concurrency);
 			for (let i = 0; i < numBlocks; i++) batch.addOperation(async () => {
@@ -38310,7 +38314,7 @@ var BlockBlobClient = class BlockBlobClient extends BlobClient {
 			return this.uploadSeekableInternal((offset, count) => {
 				return () => fsCreateReadStream(filePath, {
 					autoClose: true,
-					end: count ? offset + count - 1 : Infinity,
+					end: count ? offset + count - 1 : 1e400,
 					start: offset
 				});
 			}, size, {
@@ -38340,7 +38344,7 @@ var BlockBlobClient = class BlockBlobClient extends BlobClient {
 		if (!options.conditions) options.conditions = {};
 		return tracingClient.withSpan("BlockBlobClient-uploadStream", options, async (updatedOptions) => {
 			let blockNum = 0;
-			const blockIDPrefix = randomUUID$1();
+			const blockIDPrefix = randomUUID();
 			let transferProgress = 0;
 			const blockList = [];
 			await new BufferScheduler(stream, bufferSize, maxConcurrency, async (body, length) => {
@@ -40062,10 +40066,10 @@ var require_minimatch = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 // tooling/artifact-transport/node_modules/readdir-glob/index.js
 var require_readdir_glob = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	module.exports = readdirGlob;
-	var fs = __require("fs");
-	var { EventEmitter } = __require("events");
+	var fs = (/* @__PURE__ */ __require())("fs");
+	var { EventEmitter } = (/* @__PURE__ */ __require())("events");
 	var { Minimatch } = require_minimatch();
-	var { resolve } = __require("path");
+	var { resolve } = (/* @__PURE__ */ __require())("path");
 	function readdir(dir, strict) {
 		return new Promise((resolve, reject) => {
 			fs.readdir(dir, { withFileTypes: true }, (err, files) => {
@@ -40703,7 +40707,7 @@ function eachOfArrayLike(coll, iteratee, callback) {
 	for (; index < length; index++) iteratee(coll[index], index, onlyOnce(iteratorCallback));
 }
 function eachOfGeneric(coll, iteratee, callback) {
-	return eachOfLimit$1(coll, Infinity, iteratee, callback);
+	return eachOfLimit$1(coll, 1e400, iteratee, callback);
 }
 /**
 * Like [`each`]{@link module:Collections.each}, except that it passes the key (or index) as the second argument
@@ -42073,7 +42077,7 @@ function concatLimit(coll, limit, iteratee, callback) {
 *
 */
 function concat(coll, iteratee, callback) {
-	return concatLimit$1(coll, Infinity, iteratee, callback);
+	return concatLimit$1(coll, 1e400, iteratee, callback);
 }
 /**
 * The same as [`concat`]{@link module:Collections.concat} but runs only a single async operation at a time.
@@ -43042,7 +43046,7 @@ function groupByLimit(coll, limit, iteratee, callback) {
 *
 */
 function groupBy(coll, iteratee, callback) {
-	return groupByLimit$1(coll, Infinity, iteratee, callback);
+	return groupByLimit$1(coll, 1e400, iteratee, callback);
 }
 /**
 * The same as [`groupBy`]{@link module:Collections.groupBy} but runs only a single async operation at a time.
@@ -43236,7 +43240,7 @@ function mapValuesLimit(obj, limit, iteratee, callback) {
 *
 */
 function mapValues(obj, iteratee, callback) {
-	return mapValuesLimit$1(obj, Infinity, iteratee, callback);
+	return mapValuesLimit$1(obj, 1e400, iteratee, callback);
 }
 /**
 * The same as [`mapValues`]{@link module:Collections.mapValues} but runs only a single async operation at a time.
@@ -44740,7 +44744,7 @@ function timesLimit(count, limit, iteratee, callback) {
 * });
 */
 function times(n, iteratee, callback) {
-	return timesLimit(n, Infinity, iteratee, callback);
+	return timesLimit(n, 1e400, iteratee, callback);
 }
 /**
 * The same as [times]{@link module:ControlFlow.times} but runs only a single async operation at a time.
@@ -45501,7 +45505,7 @@ var init_async = __esmMin((() => {
 }));
 // tooling/artifact-transport/node_modules/graceful-fs/polyfills.js
 var require_polyfills = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var constants = __require("constants");
+	var constants = (/* @__PURE__ */ __require())("constants");
 	var origCwd = process.cwd;
 	var cwd = null;
 	var platform = process.env.GRACEFUL_FS_PLATFORM || process.platform;
@@ -45752,7 +45756,7 @@ var require_polyfills = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 }));
 // tooling/artifact-transport/node_modules/graceful-fs/legacy-streams.js
 var require_legacy_streams = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var Stream = __require("stream").Stream;
+	var Stream = (/* @__PURE__ */ __require())("stream").Stream;
 	module.exports = legacy;
 	function legacy(fs) {
 		return {
@@ -45779,7 +45783,7 @@ var require_legacy_streams = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 			if (this.encoding) this.setEncoding(this.encoding);
 			if (this.start !== void 0) {
 				if ("number" !== typeof this.start) throw TypeError("start must be a Number");
-				if (this.end === void 0) this.end = Infinity;
+				if (this.end === void 0) this.end = 1e400;
 				else if ("number" !== typeof this.end) throw TypeError("end must be a Number");
 				if (this.start > this.end) throw new Error("start must be <= end");
 				this.pos = this.start;
@@ -45856,11 +45860,11 @@ var require_clone = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 }));
 // tooling/artifact-transport/node_modules/graceful-fs/graceful-fs.js
 var require_graceful_fs = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var fs = __require("fs");
+	var fs = (/* @__PURE__ */ __require())("fs");
 	var polyfills = require_polyfills();
 	var legacy = require_legacy_streams();
 	var clone = require_clone();
-	var util = __require("util");
+	var util = (/* @__PURE__ */ __require())("util");
 	/* istanbul ignore next - node 0.x polyfill */
 	var gracefulQueue;
 	var previousSymbol;
@@ -45907,7 +45911,7 @@ var require_graceful_fs = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		})(fs.closeSync);
 		if (/\bgfs4\b/i.test(process.env.NODE_DEBUG || "")) process.on("exit", function() {
 			debug(fs[gracefulQueue]);
-			__require("assert").equal(fs[gracefulQueue].length, 0);
+			(/* @__PURE__ */ __require())("assert").equal(fs[gracefulQueue].length, 0);
 		});
 	}
 	if (!global[gracefulQueue]) publishQueue(global, fs[gracefulQueue]);
@@ -46257,11 +46261,11 @@ var require_isarray$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 }));
 // tooling/artifact-transport/node_modules/lazystream/node_modules/readable-stream/lib/internal/streams/stream.js
 var require_stream$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	module.exports = __require("stream");
+	module.exports = (/* @__PURE__ */ __require())("stream");
 }));
 // tooling/artifact-transport/node_modules/lazystream/node_modules/safe-buffer/index.js
 var require_safe_buffer$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var buffer = __require("buffer");
+	var buffer = (/* @__PURE__ */ __require())("buffer");
 	var Buffer = buffer.Buffer;
 	function copyProps(src, dst) {
 		for (var key in src) dst[key] = src[key];
@@ -46356,7 +46360,7 @@ var require_util$3 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return arg === null || typeof arg === "boolean" || typeof arg === "number" || typeof arg === "string" || typeof arg === "symbol" || typeof arg === "undefined";
 	}
 	exports.isPrimitive = isPrimitive;
-	exports.isBuffer = __require("buffer").Buffer.isBuffer;
+	exports.isBuffer = (/* @__PURE__ */ __require())("buffer").Buffer.isBuffer;
 	function objectToString(o) {
 		return Object.prototype.toString.call(o);
 	}
@@ -46387,7 +46391,7 @@ var require_inherits_browser = /* @__PURE__ */ __commonJSMin(((exports, module) 
 // tooling/artifact-transport/node_modules/inherits/inherits.js
 var require_inherits = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	try {
-		var util = __require("util");
+		var util = (/* @__PURE__ */ __require())("util");
 		/* istanbul ignore next */
 		if (typeof util.inherits !== "function") throw "";
 		module.exports = util.inherits;
@@ -46402,7 +46406,7 @@ var require_BufferList = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		if (!(instance instanceof Constructor)) throw new TypeError("Cannot call a class as a function");
 	}
 	var Buffer = require_safe_buffer$1().Buffer;
-	var util = __require("util");
+	var util = (/* @__PURE__ */ __require())("util");
 	function copyBuffer(src, target, offset) {
 		src.copy(target, offset);
 	}
@@ -46531,7 +46535,7 @@ var require_node = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	/**
 	* For Node.js, simply re-export the core `util.deprecate` function.
 	*/
-	module.exports = __require("util").deprecate;
+	module.exports = (/* @__PURE__ */ __require())("util").deprecate;
 }));
 // tooling/artifact-transport/node_modules/lazystream/node_modules/readable-stream/lib/_stream_writable.js
 var require__stream_writable = /* @__PURE__ */ __commonJSMin(((exports, module) => {
@@ -47226,7 +47230,7 @@ var require__stream_readable = /* @__PURE__ */ __commonJSMin(((exports, module) 
 	var isArray = require_isarray$1();
 	var Duplex;
 	Readable.ReadableState = ReadableState;
-	__require("events").EventEmitter;
+	(/* @__PURE__ */ __require())("events").EventEmitter;
 	var EElistenerCount = function(emitter, type) {
 		return emitter.listeners(type).length;
 	};
@@ -47241,7 +47245,7 @@ var require__stream_readable = /* @__PURE__ */ __commonJSMin(((exports, module) 
 	}
 	var util = Object.create(require_util$3());
 	util.inherits = require_inherits();
-	var debugUtil = __require("util");
+	var debugUtil = (/* @__PURE__ */ __require())("util");
 	var debug = void 0;
 	if (debugUtil && debugUtil.debuglog) debug = debugUtil.debuglog("stream");
 	else debug = function() {};
@@ -47957,7 +47961,7 @@ var require__stream_passthrough = /* @__PURE__ */ __commonJSMin(((exports, modul
 }));
 // tooling/artifact-transport/node_modules/lazystream/node_modules/readable-stream/readable.js
 var require_readable$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var Stream = __require("stream");
+	var Stream = (/* @__PURE__ */ __require())("stream");
 	if (process.env.READABLE_STREAM === "disable" && Stream) {
 		module.exports = Stream;
 		exports = module.exports = Stream.Readable;
@@ -47983,7 +47987,7 @@ var require_passthrough$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => 
 }));
 // tooling/artifact-transport/node_modules/lazystream/lib/lazystream.js
 var require_lazystream = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var util = __require("util");
+	var util = (/* @__PURE__ */ __require())("util");
 	var PassThrough = require_passthrough$1();
 	module.exports = {
 		Readable,
@@ -48544,7 +48548,7 @@ var require_eq = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 // tooling/artifact-transport/node_modules/lodash/isLength.js
 var require_isLength = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	/** Used as references for various `Number` constants. */
-	var MAX_SAFE_INTEGER = 9007199254740991;
+	var MAX_SAFE_INTEGER = 0x1fffffffffffff;
 	/**
 	* Checks if `value` is a valid array-like length.
 	*
@@ -48613,7 +48617,7 @@ var require_isArrayLike = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 // tooling/artifact-transport/node_modules/lodash/_isIndex.js
 var require__isIndex = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	/** Used as references for various `Number` constants. */
-	var MAX_SAFE_INTEGER = 9007199254740991;
+	var MAX_SAFE_INTEGER = 0x1fffffffffffff;
 	/** Used to detect unsigned integer values. */
 	var reIsUint = /^(?:0|[1-9]\d*)$/;
 	/**
@@ -50066,7 +50070,7 @@ var init_abort_controller = __esmMin((() => {
 }));
 // tooling/artifact-transport/node_modules/readable-stream/lib/ours/util.js
 var require_util$2 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var bufferModule = __require("buffer");
+	var bufferModule = (/* @__PURE__ */ __require())("buffer");
 	var { format, inspect } = require_inspect();
 	var { codes: { ERR_INVALID_ARG_TYPE } } = require_errors$1();
 	var { kResistStopPropagation, AggregateError, SymbolDispose } = require_primordials();
@@ -50133,7 +50137,7 @@ var require_util$2 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		deprecate(fn, message) {
 			return fn;
 		},
-		addAbortListener: __require("events").addAbortListener || function addAbortListener(signal, listener) {
+		addAbortListener: (/* @__PURE__ */ __require())("events").addAbortListener || function addAbortListener(signal, listener) {
 			if (signal === void 0) throw new ERR_INVALID_ARG_TYPE("signal", "AbortSignal", signal);
 			validateAbortSignal(signal, "signal");
 			validateFunction(listener, "listener");
@@ -50239,7 +50243,7 @@ var require_validators = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @returns {asserts value is number}
 	*/
 	/** @type {validateInt32} */
-	var validateInt32 = hideStackFrames((value, name, min = -2147483648, max = 2147483647) => {
+	var validateInt32 = hideStackFrames((value, name, min = -0x80000000, max = 0x7fffffff) => {
 		if (typeof value !== "number") throw new ERR_INVALID_ARG_TYPE(name, "number", value);
 		if (!NumberIsInteger(value)) throw new ERR_OUT_OF_RANGE(name, "an integer", value);
 		if (value < min || value > max) throw new ERR_OUT_OF_RANGE(name, `>= ${min} && <= ${max}`, value);
@@ -50256,7 +50260,7 @@ var require_validators = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		if (typeof value !== "number") throw new ERR_INVALID_ARG_TYPE(name, "number", value);
 		if (!NumberIsInteger(value)) throw new ERR_OUT_OF_RANGE(name, "an integer", value);
 		const min = positive ? 1 : 0;
-		const max = 4294967295;
+		const max = 0xffffffff;
 		if (value < min || value > max) throw new ERR_OUT_OF_RANGE(name, `>= ${min} && <= ${max}`, value);
 	});
 	/**
@@ -51103,7 +51107,7 @@ var require_destroy = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 // tooling/artifact-transport/node_modules/readable-stream/lib/internal/streams/legacy.js
 var require_legacy = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var { ArrayIsArray, ObjectSetPrototypeOf } = require_primordials();
-	var { EventEmitter: EE } = __require("events");
+	var { EventEmitter: EE } = (/* @__PURE__ */ __require())("events");
 	function Stream(opts) {
 		EE.call(this, opts);
 	}
@@ -51207,7 +51211,7 @@ var require_add_abort_signal = /* @__PURE__ */ __commonJSMin(((exports, module) 
 // tooling/artifact-transport/node_modules/readable-stream/lib/internal/streams/buffer_list.js
 var require_buffer_list = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var { StringPrototypeSlice, SymbolIterator, TypedArrayPrototypeSet, Uint8Array } = require_primordials();
-	var { Buffer } = __require("buffer");
+	var { Buffer } = (/* @__PURE__ */ __require())("buffer");
 	var { inspect } = require_util$2();
 	module.exports = class BufferList {
 		constructor() {
@@ -51380,7 +51384,7 @@ var require_state = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 // tooling/artifact-transport/node_modules/safe-buffer/index.js
 var require_safe_buffer = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	/*! safe-buffer. MIT License. Feross Aboukhadijeh <https://feross.org/opensource> */
-	var buffer = __require("buffer");
+	var buffer = (/* @__PURE__ */ __require())("buffer");
 	var Buffer = buffer.Buffer;
 	function copyProps(src, dst) {
 		for (var key in src) dst[key] = src[key];
@@ -51644,7 +51648,7 @@ var require_string_decoder = /* @__PURE__ */ __commonJSMin(((exports) => {
 var require_from = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var process = require_process();
 	var { PromisePrototypeThen, SymbolAsyncIterator, SymbolIterator } = require_primordials();
-	var { Buffer } = __require("buffer");
+	var { Buffer } = (/* @__PURE__ */ __require())("buffer");
 	var { ERR_INVALID_ARG_TYPE, ERR_STREAM_NULL_VALUES } = require_errors$1().codes;
 	function from(Readable, iterable, opts) {
 		let iterator;
@@ -51721,9 +51725,9 @@ var require_readable = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var { ArrayPrototypeIndexOf, NumberIsInteger, NumberIsNaN, NumberParseInt, ObjectDefineProperties, ObjectKeys, ObjectSetPrototypeOf, Promise, SafeSet, SymbolAsyncDispose, SymbolAsyncIterator, Symbol } = require_primordials();
 	module.exports = Readable;
 	Readable.ReadableState = ReadableState;
-	var { EventEmitter: EE } = __require("events");
+	var { EventEmitter: EE } = (/* @__PURE__ */ __require())("events");
 	var { Stream, prependListener } = require_legacy();
-	var { Buffer } = __require("buffer");
+	var { Buffer } = (/* @__PURE__ */ __require())("buffer");
 	var { addAbortSignal } = require_add_abort_signal();
 	var eos = require_end_of_stream();
 	var debug = require_util$2().debuglog("stream", (fn) => {
@@ -51932,7 +51936,7 @@ var require_readable = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		this._readableState.length = content.length;
 		return this;
 	};
-	var MAX_HWM = 1073741824;
+	var MAX_HWM = 0x40000000;
 	function computeNewHighWaterMark(n) {
 		if (n > MAX_HWM) throw new ERR_OUT_OF_RANGE("size", "<= 1GiB", n);
 		else {
@@ -52552,9 +52556,9 @@ var require_writable = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var { ArrayPrototypeSlice, Error, FunctionPrototypeSymbolHasInstance, ObjectDefineProperty, ObjectDefineProperties, ObjectSetPrototypeOf, StringPrototypeToLowerCase, Symbol, SymbolHasInstance } = require_primordials();
 	module.exports = Writable;
 	Writable.WritableState = WritableState;
-	var { EventEmitter: EE } = __require("events");
+	var { EventEmitter: EE } = (/* @__PURE__ */ __require())("events");
 	var Stream = require_legacy().Stream;
-	var { Buffer } = __require("buffer");
+	var { Buffer } = (/* @__PURE__ */ __require())("buffer");
 	var destroyImpl = require_destroy();
 	var { addAbortSignal } = require_add_abort_signal();
 	var { getHighWaterMark, getDefaultHighWaterMark } = require_state();
@@ -53066,7 +53070,7 @@ var require_writable = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 // tooling/artifact-transport/node_modules/readable-stream/lib/internal/streams/duplexify.js
 var require_duplexify = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var process = require_process();
-	var bufferModule = __require("buffer");
+	var bufferModule = (/* @__PURE__ */ __require())("buffer");
 	var { isReadable, isWritable, isIterable, isNodeStream, isReadableNodeStream, isWritableNodeStream, isDuplexNodeStream, isReadableStream, isWritableStream } = require_utils();
 	var eos = require_end_of_stream();
 	var { AbortError, codes: { ERR_INVALID_ARG_TYPE, ERR_INVALID_RETURN_VALUE } } = require_errors$1();
@@ -54234,7 +54238,7 @@ var require_promises = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 }));
 // tooling/artifact-transport/node_modules/readable-stream/lib/stream.js
 var require_stream = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var { Buffer } = __require("buffer");
+	var { Buffer } = (/* @__PURE__ */ __require())("buffer");
 	var { ObjectDefineProperty, ObjectKeys, ReflectApply } = require_primordials();
 	var { promisify: { custom: customPromisify } } = require_util$2();
 	var { streamReturningOperators, promiseReturningOperators } = require_operators();
@@ -54341,7 +54345,7 @@ var require_stream = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 }));
 // tooling/artifact-transport/node_modules/readable-stream/lib/ours/index.js
 var require_ours = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var Stream = __require("stream");
+	var Stream = (/* @__PURE__ */ __require())("stream");
 	if (Stream && process.env.READABLE_STREAM === "disable") {
 		const promises = Stream.promises;
 		module.exports._uint8ArrayToBuffer = Stream._uint8ArrayToBuffer;
@@ -56802,7 +56806,7 @@ var require_index_min = /* @__PURE__ */ __commonJSMin(((exports) => {
 		var Hs = (r, t) => () => (t || r((t = { exports: {} }).exports, t), t.exports), kn = Hs((r) => {
 			"use strict";
 			Object.defineProperty(r, "__esModule", { value: !0 }), r.tracing = r.metrics = void 0;
-			var t = __require("node:diagnostics_channel");
+			var t = (/* @__PURE__ */ __require())("node:diagnostics_channel");
 			r.metrics = (0, t.channel)("lru-cache:metrics"), r.tracing = (0, t.tracingChannel)("lru-cache");
 		}), An = Hs((r) => {
 			"use strict";
@@ -57457,7 +57461,7 @@ var require_index_min = /* @__PURE__ */ __commonJSMin(((exports) => {
 		var Js = typeof process == "object" && process ? process : {
 			stdout: null,
 			stderr: null
-		}, Ve = __require("node:events"), ei = Nn(__require("node:stream")), Dn = __require("node:string_decoder"), Ln = (r) => !!r && typeof r == "object" && (r instanceof te || r instanceof ei.default || (0, j.isReadable)(r) || (0, j.isWritable)(r));
+		}, Ve = (/* @__PURE__ */ __require())("node:events"), ei = Nn((/* @__PURE__ */ __require())("node:stream")), Dn = (/* @__PURE__ */ __require())("node:string_decoder"), Ln = (r) => !!r && typeof r == "object" && (r instanceof te || r instanceof ei.default || (0, j.isReadable)(r) || (0, j.isWritable)(r));
 		j.isStream = Ln;
 		var Wn = (r) => !!r && typeof r == "object" && r instanceof Ve.EventEmitter && typeof r.pipe == "function" && r.pipe !== ei.default.Writable.prototype.pipe;
 		j.isReadable = Wn;
@@ -57822,7 +57826,7 @@ var require_index_min = /* @__PURE__ */ __commonJSMin(((exports) => {
 		})();
 		Object.defineProperty(E, "__esModule", { value: !0 });
 		E.PathScurry = E.Path = E.PathScurryDarwin = E.PathScurryPosix = E.PathScurryWin32 = E.PathScurryBase = E.PathPosix = E.PathWin32 = E.PathBase = E.ChildrenCache = E.ResolveCache = void 0;
-		var ae = Ys(), re = __require("node:path"), Vn = __require("node:url"), vt = __require("fs"), Yn = Kn(__require("node:fs")), Jn = vt.realpathSync.native, ee = __require("node:fs/promises"), si = Ye(), _t = {
+		var ae = Ys(), re = (/* @__PURE__ */ __require())("node:path"), Vn = (/* @__PURE__ */ __require())("node:url"), vt = (/* @__PURE__ */ __require())("fs"), Yn = Kn((/* @__PURE__ */ __require())("node:fs")), Jn = vt.realpathSync.native, ee = (/* @__PURE__ */ __require())("node:fs/promises"), si = Ye(), _t = {
 			lstatSync: vt.lstatSync,
 			readdir: vt.readdir,
 			readdirSync: vt.readdirSync,
@@ -59121,7 +59125,7 @@ var require_index_min = /* @__PURE__ */ __commonJSMin(((exports) => {
 		"use strict";
 		Object.defineProperty(be, "__esModule", { value: !0 });
 		be.Glob = void 0;
-		var pr = Y(), mr = __require("node:url"), ge = mi(), gr = ts(), we = yi(), wr = typeof process == "object" && process && typeof process.platform == "string" ? process.platform : "linux", as = class {
+		var pr = Y(), mr = (/* @__PURE__ */ __require())("node:url"), ge = mi(), gr = ts(), we = yi(), wr = typeof process == "object" && process && typeof process.platform == "string" ? process.platform : "linux", as = class {
 			absolute;
 			cwd;
 			root;
@@ -59351,7 +59355,7 @@ var require_file = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* https://github.com/archiverjs/node-archiver/blob/master/LICENSE-MIT
 	*/
 	var fs = require_graceful_fs();
-	var path = __require("path");
+	var path = (/* @__PURE__ */ __require())("path");
 	var flatten = require_flatten();
 	var difference = require_difference();
 	var union = require_union();
@@ -59477,12 +59481,12 @@ var require_archiver_utils = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 	* https://github.com/archiverjs/archiver-utils/blob/master/LICENSE
 	*/
 	var fs = require_graceful_fs();
-	var path = __require("path");
+	var path = (/* @__PURE__ */ __require())("path");
 	var isStream = require_is_stream();
 	var lazystream = require_lazystream();
 	var normalizePath = require_normalize_path();
 	var defaults = require_defaults();
-	__require("stream").Stream;
+	(/* @__PURE__ */ __require())("stream").Stream;
 	var PassThrough = require_ours().PassThrough;
 	var utils = module.exports = {};
 	utils.file = require_file();
@@ -59582,7 +59586,7 @@ var require_error = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @license [MIT]{@link https://github.com/archiverjs/node-archiver/blob/master/LICENSE}
 	* @copyright (c) 2012-2014 Chris Talkington, contributors.
 	*/
-	var util = __require("util");
+	var util = (/* @__PURE__ */ __require())("util");
 	var ERROR_CODES = {
 		"ABORTED": "archive was aborted",
 		"DIRECTORYDIRPATHREQUIRED": "diretory dirpath argument must be a non-empty string value",
@@ -59619,12 +59623,12 @@ var require_core = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @license [MIT]{@link https://github.com/archiverjs/node-archiver/blob/master/LICENSE}
 	* @copyright (c) 2012-2014 Chris Talkington, contributors.
 	*/
-	var fs = __require("fs");
+	var fs = (/* @__PURE__ */ __require())("fs");
 	var glob = require_readdir_glob();
 	var async = (init_async(), __toCommonJS(async_exports));
-	var path = __require("path");
+	var path = (/* @__PURE__ */ __require())("path");
 	var util = require_archiver_utils();
-	var inherits = __require("util").inherits;
+	var inherits = (/* @__PURE__ */ __require())("util").inherits;
 	var ArchiverError = require_error();
 	var Transform = require_ours().Transform;
 	var win32 = process.platform === "win32";
@@ -60401,7 +60405,7 @@ var require_util$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		forceLocalTime = forceLocalTime || false;
 		var year = forceLocalTime ? d.getFullYear() : d.getUTCFullYear();
 		if (year < 1980) return 2162688;
-		else if (year >= 2044) return 2141175677;
+		else if (year >= 2044) return 0x7f9fbf7d;
 		var val = {
 			year,
 			month: forceLocalTime ? d.getMonth() : d.getUTCMonth(),
@@ -60434,7 +60438,7 @@ var require_util$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	};
 	util.getLongBytes = function(v) {
 		var buf = Buffer.alloc(4);
-		buf.writeUInt32LE((v & 4294967295) >>> 0, 0);
+		buf.writeUInt32LE((v & 0xffffffff) >>> 0, 0);
 		return buf;
 	};
 	util.getLongBytesValue = function(buf, offset) {
@@ -60593,13 +60597,13 @@ var require_constants$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		PLATFORM_UNIX: 3,
 		PLATFORM_FAT: 0,
 		SIG_LFH: 67324752,
-		SIG_DD: 134695760,
+		SIG_DD: 0x8074b50,
 		SIG_CFH: 33639248,
-		SIG_EOCD: 101010256,
-		SIG_ZIP64_EOCD: 101075792,
-		SIG_ZIP64_EOCD_LOC: 117853008,
+		SIG_EOCD: 0x6054b50,
+		SIG_ZIP64_EOCD: 0x6064b50,
+		SIG_ZIP64_EOCD_LOC: 0x7064b50,
 		ZIP64_MAGIC_SHORT: 65535,
-		ZIP64_MAGIC: 4294967295,
+		ZIP64_MAGIC: 0xffffffff,
 		ZIP64_EXTRA_ID: 1,
 		ZLIB_NO_COMPRESSION: 0,
 		ZLIB_BEST_SPEED: 1,
@@ -60608,8 +60612,8 @@ var require_constants$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		MODE_MASK: 4095,
 		DEFAULT_FILE_MODE: 33188,
 		DEFAULT_DIR_MODE: 16877,
-		EXT_FILE_ATTR_DIR: 1106051088,
-		EXT_FILE_ATTR_FILE: 2175008800,
+		EXT_FILE_ATTR_DIR: 0x41ed0010,
+		EXT_FILE_ATTR_FILE: 0x81a40020,
 		S_IFMT: 61440,
 		S_IFIFO: 4096,
 		S_IFCHR: 8192,
@@ -60635,7 +60639,7 @@ var require_zip_archive_entry = /* @__PURE__ */ __commonJSMin(((exports, module)
 	* Licensed under the MIT license.
 	* https://github.com/archiverjs/node-compress-commons/blob/master/LICENSE-MIT
 	*/
-	var inherits = __require("util").inherits;
+	var inherits = (/* @__PURE__ */ __require())("util").inherits;
 	var normalizePath = require_normalize_path();
 	var ArchiveEntry = require_archive_entry();
 	var GeneralPurposeBit = require_general_purpose_bit();
@@ -60964,7 +60968,7 @@ var require_zip_archive_entry = /* @__PURE__ */ __commonJSMin(((exports, module)
 }));
 // tooling/artifact-transport/node_modules/compress-commons/lib/util/index.js
 var require_util = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	__require("stream").Stream;
+	(/* @__PURE__ */ __require())("stream").Stream;
 	var PassThrough = require_ours().PassThrough;
 	var isStream = require_is_stream();
 	var util = module.exports = {};
@@ -60988,7 +60992,7 @@ var require_archive_output_stream = /* @__PURE__ */ __commonJSMin(((exports, mod
 	* Licensed under the MIT license.
 	* https://github.com/archiverjs/node-compress-commons/blob/master/LICENSE-MIT
 	*/
-	var inherits = __require("util").inherits;
+	var inherits = (/* @__PURE__ */ __require())("util").inherits;
 	var isStream = require_is_stream();
 	var Transform = require_ours().Transform;
 	var ArchiveEntry = require_archive_entry();
@@ -61059,6 +61063,7 @@ var require_archive_output_stream = /* @__PURE__ */ __commonJSMin(((exports, mod
 }));
 // tooling/artifact-transport/node_modules/crc-32/crc32.js
 var require_crc32 = /* @__PURE__ */ __commonJSMin(((exports) => {
+	var define;
 	/*! crc32.js (C) 2014-present SheetJS -- http://sheetjs.com */
 	(function(factory) {
 		if (typeof DO_NOT_EXPORT_CRC === "undefined") {
@@ -61193,7 +61198,7 @@ var require_crc32_stream = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 * https://github.com/archiverjs/node-crc32-stream/blob/master/LICENSE-MIT
 */
 var require_deflate_crc32_stream = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var { DeflateRaw } = __require("zlib");
+	var { DeflateRaw } = (/* @__PURE__ */ __require())("zlib");
 	var crc32 = require_crc32();
 	var DeflateCRC32Stream = class extends DeflateRaw {
 		constructor(options) {
@@ -61252,7 +61257,7 @@ var require_zip_archive_output_stream = /* @__PURE__ */ __commonJSMin(((exports,
 	* Licensed under the MIT license.
 	* https://github.com/archiverjs/node-compress-commons/blob/master/LICENSE-MIT
 	*/
-	var inherits = __require("util").inherits;
+	var inherits = (/* @__PURE__ */ __require())("util").inherits;
 	var crc32 = require_crc32();
 	var { CRC32Stream } = require_lib$1();
 	var { DeflateCRC32Stream } = require_lib$1();
@@ -61534,7 +61539,7 @@ var require_zip_stream = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @license [MIT]{@link https://github.com/archiverjs/node-zip-stream/blob/master/LICENSE}
 	* @copyright (c) 2014 Chris Talkington, contributors.
 	*/
-	var inherits = __require("util").inherits;
+	var inherits = (/* @__PURE__ */ __require())("util").inherits;
 	var ZipArchiveOutputStream = require_compress_commons().ZipArchiveOutputStream;
 	var ZipArchiveEntry = require_compress_commons().ZipArchiveEntry;
 	var util = require_archiver_utils();
@@ -61767,7 +61772,7 @@ var require_zip = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 */
 // tooling/artifact-transport/node_modules/events-universal/default.js
 var require_default = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	module.exports = __require("events");
+	module.exports = (/* @__PURE__ */ __require())("events");
 }));
 // tooling/artifact-transport/node_modules/fast-fifo/fixed-size.js
 var require_fixed_size = /* @__PURE__ */ __commonJSMin(((exports, module) => {
@@ -62320,7 +62325,7 @@ var require_streamx = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var WRITE_NOT_QUEUED = 534773759;
 	var WRITE_NOT_NEXT_TICK = 503316479;
 	var WRITE_NOT_UPDATING = 536346623;
-	var WRITE_NOT_CORKED = 268435455;
+	var WRITE_NOT_CORKED = 0xfffffff;
 	var ACTIVE = 262160;
 	var NOT_ACTIVE = 536608751;
 	var DONE = 8404992;
@@ -62338,17 +62343,17 @@ var require_streamx = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var READ_BACKPRESSURE_STATUS = 17422;
 	var READ_UPDATE_SYNC_STATUS = 32879;
 	var READ_NEXT_TICK_OR_OPENING = 32769;
-	var WRITE_PRIMARY_STATUS = 142606351;
+	var WRITE_PRIMARY_STATUS = 0x880000f;
 	var WRITE_QUEUED_AND_UNDRAINED = 6291456;
 	var WRITE_QUEUED_AND_ACTIVE = 2359296;
 	var WRITE_DRAIN_STATUS = 6553615;
 	var WRITE_STATUS = 270794767;
 	var WRITE_PRIMARY_AND_ACTIVE = 1310720;
 	var WRITE_ACTIVE_AND_WRITING = 67371008;
-	var WRITE_FINISHING_STATUS = 144965647;
-	var WRITE_BACKPRESSURE_STATUS = 146800654;
+	var WRITE_FINISHING_STATUS = 0x8a4000f;
+	var WRITE_BACKPRESSURE_STATUS = 0x8c0000e;
 	var WRITE_UPDATE_SYNC_STATUS = 35127311;
-	var WRITE_DROP_DATA = 142606350;
+	var WRITE_DROP_DATA = 0x880000e;
 	var asyncIterator = Symbol.asyncIterator || Symbol("asyncIterator");
 	var WritableState = class {
 		constructor(stream, { highWaterMark = 16384, map = null, mapWritable, byteLength, byteLengthWritable } = {}) {
@@ -63822,7 +63827,7 @@ var require_constants = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		S_IFLNK: 40960
 	};
 	try {
-		module.exports = __require("fs").constants || constants;
+		module.exports = (/* @__PURE__ */ __require())("fs").constants || constants;
 	} catch {
 		module.exports = constants;
 	}
@@ -64061,7 +64066,7 @@ var require_tar = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @license [MIT]{@link https://github.com/archiverjs/node-archiver/blob/master/LICENSE}
 	* @copyright (c) 2012-2014 Chris Talkington, contributors.
 	*/
-	var zlib = __require("zlib");
+	var zlib = (/* @__PURE__ */ __require())("zlib");
 	var engine = require_tar_stream();
 	var util = require_archiver_utils();
 	/**
@@ -64191,260 +64196,260 @@ var require_dist = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	}
 	var CRC_TABLE = new Int32Array([
 		0,
-		1996959894,
-		3993919788,
-		2567524794,
-		124634137,
-		1886057615,
-		3915621685,
-		2657392035,
-		249268274,
-		2044508324,
-		3772115230,
-		2547177864,
-		162941995,
-		2125561021,
-		3887607047,
-		2428444049,
+		0x77073096,
+		0xee0e612c,
+		0x990951ba,
+		0x76dc419,
+		0x706af48f,
+		0xe963a535,
+		0x9e6495a3,
+		0xedb8832,
+		0x79dcb8a4,
+		0xe0d5e91e,
+		0x97d2d988,
+		0x9b64c2b,
+		0x7eb17cbd,
+		0xe7b82d07,
+		0x90bf1d91,
 		498536548,
-		1789927666,
-		4089016648,
-		2227061214,
+		0x6ab020f2,
+		0xf3b97148,
+		0x84be41de,
 		450548861,
-		1843258603,
-		4107580753,
-		2211677639,
+		0x6ddde4eb,
+		0xf4d4b551,
+		0x83d385c7,
 		325883990,
-		1684777152,
-		4251122042,
-		2321926636,
+		0x646ba8c0,
+		0xfd62f97a,
+		0x8a65c9ec,
 		335633487,
-		1661365465,
-		4195302755,
-		2366115317,
+		0x63066cd9,
+		0xfa0f3d63,
+		0x8d080df5,
 		997073096,
-		1281953886,
-		3579855332,
-		2724688242,
-		1006888145,
-		1258607687,
-		3524101629,
-		2768942443,
+		0x4c69105e,
+		0xd56041e4,
+		0xa2677172,
+		0x3c03e4d1,
+		0x4b04d447,
+		0xd20d85fd,
+		0xa50ab56b,
 		901097722,
-		1119000684,
-		3686517206,
-		2898065728,
+		0x42b2986c,
+		0xdbbbc9d6,
+		0xacbcf940,
 		853044451,
-		1172266101,
-		3705015759,
-		2882616665,
+		0x45df5c75,
+		0xdcd60dcf,
+		0xabd13d59,
 		651767980,
-		1373503546,
-		3369554304,
-		3218104598,
+		0x51de003a,
+		0xc8d75180,
+		0xbfd06116,
 		565507253,
-		1454621731,
-		3485111705,
-		3099436303,
+		0x56b3c423,
+		0xcfba9599,
+		0xb8bda50f,
 		671266974,
-		1594198024,
-		3322730930,
-		2970347812,
+		0x5f058808,
+		0xc60cd9b2,
+		0xb10be924,
 		795835527,
-		1483230225,
-		3244367275,
-		3060149565,
-		1994146192,
+		0x58684c11,
+		0xc1611dab,
+		0xb6662d3d,
+		0x76dc4190,
 		31158534,
-		2563907772,
-		4023717930,
-		1907459465,
-		112637215,
-		2680153253,
-		3904427059,
-		2013776290,
-		251722036,
-		2517215374,
-		3775830040,
-		2137656763,
-		141376813,
-		2439277719,
-		3865271297,
-		1802195444,
+		0x98d220bc,
+		0xefd5102a,
+		0x71b18589,
+		0x6b6b51f,
+		0x9fbfe4a5,
+		0xe8b8d433,
+		0x7807c9a2,
+		0xf00f934,
+		0x9609a88e,
+		0xe10e9818,
+		0x7f6a0dbb,
+		0x86d3d2d,
+		0x91646c97,
+		0xe6635c01,
+		0x6b6b51f4,
 		476864866,
-		2238001368,
-		4066508878,
-		1812370925,
+		0x856530d8,
+		0xf262004e,
+		0x6c0695ed,
 		453092731,
-		2181625025,
-		4111451223,
-		1706088902,
+		0x8208f4c1,
+		0xf50fc457,
+		0x65b0d9c6,
 		314042704,
-		2344532202,
-		4240017532,
-		1658658271,
+		0x8bbeb8ea,
+		0xfcb9887c,
+		0x62dd1ddf,
 		366619977,
-		2362670323,
-		4224994405,
-		1303535960,
+		0x8cd37cf3,
+		0xfbd44c65,
+		0x4db26158,
 		984961486,
-		2747007092,
-		3569037538,
-		1256170817,
-		1037604311,
-		2765210733,
-		3554079995,
-		1131014506,
+		0xa3bc0074,
+		0xd4bb30e2,
+		0x4adfa541,
+		0x3dd895d7,
+		0xa4d1c46d,
+		0xd3d6f4fb,
+		0x4369e96a,
 		879679996,
-		2909243462,
-		3663771856,
-		1141124467,
+		0xad678846,
+		0xda60b8d0,
+		0x44042d73,
 		855842277,
-		2852801631,
-		3708648649,
-		1342533948,
+		0xaa0a4c5f,
+		0xdd0d7cc9,
+		0x5005713c,
 		654459306,
-		3188396048,
-		3373015174,
-		1466479909,
+		0xbe0b1010,
+		0xc90c2086,
+		0x5768b525,
 		544179635,
-		3110523913,
-		3462522015,
-		1591671054,
+		0xb966d409,
+		0xce61e49f,
+		0x5edef90e,
 		702138776,
-		2966460450,
-		3352799412,
-		1504918807,
+		0xb0d09822,
+		0xc7d7a8b4,
+		0x59b33d17,
 		783551873,
-		3082640443,
-		3233442989,
-		3988292384,
-		2596254646,
+		0xb7bd5c3b,
+		0xc0ba6cad,
+		0xedb88320,
+		0x9abfb3b6,
 		62317068,
-		1957810842,
-		3939845945,
-		2647816111,
+		0x74b1d29a,
+		0xead54739,
+		0x9dd277af,
 		81470997,
-		1943803523,
-		3814918930,
-		2489596804,
-		225274430,
-		2053790376,
-		3826175755,
-		2466906013,
-		167816743,
-		2097651377,
-		4027552580,
-		2265490386,
+		0x73dc1683,
+		0xe3630b12,
+		0x94643b84,
+		0xd6d6a3e,
+		0x7a6a5aa8,
+		0xe40ecf0b,
+		0x9309ff9d,
+		0xa00ae27,
+		0x7d079eb1,
+		0xf00f9344,
+		0x8708a3d2,
 		503444072,
-		1762050814,
-		4150417245,
-		2154129355,
+		0x6906c2fe,
+		0xf762575d,
+		0x806567cb,
 		426522225,
-		1852507879,
-		4275313526,
-		2312317920,
+		0x6e6b06e7,
+		0xfed41b76,
+		0x89d32be0,
 		282753626,
-		1742555852,
-		4189708143,
-		2394877945,
+		0x67dd4acc,
+		0xf9b9df6f,
+		0x8ebeeff9,
 		397917763,
-		1622183637,
-		3604390888,
-		2714866558,
+		0x60b08ed5,
+		0xd6d6a3e8,
+		0xa1d1937e,
 		953729732,
-		1340076626,
-		3518719985,
-		2797360999,
-		1068828381,
-		1219638859,
-		3624741850,
-		2936675148,
+		0x4fdff252,
+		0xd1bb67f1,
+		0xa6bc5767,
+		0x3fb506dd,
+		0x48b2364b,
+		0xd80d2bda,
+		0xaf0a1b4c,
 		906185462,
-		1090812512,
-		3747672003,
-		2825379669,
+		0x41047a60,
+		0xdf60efc3,
+		0xa867df55,
 		829329135,
-		1181335161,
-		3412177804,
-		3160834842,
+		0x4669be79,
+		0xcb61b38c,
+		0xbc66831a,
 		628085408,
-		1382605366,
-		3423369109,
-		3138078467,
+		0x5268e236,
+		0xcc0c7795,
+		0xbb0b4703,
 		570562233,
-		1426400815,
-		3317316542,
-		2998733608,
+		0x5505262f,
+		0xc5ba3bbe,
+		0xb2bd0b28,
 		733239954,
-		1555261956,
-		3268935591,
-		3050360625,
+		0x5cb36a04,
+		0xc2d7ffa7,
+		0xb5d0cf31,
 		752459403,
-		1541320221,
-		2607071920,
-		3965973030,
-		1969922972,
+		0x5bdeae1d,
+		0x9b64c2b0,
+		0xec63f226,
+		0x756aa39c,
 		40735498,
-		2617837225,
-		3943577151,
-		1913087877,
+		0x9c0906a9,
+		0xeb0e363f,
+		0x72076785,
 		83908371,
-		2512341634,
-		3803740692,
-		2075208622,
-		213261112,
-		2463272603,
-		3855990285,
-		2094854071,
-		198958881,
-		2262029012,
-		4057260610,
-		1759359992,
+		0x95bf4a82,
+		0xe2b87a14,
+		0x7bb12bae,
+		0xcb61b38,
+		0x92d28e9b,
+		0xe5d5be0d,
+		0x7cdcefb7,
+		0xbdbdf21,
+		0x86d3d2d4,
+		0xf1d4e242,
+		0x68ddb3f8,
 		534414190,
-		2176718541,
-		4139329115,
-		1873836001,
+		0x81be16cd,
+		0xf6b9265b,
+		0x6fb077e1,
 		414664567,
-		2282248934,
-		4279200368,
-		1711684554,
+		0x88085ae6,
+		0xff0f6a70,
+		0x66063bca,
 		285281116,
-		2405801727,
-		4167216745,
-		1634467795,
+		0x8f659eff,
+		0xf862ae69,
+		0x616bffd3,
 		376229701,
-		2685067896,
-		3608007406,
-		1308918612,
+		0xa00ae278,
+		0xd70dd2ee,
+		0x4e048354,
 		956543938,
-		2808555105,
-		3495958263,
-		1231636301,
-		1047427035,
-		2932959818,
-		3654703836,
-		1088359270,
+		0xa7672661,
+		0xd06016f7,
+		0x4969474d,
+		0x3e6e77db,
+		0xaed16a4a,
+		0xd9d65adc,
+		0x40df0b66,
 		936918e3,
-		2847714899,
-		3736837829,
-		1202900863,
+		0xa9bcae53,
+		0xdebb9ec5,
+		0x47b2cf7f,
 		817233897,
-		3183342108,
-		3401237130,
-		1404277552,
+		0xbdbdf21c,
+		0xcabac28a,
+		0x53b39330,
 		615818150,
-		3134207493,
-		3453421203,
-		1423857449,
+		0xbad03605,
+		0xcdd70693,
+		0x54de5729,
 		601450431,
-		3009837614,
-		3294710456,
-		1567103746,
+		0xb3667a2e,
+		0xc4614ab8,
+		0x5d681b02,
 		711928724,
-		3020668471,
-		3272380065,
-		1510334235,
+		0xb40bbe37,
+		0xc30c8ea1,
+		0x5a05df1b,
 		755167117
 	]);
 	function ensureBuffer(input) {
@@ -64485,7 +64490,7 @@ var require_json = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @license [MIT]{@link https://github.com/archiverjs/node-archiver/blob/master/LICENSE}
 	* @copyright (c) 2012-2014 Chris Talkington, contributors.
 	*/
-	var inherits = __require("util").inherits;
+	var inherits = (/* @__PURE__ */ __require())("util").inherits;
 	var Transform = require_ours().Transform;
 	var crc32 = require_dist();
 	var util = require_archiver_utils();
@@ -64667,8 +64672,8 @@ function createRawFileUploadStream(filePath) {
 		const bufferSize = getUploadChunkSize();
 		const uploadStream = new WaterMarkedUploadStream(bufferSize);
 		let sourcePath = filePath;
-		if ((yield fs$2.promises.lstat(filePath)).isSymbolicLink()) sourcePath = yield realpath$1(filePath);
-		const fileStream = fs$2.createReadStream(sourcePath, { highWaterMark: bufferSize });
+		if ((yield fs.promises.lstat(filePath)).isSymbolicLink()) sourcePath = yield realpath(filePath);
+		const fileStream = fs.createReadStream(sourcePath, { highWaterMark: bufferSize });
 		fileStream.on("error", (error$2) => {
 			error("An error has occurred while reading the file for upload");
 			error(String(error$2));
@@ -64719,7 +64724,7 @@ function createZipUploadStream(uploadSpecification_1) {
 		zip.on("end", zipEndCallback);
 		for (const file of uploadSpecification) if (file.sourcePath !== null) {
 			let sourcePath = file.sourcePath;
-			if (file.stats.isSymbolicLink()) sourcePath = yield realpath$1(file.sourcePath);
+			if (file.stats.isSymbolicLink()) sourcePath = yield realpath(file.sourcePath);
 			zip.file(sourcePath, { name: file.destinationPath });
 		} else zip.append("", { name: file.destinationPath });
 		const zipUploadStream = new WaterMarkedUploadStream(getUploadChunkSize());
@@ -64844,7 +64849,7 @@ function uploadArtifact(name, files, rootDirectory, options) {
 		if (options === null || options === void 0 ? void 0 : options.skipArchive) {
 			if (files.length === 0) throw new FilesNotFoundError([]);
 			if (files.length > 1) throw new Error("skipArchive option is only supported when uploading a single file");
-			if (!fs$2.existsSync(files[0])) throw new FilesNotFoundError(files);
+			if (!fs.existsSync(files[0])) throw new FilesNotFoundError(files);
 			artifactFileName = path.basename(files[0]);
 			name = artifactFileName;
 		}
@@ -64905,7 +64910,7 @@ var Context = class {
 			if (existsSync(process.env.GITHUB_EVENT_PATH)) this.payload = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, { encoding: "utf8" }));
 			else {
 				const path = process.env.GITHUB_EVENT_PATH;
-				process.stdout.write(`GITHUB_EVENT_PATH ${path} does not exist${EOL}`);
+				process.stdout.write(`GITHUB_EVENT_PATH ${path} does not exist${EOL$1}`);
 			}
 		}
 		this.eventName = process.env.GITHUB_EVENT_NAME;
@@ -64962,8 +64967,7 @@ var require_proxy = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	function checkBypass(reqUrl) {
 		if (!reqUrl.hostname) return false;
-		const reqHost = reqUrl.hostname;
-		if (isLoopbackAddress(reqHost)) return true;
+		if (isLoopbackAddress(reqUrl.hostname)) return true;
 		const noProxy = process.env["no_proxy"] || process.env["NO_PROXY"] || "";
 		if (!noProxy) return false;
 		let reqPort;
@@ -65067,8 +65071,8 @@ var import_lib = /* @__PURE__ */ __toESM((/* @__PURE__ */ __commonJSMin(((export
 	exports.HttpClient = exports.HttpClientResponse = exports.HttpClientError = exports.MediaTypes = exports.Headers = exports.HttpCodes = void 0;
 	exports.getProxyUrl = getProxyUrl;
 	exports.isHttps = isHttps;
-	var http = __importStar(__require("http"));
-	var https = __importStar(__require("https"));
+	var http = __importStar((/* @__PURE__ */ __require())("http"));
+	var https = __importStar((/* @__PURE__ */ __require())("https"));
 	var pm = __importStar(require_proxy());
 	var tunnel = __importStar(require_tunnel());
 	var undici_1 = require_undici();
@@ -66747,8 +66751,8 @@ function withCustomRequest(customRequest) {
 /* v8 ignore if -- @preserve */
 // tooling/artifact-transport/node_modules/@octokit/auth-token/dist-bundle/index.js
 var b64url = "(?:[a-zA-Z0-9_-]+)";
-var sep$1 = "\\.";
-var jwtRE = new RegExp(`^${b64url}${sep$1}${b64url}${sep$1}${b64url}$`);
+var sep = "\\.";
+var jwtRE = new RegExp(`^${b64url}${sep}${b64url}${sep}${b64url}$`);
 var isJWT = jwtRE.test.bind(jwtRE);
 async function auth(token) {
 	const isApp = isJWT(token);
@@ -69203,7 +69207,7 @@ var require_set_function_length = /* @__PURE__ */ __commonJSMin(((exports, modul
 	/** @type {import('.')} */
 	module.exports = function setFunctionLength(fn, length) {
 		if (typeof fn !== "function") throw new $TypeError("`fn` is not a function");
-		if (typeof length !== "number" || length < 0 || length > 4294967295 || $floor(length) !== length) throw new $TypeError("`length` must be a positive 32-bit integer");
+		if (typeof length !== "number" || length < 0 || length > 0xffffffff || $floor(length) !== length) throw new $TypeError("`length` must be a positive 32-bit integer");
 		var loose = arguments.length > 2 && !!arguments[2];
 		var functionLengthIsConfigurable = true;
 		var functionLengthIsWritable = true;
@@ -69506,7 +69510,7 @@ var require_define_properties = /* @__PURE__ */ __commonJSMin(((exports, module)
 }));
 // tooling/artifact-transport/node_modules/object-inspect/util.inspect.js
 var require_util_inspect = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	module.exports = __require("util").inspect;
+	module.exports = (/* @__PURE__ */ __require())("util").inspect;
 }));
 // tooling/artifact-transport/node_modules/object-inspect/stringWidthRanges.js
 var require_stringWidthRanges = /* @__PURE__ */ __commonJSMin(((exports, module) => {
@@ -69669,7 +69673,7 @@ var require_object_inspect = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 		}
 	}
 	function addNumericSeparator(num, str) {
-		if (num === Infinity || num === -Infinity || num !== num || num && num > -1e3 && num < 1e3 || $test.call(/e/, str)) return str;
+		if (num === 1e400 || num === -1e400 || num !== num || num && num > -1e3 && num < 1e3 || $test.call(/e/, str)) return str;
 		var sepRegex = /[0-9](?=(?:[0-9]{3})+(?![0-9]))/g;
 		if (typeof num === "number") {
 			var int = num < 0 ? -$floor(-num) : $floor(num);
@@ -69698,9 +69702,9 @@ var require_object_inspect = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 	module.exports = function inspect_(obj, options, depth, seen, breakState) {
 		var opts = options || {};
 		if (has(opts, "quoteStyle") && !has(quotes, opts.quoteStyle)) throw new TypeError("option \"quoteStyle\" must be \"single\" or \"double\"");
-		if (has(opts, "maxStringLength") && (typeof opts.maxStringLength === "number" ? opts.maxStringLength < 0 && opts.maxStringLength !== Infinity : opts.maxStringLength !== null)) throw new TypeError("option \"maxStringLength\", if provided, must be a non-negative integer, Infinity, or `null`");
-		if (has(opts, "maxCollectionLength") && opts.maxCollectionLength !== null && opts.maxCollectionLength !== Infinity && !(typeof opts.maxCollectionLength === "number" && opts.maxCollectionLength >= 0 && $floor(opts.maxCollectionLength) === opts.maxCollectionLength)) throw new TypeError("option \"maxCollectionLength\", if provided, must be a non-negative integer, Infinity, or `null`");
-		var maxCollectionLength = typeof opts.maxCollectionLength === "number" ? opts.maxCollectionLength : Infinity;
+		if (has(opts, "maxStringLength") && (typeof opts.maxStringLength === "number" ? opts.maxStringLength < 0 && opts.maxStringLength !== 1e400 : opts.maxStringLength !== null)) throw new TypeError("option \"maxStringLength\", if provided, must be a non-negative integer, Infinity, or `null`");
+		if (has(opts, "maxCollectionLength") && opts.maxCollectionLength !== null && opts.maxCollectionLength !== 1e400 && !(typeof opts.maxCollectionLength === "number" && opts.maxCollectionLength >= 0 && $floor(opts.maxCollectionLength) === opts.maxCollectionLength)) throw new TypeError("option \"maxCollectionLength\", if provided, must be a non-negative integer, Infinity, or `null`");
+		var maxCollectionLength = typeof opts.maxCollectionLength === "number" ? opts.maxCollectionLength : 1e400;
 		var customInspect = has(opts, "customInspect") ? opts.customInspect : true;
 		if (typeof customInspect !== "boolean" && customInspect !== "symbol") throw new TypeError("option \"customInspect\", if provided, must be `true`, `false`, or `'symbol'`");
 		if (has(opts, "indent") && opts.indent !== null && opts.indent !== "	" && !(parseInt(opts.indent, 10) === opts.indent && opts.indent > 0)) throw new TypeError("option \"indent\" must be \"\\t\", an integer > 0, or `null`");
@@ -69708,13 +69712,13 @@ var require_object_inspect = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 		var numericSeparator = opts.numericSeparator;
 		if (has(opts, "multilineStrings") && typeof opts.multilineStrings !== "boolean") throw new TypeError("option \"multilineStrings\", if provided, must be `true` or `false`");
 		var hasBreakLength = has(opts, "breakLength");
-		if (hasBreakLength && opts.breakLength !== Infinity && (typeof opts.breakLength !== "number" || opts.breakLength < 0 || parseInt(opts.breakLength, 10) !== opts.breakLength)) throw new TypeError("option \"breakLength\", if provided, must be a non-negative integer or `Infinity`");
+		if (hasBreakLength && opts.breakLength !== 1e400 && (typeof opts.breakLength !== "number" || opts.breakLength < 0 || parseInt(opts.breakLength, 10) !== opts.breakLength)) throw new TypeError("option \"breakLength\", if provided, must be a non-negative integer or `Infinity`");
 		if (typeof obj === "undefined") return "undefined";
 		if (obj === null) return "null";
 		if (typeof obj === "boolean") return obj ? "true" : "false";
 		if (typeof obj === "string") return inspectString(obj, opts);
 		if (typeof obj === "number") {
-			if (obj === 0) return Infinity / obj > 0 ? "0" : "-0";
+			if (obj === 0) return 1e400 / obj > 0 ? "0" : "-0";
 			var str = String(obj);
 			return numericSeparator ? addNumericSeparator(obj, str) : str;
 		}
@@ -69813,7 +69817,7 @@ var require_object_inspect = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 				if (mapParts.length < maxCollectionLength) mapParts.push(inspect(key, obj, true) + " => " + inspect(value, obj));
 			});
 			var mapLength = mapSize.call(obj);
-			if (maxCollectionLength !== Infinity && mapLength > mapParts.length) mapParts.push(moreItems(mapLength - mapParts.length));
+			if (maxCollectionLength !== 1e400 && mapLength > mapParts.length) mapParts.push(moreItems(mapLength - mapParts.length));
 			leaveIfEmpty(mapParts, mapDepth);
 			if (layout) return breakLines(mapParts, bracesOf("Map (" + mapLength + ") {", "}", "", ""), layout);
 			return collectionOf("Map", mapLength, mapParts, indent);
@@ -69829,7 +69833,7 @@ var require_object_inspect = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 				if (setParts.length < maxCollectionLength) setParts.push(inspect(value, obj));
 			});
 			var setLength = setSize.call(obj);
-			if (maxCollectionLength !== Infinity && setLength > setParts.length) setParts.push(moreItems(setLength - setParts.length));
+			if (maxCollectionLength !== 1e400 && setLength > setParts.length) setParts.push(moreItems(setLength - setParts.length));
 			leaveIfEmpty(setParts, setDepth);
 			if (layout) return breakLines(setParts, bracesOf("Set (" + setLength + ") {", "}", "", ""), layout);
 			return collectionOf("Set", setLength, setParts, indent);
@@ -70041,7 +70045,7 @@ var require_object_inspect = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 		return type + " (" + size + ") {" + joinedEntries + "}";
 	}
 	function isBelowBreakLength(entries, start, breakLength) {
-		if (breakLength === Infinity) return singleLineValues(entries);
+		if (breakLength === 1e400) return singleLineValues(entries);
 		var totalLength = entries.length + start;
 		if (totalLength + entries.length > breakLength) return false;
 		for (var i = 0; i < entries.length; i++) {
@@ -70134,8 +70138,8 @@ var require_object_inspect = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 	}
 	function arrObjKeys(obj, inspect, maxLength) {
 		var isArr = isArray(obj);
-		var limit = typeof maxLength === "number" ? maxLength : Infinity;
-		var typedLength = !isArr && limit !== Infinity && isTypedArray(obj) ? getTypedArrayLength(obj) : null;
+		var limit = typeof maxLength === "number" ? maxLength : 1e400;
+		var typedLength = !isArr && limit !== 1e400 && isTypedArray(obj) ? getTypedArrayLength(obj) : null;
 		if (typeof typedLength !== "number" || typedLength <= limit) typedLength = null;
 		var xs = [];
 		if (isArr) {
@@ -70196,7 +70200,7 @@ var require_isFinite = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var $isNaN = require_isNaN$1();
 	/** @type {import('./isFinite')} */
 	module.exports = function isFinite(x) {
-		return (typeof x === "number" || typeof x === "bigint") && !$isNaN(x) && x !== Infinity && x !== -Infinity;
+		return (typeof x === "number" || typeof x === "bigint") && !$isNaN(x) && x !== 1e400 && x !== -1e400;
 	};
 }));
 // tooling/artifact-transport/node_modules/math-intrinsics/isInteger.js
@@ -70330,7 +70334,7 @@ var require_bytesAsFloat16 = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 		var exponent = (bits & 31744) >> 10;
 		var mantissa = bits & 1023;
 		if (exponent === 0 && mantissa === 0) return sign === 1 ? 0 : -0;
-		if (exponent === 31 && mantissa === 0) return sign === 1 ? Infinity : -Infinity;
+		if (exponent === 31 && mantissa === 0) return sign === 1 ? 1e400 : -1e400;
 		if (exponent === 31 && mantissa !== 0) return NaN;
 		exponent -= 15;
 		if (exponent === -15) return sign * mantissa * $pow(2, -24);
@@ -70345,7 +70349,7 @@ var require_bytesAsFloat32 = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 		var exponent = (rawBytes[3] & 127) << 1 | rawBytes[2] >> 7;
 		var mantissa = (rawBytes[2] & 127) << 16 | rawBytes[1] << 8 | rawBytes[0];
 		if (exponent === 0 && mantissa === 0) return sign === 1 ? 0 : -0;
-		if (exponent === 255 && mantissa === 0) return sign === 1 ? Infinity : -Infinity;
+		if (exponent === 255 && mantissa === 0) return sign === 1 ? 1e400 : -1e400;
 		if (exponent === 255 && mantissa !== 0) return NaN;
 		exponent -= 127;
 		if (exponent === -127) return sign * mantissa * $pow(2, -149);
@@ -70358,13 +70362,13 @@ var require_bytesAsFloat64 = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 	module.exports = function bytesAsFloat64(rawBytes) {
 		var sign = rawBytes[7] & 128 ? -1 : 1;
 		var exponent = (rawBytes[7] & 127) << 4 | (rawBytes[6] & 240) >> 4;
-		var mantissa = (rawBytes[6] & 15) * 281474976710656 + rawBytes[5] * 1099511627776 + rawBytes[4] * 4294967296 + rawBytes[3] * 16777216 + rawBytes[2] * 65536 + rawBytes[1] * 256 + rawBytes[0];
+		var mantissa = (rawBytes[6] & 15) * 0x1000000000000 + rawBytes[5] * 0x10000000000 + rawBytes[4] * 4294967296 + rawBytes[3] * 16777216 + rawBytes[2] * 65536 + rawBytes[1] * 256 + rawBytes[0];
 		if (exponent === 0 && mantissa === 0) return sign * 0;
 		if (exponent === 2047 && mantissa !== 0) return NaN;
-		if (exponent === 2047 && mantissa === 0) return sign * Infinity;
+		if (exponent === 2047 && mantissa === 0) return sign * 1e400;
 		exponent -= 1023;
 		if (exponent === -1023) return sign * mantissa * 5e-324;
-		return sign * (1 + mantissa / 4503599627370496) * $pow(2, exponent);
+		return sign * (1 + mantissa / 0x10000000000000) * $pow(2, exponent);
 	};
 }));
 // tooling/artifact-transport/node_modules/es-abstract/helpers/bytesAsInteger.js
@@ -71114,7 +71118,7 @@ var require_ToInt32 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var ToNumber = require_ToNumber();
 	var truncate = require_truncate();
 	var isFinite = require_isFinite();
-	var two31 = 2147483648;
+	var two31 = 0x80000000;
 	var two32 = 4294967296;
 	module.exports = function ToInt32(argument) {
 		var number = ToNumber(argument);
@@ -71207,7 +71211,7 @@ var require_ToUint8Clamp = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 var require_isNegativeZero = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	/** @type {import('./isNegativeZero')} */
 	module.exports = function isNegativeZero(x) {
-		return x === 0 && 1 / x === -Infinity;
+		return x === 0 && 1 / x === -1e400;
 	};
 }));
 // tooling/artifact-transport/node_modules/es-abstract/helpers/valueToFloat16Bytes.js
@@ -71499,8 +71503,7 @@ var require_NumericToRawBytes = /* @__PURE__ */ __commonJSMin(((exports, module)
 		else if (type === "FLOAT32") return valueToFloat32Bytes(value, isLittleEndian);
 		else if (type === "FLOAT64") return valueToFloat64Bytes(value, isLittleEndian);
 		var n = tableTAO.size["$" + type];
-		var convOp = TypeToAO["$" + type];
-		return integerToNBytes(convOp(value), n, isLittleEndian);
+		return integerToNBytes((0, TypeToAO["$" + type])(value), n, isLittleEndian);
 	};
 }));
 // tooling/artifact-transport/node_modules/es-abstract/helpers/forEach.js
@@ -72146,8 +72149,7 @@ var require_is_document_all = /* @__PURE__ */ __commonJSMin(((exports, module) =
 		return false;
 	};
 	if (typeof document === "object") {
-		var all = document.all;
-		if (toStr(all) === toStr(document.all)) isDDA = (function isDocumentDotAll(value) {
+		if (toStr(document.all) === toStr(document.all)) isDDA = (function isDocumentDotAll(value) {
 			if ((isIE68 || !value) && (typeof value === "undefined" || typeof value === "object")) try {
 				var str = toStr(value);
 				return (str === ddaClass || str === objectClass) && value("") == null;
@@ -72684,12 +72686,12 @@ var require_implementation = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 		var len = O.length;
 		var relativeStart = ToIntegerOrInfinity(start);
 		var k;
-		if (relativeStart === -Infinity) k = 0;
+		if (relativeStart === -1e400) k = 0;
 		else if (relativeStart < 0) k = max(len + relativeStart, 0);
 		else k = min(relativeStart, len);
 		var relativeEnd = typeof end === "undefined" ? len : ToIntegerOrInfinity(end);
 		var final;
-		if (relativeEnd === -Infinity) final = 0;
+		if (relativeEnd === -1e400) final = 0;
 		else if (relativeEnd < 0) final = max(len + relativeEnd, 0);
 		else final = min(relativeEnd, len);
 		var count = max(final - k, 0);
@@ -72831,7 +72833,7 @@ var require_traverse = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		var desc = gopd(object, key);
 		return !desc || !desc.writable;
 	}
-	var maxArrayLength = 4294967295;
+	var maxArrayLength = 0xffffffff;
 	function isIndex(key) {
 		if (typeof key === "symbol") return false;
 		var index = Number(key);
@@ -73205,7 +73207,7 @@ var require_traverse = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 // tooling/artifact-transport/node_modules/chainsaw/index.js
 var require_chainsaw = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var Traverse = require_traverse();
-	var EventEmitter = __require("events").EventEmitter;
+	var EventEmitter = (/* @__PURE__ */ __require())("events").EventEmitter;
 	module.exports = Chainsaw;
 	function Chainsaw(builder) {
 		var saw = Chainsaw.saw(builder, {});
@@ -73515,10 +73517,10 @@ var require_vars = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 // tooling/artifact-transport/node_modules/binary/index.js
 var require_binary = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var Chainsaw = require_chainsaw();
-	var EventEmitter = __require("events").EventEmitter;
+	var EventEmitter = (/* @__PURE__ */ __require())("events").EventEmitter;
 	var Buffers = require_buffers();
 	var Vars = require_vars();
-	var Stream = __require("stream").Stream;
+	var Stream = (/* @__PURE__ */ __require())("stream").Stream;
 	exports = module.exports = function(bufOrEm, eventName) {
 		if (Buffer.isBuffer(bufOrEm)) return exports.parse(bufOrEm);
 		var s = exports.stream();
@@ -73793,8 +73795,8 @@ var require_binary = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 }));
 // tooling/artifact-transport/node_modules/unzip-stream/lib/matcher-stream.js
 var require_matcher_stream = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var Transform = __require("stream").Transform;
-	var util = __require("util");
+	var Transform = (/* @__PURE__ */ __require())("stream").Transform;
+	var util = (/* @__PURE__ */ __require())("util");
 	function MatcherStream(patternDesc, matchFn) {
 		if (!(this instanceof MatcherStream)) return new MatcherStream();
 		Transform.call(this);
@@ -73860,8 +73862,8 @@ var require_matcher_stream = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 }));
 // tooling/artifact-transport/node_modules/unzip-stream/lib/entry.js
 var require_entry = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var stream = __require("stream");
-	var inherits = __require("util").inherits;
+	var stream = (/* @__PURE__ */ __require())("stream");
+	var inherits = (/* @__PURE__ */ __require())("util").inherits;
 	function Entry() {
 		if (!(this instanceof Entry)) return new Entry();
 		stream.PassThrough.call(this);
@@ -73880,9 +73882,9 @@ var require_entry = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 // tooling/artifact-transport/node_modules/unzip-stream/lib/unzip-stream.js
 var require_unzip_stream = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var binary = require_binary();
-	var stream = __require("stream");
-	var util = __require("util");
-	var zlib = __require("zlib");
+	var stream = (/* @__PURE__ */ __require())("stream");
+	var util = (/* @__PURE__ */ __require())("util");
+	var zlib = (/* @__PURE__ */ __require())("zlib");
 	var MatcherStream = require_matcher_stream();
 	var Entry = require_entry();
 	var states = {
@@ -73905,11 +73907,11 @@ var require_unzip_stream = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	};
 	var FOUR_GIGS = 4294967296;
 	var SIG_LOCAL_FILE_HEADER = 67324752;
-	var SIG_DATA_DESCRIPTOR = 134695760;
+	var SIG_DATA_DESCRIPTOR = 0x8074b50;
 	var SIG_CDIR_RECORD = 33639248;
-	var SIG_CDIR64_RECORD_END = 101075792;
-	var SIG_CDIR64_LOCATOR_END = 117853008;
-	var SIG_CDIR_RECORD_END = 101010256;
+	var SIG_CDIR64_RECORD_END = 0x6064b50;
+	var SIG_CDIR64_LOCATOR_END = 0x7064b50;
+	var SIG_CDIR_RECORD_END = 0x6054b50;
 	function UnzipStream(options) {
 		if (!(this instanceof UnzipStream)) return new UnzipStream(options);
 		stream.Transform.call(this);
@@ -74029,8 +74031,8 @@ var require_unzip_stream = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 				var extra = this._readExtraFields(extraDataBuffer);
 				if (extra && extra.parsed) {
 					if (extra.parsed.path && !isUtf8) entry.path = extra.parsed.path;
-					if (Number.isFinite(extra.parsed.uncompressedSize) && this.parsedEntity.uncompressedSize === 4294967295) this.parsedEntity.uncompressedSize = extra.parsed.uncompressedSize;
-					if (Number.isFinite(extra.parsed.compressedSize) && this.parsedEntity.compressedSize === 4294967295) this.parsedEntity.compressedSize = extra.parsed.compressedSize;
+					if (Number.isFinite(extra.parsed.uncompressedSize) && this.parsedEntity.uncompressedSize === 0xffffffff) this.parsedEntity.uncompressedSize = extra.parsed.uncompressedSize;
+					if (Number.isFinite(extra.parsed.compressedSize) && this.parsedEntity.compressedSize === 0xffffffff) this.parsedEntity.compressedSize = extra.parsed.compressedSize;
 				}
 				this.parsedEntity.extra = extra.parsed || {};
 				if (this.options.debug) {
@@ -74388,8 +74390,8 @@ var require_unzip_stream = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 }));
 // tooling/artifact-transport/node_modules/unzip-stream/lib/parser-stream.js
 var require_parser_stream = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var Transform = __require("stream").Transform;
-	var util = __require("util");
+	var Transform = (/* @__PURE__ */ __require())("stream").Transform;
+	var util = (/* @__PURE__ */ __require())("util");
 	var UnzipStream = require_unzip_stream();
 	function ParserStream(opts) {
 		if (!(this instanceof ParserStream)) return new ParserStream(opts);
@@ -74434,8 +74436,8 @@ var require_parser_stream = /* @__PURE__ */ __commonJSMin(((exports, module) => 
 }));
 // tooling/artifact-transport/node_modules/mkdirp/index.js
 var require_mkdirp = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var path = __require("path");
-	var fs = __require("fs");
+	var path = (/* @__PURE__ */ __require())("path");
+	var fs = (/* @__PURE__ */ __require())("fs");
 	var _0777 = parseInt("0777", 8);
 	module.exports = mkdirP.mkdirp = mkdirP.mkdirP = mkdirP;
 	function mkdirP(p, opts, f, made) {
@@ -74503,11 +74505,11 @@ var require_mkdirp = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 }));
 // tooling/artifact-transport/node_modules/unzip-stream/lib/extract.js
 var require_extract = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var fs = __require("fs");
-	var path = __require("path");
-	var util = __require("util");
+	var fs = (/* @__PURE__ */ __require())("fs");
+	var path = (/* @__PURE__ */ __require())("path");
+	var util = (/* @__PURE__ */ __require())("util");
 	var mkdirp = require_mkdirp();
-	var Transform = __require("stream").Transform;
+	var Transform = (/* @__PURE__ */ __require())("stream").Transform;
 	var UnzipStream = require_unzip_stream();
 	function Extract(opts) {
 		if (!(this instanceof Extract)) return new Extract(opts);
@@ -74619,7 +74621,7 @@ var scrubQueryParameters = (url) => {
 function exists(path) {
 	return __awaiter$4(this, void 0, void 0, function* () {
 		try {
-			yield fs$1.access(path);
+			yield fs$2.access(path);
 			return true;
 		} catch (error) {
 			if (error.code === "ENOENT") return false;
@@ -74688,7 +74690,7 @@ function streamExtractExternal(url_1, directory_1) {
 			if (isZip && !skipDecompress) passThrough.pipe(import_unzip.Extract({ path: directory })).on("close", onClose).on("error", onError);
 			else {
 				const filePath = path.join(directory, fileName);
-				const writeStream = fs$2.createWriteStream(filePath);
+				const writeStream = fs.createWriteStream(filePath);
 				info(`Downloading raw file (non-zip) to: ${filePath}`);
 				passThrough.pipe(writeStream).on("close", onClose).on("error", onError);
 			}
@@ -74777,7 +74779,7 @@ function resolveOrCreateDirectory() {
 	return __awaiter$4(this, arguments, void 0, function* (downloadPath = getGitHubWorkspaceDir()) {
 		if (!(yield exists(downloadPath))) {
 			debug(`Artifact destination folder does not exist, creating: ${downloadPath}`);
-			yield fs$1.mkdir(downloadPath, { recursive: true });
+			yield fs$2.mkdir(downloadPath, { recursive: true });
 		} else debug(`Artifact destination folder already exists: ${downloadPath}`);
 		return downloadPath;
 	});
@@ -74823,6 +74825,7 @@ function requestLog(octokit) {
 requestLog.VERSION = VERSION$1;
 // tooling/artifact-transport/node_modules/@octokit/plugin-retry/dist-bundle/index.js
 var import_light = /* @__PURE__ */ __toESM((/* @__PURE__ */ __commonJSMin(((exports, module, this$1) => {
+	var define;
 	/**
 	* This file contains the Bottleneck library (MIT), compiled to ES2017, and without Clustering support.
 	* https://github.com/SGrondin/bottleneck

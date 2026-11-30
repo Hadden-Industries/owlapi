@@ -1,0 +1,166 @@
+{
+  "artifactId": "b218d9bdf79ae70976128c7152b3a023b84bdabfd43d0234c502fb4ee90aaf6c",
+  "evidence": {
+    "archiveRoot": "package",
+    "compressedBytes": 4846383,
+    "duplicateEntries": [],
+    "entries": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734",
+        "size": 1302,
+        "type": "FILE"
+      },
+      {
+        "path": "package/README.md",
+        "sha256": "9a5ecc3b46921e54292aa37c54add0bbd56bc60c78af6bb3e113bd39160a1077",
+        "size": 104,
+        "type": "FILE"
+      },
+      {
+        "path": "package/THIRD-PARTY-LICENSE",
+        "sha256": "06ca95d152cebd84d9b67ca6db331a35918fc6a4958f7fb4c6f235a86f74f8e0",
+        "size": 28720,
+        "type": "FILE"
+      },
+      {
+        "path": "package/package.json",
+        "sha256": "82bf214a4b73b98e4e56a351544295e5a658f401d5bc57bee871404c6d26482d",
+        "size": 1203,
+        "type": "FILE"
+      },
+      {
+        "path": "package/rolldown-binding.wasi-browser.js",
+        "sha256": "9703d31fde1b88a1dc5fe97ed0a515f1db5a389940853d09ad8ef791229889fc",
+        "size": 1132269,
+        "type": "FILE"
+      },
+      {
+        "path": "package/rolldown-binding.wasi.cjs",
+        "sha256": "9eefc01877472582f270485b7ca113166f5a0e3a98da14fceef11012a1550b0c",
+        "size": 569296,
+        "type": "FILE"
+      },
+      {
+        "path": "package/rolldown-binding.wasi.d.cts",
+        "sha256": "1106d2dfaab4e4c74a63595386725a5aeb6200eaca6d5284ea32f42f60f17246",
+        "size": 112838,
+        "type": "FILE"
+      },
+      {
+        "path": "package/rolldown-binding.wasm32-wasi.wasm",
+        "sha256": "01ca28da7fadf37b198393bf73b18876a5eff3d3ae2579aebb90ad164c844d20",
+        "size": 12943748,
+        "type": "FILE"
+      },
+      {
+        "path": "package/wasi-worker-browser.mjs",
+        "sha256": "c5a1ad81f84615cbd5247d2be673d53f75fab9ae76983928c22a8a261e4b4a79",
+        "size": 1088413,
+        "type": "FILE"
+      },
+      {
+        "path": "package/wasi-worker.mjs",
+        "sha256": "c701e24cc0283e04e1cbc8d2cf9585481eb9ac672ff1acddbe987c3af7777038",
+        "size": 401248,
+        "type": "FILE"
+      }
+    ],
+    "evidenceFiles": [
+      {
+        "blob": {
+          "bytes": 1302,
+          "kind": "PACKAGE_EVIDENCE_FILE",
+          "path": "blobs/sha256/23/23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734",
+          "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734"
+        },
+        "kind": "LICENCE",
+        "path": "package/LICENSE",
+        "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734",
+        "size": 1302
+      },
+      {
+        "blob": {
+          "bytes": 28720,
+          "kind": "PACKAGE_EVIDENCE_FILE",
+          "path": "blobs/sha256/06/06ca95d152cebd84d9b67ca6db331a35918fc6a4958f7fb4c6f235a86f74f8e0",
+          "sha256": "06ca95d152cebd84d9b67ca6db331a35918fc6a4958f7fb4c6f235a86f74f8e0"
+        },
+        "kind": "THIRD_PARTY_LICENCE",
+        "path": "package/THIRD-PARTY-LICENSE",
+        "sha256": "06ca95d152cebd84d9b67ca6db331a35918fc6a4958f7fb4c6f235a86f74f8e0",
+        "size": 28720
+      }
+    ],
+    "expandedBytes": 16279141,
+    "packageIdentity": {
+      "author": null,
+      "homepage": "https://rolldown.rs/",
+      "license": "MIT",
+      "name": "@rolldown/binding-wasm32-wasi",
+      "repository": {
+        "directory": "packages/rolldown",
+        "type": "git",
+        "url": "git+https://github.com/rolldown/rolldown.git"
+      },
+      "version": "1.3.4"
+    },
+    "packageMetadata": {
+      "browser": "rolldown-binding.wasi-browser.js",
+      "bugs": {
+        "url": "https://github.com/rolldown/rolldown/issues"
+      },
+      "cpu": [
+        "wasm32"
+      ],
+      "dependencies": {
+        "@oxc-project/types": "0.160.0"
+      },
+      "description": "Fast JavaScript/TypeScript bundler in Rust with Rollup-compatible API.",
+      "engines": {
+        "node": "^20.19.0 || ^22.13.0 || >=23.5.0"
+      },
+      "files": [
+        "rolldown-binding.wasm32-wasi.wasm",
+        "rolldown-binding.wasi.cjs",
+        "rolldown-binding.wasi.d.cts",
+        "rolldown-binding.wasi-browser.js",
+        "wasi-worker.mjs",
+        "wasi-worker-browser.mjs",
+        "LICENSE",
+        "THIRD-PARTY-LICENSE"
+      ],
+      "homepage": "https://rolldown.rs/",
+      "keywords": [
+        "bundler",
+        "esbuild",
+        "parcel",
+        "rolldown",
+        "rollup",
+        "webpack"
+      ],
+      "license": "MIT",
+      "main": "rolldown-binding.wasi.cjs",
+      "name": "@rolldown/binding-wasm32-wasi",
+      "publishConfig": {
+        "access": "public",
+        "registry": "https://registry.npmjs.org/"
+      },
+      "repository": {
+        "directory": "packages/rolldown",
+        "type": "git",
+        "url": "git+https://github.com/rolldown/rolldown.git"
+      },
+      "type": "module",
+      "types": "rolldown-binding.wasi.d.cts",
+      "version": "1.3.4"
+    },
+    "physicalEntryCount": 10,
+    "tarball": {
+      "bytes": 4846383,
+      "sha256": "dac81a3b8fa8da02d4000c2214fbc4ddafcdb0b3c7bdc75bcf717fed0b6750a9"
+    }
+  },
+  "kind": "ARCHIVE_INVENTORY",
+  "schemaVersion": 1
+}
