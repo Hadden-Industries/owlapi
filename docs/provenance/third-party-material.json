@@ -16,20 +16,20 @@
     "version": "0.1.0",
     "lockfile": "package-lock.json",
     "lockfileVersion": 3,
-    "lockfileSha256": "71a5e68b151da6c03e9c8f5755e5a310e6c66bc7f8ccf01c89f595e15ec6aa8e",
+    "lockfileSha256": "b5a344cbf0f56bf56f2caea54a5c24f5268d7d513f9c2f776a1366c7fad1fd93",
     "evidenceManifest": "docs/provenance/npm-package-evidence.json",
-    "evidenceManifestSha256": "4a0214b9859628b171bf0f8201496af9176cb22bd22c36aa0f3a4b87735247ac",
-    "evidenceCorpusRoot": "12bd1f8a79d6dcc297fdf0139738093aa40ad9eb9d42010c8fda5eb083662a45",
+    "evidenceManifestSha256": "25d117179a64107ffc073f6aa464f15a7829d6afc11b429bcbffbc12b9d28ea6",
+    "evidenceCorpusRoot": "4385b44541cbe3b23b54abd0262a5102a9e69b19de4dde6589adfb9f3baac1d2",
     "tarballDependenciesBundled": false
   },
   "review": {
     "status": "REVIEWED",
     "digestAlgorithm": "sha256-sorted-json-v1",
-    "factsSha256": "6239573e6d421a1e481ee9af7052d6ce90ec06546b38696858122a826694d965",
+    "factsSha256": "434d48027dd8e277f8f19b8e52a8f11876f09c87be4dfa8dd420bcdfc595ea90",
     "reviewer": "Maksym Shostak",
     "reviewedOn": "2026-11-30",
     "capacity": "Project rights owner",
-    "conclusion": "Approved the recorded third-party material, licence evidence and notices for OwlAPI 0.1.0."
+    "conclusion": "Approved the refreshed OwlAPI 0.1.0 third-party inventory, including the verified MIT-licensed string_decoder 1.4.0 archive and its licence evidence."
   },
   "summary": {
     "componentCount": 707,
@@ -42,7 +42,7 @@
     "provenanceNotPublishedArtifactCount": 479,
     "scanVerifiedArtifactCount": 682,
     "evidenceBlobCount": 3364,
-    "evidenceRetainedBytes": 134702601,
+    "evidenceRetainedBytes": 134702749,
     "inspectedLicenceFileCount": 670,
     "inspectedNoticeFileCount": 348,
     "productionInspectedLicenceFileCount": 47,
@@ -39734,9 +39734,9 @@
     },
     {
       "dependencyPath": "node_modules/string_decoder",
-      "artifactId": "8489685e4549e9f21010199999081db1ce2a90e53dad13c8ea86446727f27209",
+      "artifactId": "1bab3a9f9f2b4bef2f223b54b4de3e1be14c40651d072da7b5c322c779095439",
       "name": "string_decoder",
-      "version": "1.3.0",
+      "version": "1.4.0",
       "relationship": "EXTERNAL_RUNTIME_DEPENDENCY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
@@ -39769,13 +39769,13 @@
         "scan": "VERIFIED"
       },
       "artifactEvidence": {
-        "archiveSha256": "34e1a0744e3d7b89999aca1fe13f57b48a22c8763d180cef01d90e3f661f39e3",
-        "provenanceSha256": "76b039ece6b03eb485ab59018fec5688f0ddc9cd9914151f811d8f0bf954e1ca",
-        "registrySignatureSha256": "7dd76cb8fd9f3158f549b252a1a7040596fc5186ca9445d7bfb7791b0a4a532f",
-        "scanSha256": "49974196c06e5d76c1df2a800d76bbfdf1113b5ce043f46f0a0ccf85e02dbb69"
+        "archiveSha256": "d80f9bc642b8f233dd2f7428e9870b50f2ce47874a90868e72a68144e5bd1c8b",
+        "provenanceSha256": "3cd98ef5350c066766f51eb742eee1f165ea696e35b0e23aec77f3a7459ead65",
+        "registrySignatureSha256": "760d722ee97f3dd76f5af9b479cc52f55c5f743b323bd04967ac3f12c2d2d6c4",
+        "scanSha256": "a63a47b0369e469572a0b7fb3de3242faacac4f89bd36133c4880f85633f4e15"
       },
-      "registryUrl": "https://registry.npmjs.org/string_decoder/-/string_decoder-1.3.0.tgz",
-      "sourceReference": "git://github.com/nodejs/string_decoder.git",
+      "registryUrl": "https://registry.npmjs.org/string_decoder/-/string_decoder-1.4.0.tgz",
+      "sourceReference": "https://github.com/nodejs/string_decoder.git",
       "sourceUrl": "https://github.com/nodejs/string_decoder",
       "packageAuthor": null,
       "packageTarballScope": false,
@@ -43548,7 +43548,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "56c227e0b8831715d35da6aff848cdb35eb16d06b007f48592f6d4b7d1b6c3b6"
+          "sha256": "04f25b704b40836014e678e8cd3bd91507661f69ee959f109792b5fa136ff205"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -43586,7 +43586,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "56c227e0b8831715d35da6aff848cdb35eb16d06b007f48592f6d4b7d1b6c3b6"
+          "sha256": "04f25b704b40836014e678e8cd3bd91507661f69ee959f109792b5fa136ff205"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -43624,7 +43624,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "56c227e0b8831715d35da6aff848cdb35eb16d06b007f48592f6d4b7d1b6c3b6"
+          "sha256": "04f25b704b40836014e678e8cd3bd91507661f69ee959f109792b5fa136ff205"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -43662,7 +43662,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "56c227e0b8831715d35da6aff848cdb35eb16d06b007f48592f6d4b7d1b6c3b6"
+          "sha256": "04f25b704b40836014e678e8cd3bd91507661f69ee959f109792b5fa136ff205"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -43700,7 +43700,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "56c227e0b8831715d35da6aff848cdb35eb16d06b007f48592f6d4b7d1b6c3b6"
+          "sha256": "04f25b704b40836014e678e8cd3bd91507661f69ee959f109792b5fa136ff205"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -43738,7 +43738,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "56c227e0b8831715d35da6aff848cdb35eb16d06b007f48592f6d4b7d1b6c3b6"
+          "sha256": "04f25b704b40836014e678e8cd3bd91507661f69ee959f109792b5fa136ff205"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -43776,7 +43776,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "56c227e0b8831715d35da6aff848cdb35eb16d06b007f48592f6d4b7d1b6c3b6"
+          "sha256": "04f25b704b40836014e678e8cd3bd91507661f69ee959f109792b5fa136ff205"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -44606,7 +44606,7 @@
         },
         {
           "path": "package-lock.json",
-          "sha256": "71a5e68b151da6c03e9c8f5755e5a310e6c66bc7f8ccf01c89f595e15ec6aa8e"
+          "sha256": "b5a344cbf0f56bf56f2caea54a5c24f5268d7d513f9c2f776a1366c7fad1fd93"
         }
       ],
       "treeEvidence": null,

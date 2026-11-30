@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, test } from "@playwright/test";
+import { devices, expect, test } from "@playwright/test";
 
 const BASE_URL = process.env.OWLAPI_BROWSER_BASE_URL;
 if (!BASE_URL) {
@@ -219,6 +219,22 @@ for (const mode of ["bundler", "import-map"]) {
 
 test("bundled DedicatedWorker returns clone-safe parsing evidence", async ({
   page,
+  browserName,
+  playwright,
 }) => {
-  await runConsumer(page, "worker");
+  if (browserName !== "webkit" || process.platform !== "linux") {
+    await runConsumer(page, "worker");
+    return;
+  }
+  // WebKit's ephemeral data store has no OPFS. Use a fresh temporary profile
+  // for the Linux qualification so the worker must write and reload a real file.
+  const context = await playwright.webkit.launchPersistentContext("", {
+    ...devices["Desktop Safari"],
+    serviceWorkers: "block",
+  });
+  try {
+    await runConsumer(await context.newPage(), "worker");
+  } finally {
+    await context.close();
+  }
 });
