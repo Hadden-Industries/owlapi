@@ -94,7 +94,7 @@ test("complete read-only checking removes admission ceilings while preserving fi
   }
 });
 
-test("Java and JavaScript campaign files require compact JSON and one final LF", async () => {
+test("Java and JavaScript comparison receipts require compact JSON and one final LF", async () => {
   const policy = await readPolicyFixture(repository),
     session = await openJsonSourceSession();
   try {
@@ -106,8 +106,15 @@ test("Java and JavaScript campaign files require compact JSON and one final LF",
       ".release/java-js-comparison/runs/smoke/workload/native-request.json",
       ".release/java-js-comparison/runs/smoke/workload/java-cold-0-request.json",
       ".release/java-js-comparison/runs/smoke/workload/java-warm-0-request.json",
+      ".release/ontology-comparison/attempt.json",
+      ".release/ontology-comparison/report.json",
+      ".release/ontology-comparison/workload/case.json",
+      ".release/ontology-comparison/workload/result.json",
+      ".release/ontology-comparison/workload/js-direct-0.json",
+      ".release/ontology-comparison/workload/native-result.json",
     ]) {
       const rules = resolveJsonSourceContract(path, policy);
+      assert.equal(rules.formatContract, "producer-json-compact", path);
       assert.equal(rules.excludeUntrackedSources, false);
       assert.equal(rules.allowSourceRewrites, false);
       const contract = sourceFixtureContract(path, policy);
@@ -139,6 +146,13 @@ test("Java and JavaScript campaign files require compact JSON and one final LF",
     assert.equal(
       resolveJsonSourceContract(
         "docs/performance/java-js-comparison/evidence/index.json",
+        policy,
+      ).formatContract,
+      "prettier-json",
+    );
+    assert.equal(
+      resolveJsonSourceContract(
+        ".release/ontology-comparison/workload/other.json",
         policy,
       ).formatContract,
       "prettier-json",

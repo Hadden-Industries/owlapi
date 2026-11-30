@@ -264,7 +264,13 @@
         ".release/java-js-comparison/runs/*/*/js-*.json",
         ".release/java-js-comparison/runs/*/*/native-*.json",
         ".release/java-js-comparison/runs/*/*/java-cold-*-request.json",
-        ".release/java-js-comparison/runs/*/*/java-warm-*-request.json"
+        ".release/java-js-comparison/runs/*/*/java-warm-*-request.json",
+        ".release/ontology-comparison/attempt.json",
+        ".release/ontology-comparison/report.json",
+        ".release/ontology-comparison/*/case.json",
+        ".release/ontology-comparison/*/result.json",
+        ".release/ontology-comparison/*/js-*.json",
+        ".release/ontology-comparison/*/native-*.json"
       ],
       "owner": "Shared Java and JavaScript comparison harness",
       "reason": "The launchers and workers write compact JSON and one final LF. Receipts authenticate the complete file, including its final byte.",
