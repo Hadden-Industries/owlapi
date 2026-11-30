@@ -102,7 +102,7 @@ const keyCells = (r) => [
   textCell(modeOf(r.mode)),
   subjectCell(r),
 ];
-const apiKeys = (r) => [
+const apiWorkloadCells = (r) => [
   textCell(r.group),
   textCell(nameOf(r.profile)),
   subjectCell(r),
@@ -1173,7 +1173,7 @@ function behaviorApi(api) {
     api.map((r) => ({
       attrs: attributes(r, "api-behavior"),
       v: [
-        ...apiKeys(r),
+        ...apiWorkloadCells(r),
         textCell(r.jsTime?.category ?? r.witness.category),
         textCell(r.witness.semanticMatch ? "Match" : "Different"),
         textCell(apiOutcome(r, "behavior")),
@@ -1406,7 +1406,7 @@ function apiResources(api, timing) {
       return {
         attrs: attributes(r, "api-" + section),
         v: [
-          ...apiKeys(r),
+          ...apiWorkloadCells(r),
           ...components,
           textCell(apiOutcome(r, section)),
           htmlCell(r.group, smallInfo("Inspect samples", details)),

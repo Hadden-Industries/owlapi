@@ -129,6 +129,7 @@ const openPacket = (value) => {
 };
 
 test("reopens the exact retained material and refuses changed originals even with a new transport digest", () => {
+  expect(recipientCaseOrigin({})).toEqual({ scope: "LOCAL_DIAGNOSTIC" });
   const opened = openPacket(packet);
   expect(opened.packet.origin).toEqual({
     scope: "GITHUB_ACTIONS",
@@ -366,7 +367,7 @@ test("the unresolved original survives the pre-execution gate with its actual sc
     expect(JSON.parse(original)).toMatchObject({
       status: "REQUIRES_HUMAN_REVIEW",
       role: "candidate-inspection",
-      origin: { scope: "LOCAL_DIAGNOSTIC" },
+      origin: recipientCaseOrigin(),
       evidence,
       material: {
         sha256: hash(stableJson(material)),

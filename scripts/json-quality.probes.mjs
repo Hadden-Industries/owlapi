@@ -120,7 +120,7 @@ test("Java and JavaScript campaign files require compact JSON and one final LF",
       for (const unexpected of [
         body.trimEnd(),
         body + "\n",
-        body.replace("\n", "\r\n"),
+        body.replaceAll("\n", "\r\n"),
       ]) {
         const result = await collectSourceEvents(
           session,

@@ -344,7 +344,7 @@ export async function verifiedChannelRelease(client, checkpoint, version) {
 const pilotEndpoint =
   NPM_REGISTRY +
   "-/package/" +
-  PACKAGE_NAME.replace("/", "%2f") +
+  PACKAGE_NAME.replaceAll("/", "%2f") +
   "/dist-tags/pilot";
 const npmStep = "Apply approved npm labels (npm)";
 const refusalPrefix = "owlapi-pilot-refusal ";
