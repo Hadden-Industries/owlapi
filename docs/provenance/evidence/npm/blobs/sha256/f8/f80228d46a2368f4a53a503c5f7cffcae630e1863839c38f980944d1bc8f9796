@@ -1,26 +1,44 @@
 {
-  "artifactId": "3d422b18d63d85b9f10864537af0fad6e26860a3fd842ab90599c9e8fdeb8baa",
+  "artifactId": "a3f9420271eebfd16d9f5120b2db6f58058d1ff5a872de2b9668bc3e48ef0c50",
   "evidence": {
     "archiveRoot": "package",
-    "compressedBytes": 9774,
+    "compressedBytes": 14061,
     "duplicateEntries": [],
     "entries": [
       {
         "path": "package/index.d.ts",
-        "sha256": "e54556e944dda857f9131b26b4827b61eba87f84443360d6bc18ffe95dcce00a",
-        "size": 349,
+        "sha256": "480a9f1649aed03ded18bf05ad2e01da5d50610ff0f3a30ff01d13350c3d2845",
+        "size": 1075,
         "type": "FILE"
       },
       {
         "path": "package/index.d.ts.map",
-        "sha256": "1f03e67eb193e59dfa663eb501d85f5ce691d6f355f1e03afbd10c009d3ccc2c",
-        "size": 213,
+        "sha256": "81cdbeb5899ddd4e8c68a058260b00bf8a588de79935933daaf35011e7f6819a",
+        "size": 536,
         "type": "FILE"
       },
       {
         "path": "package/index.js",
-        "sha256": "2e570b85fede5ee524d97486568801f9c47e6a26334da1b58f58899bcf9c08fa",
-        "size": 313,
+        "sha256": "cd411da719b6a6945d6cb7851561a2cba452e9496ea1ada75240fda5fe78ebd0",
+        "size": 1028,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/irregular.d.ts",
+        "sha256": "b10a423d116c7d27bac44234bc0f5a18645decccde2771247da4bf05d25cee4d",
+        "size": 295,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/irregular.d.ts.map",
+        "sha256": "77a403a2f3db265b738f3a8b371bbda3fe8c4d095be0040b6a73f83a1161cd83",
+        "size": 127,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/irregular.js",
+        "sha256": "69d3e3b6379f2eb2f63c7963e4c2a68c8674de89b01882d2f3e83466c718c475",
+        "size": 306,
         "type": "FILE"
       },
       {
@@ -43,56 +61,56 @@
       },
       {
         "path": "package/lib/parse.d.ts",
-        "sha256": "a5c52f5033789741308cf2efec366fcaf7b98e2b4c536a935ae2e0a455b6864f",
-        "size": 5142,
+        "sha256": "3b636ab4494b7414e7e867a91c9a929770b76848a8ac87217849962947d6f359",
+        "size": 5355,
         "type": "FILE"
       },
       {
         "path": "package/lib/parse.d.ts.map",
-        "sha256": "f9ffbb664563f72ccbb3dfff25d4fabcc9c0426165c6b48e181031131dd5df10",
-        "size": 725,
+        "sha256": "f999aea015cbc5060a23ec52995c9723f89b044445959a334187c157e5896041",
+        "size": 1571,
         "type": "FILE"
       },
       {
         "path": "package/lib/parse.js",
-        "sha256": "eeb1e25197fdb7387bffc1a99ce002e35d346e1a583d50786eba65fd6fccb4d2",
-        "size": 12434,
+        "sha256": "559894d9221da245c49dc385a619e2090bad93fe0258018f4cf25f9d5e761c16",
+        "size": 15912,
         "type": "FILE"
       },
       {
         "path": "package/lib/regular.d.ts",
-        "sha256": "0ac186e78b4edbd22c3a80a232fd324bd774d7745bc818b5a3e1e85937c14625",
-        "size": 103,
+        "sha256": "14d0f713cbe09db1e52598cbe06ff87c7315c30f258f02134b9247c1d51cfc2b",
+        "size": 211,
         "type": "FILE"
       },
       {
         "path": "package/lib/regular.d.ts.map",
-        "sha256": "9fa8d2d502a10cd73d1cfccc4026702c56fe69f79e0240b0a930b020dfd6e6ba",
-        "size": 150,
+        "sha256": "d64f84e46882aaafbdbb1851e8000ba9ca5aad68ccf87e1f400a93d202fbe463",
+        "size": 122,
         "type": "FILE"
       },
       {
         "path": "package/lib/regular.js",
-        "sha256": "fab09c7e25af3cab7e5471ab0e8aa14bd6f0aaa053f4ad55ea6c9ee34b0873a1",
-        "size": 182,
+        "sha256": "88a6b72019294a0b6d875535059392b9a929e0981b49d3918a2c133440a5ed4d",
+        "size": 208,
         "type": "FILE"
       },
       {
         "path": "package/lib/stringify.d.ts",
-        "sha256": "b06892a3550eb88d6101b0c2100a8144afc17dfabce90ed31481818583b9ceac",
-        "size": 393,
+        "sha256": "efb11509bfc842a0431bf890127a69bbe9ada59dac6850f5a26e856a5ceca53a",
+        "size": 1994,
         "type": "FILE"
       },
       {
         "path": "package/lib/stringify.d.ts.map",
-        "sha256": "ddb923cc05b6a41305cb990aab242073ea5682704059f09a15a5a9591ede8020",
-        "size": 213,
+        "sha256": "2e9217c087ac2f2dc9b052371fd3975e6c609114ac49bb79ccc26ca85c4aece3",
+        "size": 589,
         "type": "FILE"
       },
       {
         "path": "package/lib/stringify.js",
-        "sha256": "9352e4aca935c208786a54e81b17a5540faf7ea7766d63d620afa595247924cf",
-        "size": 1125,
+        "sha256": "e2946b13df75309d8fc96a04bd5df8ee265fa4e790cfb0f63627eae152d0d3d4",
+        "size": 7536,
         "type": "FILE"
       },
       {
@@ -103,14 +121,14 @@
       },
       {
         "path": "package/package.json",
-        "sha256": "dfcc55edc8d7a1cea6212fe901bf12440ded92a3189aad244b0ed40ecbe298d5",
-        "size": 1899,
+        "sha256": "f51d12ed0834234d32a106a36a2e6f71e7a21d38b6f87f5fcfb147d58a2451b8",
+        "size": 1879,
         "type": "FILE"
       },
       {
         "path": "package/readme.md",
-        "sha256": "19acbb6f776030043df4243ffbe3785af943378663a4dcd92898c857c8b57e3f",
-        "size": 9311,
+        "sha256": "9fd363456c572bd09fefa14251ea86c8f42a9e083df9ce354be3a795f462bc48",
+        "size": 13723,
         "type": "FILE"
       }
     ],
@@ -129,25 +147,25 @@
       },
       {
         "blob": {
-          "bytes": 9311,
+          "bytes": 13723,
           "kind": "PACKAGE_EVIDENCE_FILE",
-          "path": "blobs/sha256/19/19acbb6f776030043df4243ffbe3785af943378663a4dcd92898c857c8b57e3f",
-          "sha256": "19acbb6f776030043df4243ffbe3785af943378663a4dcd92898c857c8b57e3f"
+          "path": "blobs/sha256/9f/9fd363456c572bd09fefa14251ea86c8f42a9e083df9ce354be3a795f462bc48",
+          "sha256": "9fd363456c572bd09fefa14251ea86c8f42a9e083df9ce354be3a795f462bc48"
         },
         "kind": "README_ATTRIBUTION",
         "path": "package/readme.md",
-        "sha256": "19acbb6f776030043df4243ffbe3785af943378663a4dcd92898c857c8b57e3f",
-        "size": 9311
+        "sha256": "9fd363456c572bd09fefa14251ea86c8f42a9e083df9ce354be3a795f462bc48",
+        "size": 13723
       }
     ],
-    "expandedBytes": 34550,
+    "expandedBytes": 54465,
     "packageIdentity": {
       "author": "Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)",
       "homepage": null,
       "license": "MIT",
       "name": "bcp-47",
       "repository": "wooorm/bcp-47",
-      "version": "2.1.2"
+      "version": "3.0.0"
     },
     "packageMetadata": {
       "author": "Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)",
@@ -172,6 +190,7 @@
         "typescript": "^6.0.0",
         "xo": "^5.0.0"
       },
+      "exports": "./index.js",
       "files": [
         "index.d.ts.map",
         "index.d.ts",
@@ -192,7 +211,6 @@
         "parse"
       ],
       "license": "MIT",
-      "main": "index.js",
       "name": "bcp-47",
       "prettier": {
         "bracketSpacing": false,
@@ -222,13 +240,12 @@
         "atLeast": 100,
         "strict": true
       },
-      "types": "index.d.ts",
-      "version": "2.1.2"
+      "version": "3.0.0"
     },
-    "physicalEntryCount": 18,
+    "physicalEntryCount": 21,
     "tarball": {
-      "bytes": 9774,
-      "sha256": "d7100614c780c98e9e28e1c0237771f8ef097eaa9b743ea84771cd6cdc0775ea"
+      "bytes": 14061,
+      "sha256": "b08bd0aae1c67c8c8cd29d3e073699709546a987f19b01336022debed025ff58"
     }
   },
   "kind": "ARCHIVE_INVENTORY",

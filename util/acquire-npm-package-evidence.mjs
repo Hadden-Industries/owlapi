@@ -3,7 +3,7 @@ import {
   EVIDENCE_SHARD_NAME as SHARD_MANIFEST_NAME,
   EVIDENCE_MANIFEST_NAME,
 } from "./third-party-evidence/format.mjs";
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { createHash, createPublicKey, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import {
@@ -57,8 +57,8 @@ import {
 } from "./third-party-evidence/registry-signatures.mjs";
 import {
   IncompleteScanCoverageError,
-  SCANCODE_MAX_PER_FILE_TIMEOUT_SECONDS,
-  SCANCODE_NATIVE_PROCESS_TIMEOUT_MS,
+  DEFAULT_NATIVE_SCAN_BUDGET,
+  WINDOWS_NATIVE_SCAN_BUDGET,
   SCANCODE_PRE_SCAN_EXCLUDED_FILE_SUFFIXES,
   SCANCODE_TOOL,
   bindScanCoverage,
@@ -561,9 +561,54 @@ export const downloadLockedRegistryTarball = async ({
   );
 };
 
+// The Windows distlib launcher waits on a Python child. Node's execFile
+// timeout kills only the launcher. Keep it alive until taskkill can identify
+// its descendants, and bound the cleanup command independently.
+export const executeWindowsScancode = async (
+  command,
+  args,
+  { timeout, ...options },
+) => {
+  const running = executeFile(command, args, options);
+  const child = running.child;
+  let timer;
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const message = `Native ScanCode exceeded its ${timeout} ms process deadline`;
+      if (child.pid && child.exitCode === null && child.signalCode === null) {
+        try {
+          execFileSync(
+            join(process.env.SystemRoot, "System32", "taskkill.exe"),
+            ["/PID", String(child.pid), "/T", "/F"],
+            { timeout: 10_000, windowsHide: true, shell: false, stdio: "pipe" },
+          );
+        } catch (error) {
+          child.kill();
+          reject(
+            new Error(
+              `${message}; process-tree cleanup failed: ${error.message}`,
+              { cause: error },
+            ),
+          );
+          return;
+        }
+      }
+      reject(new Error(message));
+    }, timeout);
+  });
+  try {
+    await Promise.race([running, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 export const collectNativeScancodeReport = async (
   { scancode, inputRoot, outputPath },
-  { execute = executeFile } = {},
+  {
+    platform = process.platform,
+    execute = platform === "win32" ? executeWindowsScancode : executeFile,
+  } = {},
 ) => {
   if (typeof scancode !== "string" || scancode.length === 0) {
     controlFailure(
@@ -577,7 +622,10 @@ export const collectNativeScancodeReport = async (
       "ScanCode must be invoked through a native executable without a command shell",
     );
   }
-  const perFileTimeoutSeconds = SCANCODE_MAX_PER_FILE_TIMEOUT_SECONDS;
+  const { perFileTimeoutSeconds, processTimeoutMs } =
+    platform === "win32"
+      ? WINDOWS_NATIVE_SCAN_BUDGET
+      : DEFAULT_NATIVE_SCAN_BUDGET;
   const arguments_ = buildScancodeArguments({
     outputPath,
     inputRoot,
@@ -586,14 +634,16 @@ export const collectNativeScancodeReport = async (
   try {
     const startedAt = performance.now();
     await execute(scancode, arguments_, {
-      timeout: SCANCODE_NATIVE_PROCESS_TIMEOUT_MS,
+      timeout: processTimeoutMs,
       maxBuffer: 8 * 1024 * 1024,
       windowsHide: true,
       shell: false,
     });
     // Reject a late completion even if the child-process timer was delayed.
-    if (performance.now() - startedAt >= SCANCODE_NATIVE_PROCESS_TIMEOUT_MS)
-      throw new Error("Native ScanCode exceeded the one-hour process deadline");
+    if (performance.now() - startedAt >= processTimeoutMs)
+      throw new Error(
+        `Native ScanCode exceeded its ${processTimeoutMs} ms process deadline`,
+      );
     const report = JSON.parse(await readFile(outputPath, "utf8"));
     if (
       scanExecutionObservation(report)?.perFileTimeoutSeconds !==
@@ -800,9 +850,15 @@ const scanTimestampMicroseconds = (value) => {
 const retainedScanFinishedWithinBudget = (header, execution) => {
   // ScanCode 32.5.0 omits the --timeout option at its 120-second default.
   const timeout = execution?.perFileTimeoutSeconds ?? 120;
+  // Replay binds the guard to the original reported option, independent of
+  // the platform performing recovery. Historical Windows scans also used 9600.
+  const originalBudget =
+    timeout === WINDOWS_NATIVE_SCAN_BUDGET.perFileTimeoutSeconds
+      ? WINDOWS_NATIVE_SCAN_BUDGET
+      : DEFAULT_NATIVE_SCAN_BUDGET;
   const limitMs = Math.min(
     Math.trunc(timeout / 2.5) * 1_000,
-    SCANCODE_NATIVE_PROCESS_TIMEOUT_MS,
+    originalBudget.processTimeoutMs,
   );
   const { duration, start_timestamp: start, end_timestamp: end } = header;
   if (duration !== undefined && (!Number.isFinite(duration) || duration < 0))

@@ -140,11 +140,14 @@ const REGISTRY_KEYS_COMMAND =
   "node util/snapshot-npm-registry-keys.mjs --output=.release/registry-keys/npm-registry-keys.json";
 const PREPARE_SCANCODE_COMMAND =
   "node util/prepare-scancode.mjs --platform-env=SCANCODE_PLATFORM --output=.release/tools/scancode --python-env=SCANCODE_PYTHON";
-const ACQUIRE_EVIDENCE_COMMAND =
-  "node util/acquire-npm-package-evidence.mjs --shard-count=32 --shard-index-env=EVIDENCE_SHARD_INDEX --output=.release/evidence-shard --scancode-env=SCANCODE_COMMAND --registry-keys=.release/registry-keys/npm-registry-keys.json";
+const EVIDENCE_SHARD_COUNT = 34;
+const ACQUIRE_EVIDENCE_COMMAND = `node util/acquire-npm-package-evidence.mjs --shard-count=${EVIDENCE_SHARD_COUNT} --shard-index-env=EVIDENCE_SHARD_INDEX --output=.release/evidence-shard --scancode-env=SCANCODE_COMMAND --registry-keys=.release/registry-keys/npm-registry-keys.json`;
 const MERGE_EVIDENCE_COMMAND =
   "node util/merge-npm-package-evidence.mjs --input=.release/evidence-shards --output=.release/evidence-aggregate";
-const SHARD_COORDINATES = Array.from({ length: 32 }, (_, index) => index);
+const SHARD_COORDINATES = Array.from(
+  { length: EVIDENCE_SHARD_COUNT },
+  (_, index) => index,
+);
 // util/scancode-runtime/pyproject.toml owns the scanner version in its install path.
 const SCANCODE_ROOT = `.release/tools/scancode/scancode-toolkit-v${SCANCODE_VERSION}/venv`;
 const SCANCODE_LINUX_COMMAND = `${SCANCODE_ROOT}/bin/scancode`;
@@ -154,6 +157,8 @@ const EVIDENCE_OS_MATRIX = [
     runner: UBUNTU.label,
     shell: "bash",
     platform: "linux",
+    job_timeout: 120,
+    acquisition_timeout: 120,
     scancode_command: SCANCODE_LINUX_COMMAND,
   },
   {
@@ -161,6 +166,8 @@ const EVIDENCE_OS_MATRIX = [
     runner: WINDOWS.label,
     shell: "pwsh",
     platform: "windows",
+    job_timeout: 240,
+    acquisition_timeout: 210,
     scancode_command: `${SCANCODE_ROOT}/Scripts/scancode.exe`,
   },
 ];
@@ -1823,7 +1830,10 @@ const validateJobs = (fileName, workflow, violations) => {
     );
     add(
       violations,
-      Number.isInteger(job?.["timeout-minutes"]) && job["timeout-minutes"] > 0,
+      isEvidenceMatrix
+        ? job["timeout-minutes"] === "${{ matrix.os.job_timeout }}"
+        : Number.isInteger(job?.["timeout-minutes"]) &&
+            job["timeout-minutes"] > 0,
       `${fileName}:${id} must have an explicit job timeout`,
     );
     add(
@@ -3577,6 +3587,8 @@ const validateEvidenceWorkflows = (workflows, violations) => {
       steps(shard).some(
         (step) =>
           step.run === ACQUIRE_EVIDENCE_COMMAND &&
+          step["timeout-minutes"] ===
+            (isExtended ? "${{ matrix.os.acquisition_timeout }}" : 120) &&
           fieldsMatch(step.env, {
             EVIDENCE_SHARD_INDEX: "${{ matrix.shard }}",
             SCANCODE_COMMAND: isExtended

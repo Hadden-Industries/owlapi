@@ -1,21 +1,21 @@
 {
-  "artifactId": "3d422b18d63d85b9f10864537af0fad6e26860a3fd842ab90599c9e8fdeb8baa",
+  "artifactId": "a3f9420271eebfd16d9f5120b2db6f58058d1ff5a872de2b9668bc3e48ef0c50",
   "evidence": {
     "archiveCoverage": {
-      "authenticatedFileCount": 18,
-      "digestVerifiedFileCount": 18,
+      "authenticatedFileCount": 21,
+      "digestVerifiedFileCount": 21,
       "incompleteIdentityFiles": [],
       "omittedFiles": [],
-      "reportedFileCount": 18
+      "reportedFileCount": 21
     },
-    "artifactId": "3d422b18d63d85b9f10864537af0fad6e26860a3fd842ab90599c9e8fdeb8baa",
+    "artifactId": "a3f9420271eebfd16d9f5120b2db6f58058d1ff5a872de2b9668bc3e48ef0c50",
     "dependencies": [
       {
         "datafile_path": "package/package.json",
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^11.0.0",
-        "for_package_purl": "pkg:npm/bcp-47@2.1.2",
+        "for_package_purl": "pkg:npm/bcp-47@3.0.0",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -29,7 +29,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^12.0.0",
-        "for_package_purl": "pkg:npm/bcp-47@2.1.2",
+        "for_package_purl": "pkg:npm/bcp-47@3.0.0",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -43,7 +43,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^12.0.0",
-        "for_package_purl": "pkg:npm/bcp-47@2.1.2",
+        "for_package_purl": "pkg:npm/bcp-47@3.0.0",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -57,7 +57,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^2.0.0",
-        "for_package_purl": "pkg:npm/bcp-47@2.1.2",
+        "for_package_purl": "pkg:npm/bcp-47@3.0.0",
         "is_direct": true,
         "is_optional": false,
         "is_pinned": false,
@@ -71,7 +71,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^2.0.0",
-        "for_package_purl": "pkg:npm/bcp-47@2.1.2",
+        "for_package_purl": "pkg:npm/bcp-47@3.0.0",
         "is_direct": true,
         "is_optional": false,
         "is_pinned": false,
@@ -85,7 +85,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^2.0.0",
-        "for_package_purl": "pkg:npm/bcp-47@2.1.2",
+        "for_package_purl": "pkg:npm/bcp-47@3.0.0",
         "is_direct": true,
         "is_optional": false,
         "is_pinned": false,
@@ -99,7 +99,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^2.0.0",
-        "for_package_purl": "pkg:npm/bcp-47@2.1.2",
+        "for_package_purl": "pkg:npm/bcp-47@3.0.0",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -113,7 +113,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^2.0.0",
-        "for_package_purl": "pkg:npm/bcp-47@2.1.2",
+        "for_package_purl": "pkg:npm/bcp-47@3.0.0",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -127,7 +127,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^26.0.0",
-        "for_package_purl": "pkg:npm/bcp-47@2.1.2",
+        "for_package_purl": "pkg:npm/bcp-47@3.0.0",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -141,7 +141,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^3.0.0",
-        "for_package_purl": "pkg:npm/bcp-47@2.1.2",
+        "for_package_purl": "pkg:npm/bcp-47@3.0.0",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -155,7 +155,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^5.0.0",
-        "for_package_purl": "pkg:npm/bcp-47@2.1.2",
+        "for_package_purl": "pkg:npm/bcp-47@3.0.0",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -169,7 +169,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^6.0.0",
-        "for_package_purl": "pkg:npm/bcp-47@2.1.2",
+        "for_package_purl": "pkg:npm/bcp-47@3.0.0",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -196,7 +196,7 @@
         "extension": ".json",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/bcp-47@2.1.2"
+          "pkg:npm/bcp-47@3.0.0"
         ],
         "holders": [],
         "is_archive": false,
@@ -213,8 +213,8 @@
             "license_expression_spdx": "MIT",
             "matches": [
               {
-                "end_line": 43,
-                "from_file": "3d422b18d63d85b9f10864537af0fad6e26860a3fd842ab90599c9e8fdeb8baa/package/package.json",
+                "end_line": 44,
+                "from_file": "a3f9420271eebfd16d9f5120b2db6f58058d1ff5a872de2b9668bc3e48ef0c50/package/package.json",
                 "license_expression": "mit",
                 "license_expression_spdx": "MIT",
                 "match_coverage": 100,
@@ -225,16 +225,16 @@
                 "rule_relevance": 100,
                 "rule_url": "https://github.com/nexB/scancode-toolkit/tree/develop/src/licensedcode/data/rules/mit_30.RULE",
                 "score": 100,
-                "start_line": 43
+                "start_line": 44
               }
             ]
           }
         ],
-        "md5": "a7ac67f839102d7544015d0cac5e45d1",
+        "md5": "643f6f173416e444f3ff408aa19f50d4",
         "name": "package.json",
         "package_data": [
           {
-            "api_data_url": "https://registry.npmjs.org/bcp-47/2.1.2",
+            "api_data_url": "https://registry.npmjs.org/bcp-47/3.0.0",
             "bug_tracking_url": "https://github.com/wooorm/bcp-47/issues",
             "code_view_url": null,
             "copyright": null,
@@ -376,7 +376,7 @@
               }
             ],
             "description": "Parse and stringify BCP 47 language tags",
-            "download_url": "https://registry.npmjs.org/bcp-47/-/bcp-47-2.1.2.tgz",
+            "download_url": "https://registry.npmjs.org/bcp-47/-/bcp-47-3.0.0.tgz",
             "extra_data": {},
             "extracted_license_statement": "- MIT\n",
             "file_references": [],
@@ -401,7 +401,7 @@
                 "matches": [
                   {
                     "end_line": 1,
-                    "from_file": "3d422b18d63d85b9f10864537af0fad6e26860a3fd842ab90599c9e8fdeb8baa/package/package.json",
+                    "from_file": "a3f9420271eebfd16d9f5120b2db6f58058d1ff5a872de2b9668bc3e48ef0c50/package/package.json",
                     "license_expression": "mit",
                     "license_expression_spdx": "MIT",
                     "match_coverage": 100,
@@ -441,10 +441,10 @@
               }
             ],
             "primary_language": "JavaScript",
-            "purl": "pkg:npm/bcp-47@2.1.2",
+            "purl": "pkg:npm/bcp-47@3.0.0",
             "qualifiers": {},
             "release_date": null,
-            "repository_download_url": "https://registry.npmjs.org/bcp-47/-/bcp-47-2.1.2.tgz",
+            "repository_download_url": "https://registry.npmjs.org/bcp-47/-/bcp-47-3.0.0.tgz",
             "repository_homepage_url": "https://www.npmjs.com/package/bcp-47",
             "sha1": null,
             "sha256": null,
@@ -454,93 +454,17 @@
             "subpath": null,
             "type": "npm",
             "vcs_url": "https://github.com/wooorm/bcp-47",
-            "version": "2.1.2"
+            "version": "3.0.0"
           }
         ],
         "path": "package/package.json",
-        "percentage_of_license_text": 0.89,
+        "percentage_of_license_text": 0.9,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "047aeea6e36f6d43c1d24f285c9bd894dabf0c87",
-        "sha1_git": "86a8c1067c86c6db1a1e3c290b52764dace0d14b",
-        "sha256": "dfcc55edc8d7a1cea6212fe901bf12440ded92a3189aad244b0ed40ecbe298d5",
-        "size": 1899,
-        "size_count": 0,
-        "type": "file"
-      },
-      {
-        "authors": [
-          {
-            "author": "https://wooorm.com",
-            "end_line": 308,
-            "start_line": 308
-          }
-        ],
-        "base_name": "readme",
-        "copyrights": [
-          {
-            "copyright": "(c) Titus Wormer",
-            "end_line": 300,
-            "start_line": 300
-          }
-        ],
-        "detected_license_expression": "mit",
-        "detected_license_expression_spdx": "MIT",
-        "dirs_count": 0,
-        "extension": ".md",
-        "files_count": 0,
-        "for_packages": [
-          "pkg:npm/bcp-47@2.1.2"
-        ],
-        "holders": [
-          {
-            "end_line": 300,
-            "holder": "Titus Wormer",
-            "start_line": 300
-          }
-        ],
-        "is_archive": false,
-        "is_binary": false,
-        "is_generated": false,
-        "is_media": false,
-        "is_source": false,
-        "is_text": true,
-        "license_clues": [],
-        "license_detections": [
-          {
-            "identifier": "mit-bdcba66f-6e80-f7bd-7994-748183fe5693",
-            "license_expression": "mit",
-            "license_expression_spdx": "MIT",
-            "matches": [
-              {
-                "end_line": 300,
-                "from_file": "3d422b18d63d85b9f10864537af0fad6e26860a3fd842ab90599c9e8fdeb8baa/package/readme.md",
-                "license_expression": "mit",
-                "license_expression_spdx": "MIT",
-                "match_coverage": 100,
-                "matched_length": 3,
-                "matched_text": "## License\n\n[MIT][license] © [Titus Wormer][author]",
-                "matcher": "2-aho",
-                "rule_identifier": "mit_31.RULE",
-                "rule_relevance": 100,
-                "rule_url": "https://github.com/nexB/scancode-toolkit/tree/develop/src/licensedcode/data/rules/mit_31.RULE",
-                "score": 100,
-                "start_line": 298
-              }
-            ]
-          }
-        ],
-        "md5": "e9a1341b275c8faf128956ce94314e93",
-        "name": "readme.md",
-        "package_data": [],
-        "path": "package/readme.md",
-        "percentage_of_license_text": 0.23,
-        "programming_language": null,
-        "scan_errors": [],
-        "sha1": "a028e65b384c37997fdb0b962ed8cbdc646ac26b",
-        "sha1_git": "f8b2b8fc02095d50daa4cec1bad17ebbe9be308c",
-        "sha256": "19acbb6f776030043df4243ffbe3785af943378663a4dcd92898c857c8b57e3f",
-        "size": 9311,
+        "sha1": "21966b2893eb4b745d39b7309de7b9d378ece3cd",
+        "sha1_git": "256adc03899d70a40c750102263bbfd3863da778",
+        "sha256": "f51d12ed0834234d32a106a36a2e6f71e7a21d38b6f87f5fcfb147d58a2451b8",
+        "size": 1879,
         "size_count": 0,
         "type": "file"
       },
@@ -554,7 +478,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/bcp-47@2.1.2"
+          "pkg:npm/bcp-47@3.0.0"
         ],
         "holders": [],
         "is_archive": false,
@@ -565,17 +489,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "6afa899bf1653a54a326bf73b71a966c",
+        "md5": "6060a58d5610081ed08306f3a40b218c",
         "name": "index.js",
         "package_data": [],
         "path": "package/index.js",
         "percentage_of_license_text": 0,
         "programming_language": "JavaScript",
         "scan_errors": [],
-        "sha1": "61f4e378917d5f230a7cd7c0d4a621b84b112a06",
-        "sha1_git": "978cd653a01ccb1cf417dece0e0efd10fbe77dbe",
-        "sha256": "2e570b85fede5ee524d97486568801f9c47e6a26334da1b58f58899bcf9c08fa",
-        "size": 313,
+        "sha1": "be889c8d559f65f78e4295f9e1a82077824214ed",
+        "sha1_git": "a4bc3ca97c3f41b209fad01465c25426760c6b84",
+        "sha256": "cd411da719b6a6945d6cb7851561a2cba452e9496ea1ada75240fda5fe78ebd0",
+        "size": 1028,
         "size_count": 0,
         "type": "file"
       },
@@ -589,7 +513,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/bcp-47@2.1.2"
+          "pkg:npm/bcp-47@3.0.0"
         ],
         "holders": [],
         "is_archive": false,
@@ -600,17 +524,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "c356b3f5810c0ec80a46810e2ff18ecb",
+        "md5": "6c1d2996f12fee91a0863c72b259180f",
         "name": "index.d.ts",
         "package_data": [],
         "path": "package/index.d.ts",
         "percentage_of_license_text": 0,
         "programming_language": "TypeScript",
         "scan_errors": [],
-        "sha1": "12c2141e6aecc072b26f4055bca7f103aeebf537",
-        "sha1_git": "e61536f2497227c08016fc9017b19e1db5df0933",
-        "sha256": "e54556e944dda857f9131b26b4827b61eba87f84443360d6bc18ffe95dcce00a",
-        "size": 349,
+        "sha1": "e896cf622d9d192cdb73f186f4645c28d3f8e605",
+        "sha1_git": "f667186ead4e7ba656f42a903b7bdecbf3e80421",
+        "sha256": "480a9f1649aed03ded18bf05ad2e01da5d50610ff0f3a30ff01d13350c3d2845",
+        "size": 1075,
         "size_count": 0,
         "type": "file"
       },
@@ -624,7 +548,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/bcp-47@2.1.2"
+          "pkg:npm/bcp-47@3.0.0"
         ],
         "holders": [],
         "is_archive": false,
@@ -635,17 +559,122 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "22c22c95aaec78df1e338dce1f1b799d",
+        "md5": "503ebe193533e67b8fb79507fc3a6369",
         "name": "index.d.ts.map",
         "package_data": [],
         "path": "package/index.d.ts.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "31ac24c0013d3294a0d3b1402cf1eb8451f4a05d",
-        "sha1_git": "ece0f9a93c81e3962f8b3fd3f23fe1b33a2b3d74",
-        "sha256": "1f03e67eb193e59dfa663eb501d85f5ce691d6f355f1e03afbd10c009d3ccc2c",
-        "size": 213,
+        "sha1": "3cf65e8c46e58f80a446c167b205de369889abc8",
+        "sha1_git": "ab1901363b3aa4823ef193b841b6709318f1a8b5",
+        "sha256": "81cdbeb5899ddd4e8c68a058260b00bf8a588de79935933daaf35011e7f6819a",
+        "size": 536,
+        "size_count": 0,
+        "type": "file"
+      },
+      {
+        "authors": [],
+        "base_name": "irregular",
+        "copyrights": [],
+        "detected_license_expression": null,
+        "detected_license_expression_spdx": null,
+        "dirs_count": 0,
+        "extension": ".js",
+        "files_count": 0,
+        "for_packages": [
+          "pkg:npm/bcp-47@3.0.0"
+        ],
+        "holders": [],
+        "is_archive": false,
+        "is_binary": false,
+        "is_generated": false,
+        "is_media": false,
+        "is_source": true,
+        "is_text": true,
+        "license_clues": [],
+        "license_detections": [],
+        "md5": "3c4bb29f8038648009b7f2e7a944bdc8",
+        "name": "irregular.js",
+        "package_data": [],
+        "path": "package/lib/irregular.js",
+        "percentage_of_license_text": 0,
+        "programming_language": "JavaScript",
+        "scan_errors": [],
+        "sha1": "8ad50b561ffbe2c3b0f9661230433ba07c58fe5e",
+        "sha1_git": "3ebc009f319c035790511fc01d6a671e6385cf42",
+        "sha256": "69d3e3b6379f2eb2f63c7963e4c2a68c8674de89b01882d2f3e83466c718c475",
+        "size": 306,
+        "size_count": 0,
+        "type": "file"
+      },
+      {
+        "authors": [],
+        "base_name": "irregular.d",
+        "copyrights": [],
+        "detected_license_expression": null,
+        "detected_license_expression_spdx": null,
+        "dirs_count": 0,
+        "extension": ".ts",
+        "files_count": 0,
+        "for_packages": [
+          "pkg:npm/bcp-47@3.0.0"
+        ],
+        "holders": [],
+        "is_archive": false,
+        "is_binary": false,
+        "is_generated": false,
+        "is_media": false,
+        "is_source": true,
+        "is_text": true,
+        "license_clues": [],
+        "license_detections": [],
+        "md5": "e523fe9ed2f8fead0a36618b573c480f",
+        "name": "irregular.d.ts",
+        "package_data": [],
+        "path": "package/lib/irregular.d.ts",
+        "percentage_of_license_text": 0,
+        "programming_language": "TypeScript",
+        "scan_errors": [],
+        "sha1": "7c7eb3866890b014c08dfe519850577cfe6e91f4",
+        "sha1_git": "4a4fbc74e1dc988395ab5680e3704345e1bc0df0",
+        "sha256": "b10a423d116c7d27bac44234bc0f5a18645decccde2771247da4bf05d25cee4d",
+        "size": 295,
+        "size_count": 0,
+        "type": "file"
+      },
+      {
+        "authors": [],
+        "base_name": "irregular.d.ts",
+        "copyrights": [],
+        "detected_license_expression": null,
+        "detected_license_expression_spdx": null,
+        "dirs_count": 0,
+        "extension": ".map",
+        "files_count": 0,
+        "for_packages": [
+          "pkg:npm/bcp-47@3.0.0"
+        ],
+        "holders": [],
+        "is_archive": false,
+        "is_binary": false,
+        "is_generated": false,
+        "is_media": false,
+        "is_source": false,
+        "is_text": true,
+        "license_clues": [],
+        "license_detections": [],
+        "md5": "7176c824527e2101e32ae808c7395499",
+        "name": "irregular.d.ts.map",
+        "package_data": [],
+        "path": "package/lib/irregular.d.ts.map",
+        "percentage_of_license_text": 0,
+        "programming_language": null,
+        "scan_errors": [],
+        "sha1": "618db3631a7512706c5d233ccaec6fa17510fe55",
+        "sha1_git": "e21becc5c95f2cf0eb42134fda57814f0fa42a0b",
+        "sha256": "77a403a2f3db265b738f3a8b371bbda3fe8c4d095be0040b6a73f83a1161cd83",
+        "size": 127,
         "size_count": 0,
         "type": "file"
       },
@@ -665,7 +694,7 @@
         "extension": "",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/bcp-47@2.1.2"
+          "pkg:npm/bcp-47@3.0.0"
         ],
         "holders": [
           {
@@ -689,7 +718,7 @@
             "matches": [
               {
                 "end_line": 1,
-                "from_file": "3d422b18d63d85b9f10864537af0fad6e26860a3fd842ab90599c9e8fdeb8baa/package/license",
+                "from_file": "a3f9420271eebfd16d9f5120b2db6f58058d1ff5a872de2b9668bc3e48ef0c50/package/license",
                 "license_expression": "mit",
                 "license_expression_spdx": "MIT",
                 "match_coverage": 100,
@@ -704,7 +733,7 @@
               },
               {
                 "end_line": 22,
-                "from_file": "3d422b18d63d85b9f10864537af0fad6e26860a3fd842ab90599c9e8fdeb8baa/package/license",
+                "from_file": "a3f9420271eebfd16d9f5120b2db6f58058d1ff5a872de2b9668bc3e48ef0c50/package/license",
                 "license_expression": "mit",
                 "license_expression_spdx": "MIT",
                 "match_coverage": 100,
@@ -744,7 +773,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/bcp-47@2.1.2"
+          "pkg:npm/bcp-47@3.0.0"
         ],
         "holders": [],
         "is_archive": false,
@@ -779,7 +808,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/bcp-47@2.1.2"
+          "pkg:npm/bcp-47@3.0.0"
         ],
         "holders": [],
         "is_archive": false,
@@ -814,7 +843,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/bcp-47@2.1.2"
+          "pkg:npm/bcp-47@3.0.0"
         ],
         "holders": [],
         "is_archive": false,
@@ -849,7 +878,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/bcp-47@2.1.2"
+          "pkg:npm/bcp-47@3.0.0"
         ],
         "holders": [],
         "is_archive": false,
@@ -860,17 +889,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "e0de3d96f8a6ef06c8e18ecc87503aee",
+        "md5": "54306faecd30be97ed493a4e9d31fd99",
         "name": "parse.js",
         "package_data": [],
         "path": "package/lib/parse.js",
         "percentage_of_license_text": 0,
         "programming_language": "JavaScript",
         "scan_errors": [],
-        "sha1": "e9365a05efb715b20ef617b85460011b2d288e12",
-        "sha1_git": "98917524e3d64cdebbf10aad8e942e40fdd8295a",
-        "sha256": "eeb1e25197fdb7387bffc1a99ce002e35d346e1a583d50786eba65fd6fccb4d2",
-        "size": 12434,
+        "sha1": "9726c1971f29f47bde27e011068bc3d1fbc5bca7",
+        "sha1_git": "9c36ad07481310f4fcd9d81c4a33c862c69dffa3",
+        "sha256": "559894d9221da245c49dc385a619e2090bad93fe0258018f4cf25f9d5e761c16",
+        "size": 15912,
         "size_count": 0,
         "type": "file"
       },
@@ -884,7 +913,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/bcp-47@2.1.2"
+          "pkg:npm/bcp-47@3.0.0"
         ],
         "holders": [],
         "is_archive": false,
@@ -895,17 +924,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "d4a3f47bfc81fd896e56a1b794d481e4",
+        "md5": "d08e0c7ffb13816e6107058f8b0ba392",
         "name": "parse.d.ts",
         "package_data": [],
         "path": "package/lib/parse.d.ts",
         "percentage_of_license_text": 0,
         "programming_language": "TypeScript",
         "scan_errors": [],
-        "sha1": "813996a0470e76dc923bdde7c49ba20b87cdfc96",
-        "sha1_git": "3107032ceed9c37c67ab512818202ff37ada3ef5",
-        "sha256": "a5c52f5033789741308cf2efec366fcaf7b98e2b4c536a935ae2e0a455b6864f",
-        "size": 5142,
+        "sha1": "ac1b83d6f44fb716bf60a3a2298fa912e17306a4",
+        "sha1_git": "430aff5c4e20e6fad9c7f5de6e8632168949a086",
+        "sha256": "3b636ab4494b7414e7e867a91c9a929770b76848a8ac87217849962947d6f359",
+        "size": 5355,
         "size_count": 0,
         "type": "file"
       },
@@ -919,7 +948,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/bcp-47@2.1.2"
+          "pkg:npm/bcp-47@3.0.0"
         ],
         "holders": [],
         "is_archive": false,
@@ -930,17 +959,87 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "4ab2b6c506865db7f27915043840a727",
+        "md5": "31d9c3b50217fced85898a287d7ac00e",
         "name": "parse.d.ts.map",
         "package_data": [],
         "path": "package/lib/parse.d.ts.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "b7fe76aac5b01c727a8a997d3e33b612dc14a50a",
-        "sha1_git": "02efdd37f0d21e223c696cb84826a40773005cf5",
-        "sha256": "f9ffbb664563f72ccbb3dfff25d4fabcc9c0426165c6b48e181031131dd5df10",
-        "size": 725,
+        "sha1": "802658a2fb782f8a6c978841e135a7d8294af4b3",
+        "sha1_git": "d00fcccf245c60657ee4dd97d4d724f4053e12dc",
+        "sha256": "f999aea015cbc5060a23ec52995c9723f89b044445959a334187c157e5896041",
+        "size": 1571,
+        "size_count": 0,
+        "type": "file"
+      },
+      {
+        "authors": [],
+        "base_name": "readme",
+        "copyrights": [
+          {
+            "copyright": "(c) Titus Wormer",
+            "end_line": 502,
+            "start_line": 502
+          }
+        ],
+        "detected_license_expression": "mit",
+        "detected_license_expression_spdx": "MIT",
+        "dirs_count": 0,
+        "extension": ".md",
+        "files_count": 0,
+        "for_packages": [
+          "pkg:npm/bcp-47@3.0.0"
+        ],
+        "holders": [
+          {
+            "end_line": 502,
+            "holder": "Titus Wormer",
+            "start_line": 502
+          }
+        ],
+        "is_archive": false,
+        "is_binary": false,
+        "is_generated": false,
+        "is_media": false,
+        "is_source": false,
+        "is_text": true,
+        "license_clues": [],
+        "license_detections": [
+          {
+            "identifier": "mit-3fce6ea2-8abd-6c6b-3ede-a37af7c6efee",
+            "license_expression": "mit",
+            "license_expression_spdx": "MIT",
+            "matches": [
+              {
+                "end_line": 502,
+                "from_file": "a3f9420271eebfd16d9f5120b2db6f58058d1ff5a872de2b9668bc3e48ef0c50/package/readme.md",
+                "license_expression": "mit",
+                "license_expression_spdx": "MIT",
+                "match_coverage": 100,
+                "matched_length": 2,
+                "matched_text": "## License\n\n[MIT][file-license] © [Titus Wormer][wooorm]",
+                "matcher": "2-aho",
+                "rule_identifier": "mit_30.RULE",
+                "rule_relevance": 100,
+                "rule_url": "https://github.com/nexB/scancode-toolkit/tree/develop/src/licensedcode/data/rules/mit_30.RULE",
+                "score": 100,
+                "start_line": 500
+              }
+            ]
+          }
+        ],
+        "md5": "e5eb09d51cd4dbb2749fba416b658bac",
+        "name": "readme.md",
+        "package_data": [],
+        "path": "package/readme.md",
+        "percentage_of_license_text": 0.11,
+        "programming_language": null,
+        "scan_errors": [],
+        "sha1": "94f2b4b9e335b179ad6d00fe64809be92309c493",
+        "sha1_git": "38207d58f3db0a6e5a9d6c36d79845947dd651b3",
+        "sha256": "9fd363456c572bd09fefa14251ea86c8f42a9e083df9ce354be3a795f462bc48",
+        "size": 13723,
         "size_count": 0,
         "type": "file"
       },
@@ -954,7 +1053,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/bcp-47@2.1.2"
+          "pkg:npm/bcp-47@3.0.0"
         ],
         "holders": [],
         "is_archive": false,
@@ -965,17 +1064,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "e88429a960222ab2430bfb41c8c2c8ec",
+        "md5": "497d9226e2b58a037006da31b8e9bff7",
         "name": "regular.js",
         "package_data": [],
         "path": "package/lib/regular.js",
         "percentage_of_license_text": 0,
         "programming_language": "JavaScript",
         "scan_errors": [],
-        "sha1": "79759ce185d16bbab655844ab10c1f00de8200c2",
-        "sha1_git": "0aa5fab11aff2b6f59c08948a2c3a458269c3d54",
-        "sha256": "fab09c7e25af3cab7e5471ab0e8aa14bd6f0aaa053f4ad55ea6c9ee34b0873a1",
-        "size": 182,
+        "sha1": "bb9d3c5b7cd0689701ffb2e71a3f9f76f0b8a891",
+        "sha1_git": "28b8ac76f2ebb552934fc150a567699e928d004f",
+        "sha256": "88a6b72019294a0b6d875535059392b9a929e0981b49d3918a2c133440a5ed4d",
+        "size": 208,
         "size_count": 0,
         "type": "file"
       },
@@ -989,7 +1088,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/bcp-47@2.1.2"
+          "pkg:npm/bcp-47@3.0.0"
         ],
         "holders": [],
         "is_archive": false,
@@ -1000,17 +1099,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "5ed424b496129a58a230a7ebaf5ab4ae",
+        "md5": "bf5dca84df7ec3d94cff794ab2c347fe",
         "name": "regular.d.ts",
         "package_data": [],
         "path": "package/lib/regular.d.ts",
         "percentage_of_license_text": 0,
         "programming_language": "TypeScript",
         "scan_errors": [],
-        "sha1": "e1eec4254dc726ad482f3ac817ccf5905347ec0a",
-        "sha1_git": "27e64f389ecab553c22e6510b18bb49a6f92ba8a",
-        "sha256": "0ac186e78b4edbd22c3a80a232fd324bd774d7745bc818b5a3e1e85937c14625",
-        "size": 103,
+        "sha1": "63119a697a5d236aa260a2eed8a2439e888530ca",
+        "sha1_git": "eeb12cc6ec3836e86389a2678aaf8ded53a0c52a",
+        "sha256": "14d0f713cbe09db1e52598cbe06ff87c7315c30f258f02134b9247c1d51cfc2b",
+        "size": 211,
         "size_count": 0,
         "type": "file"
       },
@@ -1024,7 +1123,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/bcp-47@2.1.2"
+          "pkg:npm/bcp-47@3.0.0"
         ],
         "holders": [],
         "is_archive": false,
@@ -1035,17 +1134,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "ef247fb97e57c1014c1a503eca80a2ad",
+        "md5": "64d630f77bd780936e1d067ea964ba2e",
         "name": "regular.d.ts.map",
         "package_data": [],
         "path": "package/lib/regular.d.ts.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "3b31ebafb9cb1f4c5fdd41949f6a4e2c6bb8765c",
-        "sha1_git": "c904309fd150ff8019814810cae08008bcb900d7",
-        "sha256": "9fa8d2d502a10cd73d1cfccc4026702c56fe69f79e0240b0a930b020dfd6e6ba",
-        "size": 150,
+        "sha1": "f77503b1784143a333ba91cbcf9845f023969f52",
+        "sha1_git": "2105e3ad51e6ff2ab095837088c33c4b8a9f7bed",
+        "sha256": "d64f84e46882aaafbdbb1851e8000ba9ca5aad68ccf87e1f400a93d202fbe463",
+        "size": 122,
         "size_count": 0,
         "type": "file"
       },
@@ -1059,7 +1158,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/bcp-47@2.1.2"
+          "pkg:npm/bcp-47@3.0.0"
         ],
         "holders": [],
         "is_archive": false,
@@ -1070,17 +1169,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "cd31735ab1bda92bac3b809a74b7b643",
+        "md5": "be9f9e7dec3ea821d63f60d5db061f5c",
         "name": "stringify.js",
         "package_data": [],
         "path": "package/lib/stringify.js",
         "percentage_of_license_text": 0,
         "programming_language": "JavaScript",
         "scan_errors": [],
-        "sha1": "820cda0b550e7791888baabbf6269979303508db",
-        "sha1_git": "fedb00adf26dda8358dbe3248bb71b770ee8fef6",
-        "sha256": "9352e4aca935c208786a54e81b17a5540faf7ea7766d63d620afa595247924cf",
-        "size": 1125,
+        "sha1": "4332974cad64fc0e037e3e0c1e704f0163637573",
+        "sha1_git": "2c00e617be852e204029b56e3e527c0b471510db",
+        "sha256": "e2946b13df75309d8fc96a04bd5df8ee265fa4e790cfb0f63627eae152d0d3d4",
+        "size": 7536,
         "size_count": 0,
         "type": "file"
       },
@@ -1094,7 +1193,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/bcp-47@2.1.2"
+          "pkg:npm/bcp-47@3.0.0"
         ],
         "holders": [],
         "is_archive": false,
@@ -1105,17 +1204,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "5928bac4954ca4b06cf07c6151aab26c",
+        "md5": "e6770ca8f0ff7d8b24e776e346c13dbb",
         "name": "stringify.d.ts",
         "package_data": [],
         "path": "package/lib/stringify.d.ts",
         "percentage_of_license_text": 0,
         "programming_language": "TypeScript",
         "scan_errors": [],
-        "sha1": "c6b070bc4952698fde4df0bbe23b95ece138d4bd",
-        "sha1_git": "33201fdedc8d95c2e269597936c98063881138b8",
-        "sha256": "b06892a3550eb88d6101b0c2100a8144afc17dfabce90ed31481818583b9ceac",
-        "size": 393,
+        "sha1": "783c3fc24ce605a4e0a05ca5b27edb62e3618b8a",
+        "sha1_git": "1f357149883d3397a023c32a0e083a96beb1a3a3",
+        "sha256": "efb11509bfc842a0431bf890127a69bbe9ada59dac6850f5a26e856a5ceca53a",
+        "size": 1994,
         "size_count": 0,
         "type": "file"
       },
@@ -1129,7 +1228,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/bcp-47@2.1.2"
+          "pkg:npm/bcp-47@3.0.0"
         ],
         "holders": [],
         "is_archive": false,
@@ -1140,45 +1239,22 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "e0d7dbbca573bbfb9653ff1c8c725c70",
+        "md5": "2fbcce5a3875780c7a9b101b8c571d90",
         "name": "stringify.d.ts.map",
         "package_data": [],
         "path": "package/lib/stringify.d.ts.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "203966a948152f9c1fde4f9c79e7a891d8340114",
-        "sha1_git": "2bf2076b2374cd73b34bb47580ba8bb129de5ab6",
-        "sha256": "ddb923cc05b6a41305cb990aab242073ea5682704059f09a15a5a9591ede8020",
-        "size": 213,
+        "sha1": "2a80c2463a7d0f6290140a4549925b1b598560c9",
+        "sha1_git": "c630b60e94487938558b9b6441fd6086e498bacd",
+        "sha256": "2e9217c087ac2f2dc9b052371fd3975e6c609114ac49bb79ccc26ca85c4aece3",
+        "size": 589,
         "size_count": 0,
         "type": "file"
       }
     ],
     "license_detections": [
-      {
-        "detection_count": 1,
-        "identifier": "mit-3fce6ea2-8abd-6c6b-3ede-a37af7c6efee",
-        "license_expression": "mit",
-        "license_expression_spdx": "MIT",
-        "reference_matches": [
-          {
-            "end_line": 43,
-            "from_file": "3d422b18d63d85b9f10864537af0fad6e26860a3fd842ab90599c9e8fdeb8baa/package/package.json",
-            "license_expression": "mit",
-            "license_expression_spdx": "MIT",
-            "match_coverage": 100,
-            "matched_length": 2,
-            "matched_text": "  \"license\": \"MIT\",",
-            "matcher": "2-aho",
-            "rule_identifier": "mit_30.RULE",
-            "rule_relevance": 100,
-            "rule_url": "https://github.com/nexB/scancode-toolkit/tree/develop/src/licensedcode/data/rules/mit_30.RULE",
-            "score": 100,
-            "start_line": 43
-          }
-        ]
-      },
       {
         "detection_count": 1,
         "identifier": "mit-a822f434-d61f-f2b1-c792-8b8cb9e7b9bf",
@@ -1187,7 +1263,7 @@
         "reference_matches": [
           {
             "end_line": 1,
-            "from_file": "3d422b18d63d85b9f10864537af0fad6e26860a3fd842ab90599c9e8fdeb8baa/package/package.json",
+            "from_file": "a3f9420271eebfd16d9f5120b2db6f58058d1ff5a872de2b9668bc3e48ef0c50/package/package.json",
             "license_expression": "mit",
             "license_expression_spdx": "MIT",
             "match_coverage": 100,
@@ -1204,36 +1280,13 @@
       },
       {
         "detection_count": 1,
-        "identifier": "mit-bdcba66f-6e80-f7bd-7994-748183fe5693",
-        "license_expression": "mit",
-        "license_expression_spdx": "MIT",
-        "reference_matches": [
-          {
-            "end_line": 300,
-            "from_file": "3d422b18d63d85b9f10864537af0fad6e26860a3fd842ab90599c9e8fdeb8baa/package/readme.md",
-            "license_expression": "mit",
-            "license_expression_spdx": "MIT",
-            "match_coverage": 100,
-            "matched_length": 3,
-            "matched_text": "## License\n\n[MIT][license] © [Titus Wormer][author]",
-            "matcher": "2-aho",
-            "rule_identifier": "mit_31.RULE",
-            "rule_relevance": 100,
-            "rule_url": "https://github.com/nexB/scancode-toolkit/tree/develop/src/licensedcode/data/rules/mit_31.RULE",
-            "score": 100,
-            "start_line": 298
-          }
-        ]
-      },
-      {
-        "detection_count": 1,
         "identifier": "mit-f7452287-cb8f-dace-dd8d-3e62743150a2",
         "license_expression": "mit",
         "license_expression_spdx": "MIT",
         "reference_matches": [
           {
             "end_line": 1,
-            "from_file": "3d422b18d63d85b9f10864537af0fad6e26860a3fd842ab90599c9e8fdeb8baa/package/license",
+            "from_file": "a3f9420271eebfd16d9f5120b2db6f58058d1ff5a872de2b9668bc3e48ef0c50/package/license",
             "license_expression": "mit",
             "license_expression_spdx": "MIT",
             "match_coverage": 100,
@@ -1248,7 +1301,7 @@
           },
           {
             "end_line": 22,
-            "from_file": "3d422b18d63d85b9f10864537af0fad6e26860a3fd842ab90599c9e8fdeb8baa/package/license",
+            "from_file": "a3f9420271eebfd16d9f5120b2db6f58058d1ff5a872de2b9668bc3e48ef0c50/package/license",
             "license_expression": "mit",
             "license_expression_spdx": "MIT",
             "match_coverage": 100,
@@ -1260,6 +1313,29 @@
             "rule_url": "https://github.com/nexB/scancode-toolkit/tree/develop/src/licensedcode/data/licenses/mit.LICENSE",
             "score": 100,
             "start_line": 5
+          }
+        ]
+      },
+      {
+        "detection_count": 2,
+        "identifier": "mit-3fce6ea2-8abd-6c6b-3ede-a37af7c6efee",
+        "license_expression": "mit",
+        "license_expression_spdx": "MIT",
+        "reference_matches": [
+          {
+            "end_line": 44,
+            "from_file": "a3f9420271eebfd16d9f5120b2db6f58058d1ff5a872de2b9668bc3e48ef0c50/package/package.json",
+            "license_expression": "mit",
+            "license_expression_spdx": "MIT",
+            "match_coverage": 100,
+            "matched_length": 2,
+            "matched_text": "  \"license\": \"MIT\",",
+            "matcher": "2-aho",
+            "rule_identifier": "mit_30.RULE",
+            "rule_relevance": 100,
+            "rule_url": "https://github.com/nexB/scancode-toolkit/tree/develop/src/licensedcode/data/rules/mit_30.RULE",
+            "score": 100,
+            "start_line": 44
           }
         ]
       }
@@ -1399,35 +1475,6 @@
         "text": "License: MIT"
       },
       {
-        "identifier": "mit_31.RULE",
-        "ignorable_authors": [],
-        "ignorable_copyrights": [],
-        "ignorable_emails": [],
-        "ignorable_holders": [],
-        "ignorable_urls": [],
-        "is_builtin": true,
-        "is_continuous": false,
-        "is_from_license": false,
-        "is_license_clue": false,
-        "is_license_intro": false,
-        "is_license_notice": false,
-        "is_license_reference": false,
-        "is_license_tag": true,
-        "is_license_text": false,
-        "is_required_phrase": false,
-        "is_synthetic": false,
-        "language": "en",
-        "length": 3,
-        "license_expression": "mit",
-        "minimum_coverage": 80,
-        "notes": null,
-        "referenced_filenames": [],
-        "relevance": 100,
-        "rule_url": "https://github.com/nexB/scancode-toolkit/tree/develop/src/licensedcode/data/rules/mit_31.RULE",
-        "skip_for_required_phrase_generation": false,
-        "text": "License: {{MIT license}}"
-      },
-      {
         "identifier": "spdx-license-identifier-mit-5da48780aba670b0860c46d899ed42a0f243ff06",
         "ignorable_authors": [],
         "ignorable_copyrights": [],
@@ -1459,7 +1506,7 @@
     ],
     "packages": [
       {
-        "api_data_url": "https://registry.npmjs.org/bcp-47/2.1.2",
+        "api_data_url": "https://registry.npmjs.org/bcp-47/3.0.0",
         "bug_tracking_url": "https://github.com/wooorm/bcp-47/issues",
         "code_view_url": null,
         "copyright": null,
@@ -1472,7 +1519,7 @@
         "declared_license_expression": "mit",
         "declared_license_expression_spdx": "MIT",
         "description": "Parse and stringify BCP 47 language tags",
-        "download_url": "https://registry.npmjs.org/bcp-47/-/bcp-47-2.1.2.tgz",
+        "download_url": "https://registry.npmjs.org/bcp-47/-/bcp-47-3.0.0.tgz",
         "extra_data": {},
         "extracted_license_statement": "- MIT\n",
         "holder": null,
@@ -1496,7 +1543,7 @@
             "matches": [
               {
                 "end_line": 1,
-                "from_file": "3d422b18d63d85b9f10864537af0fad6e26860a3fd842ab90599c9e8fdeb8baa/package/package.json",
+                "from_file": "a3f9420271eebfd16d9f5120b2db6f58058d1ff5a872de2b9668bc3e48ef0c50/package/package.json",
                 "license_expression": "mit",
                 "license_expression_spdx": "MIT",
                 "match_coverage": 100,
@@ -1536,10 +1583,10 @@
           }
         ],
         "primary_language": "JavaScript",
-        "purl": "pkg:npm/bcp-47@2.1.2",
+        "purl": "pkg:npm/bcp-47@3.0.0",
         "qualifiers": {},
         "release_date": null,
-        "repository_download_url": "https://registry.npmjs.org/bcp-47/-/bcp-47-2.1.2.tgz",
+        "repository_download_url": "https://registry.npmjs.org/bcp-47/-/bcp-47-3.0.0.tgz",
         "repository_homepage_url": "https://www.npmjs.com/package/bcp-47",
         "sha1": null,
         "sha256": null,
@@ -1549,7 +1596,7 @@
         "subpath": null,
         "type": "npm",
         "vcs_url": "https://github.com/wooorm/bcp-47",
-        "version": "2.1.2"
+        "version": "3.0.0"
       }
     ],
     "scanner": {

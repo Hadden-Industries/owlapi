@@ -35,7 +35,10 @@ The reviewed bootstrap baseline has these exact identities:
 
 An absent npm provenance publication is reported, not converted into a false failure.
 When the registry advertises provenance, acquisition requires the advertised SLSA build statement and npm's signed publish statement for that package version.
-If either is absent from the verified response, the collector retries once with a fresh package metadata cache. A second incomplete response stops acquisition. [npm provenance documentation](https://docs.npmjs.com/generating-provenance-statements/)
+If either is absent from the verified response, the collector retries once with a fresh package metadata cache.
+A second incomplete response stops acquisition.
+[npm provenance documentation](https://docs.npmjs.com/generating-provenance-statements/)
+
 Integrity, package identity, registry signature, archive safety, ScanCode, schema, closure, or digest failures remain blocking.
 
 ## Chain of custody
@@ -102,9 +105,10 @@ Reused artifacts keep their original scan records and execution observations.
 The existing hosted acquisition routes omit reuse options and perform fresh native scans; shard acquisition continues to reject `--write`.
 Corrupt evidence is an error, not a reason to silently trust or skip an artifact.
 
-The native acquisition collector passes `--timeout 9600` to ScanCode and enforces a one-hour process deadline.
+On Linux, the native acquisition collector passes `--timeout 9600` to ScanCode and enforces a one-hour process deadline.
+On Windows, it passes `--timeout 28800` and enforces a three-hour process deadline.
 ScanCode 32.5.0 can return partial analyzer results after an internal soft deadline of `int(timeout / 2.5)` seconds per analyzer per file.
-The requested timeout sets that deadline to 3,840 seconds, giving the collector's 3,600-second process limit time to stop the scan first.
+The requested timeouts put the analyzer deadline at 3,840 seconds on Linux and 11,520 seconds on Windows, so the collector's process deadline can stop the scan first.
 The collector checks both elapsed process time and the timeout reported in the native header before accepting a report.
 Optional `artifact.scan.execution.perFileTimeoutSeconds` records the numeric timeout from the native report header.
 Reused records retain their original observation, including historical 600-second values or absent headers.
@@ -112,7 +116,10 @@ Execution observations remain outside the normalized licensing findings and thei
 The generic ScanCode argument builder retains its legacy arguments unless a budget is explicitly requested.
 
 Each ScanCode invocation uses one worker; concurrent shard processes each need their own memory headroom.
-Each release or extended-test shard scans its archives sequentially within the two-hour job limit. That budget covers setup, acquisition and upload.
+Each release or extended-test shard scans its archives sequentially, with at most eight shard jobs running concurrently.
+Ubuntu jobs and acquisition steps have a 120-minute ceiling.
+Windows jobs have 240 minutes, with a 210-minute acquisition step.
+The job budget covers setup, acquisition and upload.
 Run acquisition serially on hosts with limited memory.
 
 Failed acquisition retains its original working directory, including raw reports, authenticated tarballs, materialized inputs and completed corpus blobs.
@@ -120,7 +127,9 @@ Its native error diagnostic supplies `retainedWorkingRoot` and `retainedScanRepo
 Explicit recovery uses `--reuse-scan-reports=<retained-working-root>` together with `--reuse-scan-reports-sha256=<original-diagnostic-sha256>` and the ordinary acquisition options.
 Both values must come from the same original native failure diagnostic; a later rehash cannot replace that original source binding.
 The consumer independently verifies the report tree, artifact integrity, original input root, semantic options and complete authenticated body coverage before replay.
-The original native duration or UTC timestamp interval must place the scan strictly below both the one-hour process cap and ScanCode 32.5.0's analyzer cutoff of `int(timeout / 2.5)` seconds. When both timings are present, both must qualify. An omitted native timeout uses the pinned 120-second default for this check and remains omitted from the recorded execution observation.
+The original native duration or UTC timestamp interval must place the scan strictly below both its original process cap and ScanCode 32.5.0's analyzer cutoff of `int(timeout / 2.5)` seconds.
+When both timings are present, both must qualify.
+An omitted native timeout uses the pinned 120-second default for this check and remains omitted from the recorded execution observation.
 Recovery collects a fresh scan when timing is missing or reaches either bound, even if the report lists every file with empty error arrays.
 Recognizable failed or incomplete reports remain unchanged while a fresh scan is collected; malformed, changed or mismatched cached records are refused.
 
@@ -134,8 +143,8 @@ The command validates the Draft 2020-12 manifest schema, exact lockfile binding,
 It performs no registry or other network operation.
 
 Normal updates do not edit blobs or the manifest manually.
-The release workflow acquires all 32 deterministic Ubuntu shards from one same-run npm signing-key snapshot, independently verifies and merges them, and requires the resulting canonical manifest and corpus root to equal the reviewed committed corpus before candidate construction.
+The release workflow acquires all 34 deterministic Ubuntu shards from one same-run npm signing-key snapshot, independently verifies and merges them, and requires the resulting canonical manifest and corpus root to equal the reviewed committed corpus before candidate construction.
 A dependency or evidence-tool update intentionally changes the corpus and must regenerate it through the acquisition/merge tools, inspect the generated differences, regenerate prospective third-party-material facts, and return both facts sets to human review before promotion.
 
-The 32×2 Ubuntu/Windows workflow is a manual diagnostic for normalizer or host- semantic changes, not a routine weekly or release cost.
+The manual Ubuntu/Windows workflow acquires 34 shards per platform to diagnose changes to the normalizer or platform semantics.
 Its aggregates must be byte-identical; the process may never select a preferred platform result.

@@ -1,8 +1,8 @@
 {
-  "artifactId": "9fcc796b391fd6f996d9d3b693d9dc5a3526265b997e972553c8f21f801fda8a",
+  "artifactId": "c711acc7d40c48729f7bfe037be34b6a3175422972e6e2de6ed1ac6d0549b5f9",
   "evidence": {
     "archiveRoot": "package",
-    "compressedBytes": 631085,
+    "compressedBytes": 633726,
     "duplicateEntries": [],
     "entries": [
       {
@@ -13,8 +13,8 @@
       },
       {
         "path": "package/README.md",
-        "sha256": "53b7d752a5b3b5d6f0cac95af9e49e10b7a9808c2ad7d811e05aecfc484d38a4",
-        "size": 20644,
+        "sha256": "2512e393ec6610427a3534d757a6730febaf5a13e8794c862f5f047c40c21554",
+        "size": 20279,
         "type": "FILE"
       },
       {
@@ -115,8 +115,8 @@
       },
       {
         "path": "package/lib/config/config.js",
-        "sha256": "f84662479c0f99566b09afa2628df85a651e1a2e890a7c43d74a939a2d87cdb5",
-        "size": 23801,
+        "sha256": "2afd57c0296ddfea47e37e818738556a6d20225427e865850b8ed74b05d2ec85",
+        "size": 23920,
         "type": "FILE"
       },
       {
@@ -583,8 +583,8 @@
       },
       {
         "path": "package/lib/rules/eqeqeq.js",
-        "sha256": "4d7dc86f36ea7cbf0ebdb41843daf0d86835e5ee605904512d03adb0f844e02b",
-        "size": 5310,
+        "sha256": "89fd7221648896761a2280e304850eb4f2515ccaf5f0f625979b12801b6181e0",
+        "size": 5705,
         "type": "FILE"
       },
       {
@@ -1081,8 +1081,8 @@
       },
       {
         "path": "package/lib/rules/no-eq-null.js",
-        "sha256": "287f357a2af217c3ded2003943acc6d52bbc59807b6d24a048d68d19ec7362ab",
-        "size": 1117,
+        "sha256": "95ac1184576328a370d93d825394b1faaf134e1e6896afaa523d04f463a3430d",
+        "size": 2296,
         "type": "FILE"
       },
       {
@@ -1339,8 +1339,8 @@
       },
       {
         "path": "package/lib/rules/no-new-native-nonconstructor.js",
-        "sha256": "9942ccea71dd64367cb4217cd83492e271dc6acbdfa3c162c3b65d1266777553",
-        "size": 1754,
+        "sha256": "4758f8b8e9f89a396578d51fc5309e5d38ed7e6f08cae7ca0507a51f95c47a00",
+        "size": 3841,
         "type": "FILE"
       },
       {
@@ -1549,8 +1549,8 @@
       },
       {
         "path": "package/lib/rules/no-shadow.js",
-        "sha256": "175d8802b908bc6b6455d9b0a2506a78f73dd35d0613755d99aa69aba7338deb",
-        "size": 19528,
+        "sha256": "ec315d06907beba6aae6c2d902ec632813c976e46f677b3ca1e7249c5dcd9d0c",
+        "size": 19748,
         "type": "FILE"
       },
       {
@@ -1705,14 +1705,14 @@
       },
       {
         "path": "package/lib/rules/no-unused-vars.js",
-        "sha256": "5cdb5a78f7671dc941150194abeb88d3b39a8780f48f786f0632981ad881f222",
-        "size": 51395,
+        "sha256": "b7a753719895db995833335506de315a46894b4e4dd2095e0b6161096be2220d",
+        "size": 52821,
         "type": "FILE"
       },
       {
         "path": "package/lib/rules/no-use-before-define.js",
-        "sha256": "9789b653e1627260ba13456d66c3fd8fc1487b9978d75f4d1539059ecb6f7acb",
-        "size": 13622,
+        "sha256": "9563f611bbeede7b46f02d3c787d2af3633cbcd7137746ce8760f01c05fa3d17",
+        "size": 13604,
         "type": "FILE"
       },
       {
@@ -2125,8 +2125,8 @@
       },
       {
         "path": "package/lib/rules/utils/ast-utils.js",
-        "sha256": "1a1202aaf0fbbefc16f3d46b21f9f64cd9bec7071fdb7f870ccb85923b6f94f1",
-        "size": 87966,
+        "sha256": "f296f21cd4a6318d04e6e9098240d56b5a8adc1659e1fe242946715adf27e53f",
+        "size": 88317,
         "type": "FILE"
       },
       {
@@ -2145,6 +2145,12 @@
         "path": "package/lib/rules/utils/fix-tracker.js",
         "sha256": "78e272d184683be7fc974b91e18a809da440f98c3fc9568aa9ca5a0e50647b4d",
         "size": 4030,
+        "type": "FILE"
+      },
+      {
+        "path": "package/lib/rules/utils/fix-utils.js",
+        "sha256": "93f0466474a75cc7c34d9b57f0b7fd06d9e0085433ab40503cc760fe81b1686f",
+        "size": 3411,
         "type": "FILE"
       },
       {
@@ -2335,8 +2341,8 @@
       },
       {
         "path": "package/lib/shared/serialization.js",
-        "sha256": "3049119d77bba7d1dd5012f921fb9acb81da68bdbb7ac6575239f3ed9fac0929",
-        "size": 2113,
+        "sha256": "6e9558e63ce86d043ae91d400e6d5df4dee6b6106899629032d52c5d9269ca93",
+        "size": 3149,
         "type": "FILE"
       },
       {
@@ -2383,8 +2389,8 @@
       },
       {
         "path": "package/lib/types/index.d.ts",
-        "sha256": "7c735c9d7cc1ba169cd7ddaa214e4503a07afa13f665d9c40905432097ed1bb2",
-        "size": 41087,
+        "sha256": "ffbf0c6e6ef3719631cc5b6871fb42401c579e618721d724b291dbfcaeedfda9",
+        "size": 42108,
         "type": "FILE"
       },
       {
@@ -2449,8 +2455,8 @@
       },
       {
         "path": "package/messages/eslintrc-plugins.js",
-        "sha256": "6ba1dd8dfbc585579c2ce9bcf60cb7f47136a51aff6650ac09c6ce7b86be8de7",
-        "size": 927,
+        "sha256": "79a56c65a40dacba392fa8689eccae892d1ca13723cebaf4b2739b70da59f632",
+        "size": 995,
         "type": "FILE"
       },
       {
@@ -2515,8 +2521,8 @@
       },
       {
         "path": "package/messages/shared.js",
-        "sha256": "c3ffedcd4b664bf1dfd08fa80802af4cb6ffa4bdeff60c9ed841ca7158580286",
-        "size": 546,
+        "sha256": "35d88f49e4446cbfdc35bcb578c51ffb85d37e807fb87f0e388fb8f0bf2491b6",
+        "size": 608,
         "type": "FILE"
       },
       {
@@ -2527,7 +2533,7 @@
       },
       {
         "path": "package/package.json",
-        "sha256": "26b9157269c108314b524f3acbfc05cd173f1956cff57387f98e35481bdaec6b",
+        "sha256": "521f996459005b5a599d116c8067eccb86213dfdbb102510a4d0f8ccba5066da",
         "size": 7739,
         "type": "FILE"
       }
@@ -2547,25 +2553,25 @@
       },
       {
         "blob": {
-          "bytes": 20644,
+          "bytes": 20279,
           "kind": "PACKAGE_EVIDENCE_FILE",
-          "path": "blobs/sha256/53/53b7d752a5b3b5d6f0cac95af9e49e10b7a9808c2ad7d811e05aecfc484d38a4",
-          "sha256": "53b7d752a5b3b5d6f0cac95af9e49e10b7a9808c2ad7d811e05aecfc484d38a4"
+          "path": "blobs/sha256/25/2512e393ec6610427a3534d757a6730febaf5a13e8794c862f5f047c40c21554",
+          "sha256": "2512e393ec6610427a3534d757a6730febaf5a13e8794c862f5f047c40c21554"
         },
         "kind": "README_ATTRIBUTION",
         "path": "package/README.md",
-        "sha256": "53b7d752a5b3b5d6f0cac95af9e49e10b7a9808c2ad7d811e05aecfc484d38a4",
-        "size": 20644
+        "sha256": "2512e393ec6610427a3534d757a6730febaf5a13e8794c862f5f047c40c21554",
+        "size": 20279
       }
     ],
-    "expandedBytes": 2958806,
+    "expandedBytes": 2969798,
     "packageIdentity": {
       "author": "Nicholas C. Zakas <nicholas+npm@nczconsulting.com>",
       "homepage": "https://eslint.org",
       "license": "MIT",
       "name": "eslint",
       "repository": "eslint/eslint",
-      "version": "10.15.0"
+      "version": "10.16.0"
     },
     "packageMetadata": {
       "allowScripts": {
@@ -2582,7 +2588,7 @@
       "dependencies": {
         "@eslint-community/eslint-utils": "^4.8.0",
         "@eslint-community/regexpp": "^4.12.2",
-        "@eslint/config-array": "^0.23.6",
+        "@eslint/config-array": "^0.23.7",
         "@eslint/config-helpers": "^0.7.0",
         "@eslint/core": "^1.2.1",
         "@eslint/plugin-kit": "^0.7.3",
@@ -2658,7 +2664,7 @@
         "mocha": "^11.7.1",
         "node-polyfill-webpack-plugin": "^1.0.3",
         "npm-license": "^0.3.3",
-        "prettier": "3.9.10",
+        "prettier": "3.10.1",
         "progress": "^2.0.3",
         "proxyquire": "^2.0.1",
         "regenerator-runtime": "^0.14.0",
@@ -2805,15 +2811,15 @@
           ]
         }
       },
-      "version": "10.15.0",
+      "version": "10.16.0",
       "workspaces": [
         "packages/*"
       ]
     },
-    "physicalEntryCount": 421,
+    "physicalEntryCount": 422,
     "tarball": {
-      "bytes": 631085,
-      "sha256": "8cb5e45fb5b1174e4216d546b69d37c0ac5cb5d9ba8342946a04af1f59605edb"
+      "bytes": 633726,
+      "sha256": "dd276c6ce30dce8c2a2ab63db48f814baa2f492e85e7b124d9976d7bb023b751"
     }
   },
   "kind": "ARCHIVE_INVENTORY",

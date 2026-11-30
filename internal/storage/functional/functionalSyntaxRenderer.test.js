@@ -180,6 +180,27 @@ describe("Functional Syntax structural rendering", () => {
     ).toBe(text);
   });
 
+  it.each(["eN-lAtN-us-x-Note", "zH-miN-nAn"])(
+    "preserves the original spelling of langtag %s",
+    (language) => {
+      const factory = new OWLDataFactory();
+      const { datatype } = factory.getOWLLiteral("text", language);
+      // The factory lowercases language arguments. An explicitly constructed
+      // structural literal can retain its original spelling.
+      const literal = new OWLStructuralObject(
+        OWLObjectKind.LITERAL,
+        { lexicalForm: "text", language, datatype },
+        ["text", language, datatype],
+      );
+      const snapshot = new OntologyState({
+        directOntologyAnnotations: [
+          factory.getOWLAnnotation(factory.getRDFSLabel(), literal),
+        ],
+      }).createSnapshot();
+      expect(renderFunctionalSyntax(snapshot)).toContain('"text"@' + language);
+    },
+  );
+
   it("allocates document-local labels preserving sharing and distinct document scopes", async () => {
     const factory = new OWLDataFactory();
     const left = factory.getOWLAnonymousIndividual(

@@ -304,7 +304,7 @@ const expectClassifiedFailure = async (promise, classification) => {
 };
 
 describe("npm package evidence manifest", () => {
-  it.each([0, -1, 9_601, 1.5, null, "600"])(
+  it.each([0, -1, 9_601, 28_801, 1.5, null, "600"])(
     "rejects invalid recorded scan resource observation %s",
     async (perFileTimeoutSeconds) => {
       const fixture = await makeFixture();
@@ -433,7 +433,11 @@ describe("npm package evidence manifest", () => {
     const scan = fixture.manifest.artifacts[0].scan;
     scan.execution = { perFileTimeoutSeconds: 9_600 };
     expect(validate(fixture.manifest)).toBe(true);
+    scan.execution.perFileTimeoutSeconds = 28_800;
+    expect(validate(fixture.manifest)).toBe(true);
     scan.execution.perFileTimeoutSeconds = 9_601;
+    expect(validate(fixture.manifest)).toBe(false);
+    scan.execution.perFileTimeoutSeconds = 28_801;
     expect(validate(fixture.manifest)).toBe(false);
   });
 

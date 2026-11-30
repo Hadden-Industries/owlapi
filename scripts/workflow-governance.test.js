@@ -1989,8 +1989,28 @@ describe("repository workflow governance", () => {
     [
       "release.yml",
       ["jobs", "third_party_evidence_shard", "strategy", "matrix", "shard"],
-      [0, 1],
+      Array.from({ length: 32 }, (_, index) => index),
       /closed platform\/shard contract/u,
+    ],
+    [
+      "extended-tests.yml",
+      [
+        "jobs",
+        "third_party_evidence_shard",
+        "strategy",
+        "matrix",
+        "os",
+        1,
+        "acquisition_timeout",
+      ],
+      120,
+      /closed platform\/shard contract/u,
+    ],
+    [
+      "extended-tests.yml",
+      ["jobs", "third_party_evidence_shard", "timeout-minutes"],
+      240,
+      /third_party_evidence_shard must have an explicit job timeout/u,
     ],
     [
       "release.yml",
@@ -2016,6 +2036,26 @@ describe("repository workflow governance", () => {
       expect(
         mutateWorkflow(fileName, (document) => document.setIn(path, value)),
       ).toEqual(expect.arrayContaining([expect.stringMatching(message)]));
+    },
+  );
+
+  test.each(["release.yml", "extended-tests.yml"])(
+    "%s must acquire every shard within its approved step timeout",
+    (fileName) => {
+      expect(
+        mutateWorkflow(fileName, (document) => {
+          const acquisition = document
+            .getIn(["jobs", "third_party_evidence_shard", "steps"])
+            .items.find((step) =>
+              step
+                .get("run")
+                ?.startsWith("node util/acquire-npm-package-evidence.mjs"),
+            );
+          acquisition.set("timeout-minutes", 60);
+        }),
+      ).toContain(
+        `${fileName}:third_party_evidence_shard must acquire its exact evidence shard`,
+      );
     },
   );
 

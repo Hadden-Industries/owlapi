@@ -293,6 +293,35 @@ describe.each(["java-owlapi-5.5.1", "normative-v1"])(
         }
       },
     );
+    test("RDF/XML applies the selected language-tag validation policy", async () => {
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId,
+      });
+      const ontology = manager.createOntology();
+      const factory = manager.getOWLDataFactory();
+      manager.addAxiom(
+        ontology,
+        factory.getOWLAnnotationAssertionAxiom(
+          factory.getRDFSLabel(),
+          IRI.create("urn:storage:s"),
+          factory.getOWLLiteral("text", "en--US"),
+        ),
+      );
+      const target = new StringDocumentTarget();
+      const saving = manager.saveOntology(
+        ontology,
+        OWLDocumentFormats.RDF_XML,
+        target,
+      );
+      if (behaviorProfileId === "java-owlapi-5.5.1") {
+        await saving;
+        expect(target.toString()).toContain('xml:lang="en--us"');
+      } else {
+        await expect(saving).rejects.toMatchObject({
+          reason: "ONTOLOGY_NOT_REPRESENTABLE",
+        });
+      }
+    });
     test("RDF/XML's Java XML-literal failure retains the emitted prefix", async () => {
       const manager = OWLManager.createOWLOntologyManager({
         behaviorProfileId,

@@ -385,40 +385,47 @@ describe("normalizeScancodeReport", () => {
 });
 
 describe("SCANCODE_TOOL", () => {
-  it("adds an explicit finite resource budget without changing omitted-budget argv or normalized findings", () => {
-    const options = { outputPath: "report.json", inputRoot: UBUNTU_ROOT };
-    expect(
-      buildScancodeArguments({ ...options, perFileTimeoutSeconds: 9_600 }),
-    ).toEqual([
-      ...SCANCODE_SEMANTIC_OPTIONS,
-      ...SCANCODE_EXECUTION_OPTIONS,
-      "--timeout",
-      "9600",
-      "--json-pp",
-      "report.json",
-      UBUNTU_ROOT,
-    ]);
-    const report = readFixture("scancode-report.ubuntu.json");
-    expect(scanExecutionObservation(report)).toBeUndefined();
-    const original = normalizeScancodeReport(report, {
-      artifactId: "artifact-a",
-      inputRoot: UBUNTU_ROOT,
-    });
-    report.headers[0].options["--timeout"] = "9600.0";
-    expect(scanExecutionObservation(report)).toEqual({
-      perFileTimeoutSeconds: 9_600,
-    });
-    expect(
-      normalizeScancodeReport(report, {
+  it.each([9_600, 28_800])(
+    "adds the %d-second native budget without changing normalized findings",
+    (perFileTimeoutSeconds) => {
+      const options = { outputPath: "report.json", inputRoot: UBUNTU_ROOT };
+      expect(
+        buildScancodeArguments({ ...options, perFileTimeoutSeconds }),
+      ).toEqual([
+        ...SCANCODE_SEMANTIC_OPTIONS,
+        ...SCANCODE_EXECUTION_OPTIONS,
+        "--timeout",
+        String(perFileTimeoutSeconds),
+        "--json-pp",
+        "report.json",
+        UBUNTU_ROOT,
+      ]);
+      const report = readFixture("scancode-report.ubuntu.json");
+      expect(scanExecutionObservation(report)).toBeUndefined();
+      const original = normalizeScancodeReport(report, {
         artifactId: "artifact-a",
         inputRoot: UBUNTU_ROOT,
-      }),
-    ).toEqual(original);
-    expect(report.headers[0].options["--timeout"]).toBe("9600.0");
-  });
+      });
+      report.headers[0].options["--timeout"] = `${perFileTimeoutSeconds}.0`;
+      expect(scanExecutionObservation(report)).toEqual({
+        perFileTimeoutSeconds,
+      });
+      expect(
+        normalizeScancodeReport(report, {
+          artifactId: "artifact-a",
+          inputRoot: UBUNTU_ROOT,
+        }),
+      ).toEqual(original);
+      expect(report.headers[0].options["--timeout"]).toBe(
+        `${perFileTimeoutSeconds}.0`,
+      );
+    },
+  );
   it.each([
     [9_600, 9_600],
     ["9600.0", 9_600],
+    [28_800, 28_800],
+    ["28800.0", 28_800],
     [600, 600],
     [120, 120],
     [1, 1],
@@ -462,10 +469,12 @@ describe("SCANCODE_TOOL", () => {
     "0.0",
     "9601",
     "9601.0",
+    "28801.0",
     "99999999999999999999999999999999999999999999",
     0,
     -1,
     9_601,
+    28_801,
     1.5,
     Infinity,
     NaN,

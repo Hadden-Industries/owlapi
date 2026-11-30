@@ -1,8 +1,8 @@
 {
-  "artifactId": "6a54923678fe22c7f5e9f25973eb21ea89cb63c15a078559fea54b25bc2a2927",
+  "artifactId": "aed091c2e55d6d8af3919ca300b2a28f025a87ef4bb7e55a7fc0caeb77dfdcc0",
   "evidence": {
     "archiveRoot": "package",
-    "compressedBytes": 83827,
+    "compressedBytes": 83922,
     "duplicateEntries": [],
     "entries": [
       {
@@ -13,14 +13,14 @@
       },
       {
         "path": "package/README.md",
-        "sha256": "1ebb318cc856d8299bf6f80d2a38fb8ef2764a7d9d06b40c07278cc5edc01b12",
-        "size": 17029,
+        "sha256": "42e7a1a2fd09ea3f98d57e869248d6cc2d554d596d8f6357dce156ed1cafd583",
+        "size": 16883,
         "type": "FILE"
       },
       {
         "path": "package/dist/cjs/index.cjs",
-        "sha256": "4df317506188b71eca58475be4f584913302070b0182e286e9156df5c6c1d853",
-        "size": 58036,
+        "sha256": "d74f7b1877fa4b6bbae68266a35feb226989a32c31b043d9e9917bdac96e5603",
+        "size": 58267,
         "type": "FILE"
       },
       {
@@ -55,8 +55,8 @@
       },
       {
         "path": "package/dist/esm/index.js",
-        "sha256": "f1d1f06dfb6fea12d22336108f4cf1ab9b08f094dfb34feac7e652117caa124e",
-        "size": 57321,
+        "sha256": "0f90364167043e1a0d528123e78c98f6d3bcb84cc3ffe8f044d93bd518ae7751",
+        "size": 57552,
         "type": "FILE"
       },
       {
@@ -85,7 +85,7 @@
       },
       {
         "path": "package/package.json",
-        "sha256": "7a42dc8bdc81894e5705e84d505a8a1fe02b680e540f0834cb50b6aad23a3000",
+        "sha256": "58171f33e51058c3f65b5ad188938d479eb94faa923f5d56f104daf4ce317d66",
         "size": 2064,
         "type": "FILE"
       }
@@ -105,18 +105,18 @@
       },
       {
         "blob": {
-          "bytes": 17029,
+          "bytes": 16883,
           "kind": "PACKAGE_EVIDENCE_FILE",
-          "path": "blobs/sha256/1e/1ebb318cc856d8299bf6f80d2a38fb8ef2764a7d9d06b40c07278cc5edc01b12",
-          "sha256": "1ebb318cc856d8299bf6f80d2a38fb8ef2764a7d9d06b40c07278cc5edc01b12"
+          "path": "blobs/sha256/42/42e7a1a2fd09ea3f98d57e869248d6cc2d554d596d8f6357dce156ed1cafd583",
+          "sha256": "42e7a1a2fd09ea3f98d57e869248d6cc2d554d596d8f6357dce156ed1cafd583"
         },
         "kind": "README_ATTRIBUTION",
         "path": "package/README.md",
-        "sha256": "1ebb318cc856d8299bf6f80d2a38fb8ef2764a7d9d06b40c07278cc5edc01b12",
-        "size": 17029
+        "sha256": "42e7a1a2fd09ea3f98d57e869248d6cc2d554d596d8f6357dce156ed1cafd583",
+        "size": 16883
       }
     ],
-    "expandedBytes": 362719,
+    "expandedBytes": 363035,
     "packageIdentity": {
       "author": "Nicholas C. Zakas",
       "homepage": "https://github.com/eslint/rewrite/tree/main/packages/config-array#readme",
@@ -127,7 +127,7 @@
         "type": "git",
         "url": "git+https://github.com/eslint/rewrite.git"
       },
-      "version": "0.23.6"
+      "version": "0.23.7"
     },
     "packageMetadata": {
       "author": "Nicholas C. Zakas",
@@ -193,12 +193,12 @@
       },
       "type": "module",
       "types": "dist/esm/index.d.ts",
-      "version": "0.23.6"
+      "version": "0.23.7"
     },
     "physicalEntryCount": 14,
     "tarball": {
-      "bytes": 83827,
-      "sha256": "4cb2b41050175a6ebb83e81f0c135a65c550c865b1f21fdfc02bb8e9e43594ca"
+      "bytes": 83922,
+      "sha256": "246df1ed685ca8a8bee504ed6ba9b1871756e48b7a96f33a07aca616b6a94172"
     }
   },
   "kind": "ARCHIVE_INVENTORY",

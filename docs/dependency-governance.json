@@ -5,10 +5,10 @@
     "name": "@hadden-industries/owlapi",
     "version": "0.1.0"
   },
-  "recordedOn": "2026-11-25",
+  "recordedOn": "2026-11-30",
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
-    "factsSha256": "56575fa764fc911cac4ff36dbc6deae4547e870d05c4ebf5e622bee8133fc0b9",
+    "factsSha256": "8935feddc8605b26459ff252eee47558e8f152f74c9f90ae4b0c033172d3b095",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
@@ -16,7 +16,7 @@
     "digestAlgorithm": "sha256-sorted-json-v1"
   },
   "productionAudit": {
-    "performedOn": "2026-11-25",
+    "performedOn": "2026-11-30",
     "command": "npm audit --omit=dev --json",
     "npmVersion": "12.2.3",
     "productionPackageCount": 48,
@@ -138,18 +138,21 @@
     },
     {
       "name": "bcp-47",
-      "version": "2.1.2",
-      "role": "BCP 47 language-tag parsing for lossless Functional Syntax literal storage",
+      "version": "3.0.0",
+      "role": "RFC 5646 language-tag grammar for profile checks, Functional Syntax literal storage, and normative RDF/XML literal storage",
       "standardsGrounding": [
         "https://www.rfc-editor.org/rfc/rfc5646",
         "https://www.w3.org/TR/owl2-syntax/#Literals"
       ],
       "conformanceEvidence": [
+        "internal/profiles/datatypes.test.js",
         "internal/storage/functional/functionalSyntaxRenderer.test.js",
-        "internal/storage/functional/functionalSyntaxStorer.test.js"
+        "internal/storage/functional/functionalSyntaxStorer.test.js",
+        "internal/storage/rdfxml/rdfXmlGraphWriter.test.js",
+        "model/behaviorStorage.test.js"
       ],
       "releaseAuthority": "Titus Wormer; wooorm/bcp-47 maintainers",
-      "maintenanceStatus": "Pinned production release; reassess at every material upgrade",
+      "maintenanceStatus": "Version 3.0.0 exposes a named ESM parse export that returns a tagged result or undefined on fatal grammar errors. The normalize: false option disables grandfathered preferred-value replacement. Parsed values still use canonical casing, so the shared adapter reads only the returned type and storage uses the caller's lexical tag.",
       "runtimeDependencies": [
         "is-alphabetical",
         "is-alphanumerical",
@@ -159,29 +162,33 @@
       "browserCost": {
         "disposition": "MEASURED_BROWSER_GRAPH",
         "initialStaticClosureIncluded": true,
-        "measurementReference": "2026-10-29 Node 24.22.1, Vite 8.3.5/Oxc ES2022 build with write=false and preserveEntrySignatures=strict; isolated parse export",
-        "minifiedBytes": 3270,
-        "gzipBytes": 1294,
+        "measurementReference": "2026-11-30 Node 26.13.1 and Vite 8.4.0/Oxc ES2022 build with write=false and preserveEntrySignatures=strict for the isolated parse export",
+        "minifiedBytes": 4454,
+        "gzipBytes": 1654,
         "fileCount": 1,
-        "comparisonContext": "Isolated selected API including reachable dependency code; not an incremental whole-package size. Initial inclusion is checked against the complete public-entry browser build."
+        "comparisonContext": "The isolated parser includes is-alphabetical, is-alphanumerical and is-decimal. Version 2.1.2 measured 3,270 minified bytes and 1,294 gzip bytes in one file under the same conditions. The complete public-entry browser build checks initial static inclusion separately."
       },
       "securityDisposition": {
-        "assessedOn": "2026-10-29",
+        "assessedOn": "2026-11-30",
         "riskClass": "LEXICAL_GRAMMAR_VALIDATOR",
         "controls": [
-          "Normalization and forgiving recovery are disabled",
-          "Parse warnings are representability failures",
+          "The shared adapter disables preferred-value normalization, uses the default non-forgiving parse, and treats fatal grammar errors as failed admission",
+          "RFC 5646 grammar admission uses the returned tag kind. The upstream onmessage API can report nonfatal duplicate variant and duplicate singleton diagnostics separately.",
+          "Functional Syntax admits language and regular grandfathered kinds and emits the original spelling. Normative RDF/XML admits all four kinds, enforces lowercase separately and preserves the lexical value.",
           "No target access or external loading"
         ],
-        "rationale": "Reuse the maintained grammar implementation instead of adding another language-tag validator; the production audit has zero known vulnerabilities.",
+        "rationale": "A shared grammar parser supplies tag classification for profile checks and storage. The storage boundaries apply their format-specific rules and preserve admitted lexical values. The production audit reported zero vulnerabilities across 48 production packages.",
         "evidence": [
+          "internal/profiles/datatypes.test.js",
           "internal/storage/functional/functionalSyntaxRenderer.test.js",
+          "internal/storage/rdfxml/rdfXmlGraphWriter.test.js",
+          "model/behaviorStorage.test.js",
           "docs/provenance/npm-package-evidence.json"
         ]
       },
       "declaredLicenseExpression": "MIT",
       "noticeAction": "Retain exact authenticated npm legal evidence in the third-party inventory; npm installs this separately, so do not copy its licence into the owlapi tarball NOTICE",
-      "adapterBoundary": "internal/storage/functional/functionalSyntaxRenderer.js"
+      "adapterBoundary": "internal/parsing/languageTag.js"
     },
     {
       "name": "@rdfjs/data-model",

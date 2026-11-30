@@ -23,6 +23,7 @@ import {
   acquireEvidence,
   compareCommittedEvidence,
   collectNativeScancodeReport,
+  executeWindowsScancode,
   fetchJsonWithRetry,
   parseAcquisitionArguments,
   publishEvidence,
@@ -938,85 +939,133 @@ const retainedNativeFixture = async ({
 };
 
 describe("acquireEvidence", () => {
-  it("keeps the one-hour native process deadline inside the analyzer soft timeout and checks the reported timeout", async () => {
-    const root = await mkdtemp(join(tmpdir(), "owlapi-native-budget-"));
-    temporaryRoots.push(root);
-    const outputPath = join(root, "native.json");
-    const inputRoot = join(root, "input");
-    const report = await fixtureScan({
-      inputRoot,
-      artifactId: "fixture",
-      inventory: { entries: [] },
-    });
-    const execute = async (_command, args, options) => {
-      const requestedTimeout = args[args.indexOf("--timeout") + 1];
-      expect(requestedTimeout).toBe("9600");
-      expect(options.timeout).toBe(3_600_000);
-      // The pinned native scanner can return partial results at this deadline.
-      const analyzerTimeoutMs =
-        Math.trunc(Number(requestedTimeout) / 2.5) * 1_000;
-      expect(options.timeout).toBeLessThan(analyzerTimeoutMs);
-      report.headers[0].options["--timeout"] = "9600.0";
-      await writeFile(outputPath, JSON.stringify(report));
-    };
-    await expect(
-      collectNativeScancodeReport(
-        { scancode: "scanner.exe", inputRoot, outputPath },
-        { execute },
-      ),
-    ).resolves.toEqual(report);
-    expect(
-      JSON.parse(await readFile(outputPath, "utf8")).headers[0].options[
-        "--timeout"
-      ],
-    ).toBe("9600.0");
-    await expect(
-      collectNativeScancodeReport(
-        { scancode: "scanner.exe", inputRoot, outputPath },
-        {
-          execute: async () => {
-            report.headers[0].options["--timeout"] = "600.0";
-            await writeFile(outputPath, JSON.stringify(report));
-          },
-        },
-      ),
-    ).rejects.toMatchObject({ code: "SCANCODE_EXECUTION_FAILED" });
-  });
-
-  it("refuses an otherwise valid native report when elapsed process time reaches the deadline", async () => {
-    const root = await mkdtemp(join(tmpdir(), "owlapi-native-budget-"));
-    temporaryRoots.push(root);
-    const outputPath = join(root, "native.json");
-    const inputRoot = join(root, "input");
-    const report = await fixtureScan({
-      inputRoot,
-      artifactId: "fixture",
-      inventory: { entries: [] },
-    });
-    report.headers[0].options["--timeout"] = "9600.0";
-    await writeFile(outputPath, JSON.stringify(report));
-    let elapsed = 0;
-    const clock = jest
-      .spyOn(performance, "now")
-      .mockImplementation(() => elapsed);
-    try {
+  it.each([
+    ["linux", 9_600, 3_600_000],
+    ["darwin", 9_600, 3_600_000],
+    ["win32", 28_800, 10_800_000],
+  ])(
+    "keeps the %s process deadline inside the analyzer soft timeout and checks the reported timeout",
+    async (platform, perFileTimeoutSeconds, processTimeoutMs) => {
+      const root = await mkdtemp(join(tmpdir(), "owlapi-native-budget-"));
+      temporaryRoots.push(root);
+      const outputPath = join(root, "native.json");
+      const inputRoot = join(root, "input");
+      const report = await fixtureScan({
+        inputRoot,
+        artifactId: "fixture",
+        inventory: { entries: [] },
+      });
+      const execute = async (_command, args, options) => {
+        const requestedTimeout = args[args.indexOf("--timeout") + 1];
+        expect(requestedTimeout).toBe(String(perFileTimeoutSeconds));
+        expect(options.timeout).toBe(processTimeoutMs);
+        // The pinned native scanner can return partial results at this deadline.
+        const analyzerTimeoutMs =
+          Math.trunc(Number(requestedTimeout) / 2.5) * 1_000;
+        expect(options.timeout).toBeLessThan(analyzerTimeoutMs);
+        report.headers[0].options["--timeout"] = `${requestedTimeout}.0`;
+        await writeFile(outputPath, JSON.stringify(report));
+      };
+      await expect(
+        collectNativeScancodeReport(
+          { scancode: "scanner.exe", inputRoot, outputPath },
+          { execute, platform },
+        ),
+      ).resolves.toEqual(report);
+      expect(
+        JSON.parse(await readFile(outputPath, "utf8")).headers[0].options[
+          "--timeout"
+        ],
+      ).toBe(`${perFileTimeoutSeconds}.0`);
       await expect(
         collectNativeScancodeReport(
           { scancode: "scanner.exe", inputRoot, outputPath },
           {
-            execute: async (_command, _args, { timeout }) => {
-              elapsed = timeout;
+            platform,
+            execute: async () => {
+              report.headers[0].options["--timeout"] = "600.0";
+              await writeFile(outputPath, JSON.stringify(report));
             },
           },
         ),
-      ).rejects.toMatchObject({
-        code: "SCANCODE_EXECUTION_FAILED",
-        message: expect.stringContaining("process deadline"),
+      ).rejects.toMatchObject({ code: "SCANCODE_EXECUTION_FAILED" });
+    },
+  );
+
+  it.each([
+    ["linux", "9600.0"],
+    ["win32", "28800.0"],
+  ])(
+    "refuses an otherwise valid %s native report when elapsed process time reaches the deadline",
+    async (platform, rawTimeout) => {
+      const root = await mkdtemp(join(tmpdir(), "owlapi-native-budget-"));
+      temporaryRoots.push(root);
+      const outputPath = join(root, "native.json");
+      const inputRoot = join(root, "input");
+      const report = await fixtureScan({
+        inputRoot,
+        artifactId: "fixture",
+        inventory: { entries: [] },
       });
-    } finally {
-      clock.mockRestore();
-    }
-  });
+      report.headers[0].options["--timeout"] = rawTimeout;
+      await writeFile(outputPath, JSON.stringify(report));
+      let elapsed = 0;
+      const clock = jest
+        .spyOn(performance, "now")
+        .mockImplementation(() => elapsed);
+      try {
+        await expect(
+          collectNativeScancodeReport(
+            { scancode: "scanner.exe", inputRoot, outputPath },
+            {
+              platform,
+              execute: async (_command, _args, { timeout }) => {
+                elapsed = timeout;
+              },
+            },
+          ),
+        ).rejects.toMatchObject({
+          code: "SCANCODE_EXECUTION_FAILED",
+          message: expect.stringContaining("process deadline"),
+        });
+      } finally {
+        clock.mockRestore();
+      }
+    },
+  );
+
+  (process.platform === "win32" ? it : it.skip)(
+    "terminates the Windows launcher's child on watchdog expiry",
+    async () => {
+      const root = await mkdtemp(join(tmpdir(), "owlapi-windows-watchdog-"));
+      temporaryRoots.push(root);
+      const pidFile = join(root, "pids.json");
+      const launcher = `
+        const { spawn } = require("node:child_process");
+        const { writeFileSync } = require("node:fs");
+        const worker = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30_000)"], {
+          stdio: "inherit", windowsHide: true
+        });
+        writeFileSync(process.argv[1], JSON.stringify([process.pid, worker.pid]));
+      `;
+      await expect(
+        executeWindowsScancode(process.execPath, ["-e", launcher, pidFile], {
+          timeout: 3_000,
+          windowsHide: true,
+          shell: false,
+        }),
+      ).rejects.toThrow(
+        /^Native ScanCode exceeded its 3000 ms process deadline$/u,
+      );
+      const pids = JSON.parse(await readFile(pidFile, "utf8"));
+      for (const pid of pids) {
+        expect(() => process.kill(pid, 0)).toThrow(
+          expect.objectContaining({ code: "ESRCH" }),
+        );
+      }
+    },
+    20_000,
+  );
 
   it.each([
     ["2026-11-25T102406.781657", "2026-11-25T102454.781656"],
@@ -1044,17 +1093,21 @@ describe("acquireEvidence", () => {
   );
 
   it.each([
-    [undefined, undefined],
-    [120, 120],
-    [600, 600],
-    ["120.0", 120],
-    ["600.0", 600],
-    ["9600.0", 9_600],
+    [undefined, undefined, 47.999999],
+    [120, 120, 47.999999],
+    [600, 600, 239.999999],
+    ["120.0", 120, 47.999999],
+    ["600.0", 600, 239.999999],
+    ["9600.0", 9_600, 3599.999999],
+    ["28800.0", 28_800, 10799.999999],
   ])(
     "reuses only complete originally bound native wire budget %j as stored budget %s",
-    async (rawTimeout, expectedBudget) => {
+    async (rawTimeout, expectedBudget, duration) => {
       const cached = await retainedNativeFixture({
         perFileTimeoutSeconds: rawTimeout,
+        changeReport: ({ headers: [header] }) => {
+          header.duration = duration;
+        },
       });
       const original = await readFile(cached.reportPath);
       let scans = 0;
@@ -1105,6 +1158,13 @@ describe("acquireEvidence", () => {
       ({ headers: [header] }) => {
         header.options["--timeout"] = "9600.0";
         header.duration = 3600;
+      },
+    ],
+    [
+      "three-hour Windows process cap below the analyzer cutoff",
+      ({ headers: [header] }) => {
+        header.options["--timeout"] = "28800.0";
+        header.duration = 10800;
       },
     ],
     [
