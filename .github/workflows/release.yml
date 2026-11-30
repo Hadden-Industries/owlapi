@@ -584,7 +584,7 @@ jobs:
           EVIDENCE_SHARD_INDEX: ${{ matrix.shard }}
           SCANCODE_COMMAND: .release/tools/scancode/scancode-toolkit-v32.5.0/venv/bin/scancode
         run: node util/acquire-npm-package-evidence.mjs --shard-count=32 --shard-index-env=EVIDENCE_SHARD_INDEX --output=.release/evidence-shard --scancode-env=SCANCODE_COMMAND --registry-keys=.release/registry-keys/npm-registry-keys.json
-        timeout-minutes: 60
+        timeout-minutes: 120
       - name: Retain the independently verifiable shard for aggregation
         uses: ./.github/actions/retain-artifact
         with:

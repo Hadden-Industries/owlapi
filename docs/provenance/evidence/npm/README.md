@@ -112,6 +112,7 @@ Execution observations remain outside the normalized licensing findings and thei
 The generic ScanCode argument builder retains its legacy arguments unless a budget is explicitly requested.
 
 Each ScanCode invocation uses one worker; concurrent shard processes each need their own memory headroom.
+Each release or extended-test shard scans its archives sequentially within the two-hour job limit. That budget covers setup, acquisition and upload.
 Run acquisition serially on hosts with limited memory.
 
 Failed acquisition retains its original working directory, including raw reports, authenticated tarballs, materialized inputs and completed corpus blobs.
