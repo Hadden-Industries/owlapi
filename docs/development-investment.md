@@ -1,52 +1,49 @@
 # The work behind OwlAPI
 
-What would it take to reproduce the development work behind OwlAPI 0.1.0?
-The estimate puts the base case at **27,550 team hours** and **US$3.64 million** for an in-house US team.
-That is about 15.3 person-years at 1,800 project hours per person-year.
-Maksym Shostak makes the library available at no charge under the terms of the [project licence](../LICENSE).
+The estimated base budget to reproduce the work behind OwlAPI is **US$4.51 million in-house** or **US$5.39 million through a vendor**.
+The 30 November 2026 assessment models **38,700.5 team hours** for an ordinary US onshore team working without AI assistance.
+It covers development through the 29 November 2026 source snapshot for 0.1.0.
+[OwlAPI commit `b14cc6dc`](https://github.com/Hadden-Industries/owlapi/commit/b14cc6dcabe129b956b0f8cd2bb743c849a3db5d)
 
-## Rebuild scenarios
+## Base budget by scope
 
-Costs are in November 2026 US dollars.
-Both cost rows include outside counsel and direct expenses.
-The vendor benchmark prices the same work using US vendor rates.
+Costs are in November 2026 US dollars, rounded to the nearest dollar.
+Both delivery options include purchased services and direct expenses.
 
-| Rebuild measure                              |     Base case |       Adverse |
-| -------------------------------------------- | ------------: | ------------: |
-| In-house cost, including people and overhead | $3.64 million | $6.01 million |
-| Vendor delivery benchmark                    | $4.67 million | $7.71 million |
-| Team hours                                   |        27,550 |        45,400 |
-| Outside counsel hours                        |           130 |           260 |
+| Scope                                               | Team hours |   In-house |     Vendor | Evidence                                                                            |
+| --------------------------------------------------- | ---------: | ---------: | ---------: | ----------------------------------------------------------------------------------- |
+| Eligible WebVOWL work and OwlAPI through the cutoff |     28,671 | $3,305,202 | $3,956,161 | [Through-cutoff report (PDF)](development-investment/2026-11-30-through-cutoff.pdf) |
+| OwlAPI work after the cutoff                        |   10,029.5 | $1,205,852 | $1,431,672 | [Increment report (PDF)](development-investment/2026-11-30-increment.pdf)           |
 
-The scenarios vary the time for each work package, legal review, and direct expenses.
-The adverse case allows for more investigation and repeated qualification.
-The figures describe a hypothetical rebuild.
-Historical hours and spending would come from time records and invoices.
+The first report assigns 27,304 base hours to standalone OwlAPI and 1,367 hours to eligible WebVOWL prototype work and producer handoff.
+[13 November cutoff commit `3191b95a`](https://github.com/Hadden-Industries/owlapi/commit/3191b95a884fdc4567719d411a8387a9d2b87efd)
 
-## What the estimate covers
+The increment covers the following 288 commits, starting with the library, tests, and delivery tools already in place at the cutoff.
+Its work packages include Java interoperability checks, streaming and storage integration, and release engineering.
+[Post-cutoff commit range](https://github.com/Hadden-Industries/owlapi/compare/3191b95a884fdc4567719d411a8387a9d2b87efd...b14cc6dcabe129b956b0f8cd2bb743c849a3db5d)
 
-The estimate uses a [development baseline for OwlAPI 0.1.0](https://github.com/Hadden-Industries/owlapi/commit/3191b95a884fdc4567719d411a8387a9d2b87efd).
-It includes three published prereleases and the development work through that commit.
+The combined budget counts reused work once.
 
-- **Library and compatibility.**
-  Twelve public import paths, 79 JavaScript bindings, two behavior profiles, twelve input syntax families, and four storage formats.
-  The work includes interpreting OWL structures, integrating existing parsers, and comparing the supported behavior with Java OWLAPI 5.5.1.
-- **Verification.**
-  Conformance tests, reference comparisons, browser and Node.js checks, and performance work.
-  The baseline contains 301 JavaScript test and specification files and 70 benchmark cases.
-- **Delivery.**
-  Documentation, licensing and provenance evidence, security work, CI, package verification, and release recovery.
+## Combined scenarios
 
-The estimate ends at that baseline.
-Final 0.1.0 qualification, ongoing maintenance, and downstream deployments sit outside its scope.
+| Scenario  | Team hours |   In-house |      Vendor |
+| --------- | ---------: | ---------: | ----------: |
+| Favorable |   16,473.5 | $1,921,873 |  $2,294,598 |
+| Base      |   38,700.5 | $4,511,054 |  $5,387,833 |
+| Adverse   |     75,375 | $8,796,985 | $10,506,654 |
+
+The combined budgets add the two scopes before rounding.
+The scenarios vary effort and purchased services, with the adverse case allowing more time for investigation, integration, and repeated qualification.
 
 ## How the estimate was made
 
-The model assigns hours and a mix of roles to each work package.
-It assumes a US team using conventional development tools and existing open-source dependencies, without AI assistance.
-For the in-house case, it starts with US occupational wages and accounts for wage changes, specialist skills, benefits, and overhead.
-The vendor benchmark uses comparable rates from one US GSA schedule and an allowance for technical writing.
-The base case also allows for 130 hours of outside counsel and for CI, test services, and equipment.
+Reviewers estimated each work package from technical descriptions and checked the results against the project record for overlap and missing activities.
+The model budgets for an ordinary team to learn the domain, integrate existing open-source components, investigate failures, and carry out independent verification and release work.
+The in-house option uses fully loaded US staffing costs, and the vendor option prices the same work at US vendor rates.
+The combined base includes allowances for 322 hours of outside counsel and 58 hours of domain consultation, as well as CI, test services, and equipment.
 
-The *OwlAPI basis of estimate* and its companion cost-model workbook record the quantities, rates, and scenario assumptions.
-The model uses the work breakdown and sensitivity analysis approach described in the [US Government Accountability Office cost estimating guide](https://www.gao.gov/products/gao-20-195g).
+The earlier assessment covered standalone OwlAPI through the 13 November cutoff and estimated 27,550 team hours and US$3.64 million in-house in the base case.
+[Original estimate](https://github.com/Hadden-Industries/owlapi/blob/b34ccd5c02a5516065da440bb40f43bcd9387c21/docs/development-investment.md)
+
+Maksym Shostak makes OwlAPI available at no charge under the terms of the project licence.
+[Project licence](../LICENSE)

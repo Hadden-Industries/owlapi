@@ -7,6 +7,13 @@ OwlAPI uses native JavaScript ES modules and provides a structural object model,
 
 [Install the library](#install) · [Load an ontology](#load-an-ontology) · [Compare Java and JavaScript](#compare-java-and-javascript) · [Browse the API](./API.md) · [Upgrade or migrate](#upgrade-or-migrate)
 
+## The work behind OwlAPI
+
+The base budget to reproduce the work behind OwlAPI through the 0.1.0 source snapshot (`b14cc6dc`) is **US$4.51 million in-house** or **US$5.39 million through a vendor**.
+The estimate models **38,700.5 team hours** for an ordinary US onshore team working without AI assistance, including eligible WebVOWL work, standalone OwlAPI development, and later release preparation.
+
+[See what the rebuild estimate covers](https://github.com/Hadden-Industries/owlapi/blob/main/docs/development-investment.md).
+
 ## Install
 
 See [Node and browser support](#node-and-browser-support) for runtime requirements.
@@ -472,13 +479,6 @@ WebVOWL supplied the first demanding production consumer and a valuable differen
 The implementation was authored specifications-first.
 Public standards, observable Java OWLAPI behaviour, generated reference fixtures, and recorded legacy observations supplied requirements and test evidence; Java or legacy implementation source was not transliterated into the package.
 The provenance policy and reconstructed-history evidence are available under [`docs/provenance`](https://github.com/Hadden-Industries/owlapi/tree/main/docs/provenance).
-
-### The work behind OwlAPI
-
-The base-case estimate for reproducing the development work behind OwlAPI 0.1.0 is **27,550 team hours** for a US-based team.
-The estimated **US$3.64 million** covers implementation, conformance testing, Java compatibility work, and releases, including allowances for outside counsel and direct expenses.
-
-[See what the rebuild estimate covers](https://github.com/Hadden-Industries/owlapi/blob/main/docs/development-investment.md).
 
 ## Runtime behaviour and privacy
 

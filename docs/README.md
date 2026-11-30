@@ -2,6 +2,8 @@
 
 OwlAPI loads OWL documents into a structural model that you can query, edit and save from Node.js or a browser.
 
+[See the development cost estimate and supporting reports](development-investment.md).
+
 ## Start using OwlAPI
 
 - [Install OwlAPI and load your first ontology](../README.md#install).
@@ -45,7 +47,7 @@ Diagnostic rows retain the available measurements and give the reason for their 
 
 - [Set up a development checkout](../CONTRIBUTING.md#set-up-the-development-tools), [choose the Java toolchain](development/java-toolchain.md), and [run the Markdown and JSON checks](development/npm-scripts.md#check-and-format-files).
 - [Find the parser regression protocol](performance/baseline.md) or [trace dependencies and select tests](dependency-graph-and-tests.md).
-- [Review package governance](governance.md), [engineering conventions](engineering-conventions.md), [architecture decisions](adr/README.md), or [the development investment estimate](development-investment.md).
+- [Review package governance](governance.md), [engineering conventions](engineering-conventions.md), or [architecture decisions](adr/README.md).
 - [Transport release artifacts](release/artifact-transport.md), [stage or recover a release](release/staged-operations.md), and [verify registry availability](release/availability-policy.md).
 
 ### Contracts and evidence
