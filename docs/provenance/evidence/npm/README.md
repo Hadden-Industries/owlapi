@@ -120,6 +120,8 @@ Its native error diagnostic supplies `retainedWorkingRoot` and `retainedScanRepo
 Explicit recovery uses `--reuse-scan-reports=<retained-working-root>` together with `--reuse-scan-reports-sha256=<original-diagnostic-sha256>` and the ordinary acquisition options.
 Both values must come from the same original native failure diagnostic; a later rehash cannot replace that original source binding.
 The consumer independently verifies the report tree, artifact integrity, original input root, semantic options and complete authenticated body coverage before replay.
+The original native duration or UTC timestamp interval must place the scan strictly below both the one-hour process cap and ScanCode 32.5.0's analyzer cutoff of `int(timeout / 2.5)` seconds. When both timings are present, both must qualify. An omitted native timeout uses the pinned 120-second default for this check and remains omitted from the recorded execution observation.
+Recovery collects a fresh scan when timing is missing or reaches either bound, even if the report lists every file with empty error arrays.
 Recognizable failed or incomplete reports remain unchanged while a fresh scan is collected; malformed, changed or mismatched cached records are refused.
 
 Run the ordinary offline check from the repository root:

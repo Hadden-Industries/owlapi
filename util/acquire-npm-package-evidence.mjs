@@ -779,6 +779,47 @@ const missingProvenancePredicates = (
   return [...missing];
 };
 
+// commoncode.timeutils.time2tstamp emits UTC ISO datetimes, normally with
+// path-safe (colonless) times. Python omits the fraction at an exact second.
+const scanTimestampMicroseconds = (value) => {
+  const match =
+    typeof value === "string" &&
+    /^(\d{4}-\d{2}-\d{2})T(\d{2})(:?)(\d{2})\3(\d{2})(?:\.(\d{6}))?$/u.exec(
+      value,
+    );
+  if (!match || match[0] !== value)
+    throw new Error("Malformed retained native scan timestamp");
+  const [, date, hour, , minute, second, fraction] = match;
+  const iso = `${date}T${hour}:${minute}:${second}.000Z`;
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms) || new Date(ms).toISOString() !== iso)
+    throw new Error("Invalid retained native scan timestamp");
+  return BigInt(ms) * 1_000n + BigInt(fraction ?? "0");
+};
+
+const retainedScanFinishedWithinBudget = (header, execution) => {
+  // ScanCode 32.5.0 omits the --timeout option at its 120-second default.
+  const timeout = execution?.perFileTimeoutSeconds ?? 120;
+  const limitMs = Math.min(
+    Math.trunc(timeout / 2.5) * 1_000,
+    SCANCODE_NATIVE_PROCESS_TIMEOUT_MS,
+  );
+  const { duration, start_timestamp: start, end_timestamp: end } = header;
+  if (duration !== undefined && (!Number.isFinite(duration) || duration < 0))
+    throw new Error("Malformed retained native scan duration");
+  const startUs =
+    start === undefined ? undefined : scanTimestampMicroseconds(start);
+  const endUs = end === undefined ? undefined : scanTimestampMicroseconds(end);
+  if (startUs !== undefined && endUs !== undefined) {
+    if (endUs < startUs)
+      throw new Error("Reversed retained native scan timestamps");
+    if (endUs - startUs >= BigInt(limitMs) * 1_000n) return false;
+  } else if (duration === undefined) {
+    return false;
+  }
+  return duration === undefined || duration * 1_000 < limitMs;
+};
+
 /** Raw-report replay uses the original input root and the current authenticated
  * archive census. It never upgrades a failed/partial report into scan evidence. */
 const reusableScanReport = async ({
@@ -848,6 +889,10 @@ const reusableScanReport = async ({
         "Retained native report does not name its exact original input root",
       );
     const execution = scanExecutionObservation(report);
+    const finishedWithinBudget = retainedScanFinishedWithinBudget(
+      header,
+      execution,
+    );
     let failed = false;
     const inspectErrors = (value) => {
       if (!value || typeof value !== "object") return;
@@ -909,7 +954,7 @@ const reusableScanReport = async ({
       inventory,
       identity.artifactId,
     );
-    return { report, normalized, execution };
+    return finishedWithinBudget ? { report, normalized, execution } : null;
   } catch (error) {
     controlFailure(
       "REUSED_SCAN_REPORT_INVALID",

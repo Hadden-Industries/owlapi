@@ -910,6 +910,7 @@ const retainedNativeFixture = async ({
       ...options,
       scanArtifact: async (input) => {
         report = await fixtureScan(input);
+        report.headers[0].duration = 1.5;
         if (perFileTimeoutSeconds !== undefined)
           report.headers[0].options["--timeout"] = perFileTimeoutSeconds;
         changeReport(report);
@@ -1018,6 +1019,31 @@ describe("acquireEvidence", () => {
   });
 
   it.each([
+    ["2026-11-25T102406.781657", "2026-11-25T102454.781656"],
+    ["2026-11-25T10:24:06", "2026-11-25T10:24:53.999999"],
+  ])(
+    "reuses a default-budget report bounded by native timestamps %s and %s",
+    async (start, end) => {
+      const cached = await retainedNativeFixture({
+        changeReport: ({ headers: [header] }) => {
+          delete header.duration;
+          header.start_timestamp = start;
+          header.end_timestamp = end;
+        },
+      });
+      const result = await acquireEvidence({
+        ...cached.options,
+        ...cached.reuse,
+        write: true,
+        scanArtifact: async () => {
+          throw new Error("must reuse");
+        },
+      });
+      expect(result.manifest.artifacts[0].scan).not.toHaveProperty("execution");
+    },
+  );
+
+  it.each([
     [undefined, undefined],
     [120, 120],
     [600, 600],
@@ -1055,6 +1081,39 @@ describe("acquireEvidence", () => {
   );
 
   it.each([
+    [
+      "unobserved elapsed time",
+      ({ headers: [header] }) => {
+        delete header.duration;
+      },
+    ],
+    [
+      "default-budget cutoff",
+      ({ headers: [header] }) => {
+        header.duration = 48;
+      },
+    ],
+    [
+      "explicit 600-second budget at its silent cutoff",
+      ({ headers: [header] }) => {
+        header.options["--timeout"] = "600.0";
+        header.duration = 240;
+      },
+    ],
+    [
+      "process cap below the analyzer cutoff",
+      ({ headers: [header] }) => {
+        header.options["--timeout"] = "9600.0";
+        header.duration = 3600;
+      },
+    ],
+    [
+      "timestamp interval reaching the cutoff despite a short duration",
+      ({ headers: [header] }) => {
+        header.start_timestamp = "2026-11-25T102406.781657";
+        header.end_timestamp = "2026-11-25T102454.781657";
+      },
+    ],
     [
       "scanner errors",
       (report) => {
@@ -1096,6 +1155,12 @@ describe("acquireEvidence", () => {
 
   it.each([
     [
+      "elapsed duration",
+      (report) => {
+        report.headers[0].duration = 0.1;
+      },
+    ],
+    [
       "licensing text",
       (report) => {
         report.files.find(({ type }) => type === "file").copyrights = [
@@ -1124,6 +1189,25 @@ describe("acquireEvidence", () => {
   );
 
   it.each([
+    [
+      "string duration",
+      ({ headers: [header] }) => {
+        header.duration = "1.5";
+      },
+    ],
+    [
+      "invalid calendar date",
+      ({ headers: [header] }) => {
+        header.start_timestamp = "2026-02-31T120000";
+      },
+    ],
+    [
+      "reversed native timestamps",
+      ({ headers: [header] }) => {
+        header.start_timestamp = "2026-11-25T102406.781657";
+        header.end_timestamp = "2026-11-25T102406.781656";
+      },
+    ],
     [
       "partial one-file input root",
       (report) => {
