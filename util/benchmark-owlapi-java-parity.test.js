@@ -1,26 +1,21 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { performance } from "node:perf_hooks";
 import { jest } from "@jest/globals";
+import { readComparisonReport } from "./owlapi-reference/comparison-report-evidence.mjs";
+import { oracleVersion } from "./owlapi-reference/comparison-oracle.mjs";
 import {
   BEHAVIOR_PROFILES,
   BENCHMARK_DEFINITIONS,
-  DEFAULT_JAVA_BASELINE_PATH,
-  compareBenchmarkSuites,
+  readJavaBaselineBytes,
   findMissingJavaBaselineIds,
-  formatComparisonMarkdown,
   loadJavaBaseline,
   prepareSharedFixtureDirectory,
   resolveJavaBaselineSuite,
   runJsProfileBenchmarks,
-  runPublicApiParityBenchmarkSuite,
   writeJavaBaseline,
 } from "./benchmark-owlapi-java-parity.mjs";
-
-const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(MODULE_DIR, "..");
 
 describe("Public API performance parity harness (JS vs Java OWLAPI 5.5.1)", () => {
   test("retains unrounded wall samples, first use and even-sample median", async () => {
@@ -77,7 +72,7 @@ describe("Public API performance parity harness (JS vs Java OWLAPI 5.5.1)", () =
     ]);
   });
 
-  test("executes JS benchmarks across both java-owlapi-5.5.1 and normative-v1 profiles and compares with Java baseline", async () => {
+  test("measures the selected public API workloads under both profiles", async () => {
     const sampleIds = [
       "manager.createOWLOntologyManager",
       "formats.RDFXMLDocumentFormat.prefixes",
@@ -113,45 +108,14 @@ describe("Public API performance parity harness (JS vs Java OWLAPI 5.5.1)", () =
           expect(row.median.wallMs).toBeGreaterThanOrEqual(0);
         }
       }
-
-      const syntheticJavaSuite = {
-        javaVersion: "21.0.10",
-        javaVmName: "OpenJDK 64-Bit Server VM",
-        owlapiVersion: "5.5.1",
-        results: jsSuites["java-owlapi-5.5.1"].results.map((row) => ({
-          id: row.id,
-          verificationCount: row.verificationCount,
-          firstUseWallMs: 1,
-          measurements: [{ wallMs: 1, retainedHeapDeltaBytes: 1024 }],
-          median: { wallMs: 1, retainedHeapDeltaBytes: 1024 },
-        })),
-      };
-
-      const comparison = compareBenchmarkSuites({
-        javaSuite: syntheticJavaSuite,
-        jsSuites,
-        warmupCount: 0,
-        runCount: 1,
-        filterIds: sampleIds,
-      });
-
-      expect(comparison.summary.totalBenchmarks).toBe(sampleIds.length);
-      expect(comparison.comparisons).toHaveLength(sampleIds.length);
-
-      const markdown = formatComparisonMarkdown(comparison);
-      expect(markdown).toContain(
-        "# Public API Performance Comparison: JS OWLAPI vs. Java OWLAPI 5.5.1",
-      );
-      expect(markdown).toContain("`manager.addAxioms.bulk`");
-      expect(markdown).toContain("`ontology.getReferencingAxioms`");
     } finally {
       sharedFixtures.cleanup();
     }
   }, 30000);
 
   test("maintains a pinned Java OWLAPI 5.5.1 per-API baseline file covering all 70 benchmarks", () => {
-    expect(fs.existsSync(DEFAULT_JAVA_BASELINE_PATH)).toBe(true);
-    const baseline = loadJavaBaseline(DEFAULT_JAVA_BASELINE_PATH);
+    expect(readJavaBaselineBytes()).toHaveLength(34585);
+    const baseline = loadJavaBaseline();
     expect(baseline.schemaVersion).toBe(1);
     expect(baseline.owlapiRelease).toBe("5.5.1");
     expect(baseline.results).toHaveLength(BENCHMARK_DEFINITIONS.length);
@@ -166,40 +130,24 @@ describe("Public API performance parity harness (JS vs Java OWLAPI 5.5.1)", () =
     }
   });
 
-  test("reuses pinned Java baseline on comparison runs without invoking Java and incrementally profiles only missing APIs when requested", async () => {
+  test("updates only missing benchmark IDs in a retained Java baseline", async () => {
     const sampleIds = [
       "manager.createOWLOntologyManager",
       "formats.RDFXMLDocumentFormat.prefixes",
     ];
     let javaCallCount = 0;
-    const baselineBefore = fs.readFileSync(DEFAULT_JAVA_BASELINE_PATH);
     const neverCallJava = () => {
-      javaCallCount += 1;
-      throw new Error("Java should not be executed when baseline is complete");
+      javaCallCount++;
+      throw new Error(
+        "Java should not run when a frozen baseline is incomplete",
+      );
     };
-
-    const report = await runPublicApiParityBenchmarkSuite({
-      warmupCount: 0,
-      runCount: 1,
-      filterIds: sampleIds,
-      syntaxCount: 15,
-      importClosureCount: 3,
-      javaBaselinePath: DEFAULT_JAVA_BASELINE_PATH,
-      runJava: neverCallJava,
-    });
-    expect(javaCallCount).toBe(0);
-    expect(fs.readFileSync(DEFAULT_JAVA_BASELINE_PATH)).toEqual(baselineBefore);
-    expect(report.javaBaselinePath).toBe(
-      "docs/performance/java-owlapi-5.5.1-baseline.json",
-    );
-    expect(report.summary.totalBenchmarks).toBe(sampleIds.length);
-
     const tempDir = fs.mkdtempSync(
       path.join(os.tmpdir(), "owlapi-java-baseline-test-"),
     );
     try {
       const partialBaselinePath = path.join(tempDir, "partial-baseline.json");
-      const fullBaseline = loadJavaBaseline(DEFAULT_JAVA_BASELINE_PATH);
+      const fullBaseline = loadJavaBaseline();
       const partialData = {
         schemaVersion: 1,
         owlapiRelease: "5.5.1",
@@ -280,39 +228,33 @@ describe("Public API performance parity harness (JS vs Java OWLAPI 5.5.1)", () =
     }
   });
 
-  test("records durable Java 5.5.1 vs JS comparison artifacts covering all 70 benchmarks", () => {
-    const jsonPath = path.join(
-      REPO_ROOT,
-      "docs/performance/java-api-performance-comparison.json",
+  test("the current comparison contains the original Java and JS samples for both profiles of every benchmark", async () => {
+    const { index, api } = await readComparisonReport();
+    expect(index.javaOracle.version).toBe(oracleVersion);
+    expect(api.map((group) => group.id).sort()).toEqual(
+      BENCHMARK_DEFINITIONS.map((group) => group.id).sort(),
     );
-    const mdPath = path.join(
-      REPO_ROOT,
-      "docs/performance/java-api-performance-comparison.md",
-    );
-
-    expect(fs.existsSync(jsonPath)).toBe(true);
-    expect(fs.existsSync(mdPath)).toBe(true);
-
-    const report = JSON.parse(fs.readFileSync(jsonPath, "utf8"));
-    expect(report.schemaVersion).toBe(1);
-    expect(report.javaBaselinePath).toBe(
-      "docs/performance/java-owlapi-5.5.1-baseline.json",
-    );
-    expect(report.parameters.profiles).toEqual([
-      "java-owlapi-5.5.1",
-      "normative-v1",
-    ]);
-    expect(report.summary.totalBenchmarks).toBe(70);
-    expect(report.comparisons).toHaveLength(70);
-    expect(report.slowerApisRanked.length).toBe(report.summary.slowerInJsCount);
-
-    for (const entry of report.comparisons) {
-      expect(entry.java551.verificationCount).toBeGreaterThanOrEqual(0);
-      expect(entry.jsJavaOwlapi551.verificationCount).toBeGreaterThanOrEqual(0);
-      expect(entry.jsNormativeV1.verificationCount).toBeGreaterThanOrEqual(0);
-      expect(typeof entry.java551.medianWallMs).toBe("number");
-      expect(typeof entry.jsJavaOwlapi551.medianWallMs).toBe("number");
-      expect(typeof entry.jsNormativeV1.medianWallMs).toBe("number");
+    for (const group of api) {
+      expect(group.cases.map((c) => c.profile).sort()).toEqual(
+        [...BEHAVIOR_PROFILES].sort(),
+      );
+      for (const c of group.cases) {
+        const method = index.apiMethods[c.method];
+        expect(c.witness.caseId).toMatch(/^[0-9a-f]{64}$/u);
+        expect(c.jsTime.verificationCount).toBeGreaterThanOrEqual(0);
+        expect(c.jsTime.measurements).toHaveLength(c.operation.runCount);
+        expect(group.memory?.[c.profile] ?? []).toHaveLength(
+          method.memoryProtocol.supported
+            ? method.memoryProtocol.coldSamples
+            : 0,
+        );
+      }
+      expect(group.javaTime.verificationCount).toBeGreaterThanOrEqual(0);
+      expect(group.javaTime.measurements.length).toBeGreaterThan(0);
+      const nativeProtocol = index.apiMethods[group.javaMethod].memoryProtocol;
+      expect(group.memory?.java ?? []).toHaveLength(
+        nativeProtocol.supported ? nativeProtocol.coldSamples : 0,
+      );
     }
   });
 });

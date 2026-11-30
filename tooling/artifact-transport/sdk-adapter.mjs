@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { policy } from "./identity.mjs";
 
-export function createSdkAdapter({ worker, temporary }) {
+export function createSdkAdapter({ worker, temporary, registerMask }) {
   const call = (operation, args, { deadline, signal }) =>
     new Promise((resolve, reject) => {
       signal?.throwIfAborted();
@@ -14,7 +14,8 @@ export function createSdkAdapter({ worker, temporary }) {
         return;
       }
       const child = fork(worker, [], {
-        stdio: ["ignore", "inherit", "inherit", "ipc"],
+        // Only the structured channel may reach workflow output.
+        stdio: ["ignore", "ignore", "ignore", "ipc"],
         execArgv: [],
       });
       let settled = false;
@@ -44,6 +45,28 @@ export function createSdkAdapter({ worker, temporary }) {
       }
       signal?.addEventListener("abort", abort, { once: true });
       child.on("message", (message) => {
+        if (settled) return;
+        if (message?.type === "register-mask") {
+          if (
+            Object.keys(message).length !== 2 ||
+            typeof message.value !== "string" ||
+            !message.value.length ||
+            typeof registerMask !== "function"
+          ) {
+            finish(new Error("Invalid artifact SDK mask registration"));
+            return;
+          }
+          try {
+            registerMask(message.value);
+          } catch {
+            finish(new Error("Artifact SDK mask registration failed"));
+          }
+          return;
+        }
+        if (typeof message?.ok !== "boolean") {
+          finish(new Error("Invalid artifact SDK response"));
+          return;
+        }
         if (message.ok) {
           finish(null, message.result);
         } else {

@@ -47,8 +47,6 @@ export default [
       "coverage/**",
       ".release/**",
       "node_modules/**",
-      ".venv/**",
-      ".development-tools/**",
       "playwright-report/**",
       "test-results/**",
       "docs/conformance/generated/**",
@@ -89,6 +87,11 @@ export default [
     },
   },
   prettier,
+  {
+    // Packed ordinals, bitsets and seeded integer hashes use 32-bit arithmetic.
+    files: ["internal/collections/**/*.js"],
+    rules: { "no-bitwise": "off" },
+  },
   {
     // Import attributes bind producer-only JSON authorities; consumer syntax
     // retains its existing target.

@@ -1,3 +1,4 @@
+import { REPOSITORY } from "./release-identity.mjs";
 import { spawnSync } from "node:child_process";
 import {
   appendFileSync,
@@ -76,7 +77,8 @@ const readJson = (path, maximumBytes = 256 * 1024) => {
   return JSON.parse(readFileSync(path, "utf8"));
 };
 
-const contextFromEnvironment = (env) => ({
+/** Capture the native event and exact checkout without substituting event types. */
+export const contextFromEnvironment = (env) => ({
   eventName: env.GITHUB_EVENT_NAME,
   ref: env.GITHUB_REF,
   sha: env.GITHUB_SHA,
@@ -123,7 +125,12 @@ export const emit = (
 ) => {
   const entries = Object.entries(values);
   for (const [key, value] of entries) {
-    if (!/^[a-z_]+$/u.test(key) || /[\r\n]/u.test(String(value)))
+    if (
+      !/^[a-z_]+$/u.test(key) ||
+      !["string", "number", "boolean"].includes(typeof value) ||
+      (typeof value === "number" && !Number.isFinite(value)) ||
+      /[\r\n\0]/u.test(String(value))
+    )
       throw new Error("Unsafe action output.");
   }
   if (env.GITHUB_ACTIONS === "true" && !env.GITHUB_OUTPUT)
@@ -139,10 +146,30 @@ export const emit = (
 
 const main = async () => {
   const mode = process.argv[2];
+  if (mode === "check-subject") {
+    const context = contextFromEnvironment(process.env);
+    const read = createRepositoryReader({
+      repository: context.repository,
+      token: process.env.GH_TOKEN,
+    });
+    if (
+      context.eventName !== "workflow_dispatch" ||
+      context.repository !== REPOSITORY ||
+      context.ref !== "refs/heads/main" ||
+      context.event.inputs?.subject !== context.sha ||
+      context.snapshot.commit !== context.sha ||
+      (await read("/git/ref/heads/main")).object?.sha !== context.sha
+    )
+      throw new Error("Requested SHA must still be the protected main head.");
+    return;
+  }
   if (!["select", "verify", "record", "record-main"].includes(mode))
     throw new Error("Expected select, verify, record or record-main.");
   if (mode === "select" && process.env.GITHUB_EVENT_NAME !== "push") {
-    emit({ available: "false" }, "Full PR qualification is required.");
+    emit(
+      { available: "false" },
+      "Full qualification is required for this event.",
+    );
     return;
   }
   const execute = async () => {
@@ -220,6 +247,14 @@ const main = async () => {
   // Reporting is outside the evidence fallback: a broken output sink fails the
   // command and can never rewrite verified reuse as an ordinary cache miss.
   emit(...result);
+  if (
+    mode === "record-main" &&
+    process.env.GITHUB_EVENT_NAME === "workflow_dispatch" &&
+    result[0].recorded !== "true"
+  )
+    throw new Error(
+      "Manual full qualification did not produce a main receipt.",
+    );
 };
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url)

@@ -6,11 +6,17 @@ import {
 } from "../../../io/errors.js";
 import { OWLOntologyLoaderConfiguration } from "../../../model/owlOntologyLoaderConfiguration.js";
 import { IRI } from "../../../model/structural.js";
-import { rdfDataFactory, rdfDatasetFactory } from "../../rdfjs/environment.js";
+import { rdfDataFactory } from "../../rdfjs/environment.js";
+import { CompactRdfGraph } from "../../rdfjs/compactRdfGraph.js";
 import { RDF_NAMESPACE } from "../../rdfjs/vocabulary.js";
 import { OntologyBehaviorContext } from "../../behavior/ontologyBehaviorContext.js";
+import { documentAcquisitionScope } from "../../loading/operationDeadline.js";
 import { assertDocumentLoaderAuthorization } from "../../loading/documentLoaderAuthorization.js";
+import { acquireCachedContext } from "./contextDocumentCache.js";
+import { utf8Length } from "../../utf8Length.js";
 import { parseJavaJsonStructure } from "./javaJsonStructure.js";
+import { StreamDocumentSource } from "../../../io/streamDocumentSource.js";
+import { decodeUtf8Chunks, readStreamBytes } from "../streamByteReader.js";
 import { recordSourceStatementCount } from "../../rdfjs/sourceStatementCount.js";
 
 import {
@@ -18,10 +24,9 @@ import {
   rejectJsonLd10ListsOfLists,
 } from "./jsonLd10Compatibility.js";
 
-// The maintained source build exposes the qualified context limit control.
+// The maintained source build owns admission at context resolution and quad emission.
 // See provider/README.md and the owner's scoped provider decision.
 const defaultImplementationLoader = () => import("./provider/jsonld.js");
-const textEncoder = new TextEncoder();
 
 const freezeJson = (value) => {
   if (Array.isArray(value)) {
@@ -37,58 +42,76 @@ const freezeJson = (value) => {
   return value;
 };
 
-// A document-loader object is the host's authority. Never share cached data
-// across different authorities. Revocable authorities implement authorize().
-const contextCachesByAuthority = new WeakMap();
-const readContextDocument = (loaded, requestedIRI, policy) => {
-  const text = typeof loaded === "string" ? loaded : loaded?.getText?.();
+const checkContextBytes = (observed, limit) => {
+  if (observed > limit)
+    throw new ResourceLimitError(
+      "The remote JSON-LD context byte limit was exceeded",
+      { resource: "maxRemoteDocumentBytes", observed, limit },
+    );
+};
+const readContextDocument = async (
+  loaded,
+  requestedIRI,
+  policy,
+  configuration,
+  signal,
+) => {
+  let text;
+  let utf8ByteLength;
+  if (loaded instanceof StreamDocumentSource) {
+    utf8ByteLength = 0;
+    const bytes = async function* () {
+      for await (const chunk of readStreamBytes(
+        loaded,
+        configuration,
+        signal,
+        "maxRemoteDocumentBytes",
+      )) {
+        utf8ByteLength += chunk.length;
+        yield chunk;
+      }
+    };
+    const parts = [];
+    for await (const part of decodeUtf8Chunks(bytes())) parts.push(part);
+    text = parts.join("");
+  } else text = typeof loaded === "string" ? loaded : loaded?.getText?.();
   if (typeof text !== "string")
     throw new TypeError(
       "The JSON-LD context loader must return a string or document source",
     );
+  signal.throwIfAborted();
+  utf8ByteLength ??= utf8Length(text);
+  checkContextBytes(utf8ByteLength, configuration.maxRemoteDocumentBytes);
   return Object.freeze({
     document: freezeJson(
       policy.readsFirstJsonStructure
         ? parseJavaJsonStructure(text)
         : JSON.parse(text),
     ),
-    utf8ByteLength: textEncoder.encode(text).byteLength,
+    utf8ByteLength,
     documentUrl: loaded?.getDocumentIRI?.()?.value ?? requestedIRI.value,
   });
 };
-const loadCachedContext = (authority, iri, options, policy) => {
-  const lifetimeMilliseconds = policy.contextCacheLifetimeMilliseconds;
-  const acquire = () =>
-    Promise.resolve()
-      .then(() => authority.load(iri, options))
-      .then((loaded) => readContextDocument(loaded, iri, policy));
-  if (!lifetimeMilliseconds) return acquire();
-  let cache = contextCachesByAuthority.get(authority);
-  if (!cache) {
-    cache = new Map();
-    contextCachesByAuthority.set(authority, cache);
-  }
-  const cached = cache.get(iri.value);
-  if (
-    cached &&
-    (cached.completedAt === undefined ||
-      Date.now() - cached.completedAt < lifetimeMilliseconds)
-  )
-    return cached.result;
-  const entry = {};
-  entry.result = acquire().then(
-    (value) => {
-      entry.completedAt = Date.now();
-      return value;
-    },
-    (error) => {
-      if (cache.get(iri.value) === entry) cache.delete(iri.value);
-      throw error;
+const loadCachedContext = (authority, iri, options, policy, signal) =>
+  acquireCachedContext(
+    authority,
+    iri,
+    options,
+    policy,
+    signal,
+    async (transport, workSignal) => {
+      workSignal.throwIfAborted();
+      const loaded = await authority.load(iri, transport);
+      workSignal.throwIfAborted();
+      return readContextDocument(
+        loaded,
+        iri,
+        policy,
+        transport.config,
+        workSignal,
+      );
     },
   );
-  cache.set(iri.value, entry);
-  return entry.result;
-};
 
 const normalizeTerm = (term) => {
   switch (term?.termType) {
@@ -108,11 +131,16 @@ const normalizeTerm = (term) => {
   }
 };
 
-const isAbsoluteIri = (value) =>
-  typeof value === "string" &&
-  /^[A-Za-z][A-Za-z0-9+.-]*:/u.test(value) &&
-  !/[\s<>"{}|\\^`]/u.test(value) &&
-  (value.match(/#/gu)?.length || 0) <= 1;
+const isAbsoluteIri = (value) => {
+  if (
+    typeof value !== "string" ||
+    !/^[A-Za-z][A-Za-z0-9+.-]*:/u.test(value) ||
+    /[\s<>"{}|\\^`]/u.test(value)
+  )
+    return false;
+  const hash = value.indexOf("#");
+  return hash === -1 || value.indexOf("#", hash + 1) === -1;
+};
 
 const isLanguageTag = (value) =>
   value === "" ||
@@ -232,19 +260,6 @@ const jsonLdOptionsFrom = (configuration) => {
   };
 };
 
-const abortError = (signal) => {
-  if (typeof signal?.throwIfAborted === "function") {
-    try {
-      signal.throwIfAborted();
-    } catch (error) {
-      return error;
-    }
-  }
-  const error = new Error("The JSON-LD parse was aborted");
-  error.name = "AbortError";
-  return error;
-};
-
 const isPrivateIpv4 = (hostname) => {
   const octets = hostname.split(".").map(Number);
   if (
@@ -326,45 +341,6 @@ const findProjectError = (error) => {
   return undefined;
 };
 
-const awaitControlledLoad = (loading, configuration) => {
-  const { signal, timeoutMs } = configuration;
-  if (signal?.aborted) {
-    return Promise.reject(abortError(signal));
-  }
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const controls = {};
-    const finish = (callback, value) => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      globalThis.clearTimeout(controls.timeout);
-      signal?.removeEventListener("abort", controls.onAbort);
-      callback(value);
-    };
-    controls.onAbort = () => finish(reject, abortError(signal));
-    if (Number.isFinite(timeoutMs))
-      controls.timeout = globalThis.setTimeout(
-        () =>
-          finish(
-            reject,
-            new ResourceLimitError("JSON-LD context loading timed out", {
-              limit: timeoutMs,
-              observed: timeoutMs,
-              resource: "timeoutMs",
-            }),
-          ),
-        timeoutMs,
-      );
-    signal?.addEventListener("abort", controls.onAbort, { once: true });
-    Promise.resolve(loading).then(
-      (value) => finish(resolve, value),
-      (error) => finish(reject, error),
-    );
-  });
-};
-
 export class JsonLdSyntaxAdapter {
   #documentLoader;
   #loadImplementation;
@@ -411,6 +387,16 @@ export class JsonLdSyntaxAdapter {
       const url = policy.validatesContextURLHost
         ? requireSafeRemoteUrl(contextIRI)
         : new URL(contextIRI);
+      const scope = documentAcquisitionScope(
+        configuration,
+        [configuration.signal],
+        () =>
+          new ResourceLimitError("JSON-LD context loading timed out", {
+            limit: configuration.timeoutMs,
+            observed: configuration.timeoutMs,
+            resource: "timeoutMs",
+          }),
+      );
       let loaded;
       try {
         const options = Object.freeze({
@@ -418,30 +404,27 @@ export class JsonLdSyntaxAdapter {
           purpose: "jsonld-context",
           signal: configuration.signal,
         });
-        await assertDocumentLoaderAuthorization(
-          this.#documentLoader,
-          IRI.create(url.href),
-          options,
+        const iri = IRI.create(url.href);
+        await scope.run(() =>
+          assertDocumentLoaderAuthorization(this.#documentLoader, iri, options),
         );
-        loaded = await awaitControlledLoad(
+        loaded = await scope.run(() =>
           loadCachedContext(
             this.#documentLoader,
-            IRI.create(url.href),
+            iri,
             options,
             policy,
+            scope.signal,
           ),
-          configuration,
         );
-        if (loaded.documentUrl !== url.href) {
-          await assertDocumentLoaderAuthorization(
-            this.#documentLoader,
-            IRI.create(loaded.documentUrl),
-            Object.freeze({
-              ...options,
-              requestedDocumentIRI: IRI.create(url.href),
-            }),
+        if (loaded.documentUrl !== url.href)
+          await scope.run(() =>
+            assertDocumentLoaderAuthorization(
+              this.#documentLoader,
+              IRI.create(loaded.documentUrl),
+              Object.freeze({ ...options, requestedDocumentIRI: iri }),
+            ),
           );
-        }
       } catch (error) {
         const projectError = findProjectError(error);
         if (projectError) {
@@ -455,18 +438,13 @@ export class JsonLdSyntaxAdapter {
             resource: "jsonLdContext",
           },
         );
+      } finally {
+        scope.close();
       }
-      const byteLength = loaded.utf8ByteLength;
-      if (byteLength > configuration.maxRemoteDocumentBytes) {
-        throw new ResourceLimitError(
-          "The remote JSON-LD context byte limit was exceeded",
-          {
-            limit: configuration.maxRemoteDocumentBytes,
-            observed: byteLength,
-            resource: "maxRemoteDocumentBytes",
-          },
-        );
-      }
+      checkContextBytes(
+        loaded.utf8ByteLength,
+        configuration.maxRemoteDocumentBytes,
+      );
       const finalUrl = loaded.documentUrl;
       if (policy.validatesContextURLHost) requireSafeRemoteUrl(finalUrl);
       const redirects = finalUrl === url.href ? 0 : 1;
@@ -531,6 +509,7 @@ export class JsonLdSyntaxAdapter {
           policy,
         ),
         maxContextUrls: policy.maxContextUrls,
+        maxQuads: normalizedConfiguration.maxQuads,
         ...jsonLdOptions,
         // Generalized RDF permits blank-node predicates, which cannot cross
         // the ordinary RDF/JS-to-OWL property boundary. It remains an explicit
@@ -564,6 +543,24 @@ export class JsonLdSyntaxAdapter {
         quads = await implementation.toRDF(document, processorOptions);
       }
     } catch (error) {
+      if (normalizedConfiguration.signal?.aborted)
+        throw (
+          normalizedConfiguration.signal.reason ??
+          new DOMException("JSON-LD parse aborted", "AbortError")
+        );
+      if (
+        error?.name === "jsonld.QuadLimitExceeded" &&
+        error.details?.limit === normalizedConfiguration.maxQuads &&
+        error.details.observed === normalizedConfiguration.maxQuads + 1
+      )
+        throw new ResourceLimitError(
+          "The JSON-LD RDF statement limit was exceeded",
+          {
+            resource: "maxQuads",
+            limit: normalizedConfiguration.maxQuads,
+            observed: error.details.observed,
+          },
+        );
       // jsonld wraps document-loader failures in its own JsonLdError. Preserve
       // project policy errors so callers can handle them by stable error code.
       const projectError = findProjectError(error);
@@ -575,7 +572,54 @@ export class JsonLdSyntaxAdapter {
         { cause: error, syntax: "JSON-LD" },
       );
     }
-    const dataset = rdfDatasetFactory.dataset();
+    const dataset = new CompactRdfGraph();
+    const defaultGraph = rdfDataFactory.defaultGraph();
+    const cachedNamedNodes = new Map();
+    const cachedBlankNodes = new Map();
+    const cachedNormalizeTerm = (term) => {
+      switch (term?.termType) {
+        case "NamedNode": {
+          const val = term.value;
+          let node = cachedNamedNodes.get(val);
+          if (!node) {
+            node = rdfDataFactory.namedNode(val);
+            cachedNamedNodes.set(val, node);
+          }
+          return node;
+        }
+        case "BlankNode": {
+          const val = term.value;
+          let node = cachedBlankNodes.get(val);
+          if (!node) {
+            node = rdfDataFactory.blankNode(val);
+            cachedBlankNodes.set(val, node);
+          }
+          return node;
+        }
+        case "DefaultGraph":
+          return defaultGraph;
+        case "Literal": {
+          if (term.language) {
+            return rdfDataFactory.literal(term.value, term.language);
+          }
+          const dtVal = term.datatype.value;
+          let dt = cachedNamedNodes.get(dtVal);
+          if (!dt) {
+            dt = rdfDataFactory.namedNode(dtVal);
+            cachedNamedNodes.set(dtVal, dt);
+          }
+          return rdfDataFactory.literal(term.value, dt);
+        }
+        default:
+          return normalizeTerm(term);
+      }
+    };
+    const quadRecord = {
+      subject: undefined,
+      predicate: undefined,
+      object: undefined,
+      graph: undefined,
+    };
     let statementCount = 0;
     for (const quad of quads) {
       // JSON-LD's to-RDF algorithm emits only well-formed RDF statements.
@@ -585,20 +629,19 @@ export class JsonLdSyntaxAdapter {
         continue;
       }
       statementCount++;
-      dataset.add(
-        rdfDataFactory.quad(
-          normalizeTerm(quad.subject),
-          normalizeTerm(quad.predicate),
-          normalizeTerm(quad.object),
-          quad.graph === undefined
-            ? rdfDataFactory.defaultGraph()
-            : normalizeTerm(quad.graph),
-        ),
-      );
+      quadRecord.subject = cachedNormalizeTerm(quad.subject);
+      quadRecord.predicate = cachedNormalizeTerm(quad.predicate);
+      quadRecord.object = cachedNormalizeTerm(quad.object);
+      quadRecord.graph =
+        quad.graph === undefined
+          ? defaultGraph
+          : cachedNormalizeTerm(quad.graph);
+      dataset.add(quadRecord);
     }
     const contexts = Object.hasOwn(document, "@context")
       ? [freezeJson(document["@context"])]
       : [];
+    dataset.seal();
     recordSourceStatementCount(dataset, statementCount);
 
     return Object.freeze({

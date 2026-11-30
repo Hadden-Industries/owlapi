@@ -1,9 +1,9 @@
-import { a as freezePayload, c as hashBytes, g as setOutput, h as setFailed, i as assertWorkspacePath, l as selectArtifactGroups, m as info, n as retainArtifact, o as inspectArchive, p as getInput, r as assertSameManifest, s as materializeArchive, u as artifact_transport_policy_default } from "./transport-IzJs0naq.mjs";
-import { crc32 } from "node:zlib";
+import { _ as setSecret, a as freezePayload, c as hashBytes, g as setOutput, h as setFailed, i as assertWorkspacePath, l as selectArtifactGroups, m as info, n as retainArtifact, o as inspectArchive, p as getInput, r as assertSameManifest, s as materializeArchive, u as artifact_transport_policy_default } from "./transport.mjs";
 import { randomUUID } from "node:crypto";
 import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { setTimeout as setTimeout$1 } from "node:timers/promises";
+import { crc32 } from "node:zlib";
 import { fork } from "node:child_process";
 // tooling/artifact-transport/collection.mjs
 /** Collect verified copies with bounded downloads and newly owned output. */
@@ -72,7 +72,7 @@ async function collectArtifacts({ adapter, groups, workspace, path, temporary, e
 }
 // tooling/artifact-transport/sdk-adapter.mjs
 /** Supported SDK operations execute in a cancellable, deadline-bound child process. */
-function createSdkAdapter({ worker, temporary }) {
+function createSdkAdapter({ worker, temporary, registerMask }) {
 	const call = (operation, args, { deadline, signal }) => new Promise((resolve, reject) => {
 		signal?.throwIfAborted();
 		const remaining = deadline - performance.now();
@@ -83,8 +83,8 @@ function createSdkAdapter({ worker, temporary }) {
 		const child = fork(worker, [], {
 			stdio: [
 				"ignore",
-				"inherit",
-				"inherit",
+				"ignore",
+				"ignore",
 				"ipc"
 			],
 			execArgv: []
@@ -107,6 +107,23 @@ function createSdkAdapter({ worker, temporary }) {
 		}
 		signal?.addEventListener("abort", abort, { once: true });
 		child.on("message", (message) => {
+			if (settled) return;
+			if (message?.type === "register-mask") {
+				if (Object.keys(message).length !== 2 || typeof message.value !== "string" || !message.value.length || typeof registerMask !== "function") {
+					finish(/* @__PURE__ */ new Error("Invalid artifact SDK mask registration"));
+					return;
+				}
+				try {
+					registerMask(message.value);
+				} catch {
+					finish(/* @__PURE__ */ new Error("Artifact SDK mask registration failed"));
+				}
+				return;
+			}
+			if (typeof message?.ok !== "boolean") {
+				finish(/* @__PURE__ */ new Error("Invalid artifact SDK response"));
+				return;
+			}
 			if (message.ok) finish(null, message.result);
 			else {
 				const error = /* @__PURE__ */ new Error(`Artifact SDK ${operation} failed; disposition=${message.classification?.phase ?? "unknown"}`);
@@ -172,7 +189,8 @@ try {
 	temporary = await mkdtemp(join(process.env.RUNNER_TEMP, "owlapi-artifact-"));
 	const adapter = createSdkAdapter({
 		worker: join(import.meta.dirname, "sdk-worker.mjs"),
-		temporary
+		temporary,
+		registerMask: setSecret
 	});
 	const run = process.env.GITHUB_RUN_ID;
 	const attempt = Number(process.env.GITHUB_RUN_ATTEMPT);

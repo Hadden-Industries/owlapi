@@ -1,0 +1,3573 @@
+{
+  "id": "obo-omit-entity-free",
+  "javaSeries": {
+    "caseId": "6620a1aac9961fb466010cb63a186c980dc1f7c21d957046346a72bac88fa5ce",
+    "executionId": "755289ee922050996176bf4308f3c0c3dcd161d39e4226b3611d9326d000fd27",
+    "cold": [
+      {
+        "axioms": 393281,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 53370960,
+            "peakRssBytes": 119881728,
+            "phase": "before",
+            "rssBytes": 119717888
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 397575120,
+            "peakRssBytes": 653357056,
+            "phase": "after",
+            "rssBytes": 653357056
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-0",
+        "status": "completed",
+        "wallNanos": [
+          1990220300
+        ]
+      },
+      {
+        "axioms": 393281,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 52322384,
+            "peakRssBytes": 119017472,
+            "phase": "before",
+            "rssBytes": 119017472
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 388466888,
+            "peakRssBytes": 681893888,
+            "phase": "after",
+            "rssBytes": 671772672
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-1",
+        "status": "completed",
+        "wallNanos": [
+          1774984000
+        ]
+      },
+      {
+        "axioms": 393281,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 53370960,
+            "peakRssBytes": 118800384,
+            "phase": "before",
+            "rssBytes": 118800384
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 385321160,
+            "peakRssBytes": 681295872,
+            "phase": "after",
+            "rssBytes": 681295872
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-2",
+        "status": "completed",
+        "wallNanos": [
+          1794850500
+        ]
+      }
+    ],
+    "warm": {
+      "axioms": 393281,
+      "checkpoints": [],
+      "networkAttempts": 0,
+      "sampleId": "java-warm-0",
+      "status": "completed",
+      "wallNanos": [
+        1240959300,
+        1160219200,
+        1170994700,
+        1266801700,
+        1198679000
+      ]
+    },
+    "basis": "9ccbd504005e7a1d7e4cf3d587a9d40c1210f1cba6c1570417386e862c389f0a",
+    "load": {
+      "ontology": {
+        "identity": {
+          "ontologyIRI": "http://purl.obolibrary.org/obo/omit.owl",
+          "versionIRI": "http://purl.obolibrary.org/obo/omit/dev/omit.owl"
+        },
+        "counts": {
+          "axioms": 393281,
+          "directImports": 1,
+          "ontologyAnnotations": 6,
+          "anonymousIndividuals": 0
+        },
+        "imports": [
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl"
+        ],
+        "closure": [
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/bfo.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/bfo/2019-08-26/bfo.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/chebi-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/clo-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/iao/2019-08-26/ontology-metadata.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/doid-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/go-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/iao-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/ncro.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/obi-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/pr-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/ro-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/so-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/uberon-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/omit.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/omit/dev/omit.owl"
+          }
+        ],
+        "unparsedRdf": []
+      },
+      "status": "completed"
+    }
+  },
+  "cases": [
+    {
+      "caseId": "1c3972bb61742f076c409c2e6766d27d3b45175b26ee7bc8bb1260d7cab75211",
+      "executionId": "b54f1c228e1b11b6be565b06db760095292d4872b41a0d48c000c632b38e32c3",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "originalRdfXml": {
+          "document": {
+            "byteLength": 34847272,
+            "documentIRI": "http://purl.obolibrary.org/obo/omit.owl",
+            "id": "obo-omit",
+            "sha256": "aebcc5503200b9c2605255142fb14d35d801c399972ac4b6d816e8921214af3a",
+            "syntax": "rdfxml"
+          },
+          "limits": {
+            "entityExpansionLimit": 400000,
+            "totalEntitySizeLimit": 13000000
+          },
+          "recipe": "jaxp-sax-v1"
+        },
+        "parsingMode": "compatible",
+        "requiredImportClosure": [
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/bfo.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/bfo/2019-08-26/bfo.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/chebi-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/clo-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/iao/2019-08-26/ontology-metadata.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/doid-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/go-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/iao-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/ncro.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/obi-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/pr-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/ro-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/so-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/uberon-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/omit.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/omit/dev/omit.owl"
+          }
+        ]
+      },
+      "status": "incomplete",
+      "measures": {
+        "behavior": "incomplete",
+        "performance": "diagnostic-only",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/omit.owl",
+          "parsingMode": "compatible",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 393281,
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/omit.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/omit/dev/omit.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/ncro.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/uberon-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/so-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/ro-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/pr-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/obi-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/iao-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/go-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/doid-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/clo-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/chebi-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/iao/2019-08-26/ontology-metadata.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/bfo.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/bfo/2019-08-26/bfo.owl"
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/bfo.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://www.geneontology.org/formats/oboInOwl#hasOBOFormatVersion",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://www.geneontology.org/formats/oboInOwl#date",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://www.geneontology.org/formats/oboInOwl#saved-by",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://www.geneontology.org/formats/oboInOwl#auto-generated-by",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://www.geneontology.org/formats/oboInOwl#default-namespace",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/omit.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/omit.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/omit/dev/omit.owl"
+          },
+          "imports": [
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl"
+          ],
+          "ontologyAnnotations": 6,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/bfo.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/bfo.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl"
+          }
+        ],
+        "networkRequests": [],
+        "documentStages": [
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/bfo.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/omit.owl",
+            "status": "completed"
+          }
+        ]
+      },
+      "native": {
+        "effectiveSettings": {
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat",
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://purl.obolibrary.org/obo/omit.owl"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": "400000",
+          "jdk.xml.totalEntitySizeLimit": "13000000",
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/omit.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/omit/dev/omit.owl"
+            },
+            "counts": {
+              "axioms": 393281,
+              "directImports": 1,
+              "ontologyAnnotations": 6,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/bfo.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/bfo/2019-08-26/bfo.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/chebi-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/clo-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/iao/2019-08-26/ontology-metadata.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/doid-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/go-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/iao-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/ncro.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/obi-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/pr-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/ro-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/so-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/uberon-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/omit.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/omit/dev/omit.owl"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "originalRdfXml": {
+          "comparison": {
+            "status": "match",
+            "category": null,
+            "path": null,
+            "elapsedNanos": {
+              "groundComparison": 781138300
+            }
+          },
+          "importRequests": {
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl",
+            "http://purl.obolibrary.org/obo/bfo.owl": "http://purl.obolibrary.org/obo/bfo.owl",
+            "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl"
+          },
+          "source": {
+            "byteLength": 34847272,
+            "sha256": "aebcc5503200b9c2605255142fb14d35d801c399972ac4b6d816e8921214af3a",
+            "name": "aebcc5503200b9c2605255142fb14d35d801c399972ac4b6d816e8921214af3a"
+          },
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/bfo.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/bfo/2019-08-26/bfo.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/chebi-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/clo-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/iao/2019-08-26/ontology-metadata.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/doid-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/go-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/iao-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/ncro.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/obi-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/pr-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/ro-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/so-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/uberon-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/omit.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/omit/dev/omit.owl"
+            }
+          ]
+        },
+        "documentComparisons": [
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/bfo.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 2379500
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 147500
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 94500
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 1179900
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 83700
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 3623100
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 129000
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 21620500
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 220400
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 65400
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 228400
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 1592000
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 210700
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/omit.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 793206100
+              }
+            },
+            "unparsedRdf": []
+          }
+        ],
+        "functionalReparse": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/omit.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/omit/dev/omit.owl"
+            },
+            "counts": {
+              "axioms": 393281,
+              "directImports": 1,
+              "ontologyAnnotations": 6,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/omit.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/omit/dev/omit.owl"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 775089600
+          }
+        },
+        "importRequests": {
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl",
+          "http://purl.obolibrary.org/obo/bfo.owl": "http://purl.obolibrary.org/obo/bfo.owl",
+          "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl"
+        },
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 393281,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 46685994,
+                "externalBytes": 97789580,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14893064,
+                "peakRssBytes": 184365056,
+                "phase": "before",
+                "rssBytes": 137764864
+              },
+              {
+                "arrayBufferBytes": 26316784,
+                "externalBytes": 79164022,
+                "heapTotalBytes": 435752960,
+                "heapUsedBytes": 369902128,
+                "peakRssBytes": 596332544,
+                "phase": "after",
+                "rssBytes": 596332544
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              4543904200
+            ]
+          },
+          {
+            "axioms": 393281,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 46685994,
+                "externalBytes": 97789580,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14895240,
+                "peakRssBytes": 184590336,
+                "phase": "before",
+                "rssBytes": 138178560
+              },
+              {
+                "arrayBufferBytes": 25854224,
+                "externalBytes": 78701462,
+                "heapTotalBytes": 435351552,
+                "heapUsedBytes": 367588504,
+                "peakRssBytes": 594808832,
+                "phase": "after",
+                "rssBytes": 594808832
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              4517937500
+            ]
+          },
+          {
+            "axioms": 393281,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 46685994,
+                "externalBytes": 97789580,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14901384,
+                "peakRssBytes": 184102912,
+                "phase": "before",
+                "rssBytes": 137691136
+              },
+              {
+                "arrayBufferBytes": 26316784,
+                "externalBytes": 79164022,
+                "heapTotalBytes": 437063680,
+                "heapUsedBytes": 385461912,
+                "peakRssBytes": 599523328,
+                "phase": "after",
+                "rssBytes": 599523328
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              4346424100
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 393281,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            4228321200,
+            4171326500,
+            4206706100,
+            4068577000,
+            4181999900
+          ]
+        }
+      },
+      "work": {
+        "status": "diagnostic-only",
+        "reason": "An independent untimed comparison has not established equivalent completed loads"
+      },
+      "javaSeries": {
+        "caseId": "6620a1aac9961fb466010cb63a186c980dc1f7c21d957046346a72bac88fa5ce",
+        "executionId": "755289ee922050996176bf4308f3c0c3dcd161d39e4226b3611d9326d000fd27"
+      }
+    },
+    {
+      "caseId": "6620a1aac9961fb466010cb63a186c980dc1f7c21d957046346a72bac88fa5ce",
+      "executionId": "755289ee922050996176bf4308f3c0c3dcd161d39e4226b3611d9326d000fd27",
+      "subject": "3f1f387529a42c4ae6847760365a09faf0c190aac94092e433a3f001138b5690",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "jsLoaderOptions": {
+          "maxExpandedXmlBytes": 67108864,
+          "maxInputBytes": 67108864,
+          "remoteImports": true,
+          "remoteJsonLdContexts": false
+        },
+        "originalRdfXml": {
+          "document": {
+            "byteLength": 34847272,
+            "documentIRI": "http://purl.obolibrary.org/obo/omit.owl",
+            "id": "obo-omit",
+            "sha256": "aebcc5503200b9c2605255142fb14d35d801c399972ac4b6d816e8921214af3a",
+            "syntax": "rdfxml"
+          },
+          "limits": {
+            "entityExpansionLimit": 400000,
+            "totalEntitySizeLimit": 13000000
+          },
+          "recipe": "jaxp-sax-v1"
+        },
+        "parsingMode": "compatible",
+        "requiredImportClosure": [
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/bfo.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/bfo/2019-08-26/bfo.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/chebi-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/clo-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/iao/2019-08-26/ontology-metadata.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/doid-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/go-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/iao-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/ncro.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/obi-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/pr-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/ro-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/so-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/uberon-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/omit.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/omit/dev/omit.owl"
+          }
+        ]
+      },
+      "status": "incomplete",
+      "measures": {
+        "behavior": "incomplete",
+        "performance": "diagnostic-only",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/omit.owl",
+          "maxExpandedXmlBytes": 67108864,
+          "maxInputBytes": 67108864,
+          "parsingMode": "compatible",
+          "remoteImports": true,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 393281,
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/omit.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/omit/dev/omit.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/ncro.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/bfo.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/bfo/2019-08-26/bfo.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/chebi-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/clo-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/iao/2019-08-26/ontology-metadata.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/doid-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/go-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/iao-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/obi-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/pr-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/ro-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/so-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/uberon-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl"
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://www.geneontology.org/formats/oboInOwl#hasOBOFormatVersion",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://www.geneontology.org/formats/oboInOwl#date",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://www.geneontology.org/formats/oboInOwl#saved-by",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://www.geneontology.org/formats/oboInOwl#auto-generated-by",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://www.geneontology.org/formats/oboInOwl#default-namespace",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/omit.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/bfo.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/omit.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/omit/dev/omit.owl"
+          },
+          "imports": [
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl"
+          ],
+          "ontologyAnnotations": 6,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/bfo.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/bfo.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl"
+          }
+        ],
+        "networkRequests": [],
+        "documentStages": [
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/omit.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/bfo.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl",
+            "status": "completed"
+          }
+        ]
+      },
+      "native": {
+        "effectiveSettings": {
+          "format": "RDFXMLDocumentFormat",
+          "syntax": "rdfxml",
+          "strict": false,
+          "loadAnnotationAxioms": true,
+          "documentIRI": "http://purl.obolibrary.org/obo/omit.owl",
+          "missingImports": "THROW_EXCEPTION"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": "400000",
+          "jdk.xml.totalEntitySizeLimit": "13000000",
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/omit.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/omit/dev/omit.owl"
+            },
+            "counts": {
+              "axioms": 393281,
+              "directImports": 1,
+              "ontologyAnnotations": 6,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/bfo.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/bfo/2019-08-26/bfo.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/chebi-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/clo-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/iao/2019-08-26/ontology-metadata.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/doid-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/go-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/iao-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/ncro.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/obi-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/pr-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/ro-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/so-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/uberon-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/omit.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/omit/dev/omit.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "originalRdfXml": {
+          "source": {
+            "sha256": "aebcc5503200b9c2605255142fb14d35d801c399972ac4b6d816e8921214af3a",
+            "byteLength": 34847272,
+            "name": "aebcc5503200b9c2605255142fb14d35d801c399972ac4b6d816e8921214af3a"
+          },
+          "importRequests": {
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl",
+            "http://purl.obolibrary.org/obo/bfo.owl": "http://purl.obolibrary.org/obo/bfo.owl",
+            "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl"
+          },
+          "comparison": {
+            "status": "match",
+            "category": null,
+            "path": null,
+            "elapsedNanos": {
+              "groundComparison": 889577300
+            }
+          },
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/bfo.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/bfo/2019-08-26/bfo.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/chebi-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/clo-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/iao/2019-08-26/ontology-metadata.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/doid-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/go-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/iao-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/ncro.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/obi-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/pr-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/ro-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/so-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/uberon-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/omit.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/omit/dev/omit.owl"
+            }
+          ]
+        },
+        "documentComparisons": [
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/bfo.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 3229100
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 112400
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 151000
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 1347300
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 141700
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 3639600
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 109000
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 21651600
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 169600
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 53100
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 180200
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 1481200
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 214600
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/omit.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 788777000
+              }
+            },
+            "unparsedRdf": []
+          }
+        ],
+        "functionalReparse": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/omit.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/omit/dev/omit.owl"
+            },
+            "counts": {
+              "axioms": 393281,
+              "directImports": 1,
+              "ontologyAnnotations": 6,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/omit.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/omit/dev/omit.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 784259900
+          }
+        },
+        "importRequests": {
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl",
+          "http://purl.obolibrary.org/obo/bfo.owl": "http://purl.obolibrary.org/obo/bfo.owl",
+          "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl"
+        },
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 393281,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 46685994,
+                "externalBytes": 97789679,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14897200,
+                "peakRssBytes": 177487872,
+                "phase": "before",
+                "rssBytes": 131076096
+              },
+              {
+                "arrayBufferBytes": 25976359,
+                "externalBytes": 78823597,
+                "heapTotalBytes": 422264832,
+                "heapUsedBytes": 380538720,
+                "peakRssBytes": 576606208,
+                "phase": "after",
+                "rssBytes": 576606208
+              }
+            ],
+            "documentLimits": {
+              "maxExpandedXmlBytes": 67108864,
+              "maxInputBytes": 67108864
+            },
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              5383393700
+            ]
+          },
+          {
+            "axioms": 393281,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 46685994,
+                "externalBytes": 97789679,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14882424,
+                "peakRssBytes": 177106944,
+                "phase": "before",
+                "rssBytes": 130695168
+              },
+              {
+                "arrayBufferBytes": 26392989,
+                "externalBytes": 79240227,
+                "heapTotalBytes": 425594880,
+                "heapUsedBytes": 354944016,
+                "peakRssBytes": 579985408,
+                "phase": "after",
+                "rssBytes": 579985408
+              }
+            ],
+            "documentLimits": {
+              "maxExpandedXmlBytes": 67108864,
+              "maxInputBytes": 67108864
+            },
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              5307553000
+            ]
+          },
+          {
+            "axioms": 393281,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 46685994,
+                "externalBytes": 97789679,
+                "heapTotalBytes": 29466624,
+                "heapUsedBytes": 14893320,
+                "peakRssBytes": 177090560,
+                "phase": "before",
+                "rssBytes": 130678784
+              },
+              {
+                "arrayBufferBytes": 26401053,
+                "externalBytes": 79248291,
+                "heapTotalBytes": 425779200,
+                "heapUsedBytes": 358995112,
+                "peakRssBytes": 580505600,
+                "phase": "after",
+                "rssBytes": 580505600
+              }
+            ],
+            "documentLimits": {
+              "maxExpandedXmlBytes": 67108864,
+              "maxInputBytes": 67108864
+            },
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              5423920100
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 393281,
+          "checkpoints": [],
+          "documentLimits": {
+            "maxExpandedXmlBytes": 67108864,
+            "maxInputBytes": 67108864
+          },
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            5283311700,
+            5385020400,
+            5291547700,
+            5240437800,
+            5203778200
+          ]
+        }
+      },
+      "work": {
+        "status": "diagnostic-only",
+        "reason": "An independent untimed comparison has not established equivalent completed loads"
+      },
+      "javaSeries": {
+        "caseId": "6620a1aac9961fb466010cb63a186c980dc1f7c21d957046346a72bac88fa5ce",
+        "executionId": "755289ee922050996176bf4308f3c0c3dcd161d39e4226b3611d9326d000fd27"
+      }
+    },
+    {
+      "caseId": "99b8b51dd085bcd4be19e001a612959c6d0d82f9e77d2b940df5e7e46b44b132",
+      "executionId": "341760219e3a3c1a2aa8e6e7496b7f4a9ef3541fa23c9e0c0f650c41e0d3121b",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "originalRdfXml": {
+          "document": {
+            "byteLength": 34847272,
+            "documentIRI": "http://purl.obolibrary.org/obo/omit.owl",
+            "id": "obo-omit",
+            "sha256": "aebcc5503200b9c2605255142fb14d35d801c399972ac4b6d816e8921214af3a",
+            "syntax": "rdfxml"
+          },
+          "limits": {
+            "entityExpansionLimit": 400000,
+            "totalEntitySizeLimit": 13000000
+          },
+          "recipe": "jaxp-sax-v1"
+        },
+        "parsingMode": "strict",
+        "requiredImportClosure": [
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/bfo.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/bfo/2019-08-26/bfo.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/chebi-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/clo-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/iao/2019-08-26/ontology-metadata.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/doid-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/go-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/iao-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/ncro.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/obi-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/pr-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/ro-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/so-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/uberon-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/omit.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/omit/dev/omit.owl"
+          }
+        ]
+      },
+      "status": "incomplete",
+      "measures": {
+        "behavior": "incomplete",
+        "performance": "diagnostic-only",
+        "structure": "blocked"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/omit.owl",
+          "parsingMode": "strict",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "category": "UNSUPPORTED_CONSTRUCT",
+          "details": {
+            "graph": "",
+            "object": "1.2",
+            "predicate": "http://www.geneontology.org/formats/oboInOwl#hasOBOFormatVersion",
+            "subject": "http://purl.obolibrary.org/obo/omit.owl"
+          },
+          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+          "phase": "load",
+          "status": "failed"
+        },
+        "importRequests": [
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/bfo.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/bfo.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl"
+          }
+        ],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat",
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://purl.obolibrary.org/obo/omit.owl"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": "400000",
+          "jdk.xml.totalEntitySizeLimit": "13000000",
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/omit.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/omit/dev/omit.owl"
+            },
+            "counts": {
+              "axioms": 393281,
+              "directImports": 1,
+              "ontologyAnnotations": 6,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/bfo.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/bfo/2019-08-26/bfo.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/chebi-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/clo-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/iao/2019-08-26/ontology-metadata.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/doid-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/go-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/iao-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/ncro.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/obi-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/pr-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/ro-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/so-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/uberon-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/omit.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/omit/dev/omit.owl"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "originalRdfXml": {
+          "comparison": {
+            "status": "match",
+            "category": null,
+            "path": null,
+            "elapsedNanos": {
+              "groundComparison": 813442000
+            }
+          },
+          "importRequests": {
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl",
+            "http://purl.obolibrary.org/obo/bfo.owl": "http://purl.obolibrary.org/obo/bfo.owl",
+            "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl"
+          },
+          "source": {
+            "byteLength": 34847272,
+            "sha256": "aebcc5503200b9c2605255142fb14d35d801c399972ac4b6d816e8921214af3a",
+            "name": "aebcc5503200b9c2605255142fb14d35d801c399972ac4b6d816e8921214af3a"
+          },
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/bfo.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/bfo/2019-08-26/bfo.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/chebi-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/clo-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/iao/2019-08-26/ontology-metadata.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/doid-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/go-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/iao-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/ncro.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/obi-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/pr-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/ro-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/so-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/uberon-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/omit.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/omit/dev/omit.owl"
+            }
+          ]
+        },
+        "documentComparisons": [
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/bfo.owl",
+            "comparison": {
+              "reason": "JS direct model is unavailable",
+              "status": "blocked"
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl",
+            "comparison": {
+              "reason": "JS direct model is unavailable",
+              "status": "blocked"
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl",
+            "comparison": {
+              "reason": "JS direct model is unavailable",
+              "status": "blocked"
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+            "comparison": {
+              "reason": "JS direct model is unavailable",
+              "status": "blocked"
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl",
+            "comparison": {
+              "reason": "JS direct model is unavailable",
+              "status": "blocked"
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl",
+            "comparison": {
+              "reason": "JS direct model is unavailable",
+              "status": "blocked"
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl",
+            "comparison": {
+              "reason": "JS direct model is unavailable",
+              "status": "blocked"
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl",
+            "comparison": {
+              "reason": "JS direct model is unavailable",
+              "status": "blocked"
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl",
+            "comparison": {
+              "reason": "JS direct model is unavailable",
+              "status": "blocked"
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl",
+            "comparison": {
+              "reason": "JS direct model is unavailable",
+              "status": "blocked"
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl",
+            "comparison": {
+              "reason": "JS direct model is unavailable",
+              "status": "blocked"
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl",
+            "comparison": {
+              "reason": "JS direct model is unavailable",
+              "status": "blocked"
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl",
+            "comparison": {
+              "reason": "JS direct model is unavailable",
+              "status": "blocked"
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/omit.owl",
+            "comparison": {
+              "reason": "JS direct model is unavailable",
+              "status": "blocked"
+            },
+            "unparsedRdf": []
+          }
+        ],
+        "structure": {
+          "reason": "JS Functional model is unavailable",
+          "status": "blocked"
+        },
+        "importRequests": {
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl",
+          "http://purl.obolibrary.org/obo/bfo.owl": "http://purl.obolibrary.org/obo/bfo.owl",
+          "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl"
+        },
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 46685994,
+                "externalBytes": 97789568,
+                "heapTotalBytes": 29466624,
+                "heapUsedBytes": 14891648,
+                "peakRssBytes": 184074240,
+                "phase": "before",
+                "rssBytes": 137662464
+              },
+              {
+                "arrayBufferBytes": 31027759,
+                "externalBytes": 83874997,
+                "heapTotalBytes": 379297792,
+                "heapUsedBytes": 327114648,
+                "peakRssBytes": 538218496,
+                "phase": "after",
+                "rssBytes": 538218496
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "1.2",
+              "predicate": "http://www.geneontology.org/formats/oboInOwl#hasOBOFormatVersion",
+              "subject": "http://purl.obolibrary.org/obo/omit.owl"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              3879893000
+            ],
+            "sampleId": "js-cold-0",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 46685994,
+                "externalBytes": 97789568,
+                "heapTotalBytes": 29466624,
+                "heapUsedBytes": 14916016,
+                "peakRssBytes": 184422400,
+                "phase": "before",
+                "rssBytes": 138010624
+              },
+              {
+                "arrayBufferBytes": 31544943,
+                "externalBytes": 84392181,
+                "heapTotalBytes": 380133376,
+                "heapUsedBytes": 322966056,
+                "peakRssBytes": 539529216,
+                "phase": "after",
+                "rssBytes": 539529216
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "1.2",
+              "predicate": "http://www.geneontology.org/formats/oboInOwl#hasOBOFormatVersion",
+              "subject": "http://purl.obolibrary.org/obo/omit.owl"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              3996350100
+            ],
+            "sampleId": "js-cold-1",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 46685994,
+                "externalBytes": 97789568,
+                "heapTotalBytes": 29466624,
+                "heapUsedBytes": 14873856,
+                "peakRssBytes": 184139776,
+                "phase": "before",
+                "rssBytes": 137363456
+              },
+              {
+                "arrayBufferBytes": 31085967,
+                "externalBytes": 83933205,
+                "heapTotalBytes": 379424768,
+                "heapUsedBytes": 324484456,
+                "peakRssBytes": 537440256,
+                "phase": "after",
+                "rssBytes": 537440256
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "1.2",
+              "predicate": "http://www.geneontology.org/formats/oboInOwl#hasOBOFormatVersion",
+              "subject": "http://purl.obolibrary.org/obo/omit.owl"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              4490573300
+            ],
+            "sampleId": "js-cold-2",
+            "status": "failed",
+            "wallNanos": []
+          }
+        ],
+        "warm": {
+          "category": "UNSUPPORTED_CONSTRUCT",
+          "checkpoints": [],
+          "details": {
+            "graph": "",
+            "object": "1.2",
+            "predicate": "http://www.geneontology.org/formats/oboInOwl#hasOBOFormatVersion",
+            "subject": "http://purl.obolibrary.org/obo/omit.owl"
+          },
+          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+          "networkAttempts": 0,
+          "phase": "public-load",
+          "refusalNanos": [
+            5832594700,
+            3813946100,
+            3816108200,
+            3788296400,
+            3857442600
+          ],
+          "sampleId": "js-warm-0",
+          "status": "failed",
+          "wallNanos": []
+        }
+      },
+      "work": {
+        "status": "diagnostic-only",
+        "reason": "An independent untimed comparison has not established equivalent completed loads"
+      },
+      "javaSeries": {
+        "caseId": "6620a1aac9961fb466010cb63a186c980dc1f7c21d957046346a72bac88fa5ce",
+        "executionId": "755289ee922050996176bf4308f3c0c3dcd161d39e4226b3611d9326d000fd27"
+      }
+    },
+    {
+      "caseId": "cdccdbce8f0b0d9fb6ae62ceb3db3ca9bffc05ee787e523aecb46ff7d45bfcb3",
+      "executionId": "755289ee922050996176bf4308f3c0c3dcd161d39e4226b3611d9326d000fd27",
+      "subject": "3f1f387529a42c4ae6847760365a09faf0c190aac94092e433a3f001138b5690",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "jsLoaderOptions": {
+          "maxExpandedXmlBytes": 67108864,
+          "maxInputBytes": 67108864,
+          "remoteImports": true,
+          "remoteJsonLdContexts": false
+        },
+        "originalRdfXml": {
+          "document": {
+            "byteLength": 34847272,
+            "documentIRI": "http://purl.obolibrary.org/obo/omit.owl",
+            "id": "obo-omit",
+            "sha256": "aebcc5503200b9c2605255142fb14d35d801c399972ac4b6d816e8921214af3a",
+            "syntax": "rdfxml"
+          },
+          "limits": {
+            "entityExpansionLimit": 400000,
+            "totalEntitySizeLimit": 13000000
+          },
+          "recipe": "jaxp-sax-v1"
+        },
+        "parsingMode": "strict",
+        "requiredImportClosure": [
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/bfo.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/bfo/2019-08-26/bfo.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/chebi-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/clo-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/iao/2019-08-26/ontology-metadata.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/doid-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/go-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/iao-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/ncro.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/obi-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/pr-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/ro-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/so-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/uberon-imports.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/omit.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/omit/dev/omit.owl"
+          }
+        ]
+      },
+      "status": "incomplete",
+      "measures": {
+        "behavior": "incomplete",
+        "performance": "diagnostic-only",
+        "structure": "blocked"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/omit.owl",
+          "maxExpandedXmlBytes": 67108864,
+          "maxInputBytes": 67108864,
+          "parsingMode": "strict",
+          "remoteImports": true,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "category": "UNSUPPORTED_CONSTRUCT",
+          "details": {
+            "graph": "",
+            "object": "1.2",
+            "predicate": "http://www.geneontology.org/formats/oboInOwl#hasOBOFormatVersion",
+            "subject": "http://purl.obolibrary.org/obo/omit.owl"
+          },
+          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+          "phase": "load",
+          "status": "failed"
+        },
+        "importRequests": [
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/bfo.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/bfo.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl"
+          }
+        ],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "strict": false,
+          "loadAnnotationAxioms": true,
+          "documentIRI": "http://purl.obolibrary.org/obo/omit.owl",
+          "missingImports": "THROW_EXCEPTION",
+          "format": "RDFXMLDocumentFormat",
+          "syntax": "rdfxml"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": "400000",
+          "jdk.xml.totalEntitySizeLimit": "13000000",
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/omit.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/omit/dev/omit.owl"
+            },
+            "counts": {
+              "axioms": 393281,
+              "directImports": 1,
+              "ontologyAnnotations": 6,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/bfo.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/bfo/2019-08-26/bfo.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/chebi-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/clo-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/iao/2019-08-26/ontology-metadata.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/doid-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/go-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/iao-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/ncro.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/obi-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/pr-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/ro-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/so-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/uberon-imports.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/omit.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/omit/dev/omit.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "originalRdfXml": {
+          "comparison": {
+            "status": "match",
+            "category": null,
+            "path": null,
+            "elapsedNanos": {
+              "groundComparison": 880024700
+            }
+          },
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/bfo.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/bfo/2019-08-26/bfo.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/chebi-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/clo-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/iao/2019-08-26/ontology-metadata.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/doid-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/go-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/iao-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/ncro.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/obi-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/pr-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/ro-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/so-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/uberon-imports.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/omit.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/omit/dev/omit.owl"
+            }
+          ],
+          "source": {
+            "byteLength": 34847272,
+            "name": "aebcc5503200b9c2605255142fb14d35d801c399972ac4b6d816e8921214af3a",
+            "sha256": "aebcc5503200b9c2605255142fb14d35d801c399972ac4b6d816e8921214af3a"
+          },
+          "importRequests": {
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl",
+            "http://purl.obolibrary.org/obo/bfo.owl": "http://purl.obolibrary.org/obo/bfo.owl",
+            "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl",
+            "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl"
+          }
+        },
+        "documentComparisons": [
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/bfo.owl",
+            "comparison": {
+              "reason": "JS direct model is unavailable",
+              "status": "blocked"
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl",
+            "comparison": {
+              "reason": "JS direct model is unavailable",
+              "status": "blocked"
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl",
+            "comparison": {
+              "reason": "JS direct model is unavailable",
+              "status": "blocked"
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+            "comparison": {
+              "reason": "JS direct model is unavailable",
+              "status": "blocked"
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl",
+            "comparison": {
+              "reason": "JS direct model is unavailable",
+              "status": "blocked"
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl",
+            "comparison": {
+              "reason": "JS direct model is unavailable",
+              "status": "blocked"
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl",
+            "comparison": {
+              "reason": "JS direct model is unavailable",
+              "status": "blocked"
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl",
+            "comparison": {
+              "reason": "JS direct model is unavailable",
+              "status": "blocked"
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl",
+            "comparison": {
+              "reason": "JS direct model is unavailable",
+              "status": "blocked"
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl",
+            "comparison": {
+              "reason": "JS direct model is unavailable",
+              "status": "blocked"
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl",
+            "comparison": {
+              "reason": "JS direct model is unavailable",
+              "status": "blocked"
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl",
+            "comparison": {
+              "reason": "JS direct model is unavailable",
+              "status": "blocked"
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl",
+            "comparison": {
+              "reason": "JS direct model is unavailable",
+              "status": "blocked"
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/omit.owl",
+            "comparison": {
+              "reason": "JS direct model is unavailable",
+              "status": "blocked"
+            },
+            "unparsedRdf": []
+          }
+        ],
+        "structure": {
+          "reason": "JS Functional model is unavailable",
+          "status": "blocked"
+        },
+        "importRequests": {
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl",
+          "http://purl.obolibrary.org/obo/bfo.owl": "http://purl.obolibrary.org/obo/bfo.owl",
+          "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl",
+          "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl"
+        },
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 46685994,
+                "externalBytes": 97789675,
+                "heapTotalBytes": 30515200,
+                "heapUsedBytes": 14882664,
+                "peakRssBytes": 177364992,
+                "phase": "before",
+                "rssBytes": 130789376
+              },
+              {
+                "arrayBufferBytes": 29903857,
+                "externalBytes": 82751095,
+                "heapTotalBytes": 353542144,
+                "heapUsedBytes": 313120272,
+                "peakRssBytes": 506527744,
+                "phase": "after",
+                "rssBytes": 506527744
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "1.2",
+              "predicate": "http://www.geneontology.org/formats/oboInOwl#hasOBOFormatVersion",
+              "subject": "http://purl.obolibrary.org/obo/omit.owl"
+            },
+            "documentLimits": {
+              "maxExpandedXmlBytes": 67108864,
+              "maxInputBytes": 67108864
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              4193734000
+            ],
+            "sampleId": "js-cold-0",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 46685994,
+                "externalBytes": 97789675,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14900528,
+                "peakRssBytes": 176783360,
+                "phase": "before",
+                "rssBytes": 130232320
+              },
+              {
+                "arrayBufferBytes": 29903857,
+                "externalBytes": 82751095,
+                "heapTotalBytes": 355090432,
+                "heapUsedBytes": 303530560,
+                "peakRssBytes": 504647680,
+                "phase": "after",
+                "rssBytes": 504647680
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "1.2",
+              "predicate": "http://www.geneontology.org/formats/oboInOwl#hasOBOFormatVersion",
+              "subject": "http://purl.obolibrary.org/obo/omit.owl"
+            },
+            "documentLimits": {
+              "maxExpandedXmlBytes": 67108864,
+              "maxInputBytes": 67108864
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              4184228500
+            ],
+            "sampleId": "js-cold-1",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 46685994,
+                "externalBytes": 97789675,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14894040,
+                "peakRssBytes": 177102848,
+                "phase": "before",
+                "rssBytes": 130691072
+              },
+              {
+                "arrayBufferBytes": 29898481,
+                "externalBytes": 82745719,
+                "heapTotalBytes": 354025472,
+                "heapUsedBytes": 308471512,
+                "peakRssBytes": 503451648,
+                "phase": "after",
+                "rssBytes": 503451648
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "1.2",
+              "predicate": "http://www.geneontology.org/formats/oboInOwl#hasOBOFormatVersion",
+              "subject": "http://purl.obolibrary.org/obo/omit.owl"
+            },
+            "documentLimits": {
+              "maxExpandedXmlBytes": 67108864,
+              "maxInputBytes": 67108864
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              4062685200
+            ],
+            "sampleId": "js-cold-2",
+            "status": "failed",
+            "wallNanos": []
+          }
+        ],
+        "warm": {
+          "category": "UNSUPPORTED_CONSTRUCT",
+          "checkpoints": [],
+          "details": {
+            "graph": "",
+            "object": "1.2",
+            "predicate": "http://www.geneontology.org/formats/oboInOwl#hasOBOFormatVersion",
+            "subject": "http://purl.obolibrary.org/obo/omit.owl"
+          },
+          "documentLimits": {
+            "maxExpandedXmlBytes": 67108864,
+            "maxInputBytes": 67108864
+          },
+          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+          "networkAttempts": 0,
+          "phase": "public-load",
+          "refusalNanos": [
+            4201750200,
+            4099488200,
+            3947817800,
+            3957615000,
+            4242430700
+          ],
+          "sampleId": "js-warm-0",
+          "status": "failed",
+          "wallNanos": []
+        }
+      },
+      "work": {
+        "status": "diagnostic-only",
+        "reason": "An independent untimed comparison has not established equivalent completed loads"
+      },
+      "javaSeries": {
+        "caseId": "6620a1aac9961fb466010cb63a186c980dc1f7c21d957046346a72bac88fa5ce",
+        "executionId": "755289ee922050996176bf4308f3c0c3dcd161d39e4226b3611d9326d000fd27"
+      }
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "scenario": "direct-load",
+    "scenarioVersion": 1,
+    "input": {
+      "byteLength": 46407723,
+      "documentIRI": "http://purl.obolibrary.org/obo/omit.owl",
+      "id": "obo-omit-entity-free",
+      "sha256": "6993a5bdf5218c16b2434587f8260371e00dc4431d6a179139292e4d8f40e779",
+      "syntax": "rdfxml"
+    },
+    "imports": [
+      {
+        "byteLength": 157931,
+        "documentIRI": "http://purl.obolibrary.org/obo/bfo.owl",
+        "id": "obo-bfo",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/bfo.owl",
+        "sha256": "ca399c2b8b79f4d12b296d5c4ea4c00940e1f82cee7d1a50ddc292aa4f6c4666",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 10123,
+        "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl",
+        "id": "obo-import-ncro-2015-12-10-chebi-imports",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/chebi-imports.owl",
+        "sha256": "2906d018ef38262c747c31cddad9a240bb61878299b8872f9c4226ad1ba9b187",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 6818,
+        "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl",
+        "id": "obo-import-ncro-2015-12-10-clo-imports",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/clo-imports.owl",
+        "sha256": "963813f9b5a6642dcd25f78e87989c6509b9a402df754c4e2e42cbe1d78883a1",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 74339,
+        "documentIRI": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+        "id": "obo-import-iao-ontology-metadata",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/iao/ontology-metadata.owl",
+        "sha256": "63c6d8ee767d16a3cddec52fc94beb47836ee682c54ce409652a9f9cfe3c55af",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 10123,
+        "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl",
+        "id": "obo-import-ncro-2015-12-10-chebi-imports",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/chebi-imports.owl",
+        "sha256": "2906d018ef38262c747c31cddad9a240bb61878299b8872f9c4226ad1ba9b187",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 6818,
+        "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl",
+        "id": "obo-import-ncro-2015-12-10-clo-imports",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/clo-imports.owl",
+        "sha256": "963813f9b5a6642dcd25f78e87989c6509b9a402df754c4e2e42cbe1d78883a1",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 7582,
+        "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl",
+        "id": "obo-import-ncro-2015-12-10-doid-imports",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl",
+        "sha256": "39b1b185304cb73f4a1d6614f5f19106e17fffc9a73a01f39ce1a84c7ba6c862",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 332232,
+        "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl",
+        "id": "obo-import-ncro-2015-12-10-go-imports",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl",
+        "sha256": "9c1e91621ebf245144fe733420a69172835951e32dad4d527d2893daaf65f08d",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 8179,
+        "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl",
+        "id": "obo-import-ncro-2015-12-10-iao-imports",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl",
+        "sha256": "2ac40763f4db27d080456b81b8518e2ac3ab76cfbd5022df2a7ede6b2c02736e",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 1874985,
+        "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl",
+        "id": "obo-import-ncro-2015-12-10-ncro-entity-free",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl",
+        "sha256": "8f52af7f2c3114c92521d708d9819e813f76815e1dfe23e4d3dfcd84025f0555",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 13500,
+        "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl",
+        "id": "obo-import-ncro-2015-12-10-obi-imports",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl",
+        "sha256": "d94f6d382c5a5693c9342256701d1fcf14c922780246ea181eaa692ecc1bcfae",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 3398,
+        "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl",
+        "id": "obo-import-ncro-2015-12-10-pr-imports",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl",
+        "sha256": "73289da575bad0e135cee30300abaa385daa0c03a68f9254ebe1012dad7a5255",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 13083,
+        "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl",
+        "id": "obo-import-ncro-2015-12-10-ro-imports",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl",
+        "sha256": "8836d021ff7c7596633760e2b9c83d86239d9179f23e800ab7f72b96555d518c",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 157891,
+        "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl",
+        "id": "obo-import-ncro-2015-12-10-so-imports",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl",
+        "sha256": "c8c2cf0ae3798790bc5e7b46e1553b34d3301fd4b4b4e22cd5be2ae61b72b3c0",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 11947,
+        "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl",
+        "id": "obo-import-ncro-2015-12-10-uberon-imports",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl",
+        "sha256": "8f26880eac5cdd489df5d24d8dcd842a5ce8a9a4be0bc163d267d3a57cb780ff",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 7582,
+        "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/doid-imports.owl",
+        "id": "obo-import-ncro-2015-12-10-doid-imports",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/doid-imports.owl",
+        "sha256": "39b1b185304cb73f4a1d6614f5f19106e17fffc9a73a01f39ce1a84c7ba6c862",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 332232,
+        "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/go-imports.owl",
+        "id": "obo-import-ncro-2015-12-10-go-imports",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/go-imports.owl",
+        "sha256": "9c1e91621ebf245144fe733420a69172835951e32dad4d527d2893daaf65f08d",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 8179,
+        "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/iao-imports.owl",
+        "id": "obo-import-ncro-2015-12-10-iao-imports",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/iao-imports.owl",
+        "sha256": "2ac40763f4db27d080456b81b8518e2ac3ab76cfbd5022df2a7ede6b2c02736e",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 1874985,
+        "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro.owl",
+        "id": "obo-import-ncro-2015-12-10-ncro-entity-free",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/ncro.owl",
+        "sha256": "8f52af7f2c3114c92521d708d9819e813f76815e1dfe23e4d3dfcd84025f0555",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 13500,
+        "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/obi-imports.owl",
+        "id": "obo-import-ncro-2015-12-10-obi-imports",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/obi-imports.owl",
+        "sha256": "d94f6d382c5a5693c9342256701d1fcf14c922780246ea181eaa692ecc1bcfae",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 3398,
+        "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/pr-imports.owl",
+        "id": "obo-import-ncro-2015-12-10-pr-imports",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/pr-imports.owl",
+        "sha256": "73289da575bad0e135cee30300abaa385daa0c03a68f9254ebe1012dad7a5255",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 13083,
+        "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ro-imports.owl",
+        "id": "obo-import-ncro-2015-12-10-ro-imports",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/ro-imports.owl",
+        "sha256": "8836d021ff7c7596633760e2b9c83d86239d9179f23e800ab7f72b96555d518c",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 157891,
+        "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/so-imports.owl",
+        "id": "obo-import-ncro-2015-12-10-so-imports",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/so-imports.owl",
+        "sha256": "c8c2cf0ae3798790bc5e7b46e1553b34d3301fd4b4b4e22cd5be2ae61b72b3c0",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 11947,
+        "documentIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/uberon-imports.owl",
+        "id": "obo-import-ncro-2015-12-10-uberon-imports",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/ncro/uberon-imports.owl",
+        "sha256": "8f26880eac5cdd489df5d24d8dcd842a5ce8a9a4be0bc163d267d3a57cb780ff",
+        "syntax": "rdfxml"
+      }
+    ],
+    "importPolicy": "mapped",
+    "observationPoint": "public-direct-load"
+  }
+}

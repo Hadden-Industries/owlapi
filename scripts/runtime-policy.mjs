@@ -1,6 +1,12 @@
 /** One editable version policy; consumer admission and supported reference lanes are distinct. */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { repositoryRuntimePolicy, ubuntuRunner } from "./ubuntu-runner.mjs";
+import { windowsRunner } from "./windows-runner.mjs";
+import { macosRunner } from "./macos-runner.mjs";
+import {
+  ACTIONLINT_SELECTION,
+  SCANCODE_VERSION,
+} from "./development-tool-policy.mjs";
 import { npmSemver } from "./npm-semver.mjs";
 export const runtimeSemver = npmSemver;
 const semver = runtimeSemver;
@@ -49,7 +55,8 @@ export function validateRuntimePolicy(policy) {
     "Missing canonical reference",
   );
   assertStableVersion(policy.npm);
-  assertStableVersion(policy.npmMinimum);
+  const npmMinimum = policy.npmMinimum ?? policy.npm;
+  assertStableVersion(npmMinimum);
   assertStableVersion(policy.consumerNpm);
   assert.ok(
     Array.isArray(policy.consumerPlatforms) &&
@@ -60,26 +67,22 @@ export function validateRuntimePolicy(policy) {
     policy.consumerPlatforms.length,
   );
   for (const platform of policy.consumerPlatforms) {
-    assert.match(platform.runner, /^[a-z]+-[a-z0-9.]+$/u);
+    if (platform.os !== "win32")
+      assert.match(platform.runner, /^[a-z]+-[a-z0-9.]+$/u);
     assert.ok(["linux", "win32", "darwin"].includes(platform.os));
     assert.ok(["x64", "arm64"].includes(platform.arch));
     assert.equal(platform.shell, platform.os === "win32" ? "pwsh" : "bash");
   }
+  ubuntuRunner(policy);
+  windowsRunner(policy);
   assert.ok(
-    semver.gte(policy.npm, policy.npmMinimum),
+    semver.gte(policy.npm, npmMinimum),
     "npm reference below local minimum",
   );
-  return policy;
+  return { ...policy, npmMinimum };
 }
 
-const policy = validateRuntimePolicy(
-  JSON.parse(
-    readFileSync(
-      new URL("../docs/release/runtime-policy.json", import.meta.url),
-      "utf8",
-    ),
-  ),
-);
+const policy = validateRuntimePolicy(repositoryRuntimePolicy);
 export const CI_RUNTIME = Object.freeze({
   ...policy,
   minimums: Object.freeze(policy.minimums),
@@ -104,10 +107,11 @@ const versionList = (values) =>
 /** Expand only closed selector tokens; no generic workflow expression evaluation. */
 export function projectRuntimeText(text, policy = CI_RUNTIME) {
   const selectors = {
+    ubuntuRunner: ubuntuRunner(policy).label,
+    windowsRunner: windowsRunner(policy).label,
     npm: policy.npm,
     consumerNpm: policy.consumerNpm,
-    npmRange: `>=${policy.npmMinimum}`,
-    developmentNodeRange: `>=${policy.node[policy.canonicalNodeMajor]}`,
+    npmRange: `>=${policy.npmMinimum ?? policy.npm}`,
     canonicalNode: policy.node[policy.canonicalNodeMajor],
     consumerRange: consumerNodeRange(policy),
     minimumNodeMajor: String(
@@ -123,7 +127,15 @@ export function projectRuntimeText(text, policy = CI_RUNTIME) {
       ]),
     ),
   };
+  // Resolved only when requested, so synthetic policies need no macOS entry.
+  const deferred = {
+    macosRunner: () => macosRunner(policy).label,
+    scancodeVersion: () => SCANCODE_VERSION,
+    actionlintVersion: () => ACTIONLINT_SELECTION.version,
+    actionlintLinuxSha256: () => ACTIONLINT_SELECTION.assets.linux.sha256,
+  };
   return text.replace(/\{\{runtime:([^}]+)\}\}/gu, (_, key) => {
+    if (Object.hasOwn(deferred, key)) return deferred[key]();
     assert.ok(
       Object.hasOwn(selectors, key),
       `Unknown runtime selector: ${key}`,

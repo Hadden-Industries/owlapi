@@ -19,6 +19,9 @@ docs/compatibility/profiles/java-owlapi-5.5.1/evidence/active-profiles.txt -whit
 docs/compatibility/profiles/java-owlapi-5.5.1/evidence/import-lookup-precedence-java.txt -text !eol -whitespace
 docs/provenance/history-reconstruction/control/signature-trust-source.txt -text !eol -whitespace
 
+# Unified diff context includes a space on blank lines. The report verifies the measured patch digest.
+docs/performance/java-js-comparison/evidence/methods/*.patch -text !eol -whitespace
+
 # Reproduced upstream legal text inside the isolated Actions bundle.
 .github/actions/retain-artifact/dist/third-party-licenses.txt -text !eol -whitespace
 # SDK code is reproduced by Vite; its build record owns upstream presentation.

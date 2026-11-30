@@ -1,11 +1,13 @@
 import { RDFXMLDocumentFormat } from "../formats/rdfXMLDocumentFormat.js";
 import { assertDocumentLoaderAuthorization } from "../internal/loading/documentLoaderAuthorization.js";
+import { documentAcquisitionScope } from "../internal/loading/operationDeadline.js";
 import { copyDocumentFormatState } from "./owlDocumentFormat.js";
 import {
   MissingImportError,
   ParserMismatchError,
   ResourceLimitError,
   SecurityPolicyError,
+  DocumentLoadError,
   UnloadableImportError,
   UnparsableOntologyException,
   OWLOntologyStateError,
@@ -13,13 +15,27 @@ import {
   UnsupportedConstructError,
 } from "../io/errors.js";
 import { StringDocumentSource } from "../io/stringDocumentSource.js";
+import {
+  bufferedTextDocument,
+  documentByteLength,
+  normalizeStreamDocumentSource,
+  StreamDocumentSource,
+} from "../io/streamDocumentSource.js";
+import { readDocumentSourceMetadata } from "../io/documentSourceMetadata.js";
 import { ManagedOntologyIndex } from "../internal/loading/managedOntologyIndex.js";
-import { materializeAxiomIterable } from "../internal/model/axiomSemantics.js";
-import { readOntologyChange } from "../internal/model/ontologyChangeRecord.js";
+import {
+  materializeAxiomIterable,
+  requireAxiom,
+} from "../internal/model/axiomSemantics.js";
+import {
+  readOntologyChange,
+  validateStructuralChangeTarget,
+} from "../internal/model/ontologyChangeRecord.js";
 import { RemoveAxiom } from "./removeAxiom.js";
 import { AddAxiom } from "./addAxiom.js";
 import { ChangeApplied } from "./parameters/index.js";
 import { createImmutableDocumentMetadataSnapshot } from "../internal/model/ontologyState.js";
+import { readOntologyModel } from "../internal/model/ontologyReadModel.js";
 import {
   createSourceStructure,
   publishSourceEvidence,
@@ -35,7 +51,12 @@ import { nQuadsParserDescriptor } from "../internal/parsing/nquads/descriptor.js
 import { nTriplesParserDescriptor } from "../internal/parsing/ntriples/descriptor.js";
 import { owlXmlParserDescriptor } from "../internal/parsing/owlxml/descriptor.js";
 import { OWLParserRegistry } from "../internal/parsing/parserRegistry.js";
-import { prepareRdfDocument } from "../internal/parsing/rdf/rdfDocumentPreparation.js";
+import { streamTextSource } from "../internal/parsing/streamByteReader.js";
+import {
+  prepareRdfDocument,
+  registerOntologyBuildReceiver,
+} from "../internal/parsing/rdf/rdfDocumentPreparation.js";
+import { OntologyBuildBuffer } from "../internal/model/ontologyBuildBuffer.js";
 import { rdfXmlParserDescriptor } from "../internal/parsing/rdfxml/descriptor.js";
 import { triGParserDescriptor } from "../internal/parsing/trig/descriptor.js";
 import { turtleParserDescriptor } from "../internal/parsing/turtle/descriptor.js";
@@ -92,18 +113,21 @@ const reverseChangeDescriptor = (descriptor) =>
         value: descriptor.value ?? descriptor.annotation,
         annotation: descriptor.annotation ?? descriptor.value,
       };
-const builtinDescriptors = new Set([
+const byteStreamDescriptors = new Set([
   owlXmlParserDescriptor,
-  jsonLdParserDescriptor,
+  functionalSyntaxParserDescriptor,
   rdfXmlParserDescriptor,
   nQuadsParserDescriptor,
   nTriplesParserDescriptor,
   triGParserDescriptor,
   turtleParserDescriptor,
+]);
+const builtinDescriptors = new Set([
+  ...byteStreamDescriptors,
+  jsonLdParserDescriptor,
   dlSyntaxParserDescriptor,
   krss1ParserDescriptor,
   krss2ParserDescriptor,
-  functionalSyntaxParserDescriptor,
   manchesterSyntaxParserDescriptor,
 ]);
 
@@ -213,7 +237,7 @@ const requireDocumentFormat = (documentFormat) => {
 
 class ParseTransaction {
   #annotations = new StructuralSet();
-  #axioms = new StructuralSet();
+  #axioms;
   #configuration;
   #dataFactory;
   #diagnostics = [];
@@ -226,22 +250,37 @@ class ParseTransaction {
   #prefixes;
   #publication;
 
-  constructor(dataFactory, configuration, publication) {
+  constructor(dataFactory, configuration, publication, builtinParser = false) {
     this.#dataFactory =
       configuration.parsingMode === "preserve"
         ? createSourcePreservingDataFactory(dataFactory)
         : dataFactory;
     this.#configuration = configuration;
     this.#publication = publication;
+    this.#axioms = builtinParser
+      ? new OntologyBuildBuffer(configuration.maxAxioms)
+      : new StructuralSet();
+    if (builtinParser)
+      registerOntologyBuildReceiver(this, (buffer) => {
+        this.#axioms = buffer;
+        this.#publication?.addBuiltAxioms(buffer);
+      });
   }
 
   getOWLDataFactory() {
     return this.#dataFactory;
   }
 
-  addAxiom(axiom) {
+  getOntologyID() {
+    return (
+      this.#ontologyID ??
+      this.#publication?.managedOntology.ontology.getOntologyID()
+    );
+  }
+
+  #recordAxiom(axiom) {
     if (this.#axioms.has(axiom)) {
-      return;
+      return false;
     }
     if (this.#axioms.size >= this.#configuration.maxAxioms) {
       throw new ResourceLimitError("The ontology axiom limit was exceeded", {
@@ -250,13 +289,15 @@ class ParseTransaction {
       });
     }
     this.#axioms.add(axiom);
-    this.#publication?.addAxiom(axiom);
+    return true;
+  }
+
+  addAxiom(axiom) {
+    if (this.#recordAxiom(axiom)) this.#publication?.addAxiom(axiom);
   }
 
   addAxioms(axioms) {
-    for (const axiom of axioms) {
-      this.addAxiom(axiom);
-    }
+    for (const axiom of axioms) this.addAxiom(axiom);
   }
 
   addAnnotation(annotation) {
@@ -286,9 +327,10 @@ class ParseTransaction {
     this.#diagnostics.push(freezeDiagnostic(diagnostic));
   }
 
-  setOntologyID(ontologyID) {
-    this.#ontologyID = ontologyID;
-    this.#publication?.setOntologyID(ontologyID);
+  setOntologyID(ontologyID, rdfHeaderCandidates) {
+    this.#ontologyID =
+      this.#publication?.setOntologyID(ontologyID, rdfHeaderCandidates) ??
+      ontologyID;
   }
 
   setDocumentFormat(documentFormat) {
@@ -345,16 +387,26 @@ class ParseTransaction {
     this.#sourceStructure = structure;
   }
 
-  commit(defaultFormat, documentIRI) {
+  commit(defaultFormat, documentIRI, retainBuild = false) {
+    this.#publication?.flush?.();
     const ontologyID = this.#ontologyID || this.#dataFactory.getOWLOntologyID();
-    const managedOntology =
-      this.#publication?.managedOntology ??
-      createManagerOwnedOWLOntology({
-        annotations: this.#annotations,
-        axioms: this.#axioms,
-        imports: this.#imports,
-        ontologyID,
-      });
+    const managedOntology = retainBuild
+      ? {
+          buildBuffer: this.#axioms,
+          ontology: {
+            getOntologyID: () => ontologyID,
+            getImportsDeclarations: () => this.#imports,
+            getAnnotations: () => this.#annotations,
+            getAxioms: () => this.#axioms,
+          },
+        }
+      : (this.#publication?.managedOntology ??
+        createManagerOwnedOWLOntology({
+          annotations: this.#annotations,
+          axioms: this.#axioms,
+          imports: this.#imports,
+          ontologyID,
+        }));
     return {
       context: {
         diagnostics: [...this.#diagnostics],
@@ -400,15 +452,29 @@ const normalizeConfiguration = (configuration, behaviorProfileId) => {
   return normalizeConfiguration(normalized, behaviorProfileId);
 };
 
-const normalizeSource = (source, documentIRI) => {
+const normalizeSource = (source, documentIRI, configuration) => {
   if (typeof source === "string") {
     return new StringDocumentSource(source, { documentIRI });
   }
+  const size = documentByteLength(source);
+  if (size !== undefined) {
+    if (size > configuration.maxInputBytes)
+      throw new ResourceLimitError(
+        "The ontology input byte limit was exceeded",
+        {
+          resource: "maxInputBytes",
+          limit: configuration.maxInputBytes,
+          observed: size,
+        },
+      );
+    return new StreamDocumentSource(source, { documentIRI });
+  }
+  const streamed = source instanceof StreamDocumentSource;
   for (const method of [
     "getContentType",
     "getDocumentIRI",
     "getFileName",
-    "getText",
+    streamed ? "openBytes" : "getText",
   ]) {
     if (typeof source?.[method] !== "function") {
       throw new TypeError(
@@ -416,16 +482,41 @@ const normalizeSource = (source, documentIRI) => {
       );
     }
   }
-  return new StringDocumentSource(source.getText(), {
-    contentType: source.getContentType(),
-    documentIRI: source.getDocumentIRI() ?? documentIRI,
-    fileName: source.getFileName(),
-    format: source.getFormat?.(),
-  });
+  const text = streamed ? undefined : source.getText();
+  const metadata = readDocumentSourceMetadata(source);
+  metadata.documentIRI ??= documentIRI;
+  return streamed
+    ? normalizeStreamDocumentSource(source, metadata)
+    : new StringDocumentSource(text, metadata);
 };
 
-const sourceWithDocumentIRI = (source, documentIRI) =>
-  normalizeSource(source, documentIRI);
+async function loadAuthorizedDocument(loader, documentIRI, context) {
+  const scope = documentAcquisitionScope(context.config, [context.signal]);
+  const { signal } = scope;
+  // Existing import adapters receive the caller's original signal by identity.
+  const options =
+    context.purpose === "ontology-document"
+      ? Object.freeze({ ...context, signal })
+      : context;
+  try {
+    await scope.run(() =>
+      assertDocumentLoaderAuthorization(loader, documentIRI, options),
+    );
+    const loaded = await scope.run(() => loader.load(documentIRI, options));
+    const finalIRI = loaded?.getDocumentIRI?.();
+    if (finalIRI && finalIRI.value !== documentIRI.value)
+      await scope.run(() =>
+        assertDocumentLoaderAuthorization(
+          loader,
+          finalIRI,
+          Object.freeze({ ...options, requestedDocumentIRI: documentIRI }),
+        ),
+      );
+    return loaded;
+  } finally {
+    scope.close();
+  }
+}
 
 const isHttpIRI = (iri) => {
   try {
@@ -446,7 +537,8 @@ export class OWLOntologyManager {
     const nativeMethod = this.prototype.getImportsClosure;
     readNativeManagerImportsClosure = (manager, method, ontology) =>
       method === nativeMethod && #managedOntologyIndex in manager
-        ? manager.#readImportsClosure(ontology, "getImportsClosure")
+        ? manager.#readImportsClosureEntry(ontology, "getImportsClosure")
+            .closureSet
         : undefined;
   }
   #behaviorContext;
@@ -462,7 +554,9 @@ export class OWLOntologyManager {
   #loaderConfigurationsByOntologyID = new Map();
   #requestedImportIRIs = new Set();
   #importedOntologyIDsByImportIRI = new Map();
+  #importDeclarationsRevision = 0;
   #javaClosureCache = new WeakMap();
+  #registeredClosureCache = new WeakMap();
   #externalDocumentIRIsByOntology = new WeakMap();
   #rdfXmlFormats = new WeakMap();
 
@@ -712,7 +806,7 @@ export class OWLOntologyManager {
   }
 
   addAxiom(ontology, axiom) {
-    return this.#addAxiomIterable(ontology, [axiom], "addAxiom");
+    return this.#applySingleAxiomChange(true, ontology, axiom, "addAxiom");
   }
 
   addAxioms(ontology, axioms) {
@@ -721,10 +815,7 @@ export class OWLOntologyManager {
 
   /** Remove an exact annotated axiom using the selected profile's change result. */
   removeAxiom(ontology, axiom) {
-    return this.#applyChangeIterable(
-      [new RemoveAxiom(ontology, axiom)],
-      "removeAxiom",
-    );
+    return this.#applySingleAxiomChange(false, ontology, axiom, "removeAxiom");
   }
 
   /** Materialize and validate all removals before publishing any participant. */
@@ -773,30 +864,47 @@ export class OWLOntologyManager {
       target,
       writerContext,
       this.#behaviorContext.behaviorProfileDefinition,
+      () => owner.#captureSwrlStorageImportContext(ontology),
     );
   }
 
-  importsClosure(ontology) {
-    return this.#readImportsClosure(ontology, "importsClosure");
+  #captureSwrlStorageImportContext(ontology) {
+    const declarationEntities = new StructuralSet();
+    const sourceRoles = [];
+    for (const member of this.#readImportsClosure(ontology, "saveOntology")) {
+      if (member === ontology) continue;
+      const model = readOntologyModel(readOntologySnapshot(member));
+      for (const { entity } of model.axioms(OWLObjectKind.DECLARATION_AXIOM))
+        declarationEntities.add(entity);
+      for (const role of readSourceEvidence(member).structure?.roles ?? [])
+        sourceRoles.push(role);
+    }
+    return Object.freeze({
+      declarationEntities: Object.freeze([...declarationEntities]),
+      sourceRoles: Object.freeze(sourceRoles),
+    });
   }
 
-  #readImportsClosure(ontology, operation) {
+  importsClosure(ontology) {
+    return this.#readImportsClosureEntry(ontology, "importsClosure").closure;
+  }
+
+  #readImportsClosureEntry(ontology, operation) {
     if (
       this.#behaviorContext.behaviorProfileDefinition.ontologyLoadingPolicy
         .importResolution === "retained-id"
     ) {
       const indexRevision = this.#managedOntologyIndex.revision;
       const importedCount = this.#importedOntologyIDsByImportIRI.size;
+      const importDeclarationsRevision = this.#importDeclarationsRevision;
       const cached = this.#javaClosureCache.get(ontology);
       if (
         cached &&
         cached.indexRevision === indexRevision &&
         cached.importedCount === importedCount &&
-        cached.closure.every(
-          (member, i) => readOntologySnapshot(member) === cached.snapshots[i],
-        )
+        cached.importDeclarationsRevision === importDeclarationsRevision
       ) {
-        return cached.closure;
+        return cached;
       }
       const result = new Set();
       const pending = [ontology];
@@ -816,21 +924,42 @@ export class OWLOntologyManager {
         }
       }
       const closure = Object.freeze([...result]);
-      this.#javaClosureCache.set(ontology, {
+      const entry = {
         closure,
+        closureSet: result,
         importedCount,
         indexRevision,
-        snapshots: closure.map(readOntologySnapshot),
-      });
-      return closure;
+        importDeclarationsRevision,
+      };
+      this.#javaClosureCache.set(ontology, entry);
+      return entry;
     }
-    return this.#managedOntologyIndex.createImportsClosureSnapshot(ontology, {
-      operation,
-    });
+    const indexRevision = this.#managedOntologyIndex.revision;
+    const cached = this.#registeredClosureCache.get(ontology);
+    if (cached && cached.indexRevision === indexRevision) {
+      return cached;
+    }
+    const closure = this.#managedOntologyIndex.createImportsClosureSnapshot(
+      ontology,
+      { operation },
+    );
+    const entry = {
+      closure,
+      closureSet: new Set(closure),
+      indexRevision,
+    };
+    this.#registeredClosureCache.set(ontology, entry);
+    return entry;
+  }
+
+  #readImportsClosure(ontology, operation) {
+    return this.#readImportsClosureEntry(ontology, operation).closure;
   }
 
   getImportsClosure(ontology) {
-    return new Set(this.#readImportsClosure(ontology, "getImportsClosure"));
+    return new Set(
+      this.#readImportsClosureEntry(ontology, "getImportsClosure").closureSet,
+    );
   }
 
   #resolveJavaImport(importIRI) {
@@ -860,7 +989,36 @@ export class OWLOntologyManager {
       this.#behaviorContext.behaviorProfileDefinition.behaviorProfileId,
     );
     this.#throwIfAborted(normalizedConfiguration);
-    const normalizedSource = normalizeSource(source);
+    let documentIRI;
+    if (source instanceof IRI) {
+      documentIRI = IRI.create(source);
+      if (!this.#documentLoader)
+        throw new DocumentLoadError(
+          "Loading a document IRI requires a document loader",
+          { documentIRI },
+        );
+      source = await loadAuthorizedDocument(
+        this.#documentLoader,
+        documentIRI,
+        Object.freeze({
+          config: normalizedConfiguration,
+          purpose: "ontology-document",
+          preferByteSource: true,
+          signal: normalizedConfiguration.signal,
+        }),
+      );
+      this.#throwIfAborted(normalizedConfiguration);
+      if (source === undefined || source === null)
+        throw new DocumentLoadError(
+          "The loader did not resolve the ontology document",
+          { documentIRI },
+        );
+    }
+    const normalizedSource = normalizeSource(
+      source,
+      documentIRI,
+      normalizedConfiguration,
+    );
 
     if (
       this.#behaviorContext.behaviorProfileDefinition.ontologyLoadingPolicy
@@ -872,6 +1030,7 @@ export class OWLOntologyManager {
         normalizedConfiguration,
         session,
         0,
+        documentIRI,
       );
       return Object.freeze({
         ontology,
@@ -900,6 +1059,7 @@ export class OWLOntologyManager {
         normalizedConfiguration,
         session,
         0,
+        documentIRI,
       );
       // OWL 2 canonical parsing CP 3 runs only after CP 2 has discovered the
       // complete import graph. Keep all provisional objects session-private.
@@ -1041,6 +1201,8 @@ export class OWLOntologyManager {
         const transaction = new ParseTransaction(
           this.#dataFactory,
           normalizedConfiguration,
+          undefined,
+          entry.builtinParser,
         );
         await entry.prepared.reconstruct(
           declarations,
@@ -1052,9 +1214,12 @@ export class OWLOntologyManager {
               ]
             : importedRoles(entry),
         );
+        // Only the reconstructed values and source evidence survive CP 3.
+        entry.prepared = undefined;
         const completed = transaction.commit(
           entry.context.format,
           entry.context.documentIRI,
+          entry.builtinParser,
         );
         const imports = new StructuralSet(
           entry.ontology.getImportsDeclarations(),
@@ -1076,6 +1241,7 @@ export class OWLOntologyManager {
           );
         }
         entry.completedOntology = completed.ontology;
+        entry.buildBuffer = completed.buildBuffer;
         entry.context = {
           ...completed.context,
           diagnostics: [
@@ -1102,10 +1268,15 @@ export class OWLOntologyManager {
         }
         const mutationDraft = ontologyState.createMutationDraft();
         if (entry.completedOntology) {
-          for (const axiom of entry.completedOntology.getAxioms())
-            mutationDraft.stageAxiomAddition(axiom);
+          if (entry.buildBuffer)
+            mutationDraft.stageBuiltAxioms(entry.buildBuffer);
+          else
+            for (const axiom of entry.completedOntology.getAxioms())
+              mutationDraft.stageAxiomAddition(axiom);
           for (const annotation of entry.completedOntology.getAnnotations())
             mutationDraft.stageOntologyAnnotationAddition(annotation);
+          entry.completedOntology = undefined;
+          entry.buildBuffer = undefined;
         }
         mutationDraft.stageDocumentMetadataReplacement(context);
         ontologyState.preflightMutation(mutationDraft);
@@ -1126,7 +1297,9 @@ export class OWLOntologyManager {
       );
       bindManagedOntology(
         ontology,
-        () => this.#readImportsClosure(ontology, "readLoadedImportsClosure"),
+        () =>
+          this.#readImportsClosureEntry(ontology, "readLoadedImportsClosure")
+            .closure,
         (member, iri) =>
           this.#managedOntologyIndex.hasResolvedImport(member, iri),
         this,
@@ -1151,23 +1324,59 @@ export class OWLOntologyManager {
     });
   }
 
-  async #loadDocument(source, configuration, session, depth) {
-    this.#throwIfAborted(configuration);
-    this.#checkInputSize(source, configuration);
+  #rememberExternalDocument(ontology, requested, final) {
+    if (requested && !this.#externalDocumentIRIsByOntology.has(ontology)) {
+      this.#externalDocumentIRIsByOntology.set(
+        ontology,
+        Object.freeze(
+          final && final.value !== requested.value
+            ? [requested, final]
+            : [requested],
+        ),
+      );
+    }
+  }
 
-    if (!session.managedOntologyIndexSession)
-      return this.#loadPublishedDocument(source, configuration, session, depth);
+  async #loadDocument(
+    source,
+    configuration,
+    session,
+    depth,
+    requested,
+    importingEntry,
+    importIRI,
+  ) {
+    this.#throwIfAborted(configuration);
+    if (source instanceof StringDocumentSource)
+      this.#checkTextInputSize(source.getText(), configuration);
 
     const sourceDocumentIRI = source.getDocumentIRI?.();
-    const existingOntology =
-      depth > 0 && sourceDocumentIRI
-        ? session.managedOntologyIndexSession.getOntologyByDocumentIRI(
-            sourceDocumentIRI,
-          )
-        : undefined;
-    if (existingOntology) {
-      return existingOntology;
+    if (importingEntry && sourceDocumentIRI) {
+      const index =
+        session.managedOntologyIndexSession ?? this.#managedOntologyIndex;
+      const existing = index.getOntologyByDocumentIRI(sourceDocumentIRI);
+      if (existing) {
+        // A newly resolved alias can identify an already managed import closure.
+        // Its earlier external members require the same current grants as an early hit.
+        await this.#authorizeImportedOntology(
+          existing,
+          importIRI,
+          importingEntry,
+          configuration,
+          index,
+        );
+        this.#rememberExternalDocument(existing, requested, sourceDocumentIRI);
+        return existing;
+      }
     }
+    if (!session.managedOntologyIndexSession)
+      return this.#loadPublishedDocument(
+        source,
+        configuration,
+        session,
+        depth,
+        requested,
+      );
 
     const committed = await this.#parseDocument(source, configuration);
     this.#managedOntologyStates.set(
@@ -1177,9 +1386,15 @@ export class OWLOntologyManager {
     session.managedOntologyIndexSession.stageOntology(committed.ontology, {
       documentIRI: sourceDocumentIRI,
     });
+    this.#rememberExternalDocument(
+      committed.ontology,
+      requested,
+      sourceDocumentIRI,
+    );
 
     const entry = {
       context: committed.context,
+      builtinParser: committed.builtinParser,
       ontology: committed.ontology,
       prepared: committed.prepared,
       sourceTrusted: committed.sourceTrusted,
@@ -1303,27 +1518,16 @@ export class OWLOntologyManager {
       const requestContext = Object.freeze({
         config: configuration,
         purpose: "ontology-import",
+        preferByteSource: true,
         importIRI,
         importingDocumentIRI: importingEntry.context.documentIRI,
         signal: configuration.signal,
       });
-      await assertDocumentLoaderAuthorization(
+      loaded = await loadAuthorizedDocument(
         this.#documentLoader,
         documentIRI,
         requestContext,
       );
-      loaded = await this.#documentLoader.load(documentIRI, requestContext);
-      const finalDocumentIRI = loaded?.getDocumentIRI?.();
-      if (finalDocumentIRI && finalDocumentIRI.value !== documentIRI.value) {
-        await assertDocumentLoaderAuthorization(
-          this.#documentLoader,
-          finalDocumentIRI,
-          Object.freeze({
-            ...requestContext,
-            requestedDocumentIRI: documentIRI,
-          }),
-        );
-      }
     } catch (error) {
       if (configuration.signal?.aborted) {
         this.#throwIfAborted(configuration);
@@ -1360,17 +1564,12 @@ export class OWLOntologyManager {
 
     let importedSource;
     try {
-      importedSource = sourceWithDocumentIRI(loaded, documentIRI);
+      importedSource = normalizeSource(loaded, documentIRI, configuration);
     } catch (error) {
+      if (error instanceof ResourceLimitError) throw error;
       throw new UnloadableImportError(
         "The ontology document loader returned an unreadable source",
         { cause: error, documentIRI, importIRI },
-      );
-    }
-    if (!importedSource || typeof importedSource.getText !== "function") {
-      throw new UnloadableImportError(
-        "The ontology document loader returned an invalid source",
-        { documentIRI, importIRI },
       );
     }
     importedOntology = await this.#loadDocument(
@@ -1378,16 +1577,9 @@ export class OWLOntologyManager {
       configuration,
       session,
       depth + 1,
-    );
-    this.#externalDocumentIRIsByOntology.set(
-      importedOntology,
-      Object.freeze([
-        documentIRI,
-        ...(importedSource.getDocumentIRI?.()?.value !== documentIRI.value &&
-        importedSource.getDocumentIRI?.()
-          ? [importedSource.getDocumentIRI()]
-          : []),
-      ]),
+      documentIRI,
+      importingEntry,
+      importIRI,
     );
     this.#recordLoadedImport(
       session,
@@ -1417,17 +1609,25 @@ export class OWLOntologyManager {
         .importResolution === "retained-id"
         ? this.#readImportsClosure(ontology, "authorizeImportedOntology")
         : index.getImportsClosure(ontology);
-    for (const member of importsClosure) {
-      for (const documentIRI of this.#externalDocumentIRIsByOntology.get(
-        member,
-      ) ?? []) {
-        await assertDocumentLoaderAuthorization(
-          this.#documentLoader,
-          documentIRI,
-          context,
-        );
-        this.#throwIfAborted(configuration);
+    const scope = documentAcquisitionScope(configuration, [
+      configuration.signal,
+    ]);
+    try {
+      for (const member of importsClosure) {
+        for (const documentIRI of this.#externalDocumentIRIsByOntology.get(
+          member,
+        ) ?? []) {
+          await scope.run(() =>
+            assertDocumentLoaderAuthorization(
+              this.#documentLoader,
+              documentIRI,
+              context,
+            ),
+          );
+        }
       }
+    } finally {
+      scope.close();
     }
   }
 
@@ -1442,73 +1642,143 @@ export class OWLOntologyManager {
         importIRI.value,
         importedOntology.getOntologyID(),
       );
+      this.#importDeclarationsRevision += 1;
     }
+  }
+
+  #hasJavaOntologyIdConflict(ontology, ontologyID) {
+    const occupied = this.#managedOntologyIndex.getOntologyByID(ontologyID);
+    if (!occupied || occupied === ontology) return false;
+    const sourceAxioms = ontology.getAxioms();
+    return (
+      occupied.getAxiomCount() !== sourceAxioms.size ||
+      [...sourceAxioms].some((axiom) => !occupied.containsAxiom(axiom))
+    );
   }
 
   /** Java exposes the document while its parser resolves imports. A failed
    * document is withdrawn, without withdrawing imports that completed earlier.
    */
-  async #loadPublishedDocument(source, configuration, session, depth) {
+  async #loadPublishedDocument(
+    source,
+    configuration,
+    session,
+    depth,
+    requested,
+  ) {
     const documentIRI = source.getDocumentIRI?.();
-    const existing =
-      documentIRI &&
-      this.#managedOntologyIndex.getOntologyByDocumentIRI(documentIRI);
-    if (existing && depth > 0) return existing;
     let publication;
-    const committed = await this.#parseDocument(source, configuration, () => {
-      const managedOntology = createManagerOwnedOWLOntology({
-        ontologyID: this.#dataFactory.getOWLOntologyID(),
-      });
-      const { ontology, ontologyState } = managedOntology;
-      this.#managedOntologyIndex.registerOntology(ontology, { documentIRI });
-      this.#managedOntologyStates.set(ontology, ontologyState);
-      bindManagedOntology(
-        ontology,
-        () => this.#readImportsClosure(ontology, "readLoadedImportsClosure"),
-        (_member, iri) => Boolean(this.#resolveJavaImport(iri)),
-        this,
-        this.#behaviorContext.behaviorProfileDefinition,
-      );
-      const entry = { ontology, context: { documentIRI, diagnostics: [] } };
-      const mutate = (edit, value) => {
-        const draft = ontologyState.createMutationDraft();
-        draft[edit](value);
-        ontologyState.preflightMutation(draft);
-        ontologyState.commitMutation(draft);
-      };
-      publication = {
-        managedOntology,
-        addAxiom: (axiom) => mutate("stageAxiomAddition", axiom),
-        addAnnotation: (annotation) =>
-          mutate("stageOntologyAnnotationAddition", annotation),
-        addImport: async (declaration) => {
-          mutate("stageImportAddition", declaration);
-          await this.#loadImport(
-            declaration.iri,
-            entry,
-            configuration,
-            session,
-            depth,
-          );
-        },
-        setOntologyID: (ontologyID) => {
-          this.#commitAtomicChanges(
-            [
-              {
-                kind: "SET_ONTOLOGY_ID",
-                ontology,
-                originalOntologyID: ontology.getOntologyID(),
-                newOntologyID: ontologyID,
-              },
-            ],
-            "loadOntologyDocument",
-          );
-        },
-        discard: () => this.#managedOntologyIndex.unregisterOntology(ontology),
-        entry,
-      };
-      return publication;
-    });
+    const committed = await this.#parseDocument(
+      source,
+      configuration,
+      (batchAxioms = false) => {
+        const managedOntology = createManagerOwnedOWLOntology({
+          ontologyID: this.#dataFactory.getOWLOntologyID(),
+        });
+        const { ontology, ontologyState } = managedOntology;
+        this.#managedOntologyIndex.registerOntology(ontology, { documentIRI });
+        this.#rememberExternalDocument(ontology, requested, documentIRI);
+        this.#managedOntologyStates.set(ontology, ontologyState);
+        bindManagedOntology(
+          ontology,
+          () =>
+            this.#readImportsClosureEntry(ontology, "readLoadedImportsClosure")
+              .closure,
+          (_member, iri) => Boolean(this.#resolveJavaImport(iri)),
+          this,
+          this.#behaviorContext.behaviorProfileDefinition,
+        );
+        const entry = { ontology, context: { documentIRI, diagnostics: [] } };
+        let pendingDraft;
+        const flush = () => {
+          if (!pendingDraft) return;
+          const draft = pendingDraft;
+          pendingDraft = undefined;
+          ontologyState.preflightMutation(draft);
+          ontologyState.commitMutation(draft);
+        };
+        const mutate = (edit, value) => {
+          flush();
+          const draft = ontologyState.createMutationDraft();
+          draft[edit](value);
+          ontologyState.preflightMutation(draft);
+          ontologyState.commitMutation(draft);
+        };
+        publication = {
+          managedOntology,
+          flush,
+          addAxiom: batchAxioms
+            ? (axiom) => {
+                pendingDraft ??= ontologyState.createMutationDraft();
+                pendingDraft.stageAxiomAddition(axiom);
+              }
+            : (axiom) => mutate("stageAxiomAddition", axiom),
+          addBuiltAxioms: (buffer) => mutate("stageBuiltAxioms", buffer),
+          addAnnotation: (annotation) =>
+            mutate("stageOntologyAnnotationAddition", annotation),
+          addImport: async (declaration) => {
+            mutate("stageImportAddition", declaration);
+            this.#importDeclarationsRevision += 1;
+            await this.#loadImport(
+              declaration.iri,
+              entry,
+              configuration,
+              session,
+              depth,
+            );
+          },
+          setOntologyID: (ontologyID, rdfHeaderCandidates) => {
+            flush();
+            // Native fallback ordering among several candidates is unspecified.
+            // If every candidate would collide, the root must fail either way.
+            if (rdfHeaderCandidates?.length > 1) {
+              if (
+                rdfHeaderCandidates.every((candidate) =>
+                  this.#hasJavaOntologyIdConflict(ontology, candidate),
+                )
+              )
+                throw new OWLOntologyStateError(
+                  "All RDF ontology identity candidates already exist",
+                  {
+                    ontology,
+                    ontologyIDs: rdfHeaderCandidates,
+                    operation: "loadOntologyDocument",
+                    reason: "RDF_HEADER_ID_COLLISION",
+                  },
+                );
+              const original =
+                this.#managedOntologyIndex.getOntologyByID(ontologyID);
+              if (original && original !== ontology)
+                return ontology.getOntologyID();
+            }
+            this.#commitAtomicChanges(
+              [
+                {
+                  kind: "SET_ONTOLOGY_ID",
+                  ontology,
+                  originalOntologyID: ontology.getOntologyID(),
+                  newOntologyID: ontologyID,
+                },
+              ],
+              "loadOntologyDocument",
+            );
+          },
+          discard: () => {
+            if (pendingDraft) {
+              try {
+                ontologyState.discardMutation(pendingDraft);
+              } catch {
+                // Draft already closed before discard.
+              }
+              pendingDraft = undefined;
+            }
+            this.#managedOntologyIndex.unregisterOntology(ontology);
+          },
+          entry,
+        };
+        return publication;
+      },
+    );
     try {
       if (committed.prepared) {
         const declarations = new StructuralSet();
@@ -1522,8 +1792,10 @@ export class OWLOntologyManager {
           this.#dataFactory,
           configuration,
           publication,
+          committed.builtinParser,
         );
         await committed.prepared.reconstruct(declarations, reconstructed);
+        committed.prepared = undefined;
         committed.context = reconstructed.commit(
           committed.context.format,
           documentIRI,
@@ -1583,6 +1855,58 @@ export class OWLOntologyManager {
     return importIRI;
   }
 
+  #applySingleAxiomChange(isAdd, ontology, axiom, operation) {
+    const sequential =
+      this.#behaviorContext.behaviorProfileDefinition.ontologyChangePolicy
+        .publication === "sequential";
+    let ontologyState;
+    if (isAdd && !sequential) {
+      ontologyState = this.#requireManagedOntologyState(ontology, operation);
+      requireAxiom(axiom, { index: 0, name: "axioms[0]", operation });
+    } else {
+      if (isAdd) {
+        requireAxiom(axiom, { index: 0, name: "axioms[0]", operation });
+      }
+      validateStructuralChangeTarget(
+        isAdd ? "ADD_AXIOM" : "REMOVE_AXIOM",
+        ontology,
+        axiom,
+      );
+      const owner = readOntologyOwner(ontology);
+      if (
+        owner &&
+        owner.#behaviorContext.behaviorProfileDefinition !==
+          this.#behaviorContext.behaviorProfileDefinition
+      ) {
+        throw new TypeError("Ontology mutation behavior profiles must match");
+      }
+      ontologyState = this.#requireManagedOntologyState(ontology, operation);
+      if (
+        sequential &&
+        isAdd &&
+        this.#loaderConfigurationsByOntologyID.size > 0 &&
+        ANNOTATION_AXIOM_KINDS.has(axiom.kind) &&
+        this.#loaderConfigurationsByOntologyID
+          .get(ontology.getOntologyID().structuralKey())
+          ?.isLoadAnnotationAxioms() === false
+      ) {
+        return ChangeApplied.UNSUCCESSFULLY;
+      }
+    }
+    const draft = ontologyState.createMutationDraft();
+    const touched = isAdd
+      ? draft.stageAxiomAddition(axiom)
+      : draft.stageAxiomRemoval(axiom);
+    if (!touched) {
+      ontologyState.discardMutation(draft);
+      return sequential ? ChangeApplied.NO_OPERATION : false;
+    }
+    ontologyState.preflightMutation(draft);
+    const committed = ontologyState.commitMutation(draft);
+    if (!sequential) return committed;
+    return committed ? ChangeApplied.SUCCESSFULLY : ChangeApplied.NO_OPERATION;
+  }
+
   #addAxiomIterable(ontology, axioms, operation) {
     if (
       this.#behaviorContext.behaviorProfileDefinition.ontologyChangePolicy
@@ -1632,6 +1956,7 @@ export class OWLOntologyManager {
 
   #isAnnotationAdditionFiltered(descriptor) {
     return (
+      this.#loaderConfigurationsByOntologyID.size > 0 &&
       descriptor.kind === "ADD_AXIOM" &&
       ANNOTATION_AXIOM_KINDS.has(descriptor.value.kind) &&
       this.#loaderConfigurationsByOntologyID
@@ -1809,15 +2134,11 @@ export class OWLOntologyManager {
         const currentOntologyID = mutationDraft.getStagedOntologyID();
         mutationDraft.stageOntologyIDReplacement(descriptor.newOntologyID);
         if (usesJavaIndexSemantics) {
-          const occupied = this.#managedOntologyIndex.getOntologyByID(
-            descriptor.newOntologyID,
-          );
-          const sourceAxioms = descriptor.ontology.getAxioms();
           if (
-            occupied &&
-            occupied !== descriptor.ontology &&
-            (occupied.getAxiomCount() !== sourceAxioms.size ||
-              [...sourceAxioms].some((axiom) => !occupied.containsAxiom(axiom)))
+            this.#hasJavaOntologyIdConflict(
+              descriptor.ontology,
+              descriptor.newOntologyID,
+            )
           )
             throw new OWLOntologyStateError(
               "An ontology with this ID already exists",
@@ -1918,6 +2239,15 @@ export class OWLOntologyManager {
     for (const { mutationDraft, ontologyState } of ontologyMutations.values()) {
       ontologyState.commitMutation(mutationDraft);
     }
+    if (importParticipants.size > 0) {
+      this.#importDeclarationsRevision += 1;
+      for (const participant of importParticipants) {
+        const owner = readOntologyOwner(participant);
+        if (owner && owner !== this) {
+          owner.#importDeclarationsRevision += 1;
+        }
+      }
+    }
     if (usesJavaIndexSemantics)
       for (const descriptor of materializedChanges) {
         if (descriptor.kind === "REMOVE_IMPORT")
@@ -1969,9 +2299,20 @@ export class OWLOntologyManager {
     if (sourceFormat !== undefined) {
       configuration = configuration.withFormat(sourceFormat);
     }
-    const candidates = this.#registry.resolveCandidates(source, configuration);
     const explicitFormat = configuration.format !== undefined;
+    const streamed = source instanceof StreamDocumentSource;
+    const { parserSelectionPolicy } =
+      this.#behaviorContext.behaviorProfileDefinition;
+    const detectionSource =
+      streamed && !explicitFormat && !parserSelectionPolicy.factoryOrder
+        ? await streamTextSource(source, configuration, true)
+        : source;
+    const candidates = this.#registry.resolveCandidates(
+      detectionSource,
+      configuration,
+    );
     const mismatches = [];
+    let bufferedText;
 
     for (const candidate of candidates) {
       if (!candidate.eligible) {
@@ -1986,23 +2327,37 @@ export class OWLOntologyManager {
           `Parser ${candidate.descriptor.id} does not implement parse()`,
         );
       }
-      const publication = createPublication?.();
+      const isBuiltinParser = builtinDescriptors.has(candidate.descriptor);
+      const publication = createPublication?.(isBuiltinParser);
       const transaction = new ParseTransaction(
         this.#dataFactory,
         configuration,
         publication,
+        isBuiltinParser,
       );
 
       try {
+        // The file/HTTP loader may already own these bytes. OWL/XML in particular
+        // can build one DOM instead of reparsing each child as a separate document.
+        if (streamed && candidate.descriptor !== rdfXmlParserDescriptor)
+          bufferedText ??= bufferedTextDocument(
+            source,
+            configuration.maxInputBytes,
+          );
+        const parserSource =
+          (candidate.descriptor !== rdfXmlParserDescriptor && bufferedText) ||
+          (streamed && !byteStreamDescriptors.has(candidate.descriptor)
+            ? await streamTextSource(source, configuration)
+            : source);
         const prepared = await prepareRdfDocument(
           parser,
-          source,
+          parserSource,
           transaction,
           configuration,
         );
         const returnedFormat = prepared
           ? undefined
-          : await parser.parse(source, transaction, configuration);
+          : await parser.parse(parserSource, transaction, configuration);
         this.#throwIfAborted(configuration);
         if (returnedFormat && !transaction.getDocumentFormat()) {
           transaction.setDocumentFormat(returnedFormat);
@@ -2013,6 +2368,7 @@ export class OWLOntologyManager {
             source.getDocumentIRI?.(),
           ),
           prepared,
+          builtinParser: builtinDescriptors.has(candidate.descriptor),
           sourceTrusted:
             builtinDescriptors.has(candidate.descriptor) &&
             configuration.loadAnnotationAxioms &&
@@ -2043,8 +2399,9 @@ export class OWLOntologyManager {
     throw new UnparsableOntologyException(mismatches);
   }
 
-  #checkInputSize(source, configuration) {
-    const inputBytes = new TextEncoder().encode(source.getText()).byteLength;
+  #checkTextInputSize(text, configuration) {
+    if (text.length * 3 <= configuration.maxInputBytes) return;
+    const inputBytes = new TextEncoder().encode(text).byteLength;
     if (inputBytes > configuration.maxInputBytes) {
       throw new ResourceLimitError(
         "The ontology input byte limit was exceeded",

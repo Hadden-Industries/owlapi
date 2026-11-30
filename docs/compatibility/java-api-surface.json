@@ -2,7 +2,7 @@
   "$schema": "./java-api-surface.schema.json",
   "schemaVersion": 2,
   "packageName": "@hadden-industries/owlapi",
-  "packageVersion": "0.1.0-rc.3",
+  "packageVersion": "0.1.0",
   "javaReference": {
     "version": "5.5.1",
     "revision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
@@ -65,6 +65,7 @@
         "apibinding.OWLManager",
         "model.ANNOTATION_VALUE_KINDS",
         "model.AXIOM_KINDS",
+        "model.AXIOM_KINDS_WITH_SWRL",
         "model.AddAxiom",
         "model.AddImport",
         "model.AddOntologyAnnotation",
@@ -83,6 +84,7 @@
         "model.OWLOntologyManager",
         "model.OWLStructuralObject",
         "model.OWL_OBJECT_KINDS",
+        "model.OWL_OBJECT_KINDS_WITH_SWRL",
         "model.RemoveAxiom",
         "model.RemoveImport",
         "model.RemoveOntologyAnnotation",
@@ -112,6 +114,8 @@
         "io.RDFParserMetaData",
         "io.ResourceLimitError",
         "io.SecurityPolicyError",
+        "io.StreamDocumentSource",
+        "io.StreamDocumentTarget",
         "io.StringDocumentSource",
         "io.StringDocumentTarget",
         "io.UnloadableImportError",
@@ -162,6 +166,7 @@
       "ownedBindingIds": [
         "model.ANNOTATION_VALUE_KINDS",
         "model.AXIOM_KINDS",
+        "model.AXIOM_KINDS_WITH_SWRL",
         "model.AddAxiom",
         "model.AddImport",
         "model.AddOntologyAnnotation",
@@ -181,6 +186,7 @@
         "model.OWLOntologyWriterConfiguration",
         "model.OWLStructuralObject",
         "model.OWL_OBJECT_KINDS",
+        "model.OWL_OBJECT_KINDS_WITH_SWRL",
         "model.RemoveAxiom",
         "model.RemoveImport",
         "model.RemoveOntologyAnnotation",
@@ -220,6 +226,8 @@
         "io.RDFParserMetaData",
         "io.ResourceLimitError",
         "io.SecurityPolicyError",
+        "io.StreamDocumentSource",
+        "io.StreamDocumentTarget",
         "io.StringDocumentSource",
         "io.StringDocumentTarget",
         "io.UnloadableImportError",
@@ -485,6 +493,83 @@
       ],
       "verification": [
         "model/model.test.js",
+        "test/package-boundary.test.mjs"
+      ],
+      "guidance": "Use this export only through its documented package specifier; do not infer additional Java API compatibility from its namespace."
+    },
+    {
+      "id": "model.AXIOM_KINDS_WITH_SWRL",
+      "jsExport": "AXIOM_KINDS_WITH_SWRL",
+      "kind": "CONSTANT",
+      "summary": "Frozen axiom kind list for exhaustive dispatch including SWRLRule.",
+      "capabilityIds": [
+        "model.exhaustive-kind-dispatch",
+        "swrl.java-structural-subset"
+      ],
+      "capabilityStatus": "REQUIRED_V1",
+      "progress": "COMPLETE",
+      "exposure": "PUBLIC",
+      "stability": "PRERELEASE",
+      "firstPublicReleaseTarget": "0.1.0",
+      "publicSpecifier": "@hadden-industries/owlapi/model",
+      "sourceModule": "model/kinds.js",
+      "javaPackage": "org.semanticweb.owlapi.model",
+      "javaType": null,
+      "closestJavaAuthority": "org.semanticweb.owlapi.model.OWLObject",
+      "relationship": "JS_EXTENSION",
+      "compatibility": "NOT_APPLICABLE",
+      "callShapes": [
+        "import { AXIOM_KINDS_WITH_SWRL } from \"@hadden-industries/owlapi/model\""
+      ],
+      "supportedMembers": [
+        "OWLDeclarationAxiom",
+        "OWLSubClassOfAxiom",
+        "OWLEquivalentClassesAxiom",
+        "OWLDisjointClassesAxiom",
+        "OWLDisjointUnionAxiom",
+        "OWLSubObjectPropertyOfAxiom",
+        "OWLSubPropertyChainOfAxiom",
+        "OWLEquivalentObjectPropertiesAxiom",
+        "OWLDisjointObjectPropertiesAxiom",
+        "OWLObjectPropertyDomainAxiom",
+        "OWLObjectPropertyRangeAxiom",
+        "OWLInverseObjectPropertiesAxiom",
+        "OWLFunctionalObjectPropertyAxiom",
+        "OWLInverseFunctionalObjectPropertyAxiom",
+        "OWLReflexiveObjectPropertyAxiom",
+        "OWLIrreflexiveObjectPropertyAxiom",
+        "OWLSymmetricObjectPropertyAxiom",
+        "OWLAsymmetricObjectPropertyAxiom",
+        "OWLTransitiveObjectPropertyAxiom",
+        "OWLSubDataPropertyOfAxiom",
+        "OWLEquivalentDataPropertiesAxiom",
+        "OWLDisjointDataPropertiesAxiom",
+        "OWLDataPropertyDomainAxiom",
+        "OWLDataPropertyRangeAxiom",
+        "OWLFunctionalDataPropertyAxiom",
+        "OWLDatatypeDefinitionAxiom",
+        "OWLHasKeyAxiom",
+        "OWLSameIndividualAxiom",
+        "OWLDifferentIndividualsAxiom",
+        "OWLClassAssertionAxiom",
+        "OWLObjectPropertyAssertionAxiom",
+        "OWLNegativeObjectPropertyAssertionAxiom",
+        "OWLDataPropertyAssertionAxiom",
+        "OWLNegativeDataPropertyAssertionAxiom",
+        "OWLAnnotationAssertionAxiom",
+        "OWLSubAnnotationPropertyOfAxiom",
+        "OWLAnnotationPropertyDomainAxiom",
+        "OWLAnnotationPropertyRangeAxiom",
+        "SWRLRule"
+      ],
+      "omittedMembers": [],
+      "publicErrors": [],
+      "semanticQualifications": [
+        "Pass this optional domain as the third dispatch argument to require handlers for all represented kinds, including SWRL."
+      ],
+      "verification": [
+        "model/scopedSwrl.test.js",
+        "model/dispatch.test.js",
         "test/package-boundary.test.mjs"
       ],
       "guidance": "Use this export only through its documented package specifier; do not infer additional Java API compatibility from its namespace."
@@ -1167,6 +1252,12 @@
         "SUB_DATA_PROPERTY_AXIOM",
         "SUB_OBJECT_PROPERTY_AXIOM",
         "SUB_PROPERTY_CHAIN_AXIOM",
+        "SWRL_CLASS_ATOM",
+        "SWRL_DIFFERENT_INDIVIDUALS_ATOM",
+        "SWRL_OBJECT_PROPERTY_ATOM",
+        "SWRL_RULE",
+        "SWRL_SAME_INDIVIDUAL_ATOM",
+        "SWRL_VARIABLE",
         "SYMMETRIC_OBJECT_PROPERTY_AXIOM",
         "TRANSITIVE_OBJECT_PROPERTY_AXIOM"
       ],
@@ -1645,6 +1736,124 @@
       "guidance": "Use this export only through its documented package specifier; do not infer additional Java API compatibility from its namespace."
     },
     {
+      "id": "model.OWL_OBJECT_KINDS_WITH_SWRL",
+      "jsExport": "OWL_OBJECT_KINDS_WITH_SWRL",
+      "kind": "CONSTANT",
+      "summary": "Frozen OWL object kind list for exhaustive dispatch including represented SWRL rules, atoms and variables.",
+      "capabilityIds": [
+        "model.exhaustive-kind-dispatch",
+        "swrl.java-structural-subset"
+      ],
+      "capabilityStatus": "REQUIRED_V1",
+      "progress": "COMPLETE",
+      "exposure": "PUBLIC",
+      "stability": "PRERELEASE",
+      "firstPublicReleaseTarget": "0.1.0",
+      "publicSpecifier": "@hadden-industries/owlapi/model",
+      "sourceModule": "model/kinds.js",
+      "javaPackage": "org.semanticweb.owlapi.model",
+      "javaType": null,
+      "closestJavaAuthority": "org.semanticweb.owlapi.model.OWLObject",
+      "relationship": "JS_EXTENSION",
+      "compatibility": "NOT_APPLICABLE",
+      "callShapes": [
+        "import { OWL_OBJECT_KINDS_WITH_SWRL } from \"@hadden-industries/owlapi/model\""
+      ],
+      "supportedMembers": [
+        "IRI",
+        "OWLLiteral",
+        "OWLAnonymousIndividual",
+        "OWLAnnotation",
+        "OWLImportsDeclaration",
+        "OWLOntologyID",
+        "OWLClass",
+        "OWLDatatype",
+        "OWLObjectProperty",
+        "OWLDataProperty",
+        "OWLAnnotationProperty",
+        "OWLNamedIndividual",
+        "OWLObjectInverseOf",
+        "OWLObjectIntersectionOf",
+        "OWLObjectUnionOf",
+        "OWLObjectComplementOf",
+        "OWLObjectOneOf",
+        "OWLObjectSomeValuesFrom",
+        "OWLObjectAllValuesFrom",
+        "OWLObjectHasValue",
+        "OWLObjectHasSelf",
+        "OWLObjectMinCardinality",
+        "OWLObjectMaxCardinality",
+        "OWLObjectExactCardinality",
+        "OWLDataSomeValuesFrom",
+        "OWLDataAllValuesFrom",
+        "OWLDataHasValue",
+        "OWLDataMinCardinality",
+        "OWLDataMaxCardinality",
+        "OWLDataExactCardinality",
+        "OWLDataIntersectionOf",
+        "OWLDataUnionOf",
+        "OWLDataComplementOf",
+        "OWLDataOneOf",
+        "OWLDatatypeRestriction",
+        "OWLFacetRestriction",
+        "OWLDeclarationAxiom",
+        "OWLSubClassOfAxiom",
+        "OWLEquivalentClassesAxiom",
+        "OWLDisjointClassesAxiom",
+        "OWLDisjointUnionAxiom",
+        "OWLSubObjectPropertyOfAxiom",
+        "OWLSubPropertyChainOfAxiom",
+        "OWLEquivalentObjectPropertiesAxiom",
+        "OWLDisjointObjectPropertiesAxiom",
+        "OWLObjectPropertyDomainAxiom",
+        "OWLObjectPropertyRangeAxiom",
+        "OWLInverseObjectPropertiesAxiom",
+        "OWLFunctionalObjectPropertyAxiom",
+        "OWLInverseFunctionalObjectPropertyAxiom",
+        "OWLReflexiveObjectPropertyAxiom",
+        "OWLIrreflexiveObjectPropertyAxiom",
+        "OWLSymmetricObjectPropertyAxiom",
+        "OWLAsymmetricObjectPropertyAxiom",
+        "OWLTransitiveObjectPropertyAxiom",
+        "OWLSubDataPropertyOfAxiom",
+        "OWLEquivalentDataPropertiesAxiom",
+        "OWLDisjointDataPropertiesAxiom",
+        "OWLDataPropertyDomainAxiom",
+        "OWLDataPropertyRangeAxiom",
+        "OWLFunctionalDataPropertyAxiom",
+        "OWLDatatypeDefinitionAxiom",
+        "OWLHasKeyAxiom",
+        "OWLSameIndividualAxiom",
+        "OWLDifferentIndividualsAxiom",
+        "OWLClassAssertionAxiom",
+        "OWLObjectPropertyAssertionAxiom",
+        "OWLNegativeObjectPropertyAssertionAxiom",
+        "OWLDataPropertyAssertionAxiom",
+        "OWLNegativeDataPropertyAssertionAxiom",
+        "OWLAnnotationAssertionAxiom",
+        "OWLSubAnnotationPropertyOfAxiom",
+        "OWLAnnotationPropertyDomainAxiom",
+        "OWLAnnotationPropertyRangeAxiom",
+        "SWRLRule",
+        "SWRLClassAtom",
+        "SWRLObjectPropertyAtom",
+        "SWRLVariable",
+        "SWRLSameIndividualAtom",
+        "SWRLDifferentIndividualsAtom"
+      ],
+      "omittedMembers": [],
+      "publicErrors": [],
+      "semanticQualifications": [
+        "Pass this optional domain as the third dispatch argument to require handlers for all represented kinds, including SWRL."
+      ],
+      "verification": [
+        "model/scopedSwrl.test.js",
+        "model/dispatch.test.js",
+        "test/package-boundary.test.mjs"
+      ],
+      "guidance": "Use this export only through its documented package specifier; do not infer additional Java API compatibility from its namespace."
+    },
+    {
       "id": "model.RemoveAxiom",
       "jsExport": "RemoveAxiom",
       "kind": "CLASS",
@@ -1898,7 +2107,8 @@
       "kind": "FUNCTION",
       "summary": "Exhaustive kind-checked dispatch for one Java OWLAPI structural model family.",
       "capabilityIds": [
-        "model.exhaustive-kind-dispatch"
+        "model.exhaustive-kind-dispatch",
+        "swrl.java-structural-subset"
       ],
       "capabilityStatus": "REQUIRED_V1",
       "progress": "COMPLETE",
@@ -1913,7 +2123,8 @@
       "relationship": "JS_EXTENSION",
       "compatibility": "NOT_APPLICABLE",
       "callShapes": [
-        "dispatchAxiom(...arguments)"
+        "dispatchAxiom(value, handlers)",
+        "dispatchAxiom(value, handlers, AXIOM_KINDS_WITH_SWRL)"
       ],
       "supportedMembers": [
         "constructor"
@@ -1921,10 +2132,11 @@
       "omittedMembers": [],
       "publicErrors": [],
       "semanticQualifications": [
-        "This helper is public because it makes the supported structural API practical in JavaScript; it is not claimed as a Java type translation."
+        "The default domain is AXIOM_KINDS. Pass the exported AXIOM_KINDS_WITH_SWRL constant to visit represented SWRL values. Each kind in the selected domain requires a callable handler. An unknown domain or kind, or a missing handler, raises TypeError."
       ],
       "verification": [
-        "model/model.test.js",
+        "model/scopedSwrl.test.js",
+        "model/dispatch.test.js",
         "test/package-boundary.test.mjs"
       ],
       "guidance": "Use this export only through its documented package specifier; do not infer additional Java API compatibility from its namespace."
@@ -2120,7 +2332,8 @@
       "kind": "FUNCTION",
       "summary": "Exhaustive kind-checked dispatch for one Java OWLAPI structural model family.",
       "capabilityIds": [
-        "model.exhaustive-kind-dispatch"
+        "model.exhaustive-kind-dispatch",
+        "swrl.java-structural-subset"
       ],
       "capabilityStatus": "REQUIRED_V1",
       "progress": "COMPLETE",
@@ -2135,7 +2348,8 @@
       "relationship": "JS_EXTENSION",
       "compatibility": "NOT_APPLICABLE",
       "callShapes": [
-        "dispatchOwlObject(...arguments)"
+        "dispatchOwlObject(value, handlers)",
+        "dispatchOwlObject(value, handlers, OWL_OBJECT_KINDS_WITH_SWRL)"
       ],
       "supportedMembers": [
         "constructor"
@@ -2143,10 +2357,11 @@
       "omittedMembers": [],
       "publicErrors": [],
       "semanticQualifications": [
-        "This helper is public because it makes the supported structural API practical in JavaScript; it is not claimed as a Java type translation."
+        "The default domain is OWL_OBJECT_KINDS. Pass the exported OWL_OBJECT_KINDS_WITH_SWRL constant to visit represented SWRL values. Each kind in the selected domain requires a callable handler. An unknown domain or kind, or a missing handler, raises TypeError."
       ],
       "verification": [
-        "model/model.test.js",
+        "model/scopedSwrl.test.js",
+        "model/dispatch.test.js",
         "test/package-boundary.test.mjs"
       ],
       "guidance": "Use this export only through its documented package specifier; do not infer additional Java API compatibility from its namespace."
@@ -2793,6 +3008,100 @@
       "guidance": "Use this export only through its documented package specifier; do not infer additional Java API compatibility from its namespace."
     },
     {
+      "id": "io.StreamDocumentSource",
+      "jsExport": "StreamDocumentSource",
+      "kind": "CLASS",
+      "summary": "A format-independent UTF-8 ontology document source backed by a replayable byte stream.",
+      "capabilityIds": [
+        "loading.import-closure",
+        "loading.abort-signal"
+      ],
+      "capabilityStatus": "REQUIRED_V1",
+      "progress": "COMPLETE",
+      "exposure": "PUBLIC",
+      "stability": "PRERELEASE",
+      "firstPublicReleaseTarget": "0.1.0",
+      "publicSpecifier": "@hadden-industries/owlapi/io",
+      "sourceModule": "io/streamDocumentSource.js",
+      "javaPackage": "org.semanticweb.owlapi.io",
+      "javaType": null,
+      "closestJavaAuthority": "org.semanticweb.owlapi.io.StreamDocumentSource",
+      "relationship": "JS_EXTENSION",
+      "compatibility": "NOT_APPLICABLE",
+      "callShapes": [
+        "new StreamDocumentSource(open, { contentType, documentIRI, fileName, format }?)",
+        "new StreamDocumentSource(bytes, { contentType, documentIRI, fileName, format }?)"
+      ],
+      "supportedMembers": [
+        "prototype.getContentType",
+        "prototype.getDocumentIRI",
+        "prototype.getFileName",
+        "prototype.getFormat",
+        "prototype.openBytes"
+      ],
+      "omittedMembers": [],
+      "publicErrors": [
+        "TypeError"
+      ],
+      "semanticQualifications": [
+        "This helper is public because it makes the supported structural API practical in JavaScript; it is not claimed as a Java type translation.",
+        "The factory receives an AbortSignal and opens a fresh synchronous or asynchronous iterable of UTF-8 Uint8Array chunks, or a ReadableStream, for each sniff or parser attempt.",
+        "Passing a Uint8Array takes a private snapshot that each parser attempt can read again.",
+        "Metadata and format selection follow StringDocumentSource. The manager counts bytes before decoding and releases the reader on parser failure or cancellation."
+      ],
+      "verification": [
+        "io/streamDocument.test.js",
+        "io/node/nodeDocumentLoaderStream.test.js",
+        "internal/parsing/rdfxml/rdfXmlStream.test.js",
+        "test/package-boundary.test.mjs"
+      ],
+      "guidance": "Use this export only through its documented package specifier; do not infer additional Java API compatibility from its namespace."
+    },
+    {
+      "id": "io.StreamDocumentTarget",
+      "jsExport": "StreamDocumentTarget",
+      "kind": "CLASS",
+      "summary": "A format-independent ontology document target with a caller-owned UTF-8 byte sink.",
+      "capabilityIds": [
+        "storer.functional",
+        "storer.owlxml",
+        "storer.rdfxml",
+        "storer.turtle"
+      ],
+      "capabilityStatus": "REQUIRED_V1",
+      "progress": "COMPLETE",
+      "exposure": "PUBLIC",
+      "stability": "PRERELEASE",
+      "firstPublicReleaseTarget": "0.1.0",
+      "publicSpecifier": "@hadden-industries/owlapi/io",
+      "sourceModule": "io/streamDocumentTarget.js",
+      "javaPackage": "org.semanticweb.owlapi.io",
+      "javaType": null,
+      "closestJavaAuthority": "org.semanticweb.owlapi.io.StreamDocumentTarget",
+      "relationship": "JS_EXTENSION",
+      "compatibility": "NOT_APPLICABLE",
+      "callShapes": [
+        "new StreamDocumentTarget(sink)"
+      ],
+      "supportedMembers": [
+        "constructor"
+      ],
+      "omittedMembers": [],
+      "publicErrors": [
+        "TypeError"
+      ],
+      "semanticQualifications": [
+        "This helper is public because it makes the supported structural API practical in JavaScript; it is not claimed as a Java type translation.",
+        "The sink receives one single-pass iterable of UTF-8 Uint8Array chunks in the selected storage format and must consume it to completion.",
+        "The sink owns its output lifecycle and can stage its writes before publication."
+      ],
+      "verification": [
+        "io/streamDocument.test.js",
+        "test/package-boundary.test.mjs"
+      ],
+      "guidance": "Use this export only through its documented package specifier; do not infer additional Java API compatibility from its namespace."
+    },
+    {
       "id": "io.StringDocumentSource",
       "jsExport": "StringDocumentSource",
       "kind": "CLASS",
@@ -3182,7 +3491,7 @@
       "semanticQualifications": [
         "This helper is public because it makes the supported structural API practical in JavaScript; it is not claimed as a Java type translation.",
         "Construct with { authorize(resourceIRI, context) }. The callback must return true for each requested operation; receiving a loader never silently grants access to a new destination.",
-        "load(IRI, { config, purpose, signal }) returns a Promise for a StringDocumentSource. The configuration fixes each operation's behavior profile. Native ontology-document settings and the separate Java JSON-LD context provider settings are consumed by their actual transport boundaries.",
+        "load(IRI, { config, purpose, signal }) returns a Promise for a StringDocumentSource or a replayable StreamDocumentSource. The manager accepts a document IRI when configured with a loader. The configuration fixes each operation's behavior profile. Native ontology-document settings and the separate Java JSON-LD context provider settings are consumed by their actual transport boundaries.",
         "The Node-only adapter authorizes hostname resolution, the pinned IP address, redirects, credentials, resolved local file paths and file reads. It does not use ambient URL credentials or automatically enable network access in a manager.",
         "The read-file context requiresStablePathAncestors=true means its grant also guarantees trusted, stable parent directories throughout acquisition. Attacker-writable directory trees require a caller-owned loader with platform-specific file-handle authorization; portable Node pathname checks cannot provide that containment.",
         "Java ontology documents retain the requested parsing base; contexts use the final document URL. Gzip, raw DEFLATE, XZ and first-entry ZIP input follow the qualified Java provider. Native dependencies, permission decisions and caller cancellation remain host capabilities.",
@@ -19081,21 +19390,30 @@
       "simpleName": "SWRLClassAtom",
       "kind": "INTERFACE",
       "capabilityIds": [
-        "swrl"
+        "swrl.java-structural-subset",
+        "model.structural-equality"
       ],
-      "progress": "NOT_STARTED",
-      "exposure": "NOT_EXPOSED",
+      "progress": "COMPLETE",
+      "exposure": "INTERNAL_ONLY",
       "stability": null,
       "jsExport": null,
       "publicSpecifier": null,
-      "sourceModule": null,
-      "relationship": "INTERNAL",
-      "compatibility": "NOT_APPLICABLE",
-      "disposition": "DEFERRED_NOT_EXPOSED",
-      "supportedMembers": [],
-      "omittedMembers": [],
-      "verification": [],
-      "guidance": "This Java API type is not exposed in the initial package; request or contribute it against the recorded capability before relying on it."
+      "sourceModule": "internal/model/swrl.js",
+      "relationship": "JS_ADAPTATION",
+      "compatibility": "ADAPTED",
+      "disposition": "STRUCTURALLY_SUPPORTED_NOT_NAMED_EXPORT",
+      "supportedMembers": [
+        "Inspection of parsed structural fields",
+        "Structural equality and opt-in kind dispatch"
+      ],
+      "omittedMembers": [
+        "Standalone named constructor",
+        "General SWRL factory and rule execution"
+      ],
+      "verification": [
+        "model/scopedSwrl.test.js"
+      ],
+      "guidance": "Inspect immutable values returned by the named Java-profile loader. The rule has distinct body and head sets and supports direct literal annotations."
     },
     {
       "javaName": "org.semanticweb.owlapi.model.SWRLDArgument",
@@ -19301,21 +19619,30 @@
       "simpleName": "SWRLObjectPropertyAtom",
       "kind": "INTERFACE",
       "capabilityIds": [
-        "swrl"
+        "swrl.java-structural-subset",
+        "model.structural-equality"
       ],
-      "progress": "NOT_STARTED",
-      "exposure": "NOT_EXPOSED",
+      "progress": "COMPLETE",
+      "exposure": "INTERNAL_ONLY",
       "stability": null,
       "jsExport": null,
       "publicSpecifier": null,
-      "sourceModule": null,
-      "relationship": "INTERNAL",
-      "compatibility": "NOT_APPLICABLE",
-      "disposition": "DEFERRED_NOT_EXPOSED",
-      "supportedMembers": [],
-      "omittedMembers": [],
-      "verification": [],
-      "guidance": "This Java API type is not exposed in the initial package; request or contribute it against the recorded capability before relying on it."
+      "sourceModule": "internal/model/swrl.js",
+      "relationship": "JS_ADAPTATION",
+      "compatibility": "ADAPTED",
+      "disposition": "STRUCTURALLY_SUPPORTED_NOT_NAMED_EXPORT",
+      "supportedMembers": [
+        "Inspection of parsed structural fields",
+        "Structural equality and opt-in kind dispatch"
+      ],
+      "omittedMembers": [
+        "Standalone named constructor",
+        "General SWRL factory and rule execution"
+      ],
+      "verification": [
+        "model/scopedSwrl.test.js"
+      ],
+      "guidance": "Inspect immutable values returned by the named Java-profile loader. The rule has distinct body and head sets and supports direct literal annotations."
     },
     {
       "javaName": "org.semanticweb.owlapi.model.SWRLObjectVisitor",
@@ -19389,21 +19716,30 @@
       "simpleName": "SWRLRule",
       "kind": "INTERFACE",
       "capabilityIds": [
-        "swrl"
+        "swrl.java-structural-subset",
+        "model.structural-equality"
       ],
-      "progress": "NOT_STARTED",
-      "exposure": "NOT_EXPOSED",
+      "progress": "COMPLETE",
+      "exposure": "INTERNAL_ONLY",
       "stability": null,
       "jsExport": null,
       "publicSpecifier": null,
-      "sourceModule": null,
-      "relationship": "INTERNAL",
-      "compatibility": "NOT_APPLICABLE",
-      "disposition": "DEFERRED_NOT_EXPOSED",
-      "supportedMembers": [],
-      "omittedMembers": [],
-      "verification": [],
-      "guidance": "This Java API type is not exposed in the initial package; request or contribute it against the recorded capability before relying on it."
+      "sourceModule": "internal/model/swrl.js",
+      "relationship": "JS_ADAPTATION",
+      "compatibility": "ADAPTED",
+      "disposition": "STRUCTURALLY_SUPPORTED_NOT_NAMED_EXPORT",
+      "supportedMembers": [
+        "Inspection of parsed structural fields",
+        "Structural equality and opt-in kind dispatch"
+      ],
+      "omittedMembers": [
+        "Standalone named constructor",
+        "General SWRL factory and rule execution"
+      ],
+      "verification": [
+        "model/scopedSwrl.test.js"
+      ],
+      "guidance": "Inspect immutable values returned by the named Java-profile loader. The rule has distinct body and head sets and supports direct literal annotations."
     },
     {
       "javaName": "org.semanticweb.owlapi.model.SWRLRuleVisitorBase",
@@ -19499,21 +19835,30 @@
       "simpleName": "SWRLVariable",
       "kind": "INTERFACE",
       "capabilityIds": [
-        "swrl"
+        "swrl.java-structural-subset",
+        "model.structural-equality"
       ],
-      "progress": "NOT_STARTED",
-      "exposure": "NOT_EXPOSED",
+      "progress": "COMPLETE",
+      "exposure": "INTERNAL_ONLY",
       "stability": null,
       "jsExport": null,
       "publicSpecifier": null,
-      "sourceModule": null,
-      "relationship": "INTERNAL",
-      "compatibility": "NOT_APPLICABLE",
-      "disposition": "DEFERRED_NOT_EXPOSED",
-      "supportedMembers": [],
-      "omittedMembers": [],
-      "verification": [],
-      "guidance": "This Java API type is not exposed in the initial package; request or contribute it against the recorded capability before relying on it."
+      "sourceModule": "internal/model/swrl.js",
+      "relationship": "JS_ADAPTATION",
+      "compatibility": "ADAPTED",
+      "disposition": "STRUCTURALLY_SUPPORTED_NOT_NAMED_EXPORT",
+      "supportedMembers": [
+        "Inspection of parsed structural fields",
+        "Structural equality and opt-in kind dispatch"
+      ],
+      "omittedMembers": [
+        "Standalone named constructor",
+        "General SWRL factory and rule execution"
+      ],
+      "verification": [
+        "model/scopedSwrl.test.js"
+      ],
+      "guidance": "Inspect immutable values returned by the named Java-profile loader. The rule has distinct body and head sets and supports direct literal annotations."
     },
     {
       "javaName": "org.semanticweb.owlapi.model.UnknownOWLOntologyException",
@@ -27769,14 +28114,14 @@
   ],
   "summary": {
     "namespaceCount": 12,
-    "publicBindingCount": 79,
+    "publicBindingCount": 83,
     "javaTypeCount": 1013,
     "javaDispositionCounts": {
       "PUBLIC_MAPPED": 47,
-      "STRUCTURALLY_SUPPORTED_NOT_NAMED_EXPORT": 76,
+      "STRUCTURALLY_SUPPORTED_NOT_NAMED_EXPORT": 80,
       "FORMAT_IDENTITY_SUPPORTED_NOT_NAMED_EXPORT": 7,
       "INTERNAL_IMPLEMENTATION_ONLY": 2,
-      "DEFERRED_NOT_EXPOSED": 837,
+      "DEFERRED_NOT_EXPOSED": 833,
       "UNSUPPORTED_BY_DESIGN": 44,
       "UNCLASSIFIED": 0
     },

@@ -1,0 +1,1109 @@
+{
+  "id": "obo-maxo",
+  "javaSeries": {
+    "caseId": "2a560b3bf39e713559591d87288ef187cc006d07f63d3847626d718057ec0db0",
+    "executionId": "c268b2c627a9b83f3fb5f5f1ea7f94e354ba6eea1e52cd6c7369e116d9bbc9e5",
+    "cold": [
+      {
+        "axioms": 79250,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 46812224,
+            "peakRssBytes": 113078272,
+            "phase": "before",
+            "rssBytes": 113078272
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 179572504,
+            "peakRssBytes": 560537600,
+            "phase": "after",
+            "rssBytes": 541192192
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-0",
+        "status": "completed",
+        "wallNanos": [
+          1140482800
+        ]
+      },
+      {
+        "axioms": 79250,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 46812224,
+            "peakRssBytes": 112685056,
+            "phase": "before",
+            "rssBytes": 112685056
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 180761616,
+            "peakRssBytes": 540274688,
+            "phase": "after",
+            "rssBytes": 530030592
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-1",
+        "status": "completed",
+        "wallNanos": [
+          1144411600
+        ]
+      },
+      {
+        "axioms": 79250,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 45763648,
+            "peakRssBytes": 112582656,
+            "phase": "before",
+            "rssBytes": 112582656
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 182831208,
+            "peakRssBytes": 537882624,
+            "phase": "after",
+            "rssBytes": 526630912
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-2",
+        "status": "completed",
+        "wallNanos": [
+          1162593900
+        ]
+      }
+    ],
+    "warm": {
+      "axioms": 79250,
+      "checkpoints": [],
+      "networkAttempts": 0,
+      "sampleId": "java-warm-0",
+      "status": "completed",
+      "wallNanos": [
+        440899900,
+        667387600,
+        475156800,
+        499662400,
+        510569700
+      ]
+    },
+    "basis": "70d96fc4b7e5ff60e872b6d3a5c0584e648d39636e4c53bf68ea7cdad28f6e9f",
+    "load": {
+      "status": "completed",
+      "ontology": {
+        "identity": {
+          "ontologyIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+          "versionIRI": "http://purl.obolibrary.org/obo/maxo/releases/2026-01-15/maxo.owl"
+        },
+        "counts": {
+          "axioms": 79250,
+          "directImports": 0,
+          "ontologyAnnotations": 7,
+          "anonymousIndividuals": 0
+        },
+        "imports": [],
+        "closure": [
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/maxo/releases/2026-01-15/maxo.owl"
+          }
+        ],
+        "unparsedRdf": []
+      }
+    }
+  },
+  "cases": [
+    {
+      "caseId": "1c24e942859991d31e70f4386e5cb50a78cac72ce9a653f74e8c357ff7771efe",
+      "executionId": "f422e669df52d4a0349b75114fafd49cd499494691bf4e6c703dc8e0c5f17e50",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "parsingMode": "strict"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+          "parsingMode": "strict",
+          "remoteImports": false,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 79250,
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/maxo/releases/2026-01-15/maxo.owl"
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/maxo.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/maxo/releases/2026-01-15/maxo.owl"
+          },
+          "imports": [],
+          "ontologyAnnotations": 7,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/maxo/releases/2026-01-15/maxo.owl"
+            },
+            "counts": {
+              "axioms": 79250,
+              "directImports": 0,
+              "ontologyAnnotations": 7,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/maxo/releases/2026-01-15/maxo.owl"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "functionalReparse": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/maxo/releases/2026-01-15/maxo.owl"
+            },
+            "counts": {
+              "axioms": 79250,
+              "directImports": 0,
+              "ontologyAnnotations": 7,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/maxo/releases/2026-01-15/maxo.owl"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 173079200
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 79250,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 16726312,
+                "externalBytes": 37858198,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14863448,
+                "peakRssBytes": 138551296,
+                "phase": "before",
+                "rssBytes": 138551296
+              },
+              {
+                "arrayBufferBytes": 10585818,
+                "externalBytes": 31585475,
+                "heapTotalBytes": 264982528,
+                "heapUsedBytes": 195540808,
+                "peakRssBytes": 385028096,
+                "phase": "after",
+                "rssBytes": 383733760
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              2722180800
+            ]
+          },
+          {
+            "axioms": 79250,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 16726312,
+                "externalBytes": 37858198,
+                "heapTotalBytes": 29466624,
+                "heapUsedBytes": 14859024,
+                "peakRssBytes": 137773056,
+                "phase": "before",
+                "rssBytes": 137773056
+              },
+              {
+                "arrayBufferBytes": 11765466,
+                "externalBytes": 32765123,
+                "heapTotalBytes": 264593408,
+                "heapUsedBytes": 179723192,
+                "peakRssBytes": 385462272,
+                "phase": "after",
+                "rssBytes": 385462272
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              2805890400
+            ]
+          },
+          {
+            "axioms": 79250,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 16726312,
+                "externalBytes": 37858198,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14881424,
+                "peakRssBytes": 138211328,
+                "phase": "before",
+                "rssBytes": 138211328
+              },
+              {
+                "arrayBufferBytes": 11765466,
+                "externalBytes": 32765123,
+                "heapTotalBytes": 263929856,
+                "heapUsedBytes": 187087064,
+                "peakRssBytes": 386105344,
+                "phase": "after",
+                "rssBytes": 384520192
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              2714220300
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 79250,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            2738839900,
+            2862098400,
+            2628202000,
+            2526740500,
+            2517531200
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "2a560b3bf39e713559591d87288ef187cc006d07f63d3847626d718057ec0db0",
+        "executionId": "c268b2c627a9b83f3fb5f5f1ea7f94e354ba6eea1e52cd6c7369e116d9bbc9e5"
+      }
+    },
+    {
+      "caseId": "2a560b3bf39e713559591d87288ef187cc006d07f63d3847626d718057ec0db0",
+      "executionId": "c268b2c627a9b83f3fb5f5f1ea7f94e354ba6eea1e52cd6c7369e116d9bbc9e5",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "compatible"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+          "parsingMode": "compatible",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 79250,
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/maxo/releases/2026-01-15/maxo.owl"
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/maxo.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/maxo/releases/2026-01-15/maxo.owl"
+          },
+          "imports": [],
+          "ontologyAnnotations": 7,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/maxo/releases/2026-01-15/maxo.owl"
+            },
+            "counts": {
+              "axioms": 79250,
+              "directImports": 0,
+              "ontologyAnnotations": 7,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/maxo/releases/2026-01-15/maxo.owl"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "functionalReparse": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/maxo/releases/2026-01-15/maxo.owl"
+            },
+            "counts": {
+              "axioms": 79250,
+              "directImports": 0,
+              "ontologyAnnotations": 7,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/maxo/releases/2026-01-15/maxo.owl"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 183775300
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 79250,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 16726312,
+                "externalBytes": 37858203,
+                "heapTotalBytes": 29204480,
+                "heapUsedBytes": 14855672,
+                "peakRssBytes": 138293248,
+                "phase": "before",
+                "rssBytes": 138293248
+              },
+              {
+                "arrayBufferBytes": 11369326,
+                "externalBytes": 32369803,
+                "heapTotalBytes": 279900160,
+                "heapUsedBytes": 206572096,
+                "peakRssBytes": 403546112,
+                "phase": "after",
+                "rssBytes": 403546112
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              2636688700
+            ]
+          },
+          {
+            "axioms": 79250,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 16726312,
+                "externalBytes": 37858203,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14863376,
+                "peakRssBytes": 138514432,
+                "phase": "before",
+                "rssBytes": 138514432
+              },
+              {
+                "arrayBufferBytes": 11369326,
+                "externalBytes": 32369803,
+                "heapTotalBytes": 280551424,
+                "heapUsedBytes": 206303056,
+                "peakRssBytes": 402993152,
+                "phase": "after",
+                "rssBytes": 402993152
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              2622155400
+            ]
+          },
+          {
+            "axioms": 79250,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 16726312,
+                "externalBytes": 37858203,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14870600,
+                "peakRssBytes": 138678272,
+                "phase": "before",
+                "rssBytes": 138678272
+              },
+              {
+                "arrayBufferBytes": 11369326,
+                "externalBytes": 32369803,
+                "heapTotalBytes": 280162304,
+                "heapUsedBytes": 207386216,
+                "peakRssBytes": 404234240,
+                "phase": "after",
+                "rssBytes": 404234240
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              2594792400
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 79250,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            2356531000,
+            2461258600,
+            2397207700,
+            2381569000,
+            2381392800
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "2a560b3bf39e713559591d87288ef187cc006d07f63d3847626d718057ec0db0",
+        "executionId": "c268b2c627a9b83f3fb5f5f1ea7f94e354ba6eea1e52cd6c7369e116d9bbc9e5"
+      }
+    },
+    {
+      "caseId": "7b78021249ccd07e3ecc6e871e214521a7a9d356243e200ebf7680c7081a0740",
+      "executionId": "a7810c555cbd7d0c40d18def3a10c56142198434afa21dc2645a52af193e9ddc",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "parsingMode": "compatible"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+          "parsingMode": "compatible",
+          "remoteImports": false,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 79250,
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/maxo/releases/2026-01-15/maxo.owl"
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/maxo.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/maxo/releases/2026-01-15/maxo.owl"
+          },
+          "imports": [],
+          "ontologyAnnotations": 7,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "strict": false,
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat",
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+          "loadAnnotationAxioms": true
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/maxo/releases/2026-01-15/maxo.owl"
+            },
+            "counts": {
+              "axioms": 79250,
+              "directImports": 0,
+              "ontologyAnnotations": 7,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/maxo/releases/2026-01-15/maxo.owl"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "functionalReparse": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/maxo/releases/2026-01-15/maxo.owl"
+            },
+            "counts": {
+              "axioms": 79250,
+              "directImports": 0,
+              "ontologyAnnotations": 7,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/maxo/releases/2026-01-15/maxo.owl"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 179818600
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 79250,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 16726312,
+                "externalBytes": 37858192,
+                "heapTotalBytes": 29466624,
+                "heapUsedBytes": 14857992,
+                "peakRssBytes": 138121216,
+                "phase": "before",
+                "rssBytes": 138121216
+              },
+              {
+                "arrayBufferBytes": 6504616,
+                "externalBytes": 27504273,
+                "heapTotalBytes": 218836992,
+                "heapUsedBytes": 166484224,
+                "peakRssBytes": 393080832,
+                "phase": "after",
+                "rssBytes": 330719232
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              3034523100
+            ]
+          },
+          {
+            "axioms": 79250,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 16726312,
+                "externalBytes": 37858192,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14877216,
+                "peakRssBytes": 138993664,
+                "phase": "before",
+                "rssBytes": 138993664
+              },
+              {
+                "arrayBufferBytes": 6504616,
+                "externalBytes": 27504273,
+                "heapTotalBytes": 230985728,
+                "heapUsedBytes": 155787544,
+                "peakRssBytes": 380645376,
+                "phase": "after",
+                "rssBytes": 365293568
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              3116184800
+            ]
+          },
+          {
+            "axioms": 79250,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 16726312,
+                "externalBytes": 37858192,
+                "heapTotalBytes": 29466624,
+                "heapUsedBytes": 14861400,
+                "peakRssBytes": 138145792,
+                "phase": "before",
+                "rssBytes": 138145792
+              },
+              {
+                "arrayBufferBytes": 6504616,
+                "externalBytes": 27504273,
+                "heapTotalBytes": 219099136,
+                "heapUsedBytes": 177709304,
+                "peakRssBytes": 414998528,
+                "phase": "after",
+                "rssBytes": 353669120
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              3295085200
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 79250,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            3003500100,
+            2959290200,
+            2996446000,
+            2955115700,
+            3028252900
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "2a560b3bf39e713559591d87288ef187cc006d07f63d3847626d718057ec0db0",
+        "executionId": "c268b2c627a9b83f3fb5f5f1ea7f94e354ba6eea1e52cd6c7369e116d9bbc9e5"
+      }
+    },
+    {
+      "caseId": "aa2cc96910dc638f930e397ffdac6caf79cefedae3ca3f6a99e37d794c7b892b",
+      "executionId": "e6881e362c8b228e0b5ea7f9671f3d40d6dc367c2e25d19714f3ac74166fe188",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "strict"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+          "parsingMode": "strict",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 79250,
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/maxo/releases/2026-01-15/maxo.owl"
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/maxo.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/maxo/releases/2026-01-15/maxo.owl"
+          },
+          "imports": [],
+          "ontologyAnnotations": 7,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "documentIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+          "missingImports": "THROW_EXCEPTION",
+          "format": "RDFXMLDocumentFormat",
+          "syntax": "rdfxml",
+          "strict": false,
+          "loadAnnotationAxioms": true
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/maxo/releases/2026-01-15/maxo.owl"
+            },
+            "counts": {
+              "axioms": 79250,
+              "directImports": 0,
+              "ontologyAnnotations": 7,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/maxo/releases/2026-01-15/maxo.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "functionalReparse": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/maxo/releases/2026-01-15/maxo.owl"
+            },
+            "counts": {
+              "axioms": 79250,
+              "directImports": 0,
+              "ontologyAnnotations": 7,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/maxo/releases/2026-01-15/maxo.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 179270500
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 79250,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 16726312,
+                "externalBytes": 37858191,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14853408,
+                "peakRssBytes": 138825728,
+                "phase": "before",
+                "rssBytes": 138825728
+              },
+              {
+                "arrayBufferBytes": 10239438,
+                "externalBytes": 31239095,
+                "heapTotalBytes": 275415040,
+                "heapUsedBytes": 191810416,
+                "peakRssBytes": 395608064,
+                "phase": "after",
+                "rssBytes": 395608064
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              2553596000
+            ]
+          },
+          {
+            "axioms": 79250,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 16726312,
+                "externalBytes": 37858191,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14876712,
+                "peakRssBytes": 138739712,
+                "phase": "before",
+                "rssBytes": 138739712
+              },
+              {
+                "arrayBufferBytes": 10239438,
+                "externalBytes": 31239095,
+                "heapTotalBytes": 274886656,
+                "heapUsedBytes": 197406248,
+                "peakRssBytes": 394838016,
+                "phase": "after",
+                "rssBytes": 394838016
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              2500107900
+            ]
+          },
+          {
+            "axioms": 79250,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 16726312,
+                "externalBytes": 37858191,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14861392,
+                "peakRssBytes": 137969664,
+                "phase": "before",
+                "rssBytes": 137969664
+              },
+              {
+                "arrayBufferBytes": 10239438,
+                "externalBytes": 31239095,
+                "heapTotalBytes": 275804160,
+                "heapUsedBytes": 182969984,
+                "peakRssBytes": 395747328,
+                "phase": "after",
+                "rssBytes": 395747328
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              2527126500
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 79250,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            2403428700,
+            2330936500,
+            2300824200,
+            2307977700,
+            2315450000
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "2a560b3bf39e713559591d87288ef187cc006d07f63d3847626d718057ec0db0",
+        "executionId": "c268b2c627a9b83f3fb5f5f1ea7f94e354ba6eea1e52cd6c7369e116d9bbc9e5"
+      }
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "scenario": "direct-load",
+    "scenarioVersion": 1,
+    "input": {
+      "byteLength": 16448041,
+      "documentIRI": "http://purl.obolibrary.org/obo/maxo.owl",
+      "id": "obo-maxo",
+      "sha256": "22c57deb7c95e932f578e95f97d3382cd97d6180637ac892b3cd02778c56f8b5",
+      "syntax": "rdfxml"
+    },
+    "imports": [],
+    "importPolicy": "mapped",
+    "observationPoint": "public-direct-load"
+  }
+}

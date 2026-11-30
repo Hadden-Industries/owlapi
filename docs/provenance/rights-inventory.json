@@ -3,21 +3,21 @@
   "schemaVersion": 2,
   "package": {
     "name": "@hadden-industries/owlapi",
-    "version": "0.1.0-rc.3",
+    "version": "0.1.0",
     "repository": "https://github.com/Hadden-Industries/owlapi",
     "scopeAuthority": {
       "method": "npm pack --dry-run --json plus local source-byte hashing",
-      "fileCount": 198,
-      "sourceManifestSha256": "2a1e21fbb1932208f8383cf2fd81aa53d5a5212ad01b17752e220aa06fad8d82"
+      "fileCount": 227,
+      "sourceManifestSha256": "b0eb14fa5915292dad491ccea70e5c8e56f0fd59fbb65e3a7aa29cda476ac759"
     }
   },
   "review": {
-    "status": "PENDING_HUMAN_REVIEW",
-    "factsSha256": "35d5f447266038ef5137d2450821bac9eb08f122de5d1a1d3c636fb4a7066d6e",
-    "reviewer": null,
-    "reviewedOn": null,
-    "capacity": null,
-    "conclusion": null,
+    "status": "REVIEWED",
+    "factsSha256": "78385b6bb399195f881e4ca36a8eb9c568df5845cfa22b72b0e1baa654ffaa52",
+    "reviewer": "Maksym Shostak",
+    "reviewedOn": "2026-11-30",
+    "capacity": "Project rights owner",
+    "conclusion": "Approved the refreshed 227-file OwlAPI 0.1.0 package scope and its binding to the reviewed third-party inventory containing string_decoder 1.4.0.",
     "digestAlgorithm": "sha256-sorted-json-v1"
   },
   "contributors": [
@@ -91,7 +91,7 @@
       "rightsHolder": "Original component holders identified in the complete retained notices; Maksym Shostak for project-authored modifications and metadata",
       "licenceBasis": "BSD-3-Clause (jsonld and rdf-canonize), Apache-2.0 (canonicalize), ISC (lru-cache and yallist), MIT (setimmediate and rolldown runtime); AGPL-3.0-only for project-authored modifications and metadata",
       "source": "internal/parsing/jsonld/provider/build-manifest.json",
-      "distributionAuthority": "Original permissive component grants with complete notices packed under provider/licenses; the approved two-file source change and all build inputs and outputs are recorded in the manifest.",
+      "distributionAuthority": "Original permissive component grants with complete notices packed under provider/licenses; the approved context-count and quad-emission source changes and all build inputs and outputs are recorded in the manifest.",
       "rationale": "Generated executable dependency material remains separately attributed from the project's independently authored source. The seven individual components and notice hashes are recorded in the third-party-material inventory."
     },
     {
@@ -152,9 +152,9 @@
   "externalDependencies": {
     "bundled": true,
     "authority": "docs/provenance/third-party-material.json",
-    "inventoryFactsSha256": "211e208fe84072e033954e9ba176d2794ba952a129b8cbe400bf38e721a840f2",
+    "inventoryFactsSha256": "434d48027dd8e277f8f19b8e52a8f11876f09c87be4dfa8dd420bcdfc595ea90",
     "noticeRule": "Ordinary npm dependencies are installed separately under their own licences. The generated JSON-LD provider embeds seven separately inventoried components and retains their complete original licences and notices under internal/parsing/jsonld/provider/licenses/. The provider manifest binds the incorporated source, approved modifications, generated runtime and output."
   },
   "unresolvedExternalContributions": [],
-  "conclusion": "Every material class in the machine-defined 0.1.0-rc.3 tarball scope has an identified distribution basis, the bound third-party-material inventory records no unresolved production licence conclusion, and no unresolved external copyrightable contribution is recorded."
+  "conclusion": "Each path in the machine-defined 0.1.0 candidate packlist maps to one material class with a recorded distribution basis. The bound third-party inventory records licence evidence for every production component, and the external contribution register has no unresolved entries."
 }

@@ -27,7 +27,7 @@
     "maxSniffBytes": {
       "value": 8192,
       "unit": "bytes",
-      "failure": "RESOURCE_LIMIT_EXCEEDED"
+      "outcome": "Detector receives the complete UTF-8 prefix within the configured window after leading trivia."
     },
     "maxInputBytes": {
       "value": 33554432,

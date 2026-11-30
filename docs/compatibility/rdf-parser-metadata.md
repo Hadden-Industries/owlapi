@@ -4,6 +4,7 @@ This contract implements the [bounded consumer plan](../plans/2026-10-02-rdf-con
 The [behavior profiles](behavior-profiles.md) now distinguish released Java metadata from the retained normative reconstruction metadata.
 The table below describes `normative-v1`.
 For `java-owlapi-5.5.1`, `getTripleCount()` counts source statement occurrences before dataset deduplication, and `getHeaderState()` keeps the released Java consumer's constant `PARSED_ONE_HEADER`, even for zero or multiple explicit ontology headers.
+`getGuessedDeclarations()` returns an empty collection after the Java parser clears its state.
 
 The independently replayed `ObserveParserSelection` rows and `model/behaviorParserSelection.test.js` bind these results.
 Record the manager's profile alongside metadata when comparing it.
@@ -44,6 +45,11 @@ A real RDF parse replaces caller-supplied loader metadata with its own result.
 | `getHeaderState()`         | One of `PARSED_ZERO_HEADERS`, `PARSED_ONE_HEADER`, `PARSED_MULTIPLE_HEADERS`, counting distinct explicit `rdf:type owl:Ontology` subjects in that graph.                                                                                                                                                                                   |
 | `getUnparsedTriples()`     | Frozen array of frozen `{subject, predicate, object}` records. Each term has `termType` and `value`; a literal also has `language` and `datatype: {termType: "NamedNode", value}`, and optionally `direction`. Exact lexical strings survive. These are RDF/JS-shaped data records, not Java RDFTriple wrappers or live RDF datasets.      |
 | `getGuessedDeclarations()` | Frozen array of `{iri: IRI, entityType: OWLObjectKind}` records for entity roles used in the reconstructed document without explicit local/imported declarations or built-in status. Unused imported roles are excluded. This is the JavaScript counterpart to Java's Class-valued multimap and does not itself create declaration axioms. |
+
+For JSON-LD, `maxQuads` counts each provider-produced statement before retention, including list statements and occurrences later filtered or deduplicated.
+Java metadata counts well-formed emitted occurrences.
+Normative metadata counts distinct triples in the selected reconstruction graph.
+The emission ceiling applies after JSON-LD expansion and node-map creation.
 
 Blank-node identifiers belong to the containing document metadata.
 Keep that association when copying records into a consumer model; matching labels from separate documents are not an identity guarantee.

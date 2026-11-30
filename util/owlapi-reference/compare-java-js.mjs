@@ -1,0 +1,3082 @@
+import { createHash, randomUUID } from "node:crypto";
+import { lstat, mkdir, readFile, rm } from "node:fs/promises";
+import { dirname, isAbsolute, join, posix, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
+import { readControllerBlob } from "../../scripts/release-controller-blob.mjs";
+import { PACKAGE_VERSION } from "../../scripts/package-identity.mjs";
+import {
+  campaignEnvironment,
+  campaignSubject,
+  publishCampaignRecord,
+} from "./comparison-campaign.mjs";
+import { gitContentFingerprints } from "./comparison-report-git.mjs";
+import {
+  fetchRegistryMetadata,
+  installRegistryConsumer,
+  verifyRegistryInstallation,
+} from "../../scripts/public-registry-consumer.mjs";
+import {
+  comparisonCatalogue,
+  resolveComparisonFixture,
+  verifyPinnedFile,
+} from "./comparison-fixtures.mjs";
+import {
+  comparisonIdentity,
+  comparisonImportRequests,
+  exactComparedDocuments,
+  matchesComparisonImportClosure,
+  matchesOntologyClosure,
+  publishComparisonFile,
+  publishComparisonJson,
+  readCompletedComparisonFile,
+  recordedNativeRdfXmlRoundTrip,
+  sha256,
+  isRetryableStrictRefusal,
+} from "./comparison-evidence.mjs";
+import {
+  admitPinnedSourceClasspath,
+  admitReleasedClasspath,
+  comparisonJavaTools,
+  compileComparisonOracle,
+  executeComparisonProcess,
+} from "./comparison-oracle.mjs";
+import {
+  isolatedLoadReport,
+  hasMemoryCheckpoints,
+  loadPerformanceReport,
+  measureComparisonWorker,
+  planJavaLoadSeries,
+} from "./comparison-performance.mjs";
+import {
+  runBenchmarkApiSemanticsComparison,
+  runBenchmarkComparison,
+  runBenchmarkIoComparison,
+} from "./comparison-benchmarks.mjs";
+import {
+  isReferenceCapture,
+  runReferenceCapture,
+} from "./comparison-reference-captures.mjs";
+import {
+  corpusQualificationRoster,
+  corpusQualificationShards,
+  installedDependencyGraphIdentity,
+  reconcileCorpusReceipts,
+} from "./comparison-release-evidence.mjs";
+import {
+  comparisonNodeHeapFlag,
+  runNodeHeapComparison,
+  runWindowsComparisonJob,
+} from "./comparison-job.mjs";
+import { normalizeTransportCapture } from "./comparison-transport.mjs";
+import {
+  matchesRecordedIfcowlMismatch,
+  reconcileIfcowlSingletonUnions,
+  recordedIfcowlSuite,
+} from "./comparison-ifcowl.mjs";
+import {
+  compareExpandedRdfXmlDocuments,
+  matchesOriginalRdfXml,
+} from "./comparison-rdfxml-expansion.mjs";
+import { runFormatPerformance } from "./comparison-format-performance.mjs";
+import { runRdfXmlCorpusComparison } from "./comparison-rdfxml-corpus.mjs";
+import { verifyWriterStages } from "./comparison-writer.mjs";
+import { verifyProfileStages } from "./comparison-profile.mjs";
+import { runCanonicalVowlProfileContract } from "./run-profile-contract.mjs";
+import { runWriterConfigurationContract } from "./run-writer-configuration-contract.mjs";
+import {
+  assertRegistryQualificationOutputDirectory,
+  assertSourceQualificationOutputDirectory,
+  captureSourceIdentity,
+  installedContentDigest,
+  installCandidate,
+  loadPublicApi,
+} from "./comparison-subject.mjs";
+import {
+  comparisonCases,
+  documentIdentity,
+  literalScenarios,
+  normativeProfile,
+  selectsPublicBehavior,
+  selectsVowl,
+  selectsWriter,
+} from "./comparison-cases.mjs";
+
+export { comparisonCases };
+
+import { matchesScopedRules } from "./comparison-scoped-swrl.mjs";
+
+const repository = fileURLToPath(new URL("../../", import.meta.url));
+const comparisonInputs = [
+  "./compare-java-js.mjs",
+  "./comparison-campaign.mjs",
+  "../third-party-evidence/archive-evidence.mjs",
+  "../third-party-evidence/digests.mjs",
+  "../../scripts/release-controller-blob.mjs",
+  "./comparison-report-git.mjs",
+  "./comparison-frozen-baselines.mjs",
+  "./comparison-cases.mjs",
+  "./comparison-scoped-swrl.mjs",
+  "./comparison-ifcowl.mjs",
+  "./comparison-rdfxml-expansion.mjs",
+  "./ExpandRdfXmlEntities.java",
+  "./run-comparison-js.mjs",
+  "./comparison-evidence.mjs",
+  "./comparison-fixtures.mjs",
+  "./comparison-fixtures.json",
+  "./comparison-fixture-recovery.json",
+  "./comparison-job.mjs",
+  "./run-comparison-job.ps1",
+  "./comparison-oracle.mjs",
+  "./java-helper-build-cache.mjs",
+  "./historical-reference-distribution.mjs",
+  "./reference-publication-catalogue.json",
+  "./OntologyReferenceContract.java",
+  "./ComparisonMemoryCheckpoint.java",
+  "./OntologyStructuralComparison.java",
+  "./RunOntologyComparisonCase.java",
+  "./RunWithClasspath.java",
+  "./comparison-performance.mjs",
+  "./comparison-benchmarks.mjs",
+  "../benchmark-owlapi-java-parity.mjs",
+  "../generate-owlapi-benchmark-fixtures.cjs",
+  "./BenchmarkPublicApiSurface.java",
+  "./run-java-observation.mjs",
+  "../verify-benchmark-api-semantics.mjs",
+  "./VerifyBenchmarkApiSemantics.java",
+  "./comparison-release-evidence.mjs",
+  "./comparison-subject.mjs",
+  "./run-import-closure-contract.mjs",
+  "./comparison-writer.mjs",
+  "./comparison-writer-fixtures.mjs",
+  "./run-writer-configuration-contract.mjs",
+  "./run-ontology-parsing-contract.mjs",
+  "./RunOntologyParsingContract.java",
+  "./RunWriterConfigurationContract.java",
+  "./comparison-profile.mjs",
+  "./run-profile-contract.mjs",
+  "./RunOWL2DLProfile.java",
+  "./comparison-configuration.mjs",
+  "./comparison-mutation.mjs",
+  "./comparison-load-publication.mjs",
+  "./comparison-storage.mjs",
+  "./OntologyStorageComparison.java",
+  "./comparison-literal-construction.mjs",
+  "./OntologyLiteralComparison.java",
+  "./comparison-query.mjs",
+  "./OntologyQueryComparison.java",
+  "./comparison-parser-behavior.mjs",
+  "./OntologyParserBehaviorComparison.java",
+  "./comparison-profile-identity.mjs",
+  "./comparison-locality.mjs",
+  "./OntologyLocalityComparison.java",
+  "./comparison-xml-provider.mjs",
+  "./OntologyXmlProviderComparison.java",
+  "./comparison-jsonld.mjs",
+  "./OntologyJsonLdComparison.java",
+  "./comparison-transport.mjs",
+  "./OntologyTransportComparison.java",
+  "./ObserveNetworkContracts.java",
+  "./ObserveCompressionContracts.java",
+  "./ObserveJsonLdTransport.java",
+  "../../docs/compatibility/profiles/java-owlapi-5.5.1/central-observations.json",
+  "./pinned-version.json",
+  "./validate-released-oracle.mjs",
+  "../../docs/compatibility/profiles/java-owlapi-5.5.1/java-dependencies.lock.json",
+  "../../scripts/canonical-json.mjs",
+  "../../scripts/java-toolchain.mjs",
+  "../../scripts/public-registry-consumer.mjs",
+  "../../scripts/public-registry-read.mjs",
+  "../../scripts/package-identity.mjs",
+  "../../.java-version",
+  "../../package-lock.json",
+  "../../test/consumers/browser/import-map/reference-import-map.json",
+];
+
+/** Read the literal method roster from its own Git revision without executing historical JS. */
+export function measuredMethodPaths(source) {
+  const match =
+    /^const comparisonInputs\s*=\s*(\[(?:\s*"(?:\.{1,2}\/)[a-zA-Z0-9._/-]+"\s*,?)*\s*\]);/mu.exec(
+      source,
+    );
+  if (!match)
+    throw Error(
+      "A recoverable comparison method needs its declared input roster",
+    );
+  const paths = JSON.parse(match[1].replace(/,\s*\]$/u, "]"));
+  if (
+    !paths.includes("./compare-java-js.mjs") ||
+    new Set(paths).size !== paths.length
+  )
+    throw Error("Invalid measured comparison method roster");
+  return paths;
+}
+export async function captureHarnessIdentity(commit) {
+  if (commit) {
+    const roster = measuredMethodPaths(
+      readControllerBlob(
+        commit,
+        "util/owlapi-reference/compare-java-js.mjs",
+        repository,
+      ).toString("utf8"),
+    );
+    const paths = roster.map((path) =>
+      posix.normalize("util/owlapi-reference/" + path),
+    );
+    const blobs = new Map(
+      (await gitContentFingerprints(repository, commit, paths)).map((f) => [
+        f.path,
+        f.sha256,
+      ]),
+    );
+    return comparisonIdentity(
+      roster.map((path, i) => [path, blobs.get(paths[i])]),
+    );
+  }
+  const files = [];
+  for (const path of comparisonInputs) {
+    files.push([path, sha256(await readFile(new URL(path, import.meta.url)))]);
+  }
+  return comparisonIdentity(files);
+}
+const jsWorker = fileURLToPath(
+  new URL("./run-comparison-js.mjs", import.meta.url),
+);
+const processExecPath = process.execPath;
+const normativeObservation = {
+  configuration: "normativeCopy",
+  mutation: "normativeMutation",
+  loadPublication: "normativeLoadPublication",
+  storage: "normativeStorage",
+  literalConstruction: "normativeLiteralConstruction",
+  queryBehavior: "normativeQueryBehavior",
+  parserBehavior: "normativeParserBehavior",
+  profileIdentity: "profileBindings",
+  localityBehavior: "normativeLocalityBehavior",
+  xmlProvider: "normativeXmlProvider",
+  jsonLdFirstStructure: "normativeJsonLdFirstStructure",
+  jsonLdContextProvider: "normativeJsonLdContextProvider",
+  transport: "normativeTransport",
+};
+const referenceCheckout = (options) =>
+  options.referenceCheckout ?? process.env.OWLAPI_REFERENCE_CHECKOUT;
+const referenceDistribution = (options) =>
+  options.referenceDistribution ?? process.env.OWLAPI_REFERENCE_DISTRIBUTION;
+
+const matchesNativeVersion = (version, oracle) =>
+  version === oracle.version ||
+  (oracle.kind === "pinned-source" &&
+    typeof version === "string" &&
+    version.startsWith(oracle.version + "."));
+const errorRecord = (error) => ({
+  status: "failed",
+  category: error.code ?? error.name,
+  message: String(error.message),
+});
+
+async function resolvedDocuments(entry, environment, prepare) {
+  const cache = new Map();
+  const resolveDocument = async (fixture) => {
+    if (!cache.has(fixture)) {
+      cache.set(fixture, {
+        ...documentIdentity(fixture),
+        path: await resolveComparisonFixture(fixture, environment, prepare),
+      });
+    }
+    return cache.get(fixture);
+  };
+  const document = await resolveDocument(entry.input);
+  const imports = [];
+  for (const [ontologyIRI, fixture] of entry.imports) {
+    imports.push({ ontologyIRI, ...(await resolveDocument(fixture)) });
+  }
+  const originalRdfXml = entry.originalRdfXml
+    ? {
+        document: await resolveDocument(entry.originalRdfXml),
+        limits: entry.definition.originalRdfXml.limits,
+      }
+    : undefined;
+  return { document, imports, originalRdfXml };
+}
+
+async function observeJs(request, directory, environment) {
+  const requestPath = join(directory, "js-request.json");
+  await publishComparisonJson(directory, "js-request.json", request);
+  const resultPath = join(directory, "js-load.json");
+  const process = await executeComparisonProcess(
+    processExecPath,
+    [...nodeHeapArguments(environment), jsWorker, requestPath, resultPath],
+    {
+      cwd: directory,
+      timeout: environment.timeoutMs ?? 120_000,
+    },
+  );
+  if (process.exitCode !== 0) {
+    throw new Error(
+      `JS worker failed (${process.exitCode}): ${process.stderr}`,
+    );
+  }
+  return readCompletedComparisonFile({
+    caseId: request.caseId,
+    executionId: request.executionId,
+    stage: "js-load",
+    resultPath,
+    stdout: process.stdout,
+    maxResultBytes: environment.maxResultBytes ?? 128 * 1024 * 1024,
+  });
+}
+
+function matchesExpectedLoadOutcomes(definition, js, native) {
+  const expected = definition.expectedLoadRefusals;
+  const jsLoad = js.load;
+  const javaLoad = native.javaLoad;
+  const requests = comparisonImportRequests(definition.imports, js, native);
+  const { identity, diagnostic, statement, collisionIdentities } = expected.js;
+  const details = jsLoad?.details;
+  const resolvedMappedImports = requests.javascript;
+  let matchesJsFailure;
+  if (collisionIdentities) {
+    matchesJsFailure =
+      details?.reason === expected.js.reason &&
+      Array.isArray(jsLoad.collisionIdentities) &&
+      comparisonIdentity(
+        jsLoad.collisionIdentities.map(comparisonIdentity).sort(),
+      ) ===
+        comparisonIdentity(
+          collisionIdentities.map(comparisonIdentity).sort(),
+        ) &&
+      resolvedMappedImports;
+  } else if (statement) {
+    matchesJsFailure =
+      details?.graph === statement.graph &&
+      details.subject === statement.subject &&
+      details.predicate === statement.predicate &&
+      typeof details.object === "string" &&
+      sha256(details.object) === statement.objectSha256 &&
+      resolvedMappedImports;
+  } else {
+    matchesJsFailure =
+      details?.resource === expected.js.resource &&
+      details?.limit === expected.js.limit &&
+      details?.observed > expected.js.limit &&
+      js.importRequests?.length === 0;
+  }
+  const matchesJs = identity
+    ? jsLoad?.status === "completed" &&
+      jsLoad.identity?.ontologyIRI === identity.ontologyIRI &&
+      jsLoad.identity.versionIRI === identity.versionIRI &&
+      Number.isSafeInteger(jsLoad.axioms) &&
+      jsLoad.axioms > 0 &&
+      jsLoad.diagnostics?.some(
+        ({ documentIRI, diagnostics }) =>
+          documentIRI === definition.input.documentIRI &&
+          diagnostics.some(
+            ({ code, iri }) =>
+              code === diagnostic.code && iri === diagnostic.iri,
+          ),
+      ) &&
+      resolvedMappedImports
+    : jsLoad?.status === "failed" &&
+      jsLoad.phase === "load" &&
+      jsLoad.category === expected.js.category &&
+      matchesJsFailure;
+  const { ontology } = javaLoad ?? {};
+  const javaCompleted = expected.java.identity !== undefined;
+  const matchesJava = javaCompleted
+    ? javaLoad?.status === "completed" &&
+      native.oracleVersion === expected.java.oracleVersion &&
+      ontology?.identity &&
+      comparisonIdentity(ontology.identity) ===
+        comparisonIdentity(expected.java.identity) &&
+      ontology.counts?.axioms === expected.java.axioms &&
+      ontology.unparsedRdf?.length === 0 &&
+      matchesOntologyClosure(ontology.closure, expected.java.closure)
+    : javaLoad?.status === "failed" &&
+      javaLoad.phase === "load" &&
+      javaLoad.category === expected.java.category &&
+      javaLoad.diagnosticCode === expected.java.diagnosticCode &&
+      javaLoad.resource === expected.java.resource &&
+      (!collisionIdentities ||
+        (javaLoad.collisionIdentity &&
+          collisionIdentities.some(
+            ({ ontologyIRI, versionIRI }) =>
+              javaLoad.collisionIdentity.ontologyIRI === ontologyIRI &&
+              javaLoad.collisionIdentity.versionIRI === versionIRI,
+          )));
+  return (
+    matchesJs &&
+    matchesJava &&
+    [
+      "jdk.xml.entityExpansionLimit",
+      "jdk.xml.totalEntitySizeLimit",
+      "jdk.xml.maxGeneralEntitySizeLimit",
+      "jdk.xml.maxParameterEntitySizeLimit",
+    ].every((property) => native.xmlSettings?.[property] === null) &&
+    native.xmlSettings?.["javax.xml.accessExternalDTD"] === "" &&
+    native.xmlSettings?.["javax.xml.accessExternalSchema"] === "" &&
+    native.structure?.status ===
+      (javaCompleted ? "not-requested" : "blocked") &&
+    [
+      js.functional,
+      js.functionalReload,
+      js.documentModels,
+      js.merge,
+      js.rdfXmlWrite,
+      js.rdfXmlReload,
+      native.javaModel,
+      native.documentComparisons,
+      native.merge,
+      native.javaRdfXmlRoundTrip,
+      native.javaDefaultRdfXmlRoundTrip,
+      native.functionalReparse,
+      native.jsFunctionalRoundTrip,
+      native.jsRdfXmlRoundTrip,
+      native.closurePropagation,
+    ].every((stage) => stage === undefined) &&
+    requests.java
+  );
+}
+
+function matchesExpectedJsRdfXmlWriteRefusal(js, native, expected) {
+  const write = js.rdfXmlWrite;
+  const cause = write?.causes?.[0];
+  const statement = cause?.details;
+  return (
+    write?.status === "failed" &&
+    write.phase === "save" &&
+    write.category === "ONTOLOGY_STORAGE_FAILED" &&
+    write.details?.reason === "ONTOLOGY_NOT_REPRESENTABLE" &&
+    write.artifact === undefined &&
+    write.prefix === undefined &&
+    write.causes?.length === 1 &&
+    cause?.category === "UNSUPPORTED_CONSTRUCT" &&
+    statement?.graph === "" &&
+    statement.subject === expected.subject &&
+    statement.predicate === expected.predicate &&
+    typeof statement.object === "string" &&
+    sha256(statement.object) === expected.objectSha256 &&
+    js.rdfXmlReload === undefined &&
+    native.jsRdfXmlRoundTrip === undefined &&
+    native.jsRdfXmlNativeReload === undefined
+  );
+}
+
+function completedClosureStages(js, native, expectedJsRdfXmlWriteRefusal) {
+  const jsWriterCompleted = expectedJsRdfXmlWriteRefusal
+    ? matchesExpectedJsRdfXmlWriteRefusal(
+        js,
+        native,
+        expectedJsRdfXmlWriteRefusal,
+      )
+    : js.rdfXmlWrite?.status === "completed" &&
+      js.rdfXmlReload?.status === "completed";
+  return (
+    js.merge?.status === "completed" &&
+    js.functionalReload?.status === "completed" &&
+    native.merge?.status === "completed" &&
+    jsWriterCompleted &&
+    native.javaRdfXmlRoundTrip?.write?.status === "completed" &&
+    native.javaRdfXmlRoundTrip?.reload?.status === "completed"
+  );
+}
+
+function compareClosureStages(
+  js,
+  native,
+  reconciledMembers = [],
+  expectedJsRdfXmlWriteRefusal,
+) {
+  const javaRoundTrip = native.javaRdfXmlRoundTrip;
+  const comparisons = native.documentComparisons ?? [];
+  const verdicts = [
+    native.closurePropagation?.status,
+    javaRoundTrip?.comparison?.status,
+    native.jsFunctionalRoundTrip?.status,
+    ...(expectedJsRdfXmlWriteRefusal
+      ? []
+      : [
+          native.jsRdfXmlRoundTrip?.status,
+          native.jsRdfXmlNativeReload?.comparison?.status,
+          native.jsRdfXmlNativeReload?.unparsedRdf?.length === 0
+            ? "match"
+            : "inconclusive",
+        ]),
+    ...comparisons.map(({ documentIRI, comparison }) =>
+      reconciledMembers.includes(documentIRI) ? "match" : comparison.status,
+    ),
+  ];
+  if (verdicts.includes("mismatch")) return "mismatch";
+  const completed =
+    completedClosureStages(js, native, expectedJsRdfXmlWriteRefusal) &&
+    exactComparedDocuments(js.documentModels, comparisons) &&
+    verdicts.every((verdict) => verdict === "match");
+  return completed ? "match" : "inconclusive";
+}
+
+function matchesStrictFirstAttempts(attempts) {
+  if (!Array.isArray(attempts) || attempts[0]?.parsingMode !== "strict") {
+    return false;
+  }
+  return attempts[0].status === "completed"
+    ? attempts.length === 1
+    : attempts.length === 2 &&
+        attempts[0].status === "failed" &&
+        isRetryableStrictRefusal(attempts[0]) &&
+        attempts[1]?.parsingMode === "compatible" &&
+        attempts[1].status === "completed";
+}
+
+/** Reconcile the independently observed settings and outcomes for the requested measurements. */
+export function caseVerdict(definition, measurements, js, native, performance) {
+  const offline =
+    js.networkRequests?.length === 0 &&
+    (definition.transport
+      ? js.networkBoundary === "owned-loopback" &&
+        native.networkBoundary === "owned-loopback"
+      : native.networkAttempts === 0);
+  const matchedProfiles =
+    js.effectiveSettings?.behaviorProfileId === definition.behaviorProfileId &&
+    js.effectiveSettings?.parsingMode === definition.parsingMode &&
+    js.effectiveSettings?.defaultBehaviorProfileId === normativeProfile;
+  const behaviorField = Object.keys(normativeObservation).find(
+    (field) => definition[field],
+  );
+  if (behaviorField) {
+    const recipe = definition[behaviorField];
+    const nativeRows = definition.transport
+      ? typeof native.transportCapture === "string" &&
+        sha256(native.transportCapture) === recipe.nativeCaptureSha256 &&
+        normalizeTransportCapture(recipe.kind, native.transportCapture)
+      : native[behaviorField];
+    const expectedNormative = recipe.normative ?? recipe.normativeCopy;
+    const observedNormative = js[normativeObservation[behaviorField]];
+    const observedControls = js[`${behaviorField}Controls`];
+    const matchedAdapter =
+      !recipe.adapterControls ||
+      (observedControls &&
+        comparisonIdentity(observedControls) ===
+          comparisonIdentity(recipe.adapterControls));
+    const matchedExpected = Object.entries(recipe.expected ?? {}).every(
+      ([key, value]) => js[behaviorField]?.[key] === value,
+    );
+    const matchesRecordedLiterals =
+      behaviorField !== "literalConstruction" ||
+      (Array.isArray(js.literalConstruction) &&
+        comparisonIdentity(js.literalConstruction) === recipe.javaRowsSha256);
+    const matchesRecordedRows =
+      !recipe.javaRows ||
+      (Array.isArray(js[behaviorField]) &&
+        comparisonIdentity(js[behaviorField]) ===
+          comparisonIdentity(recipe.javaRows));
+    const recordedStorageBytes =
+      behaviorField !== "storage" ||
+      [js, native].every(
+        ({ storageDocumentSha256 }) =>
+          Array.isArray(storageDocumentSha256) &&
+          storageDocumentSha256.length ===
+            (recipe.kind === "target-reuse" ? 2 : 4) &&
+          storageDocumentSha256.every((digest) =>
+            /^[0-9a-f]{64}$/u.test(digest),
+          ),
+      );
+    const matchedFailure =
+      behaviorField !== "loadPublication" ||
+      (native.loadPublicationFailure === recipe.javaFailure &&
+        Array.isArray(js.loadPublicationFailures) &&
+        comparisonIdentity(js.loadPublicationFailures) ===
+          comparisonIdentity(recipe.jsFailures));
+    const accepted =
+      matchedProfiles &&
+      offline &&
+      js.load?.status === "completed" &&
+      native.javaLoad?.status === "completed" &&
+      matchedExpected &&
+      matchedAdapter &&
+      matchesRecordedLiterals &&
+      matchesRecordedRows &&
+      recordedStorageBytes &&
+      js[behaviorField] &&
+      nativeRows &&
+      matchedFailure &&
+      comparisonIdentity(js[behaviorField]) ===
+        comparisonIdentity(nativeRows) &&
+      (!expectedNormative ||
+        (observedNormative &&
+          comparisonIdentity(observedNormative) ===
+            comparisonIdentity(expectedNormative)));
+    return {
+      measures: { behavior: accepted ? "observed" : "incomplete" },
+      status: accepted ? "passed" : "failed",
+      offline,
+    };
+  }
+  if (definition.literal) {
+    const { length, literalSha256 } = definition.literal;
+    const normative = js.literal?.normative;
+    const rendering = definition.scenario === "large-literal-rendering";
+    const observedWork = rendering
+      ? [js.literal, native.literal].every(
+          (row) =>
+            row?.lexicalLength === length &&
+            row.renderedBytes === definition.literal.renderedBytes &&
+            row.renderedSha256 === definition.literal.renderedSha256,
+        ) &&
+        normative?.phase === "normative-render" &&
+        normative.details?.resource === "outputBytes" &&
+        normative.details.limit === definition.literal.normativeOutputByteLimit
+      : [js.literal, native.literal].every(
+          (row) =>
+            row?.documentBytes >= length &&
+            /^[0-9a-f]{64}$/u.test(row.documentSha256) &&
+            row.reloadedLength === length,
+        ) &&
+        normative?.phase === "normative-reload" &&
+        normative.ontologyPresentBefore === false &&
+        normative.ontologyPresentAfter === false;
+    const accepted =
+      matchedProfiles &&
+      offline &&
+      js.load?.status === "completed" &&
+      native.javaLoad?.status === "completed" &&
+      js.literal?.literalSha256 === literalSha256 &&
+      native.literal?.literalSha256 === literalSha256 &&
+      normative?.status === "failed" &&
+      normative?.category === "RESOURCE_LIMIT_EXCEEDED" &&
+      observedWork;
+    return {
+      measures: { behavior: accepted ? "observed" : "incomplete" },
+      status: accepted ? "passed" : "failed",
+      offline,
+    };
+  }
+  const expectedLoad = definition.expectedLoadRefusals
+    ? matchesExpectedLoadOutcomes(definition, js, native)
+    : js.load?.status === "completed" &&
+      native.javaLoad?.status === "completed";
+  const matchedDocument =
+    js.effectiveSettings?.documentIRI === definition.input.documentIRI &&
+    native.effectiveSettings?.documentIRI === definition.input.documentIRI &&
+    js.effectiveSettings?.syntax === definition.input.syntax &&
+    native.effectiveSettings?.syntax === definition.input.syntax &&
+    (!definition.javaTurtle ||
+      native.effectiveSettings?.format === "TurtleDocumentFormat");
+  const matchedLoader = Object.entries(definition.jsLoaderOptions ?? {}).every(
+    ([key, value]) => js.effectiveSettings?.[key] === value,
+  );
+  const matchedLoadSequence =
+    definition.scenario !== "strict-first" ||
+    matchesStrictFirstAttempts(js.loadAttempts);
+  const completedRequestedStages =
+    definition.scenario !== "closure-roundtrip" ||
+    (definition.expectedLoadRefusals && expectedLoad) ||
+    completedClosureStages(js, native, definition.expectedJsRdfXmlWriteRefusal);
+  const matchedWriter =
+    !definition.javaRdfXml ||
+    (native.javaRdfXmlRoundTrip?.addMissingTypes ===
+      definition.javaRdfXml.addMissingTypes &&
+      native.javaDefaultRdfXmlRoundTrip?.addMissingTypes === true &&
+      recordedNativeRdfXmlRoundTrip(native.javaDefaultRdfXmlRoundTrip));
+  const matchedRecordedIfcowl =
+    !definition.expectedRecordedIfcowlMismatch ||
+    matchesRecordedIfcowlMismatch(definition, js, native);
+  const matchedImportClosure =
+    !definition.requiredImportClosure ||
+    matchesComparisonImportClosure(definition, js, native);
+  const matchedClosureWitness =
+    !definition.expectedClosure ||
+    (matchesOntologyClosure(js.load?.closure, definition.expectedClosure) &&
+      matchesOntologyClosure(
+        native.javaLoad?.ontology?.closure,
+        definition.expectedClosure,
+      ) &&
+      Array.isArray(js.load.diagnostics) &&
+      js.load.diagnostics.length === definition.expectedClosure.length &&
+      js.load.diagnostics.every(({ diagnostics }) =>
+        diagnostics.every(({ code }) =>
+          definition.allowedSourceDiagnostics.includes(code),
+        ),
+      ) &&
+      [js.functionalReload, js.rdfXmlReload].every(
+        (row) =>
+          row?.parsingMode === "strict" &&
+          row.importAttempts === 0 &&
+          row.diagnostics?.length === 0,
+      ) &&
+      native.documentComparisons?.every(
+        ({ unparsedRdf }) => unparsedRdf?.length === 0,
+      ));
+  const matchedOriginalRdfXml =
+    !definition.originalRdfXml || matchesOriginalRdfXml(definition, js, native);
+  const behavior =
+    matchedProfiles &&
+    matchedDocument &&
+    matchedLoader &&
+    matchedLoadSequence &&
+    completedRequestedStages &&
+    matchedWriter &&
+    matchedRecordedIfcowl &&
+    matchedImportClosure &&
+    matchedClosureWitness &&
+    matchedOriginalRdfXml &&
+    (!definition.expectedScopedRules ||
+      matchesScopedRules(
+        definition.expectedScopedRules,
+        js.load?.witnesses?.scopedRules,
+      )) &&
+    expectedLoad &&
+    offline
+      ? "observed"
+      : "incomplete";
+  const reconciledRuleIds =
+    behavior === "observed" &&
+    definition.expectedDifferences?.kind === "ifcowl-singleton-unions" &&
+    (measurements.includes("structure") ||
+      definition.expectedJsRdfXmlWriteRefusal)
+      ? reconcileIfcowlSingletonUnions(definition, js, native)
+      : null;
+  const sourceStructure = reconciledRuleIds
+    ? "reconciled"
+    : definition.expectedDifferences && native.structure?.status === "match"
+      ? "mismatch"
+      : (native.structure?.status ?? "inconclusive");
+  const inapplicable =
+    behavior === "observed" && definition.expectedLoadRefusals
+      ? { structure: definition.expectedLoadRefusals.dependentStageReason }
+      : null;
+  let structure = sourceStructure;
+  if (inapplicable) structure = "not-applicable";
+  else if (
+    definition.compareMappedModels &&
+    sourceStructure === "match" &&
+    measurements.includes("structure")
+  ) {
+    const members = native.documentComparisons;
+    const required = [
+      ...new Set([
+        definition.input.documentIRI,
+        ...definition.imports.map((d) => d.documentIRI),
+      ]),
+    ].sort();
+    if (
+      !exactComparedDocuments(js.documentModels, members) ||
+      comparisonIdentity(required) !==
+        comparisonIdentity(members.map((d) => d.documentIRI).sort())
+    )
+      structure = "inconclusive";
+    else if (members.some((d) => d.comparison?.status === "mismatch"))
+      structure = "mismatch";
+    else if (members.some((d) => d.comparison?.status !== "match"))
+      structure = "inconclusive";
+  } else if (definition.originalRdfXml && sourceStructure === "match") {
+    structure = compareExpandedRdfXmlDocuments(definition, js, native);
+  } else if (definition.scenario === "closure-roundtrip") {
+    if (sourceStructure === "match") {
+      structure = compareClosureStages(
+        js,
+        native,
+        undefined,
+        definition.expectedJsRdfXmlWriteRefusal,
+      );
+    }
+    if (sourceStructure === "reconciled") {
+      const stages = compareClosureStages(
+        js,
+        native,
+        definition.expectedDifferences.memberDocumentIRIs,
+        definition.expectedJsRdfXmlWriteRefusal,
+      );
+      structure = stages === "match" ? "reconciled" : stages;
+    }
+  }
+  const accepted =
+    behavior === "observed" &&
+    (!definition.originalRdfXml || structure === "match") &&
+    (!definition.expectedJsRdfXmlWriteRefusal ||
+      structure === "match" ||
+      structure === "reconciled") &&
+    (!measurements.includes("structure") ||
+      structure === "match" ||
+      structure === "reconciled" ||
+      structure === "not-applicable");
+  return {
+    measures: Object.fromEntries(
+      measurements.map((measurement) => [
+        measurement,
+        {
+          structure,
+          behavior,
+          performance: performance?.comparison.status ?? "incomplete",
+        }[measurement],
+      ]),
+    ),
+    status:
+      accepted &&
+      (!performance || performance.comparison.status === "qualified")
+        ? "passed"
+        : (performance?.comparison.status === "js-only" &&
+              accepted &&
+              performance.comparison.completedSamples) ||
+            (performance?.comparison.status === "diagnostic-only" &&
+              offline &&
+              matchedProfiles &&
+              matchedDocument &&
+              matchedLoader &&
+              (measurements.length === 1 ||
+                (definition.scenario === "strict-first" && accepted)))
+          ? "diagnostic-only"
+          : structure === "mismatch"
+            ? "failed"
+            : "incomplete",
+    offline,
+    ...(inapplicable ? { inapplicable } : {}),
+    ...(reconciledRuleIds ? { reconciledRuleIds } : {}),
+  };
+}
+
+function equivalentLoadClosure(js, native) {
+  const jsLoad = js.load;
+  const javaLoad = native.javaLoad?.ontology;
+  if (!jsLoad?.imports?.length && !javaLoad?.imports?.length) {
+    return jsLoad?.closure?.length === 1 && javaLoad?.closure?.length === 1;
+  }
+  const comparisons = native.documentComparisons;
+  return (
+    exactComparedDocuments(js.documentModels, comparisons) &&
+    jsLoad?.closure?.length === comparisons.length &&
+    javaLoad?.closure?.length === comparisons.length &&
+    comparisons.length > 1 &&
+    comparisons.every(
+      ({ comparison, unparsedRdf }) =>
+        comparison.status === "match" && unparsedRdf?.length === 0,
+    )
+  );
+}
+
+function summarizeLoadPerformance(
+  definition,
+  js,
+  native,
+  samples,
+  protocol,
+  identity,
+  javaCaseId = identity.caseId,
+  jsOnly = false,
+) {
+  const limits = Object.entries(definition.jsLoaderOptions ?? {}).filter(
+    ([key]) => key === "maxInputBytes" || key === "maxExpandedXmlBytes",
+  );
+  if (
+    limits.length &&
+    ![...samples.js.cold, samples.js.warm].every(
+      (sample) =>
+        (sample?.kind === "worker-error" && sample.status === "failed") ||
+        limits.every(
+          ([name, value]) => sample?.documentLimits?.[name] === value,
+        ),
+    )
+  ) {
+    throw new Error(
+      "JavaScript performance trials used different document limits",
+    );
+  }
+  const nativeLoad = native.javaLoad?.ontology;
+  const sameOperation =
+    definition.scenario === "direct-load" &&
+    caseVerdict(definition, ["behavior"], js, native, null).measures
+      .behavior === "observed" &&
+    native.structure?.status === "match" &&
+    native.networkAttempts === 0 &&
+    nativeLoad?.unparsedRdf?.length === 0 &&
+    js.networkRequests?.length === 0 &&
+    equivalentLoadClosure(js, native);
+  return loadPerformanceReport({
+    samples,
+    sameOperation,
+    protocol,
+    identity,
+    javaIdentity: { caseId: javaCaseId, executionId: identity.executionId },
+    jsOnly,
+    expectedCounts: { js: js.load?.axioms, java: nativeLoad?.counts?.axioms },
+    expectedRefusals: {
+      js: js.load?.status === "failed" ? js.load.category : undefined,
+      java:
+        native.javaLoad?.status === "failed"
+          ? native.javaLoad.category
+          : undefined,
+    },
+  });
+}
+
+async function samplePublicLoads({
+  directory,
+  environment,
+  java,
+  jsRequest,
+  nativeRequest,
+  engines = environment.isolatedLoad?.engines ?? ["js", "java"],
+}) {
+  const { caseId, executionId } = jsRequest;
+  const protocol = environment.performanceProtocol;
+  const isolated = environment.isolatedLoad;
+  const sample = async (engine, mode, index) => {
+    const name = `${engine}-${mode}-${index}`;
+    const performance = {
+      ...protocol,
+      mode,
+      sampleId: name,
+      ...(isolated
+        ? {
+            loadOnly: true,
+            materializeAxioms: isolated.materializeAxioms,
+            allocationProfile: isolated.allocationProfile,
+          }
+        : {}),
+    };
+    try {
+      let worker;
+      if (engine === "js") {
+        const path = join(directory, name + "-request.json");
+        await publishComparisonJson(directory, name + "-request.json", {
+          ...jsRequest,
+          performance,
+        });
+        worker = {
+          file: processExecPath,
+          args: [
+            ...nodeHeapArguments(environment),
+            ...(isolated?.allocationProfile
+              ? [
+                  "--heap-prof",
+                  `--heap-prof-dir=${directory}`,
+                  `--heap-prof-name=${name}.heapprofile`,
+                ]
+              : []),
+            jsWorker,
+            path,
+            join(directory, name + "-unused.json"),
+          ],
+          options: { cwd: directory },
+        };
+      } else {
+        worker = await java.performanceWorker(
+          { ...nativeRequest, performance },
+          directory,
+          name,
+        );
+      }
+      return await measureComparisonWorker(
+        worker,
+        {
+          caseId,
+          executionId,
+          sampleId: name,
+          materializeAxioms: isolated?.materializeAxioms,
+        },
+        mode,
+        environment.timeoutMs ?? 120_000,
+      );
+    } catch (error) {
+      return {
+        ...errorRecord(error),
+        kind: "worker-error",
+        caseId,
+        executionId,
+        sampleId: name,
+        ...(error.checkpoints ? { checkpoints: error.checkpoints } : {}),
+      };
+    }
+  };
+  const samples = Object.fromEntries(
+    engines.map((engine) => [engine, { cold: [] }]),
+  );
+  for (let index = 0; index < protocol.coldSamples; index++) {
+    for (const engine of engines)
+      samples[engine].cold.push(await sample(engine, "cold", index));
+  }
+  if (!isolated)
+    for (const engine of engines)
+      samples[engine].warm = await sample(engine, "warm", 0);
+  return samples;
+}
+
+async function observeLoadPerformance(options) {
+  const { definition, js, native, jsRequest, environment } = options;
+  const { caseId, executionId } = jsRequest;
+  const protocol = environment.performanceProtocol;
+  const group = environment.javaLoadSeries?.get(caseId);
+  const reuse = group && group.caseId !== caseId;
+  if (reuse && !group.reference)
+    throw new Error("The Java load series for this ontology is unavailable");
+  const samples = await samplePublicLoads({
+    ...options,
+    engines: reuse || environment.jsPerformanceOnly ? ["js"] : ["js", "java"],
+  });
+  if (group && !reuse) {
+    const artifact = await publishComparisonJson(
+      options.directory,
+      "java-performance.json",
+      {
+        schemaVersion: 1,
+        executionId,
+        caseId,
+        nativeLoadKey: group.key,
+        protocol,
+        samples: samples.java,
+      },
+    );
+    group.reference = { caseId, artifact };
+    group.samples = samples.java;
+  }
+  return {
+    ...summarizeLoadPerformance(
+      definition,
+      js,
+      native,
+      group ? { js: samples.js, java: group.samples } : samples,
+      protocol,
+      { caseId, executionId },
+      group?.caseId,
+      environment.jsPerformanceOnly,
+    ),
+    ...(group
+      ? { samples: { js: samples.js }, javaBaseline: group.reference }
+      : {}),
+    ...(jsRequest.scenario === "strict-first"
+      ? {
+          boundary: "strict-then-compatible-load",
+          nativeBoundary: "loadOntologyFromOntologyDocument",
+        }
+      : {}),
+    caseId,
+    executionId,
+    protocol,
+  };
+}
+
+const builtInObservation = (definition) =>
+  [...Object.keys(normativeObservation), "literal"].find(
+    (field) => definition[field],
+  );
+
+async function observeCase(
+  entry,
+  environment,
+  directory,
+  java,
+  measurements,
+  executionId,
+) {
+  const { caseId, definition } = entry;
+  const compareLoadedDocuments =
+    (definition.originalRdfXml ||
+      definition.compareMappedModels ||
+      measurements.includes("performance")) &&
+    definition.scenario === "direct-load";
+  const compareStructure =
+    !definition.expectedLoadRefusals &&
+    (definition.scenario === "closure-roundtrip" ||
+      Boolean(definition.expectedRecordedIfcowlMismatch) ||
+      Boolean(definition.originalRdfXml) ||
+      measurements.includes("structure") ||
+      measurements.includes("performance"));
+  if (
+    measurements.includes("performance") &&
+    !["direct-load", "strict-first"].includes(definition.scenario)
+  ) {
+    throw new Error(
+      "Load performance requires a direct-load or strict-first scenario",
+    );
+  }
+  const operation = builtInObservation(definition);
+  const { originalRdfXml, ...input } = operation
+    ? { [operation]: definition[operation] }
+    : await resolvedDocuments(entry, environment, false);
+  const jsRequest = {
+    caseId,
+    executionId,
+    ...input,
+    input: entry.input.id,
+    ...(definition.expectedScopedRules ? { observeScopedRules: true } : {}),
+    compareStructure,
+    ...(compareLoadedDocuments ? { compareLoadedDocuments } : {}),
+    scenario: definition.scenario,
+    packageDirectory: environment.packageDirectory,
+    consumerDirectory: environment.consumerDirectory ?? null,
+    behaviorProfileId: definition.behaviorProfileId,
+    ...(environment.isolatedLoad
+      ? { sourceTransport: environment.isolatedLoad.sourceTransport }
+      : {}),
+    ...(definition.parsingMode ? { parsingMode: definition.parsingMode } : {}),
+    ...(definition.jsLoaderOptions
+      ? { loaderOptions: definition.jsLoaderOptions }
+      : {}),
+  };
+  let native;
+  let nativeEvidence;
+  const nativeRequest = {
+    schemaVersion: 1,
+    caseId,
+    executionId,
+    oracleVersion: java.identity.version,
+    ...(environment.campaignDirectory
+      ? { captureUnpairedModel: environment.captureUnpairedModel === true }
+      : {}),
+    ...(java.identity.kind === "pinned-source"
+      ? { oracleVersionLine: true }
+      : {}),
+    ...input,
+    ...(originalRdfXml ? { originalRdfXml } : {}),
+    scenario: definition.scenario,
+    compareStructure,
+    ...(compareLoadedDocuments ? { compareLoadedDocuments } : {}),
+    ...(definition.scenario === "closure-roundtrip" && compareStructure
+      ? { propagateClosure: true }
+      : {}),
+    ...(definition.javaXml ? { javaXml: definition.javaXml } : {}),
+    ...(definition.javaTurtle ? { javaTurtle: definition.javaTurtle } : {}),
+    ...(definition.javaRdfXml ? { javaRdfXml: definition.javaRdfXml } : {}),
+  };
+  if (environment.isolatedLoad) {
+    const samples = await samplePublicLoads({
+      directory,
+      environment,
+      java,
+      jsRequest,
+      nativeRequest,
+    });
+    const protocol = {
+      ...environment.isolatedLoad,
+      coldSamples: environment.performanceProtocol.coldSamples,
+    };
+    const observed = isolatedLoadReport(samples, protocol, {
+      caseId,
+      executionId,
+    });
+    const profiles = [];
+    if (protocol.allocationProfile) {
+      for (const [i, sample] of samples.js.cold.entries()) {
+        if (sample.status !== "completed") continue;
+        const live = sample.allocationProfile;
+        if (
+          live?.name !== `js-cold-${i}-load.heapprofile` ||
+          !(await verifyPinnedFile(join(directory, live.name), live))
+        )
+          throw new Error("Missing live allocation profile");
+        profiles.push(live);
+        const name = `js-cold-${i}.heapprofile`;
+        const bytes = await readFile(join(directory, name));
+        profiles.push({
+          name,
+          sha256: sha256(bytes),
+          byteLength: bytes.length,
+        });
+      }
+    }
+    for (const document of [input.document, ...input.imports])
+      if (!(await verifyPinnedFile(document.path, document)))
+        throw new Error("Isolated load input changed during measurement");
+    const evidence = await publishComparisonJson(directory, "load-only.json", {
+      schemaVersion: 1,
+      caseId,
+      executionId,
+      samples,
+      protocol,
+      profiles,
+    });
+    return { caseId, ...observed, evidence };
+  }
+  let js;
+  let jsEvidence;
+  try {
+    const observed = await observeJs(jsRequest, directory, environment);
+    js = observed.result;
+    if (
+      js.effectiveSettings?.behaviorProfileId !==
+        definition.behaviorProfileId ||
+      js.effectiveSettings?.parsingMode !== definition.parsingMode ||
+      js.effectiveSettings?.defaultBehaviorProfileId !== normativeProfile
+    )
+      throw new Error(
+        "JS worker returned the wrong effective behavior profile or parsing mode",
+      );
+    jsEvidence = {
+      name: "js-load.json",
+      sha256: sha256(observed.bytes),
+      byteLength: observed.bytes.length,
+    };
+  } catch (error) {
+    js = { load: errorRecord(error) };
+  }
+  try {
+    const model = js.functional?.artifact;
+    const functionalPath =
+      model?.name === "js-model.ofn" ? join(directory, "js-model.ofn") : null;
+    if (
+      functionalPath &&
+      !(await verifyPinnedFile(functionalPath, { id: "js-model", ...model }))
+    ) {
+      throw new Error("Completed Functional output is missing");
+    }
+    const checkedModel = async (row, name) => {
+      if (row?.artifact?.name !== name) return null;
+      const path = join(directory, name);
+      if (!(await verifyPinnedFile(path, { id: name, ...row.artifact }))) {
+        throw new Error(`Missing completed model: ${name}`);
+      }
+      return path;
+    };
+    const jsReloadPath = await checkedModel(
+      js.rdfXmlReload?.functional,
+      "js-rdfxml-reloaded.ofn",
+    );
+    const jsFunctionalReloadPath = await checkedModel(
+      js.functionalReload?.functional,
+      "js-functional-reloaded.ofn",
+    );
+    const sourceModels = [];
+    for (const [index, document] of (js.documentModels ?? []).entries()) {
+      const path = await checkedModel(document, `js-direct-${index}.ofn`);
+      if (path) sourceModels.push({ path, documentIRI: document.documentIRI });
+    }
+    const observed = await java.run(
+      {
+        ...nativeRequest,
+        functionalPath,
+        jsRdfXmlPath: await checkedModel(js.rdfXmlWrite, "js-closure.rdf"),
+        jsReloadPath,
+        jsFunctionalReloadPath,
+        sourceModels,
+      },
+      directory,
+    );
+    native = observed.result;
+    nativeEvidence = await publishComparisonFile(
+      directory,
+      "native-result.json",
+      observed.bytes,
+    );
+    await rm(join(directory, "native-result.pending"));
+    if (observed.stderr)
+      await publishComparisonFile(
+        directory,
+        "native-stderr.log",
+        observed.stderr,
+      );
+  } catch (error) {
+    native = {
+      structure: { status: "inconclusive" },
+      javaLoad: errorRecord(error),
+    };
+  }
+  let performance;
+  let performanceEvidence;
+  if (measurements.includes("performance")) {
+    performance = await observeLoadPerformance({
+      definition,
+      directory,
+      environment,
+      java,
+      jsRequest,
+      nativeRequest,
+      js,
+      native,
+    });
+    performanceEvidence = await publishComparisonJson(
+      directory,
+      "performance.json",
+      performance,
+    );
+  }
+  const documents = [
+    input.document,
+    ...(input.imports ?? []),
+    originalRdfXml?.document,
+  ].filter(Boolean);
+  const verifiedPaths = new Set();
+  for (const document of documents) {
+    if (!verifiedPaths.has(document.path)) {
+      if (!(await verifyPinnedFile(document.path, document))) {
+        throw new Error(`Comparison input disappeared: ${document.id}`);
+      }
+      verifiedPaths.add(document.path);
+    }
+  }
+  return {
+    caseId,
+    ...caseVerdict(definition, measurements, js, native, performance),
+    ...(performanceEvidence ? { performance: performanceEvidence } : {}),
+    js: {
+      load: js.load.status,
+      evidence: jsEvidence ?? null,
+      ...(js.load.status === "failed" ? { failure: js.load } : {}),
+    },
+    java: {
+      load: native.javaLoad?.status ?? "unknown",
+      evidence: nativeEvidence ?? null,
+      ...(native.javaLoad?.status === "failed"
+        ? { failure: native.javaLoad }
+        : {}),
+    },
+  };
+}
+
+const readJson = async (path) => JSON.parse(await readFile(path, "utf8"));
+
+// Hosted archives retain verdicts and pins. Detailed worker data stays in the attempt.
+function publicCorpusRow({
+  input,
+  caseId,
+  status,
+  measures,
+  inapplicable,
+  reconciledRuleIds,
+  receipt,
+  artifacts,
+}) {
+  return {
+    input,
+    caseId,
+    status,
+    ...(measures ? { measures } : {}),
+    ...(inapplicable ? { inapplicable } : {}),
+    ...(reconciledRuleIds ? { reconciledRuleIds } : {}),
+    ...(receipt ? { receipt } : {}),
+    ...(artifacts ? { artifacts } : {}),
+  };
+}
+
+/** Authenticate the outer row against the complete case under the same presentation as the writer. */
+export function assertPublishedComparisonRow(row, complete, publicReceipts) {
+  if (
+    comparisonIdentity(row) !==
+    comparisonIdentity(publicReceipts ? publicCorpusRow(complete) : complete)
+  )
+    throw Error("Published comparison row differs from its case receipt");
+}
+
+/** Bind installed qualification to the original tarball and actual module bytes. */
+export async function captureInstalledIdentity(
+  candidateDirectory,
+  consumerDirectory,
+) {
+  const candidate = await readJson(
+    join(candidateDirectory, "candidate-manifest.json"),
+  );
+  const basename = candidate.tarball.fileName;
+  if (!/^[A-Za-z0-9_.-]+\.tgz$/u.test(basename))
+    throw new Error("Invalid candidate tarball name");
+  const tarballPath = resolve(candidateDirectory, basename);
+  const tarball = await readFile(tarballPath);
+  const tarballSha256 = sha256(tarball);
+  const integrity = `sha512-${createHash("sha512").update(tarball).digest("base64")}`;
+  if (tarballSha256 !== candidate.tarball.sha256)
+    throw new Error("Candidate tarball digest mismatch");
+  const dependencyLock = await readFile(
+    join(consumerDirectory, "package-lock.json"),
+  );
+  if (candidate.tarball.integrity && candidate.tarball.integrity !== integrity)
+    throw new Error(
+      "Installed consumer integrity differs from the candidate tarball",
+    );
+  const dependencyGraphSha256 = installedDependencyGraphIdentity(
+    JSON.parse(dependencyLock),
+    {
+      consumerDirectory,
+      tarballPath,
+      tarballSha256,
+      integrity,
+    },
+  );
+  return {
+    mode: "INSTALLED_CANDIDATE",
+    candidate,
+    tarballSha256,
+    integrity,
+    dependencyGraphSha256,
+    importMapSha256: sha256(
+      await readFile(
+        new URL(
+          "../../test/consumers/browser/import-map/reference-import-map.json",
+          import.meta.url,
+        ),
+      ),
+    ),
+    contentSha256: await installedContentDigest(consumerDirectory),
+  };
+}
+
+async function observeComparisonSubject(options) {
+  if (options.campaignDirectory) {
+    const observed = await campaignSubject(
+      options,
+      repository,
+      captureInstalledIdentity,
+      false,
+    );
+    if (observed.source) {
+      const source = await captureSourceIdentity(options.packageDirectory);
+      return {
+        ...source,
+        sourceCommit: options.campaignRevision,
+        dependencyGraphSha256: observed.dependencyGraphSha256,
+        sourceLockSha256: observed.lockSha256,
+        runtimeContentSha256: observed.runtimeContentSha256,
+      };
+    }
+    options.consumerDirectory = observed.consumerDirectory;
+    options.packageDirectory = observed.packageDirectory;
+    return { ...observed.identity, sourceCommit: options.campaignRevision };
+  }
+  const directory = join(options.outputDirectory, "consumer");
+  if (options.candidateDirectory)
+    return captureInstalledIdentity(options.candidateDirectory, directory);
+  if (options.registryMetadata) {
+    const identity = verifyRegistryInstallation({
+      directory,
+      dependencyName: "owlapi",
+      metadata: options.registryMetadata,
+    });
+    return {
+      ...identity,
+      lockSha256: sha256(await readFile(join(directory, "package-lock.json"))),
+      contentSha256: await installedContentDigest(directory),
+    };
+  }
+  return captureSourceIdentity(options.packageDirectory);
+}
+
+async function installComparisonSubject(options) {
+  if (options.campaignDirectory && options.candidateDirectory) {
+    const installed = await campaignSubject(
+      options,
+      repository,
+      captureInstalledIdentity,
+      true,
+    );
+    options.consumerDirectory = installed.consumerDirectory;
+    options.packageDirectory = installed.packageDirectory;
+  } else if (options.registryMetadata) {
+    const directory = join(options.outputDirectory, "consumer");
+    installRegistryConsumer({ directory, metadata: options.registryMetadata });
+    options.consumerDirectory = directory;
+    options.packageDirectory = join(directory, "node_modules", "owlapi");
+  } else if (options.candidateDirectory) {
+    const installed = await installCandidate(
+      options.candidateDirectory,
+      options.outputDirectory,
+      { consumerLock: options.consumerLock, offline: options.offline },
+    );
+    options.packageDirectory = installed.packageDirectory;
+    options.consumerDirectory = installed.consumerDirectory;
+  }
+}
+
+function benchmarkEnvironment(environment) {
+  const options = {
+    ...environment,
+    packageDirectory: environment.packageDirectory ?? repository,
+  };
+  return {
+    ...options,
+    async benchmarkSubject(install = false) {
+      if (install) await installComparisonSubject(options);
+      const candidate = await observeComparisonSubject(options);
+      return {
+        packageDirectory: options.packageDirectory,
+        consumerDirectory: options.consumerDirectory,
+        identity: {
+          candidate,
+          harnessSha256: await captureHarnessIdentity(),
+          ...(options.campaignBinding
+            ? { reportCampaign: options.campaignBinding }
+            : {}),
+        },
+      };
+    },
+  };
+}
+
+async function readEvidence(directory, pin, name, caseId, executionId) {
+  if (
+    pin?.name !== name ||
+    !Number.isSafeInteger(pin.byteLength) ||
+    pin.byteLength < 1 ||
+    pin.byteLength > 128 * 1024 * 1024 ||
+    !/^[0-9a-f]{64}$/u.test(pin.sha256)
+  ) {
+    throw new Error(`Missing verification evidence: ${name}`);
+  }
+  const path = join(directory, name);
+  if (!(await verifyPinnedFile(path, { id: name, ...pin }))) {
+    throw new Error(`Missing comparison file: ${name}`);
+  }
+  const bytes = await readFile(path);
+  if (bytes.length !== pin.byteLength || sha256(bytes) !== pin.sha256) {
+    throw new Error(`Comparison receipt changed while reading: ${name}`);
+  }
+  const value = JSON.parse(bytes.toString("utf8"));
+  if (
+    value.caseId !== caseId ||
+    value.executionId !== executionId ||
+    value.schemaVersion !== 1
+  ) {
+    throw new Error(
+      `Comparison file belongs to a different case or execution: ${name}`,
+    );
+  }
+  return value;
+}
+
+async function verifyWorkerArtifacts(directory, js, native) {
+  const outputs = [
+    js.functional,
+    ...(js.documentModels ?? []),
+    js.rdfXmlWrite,
+    js.rdfXmlReload?.functional,
+    js.functionalReload?.functional,
+    native.javaModel,
+    native.javaRdfXmlRoundTrip?.write,
+    native.javaDefaultRdfXmlRoundTrip?.write,
+    native.loadPublicationFixture,
+  ];
+  for (const output of outputs) {
+    if (!output || (output.status !== "completed" && !output.prefix)) continue;
+    const pin = output.artifact ?? output.prefix;
+    if (
+      !pin ||
+      !/^[A-Za-z0-9][A-Za-z0-9_.-]*$/u.test(pin.name) ||
+      !Number.isSafeInteger(pin.byteLength) ||
+      pin.byteLength < 0 ||
+      !/^[0-9a-f]{64}$/u.test(pin.sha256) ||
+      !(await verifyPinnedFile(join(directory, pin.name), {
+        id: pin.name,
+        ...pin,
+      }))
+    ) {
+      throw new Error(
+        "A registered worker artifact is missing or unverifiable",
+      );
+    }
+  }
+}
+
+async function verifiedLoadSamples(
+  performance,
+  group,
+  directory,
+  executionId,
+  protocol,
+) {
+  if (!group) {
+    if (performance.javaBaseline)
+      throw new Error("Unexpected shared Java load series");
+    return performance.samples;
+  }
+  const reference = performance.javaBaseline;
+  if (
+    reference?.caseId !== group.caseId ||
+    comparisonIdentity(Object.keys(performance.samples ?? {})) !==
+      comparisonIdentity(["js"])
+  ) {
+    throw new Error(
+      "Performance receipt references the wrong Java load series",
+    );
+  }
+  if (group.reference) {
+    if (comparisonIdentity(reference) !== comparisonIdentity(group.reference))
+      throw new Error("Java load series digest differs between configurations");
+  } else {
+    const raw = await readEvidence(
+      join(directory, group.caseId),
+      reference.artifact,
+      "java-performance.json",
+      group.caseId,
+      executionId,
+    );
+    if (
+      raw.nativeLoadKey !== group.key ||
+      comparisonIdentity(raw.protocol) !== comparisonIdentity(protocol) ||
+      !Array.isArray(raw.samples?.cold) ||
+      raw.samples.cold.length !== protocol.coldSamples ||
+      ![...raw.samples.cold, raw.samples.warm].every(
+        (v, i) =>
+          v?.caseId === group.caseId &&
+          v.executionId === executionId &&
+          v.sampleId ===
+            (i === protocol.coldSamples ? "java-warm-0" : `java-cold-${i}`),
+      )
+    ) {
+      throw new Error(
+        "Java load series has the wrong inputs, sampling protocol or trial identities",
+      );
+    }
+    group.reference = reference;
+    group.samples = raw.samples;
+  }
+  return { js: performance.samples.js, java: group.samples };
+}
+
+/** Admit completed Java workers from a campaign even if other cases never produced a result. */
+async function verifyNativeObservations(entries, measurements, options) {
+  const directory = options.outputDirectory,
+    attempt = await readJson(join(directory, "attempt.json"));
+  const {
+    candidate,
+    oracle,
+    node,
+    protocols,
+    attemptId,
+    harnessSha256,
+    executionId,
+  } = attempt;
+  if (
+    !protocols.reportCampaign ||
+    attempt.schemaVersion !== 2 ||
+    comparisonIdentity({
+      candidate,
+      oracle,
+      node,
+      protocols,
+      attemptId,
+      harnessSha256,
+      measurements,
+    }) !== executionId ||
+    comparisonIdentity(attempt.required) !==
+      comparisonIdentity(entries.map((e) => e.caseId)) ||
+    harnessSha256 !== (await captureHarnessIdentity())
+  ) {
+    throw new Error("Native observation attempt, scope or method changed");
+  }
+  const released = await admitReleasedClasspath(options),
+    { jdk } = comparisonJavaTools(options, directory);
+  if (
+    oracle.lockSha256 !== released.identity.lockSha256 ||
+    comparisonIdentity(oracle.jars) !==
+      comparisonIdentity(released.identity.jars) ||
+    comparisonIdentity(oracle.jdk) !== comparisonIdentity(jdk.identity)
+  ) {
+    throw new Error(
+      "Native observation has a different released oracle or JDK",
+    );
+  }
+  const observations = [];
+  for (const entry of entries) {
+    const { caseId, definition } = entry,
+      where = join(directory, caseId),
+      file = join(where, "native-result.json");
+    const present = await lstat(file).catch((e) => {
+      if (e.code !== "ENOENT") throw e;
+      return null;
+    });
+    if (!present) continue;
+    if (!present.isFile())
+      throw Error("Native observation must be a completed regular file");
+    const original = await readJson(join(where, "case.json"));
+    if (
+      comparisonIdentity(original) !==
+      comparisonIdentity({ caseId, ...definition })
+    )
+      throw Error("Native observation case differs from selected pins");
+    await resolvedDocuments(entry, options, false);
+    const request = await readJson(join(where, "native-request.json")),
+      bytes = await readFile(file),
+      native = JSON.parse(bytes);
+    const withoutPath = ({ path, ...identity }) => identity;
+    if (
+      request.caseId !== caseId ||
+      request.executionId !== executionId ||
+      native.caseId !== caseId ||
+      native.executionId !== executionId ||
+      comparisonIdentity(withoutPath(request.document)) !==
+        comparisonIdentity(definition.input) ||
+      comparisonIdentity(request.imports.map(withoutPath)) !==
+        comparisonIdentity(definition.imports) ||
+      !matchesNativeVersion(native.oracleVersion, oracle) ||
+      native.networkAttempts !== 0 ||
+      native.effectiveSettings?.documentIRI !== definition.input.documentIRI ||
+      native.effectiveSettings?.syntax !== definition.input.syntax ||
+      !["completed", "failed"].includes(native.javaLoad?.status)
+    )
+      throw Error("Native worker identity, load or input mismatch");
+    if (
+      native.javaLoad.status === "completed" &&
+      !Number.isSafeInteger(native.javaLoad.ontology?.counts.axioms)
+    )
+      throw Error("Incomplete native model counts");
+    const pin = {
+      name: "native-result.json",
+      byteLength: bytes.length,
+      sha256: sha256(bytes),
+    };
+    const full = await readJson(join(where, "result.json")).catch((e) => {
+      if (e.code !== "ENOENT") throw e;
+      return null;
+    });
+    if (
+      full &&
+      (full.executionId !== executionId ||
+        full.caseId !== caseId ||
+        (full.java?.evidence
+          ? comparisonIdentity(full.java.evidence) !== comparisonIdentity(pin)
+          : full.status !== "failed"))
+    )
+      throw Error("Native result disagrees with completed case");
+    const observation = { input: definition.input.id, caseId, native: pin };
+    const nativeFile = join(where, "java-performance.json");
+    const seriesBytes = await readFile(nativeFile).catch((e) => {
+      if (e.code !== "ENOENT") throw e;
+      return null;
+    });
+    if (seriesBytes) {
+      const series = JSON.parse(seriesBytes),
+        group = options.javaLoadSeries?.get(caseId),
+        protocol = protocols.performance;
+      if (
+        !group ||
+        group.caseId !== caseId ||
+        group.key !== series.nativeLoadKey ||
+        series.caseId !== caseId ||
+        series.executionId !== executionId ||
+        comparisonIdentity(protocol) !== comparisonIdentity(series.protocol) ||
+        series.samples?.cold?.length !== protocol.coldSamples
+      )
+        throw Error("Native sampling basis mismatch");
+      for (const [i, t] of [
+        ...series.samples.cold,
+        series.samples.warm,
+      ].entries()) {
+        const warm = i === protocol.coldSamples,
+          field = t.status === "completed" ? "wallNanos" : "refusalNanos";
+        if (
+          t.caseId !== caseId ||
+          t.executionId !== executionId ||
+          t.sampleId !== (warm ? "java-warm-0" : "java-cold-" + i) ||
+          t.status !== native.javaLoad.status ||
+          t.networkAttempts !== 0 ||
+          t[field]?.length !== (warm ? protocol.repetitions : 1) ||
+          !t[field].every((n) => Number.isSafeInteger(n) && n > 0) ||
+          (t.status === "completed"
+            ? t.axioms !== native.javaLoad.ontology.counts.axioms
+            : t.category !== native.javaLoad.category) ||
+          (!warm && !hasMemoryCheckpoints(t, ["before", "after"], "java"))
+        )
+          throw Error(
+            "Native trial differs from its independently identified load",
+          );
+      }
+      observation.series = {
+        name: "java-performance.json",
+        byteLength: seriesBytes.length,
+        sha256: sha256(seriesBytes),
+      };
+    }
+    observations.push(observation);
+  }
+  if (!observations.length)
+    throw Error("The attempt has no complete verified native observation");
+  return {
+    schemaVersion: 1,
+    action: "verify-native",
+    executionId,
+    observations,
+  };
+}
+
+/** Verify original artifacts against the requested roster and trusted subject. */
+async function verifyComparison(entries, measurements, options) {
+  const directory = options.outputDirectory;
+  const attempt = await readJson(join(directory, "attempt.json"));
+  const report = await readJson(join(directory, "report.json"));
+  const expectedCandidate = await observeComparisonSubject(options);
+  const {
+    candidate,
+    oracle,
+    node,
+    protocols,
+    executionId,
+    attemptId,
+    harnessSha256,
+  } = attempt;
+  const expectedIds = entries.map(({ caseId }) => caseId);
+  const { identity: expectedOracle } = await admitReleasedClasspath(options);
+  const recordedOracle = Object.fromEntries(
+    Object.keys(expectedOracle).map((key) => [key, oracle?.[key] ?? null]),
+  );
+  if (
+    attempt.schemaVersion !== 2 ||
+    report.schemaVersion !== 2 ||
+    report.action !== "run" ||
+    executionId !== report.executionId ||
+    executionId !==
+      comparisonIdentity({
+        candidate,
+        oracle,
+        node,
+        protocols,
+        attemptId,
+        harnessSha256,
+        measurements,
+      }) ||
+    harnessSha256 !== (await captureHarnessIdentity()) ||
+    comparisonIdentity(recordedOracle) !== comparisonIdentity(expectedOracle) ||
+    comparisonIdentity(candidate) !== comparisonIdentity(expectedCandidate) ||
+    comparisonIdentity(attempt.measurements) !==
+      comparisonIdentity(measurements) ||
+    (options.campaignBinding &&
+      (comparisonIdentity(protocols.reportCampaign) !==
+        comparisonIdentity(options.campaignBinding) ||
+        protocols.captureUnpairedModel !==
+          (options.captureUnpairedModel === true))) ||
+    Boolean(protocols.publicReceipts) !== Boolean(options.publicReceipts) ||
+    Boolean(protocols.jsPerformanceOnly) !==
+      Boolean(options.jsPerformanceOnly) ||
+    protocols.javaLoadSeries !==
+      (options.javaLoadSeries?.size ? "per-native-input" : undefined) ||
+    comparisonIdentity(protocols.isolatedLoad ?? null) !==
+      comparisonIdentity(options.isolatedLoad ?? null) ||
+    comparisonIdentity(protocols.performance ?? null) !==
+      comparisonIdentity(
+        measurements.includes("performance") || options.isolatedLoad
+          ? options.performanceProtocol
+          : null,
+      ) ||
+    comparisonIdentity(attempt.required) !== comparisonIdentity(expectedIds) ||
+    !Array.isArray(report.cases) ||
+    report.cases.length !== entries.length
+  ) {
+    throw new Error(
+      "Comparison report has the wrong subject, protocol or required case roster",
+    );
+  }
+  const byId = new Map(
+    report.cases.map((receipt) => [receipt.caseId, receipt]),
+  );
+  if (byId.size !== entries.length)
+    throw new Error("Duplicate comparison receipt");
+  const cases = [];
+  for (const { caseId, definition, input } of entries) {
+    try {
+      const row = byId.get(caseId);
+      if (!row || row.input !== input.id)
+        throw new Error("Required case is absent");
+      const caseDirectory = join(directory, caseId);
+      const original = await readJson(join(caseDirectory, "case.json"));
+      if (
+        comparisonIdentity(original) !==
+        comparisonIdentity({ caseId, ...definition })
+      ) {
+        throw new Error("Comparison case configuration changed");
+      }
+      const receipt = await readEvidence(
+        caseDirectory,
+        row.receipt,
+        "result.json",
+        caseId,
+        executionId,
+      );
+      const {
+        schemaVersion: version,
+        executionId: origin,
+        ...caseResult
+      } = receipt;
+      const fromReceipt = {
+        input: input.id,
+        ...caseResult,
+        receipt: row.receipt,
+      };
+      if (version !== 1 || origin !== executionId)
+        throw Error("Unexpected comparison receipt identity");
+      assertPublishedComparisonRow(row, fromReceipt, options.publicReceipts);
+      if (options.isolatedLoad) {
+        const raw = await readEvidence(
+          caseDirectory,
+          receipt.evidence,
+          "load-only.json",
+          caseId,
+          executionId,
+        );
+        const expectedProtocol = {
+          ...options.isolatedLoad,
+          coldSamples: options.performanceProtocol.coldSamples,
+        };
+        if (
+          comparisonIdentity(raw.protocol) !==
+          comparisonIdentity(expectedProtocol)
+        )
+          throw new Error("Isolated load settings changed");
+        const rebuilt = isolatedLoadReport(raw.samples, expectedProtocol, {
+          caseId,
+          executionId,
+        });
+        const expectedProfiles = expectedProtocol.allocationProfile
+          ? raw.samples.js.cold.flatMap((s, i) =>
+              s.status === "completed"
+                ? [`js-cold-${i}-load.heapprofile`, `js-cold-${i}.heapprofile`]
+                : [],
+            )
+          : [];
+        if (
+          comparisonIdentity(raw.profiles.map((pin) => pin.name)) !==
+          comparisonIdentity(expectedProfiles)
+        )
+          throw new Error("Allocation profile roster changed");
+        if (expectedProtocol.allocationProfile) {
+          const live = raw.samples.js.cold
+            .filter((sample) => sample.status === "completed")
+            .map((sample) => sample.allocationProfile);
+          if (
+            comparisonIdentity(live) !==
+            comparisonIdentity(raw.profiles.filter((_, i) => i % 2 === 0))
+          )
+            throw new Error(
+              "Live allocation profile differs from its worker receipt",
+            );
+        }
+        for (const pin of raw.profiles)
+          if (!(await verifyPinnedFile(join(caseDirectory, pin.name), pin)))
+            throw new Error("Allocation profile changed");
+        for (const [key, value] of Object.entries(rebuilt)) {
+          if (comparisonIdentity(value) !== comparisonIdentity(receipt[key]))
+            throw new Error(
+              "Isolated load receipt disagrees with worker evidence",
+            );
+        }
+        const published = {
+          input: input.id,
+          caseId,
+          ...rebuilt,
+          evidence: receipt.evidence,
+          receipt: row.receipt,
+        };
+        assertPublishedComparisonRow(row, published, options.publicReceipts);
+        cases.push({ input: input.id, caseId, ...rebuilt });
+        continue;
+      }
+      const js = await readEvidence(
+        caseDirectory,
+        receipt.js?.evidence,
+        "js-load.json",
+        caseId,
+        executionId,
+      );
+      const native = await readEvidence(
+        caseDirectory,
+        receipt.java?.evidence,
+        "native-result.json",
+        caseId,
+        executionId,
+      );
+      for (const [summary, load] of [
+        [receipt.js, js.load],
+        [receipt.java, native.javaLoad],
+      ]) {
+        if (
+          !load ||
+          summary.load !== load.status ||
+          (load.status === "failed"
+            ? !summary.failure ||
+              comparisonIdentity(summary.failure) !== comparisonIdentity(load)
+            : summary.failure !== undefined)
+        )
+          throw Error(
+            "Engine load summary differs from its worker observation",
+          );
+      }
+      await verifyWorkerArtifacts(caseDirectory, js, native);
+      const performance = measurements.includes("performance")
+        ? await readEvidence(
+            caseDirectory,
+            receipt.performance,
+            "performance.json",
+            caseId,
+            executionId,
+          )
+        : null;
+      if (performance) {
+        const group = options.javaLoadSeries?.get(caseId);
+        const samples = await verifiedLoadSamples(
+          performance,
+          group,
+          directory,
+          executionId,
+          options.performanceProtocol,
+        );
+        const rebuilt = summarizeLoadPerformance(
+          definition,
+          js,
+          native,
+          samples,
+          options.performanceProtocol,
+          { caseId, executionId },
+          group?.caseId,
+          options.jsPerformanceOnly,
+        );
+        if (
+          comparisonIdentity(performance.protocol) !==
+            comparisonIdentity(options.performanceProtocol) ||
+          comparisonIdentity(performance.summary) !==
+            comparisonIdentity(rebuilt.summary) ||
+          comparisonIdentity(performance.comparison) !==
+            comparisonIdentity(rebuilt.comparison)
+        ) {
+          throw new Error(
+            "Performance comparison disagrees with the requested protocol and retained samples",
+          );
+        }
+      }
+      const verdict = caseVerdict(
+        definition,
+        measurements,
+        js,
+        native,
+        performance,
+      );
+      const published = {
+        status: receipt.status,
+        offline: receipt.offline,
+        measures: receipt.measures,
+        ...(receipt.inapplicable ? { inapplicable: receipt.inapplicable } : {}),
+        ...(receipt.reconciledRuleIds
+          ? { reconciledRuleIds: receipt.reconciledRuleIds }
+          : {}),
+      };
+      if (
+        receipt.executionId !== executionId ||
+        !matchesNativeVersion(native.oracleVersion, oracle) ||
+        comparisonIdentity(verdict) !== comparisonIdentity(published)
+      ) {
+        throw new Error("Comparison receipt disagrees with worker evidence");
+      }
+      cases.push({ input: input.id, caseId, ...verdict });
+    } catch (error) {
+      cases.push({ input: input.id, caseId, ...errorRecord(error) });
+    }
+  }
+  return { schemaVersion: 2, action: "verify", executionId, cases };
+}
+
+/** Preserve the historical oracle and authenticate the selected package independently. */
+async function executePinnedSourceComparison(request, options, entries) {
+  const { action } = request;
+  const scenario = entries[0].definition.scenario;
+  const isProfile = scenario === "canonical-vowl-dl";
+  const available = entries[0].definition.measurements ?? [
+    "behavior",
+    "structure",
+  ];
+  const directory = options.outputDirectory;
+  const workerDirectory = join(directory, "pinned-source-observations");
+  const measurements = [...new Set(request.measurements ?? available)].sort();
+  if (
+    !["run", "verify"].includes(action) ||
+    !measurements.length ||
+    measurements.some((value) => !available.includes(value))
+  ) {
+    throw new Error(
+      "Select supported measurements for the pinned-source suite",
+    );
+  }
+  const sourceCheckoutPath = referenceCheckout(options);
+  const referenceDistributionPath = referenceDistribution(options);
+  const observeReference = async () =>
+    (
+      await admitPinnedSourceClasspath(sourceCheckoutPath, {
+        referenceDistributionPath,
+      })
+    ).identity;
+  const reference = await observeReference();
+  const { jdk, selection, executeProcess } = comparisonJavaTools(
+    options,
+    directory,
+  );
+  let { consumerDirectory, packageDirectory } = options;
+  if (action === "run") {
+    await mkdir(directory);
+    if (options.candidateDirectory) {
+      ({ consumerDirectory, packageDirectory } = await installCandidate(
+        options.candidateDirectory,
+        directory,
+        { consumerLock: options.consumerLock, offline: options.offline },
+      ));
+    }
+  } else if (options.candidateDirectory) {
+    consumerDirectory = join(directory, "consumer");
+  }
+  const observeCandidate = () =>
+    options.candidateDirectory
+      ? captureInstalledIdentity(options.candidateDirectory, consumerDirectory)
+      : captureSourceIdentity(packageDirectory);
+  const candidate = await observeCandidate();
+  const harnessSha256 = await captureHarnessIdentity();
+  const input = {
+    schemaVersion: 1,
+    scenario,
+    candidate,
+    harnessSha256,
+    reference,
+    jdk: jdk.identity,
+    node: process.version,
+    required: entries.map(({ caseId }) => caseId),
+    measurements,
+    ...(options.publicReceipts ? { publicReceipts: true } : {}),
+  };
+  const executionId = comparisonIdentity(input);
+  if (action === "run") {
+    await publishComparisonJson(directory, "pinned-source-attempt.json", input);
+    if (isProfile) {
+      await mkdir(workerDirectory);
+      const publicApi = await loadPublicApi({
+        packageDirectory,
+        consumerDirectory,
+        includeProfiles: true,
+      });
+      const observation = await runCanonicalVowlProfileContract({
+        javaRoot: sourceCheckoutPath,
+        java: jdk.javaPath,
+        javac: jdk.javacPath,
+        javaSelection: selection,
+        javaBuildCacheDirectory: options.javaBuildCacheDirectory,
+        publicApi,
+      });
+      await publishComparisonJson(workerDirectory, "report.json", observation);
+    } else {
+      await runWriterConfigurationContract({
+        outputDirectory: workerDirectory,
+        sourceCheckoutPath,
+        referenceDistributionPath,
+        javaBuildCacheDirectory: options.javaBuildCacheDirectory,
+        executeProcess,
+        packageDirectory,
+        consumerDirectory,
+      });
+    }
+    if (
+      comparisonIdentity(await observeCandidate()) !==
+        comparisonIdentity(candidate) ||
+      (await captureHarnessIdentity()) !== harnessSha256 ||
+      comparisonIdentity(await observeReference()) !==
+        comparisonIdentity(reference)
+    ) {
+      throw new Error(
+        "Candidate or pinned source reference changed during execution",
+      );
+    }
+  } else if (
+    comparisonIdentity(
+      await readJson(join(directory, "pinned-source-attempt.json")),
+    ) !== executionId
+  ) {
+    throw new Error(
+      "Pinned source attempt does not match the selected subject and cases",
+    );
+  }
+  const evidence = isProfile
+    ? await verifyProfileStages(workerDirectory, entries)
+    : await verifyWriterStages(workerDirectory, entries, measurements);
+  const report = {
+    schemaVersion: 2,
+    action: "run",
+    executionId,
+    ...evidence,
+    ...(options.publicReceipts
+      ? { cases: evidence.cases.map(publicCorpusRow) }
+      : {}),
+  };
+  if (action === "run") {
+    await publishComparisonJson(directory, "report.json", report);
+  } else if (
+    comparisonIdentity(await readJson(join(directory, "report.json"))) !==
+    comparisonIdentity(report)
+  ) {
+    throw new Error(
+      "Pinned source report disagrees with the original observations",
+    );
+  }
+  return { ...report, action };
+}
+
+async function executeComparison(request, environment = {}) {
+  const options = await campaignEnvironment(request, environment, repository);
+  if (options.campaignDirectory && request.action === "prepare") {
+    await campaignSubject(options, repository, captureInstalledIdentity, true);
+    if (
+      request.suite === "api-benchmarks" ||
+      request.suite === "api-semantics"
+    ) {
+      const classpath = await admitReleasedClasspath(options, true);
+      const roster = await executeSelectedComparison(
+        { ...request, action: "list" },
+        options,
+      );
+      return {
+        schemaVersion: 1,
+        action: "prepare",
+        oracle: classpath.identity,
+        cases: roster.cases.map((c) => ({ ...c, status: "prepared" })),
+      };
+    }
+  }
+  const result = await executeSelectedComparison(request, options);
+  if (options.campaignDirectory && request.action === "verify") {
+    await publishCampaignRecord(
+      options.outputDirectory,
+      options.nativeObservations
+        ? "native-verification.json"
+        : "independent-verification.json",
+      result,
+    );
+  }
+  return result;
+}
+
+async function executeSelectedComparison(request, environment = {}) {
+  const suite = request.suite ?? request.scenario;
+  if (
+    request.jsPerformanceOnly &&
+    (request.suite !== "paired-corpus" ||
+      !request.measurements?.includes("performance") ||
+      request.loadOnly)
+  ) {
+    throw new Error(
+      "JavaScript-only timing requires a paired-corpus performance measurement",
+    );
+  }
+  if (
+    suite !== "api-benchmarks" &&
+    (environment.benchmarkMode || environment.javaBaselinePath)
+  )
+    throw new Error(
+      "Java timing baseline controls require the api-benchmarks suite",
+    );
+  if (
+    request.loadOnly &&
+    (!request.input ||
+      request.suite ||
+      (request.scenario && request.scenario !== "direct-load"))
+  )
+    throw new Error(
+      "Phase-isolated measurements require an explicit direct-load input",
+    );
+  if (
+    !request.loadOnly &&
+    (request.sourceTransport ||
+      request.loadEngine ||
+      request.materializeAxioms ||
+      request.allocationProfile)
+  )
+    throw new Error("Load measurement controls require --load-only");
+  if (request.shard && request.suite !== "release-semantics") {
+    throw new Error("A shard selection requires the release-semantics suite");
+  }
+  if (environment.registryVersion !== undefined) {
+    if (environment.offline)
+      throw new Error(
+        "Public-registry comparison requires registry metadata access",
+      );
+    if (
+      environment.candidateDirectory ||
+      environment.registryVersion !== PACKAGE_VERSION
+    )
+      throw new Error(
+        "Registry comparisons require the exact public package version and a separate candidate selection",
+      );
+    const ontologyScenarios = [
+      "direct-load",
+      "closure-roundtrip",
+      "strict-first",
+    ];
+    const selectionError =
+      "Select a direct or closure ontology comparison for public-registry evidence";
+    if (
+      !["run", "verify"].includes(request.action) ||
+      !(request.input?.length || request.suite) ||
+      (request.scenario && !ontologyScenarios.includes(request.scenario))
+    )
+      throw new Error(selectionError);
+    const entries = comparisonCases(request, environment.catalogue);
+    if (
+      entries.some(
+        ({ definition }) => !ontologyScenarios.includes(definition.scenario),
+      )
+    )
+      throw new Error(selectionError);
+    if (!isAbsolute(environment.outputDirectory ?? ""))
+      throw new Error(
+        "Registry evidence requires an absolute output directory",
+      );
+    assertRegistryQualificationOutputDirectory(environment.outputDirectory);
+    return executeComparisonCases(request, environment, entries);
+  }
+  if (
+    request.suite === "format-performance" ||
+    request.scenario === "format-performance"
+  ) {
+    if (
+      request.action !== "list" &&
+      isAbsolute(environment.outputDirectory ?? "")
+    ) {
+      assertSourceQualificationOutputDirectory(
+        repository,
+        environment.outputDirectory,
+      );
+    }
+    return runFormatPerformance(request, environment, repository);
+  }
+  if (
+    request.suite === "rdfxml-corpus" ||
+    request.scenario === "rdfxml-corpus"
+  ) {
+    if (
+      request.action !== "list" &&
+      isAbsolute(environment.outputDirectory ?? "")
+    ) {
+      assertSourceQualificationOutputDirectory(
+        repository,
+        environment.outputDirectory,
+      );
+    }
+    return runRdfXmlCorpusComparison(request, environment, repository);
+  }
+  if (
+    request.suite === "api-semantics" ||
+    request.scenario === "api-semantics"
+  ) {
+    if (
+      request.action !== "list" &&
+      isAbsolute(environment.outputDirectory ?? "")
+    ) {
+      assertSourceQualificationOutputDirectory(
+        repository,
+        environment.outputDirectory,
+      );
+    }
+    return runBenchmarkApiSemanticsComparison(
+      request,
+      benchmarkEnvironment(environment),
+    );
+  }
+  if (request.suite === "io-admission" || request.scenario === "io-admission") {
+    if (
+      request.action !== "list" &&
+      isAbsolute(environment.outputDirectory ?? "")
+    ) {
+      assertSourceQualificationOutputDirectory(
+        repository,
+        environment.outputDirectory,
+      );
+    }
+    return runBenchmarkIoComparison(request, environment);
+  }
+  if (request.suite === "release-semantics") {
+    if (
+      request.input ||
+      request.profile ||
+      request.parsingMode ||
+      request.scenario ||
+      request.measurements ||
+      request.imports ||
+      request.javaXml ||
+      request.javaTurtle ||
+      request.format
+    ) {
+      throw new Error(
+        "The release corpus owns its complete case and measurement selection",
+      );
+    }
+    if (request.action === "list" && !request.shard) {
+      const roster = corpusQualificationRoster(comparisonCases);
+      const { cells, ...metadata } = roster;
+      return {
+        ...metadata,
+        rosterSha256: comparisonIdentity(roster),
+        cases: cells,
+        shards: corpusQualificationShards(comparisonCases, roster),
+      };
+    }
+    if (request.shard) {
+      if (
+        !["prepare", "run", "verify"].includes(request.action) ||
+        (request.action !== "prepare" && !environment.candidateDirectory) ||
+        environment.corpusReceipts ||
+        environment.corpusArtifacts
+      ) {
+        throw new Error(
+          "Shadow shards require their own run and an installed candidate",
+        );
+      }
+      const roster = corpusQualificationRoster(comparisonCases);
+      const shard = corpusQualificationShards(comparisonCases, roster).find(
+        ({ shardId }) => shardId === request.shard,
+      );
+      if (!shard || shard.platform !== process.platform)
+        throw new Error(
+          "The required corpus shard does not belong to this runner",
+        );
+      const { action } = request;
+      const historical = ["rdfxml-writer", "canonical-vowl-dl"].includes(
+        shard.selection.suite,
+      );
+      const selected = {
+        action,
+        ...shard.selection,
+        plannedCases: shard.caseIds,
+      };
+      const options = { ...environment, catalogue: comparisonCatalogue };
+      if (action === "prepare" && historical) {
+        const oracle = await admitPinnedSourceClasspath(
+          referenceCheckout(options),
+          { referenceDistributionPath: referenceDistribution(options) },
+        );
+        return { schemaVersion: 1, action, shard, oracle: oracle.identity };
+      }
+      const result = await executeComparison(selected, options);
+      if (action !== "verify") return { ...result, shard };
+      const directory = options.outputDirectory;
+      const reportBytes = await readFile(join(directory, "report.json"));
+      const report = JSON.parse(reportBytes);
+      const attempt = await readJson(
+        join(
+          directory,
+          historical ? "pinned-source-attempt.json" : "attempt.json",
+        ),
+      );
+      if (
+        attempt.candidate?.mode !== "INSTALLED_CANDIDATE" ||
+        report.executionId !== result.executionId
+      )
+        throw new Error(
+          "Shadow verification requires the original installed shard",
+        );
+      return {
+        ...result,
+        shard,
+        rosterSha256: comparisonIdentity(roster),
+        reportSha256: sha256(reportBytes),
+        candidate: attempt.candidate,
+        oracle: historical ? attempt.reference : attempt.oracle,
+        jdk: historical ? attempt.jdk : attempt.oracle.jdk,
+      };
+    }
+    if (
+      request.action === "verify" &&
+      isAbsolute(environment.corpusArtifacts ?? "") &&
+      !environment.corpusReceipts
+    ) {
+      const { readHostedCorpus } =
+        await import("../../scripts/release-corpus-artifacts.mjs");
+      return readHostedCorpus(await readJson(environment.corpusArtifacts));
+    }
+    if (
+      request.action !== "verify" ||
+      environment.corpusArtifacts ||
+      !isAbsolute(environment.corpusReceipts ?? "")
+    ) {
+      throw new Error(
+        "Select the trusted corpus receipt input for shadow verification",
+      );
+    }
+    return reconcileCorpusReceipts(
+      await readJson(environment.corpusReceipts),
+      comparisonCases,
+    );
+  }
+  if (isReferenceCapture(request.suite)) {
+    if (
+      request.action !== "list" &&
+      isAbsolute(environment.outputDirectory ?? "")
+    ) {
+      assertSourceQualificationOutputDirectory(
+        repository,
+        environment.outputDirectory,
+      );
+    }
+    return runReferenceCapture(request, environment);
+  }
+  if (
+    request.suite === "api-benchmarks" ||
+    request.scenario === "api-benchmarks"
+  ) {
+    if (
+      request.action !== "list" &&
+      isAbsolute(environment.outputDirectory ?? "")
+    ) {
+      assertSourceQualificationOutputDirectory(
+        repository,
+        environment.outputDirectory,
+      );
+    }
+    return runBenchmarkComparison(request, benchmarkEnvironment(environment));
+  }
+  return executeComparisonCases(
+    request,
+    environment,
+    comparisonCases(request, environment.catalogue),
+  );
+}
+
+async function executeComparisonCases(request, environment, available) {
+  const planned = request.plannedCases ? new Set(request.plannedCases) : null;
+  const entries = planned
+    ? available.filter(({ caseId }) => planned.has(caseId))
+    : available;
+  const isolatedLoad = request.loadOnly
+    ? {
+        engines:
+          request.loadEngine && request.loadEngine !== "both"
+            ? [request.loadEngine]
+            : ["js", "java"],
+        sourceTransport: request.sourceTransport ?? "auto",
+        materializeAxioms: Boolean(request.materializeAxioms),
+        allocationProfile: Boolean(request.allocationProfile),
+      }
+    : undefined;
+  if (
+    isolatedLoad &&
+    (entries.some((entry) => entry.definition.scenario !== "direct-load") ||
+      !["string", "stream", "auto"].includes(isolatedLoad.sourceTransport) ||
+      isolatedLoad.engines.some((engine) => !["js", "java"].includes(engine)) ||
+      (isolatedLoad.allocationProfile && request.loadEngine !== "js") ||
+      request.measurements)
+  )
+    throw new Error("Invalid isolated load selection");
+  if (planned && (entries.length === 0 || entries.length !== planned.size))
+    throw new Error(
+      "The frozen corpus shard differs from the selected case registry",
+    );
+  if (request.action === "list") {
+    return {
+      schemaVersion: 1,
+      cases: entries.map(({ caseId, definition }) => ({
+        caseId,
+        ...definition,
+      })),
+    };
+  }
+  const options = {
+    ...environment,
+    isolatedLoad,
+    packageDirectory: environment.packageDirectory ?? repository,
+  };
+  if (environment.registryVersion !== undefined)
+    options.registryMetadata = await fetchRegistryMetadata(
+      environment.registryVersion,
+    );
+  if (request.action !== "prepare" || options.outputDirectory !== undefined) {
+    if (!isAbsolute(options.outputDirectory ?? ""))
+      throw new Error("Comparison requires an absolute output directory");
+    assertSourceQualificationOutputDirectory(
+      repository,
+      options.outputDirectory,
+    );
+  }
+  if (
+    entries.some(
+      ({ definition }) => definition.oracle?.kind === "pinned-source",
+    ) &&
+    !referenceCheckout(options) &&
+    !referenceDistribution(options)
+  )
+    throw new Error(
+      "Set OWLAPI_REFERENCE_CHECKOUT to the pinned Java checkout or OWLAPI_REFERENCE_DISTRIBUTION to its verified distribution",
+    );
+  if (options.candidateDirectory && !isAbsolute(options.candidateDirectory)) {
+    throw new Error("An absolute retained candidate directory is required");
+  }
+  if (selectsWriter(request) || selectsVowl(request))
+    return executePinnedSourceComparison(request, options, entries);
+  if (!["prepare", "run", "verify"].includes(request.action))
+    throw new Error(`Unknown comparison action ${request.action}`);
+  const isLiteral = literalScenarios.includes(request.scenario);
+  const behaviorOnly =
+    isLiteral ||
+    selectsPublicBehavior(request) ||
+    request.suite === recordedIfcowlSuite;
+  // The released Turtle parser grows its literal buffer incrementally. Give
+  // this explicitly selected stress case the same wall-time as the old probe.
+  if (
+    request.scenario === "large-literal-roundtrip" &&
+    options.timeoutMs === undefined
+  ) {
+    options.timeoutMs = 600_000;
+  }
+  if (request.scenario === "strict-first" && options.timeoutMs === undefined) {
+    // Both attempts share one worker and need the ordinary load allowance.
+    options.timeoutMs = 240_000;
+  }
+  const measurements = [
+    ...new Set(
+      request.measurements ??
+        (isolatedLoad
+          ? ["load-only"]
+          : behaviorOnly
+            ? ["behavior"]
+            : ["structure", "behavior"]),
+    ),
+  ].sort();
+  if (
+    !measurements.length ||
+    measurements.some(
+      (measurement) =>
+        !(
+          isolatedLoad
+            ? ["load-only"]
+            : ["structure", "behavior", "performance"]
+        ).includes(measurement),
+    )
+  ) {
+    throw new Error("Unknown comparison measurement");
+  }
+  if (
+    behaviorOnly &&
+    (measurements.length !== 1 || measurements[0] !== "behavior")
+  ) {
+    throw new Error("The selected scenarios supply only behavior evidence");
+  }
+  if (
+    entries.some(({ definition }) => definition.originalRdfXml) &&
+    !measurements.includes("structure")
+  ) {
+    throw new Error("Entity-free RDF/XML requires a structural measurement");
+  }
+  options.performanceProtocol = {
+    coldSamples: 3,
+    warmups: 2,
+    repetitions: 5,
+    ...environment.performanceProtocol,
+  };
+  const { coldSamples, warmups, repetitions } = options.performanceProtocol;
+  if (
+    ![coldSamples, warmups, repetitions].every(Number.isSafeInteger) ||
+    coldSamples < 1 ||
+    warmups < 0 ||
+    repetitions < 1
+  ) {
+    throw new Error("Invalid comparison measurement sampling counts");
+  }
+  options.jsPerformanceOnly = request.jsPerformanceOnly === true;
+  if (
+    measurements.includes("performance") &&
+    !isolatedLoad &&
+    !options.jsPerformanceOnly
+  )
+    options.javaLoadSeries = planJavaLoadSeries(entries);
+  if (options.nativeObservations) {
+    if (
+      !options.campaignDirectory ||
+      request.suite !== "paired-corpus" ||
+      request.action !== "verify"
+    )
+      throw Error(
+        "Native observation verification requires a paired-corpus campaign verify",
+      );
+    return verifyNativeObservations(entries, measurements, options);
+  }
+  if (request.action === "verify")
+    return verifyComparison(entries, measurements, options);
+  const cases = [];
+  if (request.action === "prepare") {
+    if (options.outputDirectory) await mkdir(options.outputDirectory);
+    for (const entry of entries) {
+      try {
+        if (!builtInObservation(entry.definition))
+          await resolvedDocuments(entry, options, true);
+        cases.push({
+          caseId: entry.caseId,
+          input: entry.input.id,
+          status: "prepared",
+        });
+      } catch (error) {
+        cases.push({
+          caseId: entry.caseId,
+          input: entry.input.id,
+          ...errorRecord(error),
+        });
+      }
+    }
+    const classpath = await admitReleasedClasspath(options, true);
+    const result = {
+      schemaVersion: 1,
+      action: "prepare",
+      oracle: classpath.identity,
+      cases,
+    };
+    if (options.outputDirectory)
+      await publishComparisonJson(
+        options.outputDirectory,
+        "preparation.json",
+        result,
+      );
+    return result;
+  }
+  await mkdir(options.outputDirectory);
+  await installComparisonSubject(options);
+  const candidate = await observeComparisonSubject(options);
+  if (!candidate)
+    throw new Error("An installed candidate identity is required");
+  const classpath = await admitReleasedClasspath(options);
+  const java = await compileComparisonOracle(
+    options,
+    options.outputDirectory,
+    classpath,
+  );
+  const harnessSha256 = await captureHarnessIdentity();
+  const inputs = {
+    attemptId: randomUUID(),
+    harnessSha256,
+    measurements,
+    candidate,
+    oracle: java.identity,
+    node: process.version,
+    protocols: {
+      comparison: 1,
+      case: 1,
+      worker: 3,
+      ...(options.campaignBinding
+        ? { reportCampaign: options.campaignBinding }
+        : {}),
+      ...(options.campaignDirectory
+        ? { captureUnpairedModel: options.captureUnpairedModel === true }
+        : {}),
+      ...(options.jsPerformanceOnly ? { jsPerformanceOnly: true } : {}),
+      ...(options.javaLoadSeries?.size
+        ? { javaLoadSeries: "per-native-input" }
+        : {}),
+      ...(isolatedLoad ? { isolatedLoad } : {}),
+      ...(options.publicReceipts ? { publicReceipts: true } : {}),
+      ...(measurements.includes("performance") || isolatedLoad
+        ? { performance: options.performanceProtocol }
+        : {}),
+      ...(process.platform === "win32" && options.memoryBudgetMiB
+        ? { windowsJobMemoryMiB: options.memoryBudgetMiB }
+        : {}),
+      ...(options.nodeHeapMiB !== undefined
+        ? { nodeHeapMiB: options.nodeHeapMiB }
+        : {}),
+      ...(options.javaHeapMiB ? { javaHeapMiB: options.javaHeapMiB } : {}),
+    },
+  };
+  const executionId = comparisonIdentity(inputs);
+  await publishComparisonJson(options.outputDirectory, "attempt.json", {
+    schemaVersion: 2,
+    executionId,
+    ...inputs,
+    required: entries.map(({ caseId }) => caseId),
+  });
+  for (const entry of entries) {
+    const directory = join(options.outputDirectory, entry.caseId);
+    await mkdir(directory);
+    await publishComparisonJson(directory, "case.json", {
+      caseId: entry.caseId,
+      ...entry.definition,
+    });
+    let result;
+    try {
+      result = await observeCase(
+        entry,
+        options,
+        directory,
+        java,
+        measurements,
+        executionId,
+      );
+    } catch (error) {
+      result = { caseId: entry.caseId, ...errorRecord(error) };
+    }
+    const receipt = await publishComparisonJson(directory, "result.json", {
+      schemaVersion: 1,
+      executionId,
+      ...result,
+    });
+    const row = { input: entry.input.id, ...result, receipt };
+    cases.push(options.publicReceipts ? publicCorpusRow(row) : row);
+  }
+  const confirmed = await observeComparisonSubject(options);
+  if (comparisonIdentity(confirmed) !== comparisonIdentity(candidate)) {
+    throw new Error("Selected source changed during comparison");
+  }
+  if ((await captureHarnessIdentity()) !== harnessSha256) {
+    throw new Error("Comparison harness changed during execution");
+  }
+  const confirmedClasspath = await admitReleasedClasspath(options);
+  const { jdk: confirmedJdk } = comparisonJavaTools(
+    options,
+    options.outputDirectory,
+  );
+  if (
+    comparisonIdentity(confirmedClasspath.identity) !==
+      comparisonIdentity(classpath.identity) ||
+    comparisonIdentity(confirmedJdk.identity) !==
+      comparisonIdentity(java.identity.jdk)
+  ) {
+    throw new Error("Java oracle bytes changed during comparison");
+  }
+  const report = { schemaVersion: 2, action: "run", executionId, cases };
+  await publishComparisonJson(options.outputDirectory, "report.json", report);
+  return report;
+}
+
+function nodeHeapArguments(environment) {
+  if (process.platform === "win32" || environment.nodeHeapMiB === undefined)
+    return [];
+  return [comparisonNodeHeapFlag(environment.nodeHeapMiB)];
+}
+
+/** Run the same plan, workers and report protocol from CLI and programmatic callers. */
+export function runComparison(request, environment = {}) {
+  if (
+    request.loadOnly &&
+    request.action === "run" &&
+    process.platform === "win32" &&
+    environment.memoryGuard === false
+  )
+    return Promise.reject(
+      new Error("Isolated load measurements require the Windows memory job"),
+    );
+  if (environment.memoryGuard === false) {
+    return executeComparison(request, {
+      ...environment,
+      memoryBudgetMiB: undefined,
+      nodeHeapMiB:
+        request.loadOnly && process.platform !== "win32"
+          ? environment.nodeHeapMiB
+          : undefined,
+    });
+  }
+  if (process.platform === "win32" && request.action === "run") {
+    return runWindowsComparisonJob(
+      request,
+      environment,
+      fileURLToPath(import.meta.url),
+    );
+  }
+  if (
+    request.action === "run" &&
+    request.suite === "api-benchmarks" &&
+    nodeHeapArguments(environment).length
+  )
+    return runNodeHeapComparison(
+      request,
+      environment,
+      fileURLToPath(import.meta.url),
+    );
+  return executeComparison(request, environment);
+}
+
+const optionNames = [
+  "suite",
+  "scenario",
+  "profile",
+  "parsing-mode",
+  "imports",
+  "measure",
+  "format",
+  "cache",
+  "output",
+  "java-home",
+  "java-selection",
+  "load-engine",
+  "source-transport",
+  "maven-directory",
+  "classpath-file",
+  "reference-checkout",
+  "reference-distribution",
+  "java-build-cache",
+  "candidate",
+  "campaign",
+  "attempt",
+  "subject-commit",
+  "consumer-lock",
+  "registry-version",
+  "java-xml",
+  "java-turtle",
+  "cold-samples",
+  "repetitions",
+  "warmups",
+  "benchmark-mode",
+  "java-baseline",
+  "syntax-count",
+  "import-closure-count",
+  "corpus-receipts",
+  "corpus-artifacts",
+  "shard",
+  "memory-budget-mib",
+  "node-heap-mib",
+  "java-heap-mib",
+  "reuse-observations",
+];
+function parseComparisonArguments([action, ...args]) {
+  const { values } = parseArgs({
+    args,
+    options: {
+      ...Object.fromEntries(
+        optionNames.map((name) => [name, { type: "string" }]),
+      ),
+      input: { type: "string", multiple: true },
+      seed: { type: "string", multiple: true },
+      "load-only": { type: "boolean" },
+      "js-performance-only": { type: "boolean" },
+      packed: { type: "boolean" },
+      "capture-unpaired-model": { type: "boolean" },
+      "native-observations": { type: "boolean" },
+      "materialize-axioms": { type: "boolean" },
+      "allocation-profile": { type: "boolean" },
+      offline: { type: "boolean" },
+      "no-memory-guard": { type: "boolean" },
+    },
+  });
+  const localSeeds = new Map();
+  for (const seed of values.seed ?? []) {
+    const separator = seed.indexOf("=");
+    const id = seed.slice(0, separator);
+    if (separator < 1 || localSeeds.has(id))
+      throw new Error("Use one --seed ID=PATH per input");
+    localSeeds.set(id, resolve(seed.slice(separator + 1)));
+  }
+  return [
+    {
+      action,
+      loadOnly: values["load-only"],
+      jsPerformanceOnly: values["js-performance-only"],
+      materializeAxioms: values["materialize-axioms"],
+      allocationProfile: values["allocation-profile"],
+      loadEngine: values["load-engine"],
+      sourceTransport: values["source-transport"],
+      input: values.input,
+      suite: values.suite,
+      scenario: values.scenario,
+      profile: values.profile,
+      parsingMode: values["parsing-mode"],
+      imports: values.imports,
+      javaXml: values["java-xml"],
+      javaTurtle: values["java-turtle"],
+      format: values.format,
+      measurements: values.measure?.split(","),
+      shard: values.shard,
+    },
+    {
+      localSeeds,
+      cacheDirectory: values.cache,
+      outputDirectory: values.output,
+      javaHome: values["java-home"] ?? process.env.JAVA_HOME,
+      javaSelection: values["java-selection"],
+      mavenDirectory: values["maven-directory"],
+      classpathFile: values["classpath-file"],
+      referenceCheckout: values["reference-checkout"],
+      referenceDistribution: values["reference-distribution"],
+      javaBuildCacheDirectory: values["java-build-cache"],
+      candidateDirectory: values.candidate,
+      campaignDirectory: values.campaign,
+      campaignAttempt: values.attempt,
+      campaignPacked: values.packed,
+      captureUnpairedModel: values["capture-unpaired-model"],
+      nativeObservations: values["native-observations"],
+      campaignRevision: values["subject-commit"],
+      campaignLock: values["consumer-lock"],
+      registryVersion: values["registry-version"],
+      offline: values.offline,
+      benchmarkMode: values["benchmark-mode"],
+      javaBaselinePath: values["java-baseline"],
+      corpusReceipts: values["corpus-receipts"],
+      corpusArtifacts: values["corpus-artifacts"],
+      memoryGuard: values["no-memory-guard"] ? false : undefined,
+      memoryBudgetMiB:
+        values["memory-budget-mib"] === undefined
+          ? undefined
+          : Number(values["memory-budget-mib"]),
+      nodeHeapMiB:
+        values["node-heap-mib"] === undefined
+          ? undefined
+          : Number(values["node-heap-mib"]),
+      javaHeapMiB:
+        values["java-heap-mib"] === undefined
+          ? undefined
+          : Number(values["java-heap-mib"]),
+      reuseObservations: values["reuse-observations"],
+      benchmarkParameters: Object.fromEntries(
+        [
+          ["syntaxCount", "syntax-count"],
+          ["importClosureCount", "import-closure-count"],
+          ["warmupCount", "warmups"],
+          ["runCount", "repetitions"],
+        ]
+          .filter(([, option]) => values[option] !== undefined)
+          .map(([name, option]) => [name, Number(values[option])]),
+      ),
+      performanceProtocol: Object.fromEntries(
+        [
+          ["coldSamples", "cold-samples"],
+          ["warmups", "warmups"],
+          ["repetitions", "repetitions"],
+        ]
+          .filter(([, option]) => values[option] !== undefined)
+          .map(([name, option]) => [name, Number(values[option])]),
+      ),
+    },
+  ];
+}
+
+if (
+  process.argv[1] &&
+  pathToFileURL(resolve(process.argv[1])).href === import.meta.url
+) {
+  try {
+    if (
+      ["--protected-comparison", "--node-heap-comparison"].includes(
+        process.argv[2],
+      )
+    ) {
+      const { request, environment } = await readJson(process.argv[3]);
+      if (process.argv[2] === "--node-heap-comparison") {
+        if (
+          process.platform === "win32" ||
+          request.action !== "run" ||
+          request.suite !== "api-benchmarks" ||
+          !process.execArgv.includes(nodeHeapArguments(environment)[0])
+        )
+          throw Error("The API comparison requires its requested Node heap");
+      } else if (
+        process.platform !== "win32" ||
+        process.env.OWLAPI_COMPARISON_JOB_MIB !==
+          String(environment.memoryBudgetMiB) ||
+        process.env.OWLAPI_COMPARISON_NODE_HEAP_MIB !==
+          String(environment.nodeHeapMiB) ||
+        request.action !== "run"
+      ) {
+        throw new Error(
+          "A Windows memory job is required for the comparison worker",
+        );
+      }
+      environment.localSeeds = new Map(environment.localSeeds);
+      const result = await executeComparison(request, environment);
+      await publishComparisonJson(
+        dirname(process.argv[3]),
+        "result.json",
+        result,
+      );
+    } else {
+      const result = await runComparison(
+        ...parseComparisonArguments(process.argv.slice(2)),
+      );
+      process.stdout.write(JSON.stringify(result) + "\n");
+      if (
+        result.status === "incomplete" ||
+        result.cases?.some(
+          ({ status }) =>
+            status &&
+            ![
+              "passed",
+              "prepared",
+              "diagnostic-only",
+              "observed",
+              "qualified",
+            ].includes(status),
+        )
+      ) {
+        process.exitCode = 1;
+      }
+    }
+  } catch (error) {
+    process.stderr.write(error.message + "\n");
+    process.exitCode = 2;
+  }
+}

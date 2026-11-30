@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "17 5 * * 3"
   workflow_dispatch:
+    inputs:
+      retention_history_object:
+        description: Optional signed protected history object for a candidate-retirement dry-run
+        type: string
+        required: false
 
 permissions: {}
 
@@ -21,7 +26,7 @@ env:
 jobs:
   runtime_matrix:
     name: Maintenance / frozen consumer matrix
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 25
     permissions:
       contents: read
@@ -40,7 +45,7 @@ jobs:
 
   health:
     name: Maintenance / dependency and package health
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
     outputs:
       reporter_artifact_id: ${{ steps.reporter_bundle.outputs.artifact-id }}
@@ -58,6 +63,9 @@ jobs:
           # Governance verifies the recorded annotated tag and peeled commit.
           fetch-depth: 0
           persist-credentials: false
+      - name: Record unavailable extended provider coverage
+        run: node scripts/record-extended-test-status.mjs
+        timeout-minutes: 1
       # Transporting only the reporter source lets the later issues-only job run
       # reviewed logic without checking out the repository or gaining contents access.
       - name: Retain the maintenance reporter for the write-only job
@@ -73,17 +81,8 @@ jobs:
         run: npm ci
         timeout-minutes: 20
       - name: Record the hosted runner identity
-        run: npm run record:runner -- --expected-os Linux --expected-arch X64 --label ubuntu-24.04 --shell bash
+        run: npm run record:runner -- --expected-os Linux --expected-arch X64 --label ubuntu-26.04 --shell bash
         timeout-minutes: 5
-      - name: Select the pinned development Python
-        id: quality_python
-        run: node scripts/repository-python-tools.mjs python
-        timeout-minutes: 10
-      - name: Synchronize locked development tools
-        run: npm run sync:python-tools -- --python-env QUALITY_PYTHON
-        timeout-minutes: 5
-        env:
-          QUALITY_PYTHON: ${{ steps.quality_python.outputs.python-path }}
       - name: Run the complete package suite
         run: npm test -- --runInBand
         timeout-minutes: 45
@@ -102,74 +101,57 @@ jobs:
             .release/candidate/${{ steps.runtime_metadata.outputs.version }}/hadden-industries-owlapi-${{ steps.runtime_metadata.outputs.version }}.tgz
             .release/candidate/${{ steps.runtime_metadata.outputs.version }}/hadden-industries-owlapi-${{ steps.runtime_metadata.outputs.version }}.cdx.json
             .release/candidate/${{ steps.runtime_metadata.outputs.version }}/SHA256SUMS
-          retention-days: 90
+          retention-days: 1
       - name: Observe the active public production coordinate
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: npm run check:published-coordinate
         timeout-minutes: 20
 
-  consumer_runtime:
-    name: Maintenance / consumer / ${{ matrix.runner }} / Node ${{ matrix.node }}
-    needs: [runtime_matrix, health]
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
-    permissions:
-      contents: read
-    defaults:
-      run:
-        shell: ${{ matrix.shell }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.runtime_matrix.outputs.matrix).include }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/qualify-consumer
-        with:
-          matrix: ${{ needs.runtime_matrix.outputs.matrix }}
-          node: ${{ matrix.node }}
-          candidate-id: ${{ needs.health.outputs.artifact_id }}
-          candidate-digest: sha256:${{ needs.health.outputs.artifact_digest }}
-      - name: Retain the actual consumer lane evidence
-        if: ${{ !cancelled() }}
-        uses: ./.github/actions/retain-artifact
-        with:
-          name: consumer-runtime-${{ matrix.runner }}-${{ matrix.node }}-attempt-${{ github.run_attempt }}
-          path: .release/runtime-report/
-          retention-days: 90
-
   consumer_runtimes:
     name: Maintenance / complete consumer qualification
-    needs: [runtime_matrix, health, consumer_runtime]
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    needs: [runtime_matrix, health]
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/installed-qualification.yml
+    with:
+      matrix: ${{ needs.runtime_matrix.outputs.matrix }}
+      artifact_id: ${{ needs.health.outputs.artifact_id }}
+      artifact_digest: ${{ needs.health.outputs.artifact_digest }}
+      release_evidence: false
+
+  retention:
+    name: Maintenance / Actions storage dry-run
+    if: github.repository == 'Hadden-Industries/owlapi' && github.ref == 'refs/heads/main'
+    needs: runtime_matrix
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
     permissions:
       contents: read
+      actions: read
+      checks: read
+      pull-requests: read
     defaults:
       run:
         shell: bash
-    outputs:
-      coverage: ${{ steps.require.outputs.coverage }}
-      artifact_id: ${{ steps.require.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - id: require
-        uses: ./.github/actions/aggregate-consumer-runtimes
-        with:
-          matrix: ${{ needs.runtime_matrix.outputs.matrix }}
-          lanes-result: ${{ needs.consumer_runtime.result }}
-          candidate-id: ${{ needs.health.outputs.artifact_id }}
-          candidate-digest: sha256:${{ needs.health.outputs.artifact_digest }}
+      - uses: ./.github/actions/setup-producer
+      - name: Report artifact storage and retention eligibility
+        run: node scripts/release-retention.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWLAPI_RUNTIME_MATRIX: ${{ needs.runtime_matrix.outputs.matrix }}
+          RETENTION_HISTORY_OBJECT: ${{ inputs.retention_history_object }}
 
   reporter:
     name: Maintenance / isolated finding reporter
-    needs: health
+    needs: [health, runtime_matrix, consumer_runtimes]
     if: ${{ !cancelled() && needs.health.outputs.reporter_artifact_id != '' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       issues: write
@@ -180,7 +162,7 @@ jobs:
       - name: Select the reporter runtime
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "26.13.0"
+          node-version: "26.13.1"
           check-latest: false
           cache: ""
           package-manager-cache: false
@@ -196,5 +178,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           MAINTENANCE_HEALTH_RESULT: ${{ needs.health.result }}
+          MAINTENANCE_MATRIX_RESULT: ${{ needs.runtime_matrix.result }}
+          MAINTENANCE_CONSUMER_RESULT: ${{ needs.consumer_runtimes.result }}
         run: node .maintenance-reporter/report-maintenance-failure.mjs
         timeout-minutes: 5

@@ -1,12 +1,22 @@
-import { UV_SELECTION } from "../scripts/development-tool-policy.mjs";
+import {
+  BEARTYPE_VERSION,
+  pythonTarget,
+  SCANCODE_VERSION,
+  UV_SELECTION,
+} from "../scripts/development-tool-policy.mjs";
 import { EVIDENCE_MANIFEST_NAME } from "./third-party-evidence/format.mjs";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import parseSpdxExpression from "spdx-expression-parse";
+import semver from "semver";
 import { format as formatWithPrettier } from "prettier";
 import { verifyEvidenceManifest } from "./third-party-evidence/evidence-manifest.mjs";
+import {
+  externalRuntimeLicenceEvidence,
+  isSeparatelyInstalledRuntimeLicence,
+} from "./third-party-evidence/runtime-material-policy.mjs";
 import {
   reviewFactsDigest,
   REVIEW_DIGEST_ALGORITHM,
@@ -18,26 +28,6 @@ export const GENERATOR_VERSION = "3.4.0";
 // code-unit ordering avoids host locale and ICU-version differences.
 const compareCodeUnits = (left, right) =>
   left < right ? -1 : left > right ? 1 : 0;
-
-// npm's @rubensworks/saxes tarball declares ISC in package metadata but omits
-// its repository LICENSE file. Pinning the tagged upstream bytes closes that
-// evidence gap without making ordinary generator checks network-dependent.
-const EXTERNAL_LICENSE_EVIDENCE = new Map([
-  [
-    "node_modules/@rubensworks/saxes",
-    [
-      {
-        url: "https://raw.githubusercontent.com/rubensworks/saxes/0f36739ccb43a87c50408e1e713382cda09e0b05/LICENSE",
-        filename: "LICENSE",
-        sha256:
-          "0fac2374380621b22e6b50451057721a9c52935b02d16d106a9f04897f061d0e",
-        observedOn: "2026-08-26",
-        reason:
-          "The installed npm tarball declares ISC but contains no top-level licence file; this is the exact licence at the immutable upstream commit behind v6.0.1.",
-      },
-    ],
-  ],
-]);
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const canonicalOutputPath = resolve(
@@ -138,16 +128,6 @@ const validateSpdxExpression = (expression, subject) => {
   }
   return expression;
 };
-
-// This allowlist governs one narrow distribution relationship: npm installs
-// these current runtime packages separately from owlapi. It is deliberately not
-// represented as a universal legal compatibility ruling for AGPL distributions.
-const SEPARATELY_INSTALLED_RUNTIME_LICENSES = new Set([
-  "Apache-2.0",
-  "BSD-3-Clause",
-  "ISC",
-  "MIT",
-]);
 
 const readEvidenceEnvelope = (reference, expectedKind, artifactId) => {
   const envelope = readJson(
@@ -300,7 +280,7 @@ const createComponentFacts = ({ occurrence, context, existingComponent }) => {
     ? existingComponent.distributionDisposition
     : relationship === "DEVELOPMENT_ONLY"
       ? "DEVELOPMENT_ONLY_NOT_DISTRIBUTED"
-      : SEPARATELY_INSTALLED_RUNTIME_LICENSES.has(concludedLicenseExpression)
+      : isSeparatelyInstalledRuntimeLicence(concludedLicenseExpression)
         ? "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME"
         : "REQUIRES_HUMAN_REVIEW";
   const licenseConclusionRationale = [
@@ -322,8 +302,9 @@ const createComponentFacts = ({ occurrence, context, existingComponent }) => {
       blobSha256: blob.sha256,
       blobPath: blob.path,
     }));
-  const externalLicenseEvidence =
-    EXTERNAL_LICENSE_EVIDENCE.get(occurrence.dependencyPath) || [];
+  const externalLicenseEvidence = bundledMember
+    ? []
+    : externalRuntimeLicenceEvidence(ownerArtifact);
   const hasLicenceFile = inspectedFiles.some(({ kind }) =>
     new Set(["LICENCE", "THIRD_PARTY_LICENCE"]).has(kind),
   );
@@ -469,17 +450,33 @@ const scannerNoticePaths = () => {
     notices.map(({ path }) => path),
   );
 };
+// The lock-bound inventory, not prose, owns which scanner packages are source-built.
+const scannerSourceBuilds = () => {
+  const names = readJson(
+    resolve(
+      repositoryRoot,
+      "LICENSES/development/scancode-runtime/inventory.json",
+    ),
+  ).sourceBuiltComponents.map(({ name }) => name);
+  return names.length < 2
+    ? names.join("")
+    : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+};
 const createQualityToolingFacts = () => {
   const markdownName = "@hadden-industries/markdown-quality";
   const manifest = readJson(packageJsonPath);
   const lock = readJson(lockfilePath);
   const markdown = lock.packages[`node_modules/${markdownName}`];
+  const minimum = manifest.devDependencies?.[markdownName];
   const installed = readJson(
     resolve(repositoryRoot, "node_modules", markdownName, "package.json"),
   );
   if (
-    manifest.devDependencies?.[markdownName] !== ">=3.0.1" ||
-    lock.packages[""].devDependencies?.[markdownName] !== ">=3.0.1" ||
+    typeof minimum !== "string" ||
+    !minimum.startsWith(">=") ||
+    !semver.valid(minimum.slice(2)) ||
+    lock.packages[""].devDependencies?.[markdownName] !== minimum ||
+    !semver.satisfies(markdown?.version, minimum) ||
     installed.name !== markdownName ||
     installed.version !== markdown?.version ||
     !markdown.resolved?.startsWith("https://registry.npmjs.org/") ||
@@ -503,16 +500,6 @@ const createQualityToolingFacts = () => {
       );
   }
   return [
-    {
-      id: "universal-ontology-documentation-tooling",
-      name: "Universal Ontology Ruff configuration adaptation",
-      versionOrRevision: "58a306013d3701f59dfe34341e96fac5a011e3ed",
-      license: "MIT",
-      source: "Hadden-Industries/universal-ontology",
-      files: ["LICENSES/MIT-universal-ontology.txt", "ruff.toml"],
-      attribution:
-        "Copyright (c) 2026 Hadden Industries Ltd. The retained Ruff configuration is adapted from ruff.toml; the complete MIT notice is retained. The former documentation formatter adaptation is retired.",
-    },
     {
       id: "shared-markdown-quality-development-tool",
       name: "Shared Markdown quality development capability",
@@ -548,46 +535,33 @@ const createQualityToolingFacts = () => {
       versionOrRevision: "446ffa14c29fbcb18270ff32799fbe377c916426",
       license: "AGPL-3.0-only",
       source: "Hadden-Industries/software-engineering-workflow",
-      files: ["LICENSE", "scripts/repository-python-tools.mjs"],
+      files: ["LICENSE", "util/prepare-scancode.mjs"],
       attribution:
         "Adapted from scripts/runRepositoryUv.js in Hadden Industries Software Engineering Workflow under AGPL-3.0-only; no runtime package code is derived from it.",
     },
     {
-      id: "ruff-development-tool",
-      name: "Ruff development formatter and linter",
-      versionOrRevision: "0.17.4",
-      license: "MIT",
-      source: "astral-sh/ruff",
-      files: [
-        "pyproject.toml",
-        "uv.lock",
-        "ruff.toml",
-        "LICENSES/development/ruff-0.17.4.txt",
-      ],
-      attribution:
-        "Copyright (c) 2022 Charles Marsh. The complete wheel licence, including its embedded third-party notices, is retained. The tool and its distributions are not packed.",
-    },
-    {
       id: "uv-development-bootstrap",
-      name: "uv development-environment bootstrap",
+      name: "uv dependency manager for ScanCode",
       versionOrRevision: UV_SELECTION.version,
       license: "MIT OR Apache-2.0",
       concluded: "MIT",
       source: "astral-sh/uv",
       files: [
-        "pyproject.toml",
-        "uv.lock",
+        "util/scancode-runtime/pyproject.toml",
+        "util/scancode-runtime/uv.lock",
         ".python-version",
-        "scripts/repository-python-tools.mjs",
+        "util/prepare-scancode.mjs",
+        "docs/release/development-tools.json",
+        ".github/actions/setup-scancode/action.yml",
         `LICENSES/development/uv-${UV_SELECTION.version}-MIT.txt`,
       ],
       attribution:
-        "Copyright (c) 2025 Astral Software Inc. The MIT alternative is elected for development use; its complete release terms are retained. Windows/Linux x64 archive digests are pinned in the bootstrap and no binary is packed.",
+        "Copyright (c) 2025 Astral Software Inc. The MIT alternative is elected for development use; its complete release terms are retained. Scanner builds use the selected uv on PATH. CI verifies the Windows/Linux x64 archive against its pinned digest. No binary is packed.",
     },
     {
       id: "scancode-development-source-build",
       name: "ScanCode development scanner and retained dependency notices",
-      versionOrRevision: "32.5.0",
+      versionOrRevision: SCANCODE_VERSION,
       license:
         "Apache-2.0 AND CC-BY-4.0 AND LicenseRef-scancode-other-permissive AND LicenseRef-scancode-other-copyleft",
       source: "aboutcode-org/scancode-toolkit",
@@ -598,22 +572,20 @@ const createQualityToolingFacts = () => {
         "LICENSES/development/scancode-runtime/inventory.json",
         ...scannerNoticePaths(),
       ],
-      attribution:
-        "Copyright (c) nexB Inc. and others. ScanCode is a trademark of nexB Inc. The full upstream declaration includes Apache-2.0 software, CC-BY-4.0 data and other permissive/copyleft material identified by the retained LicenseRef declarations and notices. The recorded expression is proposed for human review; no completed legal conclusion is inferred. ScanCode, cyseq, intbitset, pyahocorasick and PyYAML are source-built without patches on Python 3.15 using the separate hash-locked runtime/build graph. Exact installed Windows distribution notices, including package-data notices, are retained where provided; inventory entries explicitly identify distributions with no packaged notices. The scanner licence is not a conclusion about its dependencies. No scanner, dependency binary or data is packed into OwlAPI. Linux native qualification and terms remain separate obligations.",
+      attribution: `Copyright (c) nexB Inc. and others. ScanCode is a trademark of nexB Inc. The full upstream declaration includes Apache-2.0 software, CC-BY-4.0 data and other permissive/copyleft material identified by the retained LicenseRef declarations and notices. The recorded expression is proposed for human review; no completed legal conclusion is inferred. ${scannerSourceBuilds()} are source-built without patches on Python ${pythonTarget().minor} using the separate hash-locked runtime/build graph. Exact installed Windows distribution notices, including package-data notices, are retained where provided; inventory entries explicitly identify distributions with no packaged notices. The scanner licence is not a conclusion about its dependencies. No scanner, dependency binary or data is packed into OwlAPI. Linux native qualification and terms remain separate obligations.`,
     },
     {
       id: "beartype-scancode-compatibility-dependency",
       name: "Beartype scoped ScanCode compatibility dependency",
-      versionOrRevision: "0.23.1",
+      versionOrRevision: BEARTYPE_VERSION,
       license: "MIT",
       source: "beartype/beartype",
       files: [
         "util/scancode-runtime/pyproject.toml",
         "util/scancode-runtime/uv.lock",
-        "LICENSES/development/scancode-runtime/beartype-0.23.1/licenses/LICENSE",
+        `LICENSES/development/scancode-runtime/beartype-${BEARTYPE_VERSION}/licenses/LICENSE`,
       ],
-      attribution:
-        "Copyright (c) 2014-2026 Beartype authors. Stable Beartype 0.23.1 replaces the former scoped prerelease selection for unmodified ScanCode 32.5.0 on Python 3.15. Native Windows qualification reproduces both retained independent fixture hashes with the frozen scanner graph and unchanged options. Linux qualification and final human review remain pending; Windows qualification does not establish release acceptance.",
+      attribution: `Copyright (c) 2014-2026 Beartype authors. Stable Beartype ${BEARTYPE_VERSION} replaces the former scoped prerelease selection for unmodified ScanCode ${SCANCODE_VERSION} on Python ${pythonTarget().minor}. Native Windows qualification reproduces both retained independent fixture hashes with the frozen scanner graph and unchanged options. Linux qualification and final human review remain pending; Windows qualification does not establish release acceptance.`,
     },
   ].map(
     ({
@@ -680,7 +652,7 @@ const createJsonLdProviderMaterials = () => {
             scope: `Original ${role} expression incorporated in the JSON-LD provider`,
             declaredLicenseExpression: license,
             licenseConclusionRationale:
-              "The provider retains the original component's complete licence and notices. The manifest binds the input source and generated output; the approved two-file jsonld source change is identified there. Original component terms continue to apply to their expression.",
+              "The provider retains the original component's complete licence and notices. The manifest binds the input source and generated output; the approved jsonld context and RDF emission source changes is identified there. Original component terms continue to apply to their expression.",
             distributionDisposition: "PACKED_UNDER_RECORDED_BASIS",
           }),
         ],
@@ -1048,7 +1020,7 @@ const createMaterialFacts = () => [
     relationship: "GENERATED_FROM_THIRD_PARTY",
     name: "Java OWLAPI behavioral reference fixtures",
     versionOrRevision:
-      "OWLAPI 5.5.1 at d7e997a53b470e32700de89cc610d9daf01ea769",
+      "Historical reference checkout d7e997a53b470e32700de89cc610d9daf01ea769 for KRSS1. Scoped SWRL observations use the released OWLAPI 5.5.1 Maven artifacts from f760b3a4c107c6d5f90f856e5680c39b18af646f.",
     licenseAssessments: [
       licenseAssessment({
         scope: "Observable Java OWLAPI behavior and source provenance",
@@ -1066,10 +1038,13 @@ const createMaterialFacts = () => [
         distributionDisposition: "REPOSITORY_ONLY_NOT_IN_PACKAGE",
       }),
     ],
-    sourceUrl:
-      "https://github.com/owlcs/owlapi/tree/d7e997a53b470e32700de89cc610d9daf01ea769",
+    sourceUrl: "https://github.com/owlcs/owlapi",
     evidenceFiles: [
       evidenceFile("docs/compatibility/krss1-behavioral-oracle.json"),
+      evidenceFile(
+        "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json",
+      ),
+      evidenceFile("util/owlapi-reference/fixtures/swrl/java-5.5.1.json"),
     ],
     treeEvidence: treeEvidence("util/owlapi-reference/fixtures"),
     attributionText: [

@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  assertHistoricalRc2PublicRegistryFacts,
   assertPublicRegistryFacts,
   qualifyPublicRegistry,
   readPublicationAttempt,
@@ -13,59 +14,54 @@ import {
 
 const version = PACKAGE_VERSION;
 const retainedSha256 = "a".repeat(64);
+const registryFacts = (version) => ({
+  expectedVersion: version,
+  retainedSha256,
+  metadata: {
+    name: "@hadden-industries/owlapi",
+    version,
+    dist: {
+      integrity: "sha512-example",
+      tarball: `https://registry.npmjs.org/@hadden-industries/owlapi/-/owlapi-${version}.tgz`,
+    },
+  },
+  distTags: { next: version, latest: version },
+  registryTarballSha256: retainedSha256,
+});
 
 describe("fresh public-registry qualification", () => {
-  test("accepts the exact prerelease under both next and latest", () => {
-    expect(
-      assertPublicRegistryFacts({
-        expectedVersion: version,
-        retainedSha256,
-        metadata: {
-          name: "@hadden-industries/owlapi",
-          version,
-          dist: {
-            integrity: "sha512-example",
-            tarball: `https://registry.npmjs.org/@hadden-industries/owlapi/-/owlapi-${version}.tgz`,
-          },
-        },
-        distTags: { next: version, latest: version },
-        registryTarballSha256: retainedSha256,
-      }),
-    ).toEqual({
-      coordinate: `@hadden-industries/owlapi@${version}`,
+  test("accepts the exact historical rc.2 under both next and latest", () => {
+    const rc2 = "0.1.0-rc.2";
+    expect(assertHistoricalRc2PublicRegistryFacts(registryFacts(rc2))).toEqual({
+      coordinate: `@hadden-industries/owlapi@${rc2}`,
       channel: "next",
-      next: version,
-      latest: version,
+      next: rc2,
+      latest: rc2,
       integrity: "sha512-example",
       tarballSha256: retainedSha256,
     });
   });
 
   test.each([
-    ["a stale next tag", { distTags: { next: "0.1.0-alpha.1" } }],
+    [
+      "a stale next tag",
+      { distTags: { next: "0.1.0-alpha.1", latest: version } },
+      /Both next and latest/u,
+    ],
     [
       "a stale latest tag",
-      { distTags: { next: version, latest: "0.1.0-rc.1" } },
+      { distTags: { next: version, latest: "0.1.0-alpha.1" } },
+      /Both next and latest/u,
     ],
-    ["different registry bytes", { registryTarballSha256: "b".repeat(64) }],
-  ])("rejects %s", (_label, override) => {
+    [
+      "different registry bytes",
+      { registryTarballSha256: "b".repeat(64) },
+      /Public registry bytes differ/u,
+    ],
+  ])("rejects %s", (_label, override, message) => {
     expect(() =>
-      assertPublicRegistryFacts({
-        expectedVersion: version,
-        retainedSha256,
-        metadata: {
-          name: "@hadden-industries/owlapi",
-          version,
-          dist: {
-            integrity: "sha512-example",
-            tarball: "https://registry.npmjs.org/tarball",
-          },
-        },
-        distTags: { next: version },
-        registryTarballSha256: retainedSha256,
-        ...override,
-      }),
-    ).toThrow();
+      assertPublicRegistryFacts({ ...registryFacts(version), ...override }),
+    ).toThrow(message);
   });
 });
 
@@ -184,6 +180,11 @@ const reportFixture = () => {
       integrity: `sha512-${createHash("sha512").update(tarball).digest("base64")}`,
     },
   };
+  const available = {
+    metadata,
+    tarball,
+    distTags: { next: version, latest: version },
+  };
   const options = {
     candidate: {
       package: { version },
@@ -198,22 +199,121 @@ const reportFixture = () => {
     }),
     wait: jest.fn(async ({ observe }) => {
       observe({ state: "REGISTRY_AVAILABLE", elapsedMs: 1000 });
-      return {
-        metadata,
-        tarball,
-        distTags: { next: version, latest: version },
-      };
+      return available;
     }),
     verifyConsumers: jest.fn(async () => ({ consumer: {}, provenance: {} })),
     now: () => "2026-10-10T00:10:00Z",
     log: () => {},
   };
   return {
+    available,
     options,
     read: () => JSON.parse(readFileSync(outputPath, "utf8")),
     cleanup: () => rmSync(directory, { recursive: true, force: true }),
   };
 };
+
+test("the built-in waiter supplies the verified tarball to the report and consumer checks", async () => {
+  const f = reportFixture();
+  const { metadata, distTags, tarball } = f.available;
+  delete f.options.wait;
+  const fetcher = jest
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (url) => {
+      const path = new URL(url).pathname;
+      return new Response(
+        path.endsWith(".tgz")
+          ? tarball
+          : JSON.stringify(path.endsWith("/dist-tags") ? distTags : metadata),
+      );
+    });
+  try {
+    const tarballSha256 = f.options.candidate.tarball.sha256;
+    expect(await qualifyPublicRegistry(f.options)).toMatchObject({
+      result: "PASS",
+      tarballSha256,
+      integrity: metadata.dist.integrity,
+      documentation: { tarballSha256 },
+    });
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(f.options.verifyConsumers).toHaveBeenCalledWith(
+      metadata,
+      tarball,
+      undefined,
+      undefined,
+    );
+  } finally {
+    fetcher.mockRestore();
+    f.cleanup();
+  }
+});
+
+test("legacy continuation retains the original consumer observations while reconciled stage uses its separate matrix evidence", async () => {
+  const f = reportFixture();
+  const { metadata, tarball } = f.available;
+  const stageOrigin = {
+    channel: "pilot",
+    before: { pilot: null },
+    approvedAt: "2026-10-10T00:00:00.000Z",
+  };
+  const stagedSbom = { components: [] };
+  const options = {
+    ...f.options,
+    candidate: { ...f.options.candidate, integrity: metadata.dist.integrity },
+    stageOrigin,
+    stagedSbom,
+  };
+  try {
+    f.options.verifyConsumers.mockResolvedValue({
+      consumer: { alias: { identities: ["fixture"] } },
+      provenance: {},
+    });
+    expect(
+      await qualifyPublicRegistry({ ...options, recipientPolicy: 1 }),
+    ).toMatchObject({
+      schemaVersion: 1,
+      result: "PASS",
+      consumer: { alias: { identities: ["fixture"] } },
+    });
+    expect(f.options.verifyConsumers).toHaveBeenLastCalledWith(
+      metadata,
+      tarball,
+      stageOrigin,
+      stagedSbom,
+      1,
+    );
+    const reconciled = await qualifyPublicRegistry(options);
+    expect(reconciled.schemaVersion).toBe(2);
+    expect(reconciled).not.toHaveProperty("consumer");
+  } finally {
+    f.cleanup();
+  }
+});
+
+test.each(["SHA-256", "SHA-512"])(
+  "rechecks the %s of bytes supplied by a substitute waiter",
+  async (algorithm) => {
+    const f = reportFixture();
+    try {
+      if (algorithm === "SHA-256")
+        f.options.candidate.tarball.sha256 = "0".repeat(64);
+      else
+        f.available.metadata.dist.integrity =
+          "sha512-" + Buffer.alloc(64).toString("base64");
+      f.options.wait.mockResolvedValue({
+        ...f.available,
+        tarballSha256: f.options.candidate.tarball.sha256,
+      });
+      await expect(qualifyPublicRegistry(f.options)).rejects.toThrow(
+        "Available registry bytes differ",
+      );
+      expect(f.options.verifyConsumers).not.toHaveBeenCalled();
+      expect(f.read().result).toBe("FAIL");
+    } finally {
+      f.cleanup();
+    }
+  },
+);
 
 test("retains pending observations before verification, and measures acceptance across setup delay", async () => {
   const f = reportFixture();

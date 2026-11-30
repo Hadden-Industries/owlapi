@@ -5,10 +5,12 @@ import {
   OWLOntology,
   OWLOntologyManager,
   OWLObjectKind as K,
+  OWLStructuralObject,
 } from "../../model/index.js";
 import { StringDocumentSource, ResourceLimitError } from "../../io/index.js";
 import { compareOntologies } from "../../internal/model/ontologyStructuralIsomorphism.js";
 import { LocalityClass, SyntacticLocalityModuleExtractor } from "./index.js";
+import { structuralFields } from "../../internal/model/structuralFields.js";
 
 const f = new OWLDataFactory();
 const a = f.getOWLClass(IRI.create("urn:locality:A"));
@@ -284,4 +286,132 @@ test("the explicit work budget is shared across preparation and every STAR pass"
     ResourceLimitError,
   );
   expect(await star.extract([a])).toEqual([]);
+});
+
+test("revisiting one nonlogical axiom through many seeds does not repeat its structural traversal", async () => {
+  const properties = Array.from({ length: 48 }, (_, i) =>
+    f.getOWLAnnotationProperty(IRI.create("urn:locality:annotation:" + i)),
+  );
+  const literal = f.getOWLLiteral("shared");
+  const declaration = f.getOWLDeclarationAxiom(
+    a,
+    properties.map((p) => f.getOWLAnnotation(p, literal)),
+  );
+  const extractor = new SyntacticLocalityModuleExtractor(LocalityClass.STAR, [
+    declaration,
+  ]);
+  const get = structuralFields.get;
+  let declarationReads = 0;
+  try {
+    structuralFields.get = function (kind) {
+      if (kind === K.DECLARATION_AXIOM) {
+        declarationReads++;
+      }
+      return Reflect.apply(get, this, [kind]);
+    };
+    expect(await extractor.extract(properties)).toEqual([]);
+  } finally {
+    delete structuralFields.get;
+  }
+  expect(declarationReads).toBe(0);
+});
+
+test("factory and explicit admission charge the same shared expression and nested annotation graph", async () => {
+  const expression = f.getOWLObjectSomeValuesFrom(
+    f.getOWLObjectProperty(IRI.create("urn:work:p")),
+    b,
+  );
+  const label = f.getRDFSLabel(),
+    literal = f.getOWLLiteral("shared");
+  const annotation = f.getOWLAnnotation(label, literal, [
+    f.getOWLAnnotation(label, literal),
+  ]);
+  const native = f.getOWLSubClassOfAxiom(expression, expression, [annotation]);
+  const fields = {
+    annotations: native.annotations,
+    subClass: expression,
+    superClass: expression,
+  };
+  const explicit = new OWLStructuralObject(
+    native.kind,
+    fields,
+    [expression, expression, native.annotations],
+    { componentsWithoutAnnotations: [expression, expression] },
+  );
+  const factoryExtractor = new SyntacticLocalityModuleExtractor(
+    LocalityClass.STAR,
+    [native],
+  );
+  const explicitExtractor = new SyntacticLocalityModuleExtractor(
+    LocalityClass.STAR,
+    [explicit],
+  );
+  for (const limit of ["maxWork", "maxDepth", "maxAnnotationDepth"]) {
+    let low = 0,
+      high = 2048;
+    while (low < high) {
+      const bound = Math.floor((low + high) / 2);
+      try {
+        await explicitExtractor.extract([b], undefined, { [limit]: bound });
+        high = bound;
+      } catch (error) {
+        if (!(error instanceof ResourceLimitError)) {
+          throw error;
+        }
+        low = bound + 1;
+      }
+    }
+    expect(low).toBeGreaterThan(0);
+    const answer = await explicitExtractor.extract([b], undefined, {
+      [limit]: low,
+    });
+    await expect(
+      factoryExtractor.extract([b], undefined, { [limit]: low - 1 }),
+    ).rejects.toBeInstanceOf(ResourceLimitError);
+    const actual = await factoryExtractor.extract([b], undefined, {
+      [limit]: low,
+    });
+    expect(actual.map((x) => x.structuralKey())).toEqual(
+      answer.map((x) => x.structuralKey()),
+    );
+  }
+});
+
+test.each([
+  ["BOTTOM", false, 65, [0, 1]],
+  ["BOTTOM", true, 53, [0]],
+  ["TOP", false, 47, []],
+  ["TOP", true, 47, []],
+  ["STAR", false, 76, []],
+  ["STAR", true, 65, []],
+])(
+  "%s retains the exact captured two-link work boundary with filter %s",
+  async (mode, filtered, limit, ids) => {
+    const axioms = [ab, bc];
+    const extractor = new SyntacticLocalityModuleExtractor(mode, axioms);
+    const filter = filtered ? (value) => value === ab : undefined;
+    await expect(
+      extractor.extract([a], filter, { maxWork: limit - 1 }),
+    ).rejects.toBeInstanceOf(ResourceLimitError);
+    expect(await extractor.extract([a], filter, { maxWork: limit })).toEqual(
+      ids.map((id) => axioms[id]),
+    );
+  },
+);
+
+test("extracts cleanly from a 20-level shared-subexpression factory DAG without exponential blowup", async () => {
+  const leaf = f.getOWLClass(IRI.create("urn:locality:DagLeaf"));
+  let shared = leaf;
+  for (let i = 0; i < 20; i += 1) {
+    shared = f.getOWLObjectIntersectionOf([
+      shared,
+      f.getOWLObjectComplementOf(shared),
+    ]);
+  }
+  const axiom = f.getOWLSubClassOfAxiom(shared, leaf);
+  const extractor = new SyntacticLocalityModuleExtractor(LocalityClass.BOTTOM, [
+    axiom,
+  ]);
+  const moduleAxioms = await extractor.extract([leaf]);
+  expect(moduleAxioms).toEqual([axiom]);
 });

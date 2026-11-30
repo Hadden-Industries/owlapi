@@ -3,9 +3,11 @@ import {
   StructuralAxiomSet,
 } from "../internal/model/axiomSemantics.js";
 import { OWLObjectKind } from "../model/kinds.js";
-import { OWLOntology } from "../model/owlOntology.js";
+import { OWLOntology, readOntologySnapshot } from "../model/owlOntology.js";
+import { readOntologyModel } from "../internal/model/ontologyReadModel.js";
+import { readSnapshotAxioms } from "../internal/model/ontologyState.js";
 import { OWLOntologyManager } from "../model/owlOntologyManager.js";
-import { OntologyBehaviorContext } from "../internal/behavior/ontologyBehaviorContext.js";
+import { resolveOntologyBehaviorDefinition } from "../internal/behavior/ontologyBehaviorContext.js";
 import { isCanonicalStructuralObject } from "../model/structural.js";
 
 const requireOntologySetProvider = (ontologySetProvider) => {
@@ -92,7 +94,7 @@ const materializeProviderOntologies = (ontologySetProvider) => {
 const collectAxiomUnion = (ontologies, mergeOnlyLogicalAxioms) => {
   const axiomUnion = new StructuralAxiomSet();
   for (const ontology of ontologies) {
-    const directAxioms = OWLOntology.prototype.getAxioms.call(ontology);
+    const directAxioms = readSnapshotAxioms(readOntologySnapshot(ontology));
     for (const axiom of directAxioms) {
       if (!mergeOnlyLogicalAxioms || isLogicalAxiom(axiom)) {
         axiomUnion.add(axiom);
@@ -138,13 +140,17 @@ export class OWLOntologyMerger {
     const normalizedOntologyIRI = requireOptionalOntologyIRI(ontologyIRI);
     // A genuine destination manager owns this operation's profile. Existing
     // structural manager adapters retain the original snapshot contract.
-    const definition = new OntologyBehaviorContext(
+    const definition = resolveOntologyBehaviorDefinition(
       normalizedOntologyManager instanceof OWLOntologyManager
         ? OWLOntologyManager.prototype.getBehaviorProfileId.call(
             normalizedOntologyManager,
           )
         : "normative-v1",
-    ).behaviorProfileDefinition;
+    );
+    const usesNativeAddAxioms =
+      normalizedOntologyManager instanceof OWLOntologyManager &&
+      normalizedOntologyManager.addAxioms ===
+        OWLOntologyManager.prototype.addAxioms;
     if (
       definition.ontologyCopyPolicy.mergePublication === "before-provider-read"
     ) {
@@ -159,14 +165,31 @@ export class OWLOntologyMerger {
       for (const ontology of providerOntologies(this.#ontologySetProvider)) {
         const source = requireOntology(ontology, index++);
         if (source === mergedOntology) continue;
+        const snapshot = readOntologySnapshot(source);
+        const view = this.#mergeOnlyLogicalAxioms
+          ? readOntologyModel(snapshot).logicalAxioms()
+          : readSnapshotAxioms(snapshot);
         normalizedOntologyManager.addAxioms(
           mergedOntology,
-          collectAxiomUnion([source], this.#mergeOnlyLogicalAxioms),
+          usesNativeAddAxioms ? view : Object.freeze([...view]),
         );
       }
       return mergedOntology;
     }
     const ontologies = materializeProviderOntologies(this.#ontologySetProvider);
+    if (ontologies.length === 1) {
+      const snapshot = readOntologySnapshot(ontologies[0]);
+      const view = this.#mergeOnlyLogicalAxioms
+        ? readOntologyModel(snapshot).logicalAxioms()
+        : readSnapshotAxioms(snapshot);
+      const payload = usesNativeAddAxioms ? view : Object.freeze([...view]);
+      const mergedOntology = createTargetOntology(
+        normalizedOntologyManager,
+        normalizedOntologyIRI,
+      );
+      normalizedOntologyManager.addAxioms(mergedOntology, payload);
+      return mergedOntology;
+    }
     const axiomUnion = collectAxiomUnion(
       ontologies,
       this.#mergeOnlyLogicalAxioms,

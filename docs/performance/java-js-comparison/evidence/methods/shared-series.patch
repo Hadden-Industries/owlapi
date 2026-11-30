@@ -1,0 +1,240 @@
+===================================================================
+--- a/util/owlapi-reference/compare-java-js.mjs
++++ b/util/owlapi-reference/compare-java-js.mjs
+@@ -731,12 +731,9 @@
+       accepted &&
+       (!performance || performance.comparison.status === "qualified")
+         ? "passed"
+-        : (performance?.comparison.status === "js-only" &&
+-              accepted &&
+-              performance.comparison.completedSamples) ||
+-            (performance?.comparison.status === "diagnostic-only" &&
+-              (measurements.length === 1 ||
+-                (definition.scenario === "strict-first" && accepted)))
++        : performance?.comparison.status === "diagnostic-only" &&
++            (measurements.length === 1 ||
++              (definition.scenario === "strict-first" && accepted))
+           ? "diagnostic-only"
+           : structure === "mismatch"
+             ? "failed"
+@@ -774,21 +771,7 @@
+   protocol,
+   identity,
+   javaCaseId = identity.caseId,
+-  jsOnly = false,
+ ) {
+-  const limits = Object.entries(definition.jsLoaderOptions ?? {}).filter(
+-    ([key]) => key === "maxInputBytes" || key === "maxExpandedXmlBytes",
+-  );
+-  if (
+-    limits.length &&
+-    ![...samples.js.cold, samples.js.warm].every((sample) =>
+-      limits.every(([name, value]) => sample?.documentLimits?.[name] === value),
+-    )
+-  ) {
+-    throw new Error(
+-      "JavaScript performance trials used different document limits",
+-    );
+-  }
+   const nativeLoad = native.javaLoad?.ontology;
+   const sameOperation =
+     definition.scenario === "direct-load" &&
+@@ -805,7 +788,6 @@
+     protocol,
+     identity,
+     javaIdentity: { caseId: javaCaseId, executionId: identity.executionId },
+-    jsOnly,
+     expectedCounts: { js: js.load?.axioms, java: nativeLoad?.counts?.axioms },
+     expectedRefusals: {
+       js: js.load?.status === "failed" ? js.load.category : undefined,
+@@ -922,7 +904,7 @@
+     throw new Error("The Java load series for this ontology is unavailable");
+   const samples = await samplePublicLoads({
+     ...options,
+-    engines: reuse || environment.jsPerformanceOnly ? ["js"] : ["js", "java"],
++    engines: reuse ? ["js"] : ["js", "java"],
+   });
+   if (group && !reuse) {
+     const artifact = await publishComparisonJson(
+@@ -949,7 +931,6 @@
+       protocol,
+       { caseId, executionId },
+       group?.caseId,
+-      environment.jsPerformanceOnly,
+     ),
+     ...(group
+       ? { samples: { js: samples.js }, javaBaseline: group.reference }
+@@ -1552,8 +1533,6 @@
+     comparisonIdentity(attempt.measurements) !==
+       comparisonIdentity(measurements) ||
+     Boolean(protocols.publicReceipts) !== Boolean(options.publicReceipts) ||
+-    Boolean(protocols.jsPerformanceOnly) !==
+-      Boolean(options.jsPerformanceOnly) ||
+     protocols.javaLoadSeries !==
+       (options.javaLoadSeries?.size ? "per-native-input" : undefined) ||
+     comparisonIdentity(protocols.isolatedLoad ?? null) !==
+@@ -1712,7 +1691,6 @@
+           options.performanceProtocol,
+           { caseId, executionId },
+           group?.caseId,
+-          options.jsPerformanceOnly,
+         );
+         if (
+           comparisonIdentity(performance.protocol) !==
+@@ -1901,16 +1879,6 @@
+ async function executeComparison(request, environment = {}) {
+   const suite = request.suite ?? request.scenario;
+   if (
+-    request.jsPerformanceOnly &&
+-    (request.suite !== "paired-corpus" ||
+-      !request.measurements?.includes("performance") ||
+-      request.loadOnly)
+-  ) {
+-    throw new Error(
+-      "JavaScript-only timing requires a paired-corpus performance measurement",
+-    );
+-  }
+-  if (
+     suite !== "api-benchmarks" &&
+     (environment.benchmarkMode || environment.javaBaselinePath)
+   )
+@@ -2322,12 +2290,7 @@
+   ) {
+     throw new Error("Invalid comparison measurement sampling counts");
+   }
+-  options.jsPerformanceOnly = request.jsPerformanceOnly === true;
+-  if (
+-    measurements.includes("performance") &&
+-    !isolatedLoad &&
+-    !options.jsPerformanceOnly
+-  )
++  if (measurements.includes("performance") && !isolatedLoad)
+     options.javaLoadSeries = planJavaLoadSeries(entries);
+   if (request.action === "verify")
+     return verifyComparison(entries, measurements, options);
+@@ -2389,7 +2352,6 @@
+       comparison: 1,
+       case: 1,
+       worker: 3,
+-      ...(options.jsPerformanceOnly ? { jsPerformanceOnly: true } : {}),
+       ...(options.javaLoadSeries?.size
+         ? { javaLoadSeries: "per-native-input" }
+         : {}),
+@@ -2546,7 +2508,6 @@
+       input: { type: "string", multiple: true },
+       seed: { type: "string", multiple: true },
+       "load-only": { type: "boolean" },
+-      "js-performance-only": { type: "boolean" },
+       "materialize-axioms": { type: "boolean" },
+       "allocation-profile": { type: "boolean" },
+       offline: { type: "boolean" },
+@@ -2565,7 +2526,6 @@
+     {
+       action,
+       loadOnly: values["load-only"],
+-      jsPerformanceOnly: values["js-performance-only"],
+       materializeAxioms: values["materialize-axioms"],
+       allocationProfile: values["allocation-profile"],
+       loadEngine: values["load-engine"],
+===================================================================
+--- a/util/owlapi-reference/comparison-cases.mjs
++++ b/util/owlapi-reference/comparison-cases.mjs
+@@ -38,9 +38,6 @@
+ 
+ export const javaProfile = "java-owlapi-5.5.1";
+ export const normativeProfile = "normative-v1";
+-// The paired benchmark admits its large pinned RDF/XML documents under a bounded loader configuration.
+-const standardBenchmarkDocumentBytes = 32 * 1024 ** 2;
+-const largeBenchmarkDocumentBytes = 64 * 1024 ** 2;
+ export const literalScenarios = [
+   "large-literal-roundtrip",
+   "large-literal-rendering",
+@@ -606,21 +603,6 @@
+     const hasMappedHttpImports = imports.some(([, document]) =>
+       /^https?:/u.test(document.documentIRI),
+     );
+-    const largePairedXml =
+-      pairedCorpus &&
+-      input.syntax === "rdfxml" &&
+-      input.byteLength > standardBenchmarkDocumentBytes;
+-    const normativeLoaderOptions = {
+-      ...(hasMappedHttpImports
+-        ? { remoteImports: true, remoteJsonLdContexts: false }
+-        : {}),
+-      ...(largePairedXml
+-        ? {
+-            maxInputBytes: largeBenchmarkDocumentBytes,
+-            maxExpandedXmlBytes: largeBenchmarkDocumentBytes,
+-          }
+-        : {}),
+-    };
+     const includeClosure =
+       !pairedCorpus &&
+       (input.closure ||
+@@ -814,9 +796,14 @@
+                 },
+               }
+             : {}),
+-          ...((hasMappedHttpImports || largePairedXml) &&
++          ...(hasMappedHttpImports &&
+           profile.behaviorProfileId === normativeProfile
+-            ? { jsLoaderOptions: normativeLoaderOptions }
++            ? {
++                jsLoaderOptions: {
++                  remoteImports: true,
++                  remoteJsonLdContexts: false,
++                },
++              }
+             : {}),
+           ...(request.javaXml === "historical-idmp"
+             ? { javaXml: request.javaXml }
+===================================================================
+--- a/util/owlapi-reference/comparison-performance.mjs
++++ b/util/owlapi-reference/comparison-performance.mjs
+@@ -399,9 +399,8 @@
+   protocol,
+   identity,
+   javaIdentity = identity,
+-  jsOnly = false,
+ }) {
+-  const engines = jsOnly ? ["js"] : ["js", "java"];
++  const engines = ["js", "java"];
+   if (
+     Object.keys(samples ?? {}).length !== engines.length ||
+     engines.some(
+@@ -488,24 +487,18 @@
+     },
+     samples,
+     summary,
+-    comparison: jsOnly
++    comparison: comparable
+       ? {
+-          status: "js-only",
+-          equivalentLoad: sameOperation,
+-          completedSamples: allCompleted,
++          status: "qualified",
++          peakRssRatio: summary.js.coldPeakBytes / summary.java.coldPeakBytes,
++          warmTimeRatio:
++            summary.js.warmMedianNanos / summary.java.warmMedianNanos,
+         }
+-      : comparable
+-        ? {
+-            status: "qualified",
+-            peakRssRatio: summary.js.coldPeakBytes / summary.java.coldPeakBytes,
+-            warmTimeRatio:
+-              summary.js.warmMedianNanos / summary.java.warmMedianNanos,
+-          }
+-        : {
+-            status: "diagnostic-only",
+-            reason: sameOperation
+-              ? "A worker failed or returned a different model count"
+-              : "An independent untimed comparison has not established equivalent completed loads",
+-          },
++      : {
++          status: "diagnostic-only",
++          reason: sameOperation
++            ? "A worker failed or returned a different model count"
++            : "An independent untimed comparison has not established equivalent completed loads",
++        },
+   };
+ }

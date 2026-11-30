@@ -40,3 +40,49 @@ describe("XML entity preparation boundaries", () => {
     ).toBe(text);
   });
 });
+
+it.each([true, false])(
+  "admits each child before growing the parent, cached child first: %s",
+  (childFirst) => {
+    const child = '<!ENTITY x "éabc">',
+      parent = '<!ENTITY phrase "&x;&x;&x;">';
+    const text =
+      "<!DOCTYPE r [" +
+      (childFirst ? child + parent : parent + child) +
+      "]><r>&phrase;</r>";
+    expect(
+      prepareXml(text, {
+        maxEntityReplacementLength: 15,
+        maxEntityExpansionDepth: 2,
+      }),
+    ).toBe("<r>éabcéabcéabc</r>");
+    // Nine raw parent bytes fit. Its second five-byte child is the first excess.
+    expect(() => prepareXml(text, { maxEntityReplacementLength: 9 })).toThrow(
+      expect.objectContaining({
+        resource: "maxEntityReplacementLength",
+        limit: 9,
+        observed: 10,
+      }),
+    );
+    expect(() => prepareXml(text, { maxEntityExpansionDepth: 1 })).toThrow(
+      expect.objectContaining({
+        resource: "maxEntityExpansionDepth",
+        limit: 1,
+        observed: 2,
+      }),
+    );
+  },
+);
+
+it("measures both raw and resolved replacement lengths in UTF-8 bytes", () => {
+  const text = '<!DOCTYPE r [<!ENTITY x "é猫">]><r>&x;</r>';
+  expect(prepareXml(text, { maxEntityReplacementLength: 5 })).toBe(
+    "<r>é猫</r>",
+  );
+  expect(() => prepareXml(text, { maxEntityReplacementLength: 4 })).toThrow(
+    expect.objectContaining({
+      resource: "maxEntityReplacementLength",
+      observed: 5,
+    }),
+  );
+});

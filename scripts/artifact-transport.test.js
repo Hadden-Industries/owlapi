@@ -11,7 +11,9 @@ import {
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { crc32 } from "node:zlib";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync, spawnSync } from "node:child_process";
+import { createServer } from "node:http";
+import { promisify } from "node:util";
 import { cp } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { zipArchive } from "./fixtures/zip-archive.mjs";
@@ -695,6 +697,92 @@ describe("frozen upload subject", () => {
     ).rejects.toThrow("deadline");
     await rm(worker);
   });
+  test("the real bundled SDK registers masks before a classified failure without exposing diagnostics", async () => {
+    const workspace = join(root, "mask-workspace"),
+      temp = join(root, "mask-temp");
+    await mkdir(workspace);
+    await mkdir(temp);
+    await writeFile(join(workspace, "payload.txt"), "owned fixture");
+    let calls = 0;
+    const service = createServer((request, response) => {
+      calls++;
+      if (!request.url.endsWith("/CreateArtifact")) {
+        response.writeHead(404);
+        response.end();
+        return;
+      }
+      response.setHeader("Content-Type", "application/json");
+      response.setHeader("X-Fixture", "inert-private-response-header");
+      response.end(
+        JSON.stringify({
+          ok: false,
+          signed_upload_url:
+            "http://127.0.0.1:" +
+            request.socket.localPort +
+            "/ignored?sig=fixture%2Bsignature",
+          msg: "inert-private-response-text",
+        }),
+      );
+    });
+    await new Promise((resolve) => service.listen(0, "127.0.0.1", resolve));
+    const endpoint = "http://127.0.0.1:" + service.address().port;
+    try {
+      const result = await promisify(execFile)(
+        process.execPath,
+        [
+          fileURLToPath(
+            new URL(
+              "../.github/actions/retain-artifact/dist/action.mjs",
+              import.meta.url,
+            ),
+          ),
+        ],
+        {
+          encoding: "utf8",
+          timeout: 15000,
+          windowsHide: true,
+          env: {
+            SystemRoot: process.env.SystemRoot ?? "",
+            NO_PROXY: "127.0.0.1",
+            RUNNER_TEMP: temp,
+            GITHUB_WORKSPACE: workspace,
+            GITHUB_RUN_ID: scope.run,
+            GITHUB_RUN_ATTEMPT: "1",
+            GITHUB_JOB: "fixture",
+            INPUT_NAME: scope.logical,
+            INPUT_PATH: "payload.txt",
+            "INPUT_RETENTION-DAYS": "1",
+            RUNNER_DEBUG: "1",
+            ACTIONS_RESULTS_URL: endpoint,
+            ACTIONS_RUNTIME_TOKEN:
+              "e30." +
+              Buffer.from(
+                JSON.stringify({
+                  scp: "Actions.Results:fixture-run:fixture-job",
+                }),
+              ).toString("base64url") +
+              ".fixture",
+          },
+        },
+      ).catch((error) => error);
+      expect(calls).toBe(1);
+      expect(result.code).toBe(1);
+      expect(result.stdout + result.stderr).not.toContain(
+        "inert-private-response",
+      );
+      const raw = result.stdout.indexOf("::add-mask::fixture+signature");
+      const encoded = result.stdout.indexOf(
+        "::add-mask::fixture%252Bsignature",
+      );
+      expect(raw).toBeGreaterThanOrEqual(0);
+      expect(encoded).toBeGreaterThan(raw);
+      expect(result.stdout.indexOf('"disposition":"stopped"')).toBeGreaterThan(
+        encoded,
+      );
+    } finally {
+      await new Promise((resolve) => service.close(resolve));
+    }
+  }, 20000);
   test("the deployed JavaScript entry uploads without composite-only environment variables", async () => {
     const source = fileURLToPath(
       new URL("../.github/actions/retain-artifact/dist", import.meta.url),
@@ -711,6 +799,11 @@ describe("frozen upload subject", () => {
         if (operation !== "upload" || (await readFile(args.files[0], "utf8")) !== "frozen proof") {
           process.exit(1);
         }
+        console.log("inert-private-sdk-output");
+        console.warn("inert-private-sdk-error");
+        console.debug("inert-private-sdk-debug");
+        console.info("inert-private-sdk-retry");
+        process.send({type:"register-mask",value:"fixture mask"});
         process.send({ok: true, result: {id: 901, digest: "${digest}"}}, () => process.exit(0));
       });
     `,
@@ -722,29 +815,39 @@ describe("frozen upload subject", () => {
     await mkdir(temporary);
     await writeFile(join(workspace, "proof.txt"), "frozen proof");
     await writeFile(output, "");
-    const inherited = Object.fromEntries(
-      Object.entries(process.env).filter(
-        ([key]) => !["GITHUB_ACTION_PATH", "INPUT_MODE"].includes(key),
-      ),
-    );
-    execFileSync(process.execPath, [join(deployed, "action.mjs")], {
-      windowsHide: true,
-      timeout: 15000,
-      env: {
-        ...inherited,
-        RUNNER_TEMP: temporary,
-        GITHUB_WORKSPACE: workspace,
-        GITHUB_RUN_ID: scope.run,
-        GITHUB_RUN_ATTEMPT: String(scope.attempt),
-        GITHUB_JOB: "fixture",
-        GITHUB_SERVER_URL: "https://github.com",
-        GITHUB_REPOSITORY: "fixture/repository",
-        GITHUB_OUTPUT: output,
-        INPUT_NAME: scope.logical,
-        INPUT_PATH: "proof.txt",
-        "INPUT_RETENTION-DAYS": "1",
+    const actionResult = spawnSync(
+      process.execPath,
+      [join(deployed, "action.mjs")],
+      {
+        windowsHide: true,
+        timeout: 15000,
+        encoding: "utf8",
+        env: {
+          SystemRoot: process.env.SystemRoot ?? "",
+          RUNNER_DEBUG: "1",
+          RUNNER_TEMP: temporary,
+          GITHUB_WORKSPACE: workspace,
+          GITHUB_RUN_ID: scope.run,
+          GITHUB_RUN_ATTEMPT: String(scope.attempt),
+          GITHUB_JOB: "fixture",
+          GITHUB_SERVER_URL: "https://github.com",
+          GITHUB_REPOSITORY: "fixture/repository",
+          GITHUB_OUTPUT: output,
+          INPUT_NAME: scope.logical,
+          INPUT_PATH: "proof.txt",
+          "INPUT_RETENTION-DAYS": "1",
+        },
       },
-    });
+    );
+    expect(actionResult.stdout + actionResult.stderr).not.toContain(
+      "inert-private-sdk",
+    );
+    expect(actionResult.status).toBe(0);
+    const mask = actionResult.stdout.indexOf("::add-mask::fixture mask");
+    expect(mask).toBeGreaterThanOrEqual(0);
+    expect(
+      actionResult.stdout.indexOf('"disposition":"uploaded"'),
+    ).toBeGreaterThan(mask);
     const outputs = await readFile(output, "utf8");
     expect(outputs).toContain("901");
     expect(outputs).toContain(digest);

@@ -1,5 +1,9 @@
 # Lesson records
 
+These records describe individual parser migrations at their original source revisions.
+For current Java comparisons, use the [shared-harness report](../../performance/java-js-comparison/index.html).
+For the independent JavaScript parser controls, see the [regression measurement protocol](../../performance/baseline.md).
+
 Create one evidence-oriented record for each completed major ingestion migration.
 Every material finding needs a stable ID, one or more applicability tags, exactly one primary disposition, evidence, and an institutionalization link.
 

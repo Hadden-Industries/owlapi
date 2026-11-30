@@ -1,7 +1,7 @@
 /** Pure, dependency-free admission over retained bytes. Never executes package code. */
-import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { readGzipTarEntries } from "./release-artifacts.mjs";
+import { sha256Buffer } from "./release-file-utils.mjs";
 
 export const DOCUMENTATION_CONTRACT = "owlapi-release-documentation-v1";
 export const DOCUMENT_BYTES_LIMIT = 2 * 1024 * 1024;
@@ -10,6 +10,8 @@ const fail = (category, path, detail) => {
 };
 const normalize = (text) => text.replace(/\r\n/gu, "\n");
 const marker = (id, end) => `<!-- release-documentation:${id}:${end} -->`;
+const repositoryLinksMarker = "<!-- release-documentation:repository-links -->";
+const hasRepositoryLinks = (readme) => readme.includes(repositoryLinksMarker);
 
 export const documentationBlock = (text, id) => {
   const start = marker(id, "start"),
@@ -28,22 +30,34 @@ export const documentationBlock = (text, id) => {
 /** Small governed claims; the remaining prose still needs editorial review. */
 export const renderDocumentationBlocks = (manifest) => {
   const coordinate = `${manifest.name}@${manifest.version}`;
-  const exports = Object.keys(manifest.exports).map((key) =>
-    key === "." ? "owlapi" : `owlapi/${key.slice(2)}`,
-  );
+  const importName = (key) =>
+    key === "." ? "owlapi" : `owlapi/${key.slice(2)}`;
+  const exports = Object.keys(manifest.exports).map(importName);
   return {
-    identity: `This package: \`${coordinate}\`.\nThese instructions describe this exact version; they do not assert registry availability.\nConsumer engine admission: Node.js \`${manifest.engines.node}\`.`,
-    install: `Install this exact version after it is published:\n\n\`\`\`shell\nnpm install --save-exact "owlapi@npm:${coordinate}"\nnpm install --save-exact ${coordinate}\n\`\`\``,
-    exports: `Public import paths (native alias):\n\n${exports.map((path) => `- \`${path}\``).join("\n")}\n\nFor a scoped installation, replace \`owlapi\` with \`${manifest.name}\`.`,
+    identity: `This guide covers \`${coordinate}\`.`,
+    install: [
+      "Use the `owlapi` alias to follow the examples in this guide.",
+      "",
+      "```shell",
+      `npm install --save-exact "owlapi@npm:${coordinate}"`,
+      "```",
+      "",
+      `For imports that start with \`${manifest.name}\`, install the scoped package directly.`,
+      "",
+      "```shell",
+      `npm install --save-exact ${coordinate}`,
+      "```",
+    ].join("\n"),
+    exports: `Public imports with the \`owlapi\` alias:\n\n${exports.map((path) => `- \`${path}\``).join("\n")}\n\nFor a scoped installation, replace \`owlapi\` with \`${manifest.name}\`.`,
     profiles:
-      "Both `normative-v1` and `java-owlapi-5.5.1` are implemented in this package.\nOmitting `behaviorProfileId` selects `normative-v1`.\nSelect `java-owlapi-5.5.1` explicitly for the documented Java behavior; neither profile grants host I/O authority.",
-    "import-map": `Deploy the verified \`${coordinate}\` distribution under \`/vendor/owlapi/${manifest.version}/\`.\nThis abbreviated map shows application-owned URLs, not a complete dependency map:\n\n\`\`\`html\n<script type="importmap">\n${JSON.stringify(
+      "Omitting `behaviorProfileId` selects `normative-v1`.\nSelect `java-owlapi-5.5.1` for the documented Java behavior.\nFile and network access require separate authorization in either profile.",
+    "import-map": `Deploy the verified \`${coordinate}\` package under \`/vendor/owlapi/${manifest.version}/\`.\nThis example maps OwlAPI's browser entry points.\nAdd mappings for the dependencies your application uses.\n\n\`\`\`html\n<script type="importmap">\n${JSON.stringify(
       {
         imports: Object.fromEntries(
           Object.entries(manifest.exports)
             .filter(([key]) => key !== "./io/node")
             .map(([key, target]) => [
-              key === "." ? "owlapi" : `owlapi/${key.slice(2)}`,
+              importName(key),
               `/vendor/owlapi/${manifest.version}/${target.slice(2)}`,
             ]),
         ),
@@ -54,7 +68,71 @@ export const renderDocumentationBlocks = (manifest) => {
   };
 };
 
-export const projectReadmeDocumentation = (readme, manifest) => {
+const projectRepositoryLinks = (readme, manifest, required = false) => {
+  // Older retained packages predate repository link projection.
+  if (!required && !hasRepositoryLinks(readme)) return readme;
+  if (readme.split(repositoryLinksMarker).length !== 2)
+    fail("LINK", "README.md", "missing or duplicate repository-links marker");
+
+  const repository =
+    /^git\+(https:\/\/github\.com\/[\w.-]+\/[\w.-]+)\.git$/u.exec(
+      manifest.repository?.url,
+    )?.[1];
+  if (!repository)
+    fail("LINK", "package.json", "invalid GitHub repository URL");
+
+  const source = `${repository}/blob/main`;
+  const links = {
+    "Upgrade or migrate": readme.includes("\n### Upgrade or migrate\n")
+      ? "#upgrade-or-migrate"
+      : `${source}/docs/migration/0.1.0-java-api-parity.md`,
+    "Browse GitHub releases": `${repository}/releases`,
+    "Check the npm package": `https://www.npmjs.com/package/${manifest.name}?activeTab=versions`,
+    "runtime support policy": `${source}/docs/release/runtime-policy.json`,
+    "reference import map": `${source}/test/consumers/browser/import-map/reference-import-map.json`,
+    "profile default comparison": `${source}/docs/compatibility/behavior-profiles.md#configuration-and-resource-defaults`,
+    "W3C reporting plan": `${source}/docs/plans/w3c-test-conformance-reporting.md`,
+    "`docs/provenance`": `${repository}/tree/main/docs/provenance`,
+    "See what the rebuild estimate covers": `${source}/docs/development-investment.md`,
+    "privacy notice": `${source}/PRIVACY.md`,
+    "security policy": `${source}/SECURITY.md`,
+    "Code of Conduct": `${source}/CODE_OF_CONDUCT.md`,
+    "how to contribute": `${source}/CONTRIBUTING.md`,
+    "private vulnerability reporting process": `${source}/SECURITY.md#privately-report-a-vulnerability`,
+  };
+  const releaseTree =
+    repository +
+    "/blob/" +
+    encodeURIComponent("v" + manifest.version) +
+    "/docs";
+  const releaseLinks = {
+    "Download the release report":
+      releaseTree + "/performance/java-js-comparison/index.html?raw=true",
+    "Read the release study":
+      releaseTree + "/performance/ontology-load-profiling/README.md",
+    "read the release migration guide":
+      releaseTree + "/migration/0.1.0-java-api-parity.md",
+  };
+  // Previously published READMEs have no comparison links to project.
+  for (const [label, url] of Object.entries(releaseLinks))
+    if (readme.includes("[" + label + "](")) links[label] = url;
+  let result = readme;
+  for (const [label, url] of Object.entries(links)) {
+    const prefix = `[${label}](`;
+    const parts = result.split(prefix);
+    const destination = parts[1]?.match(/^[^\s)]+\)/u)?.[0];
+    if (parts.length !== 2 || !destination)
+      fail("LINK", "README.md", `expected one inline link for ${label}`);
+    result = `${parts[0]}${prefix}${url})${parts[1].slice(destination.length)}`;
+  }
+  return result;
+};
+
+export const projectReadmeDocumentation = (
+  readme,
+  manifest,
+  { requireRepositoryLinks = false } = {},
+) => {
   let result = normalize(readme);
   for (const [id, body] of Object.entries(
     renderDocumentationBlocks(manifest),
@@ -67,7 +145,7 @@ export const projectReadmeDocumentation = (readme, manifest) => {
       `\n\n${body}\n\n` +
       result.slice(result.indexOf(end));
   }
-  return result;
+  return projectRepositoryLinks(result, manifest, requireRepositoryLinks);
 };
 
 const substantive = (text) =>
@@ -137,15 +215,20 @@ export const readDocumentationExamples = (readme) =>
 
 export const assertDocumentationFiles = (files, manifest, sourceFiles) => {
   const readme = normalize(files["README.md"]);
-  const projected = projectReadmeDocumentation(readme, manifest);
   // Line endings are normalized above; line boundaries inside commands are significant.
-  for (const id of Object.keys(renderDocumentationBlocks(manifest)))
-    if (documentationBlock(readme, id) !== documentationBlock(projected, id))
+  for (const [id, body] of Object.entries(renderDocumentationBlocks(manifest)))
+    if (documentationBlock(readme, id) !== body)
       fail(
         "CLAIM",
         "README.md",
         `${id} disagrees with ${manifest.name}@${manifest.version}`,
       );
+  if (projectRepositoryLinks(readme, manifest) !== readme)
+    fail(
+      "CLAIM",
+      "README.md",
+      "inline repository links disagree with manifest",
+    );
   readDocumentationExamples(readme);
   const notes = selectReleaseNotes(files["CHANGELOG.md"], manifest.version);
   if (!readme.includes(`engine admission range \`${manifest.engines.node}\``))
@@ -198,7 +281,7 @@ export const DOCUMENTATION_PATHS = Object.freeze([
   "docs/compatibility/behavior-profiles.md",
   "docs/compatibility/default-behavior-inventory.md",
 ]);
-export const inspectReleaseDocumentation = (
+export const inspectReleaseDocumentationContents = (
   tarball,
   expectedManifest,
   sourceFiles,
@@ -238,15 +321,32 @@ export const inspectReleaseDocumentation = (
   const files = Object.fromEntries(
     DOCUMENTATION_PATHS.map((path) => [path, decode(path)]),
   );
+  if (
+    hasRepositoryLinks(files["README.md"]) &&
+    manifest.repository?.url !== expectedManifest.repository?.url
+  )
+    fail("IDENTITY", "package.json", "unexpected repository URL");
   const { notes } = assertDocumentationFiles(files, manifest, sourceFiles);
   return {
     result: "PASS",
     contract: DOCUMENTATION_CONTRACT,
     coordinate: `${manifest.name}@${manifest.version}`,
-    tarballSha256: createHash("sha256").update(tarball).digest("hex"),
     notes,
   };
 };
+
+export const inspectReleaseDocumentation = (
+  tarball,
+  expectedManifest,
+  sourceFiles,
+) => ({
+  ...inspectReleaseDocumentationContents(
+    tarball,
+    expectedManifest,
+    sourceFiles,
+  ),
+  tarballSha256: sha256Buffer(tarball),
+});
 
 export const assertDocumentationAdmission = (report, documentation) => {
   if (

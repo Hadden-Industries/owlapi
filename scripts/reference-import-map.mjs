@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, relative, resolve, sep } from "node:path";
+import { dirname, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { Generator } from "@jspm/generator";
@@ -8,6 +8,14 @@ import {
   assertPackageIdentity,
   NODE_ONLY_PUBLIC_SUBPATHS,
 } from "./package-identity.mjs";
+import {
+  admitReviewedReferenceMap,
+  generatedUrlClassifier,
+  planProviderMirror,
+  projectGeneratedReferenceMap,
+} from "./reference-import-map-admission.mjs";
+
+export { toLocalProviderPath } from "./reference-import-map-admission.mjs";
 
 const repositoryManifest = JSON.parse(
   readFileSync(new URL("../package.json", import.meta.url), "utf8"),
@@ -40,10 +48,9 @@ const ENVIRONMENT_CONDITIONS = Object.freeze([
 ]);
 const XML_DOM_PACKAGE = "@xmldom/xmldom";
 const XML_ADAPTER_URL_SUFFIX = "/internal/parsing/xml/xmlParserAdapter.js";
-const RDF_XML_WRITER_URL_SUFFIX =
-  "/internal/storage/rdfxml/rdfXmlGraphWriter.js";
+const XML_LITERAL_VALIDATOR_URL_SUFFIX =
+  "/internal/storage/rdfxml/xmlLiteralValidation.js";
 const RDF_XML_FORMAT_URL_SUFFIX = "/formats/rdfXMLDocumentFormat.js";
-const OWL_XML_WRITER_URL_SUFFIX = "/internal/storage/owlxml/owlXmlStorer.js";
 const JSON_LD_SPECIFIER = "jsonld";
 const jsonLdVersion = repositoryManifest.dependencies?.[JSON_LD_SPECIFIER];
 if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u.test(jsonLdVersion ?? "")) {
@@ -54,13 +61,12 @@ if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u.test(jsonLdVersion ?? "")) {
 
 export const excludeNodeXmlParserFallback = (specifier, parentUrl) => {
   if (specifier !== XML_DOM_PACKAGE) return false;
-  // Parsing in document environments uses their native DOMParser. Storage and
-  // prefix validation need the well-formed serializer in every host, including workers.
+  // Parse documents with the native DOMParser where available. Literal and
+  // prefix validation must retain their package provider in browser workers.
   if (parentUrl.endsWith(XML_ADAPTER_URL_SUFFIX)) return true;
   if (
-    parentUrl.endsWith(RDF_XML_WRITER_URL_SUFFIX) ||
-    parentUrl.endsWith(RDF_XML_FORMAT_URL_SUFFIX) ||
-    parentUrl.endsWith(OWL_XML_WRITER_URL_SUFFIX)
+    parentUrl.endsWith(XML_LITERAL_VALIDATOR_URL_SUFFIX) ||
+    parentUrl.endsWith(RDF_XML_FORMAT_URL_SUFFIX)
   )
     return false;
   throw new Error(
@@ -106,42 +112,6 @@ export const resolveReferenceBrowserDependency = ({
   );
 };
 
-export const toLocalProviderPath = (providerUrl) => {
-  const url = new URL(providerUrl);
-  if (url.protocol !== "https:") {
-    throw new Error(`Reference provider URL must use HTTPS: ${providerUrl}`);
-  }
-  if (url.username || url.password || url.hash) {
-    throw new Error(
-      `Reference provider URL has unsupported URL data: ${providerUrl}`,
-    );
-  }
-  const querySuffix = url.search
-    ? `.__query-${createHash("sha256").update(url.search).digest("hex")}`
-    : "";
-  const path = url.pathname
-    .split("/")
-    .filter(Boolean)
-    .map((segment) => encodeURIComponent(decodeURIComponent(segment)))
-    .join("/");
-  return `provider/${url.hostname}/${path || "index.js"}${querySuffix}`;
-};
-
-const toLocalProviderScope = (providerUrl) => {
-  const url = new URL(providerUrl);
-  if (url.protocol !== "https:" || !providerUrl.endsWith("/")) {
-    throw new Error(
-      `Reference provider scope is not an HTTPS base: ${providerUrl}`,
-    );
-  }
-  const path = url.pathname
-    .split("/")
-    .filter(Boolean)
-    .map((segment) => encodeURIComponent(decodeURIComponent(segment)))
-    .join("/");
-  return `./provider/${url.hostname}/${path ? `${path}/` : ""}`;
-};
-
 export const verifySubresourceIntegrity = (bytes, integrity) => {
   const entries = integrity.trim().split(/\s+/u);
   if (entries.length === 0 || entries.includes("")) {
@@ -164,62 +134,14 @@ export const verifySubresourceIntegrity = (bytes, integrity) => {
   );
 };
 
-const normalizeLocalPackageUrl = (url, packageUrl) => {
-  if (typeof url !== "string") {
-    return url;
-  }
-  const relativeNodeModulesPrefix = "./node_modules/owlapi/";
-  if (url.startsWith(relativeNodeModulesPrefix)) {
-    return `./package/owlapi/${url.slice(relativeNodeModulesPrefix.length)}`;
-  }
-  if (url.startsWith(packageUrl)) {
-    return `./package/owlapi/${url.slice(packageUrl.length)}`;
-  }
-  return url;
-};
-
-const normalizeGeneratedMap = (map, packageUrl) => ({
-  ...(map.imports
-    ? {
-        imports: Object.fromEntries(
-          Object.entries(map.imports).map(([key, value]) => [
-            key,
-            normalizeLocalPackageUrl(value, packageUrl),
-          ]),
-        ),
-      }
-    : {}),
-  ...(map.scopes
-    ? {
-        scopes: Object.fromEntries(
-          Object.entries(map.scopes).map(([scope, mappings]) => [
-            normalizeLocalPackageUrl(scope, packageUrl),
-            Object.fromEntries(
-              Object.entries(mappings).map(([key, value]) => [
-                key,
-                normalizeLocalPackageUrl(value, packageUrl),
-              ]),
-            ),
-          ]),
-        ),
-      }
-    : {}),
-  ...(map.integrity
-    ? {
-        integrity: Object.fromEntries(
-          Object.entries(map.integrity).map(([url, integrity]) => [
-            normalizeLocalPackageUrl(url, packageUrl),
-            integrity,
-          ]),
-        ),
-      }
-    : {}),
-});
-
+/** Trace the staged package and fixture and return their provider-only reference map. */
 export const generateReferenceImportMap = async ({
   applicationPath,
   packageRoot,
+  fixtureModules,
+  createGenerator = (options) => new Generator(options),
 }) => {
+  const application = resolve(applicationPath);
   const resolvedPackageRoot = resolve(packageRoot);
   assertPackageIdentity(
     JSON.parse(
@@ -227,8 +149,14 @@ export const generateReferenceImportMap = async ({
     ),
   );
   const packageUrl = withTrailingSlash(pathToFileURL(resolvedPackageRoot).href);
-  const generator = new Generator({
-    baseUrl: pathToFileURL(`${dirname(resolve(applicationPath))}${sep}`),
+  const classify = generatedUrlClassifier({
+    applicationPath: application,
+    packageRoot: resolvedPackageRoot,
+    fixtureModules,
+  });
+  const mapUrl = pathToFileURL(application);
+  const generator = createGenerator({
+    baseUrl: pathToFileURL(`${dirname(application)}${sep}`),
     cache: false,
     customResolver(specifier, parentUrl) {
       return resolveReferenceBrowserDependency({
@@ -244,46 +172,21 @@ export const generateReferenceImportMap = async ({
     fetchRetries: 2,
     integrity: true,
     ignore: excludeNodeXmlParserFallback,
-    mapUrl: pathToFileURL(resolve(applicationPath)),
+    mapUrl,
     resolutions: { owlapi: packageUrl },
   });
 
-  await generator.link(pathToFileURL(resolve(applicationPath)).href);
-  const map = normalizeGeneratedMap(generator.getMap(), packageUrl);
-
+  const trace = await generator.link(mapUrl.href);
+  const map = projectGeneratedReferenceMap(generator.getMap(), trace, classify);
   for (const specifier of BROWSER_CONSUMER_SPECIFIERS) {
     if (!map.imports?.[specifier]) {
       throw new Error(`Generated reference map omits ${specifier}`);
     }
   }
-  for (const [url, integrity] of Object.entries(map.integrity ?? {})) {
-    if (!integrity || (!url.startsWith("https://") && !url.startsWith("./"))) {
-      throw new Error(
-        `Generated reference map has invalid integrity for ${url}`,
-      );
-    }
-  }
   return stableObject(map);
 };
 
-const rewriteMapUrls = (value, replacements) => {
-  if (typeof value === "string") {
-    return replacements.get(value) ?? value;
-  }
-  if (Array.isArray(value)) {
-    return value.map((entry) => rewriteMapUrls(entry, replacements));
-  }
-  if (!value || typeof value !== "object") {
-    return value;
-  }
-  return Object.fromEntries(
-    Object.entries(value).map(([key, entry]) => [
-      replacements.get(key) ?? key,
-      rewriteMapUrls(entry, replacements),
-    ]),
-  );
-};
-
+/** Mirror complete, admitted provider responses and preserve their expected SRI tokens. */
 export const hydrateReferenceImportMap = async ({
   map,
   mirrorRoot,
@@ -292,84 +195,62 @@ export const hydrateReferenceImportMap = async ({
   writeImplementation = writeFileSync,
 }) => {
   const resolvedMirrorRoot = resolve(mirrorRoot);
-  const replacements = new Map();
-  const inventory = [];
-  const providerEntries = Object.entries(map.integrity ?? {}).filter(([url]) =>
-    url.startsWith("https://"),
+  const { localMap, modules } = planProviderMirror(
+    admitReviewedReferenceMap(map),
+    resolvedMirrorRoot,
   );
-
-  for (const scopeUrl of Object.keys(map.scopes ?? {})) {
-    if (!scopeUrl.startsWith("https://")) {
-      continue;
-    }
-    replacements.set(scopeUrl, toLocalProviderScope(scopeUrl));
-  }
-
-  for (const [providerUrl, integrity] of providerEntries) {
-    const localPath = toLocalProviderPath(providerUrl);
+  const inventory = [];
+  for (const { url: providerUrl, integrity, localPath } of modules) {
     const outputPath = resolve(resolvedMirrorRoot, localPath);
-    const outputRelativePath = relative(resolvedMirrorRoot, outputPath);
-    if (
-      outputRelativePath === "" ||
-      outputRelativePath === ".." ||
-      outputRelativePath.startsWith(`..${sep}`)
-    ) {
-      throw new Error(`Provider mirror path escaped its root: ${providerUrl}`);
+    let response;
+    try {
+      response = await fetchImplementation(providerUrl, {
+        headers: {
+          Accept: "application/javascript, text/javascript;q=0.9, */*;q=0.1",
+        },
+        redirect: "error",
+      });
+    } catch (cause) {
+      throw new Error(
+        `Reference provider request failed or refused a redirect for ${providerUrl}`,
+        { cause },
+      );
     }
-
-    const response = await fetchImplementation(providerUrl, {
-      headers: {
-        Accept: "application/javascript, text/javascript;q=0.9, */*;q=0.1",
-      },
-      redirect: "follow",
-    });
-    if (!response.ok || response.url !== providerUrl) {
+    if (
+      response.status !== 200 ||
+      response.redirected !== false ||
+      response.url !== providerUrl
+    ) {
       throw new Error(
         `Reference provider fetch failed or redirected for ${providerUrl}: ${response.status} ${response.url}`,
       );
     }
     const bytes = Buffer.from(await response.arrayBuffer());
-    verifySubresourceIntegrity(bytes, integrity);
+    try {
+      verifySubresourceIntegrity(bytes, integrity);
+    } catch (cause) {
+      const observed = `sha384-${createHash("sha384").update(bytes).digest("base64")}`;
+      throw new Error(
+        `Reference provider bytes do not match for ${providerUrl}. Expected ${integrity}, observed ${observed}`,
+        { cause },
+      );
+    }
     mkdirImplementation(dirname(outputPath), { recursive: true });
     writeImplementation(outputPath, bytes);
-    const browserPath = `./${localPath.replaceAll("\\", "/")}`;
-    replacements.set(providerUrl, browserPath);
     inventory.push({
       bytes: bytes.byteLength,
       integrity,
-      localPath: localPath.replaceAll("\\", "/"),
+      localPath,
       providerUrl,
       sha256: createHash("sha256").update(bytes).digest("hex"),
     });
-  }
-
-  const referencedProviderUrls = new Set();
-  const collectUrls = (value) => {
-    if (typeof value === "string" && value.startsWith("https://")) {
-      referencedProviderUrls.add(value);
-    } else if (value && typeof value === "object") {
-      for (const [key, entry] of Object.entries(value)) {
-        if (key.startsWith("https://")) {
-          referencedProviderUrls.add(key);
-        }
-        collectUrls(entry);
-      }
-    }
-  };
-  collectUrls(map);
-  for (const url of referencedProviderUrls) {
-    if (!replacements.has(url)) {
-      throw new Error(
-        `Reference provider URL lacks hydrated integrity evidence: ${url}`,
-      );
-    }
   }
 
   return {
     inventory: inventory.sort((left, right) =>
       compareCodeUnits(left.providerUrl, right.providerUrl),
     ),
-    localMap: stableObject(rewriteMapUrls(map, replacements)),
+    localMap: stableObject(localMap),
   };
 };
 

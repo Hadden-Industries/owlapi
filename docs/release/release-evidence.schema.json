@@ -4,6 +4,277 @@
   "title": "Scoped RC and immutable historical alpha release evidence",
   "oneOf": [
     {
+      "title": "Staged immutable release evidence",
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "schemaVersion": {
+                "const": 8
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "publicAdvisory": {},
+              "stage": {
+                "type": "object",
+                "required": [
+                  "qualificationAdvisory"
+                ],
+                "properties": {
+                  "qualificationAdvisory": {
+                    "$ref": "#/$defs/qualificationAdvisory"
+                  }
+                }
+              },
+              "publicVerification": {
+                "type": "object",
+                "required": [
+                  "schemaVersion"
+                ],
+                "properties": {
+                  "schemaVersion": {
+                    "const": 2
+                  }
+                }
+              }
+            },
+            "required": [
+              "publicAdvisory"
+            ]
+          },
+          "else": {
+            "properties": {
+              "publicAdvisory": false,
+              "publicVerification": {
+                "type": "object",
+                "properties": {
+                  "schemaVersion": {
+                    "const": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "releaseId",
+        "source",
+        "tagObject",
+        "stage",
+        "publicVerification",
+        "archive",
+        "assets"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            7,
+            8
+          ]
+        },
+        "publicAdvisory": {
+          "$ref": "#/$defs/publicAdvisory"
+        },
+        "releaseId": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "source": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{40}$"
+        },
+        "tagObject": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{40}$"
+        },
+        "stage": {
+          "type": "object",
+          "required": [
+            "state",
+            "package",
+            "version",
+            "commit",
+            "runId",
+            "attempt",
+            "stageId"
+          ],
+          "properties": {
+            "state": {
+              "const": "STAGED"
+            },
+            "package": {
+              "const": "@hadden-industries/owlapi"
+            },
+            "commit": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{40}$"
+            },
+            "controller": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{40}$"
+            },
+            "version": {
+              "type": "string",
+              "pattern": "^\\d+\\.\\d+\\.\\d+(-rc\\.\\d+)?$"
+            },
+            "runId": {
+              "type": "string",
+              "pattern": "^[1-9]\\d*$"
+            },
+            "attempt": {
+              "type": "string",
+              "pattern": "^[1-9]\\d*$"
+            },
+            "stageId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "publicVerification": {
+          "type": "object",
+          "required": [
+            "result",
+            "coordinate",
+            "tarballSha256",
+            "publication",
+            "provenance"
+          ],
+          "properties": {
+            "result": {
+              "const": "PASS"
+            },
+            "coordinate": {
+              "type": "string"
+            },
+            "tarballSha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "publication": {
+              "type": "object"
+            },
+            "provenance": {
+              "type": "object"
+            }
+          }
+        },
+        "archive": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "bytes",
+            "sha256"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 67108864
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        },
+        "assets": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tarball",
+            "sbom",
+            "checksums"
+          ],
+          "properties": {
+            "tarball": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "bytes",
+                "sha256"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 67108864
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                }
+              }
+            },
+            "sbom": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "bytes",
+                "sha256"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 67108864
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                }
+              }
+            },
+            "checksums": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "bytes",
+                "sha256"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 67108864
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "title": "owlapi immutable-release evidence asset",
       "type": "object",
       "additionalProperties": false,
@@ -1905,6 +2176,92 @@
     }
   ],
   "$defs": {
+    "advisoryArtifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "artifactId",
+        "artifactDigest",
+        "jobId",
+        "signatureSha256",
+        "statementSha256"
+      ],
+      "properties": {
+        "artifactId": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "artifactDigest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "jobId": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "signatureSha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "statementSha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "qualificationAdvisory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "descriptor",
+        "verifiedAt",
+        "policySha256",
+        "subjectsSha256"
+      ],
+      "properties": {
+        "descriptor": {
+          "$ref": "#/$defs/advisoryArtifact"
+        },
+        "verifiedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "policySha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "subjectsSha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "publicAdvisory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "descriptor",
+        "runId",
+        "attempt",
+        "controller",
+        "policySha256"
+      ],
+      "properties": {
+        "descriptor": {
+          "$ref": "#/$defs/advisoryArtifact"
+        },
+        "runId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,15}$"
+        },
+        "attempt": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,2}$"
+        },
+        "controller": {
+          "$ref": "#/$defs/commit"
+        },
+        "policySha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
     "sha256": {
       "type": "string",
       "pattern": "^[0-9a-f]{64}$"

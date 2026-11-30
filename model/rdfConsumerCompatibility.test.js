@@ -16,6 +16,245 @@ const root = `:root a owl:Ontology; rdfs:label "selected"; owl:imports :a .
 :secondary a owl:Ontology; rdfs:label "secondary"; owl:imports :b .`;
 
 describe("bounded RDF consumer compatibility", () => {
+  it.each([
+    [":Subject a owl:Class", "rdfs:subClassOf", K.SUBCLASS_OF_AXIOM],
+    [":Subject a owl:Class", "owl:equivalentClass", K.EQUIVALENT_CLASSES_AXIOM],
+    [
+      "_:subject a owl:Class; owl:complementOf :B",
+      "owl:equivalentClass",
+      K.EQUIVALENT_CLASSES_AXIOM,
+      "_:subject",
+    ],
+    [
+      ":Subject a owl:ObjectProperty",
+      "rdfs:domain",
+      K.OBJECT_PROPERTY_DOMAIN_AXIOM,
+    ],
+    [
+      ":Subject a owl:ObjectProperty",
+      "rdfs:range",
+      K.OBJECT_PROPERTY_RANGE_AXIOM,
+    ],
+  ])(
+    "recovers a repeated anonymous class expression annotated through %s %s",
+    async (declaration, predicate, kind, subject = ":Subject") => {
+      const expression =
+        "[a owl:Class; owl:intersectionOf (:A [a owl:Class; owl:complementOf :B])]";
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId: "java-owlapi-5.5.1",
+      });
+      const ontology = await manager.loadOntologyFromOntologyDocument(
+        source(`
+      :root a owl:Ontology .
+      :A a owl:Class . :B a owl:Class . :note a owl:AnnotationProperty .
+      ${declaration}; ${predicate} ${expression} .
+      [] a owl:Axiom; owl:annotatedSource ${subject}; owl:annotatedProperty ${predicate};
+        owl:annotatedTarget ${expression}; :note "origin" .
+    `),
+        { parsingMode: "compatible" },
+      );
+      const axioms = [...ontology.getAxioms()].filter(
+        (axiom) => axiom.kind === kind,
+      );
+      expect(axioms).toHaveLength(1);
+      expect(
+        axioms[0].annotations.map(({ value }) => value.lexicalForm),
+      ).toEqual(["origin"]);
+    },
+  );
+
+  it.each([
+    [
+      "an ignored reflexive equivalence",
+      "owl:Thing",
+      "[a owl:Class; owl:intersectionOf ()]",
+      false,
+    ],
+    [
+      "an expression with unrelated constructor triples",
+      ":A",
+      "[a owl:Class; owl:complementOf :B; owl:someValuesFrom :A]",
+      true,
+    ],
+  ])(
+    "keeps the copied annotation unparsed for %s",
+    async (_, subject, expression, emitsAxiom) => {
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId: "java-owlapi-5.5.1",
+      });
+      const ontology = await manager.loadOntologyFromOntologyDocument(
+        source(`
+        :root a owl:Ontology .
+        :A a owl:Class . :B a owl:Class . :note a owl:AnnotationProperty .
+        ${subject} a owl:Class; owl:equivalentClass ${expression} .
+        [] a owl:Axiom; owl:annotatedSource ${subject};
+          owl:annotatedProperty owl:equivalentClass;
+          owl:annotatedTarget ${expression}; :note "origin" .
+      `),
+        { parsingMode: "compatible" },
+      );
+      const axioms = [...ontology.getAxiomsByType(K.EQUIVALENT_CLASSES_AXIOM)];
+      expect(axioms).toHaveLength(emitsAxiom ? 1 : 0);
+      expect(axioms.flatMap(({ annotations }) => annotations)).toEqual([]);
+      const unparsed = manager
+        .getOntologyFormat(ontology)
+        .getOntologyLoaderMetaData()
+        .getUnparsedTriples();
+      expect(
+        unparsed.some(
+          ({ predicate }) => predicate.value === "urn:consumer:note",
+        ),
+      ).toBe(true);
+      if (emitsAxiom) {
+        expect(
+          unparsed.filter(
+            ({ predicate }) =>
+              predicate.value ===
+              "http://www.w3.org/2002/07/owl#someValuesFrom",
+          ),
+        ).toHaveLength(2);
+      }
+    },
+  );
+
+  it.each([
+    ["java-owlapi-5.5.1", 0],
+    ["normative-v1", 1],
+  ])(
+    "applies the %s inverse-property axiom annotation policy",
+    async (behaviorProfileId, annotations) => {
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId,
+      });
+      const ontology = await manager.loadOntologyFromOntologyDocument(
+        source(`
+      :root a owl:Ontology .
+      :p a owl:ObjectProperty; owl:inverseOf :q .
+      :q a owl:ObjectProperty .
+      :note a owl:AnnotationProperty .
+      [] a owl:Axiom; owl:annotatedSource :p; owl:annotatedProperty owl:inverseOf;
+        owl:annotatedTarget :q; :note "origin" .
+    `),
+        { parsingMode: "compatible" },
+      );
+      const axioms = [...ontology.getAxioms()].filter(
+        ({ kind }) => kind === K.INVERSE_OBJECT_PROPERTIES_AXIOM,
+      );
+      expect(axioms).toHaveLength(1);
+      expect(axioms[0].annotations).toHaveLength(annotations);
+    },
+  );
+
+  it.each([
+    [["a"], true],
+    [["a", "b"], true],
+    [["a"], false],
+  ])(
+    "reports a Java header collision with imports %j and annotation axioms enabled %s",
+    async (imports, loadAnnotationAxioms) => {
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId: "java-owlapi-5.5.1",
+        documentLoader: {
+          load: async (iri) =>
+            new StringDocumentSource(`Ontology(<${iri.value}>)`, {
+              documentIRI: iri.value,
+              format: "functional",
+            }),
+        },
+      });
+      const importIRIs = imports.map((name) => `:${name}`).join(", ");
+      await expect(
+        manager.loadOntologyFromOntologyDocument(
+          source(`:root a owl:Ontology; owl:imports ${importIRIs}; rdfs:isDefinedBy :root .
+            :Member a owl:Class .`),
+          { parsingMode: "compatible", loadAnnotationAxioms },
+        ),
+      ).rejects.toMatchObject({ code: "ONTOLOGY_STATE_INVALID" });
+      const df = manager.getOWLDataFactory();
+      const ontologyID = (name) =>
+        df.getOWLOntologyID(IRI.create(`urn:consumer:${name}`));
+      expect(manager.getOntology(ontologyID("root"))).toBeUndefined();
+      for (const name of imports)
+        expect(manager.getOntology(ontologyID(name))).toBeDefined();
+    },
+  );
+
+  it("finishes Java header selection after loading imports without publishing the filtered ID", async () => {
+    const manager = OWLManager.createOWLOntologyManager({
+      behaviorProfileId: "java-owlapi-5.5.1",
+      documentLoader: {
+        load: async (iri) => source(":child a owl:Ontology .", iri.value),
+      },
+    });
+    const rootID = manager
+      .getOWLDataFactory()
+      .getOWLOntologyID(IRI.create("urn:consumer:root"));
+    const existing = manager.createOntology(rootID);
+    const ontology = await manager.loadOntologyFromOntologyDocument(
+      source(
+        `:root a owl:Ontology; owl:imports :child; rdfs:isDefinedBy :root .
+          :child rdfs:isDefinedBy :child .
+          :Member a owl:Class .`,
+        "urn:consumer:second-document",
+      ),
+      { parsingMode: "compatible" },
+    );
+    expect(ontology.getOntologyID().ontologyIRI).toBeUndefined();
+    expect(manager.getOntology(rootID)).toBe(existing);
+    expect(
+      [...ontology.getAnnotations()].map(({ value }) => value.value),
+    ).toEqual(
+      expect.arrayContaining(["urn:consumer:root", "urn:consumer:child"]),
+    );
+    expect(ontology.getAnnotations().size).toBe(2);
+  });
+
+  it("avoids claiming an occupied original ID when several fallback IDs survive", async () => {
+    const manager = OWLManager.createOWLOntologyManager({
+      behaviorProfileId: "java-owlapi-5.5.1",
+      documentLoader: {
+        load: async (iri) =>
+          source(`<${iri.value}-actual> a owl:Ontology .`, iri.value),
+      },
+    });
+    const rootID = manager
+      .getOWLDataFactory()
+      .getOWLOntologyID(IRI.create("urn:consumer:root"));
+    const original = manager.createOntology(rootID);
+    const ontology = await manager.loadOntologyFromOntologyDocument(
+      source(
+        ":root a owl:Ontology; owl:imports :a, :b; rdfs:isDefinedBy :root . :Member a owl:Class .",
+        "urn:consumer:second-document",
+      ),
+      { parsingMode: "compatible" },
+    );
+    expect(ontology.getOntologyID().ontologyIRI).toBeUndefined();
+    expect(manager.getOntology(rootID)).toBe(original);
+  });
+
+  it.each([
+    ["java-owlapi-5.5.1", true, undefined],
+    ["java-owlapi-5.5.1", false, "urn:consumer:root"],
+    ["normative-v1", true, "urn:consumer:root"],
+  ])(
+    "gets the %s ontology identity with all candidates annotated set to %s",
+    async (behaviorProfileId, selfReference, expected) => {
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId,
+        documentLoader: {
+          load: async (iri) => source(":child a owl:Ontology .", iri.value),
+        },
+      });
+      const ontology = await manager.loadOntologyFromOntologyDocument(
+        source(`:root a owl:Ontology; owl:imports :child; rdfs:isDefinedBy :child .
+          ${selfReference ? ":root rdfs:isDefinedBy :root ." : ""}
+          :Member a owl:Class .`),
+        { parsingMode: "compatible" },
+      );
+      expect(ontology.getOntologyID().ontologyIRI?.value).toBe(expected);
+    },
+  );
+
   it("retains non-IRI imports outside the selected header as unparsed triples", async () => {
     const manager = OWLManager.createOWLOntologyManager();
     const ontology = await manager.loadOntologyFromOntologyDocument(
@@ -55,6 +294,204 @@ describe("bounded RDF consumer compatibility", () => {
     ]).toEqual([]);
     expect([...ontology.getIndividualsInSignature()]).toEqual([]);
   });
+
+  it.each(["restriction", "declared", "imported", "inverse", "class range"])(
+    "uses the Java resource assertion role supplied by %s",
+    async (evidence) => {
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId: "java-owlapi-5.5.1",
+        documentLoader: {
+          load: async (iri) =>
+            source(
+              ":types a owl:Ontology . :p a owl:ObjectProperty .",
+              iri.value,
+            ),
+        },
+      });
+      const declaration = {
+        restriction: "",
+        declared: ":p a owl:ObjectProperty .",
+        imported: ":root owl:imports :types .",
+        inverse: ":p owl:inverseOf :inverse .",
+        "class range": ":p rdfs:range :D .",
+      }[evidence];
+      const ontology = await manager.loadOntologyFromOntologyDocument(
+        source(`:root a owl:Ontology . ${declaration}
+          :C a owl:Class; rdfs:subClassOf [ a owl:Restriction;
+            owl:onProperty :p; owl:someValuesFrom :D ] .
+          :D a owl:Class .
+          :subject a owl:NamedIndividual; :p :target .
+          :target a owl:NamedIndividual .`),
+        { parsingMode: "compatible" },
+      );
+      const df = manager.getOWLDataFactory();
+      const property = IRI.create("urn:consumer:p");
+      const subject = IRI.create("urn:consumer:subject");
+      const target = IRI.create("urn:consumer:target");
+      const objectProperty = df.getOWLObjectProperty(property);
+      expect(
+        ontology.containsAxiom(
+          df.getOWLSubClassOfAxiom(
+            df.getOWLClass(IRI.create("urn:consumer:C")),
+            df.getOWLObjectSomeValuesFrom(
+              objectProperty,
+              df.getOWLClass(IRI.create("urn:consumer:D")),
+            ),
+          ),
+        ),
+      ).toBe(true);
+      expect(
+        ontology.containsAxiom(
+          df.getOWLAnnotationAssertionAxiom(
+            df.getOWLAnnotationProperty(property),
+            subject,
+            target,
+          ),
+        ),
+      ).toBe(evidence === "restriction");
+      expect(
+        ontology.containsAxiom(
+          df.getOWLObjectPropertyAssertionAxiom(
+            objectProperty,
+            df.getOWLNamedIndividual(subject),
+            df.getOWLNamedIndividual(target),
+          ),
+        ),
+      ).toBe(evidence !== "restriction");
+    },
+  );
+
+  it.each([false, true])(
+    "requires roles on both Java equivalent properties when other end declared is %s",
+    async (typedOtherEnd) => {
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId: "java-owlapi-5.5.1",
+      });
+      const ontology = await manager.loadOntologyFromOntologyDocument(
+        source(`:root a owl:Ontology . :p a owl:ObjectProperty; owl:equivalentProperty :q .
+          [] a owl:Axiom; owl:annotatedSource :p; owl:annotatedProperty owl:equivalentProperty;
+            owl:annotatedTarget :q; rdfs:comment "Evidence" .
+          ${typedOtherEnd ? ":q a owl:ObjectProperty ." : ""}`),
+        { parsingMode: "compatible" },
+      );
+      expect(
+        ontology.getAxiomsByType(K.EQUIVALENT_OBJECT_PROPERTIES_AXIOM).size,
+      ).toBe(Number(typedOtherEnd));
+      expect(
+        manager
+          .getOntologyFormat(ontology)
+          .getOntologyLoaderMetaData()
+          .getUnparsedTriples(),
+      ).toHaveLength(typedOtherEnd ? 0 : 2);
+      if (typedOtherEnd) {
+        const [equivalence] = ontology.getAxiomsByType(
+          K.EQUIVALENT_OBJECT_PROPERTIES_AXIOM,
+        );
+        expect(equivalence.annotations).toHaveLength(1);
+      }
+    },
+  );
+  it("leaves an unclaimed resource on a negative assertion node in RDF metadata", async () => {
+    const manager = OWLManager.createOWLOntologyManager({
+      behaviorProfileId: "java-owlapi-5.5.1",
+    });
+    const ontology = await manager.loadOntologyFromOntologyDocument(
+      source(`:root a owl:Ontology . :p a owl:ObjectProperty .
+        [] a owl:NegativePropertyAssertion; owl:sourceIndividual :a;
+          owl:assertionProperty :p; owl:targetIndividual :b; :unclaimed :value .
+        :C a owl:Class . [] a :C; :metadata :value .`),
+      { parsingMode: "compatible" },
+    );
+    const [annotation] = ontology.getAxiomsByType(K.ANNOTATION_ASSERTION_AXIOM);
+    expect(annotation.property.iri.value).toBe("urn:consumer:metadata");
+    expect(
+      manager
+        .getOntologyFormat(ontology)
+        .getOntologyLoaderMetaData()
+        .getUnparsedTriples(),
+    ).toHaveLength(1);
+  });
+
+  it.each([
+    ["unique existential", "owl:someValuesFrom :C", "owl:someValuesFrom :C", 1],
+    [
+      "qualified minimum",
+      'owl:onClass :C; owl:minQualifiedCardinality "2"^^xsd:nonNegativeInteger',
+      'owl:onClass :C; owl:minQualifiedCardinality "2"^^xsd:nonNegativeInteger',
+      1,
+    ],
+    ["ambiguous source", "owl:someValuesFrom :C", "owl:someValuesFrom :C", 2],
+    [
+      "different filler",
+      "owl:someValuesFrom :Other",
+      "owl:someValuesFrom :C",
+      1,
+    ],
+    ["different operator", "owl:allValuesFrom :C", "owl:someValuesFrom :C", 1],
+    ["missing source", "owl:someValuesFrom :C", "owl:someValuesFrom :C", 0],
+  ])(
+    "attaches detached subclass annotations only to an exact asserted target for %s",
+    async (label, asserted, reified, baseCount) => {
+      const manager = OWLManager.createOWLOntologyManager();
+      const restriction = (body) =>
+        `[ a owl:Restriction; owl:onProperty :p; ${body} ]`;
+      const document = source(`:root a owl:Ontology .
+        :p a owl:ObjectProperty . :C a owl:Class . :Other a owl:Class . :Sub a owl:Class .
+        ${Array.from({ length: baseCount }, () => `:Sub rdfs:subClassOf ${restriction(asserted)} .`).join("\n")}
+        [] a owl:Axiom; owl:annotatedSource :Sub; owl:annotatedProperty rdfs:subClassOf;
+          owl:annotatedTarget ${restriction(reified)}; rdfs:comment "Evidence" .`);
+      const ontology = await manager.loadOntologyFromOntologyDocument(
+        document,
+        { parsingMode: "compatible" },
+      );
+      const [subclass] = ontology.getAxiomsByType(K.SUBCLASS_OF_AXIOM);
+      const matched =
+        label === "unique existential" || label === "qualified minimum";
+      if (baseCount) expect(subclass.annotations).toHaveLength(Number(matched));
+      else expect(subclass).toBeUndefined();
+      const unparsed = manager
+        .getOntologyFormat(ontology)
+        .getOntologyLoaderMetaData()
+        .getUnparsedTriples();
+      expect(
+        unparsed.some(
+          ({ predicate }) =>
+            predicate.value === "http://www.w3.org/2000/01/rdf-schema#comment",
+        ),
+      ).toBe(!matched);
+    },
+  );
+
+  it.each(["shared target", "annotations disabled", "strict", "preserve"])(
+    "keeps detached targets outside compatible recovery for %s",
+    async (mode) => {
+      const manager = OWLManager.createOWLOntologyManager();
+      const document = source(`:root a owl:Ontology .
+        :p a owl:ObjectProperty . :C a owl:Class . :Sub a owl:Class .
+        :Sub rdfs:subClassOf [ a owl:Restriction; owl:onProperty :p; owl:someValuesFrom :C ] .
+        _:target a owl:Restriction; owl:onProperty :p; owl:someValuesFrom :C .
+        [] a owl:Axiom; owl:annotatedSource :Sub; owl:annotatedProperty rdfs:subClassOf;
+          owl:annotatedTarget _:target; rdfs:comment "Evidence" .
+        ${mode === "shared target" ? ":Other a owl:Class; rdfs:subClassOf _:target ." : ""}`);
+      const load = manager.loadOntologyFromOntologyDocument(document, {
+        parsingMode:
+          mode === "strict" || mode === "preserve" ? mode : "compatible",
+        loadAnnotationAxioms: mode !== "annotations disabled",
+      });
+      if (mode === "strict" || mode === "preserve") {
+        await expect(load).rejects.toMatchObject({
+          code: "UNSUPPORTED_CONSTRUCT",
+        });
+        return;
+      }
+      const ontology = await load;
+      const subclassAxioms = [...ontology.getAxiomsByType(K.SUBCLASS_OF_AXIOM)];
+      expect(subclassAxioms).toHaveLength(mode === "shared target" ? 2 : 1);
+      expect(
+        subclassAxioms.every(({ annotations }) => annotations.length === 0),
+      ).toBe(true);
+    },
+  );
   it("leaves range-only untyped properties unparsed when a datatype is imported", async () => {
     const manager = OWLManager.createOWLOntologyManager({
       documentLoader: {

@@ -49,7 +49,9 @@ export async function projectPackageVersion(files, manifest) {
   );
   const output = { ...files };
   output["README.md"] = await format(
-    projectReadmeDocumentation(files["README.md"], manifest),
+    projectReadmeDocumentation(files["README.md"], manifest, {
+      requireRepositoryLinks: true,
+    }),
     {
       parser: "markdown",
       endOfLine: "lf",
@@ -113,7 +115,7 @@ export async function projectPackageVersion(files, manifest) {
       reconciliation: null,
       reviewedOn: null,
       reason:
-        "Candidate identity projected from package.json. Previous version-specific decisions do not authorize this candidate, publication or channel changes; obtain a new decision before enabling publication.",
+        "Candidate identity projected from package.json. Staging requires a signed owner intent for the exact qualified bytes under staged-publication-policy.json.",
     });
   }
   await put(publicationPath, publication);
@@ -129,13 +131,34 @@ export async function projectPackageVersion(files, manifest) {
   assert.ok(oidc, "Missing OIDC publication schema");
   if (!publicationSchema.properties.coordinate.enum.includes(coordinate)) {
     publicationSchema.properties.coordinate.enum.push(coordinate);
-    oidc.if.properties.coordinate.enum.push(coordinate);
   }
-  publicationSchema.properties.channel = { enum: ["next", "latest"] };
+  const prospective = publicationSchema.properties.coordinate.enum.filter(
+    (value) =>
+      releaseChannel(value.slice(value.lastIndexOf("@") + 1)) === "pilot",
+  );
+  publicationSchema.properties.channel = {
+    enum: prospective.length ? ["next", "latest", "pilot"] : ["next", "latest"],
+  };
+  publicationSchema.allOf = publicationSchema.allOf.filter(
+    (branch) => branch.$comment !== "Staged publication only",
+  );
+  if (prospective.length)
+    publicationSchema.allOf.push({
+      $comment: "Staged publication only",
+      if: { type: "object", properties: { coordinate: { enum: prospective } } },
+      then: {
+        type: "object",
+        properties: {
+          reconciliation: { type: "null" },
+          enabled: { const: false },
+          mode: { const: "UNRESOLVED" },
+        },
+      },
+    });
   publicationSchema.allOf = publicationSchema.allOf.filter(
     (branch) => branch.$comment !== "Generated SemVer channel projection",
   );
-  for (const projectedChannel of ["next", "latest"]) {
+  for (const projectedChannel of ["next", "latest", "pilot"]) {
     const coordinates = publicationSchema.properties.coordinate.enum.filter(
       (value) =>
         releaseChannel(value.slice(value.lastIndexOf("@") + 1)) ===

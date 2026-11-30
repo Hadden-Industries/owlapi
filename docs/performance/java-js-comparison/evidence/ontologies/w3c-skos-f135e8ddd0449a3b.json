@@ -1,0 +1,1149 @@
+{
+  "id": "w3c-skos",
+  "javaSeries": {
+    "caseId": "a2c9be9c9730b4c79eb0b42fcd86b328fbc4ab2d276396374124ab925ce639aa",
+    "executionId": "3c7af0021252caaf8dedc6680505837d2ca2a8b921575fc180e6c6fce614abb7",
+    "cold": [
+      {
+        "axioms": 205,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 37899328,
+            "peakRssBytes": 107417600,
+            "phase": "before",
+            "rssBytes": 107417600
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 50482240,
+            "peakRssBytes": 125796352,
+            "phase": "after",
+            "rssBytes": 125796352
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-0",
+        "status": "completed",
+        "wallNanos": [
+          122268600
+        ]
+      },
+      {
+        "axioms": 205,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 37375040,
+            "peakRssBytes": 107024384,
+            "phase": "before",
+            "rssBytes": 107024384
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 50482240,
+            "peakRssBytes": 125632512,
+            "phase": "after",
+            "rssBytes": 125632512
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-1",
+        "status": "completed",
+        "wallNanos": [
+          121563200
+        ]
+      },
+      {
+        "axioms": 205,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 37391440,
+            "peakRssBytes": 108023808,
+            "phase": "before",
+            "rssBytes": 108023808
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 8484648,
+            "peakRssBytes": 132804608,
+            "phase": "after",
+            "rssBytes": 132804608
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-2",
+        "status": "completed",
+        "wallNanos": [
+          183203900
+        ]
+      }
+    ],
+    "warm": {
+      "axioms": 205,
+      "checkpoints": [],
+      "networkAttempts": 0,
+      "sampleId": "java-warm-0",
+      "status": "completed",
+      "wallNanos": [
+        9700600,
+        9530900,
+        8849100,
+        8951400,
+        7119300
+      ]
+    },
+    "basis": "b12160f39aaf15e682902024791d8dc62ac4c727c32c8ecf04734a4d3a02baad",
+    "load": {
+      "ontology": {
+        "identity": {
+          "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+          "versionIRI": null
+        },
+        "counts": {
+          "axioms": 205,
+          "directImports": 0,
+          "ontologyAnnotations": 8,
+          "anonymousIndividuals": 0
+        },
+        "imports": [],
+        "closure": [
+          {
+            "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+            "versionIRI": null
+          }
+        ],
+        "unparsedRdf": []
+      },
+      "status": "completed"
+    }
+  },
+  "cases": [
+    {
+      "caseId": "38674ba72c3771ce20db9d5cd858d08806eb181abffc6b4e7057c44c6521e2e2",
+      "executionId": "3c7af0021252caaf8dedc6680505837d2ca2a8b921575fc180e6c6fce614abb7",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "parsingMode": "strict"
+      },
+      "status": "incomplete",
+      "measures": {
+        "behavior": "incomplete",
+        "performance": "diagnostic-only",
+        "structure": "blocked"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "https://www.w3.org/2004/02/skos/core",
+          "parsingMode": "strict",
+          "remoteImports": false,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "category": "UNSUPPORTED_CONSTRUCT",
+          "details": {
+            "graph": "",
+            "object": "SKOS Vocabulary",
+            "predicate": "http://purl.org/dc/terms/title",
+            "subject": "http://www.w3.org/2004/02/skos/core"
+          },
+          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+          "phase": "load",
+          "status": "failed"
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "https://www.w3.org/2004/02/skos/core",
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 205,
+              "directImports": 0,
+              "ontologyAnnotations": 8,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "status": "blocked",
+          "reason": "JS Functional model is unavailable"
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 278271,
+                "externalBytes": 4925316,
+                "heapTotalBytes": 30253056,
+                "heapUsedBytes": 14841056,
+                "peakRssBytes": 84320256,
+                "phase": "before",
+                "rssBytes": 83767296
+              },
+              {
+                "arrayBufferBytes": 359696,
+                "externalBytes": 4941245,
+                "heapTotalBytes": 32350208,
+                "heapUsedBytes": 21603696,
+                "peakRssBytes": 87117824,
+                "phase": "after",
+                "rssBytes": 87117824
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "SKOS Vocabulary",
+              "predicate": "http://purl.org/dc/terms/title",
+              "subject": "http://www.w3.org/2004/02/skos/core"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              67825900
+            ],
+            "sampleId": "js-cold-0",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 278271,
+                "externalBytes": 4925316,
+                "heapTotalBytes": 30253056,
+                "heapUsedBytes": 14841048,
+                "peakRssBytes": 84516864,
+                "phase": "before",
+                "rssBytes": 84103168
+              },
+              {
+                "arrayBufferBytes": 359696,
+                "externalBytes": 4941245,
+                "heapTotalBytes": 32612352,
+                "heapUsedBytes": 21630432,
+                "peakRssBytes": 87470080,
+                "phase": "after",
+                "rssBytes": 87150592
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "SKOS Vocabulary",
+              "predicate": "http://purl.org/dc/terms/title",
+              "subject": "http://www.w3.org/2004/02/skos/core"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              113402500
+            ],
+            "sampleId": "js-cold-1",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 4992113,
+                "heapTotalBytes": 30859264,
+                "heapUsedBytes": 20670592,
+                "peakRssBytes": 84512768,
+                "phase": "before",
+                "rssBytes": 84168704
+              },
+              {
+                "arrayBufferBytes": 359696,
+                "externalBytes": 4941245,
+                "heapTotalBytes": 32612352,
+                "heapUsedBytes": 21490920,
+                "peakRssBytes": 87330816,
+                "phase": "after",
+                "rssBytes": 87330816
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "SKOS Vocabulary",
+              "predicate": "http://purl.org/dc/terms/title",
+              "subject": "http://www.w3.org/2004/02/skos/core"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              58262000
+            ],
+            "sampleId": "js-cold-2",
+            "status": "failed",
+            "wallNanos": []
+          }
+        ],
+        "warm": {
+          "category": "UNSUPPORTED_CONSTRUCT",
+          "checkpoints": [],
+          "details": {
+            "graph": "",
+            "object": "SKOS Vocabulary",
+            "predicate": "http://purl.org/dc/terms/title",
+            "subject": "http://www.w3.org/2004/02/skos/core"
+          },
+          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+          "networkAttempts": 0,
+          "phase": "public-load",
+          "refusalNanos": [
+            10290800,
+            7618500,
+            6756400,
+            6878200,
+            4947600
+          ],
+          "sampleId": "js-warm-0",
+          "status": "failed",
+          "wallNanos": []
+        }
+      },
+      "work": {
+        "status": "diagnostic-only",
+        "reason": "An independent untimed comparison has not established equivalent completed loads"
+      },
+      "javaSeries": {
+        "caseId": "a2c9be9c9730b4c79eb0b42fcd86b328fbc4ab2d276396374124ab925ce639aa",
+        "executionId": "3c7af0021252caaf8dedc6680505837d2ca2a8b921575fc180e6c6fce614abb7"
+      }
+    },
+    {
+      "caseId": "4c93ada5d26fba46484bddda57fcb38698b6ef621164f2f5d719f6be4cacb48f",
+      "executionId": "3c7af0021252caaf8dedc6680505837d2ca2a8b921575fc180e6c6fce614abb7",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "parsingMode": "compatible"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "https://www.w3.org/2004/02/skos/core",
+          "parsingMode": "compatible",
+          "remoteImports": false,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 205,
+          "closure": [
+            {
+              "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+              "versionIRI": null
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/terms/title",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/terms/contributor",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/terms/description",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/terms/creator",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                }
+              ],
+              "documentIRI": "https://www.w3.org/2004/02/skos/core"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+            "versionIRI": null
+          },
+          "imports": [],
+          "ontologyAnnotations": 8,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "loadAnnotationAxioms": true,
+          "documentIRI": "https://www.w3.org/2004/02/skos/core",
+          "missingImports": "THROW_EXCEPTION",
+          "format": "RDFXMLDocumentFormat",
+          "syntax": "rdfxml",
+          "strict": false
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 205,
+              "directImports": 0,
+              "ontologyAnnotations": 8,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "functionalReparse": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 205,
+              "directImports": 0,
+              "ontologyAnnotations": 8,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 2274600
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 205,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 278271,
+                "externalBytes": 4925316,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14842520,
+                "peakRssBytes": 84033536,
+                "phase": "before",
+                "rssBytes": 83943424
+              },
+              {
+                "arrayBufferBytes": 359696,
+                "externalBytes": 4941245,
+                "heapTotalBytes": 34709504,
+                "heapUsedBytes": 23636304,
+                "peakRssBytes": 89481216,
+                "phase": "after",
+                "rssBytes": 88723456
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              60233800
+            ]
+          },
+          {
+            "axioms": 205,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 4992117,
+                "heapTotalBytes": 31121408,
+                "heapUsedBytes": 20684152,
+                "peakRssBytes": 84529152,
+                "phase": "before",
+                "rssBytes": 83996672
+              },
+              {
+                "arrayBufferBytes": 359696,
+                "externalBytes": 4941245,
+                "heapTotalBytes": 34185216,
+                "heapUsedBytes": 23615160,
+                "peakRssBytes": 88981504,
+                "phase": "after",
+                "rssBytes": 88674304
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              60028100
+            ]
+          },
+          {
+            "axioms": 205,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 278271,
+                "externalBytes": 4925316,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14841360,
+                "peakRssBytes": 84029440,
+                "phase": "before",
+                "rssBytes": 83836928
+              },
+              {
+                "arrayBufferBytes": 359696,
+                "externalBytes": 4941245,
+                "heapTotalBytes": 34447360,
+                "heapUsedBytes": 23627872,
+                "peakRssBytes": 89063424,
+                "phase": "after",
+                "rssBytes": 88645632
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              61494400
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 205,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            10327600,
+            9034200,
+            7549000,
+            7257500,
+            5638400
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "a2c9be9c9730b4c79eb0b42fcd86b328fbc4ab2d276396374124ab925ce639aa",
+        "executionId": "3c7af0021252caaf8dedc6680505837d2ca2a8b921575fc180e6c6fce614abb7"
+      }
+    },
+    {
+      "caseId": "a2c9be9c9730b4c79eb0b42fcd86b328fbc4ab2d276396374124ab925ce639aa",
+      "executionId": "3c7af0021252caaf8dedc6680505837d2ca2a8b921575fc180e6c6fce614abb7",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "compatible"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "https://www.w3.org/2004/02/skos/core",
+          "parsingMode": "compatible",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 205,
+          "closure": [
+            {
+              "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+              "versionIRI": null
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/terms/title",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/terms/contributor",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/terms/description",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/terms/creator",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                }
+              ],
+              "documentIRI": "https://www.w3.org/2004/02/skos/core"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+            "versionIRI": null
+          },
+          "imports": [],
+          "ontologyAnnotations": 8,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "format": "RDFXMLDocumentFormat",
+          "syntax": "rdfxml",
+          "strict": false,
+          "loadAnnotationAxioms": true,
+          "documentIRI": "https://www.w3.org/2004/02/skos/core",
+          "missingImports": "THROW_EXCEPTION"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 205,
+              "directImports": 0,
+              "ontologyAnnotations": 8,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "functionalReparse": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 205,
+              "directImports": 0,
+              "ontologyAnnotations": 8,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 2295700
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 205,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 4992122,
+                "heapTotalBytes": 31645696,
+                "heapUsedBytes": 20678920,
+                "peakRssBytes": 85024768,
+                "phase": "before",
+                "rssBytes": 84201472
+              },
+              {
+                "arrayBufferBytes": 357392,
+                "externalBytes": 4938941,
+                "heapTotalBytes": 33660928,
+                "heapUsedBytes": 22472744,
+                "peakRssBytes": 88334336,
+                "phase": "after",
+                "rssBytes": 88334336
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              60230200
+            ]
+          },
+          {
+            "axioms": 205,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 4992122,
+                "heapTotalBytes": 30859264,
+                "heapUsedBytes": 20663744,
+                "peakRssBytes": 84262912,
+                "phase": "before",
+                "rssBytes": 83935232
+              },
+              {
+                "arrayBufferBytes": 357392,
+                "externalBytes": 4938941,
+                "heapTotalBytes": 33136640,
+                "heapUsedBytes": 22442408,
+                "peakRssBytes": 87773184,
+                "phase": "after",
+                "rssBytes": 87773184
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              65449200
+            ]
+          },
+          {
+            "axioms": 205,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 4992122,
+                "heapTotalBytes": 30334976,
+                "heapUsedBytes": 20418728,
+                "peakRssBytes": 83841024,
+                "phase": "before",
+                "rssBytes": 83537920
+              },
+              {
+                "arrayBufferBytes": 357392,
+                "externalBytes": 4938941,
+                "heapTotalBytes": 33398784,
+                "heapUsedBytes": 22468904,
+                "peakRssBytes": 87461888,
+                "phase": "after",
+                "rssBytes": 87015424
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              60913400
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 205,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            11253200,
+            8463000,
+            6840600,
+            8049800,
+            6072200
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "a2c9be9c9730b4c79eb0b42fcd86b328fbc4ab2d276396374124ab925ce639aa",
+        "executionId": "3c7af0021252caaf8dedc6680505837d2ca2a8b921575fc180e6c6fce614abb7"
+      }
+    },
+    {
+      "caseId": "d58bdba716487bc0b61b4e7fbf11dafd0744470a627216b4b7cd20fe8e6df67d",
+      "executionId": "3c7af0021252caaf8dedc6680505837d2ca2a8b921575fc180e6c6fce614abb7",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "strict"
+      },
+      "status": "incomplete",
+      "measures": {
+        "behavior": "incomplete",
+        "performance": "diagnostic-only",
+        "structure": "blocked"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "https://www.w3.org/2004/02/skos/core",
+          "parsingMode": "strict",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "category": "UNSUPPORTED_CONSTRUCT",
+          "details": {
+            "graph": "",
+            "object": "SKOS Vocabulary",
+            "predicate": "http://purl.org/dc/terms/title",
+            "subject": "http://www.w3.org/2004/02/skos/core"
+          },
+          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+          "phase": "load",
+          "status": "failed"
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "syntax": "rdfxml",
+          "strict": false,
+          "loadAnnotationAxioms": true,
+          "documentIRI": "https://www.w3.org/2004/02/skos/core",
+          "missingImports": "THROW_EXCEPTION",
+          "format": "RDFXMLDocumentFormat"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 205,
+              "directImports": 0,
+              "ontologyAnnotations": 8,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "reason": "JS Functional model is unavailable",
+          "status": "blocked"
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 278271,
+                "externalBytes": 4992118,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14847576,
+                "peakRssBytes": 84217856,
+                "phase": "before",
+                "rssBytes": 84000768
+              },
+              {
+                "arrayBufferBytes": 359696,
+                "externalBytes": 4941245,
+                "heapTotalBytes": 32088064,
+                "heapUsedBytes": 21368656,
+                "peakRssBytes": 87334912,
+                "phase": "after",
+                "rssBytes": 87334912
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "SKOS Vocabulary",
+              "predicate": "http://purl.org/dc/terms/title",
+              "subject": "http://www.w3.org/2004/02/skos/core"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              57129300
+            ],
+            "sampleId": "js-cold-0",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 4992118,
+                "heapTotalBytes": 30334976,
+                "heapUsedBytes": 20432872,
+                "peakRssBytes": 84140032,
+                "phase": "before",
+                "rssBytes": 84008960
+              },
+              {
+                "arrayBufferBytes": 359696,
+                "externalBytes": 4941245,
+                "heapTotalBytes": 32612352,
+                "heapUsedBytes": 21301608,
+                "peakRssBytes": 87171072,
+                "phase": "after",
+                "rssBytes": 86888448
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "SKOS Vocabulary",
+              "predicate": "http://purl.org/dc/terms/title",
+              "subject": "http://www.w3.org/2004/02/skos/core"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              56485800
+            ],
+            "sampleId": "js-cold-1",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 4992118,
+                "heapTotalBytes": 31121408,
+                "heapUsedBytes": 20681200,
+                "peakRssBytes": 84520960,
+                "phase": "before",
+                "rssBytes": 84426752
+              },
+              {
+                "arrayBufferBytes": 359696,
+                "externalBytes": 4941245,
+                "heapTotalBytes": 32350208,
+                "heapUsedBytes": 21242304,
+                "peakRssBytes": 87142400,
+                "phase": "after",
+                "rssBytes": 86478848
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "SKOS Vocabulary",
+              "predicate": "http://purl.org/dc/terms/title",
+              "subject": "http://www.w3.org/2004/02/skos/core"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              58258600
+            ],
+            "sampleId": "js-cold-2",
+            "status": "failed",
+            "wallNanos": []
+          }
+        ],
+        "warm": {
+          "category": "UNSUPPORTED_CONSTRUCT",
+          "checkpoints": [],
+          "details": {
+            "graph": "",
+            "object": "SKOS Vocabulary",
+            "predicate": "http://purl.org/dc/terms/title",
+            "subject": "http://www.w3.org/2004/02/skos/core"
+          },
+          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+          "networkAttempts": 0,
+          "phase": "public-load",
+          "refusalNanos": [
+            9176000,
+            8549800,
+            8834500,
+            7847100,
+            5050100
+          ],
+          "sampleId": "js-warm-0",
+          "status": "failed",
+          "wallNanos": []
+        }
+      },
+      "work": {
+        "status": "diagnostic-only",
+        "reason": "An independent untimed comparison has not established equivalent completed loads"
+      },
+      "javaSeries": {
+        "caseId": "a2c9be9c9730b4c79eb0b42fcd86b328fbc4ab2d276396374124ab925ce639aa",
+        "executionId": "3c7af0021252caaf8dedc6680505837d2ca2a8b921575fc180e6c6fce614abb7"
+      }
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "scenario": "direct-load",
+    "scenarioVersion": 1,
+    "input": {
+      "byteLength": 28966,
+      "documentIRI": "https://www.w3.org/2004/02/skos/core",
+      "id": "w3c-skos",
+      "sha256": "e79633b8d0564816cee8a99f5c9acf9a0e6fc7257c7209acd684ecad53a89dd6",
+      "syntax": "rdfxml"
+    },
+    "imports": [],
+    "importPolicy": "mapped",
+    "observationPoint": "public-direct-load"
+  }
+}

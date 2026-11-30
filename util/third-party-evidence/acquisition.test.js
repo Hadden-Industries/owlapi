@@ -1,5 +1,7 @@
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { createServer } from "node:http";
+import { createRequire } from "node:module";
+import { productionDependencyDeclarations } from "./recipient-material-inputs.mjs";
 import {
   mkdir,
   cp,
@@ -21,6 +23,7 @@ import {
   collectNativeScancodeReport,
   fetchJsonWithRetry,
   parseAcquisitionArguments,
+  publishEvidence,
 } from "../acquire-npm-package-evidence.mjs";
 import {
   mergeEvidenceShardDirectories,
@@ -34,9 +37,17 @@ import {
   verifyEvidenceManifest,
   verifyEvidenceShard,
 } from "./evidence-manifest.mjs";
+import { verifyRepositoryEvidence } from "../verify-npm-package-evidence.mjs";
 import { computeCorpusRoot, retainBlob } from "./blob-store.mjs";
 import { stableJson } from "./digests.mjs";
 import { normalizeLockedRegistryGraph } from "./lock-graph.mjs";
+import {
+  RECIPIENT_MATERIAL_NAME,
+  collectRecipientMaterial,
+  prepareRecipientMaterial,
+  readRecipientMaterial,
+  verifyRetainedMaterialDecision,
+} from "./recipient-material.mjs";
 import { mergeEvidenceShardDocuments } from "./evidence-shards.mjs";
 import {
   npmRegistryKeyId,
@@ -110,22 +121,28 @@ const integrity = (bytes) =>
 
 const makeRegistryFixture = ({
   name = "alpha",
+  version = "1.0.0",
   archiveRoot = "package",
   additionalEntries = [],
   bundled = false,
-  resolved = "https://registry.npmjs.org/alpha/-/alpha-1.0.0.tgz",
+  licenceFile = true,
+  declarations = {},
+  resolved = `https://registry.npmjs.org/alpha/-/alpha-${version}.tgz`,
 } = {}) => {
   const tarball = makeTarball([
     {
       path: `${archiveRoot}/package.json`,
       body: `${JSON.stringify({
         name,
-        version: "1.0.0",
+        version,
         license: "MIT",
+        ...declarations,
         ...(bundled ? { bundleDependencies: ["@scope/child"] } : {}),
       })}\n`,
     },
-    { path: `${archiveRoot}/LICENSE`, body: "MIT licence fixture\n" },
+    ...(licenceFile
+      ? [{ path: `${archiveRoot}/LICENSE`, body: "MIT licence fixture\n" }]
+      : []),
     { path: `${archiveRoot}/index.js`, body: "export default 1;\n" },
     ...additionalEntries,
     ...(bundled
@@ -152,7 +169,7 @@ const makeRegistryFixture = ({
     keyid,
     sig: sign(
       "sha256",
-      Buffer.from(registrySignaturePayload(name, "1.0.0", lockedIntegrity)),
+      Buffer.from(registrySignaturePayload(name, version, lockedIntegrity)),
       privateKey,
     ).toString("base64"),
   };
@@ -165,7 +182,7 @@ const makeRegistryFixture = ({
   };
   const versionManifest = {
     name,
-    version: "1.0.0",
+    version,
     license: "MIT",
     dist: {
       tarball: resolved,
@@ -175,8 +192,8 @@ const makeRegistryFixture = ({
   };
   const packument = {
     name,
-    versions: { "1.0.0": versionManifest },
-    time: { "1.0.0": publishedAt },
+    versions: { [version]: versionManifest },
+    time: { [version]: publishedAt },
   };
   const lockfileBytes = Buffer.from(
     `${JSON.stringify({
@@ -185,10 +202,11 @@ const makeRegistryFixture = ({
         "": { name: "fixture", version: "1.0.0" },
         "node_modules/alpha": {
           name,
-          version: "1.0.0",
+          version,
           resolved,
           integrity: lockedIntegrity,
           license: "MIT",
+          ...declarations,
           ...(bundled ? { bundleDependencies: ["@scope/child"] } : {}),
         },
         ...(bundled
@@ -234,7 +252,7 @@ const startRegistryServer = async (fixture, overrides = {}) => {
       response.end(JSON.stringify(fixture.packument));
       return;
     }
-    if (request.url === "/alpha/-/alpha-1.0.0.tgz") {
+    if (request.url === new URL(fixture.resolved).pathname) {
       response.setHeader("content-type", "application/octet-stream");
       response.end(overrides.tarball || fixture.tarball);
       return;
@@ -335,6 +353,515 @@ const fixtureScanWithout =
     report.files = report.files.filter(({ path }) => !omittedPaths.has(path));
     return report;
   };
+
+const recipientDigest = (bytes) =>
+  createHash("sha256").update(bytes).digest("hex");
+
+const materialRecordSha256 = async (directory) =>
+  recipientDigest(await readFile(join(directory, RECIPIENT_MATERIAL_NAME)));
+
+const recipientFixture = async (fixture) => {
+  const registry = await startRegistryServer(fixture);
+  const repositoryRoot = await mkdtemp(join(tmpdir(), "owlapi-recipient-"));
+  temporaryRoots.push(repositoryRoot);
+  await writeFile(
+    join(repositoryRoot, "package-lock.json"),
+    fixture.lockfileBytes,
+  );
+  const { manifest } = await acquireEvidence({
+    repositoryRoot,
+    fetchImpl: mappedFetch(registry.origin),
+    downloadTarball: fixtureDownload,
+    verifyPackageMetadata: fixtureMetadataVerification,
+    scanArtifact: fixtureLicenceScan,
+    write: true,
+  });
+  expect(manifest.artifacts[0].integrity).toBe(fixture.lockedIntegrity);
+  return { repositoryRoot, manifest };
+};
+
+async function fixtureLicenceScan(options) {
+  const report = await fixtureScan(options);
+  const file = report.files.find(({ path }) => path.endsWith("/LICENSE"));
+  if (file) file.detected_license_expression_spdx = "MIT";
+  return report;
+}
+
+const observedFixture = (
+  fixture,
+  { bundled = false, rootSpecifier = null } = {},
+) => {
+  const { name, version } = fixture.versionManifest;
+  const location = "node_modules/alpha";
+  // These expected manifest bytes are independent of the acquisition's archive
+  // readers and are sensitive to a byte substitution with identical JSON shape.
+  const installed = `{"name":"${name}","version":"${version}","license":"MIT"${bundled ? ',"bundleDependencies":["@scope/child"]' : ""}}\n`;
+  const child = `${location}/node_modules/@scope/child`;
+  const lockfileBytes = rootSpecifier
+    ? Buffer.from(
+        JSON.stringify({
+          lockfileVersion: 3,
+          packages: {
+            ...JSON.parse(fixture.lockfileBytes).packages,
+            "node_modules/owlapi": {
+              name: "@hadden-industries/owlapi",
+              version: "1.0.0",
+            },
+          },
+        }),
+      )
+    : fixture.lockfileBytes;
+  return {
+    lockfileBytes,
+    resolution: {
+      schemaVersion: 1,
+      dependencyName: rootSpecifier,
+      tarballSha256: recipientDigest("fixture candidate"),
+      lockSha256: recipientDigest(lockfileBytes),
+      manifests: {
+        ".": recipientDigest("fixture root manifest"),
+        [location]: recipientDigest(installed),
+        ...(bundled
+          ? {
+              [child]: recipientDigest(
+                '{"name":"@scope/child","version":"2.0.0","license":"ISC"}',
+              ),
+            }
+          : {}),
+      },
+      graph: {
+        nodes: [
+          { location: ".", name: "fixture", version: "1.0.0" },
+          {
+            location,
+            name,
+            version,
+            integrity: fixture.lockedIntegrity,
+            resolved: fixture.resolved,
+          },
+          ...(bundled
+            ? [
+                {
+                  location: child,
+                  name: "@scope/child",
+                  version: "2.0.0",
+                  bundledIn: location,
+                  integrity: fixture.lockedIntegrity,
+                  resolved: fixture.resolved,
+                },
+              ]
+            : []),
+        ],
+        edges: [],
+      },
+    },
+    location,
+    child,
+    installed,
+  };
+};
+
+it("rejects an installed manifest change under an unchanged recipient lock", async () => {
+  const fixture = makeRegistryFixture();
+  const { repositoryRoot, manifest } = await recipientFixture(fixture);
+  const { resolution, lockfileBytes, location, installed } =
+    observedFixture(fixture);
+  const options = { repositoryRoot, lockfileBytes, resolution };
+  const directory = join(repositoryRoot, "matching");
+  await expect(
+    collectRecipientMaterial({ ...options, directory }),
+  ).resolves.toMatchObject({
+    status: "PASSED",
+    artifacts: [
+      { source: "CANONICAL_CORPUS", archive: manifest.artifacts[0].archive },
+    ],
+    decisions: [
+      {
+        disposition: "STANDING_EXTERNAL_RUNTIME_RULE",
+        installedManifestSha256: recipientDigest(installed),
+      },
+    ],
+  });
+  await expect(
+    readRecipientMaterial({ ...options, directory }),
+  ).resolves.toMatchObject({ status: "PASSED" });
+  const changed = structuredClone(resolution);
+  changed.manifests[location] = recipientDigest(`${installed} `);
+  await expect(
+    collectRecipientMaterial({
+      ...options,
+      directory: join(repositoryRoot, "mutated"),
+      resolution: changed,
+    }),
+  ).rejects.toThrow(/installed manifest (differs|does not match)/iu);
+  const contradictory = makeRegistryFixture({
+    additionalEntries: [
+      { path: "package/added.txt", body: "Different fixed release bytes" },
+    ],
+  });
+  expect(contradictory.lockedIntegrity).not.toBe(fixture.lockedIntegrity);
+  await expect(
+    collectRecipientMaterial({
+      ...observedFixture(contradictory),
+      repositoryRoot,
+      directory: join(repositoryRoot, "contradictory"),
+    }),
+  ).rejects.toThrow(/contradictory canonical archive for alpha@1\.0\.0/iu);
+});
+
+it("binds a bundled installed manifest to its owning archive", async () => {
+  const fixture = makeRegistryFixture({ bundled: true });
+  const { repositoryRoot, manifest } = await recipientFixture(fixture);
+  const { child, resolution, lockfileBytes } = observedFixture(fixture, {
+    bundled: true,
+  });
+  const options = { repositoryRoot, lockfileBytes, resolution };
+  const decision = await collectRecipientMaterial({
+    ...options,
+    directory: join(repositoryRoot, "bundle"),
+  });
+  expect(decision.status).toBe("REQUIRES_HUMAN_REVIEW");
+  expect(
+    decision.decisions.find(({ location }) => location === child),
+  ).toMatchObject({
+    artifactId: manifest.artifacts[0].artifactId,
+    archiveMember: "package/node_modules/@scope/child/package.json",
+    installedManifestSha256: recipientDigest(
+      '{"name":"@scope/child","version":"2.0.0","license":"ISC"}',
+    ),
+    scope: "BUNDLED_IN_EXTERNAL_RUNTIME_ARCHIVE",
+    reasons: expect.arrayContaining([
+      "BUNDLED_MATERIAL_REQUIRES_RIGHTS_DISPOSITION",
+    ]),
+  });
+  resolution.manifests[child] = recipientDigest("changed bundled manifest");
+  await expect(
+    collectRecipientMaterial({
+      ...options,
+      directory: join(repositoryRoot, "mutated-bundle"),
+    }),
+  ).rejects.toThrow(/installed manifest differs.*@scope\/child/iu);
+});
+
+it("compares optional overrides with the native npm lock declarations", async () => {
+  const metadata = {
+    dependencies: { shared: "^1", required: "^3" },
+    optionalDependencies: { shared: "^2" },
+  };
+  const PackageJson = createRequire(process.env.npm_execpath)(
+    "@npmcli/package-json",
+  );
+  const normalized = new PackageJson().fromContent(structuredClone(metadata));
+  await normalized.normalize({ steps: ["optionalDedupe"] });
+  expect(normalized.content.dependencies).toEqual({ required: "^3" });
+  expect(productionDependencyDeclarations(metadata)).toEqual(
+    productionDependencyDeclarations(normalized.content),
+  );
+  expect(metadata.dependencies.shared).toBe("^1");
+});
+
+it("rejects a lock that claims a broader parent range than the authenticated installed manifest", async () => {
+  const parent = makeRegistryFixture({
+    declarations: { dependencies: { beta: "^1" } },
+  });
+  const child = makeRegistryFixture({
+    name: "beta",
+    version: "2.0.0",
+    resolved: "https://registry.npmjs.org/beta/-/beta-2.0.0.tgz",
+  });
+  const registry = await startRegistryServer(parent, {
+    handle: ({ request, response }) => {
+      const payload = new Map([
+        ["/-/npm/v1/keys", JSON.stringify({ keys: [parent.key, child.key] })],
+        ["/beta", JSON.stringify(child.packument)],
+        ["/beta/-/beta-2.0.0.tgz", child.tarball],
+      ]).get(request.url);
+      if (payload) response.end(payload);
+      return !!payload;
+    },
+  });
+  const repositoryRoot = await mkdtemp(join(tmpdir(), "owlapi-parent-range-"));
+  temporaryRoots.push(repositoryRoot);
+  const authenticated = JSON.parse(parent.lockfileBytes);
+  authenticated.packages["node_modules/beta"] = JSON.parse(
+    child.lockfileBytes,
+  ).packages["node_modules/alpha"];
+  await writeFile(
+    join(repositoryRoot, "package-lock.json"),
+    stableJson(authenticated),
+  );
+  await acquireEvidence({
+    repositoryRoot,
+    fetchImpl: mappedFetch(registry.origin),
+    downloadTarball: fixtureDownload,
+    verifyPackageMetadata: fixtureMetadataVerification,
+    scanArtifact: fixtureLicenceScan,
+    write: true,
+  });
+  const forged = structuredClone(authenticated);
+  forged.packages["node_modules/alpha"].dependencies.beta = "*";
+  const lockfileBytes = Buffer.from(stableJson(forged));
+  const { resolution } = observedFixture(parent);
+  resolution.lockSha256 = recipientDigest(lockfileBytes);
+  resolution.manifests["node_modules/alpha"] = recipientDigest(
+    '{"name":"alpha","version":"1.0.0","license":"MIT","dependencies":{"beta":"^1"}}\n',
+  );
+  resolution.manifests["node_modules/beta"] = recipientDigest(
+    '{"name":"beta","version":"2.0.0","license":"MIT"}\n',
+  );
+  resolution.graph.nodes.push({
+    location: "node_modules/beta",
+    name: "beta",
+    version: "2.0.0",
+    integrity: child.lockedIntegrity,
+    resolved: child.resolved,
+  });
+  // npm's virtual graph can validly resolve this * edge from the forged lock.
+  // The installed parent manifest still contains the exact narrower bytes.
+  resolution.graph.edges = [
+    {
+      from: "node_modules/alpha",
+      name: "beta",
+      to: "node_modules/beta",
+      type: "prod",
+      spec: "*",
+    },
+  ];
+  await expect(
+    collectRecipientMaterial({
+      repositoryRoot,
+      lockfileBytes,
+      resolution,
+      directory: join(repositoryRoot, "forged-range"),
+    }),
+  ).rejects.toThrow(
+    /authenticated dependency declarations differ at node_modules\/alpha/iu,
+  );
+});
+
+it("retains and independently reads an authenticated fresh patch once across recipient observations", async () => {
+  const canonical = makeRegistryFixture();
+  const { repositoryRoot } = await recipientFixture(canonical);
+  const novel = makeRegistryFixture({ version: "1.0.1" });
+  const registry = await startRegistryServer(novel);
+  const evidenceDirectory = join(repositoryRoot, "recipient-archives");
+  const canonicalManifestPath = join(
+    repositoryRoot,
+    "docs/provenance/npm-package-evidence.json",
+  );
+  const canonicalOriginal = await readFile(canonicalManifestPath);
+  const source = {
+    repositoryRoot,
+    evidenceDirectory,
+    trustedRegistryKeySnapshot: {
+      schemaVersion: 1,
+      registryOrigin: "https://registry.npmjs.org",
+      keys: [novel.key],
+    },
+  };
+  const first = {
+    ...observedFixture(novel),
+    directory: join(repositoryRoot, "first"),
+  };
+  const second = {
+    ...observedFixture(novel, { rootSpecifier: "owlapi" }),
+    directory: join(repositoryRoot, "second"),
+  };
+  let scans = 0;
+  const prepared = await prepareRecipientMaterial({
+    ...source,
+    fetchImpl: mappedFetch(registry.origin),
+    downloadTarball: fixtureDownload,
+    verifyPackageMetadata: fixtureMetadataVerification,
+    scanArtifact: async (options) => {
+      scans++;
+      return fixtureLicenceScan(options);
+    },
+  });
+  const a = await prepared.collect(first);
+  const b = await prepared.collect(second);
+  expect(scans).toBe(1);
+  expect(await readFile(canonicalManifestPath)).toEqual(canonicalOriginal);
+  expect(await readFile(join(repositoryRoot, "package-lock.json"))).toEqual(
+    canonical.lockfileBytes,
+  );
+  expect(a.artifacts).toEqual(b.artifacts);
+  expect(a.subject.resolutionSha256).not.toBe(b.subject.resolutionSha256);
+  const [archive] = a.artifacts;
+  const measurementOrigin = {
+    runId: 1,
+    attempt: 1,
+    jobId: 2,
+    commit: "a".repeat(40),
+    artifactSha256: "b".repeat(64),
+    materialSha256: "c".repeat(64),
+  };
+  const receiving = await prepareRecipientMaterial({
+    repositoryRoot,
+    trustedRegistryKeySnapshot: source.trustedRegistryKeySnapshot,
+    trustedArchiveMeasurements: [
+      { record: archive, origin: measurementOrigin },
+    ],
+    downloadTarball: async () => {
+      throw new Error("Unexpected archive acquisition during admitted replay");
+    },
+  });
+  expect(receiving.missingArchiveMeasurements(first)).toEqual([]);
+  const replayed = await receiving.collect({
+    ...first,
+    directory: join(repositoryRoot, "received-measurement"),
+  });
+  expect(replayed).toMatchObject({
+    status: "PASSED",
+    artifacts: [{ artifactId: archive.artifactId, measurementOrigin }],
+  });
+  const changedArchive = makeRegistryFixture({
+    version: "1.0.1",
+    additionalEntries: [
+      { path: "package/added.txt", body: "changed immutable identity" },
+    ],
+  });
+  expect(() =>
+    receiving.missingArchiveMeasurements(observedFixture(changedArchive)),
+  ).toThrow(/contradictory measured archive/iu);
+  expect(a).toMatchObject({
+    status: "PASSED",
+    decisions: [
+      { version: "1.0.1", disposition: "STANDING_EXTERNAL_RUNTIME_RULE" },
+    ],
+  });
+  expect(archive).toMatchObject({
+    source: "RECIPIENT_ARCHIVE",
+    integrity: novel.lockedIntegrity,
+    archiveTarball: {
+      sha256: recipientDigest(novel.tarball),
+      bytes: novel.tarball.length,
+    },
+  });
+  await expect(readRecipientMaterial({ ...source, ...first })).rejects.toThrow(
+    /requires its authenticated material record digest/iu,
+  );
+  const firstProof = {
+    ...first,
+    recordSha256: await materialRecordSha256(first.directory),
+  };
+  const secondProof = {
+    ...second,
+    recordSha256: await materialRecordSha256(second.directory),
+  };
+  await expect(
+    readRecipientMaterial({ ...source, ...firstProof }),
+  ).resolves.toEqual(a);
+  const compactInputs = {
+    ...firstProof,
+    repositoryRoot,
+    trustedRegistryKeySnapshot: source.trustedRegistryKeySnapshot,
+    recordBytes: await readFile(join(first.directory, RECIPIENT_MATERIAL_NAME)),
+  };
+  await expect(
+    verifyRetainedMaterialDecision(compactInputs),
+  ).resolves.toMatchObject({
+    record: a,
+    verification: "AUTHENTICATED_COLLECTOR_METADATA",
+    novelArtifactIds: [archive.artifactId],
+  });
+  await expect(
+    verifyRetainedMaterialDecision({
+      ...compactInputs,
+      requireDirectNovel: true,
+    }),
+  ).rejects.toThrow(/requires authorized archive originals/iu);
+  await expect(
+    verifyRetainedMaterialDecision({
+      ...compactInputs,
+      evidenceDirectory,
+      requireDirectNovel: true,
+    }),
+  ).resolves.toMatchObject({ verification: "DIRECT_ARCHIVE_READBACK" });
+  const contradicted = structuredClone(a);
+  contradicted.artifacts[0].compact.archive.entries[0].sha256 = "f".repeat(64);
+  const contradictedBytes = Buffer.from(stableJson(contradicted));
+  await expect(
+    verifyRetainedMaterialDecision({
+      ...compactInputs,
+      recordBytes: contradictedBytes,
+    }),
+  ).rejects.toThrow(/authenticated proof digest/iu);
+  await expect(
+    verifyRetainedMaterialDecision({
+      ...compactInputs,
+      recordBytes: contradictedBytes,
+      recordSha256: recipientDigest(contradictedBytes),
+    }),
+  ).rejects.toThrow(/installed manifest differs/iu);
+  await expect(
+    readRecipientMaterial({ ...source, ...secondProof }),
+  ).resolves.toEqual(b);
+  // A self-authored registry key in the observation cannot confer registry trust.
+  await expect(
+    readRecipientMaterial({ repositoryRoot, evidenceDirectory, ...firstProof }),
+  ).rejects.toThrow(/No retained registry key/u);
+  await writeFile(
+    join(evidenceDirectory, archive.archiveTarball.path),
+    Buffer.alloc(novel.tarball.length),
+  );
+  await expect(
+    readRecipientMaterial({ ...source, ...firstProof }),
+  ).rejects.toThrow(/evidence blob digest mismatch/iu);
+});
+
+it("keeps an SPDX-only recipient licence unresolved after readback", async () => {
+  const { repositoryRoot } = await recipientFixture(makeRegistryFixture());
+  const novel = makeRegistryFixture({ version: "1.0.1", licenceFile: false });
+  const registry = await startRegistryServer(novel);
+  const options = {
+    ...observedFixture(novel),
+    directory: join(repositoryRoot, "missing-licence"),
+    repositoryRoot,
+    trustedRegistryKeySnapshot: {
+      schemaVersion: 1,
+      registryOrigin: "https://registry.npmjs.org",
+      keys: [novel.key],
+    },
+  };
+  const decision = await collectRecipientMaterial({
+    ...options,
+    fetchImpl: mappedFetch(registry.origin),
+    downloadTarball: fixtureDownload,
+    verifyPackageMetadata: fixtureMetadataVerification,
+    scanArtifact: fixtureScan,
+  });
+  expect(decision.status).toBe("REQUIRES_HUMAN_REVIEW");
+  expect(decision.decisions[0]).toMatchObject({
+    licence: "MIT",
+    legalFiles: [],
+    disposition: "REQUIRES_HUMAN_REVIEW",
+    reasons: [
+      "MISSING_INSPECTABLE_LICENCE_TEXT",
+      "LICENCE_TEXT_NOT_CORROBORATED_BY_SCANCODE",
+    ],
+  });
+  const recordSha256 = await materialRecordSha256(options.directory);
+  await expect(
+    readRecipientMaterial({ ...options, recordSha256 }),
+  ).resolves.toEqual(decision);
+  decision.status = "PASSED";
+  decision.decisions[0].disposition = "STANDING_EXTERNAL_RUNTIME_RULE";
+  decision.decisions[0].reasons = [];
+  await writeFile(
+    join(options.directory, RECIPIENT_MATERIAL_NAME),
+    stableJson(decision),
+  );
+  await expect(
+    readRecipientMaterial({ ...options, recordSha256 }),
+  ).rejects.toThrow(/differs from its authenticated proof digest/iu);
+  await expect(
+    readRecipientMaterial({
+      ...options,
+      recordSha256: await materialRecordSha256(options.directory),
+    }),
+  ).rejects.toThrow(/material decision differs/iu);
+});
 
 const fixtureScanWithoutDigest =
   (...archivePaths) =>
@@ -2290,5 +2817,96 @@ describe("shard aggregation CLIs", () => {
         "--left=.release/windows",
       ]),
     ).toThrow(/duplicate|right/iu);
+  });
+
+  it("warns during evidence refresh and fails verification when .json-quality.json references a retired blob path", async () => {
+    const fixture = makeRegistryFixture();
+    const registry = await startRegistryServer(fixture);
+    const repositoryRoot = await mkdtemp(
+      join(tmpdir(), "owlapi-retired-blob-check-"),
+    );
+    temporaryRoots.push(repositoryRoot);
+    await writeFile(
+      join(repositoryRoot, "package-lock.json"),
+      fixture.lockfileBytes,
+    );
+
+    const firstWarnings = [];
+    const first = await acquireEvidence({
+      repositoryRoot,
+      fetchImpl: mappedFetch(registry.origin),
+      downloadTarball: fixtureDownload,
+      verifyPackageMetadata: fixtureMetadataVerification,
+      scanArtifact: fixtureScan,
+      write: true,
+      warn: (message) => firstWarnings.push(message),
+      sleep: async () => {},
+    });
+    const pinnedBlob = `docs/provenance/evidence/npm/${first.manifest.artifacts[0].scan.evidence.path}`;
+    await writeFile(
+      join(repositoryRoot, ".json-quality.json"),
+      JSON.stringify({
+        schemaVersion: 4,
+        exceptions: [
+          {
+            paths: [pinnedBlob],
+            owner: "native npm evidence verifier",
+            reason: "Pin active ScanCode blob",
+            allowSourceRewrites: false,
+          },
+        ],
+      }),
+    );
+
+    await expect(
+      verifyRepositoryEvidence({ repositoryRoot }),
+    ).resolves.toMatchObject({ artifactCount: 1 });
+    expect(firstWarnings).toEqual([]);
+
+    // Rotate the scan blob (different finding text => different blob hash)
+    const refreshWarnings = [];
+    const refreshed = await acquireEvidence({
+      repositoryRoot,
+      fetchImpl: mappedFetch(registry.origin),
+      downloadTarball: fixtureDownload,
+      verifyPackageMetadata: fixtureMetadataVerification,
+      scanArtifact: async (options) => {
+        const report = await fixtureScan(options);
+        report.files[1].copyrights = [
+          { copyright: "Copyright (c) Rotated Test" },
+        ];
+        return report;
+      },
+      write: true,
+      warn: (message) => refreshWarnings.push(message),
+      sleep: async () => {},
+    });
+    expect(
+      `docs/provenance/evidence/npm/${refreshed.manifest.artifacts[0].scan.evidence.path}`,
+    ).not.toBe(pinnedBlob);
+    expect(refreshWarnings).toHaveLength(1);
+    expect(refreshWarnings[0]).toContain(pinnedBlob);
+    expect(refreshWarnings[0]).toContain("retired by refresh");
+
+    // Also confirm direct publishEvidence returns the retired path list
+    const published = await publishEvidence({
+      repositoryRoot,
+      stagingCorpus: join(repositoryRoot, "docs/provenance/evidence/npm"),
+      manifest: refreshed.manifest,
+      warn: () => {},
+    });
+    expect(published).toEqual({
+      retiredJsonQualityBlobPaths: [],
+      missingJsonQualityBlobPaths: [pinnedBlob],
+    });
+
+    await expect(
+      verifyRepositoryEvidence({ repositoryRoot }),
+    ).rejects.toMatchObject({
+      name: "EvidenceVerificationError",
+      classification: "CONTROL_FAILURE",
+      code: "JSON_QUALITY_RETIRED_BLOB_REFERENCE",
+      message: expect.stringContaining(pinnedBlob),
+    });
   });
 });

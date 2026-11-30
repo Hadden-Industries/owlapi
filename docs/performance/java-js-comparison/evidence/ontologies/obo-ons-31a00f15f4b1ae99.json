@@ -1,0 +1,1117 @@
+{
+  "id": "obo-ons",
+  "javaSeries": {
+    "caseId": "744828926653f035b810b2a75552269ecd41cf57529930c6095b8fa36f34dfc3",
+    "executionId": "57ba0615fa9b529881f6e63a8349511b25edb2f123e240afd52ec4b1ad1723c4",
+    "cold": [
+      {
+        "axioms": 28154,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 37899328,
+            "peakRssBytes": 107737088,
+            "phase": "before",
+            "rssBytes": 107737088
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 120011856,
+            "peakRssBytes": 311562240,
+            "phase": "after",
+            "rssBytes": 285896704
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-0",
+        "status": "completed",
+        "wallNanos": [
+          498237700
+        ]
+      },
+      {
+        "axioms": 28154,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 38639216,
+            "peakRssBytes": 107851776,
+            "phase": "before",
+            "rssBytes": 107851776
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 122270296,
+            "peakRssBytes": 315879424,
+            "phase": "after",
+            "rssBytes": 283836416
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-1",
+        "status": "completed",
+        "wallNanos": [
+          564982800
+        ]
+      },
+      {
+        "axioms": 28154,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 38639216,
+            "peakRssBytes": 107569152,
+            "phase": "before",
+            "rssBytes": 107569152
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 117812288,
+            "peakRssBytes": 303210496,
+            "phase": "after",
+            "rssBytes": 279314432
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-2",
+        "status": "completed",
+        "wallNanos": [
+          524730700
+        ]
+      }
+    ],
+    "warm": {
+      "axioms": 28154,
+      "checkpoints": [],
+      "networkAttempts": 0,
+      "sampleId": "java-warm-0",
+      "status": "completed",
+      "wallNanos": [
+        115594700,
+        98621500,
+        95312800,
+        85512800,
+        72596500
+      ]
+    },
+    "basis": "69c39c030c62633f8e2e6ac7c6731c6df3113f4c5197289721f518f7fc85cf32",
+    "load": {
+      "status": "completed",
+      "ontology": {
+        "identity": {
+          "ontologyIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/master/ons.owl",
+          "versionIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/releases/download/2026-02-06/ons.owl"
+        },
+        "counts": {
+          "axioms": 28154,
+          "directImports": 0,
+          "ontologyAnnotations": 4,
+          "anonymousIndividuals": 17
+        },
+        "imports": [],
+        "closure": [
+          {
+            "ontologyIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/master/ons.owl",
+            "versionIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/releases/download/2026-02-06/ons.owl"
+          }
+        ],
+        "unparsedRdf": []
+      }
+    }
+  },
+  "cases": [
+    {
+      "caseId": "63271d3f3beb9f0901b4a7ba83417b96ff23ecac7f4a8ad5d17c7769716f2d53",
+      "executionId": "dc806148bdfe9b568444b6eb1654600cc34def15f3d823150126cc590abf3843",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "strict"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/ons.owl",
+          "parsingMode": "strict",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 28154,
+          "closure": [
+            {
+              "ontologyIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/master/ons.owl",
+              "versionIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/releases/download/2026-02-06/ons.owl"
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/ons.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/master/ons.owl",
+            "versionIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/releases/download/2026-02-06/ons.owl"
+          },
+          "imports": [],
+          "ontologyAnnotations": 4,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "documentIRI": "http://purl.obolibrary.org/obo/ons.owl",
+          "missingImports": "THROW_EXCEPTION",
+          "format": "RDFXMLDocumentFormat",
+          "syntax": "rdfxml",
+          "strict": false,
+          "loadAnnotationAxioms": true
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/master/ons.owl",
+              "versionIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/releases/download/2026-02-06/ons.owl"
+            },
+            "counts": {
+              "axioms": 28154,
+              "directImports": 0,
+              "ontologyAnnotations": 4,
+              "anonymousIndividuals": 17
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/master/ons.owl",
+                "versionIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/releases/download/2026-02-06/ons.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "functionalReparse": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/master/ons.owl",
+              "versionIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/releases/download/2026-02-06/ons.owl"
+            },
+            "counts": {
+              "axioms": 28154,
+              "directImports": 0,
+              "ontologyAnnotations": 4,
+              "anonymousIndividuals": 17
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/master/ons.owl",
+                "versionIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/releases/download/2026-02-06/ons.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 68722800,
+            "componentConstruction": 794700,
+            "bijection": 26026200
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 28154,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 3259596,
+                "externalBytes": 10794353,
+                "heapTotalBytes": 30334976,
+                "heapUsedBytes": 20408240,
+                "peakRssBytes": 97787904,
+                "phase": "before",
+                "rssBytes": 97566720
+              },
+              {
+                "arrayBufferBytes": 1818996,
+                "externalBytes": 9287171,
+                "heapTotalBytes": 109137920,
+                "heapUsedBytes": 43497176,
+                "peakRssBytes": 215576576,
+                "phase": "after",
+                "rssBytes": 204349440
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              547920800
+            ]
+          },
+          {
+            "axioms": 28154,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 3193960,
+                "externalBytes": 10794353,
+                "heapTotalBytes": 29466624,
+                "heapUsedBytes": 14847032,
+                "peakRssBytes": 98045952,
+                "phase": "before",
+                "rssBytes": 98045952
+              },
+              {
+                "arrayBufferBytes": 3355785,
+                "externalBytes": 10823960,
+                "heapTotalBytes": 131764224,
+                "heapUsedBytes": 89624776,
+                "peakRssBytes": 208936960,
+                "phase": "after",
+                "rssBytes": 206258176
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              559238000
+            ]
+          },
+          {
+            "axioms": 28154,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 3193960,
+                "externalBytes": 10727631,
+                "heapTotalBytes": 29466624,
+                "heapUsedBytes": 14852864,
+                "peakRssBytes": 97861632,
+                "phase": "before",
+                "rssBytes": 97861632
+              },
+              {
+                "arrayBufferBytes": 3290249,
+                "externalBytes": 10758424,
+                "heapTotalBytes": 127438848,
+                "heapUsedBytes": 88998320,
+                "peakRssBytes": 204652544,
+                "phase": "after",
+                "rssBytes": 202121216
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              535323800
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 28154,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            390294800,
+            347271000,
+            347748100,
+            345969700,
+            348250700
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "744828926653f035b810b2a75552269ecd41cf57529930c6095b8fa36f34dfc3",
+        "executionId": "57ba0615fa9b529881f6e63a8349511b25edb2f123e240afd52ec4b1ad1723c4"
+      }
+    },
+    {
+      "caseId": "744828926653f035b810b2a75552269ecd41cf57529930c6095b8fa36f34dfc3",
+      "executionId": "57ba0615fa9b529881f6e63a8349511b25edb2f123e240afd52ec4b1ad1723c4",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "compatible"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/ons.owl",
+          "parsingMode": "compatible",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 28154,
+          "closure": [
+            {
+              "ontologyIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/master/ons.owl",
+              "versionIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/releases/download/2026-02-06/ons.owl"
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/ons.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/master/ons.owl",
+            "versionIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/releases/download/2026-02-06/ons.owl"
+          },
+          "imports": [],
+          "ontologyAnnotations": 4,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "documentIRI": "http://purl.obolibrary.org/obo/ons.owl",
+          "missingImports": "THROW_EXCEPTION",
+          "format": "RDFXMLDocumentFormat",
+          "syntax": "rdfxml",
+          "strict": false,
+          "loadAnnotationAxioms": true
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/master/ons.owl",
+              "versionIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/releases/download/2026-02-06/ons.owl"
+            },
+            "counts": {
+              "axioms": 28154,
+              "directImports": 0,
+              "ontologyAnnotations": 4,
+              "anonymousIndividuals": 17
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/master/ons.owl",
+                "versionIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/releases/download/2026-02-06/ons.owl"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "functionalReparse": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/master/ons.owl",
+              "versionIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/releases/download/2026-02-06/ons.owl"
+            },
+            "counts": {
+              "axioms": 28154,
+              "directImports": 0,
+              "ontologyAnnotations": 4,
+              "anonymousIndividuals": 17
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/master/ons.owl",
+                "versionIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/releases/download/2026-02-06/ons.owl"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 49931400,
+            "componentConstruction": 872800,
+            "bijection": 21865200
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 28154,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 3193960,
+                "externalBytes": 10794365,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14870576,
+                "peakRssBytes": 97677312,
+                "phase": "before",
+                "rssBytes": 97677312
+              },
+              {
+                "arrayBufferBytes": 3241097,
+                "externalBytes": 10939432,
+                "heapTotalBytes": 133312512,
+                "heapUsedBytes": 68279384,
+                "peakRssBytes": 212324352,
+                "phase": "after",
+                "rssBytes": 207114240
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              597963600
+            ]
+          },
+          {
+            "axioms": 28154,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 3193960,
+                "externalBytes": 10794365,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14864816,
+                "peakRssBytes": 97439744,
+                "phase": "before",
+                "rssBytes": 97439744
+              },
+              {
+                "arrayBufferBytes": 3241097,
+                "externalBytes": 10939432,
+                "heapTotalBytes": 133185536,
+                "heapUsedBytes": 70369816,
+                "peakRssBytes": 212869120,
+                "phase": "after",
+                "rssBytes": 207425536
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              588137800
+            ]
+          },
+          {
+            "axioms": 28154,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 3259596,
+                "externalBytes": 10794365,
+                "heapTotalBytes": 30859264,
+                "heapUsedBytes": 20426656,
+                "peakRssBytes": 98254848,
+                "phase": "before",
+                "rssBytes": 97861632
+              },
+              {
+                "arrayBufferBytes": 1733769,
+                "externalBytes": 9432104,
+                "heapTotalBytes": 109805568,
+                "heapUsedBytes": 52123392,
+                "peakRssBytes": 218427392,
+                "phase": "after",
+                "rssBytes": 207024128
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              579419500
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 28154,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            404956700,
+            371428100,
+            418785800,
+            392854400,
+            372190600
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "744828926653f035b810b2a75552269ecd41cf57529930c6095b8fa36f34dfc3",
+        "executionId": "57ba0615fa9b529881f6e63a8349511b25edb2f123e240afd52ec4b1ad1723c4"
+      }
+    },
+    {
+      "caseId": "879f4f1df8b24b32298cfd677c90c31f6d9248429828b73ba491380bf323afd8",
+      "executionId": "74116f7e4ad58a2cb475ef7f19dfc6f31157821c80117ee76804005cf6c34724",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "parsingMode": "compatible"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/ons.owl",
+          "parsingMode": "compatible",
+          "remoteImports": false,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 28154,
+          "closure": [
+            {
+              "ontologyIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/master/ons.owl",
+              "versionIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/releases/download/2026-02-06/ons.owl"
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/ons.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/master/ons.owl",
+            "versionIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/releases/download/2026-02-06/ons.owl"
+          },
+          "imports": [],
+          "ontologyAnnotations": 4,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "documentIRI": "http://purl.obolibrary.org/obo/ons.owl",
+          "missingImports": "THROW_EXCEPTION",
+          "format": "RDFXMLDocumentFormat",
+          "syntax": "rdfxml",
+          "strict": false,
+          "loadAnnotationAxioms": true
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/master/ons.owl",
+              "versionIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/releases/download/2026-02-06/ons.owl"
+            },
+            "counts": {
+              "axioms": 28154,
+              "directImports": 0,
+              "ontologyAnnotations": 4,
+              "anonymousIndividuals": 17
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/master/ons.owl",
+                "versionIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/releases/download/2026-02-06/ons.owl"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "functionalReparse": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/master/ons.owl",
+              "versionIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/releases/download/2026-02-06/ons.owl"
+            },
+            "counts": {
+              "axioms": 28154,
+              "directImports": 0,
+              "ontologyAnnotations": 4,
+              "anonymousIndividuals": 17
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/master/ons.owl",
+                "versionIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/releases/download/2026-02-06/ons.owl"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 50097900,
+            "componentConstruction": 676400,
+            "bijection": 21510600
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 28154,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 3193960,
+                "externalBytes": 10794354,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14846664,
+                "peakRssBytes": 97705984,
+                "phase": "before",
+                "rssBytes": 97705984
+              },
+              {
+                "arrayBufferBytes": 1621069,
+                "externalBytes": 9089244,
+                "heapTotalBytes": 120500224,
+                "heapUsedBytes": 63677624,
+                "peakRssBytes": 214372352,
+                "phase": "after",
+                "rssBytes": 208760832
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              632883300
+            ]
+          },
+          {
+            "axioms": 28154,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 3193960,
+                "externalBytes": 10794354,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14859264,
+                "peakRssBytes": 98111488,
+                "phase": "before",
+                "rssBytes": 98111488
+              },
+              {
+                "arrayBufferBytes": 1620037,
+                "externalBytes": 9088212,
+                "heapTotalBytes": 115089408,
+                "heapUsedBytes": 55636312,
+                "peakRssBytes": 210075648,
+                "phase": "after",
+                "rssBytes": 203726848
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              589714400
+            ]
+          },
+          {
+            "axioms": 28154,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 3193960,
+                "externalBytes": 10794354,
+                "heapTotalBytes": 29466624,
+                "heapUsedBytes": 14858704,
+                "peakRssBytes": 97267712,
+                "phase": "before",
+                "rssBytes": 97267712
+              },
+              {
+                "arrayBufferBytes": 1735757,
+                "externalBytes": 9203932,
+                "heapTotalBytes": 119885824,
+                "heapUsedBytes": 68774056,
+                "peakRssBytes": 214630400,
+                "phase": "after",
+                "rssBytes": 208900096
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              725557700
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 28154,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            449578600,
+            424548700,
+            416188600,
+            452723800,
+            422302200
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "744828926653f035b810b2a75552269ecd41cf57529930c6095b8fa36f34dfc3",
+        "executionId": "57ba0615fa9b529881f6e63a8349511b25edb2f123e240afd52ec4b1ad1723c4"
+      }
+    },
+    {
+      "caseId": "f49cbcc45bcfd095dbf086bb218f94b5879aa92f18cfeb6c64224be8e037161b",
+      "executionId": "464bacdd7a80cb527dd82338d614988c215c9607b1d4e6b7f7de636ae2376935",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "parsingMode": "strict"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/ons.owl",
+          "parsingMode": "strict",
+          "remoteImports": false,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 28154,
+          "closure": [
+            {
+              "ontologyIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/master/ons.owl",
+              "versionIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/releases/download/2026-02-06/ons.owl"
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/ons.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/master/ons.owl",
+            "versionIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/releases/download/2026-02-06/ons.owl"
+          },
+          "imports": [],
+          "ontologyAnnotations": 4,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat",
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://purl.obolibrary.org/obo/ons.owl",
+          "loadAnnotationAxioms": true,
+          "strict": false
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/master/ons.owl",
+              "versionIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/releases/download/2026-02-06/ons.owl"
+            },
+            "counts": {
+              "axioms": 28154,
+              "directImports": 0,
+              "ontologyAnnotations": 4,
+              "anonymousIndividuals": 17
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/master/ons.owl",
+                "versionIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/releases/download/2026-02-06/ons.owl"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "functionalReparse": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/master/ons.owl",
+              "versionIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/releases/download/2026-02-06/ons.owl"
+            },
+            "counts": {
+              "axioms": 28154,
+              "directImports": 0,
+              "ontologyAnnotations": 4,
+              "anonymousIndividuals": 17
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/master/ons.owl",
+                "versionIRI": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/releases/download/2026-02-06/ons.owl"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 52820200,
+            "componentConstruction": 719500,
+            "bijection": 22313900
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 28154,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 3193960,
+                "externalBytes": 10794342,
+                "heapTotalBytes": 29466624,
+                "heapUsedBytes": 14842464,
+                "peakRssBytes": 97320960,
+                "phase": "before",
+                "rssBytes": 97320960
+              },
+              {
+                "arrayBufferBytes": 1646964,
+                "externalBytes": 9115139,
+                "heapTotalBytes": 106254336,
+                "heapUsedBytes": 49641848,
+                "peakRssBytes": 209244160,
+                "phase": "after",
+                "rssBytes": 196784128
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              708379000
+            ]
+          },
+          {
+            "axioms": 28154,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 3193960,
+                "externalBytes": 10794342,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14839656,
+                "peakRssBytes": 97779712,
+                "phase": "before",
+                "rssBytes": 97779712
+              },
+              {
+                "arrayBufferBytes": 1646964,
+                "externalBytes": 9344515,
+                "heapTotalBytes": 105914368,
+                "heapUsedBytes": 62481144,
+                "peakRssBytes": 193150976,
+                "phase": "after",
+                "rssBytes": 177471488
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              579607500
+            ]
+          },
+          {
+            "axioms": 28154,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 3259596,
+                "externalBytes": 10794342,
+                "heapTotalBytes": 31121408,
+                "heapUsedBytes": 20404336,
+                "peakRssBytes": 97964032,
+                "phase": "before",
+                "rssBytes": 97775616
+              },
+              {
+                "arrayBufferBytes": 1589620,
+                "externalBytes": 9287171,
+                "heapTotalBytes": 105914368,
+                "heapUsedBytes": 61795168,
+                "peakRssBytes": 192851968,
+                "phase": "after",
+                "rssBytes": 176820224
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              528824700
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 28154,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            411582600,
+            413039700,
+            412912000,
+            376640800,
+            391557200
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "744828926653f035b810b2a75552269ecd41cf57529930c6095b8fa36f34dfc3",
+        "executionId": "57ba0615fa9b529881f6e63a8349511b25edb2f123e240afd52ec4b1ad1723c4"
+      }
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "scenario": "direct-load",
+    "scenarioVersion": 1,
+    "input": {
+      "byteLength": 2915689,
+      "documentIRI": "http://purl.obolibrary.org/obo/ons.owl",
+      "id": "obo-ons",
+      "sha256": "b63755c7d098c69fdf5d3f97de269d92223a6eea2d8393b1f38ec80eba8a859d",
+      "syntax": "rdfxml"
+    },
+    "imports": [],
+    "importPolicy": "mapped",
+    "observationPoint": "public-direct-load"
+  }
+}

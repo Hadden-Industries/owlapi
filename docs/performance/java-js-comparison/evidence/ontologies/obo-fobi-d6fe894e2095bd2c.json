@@ -1,0 +1,1561 @@
+{
+  "id": "obo-fobi",
+  "javaSeries": {
+    "caseId": "82e4143a1f169b82407355371a94817206413f57f755c82cce69d0e3025079a1",
+    "executionId": "57ba0615fa9b529881f6e63a8349511b25edb2f123e240afd52ec4b1ad1723c4",
+    "cold": [
+      {
+        "axioms": 15142,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 37744608,
+            "peakRssBytes": 108056576,
+            "phase": "before",
+            "rssBytes": 108056576
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 96779328,
+            "peakRssBytes": 257040384,
+            "phase": "after",
+            "rssBytes": 234766336
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-0",
+        "status": "completed",
+        "wallNanos": [
+          451574300
+        ]
+      },
+      {
+        "axioms": 15142,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 37899328,
+            "peakRssBytes": 107814912,
+            "phase": "before",
+            "rssBytes": 107814912
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 97320048,
+            "peakRssBytes": 263761920,
+            "phase": "after",
+            "rssBytes": 235864064
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-1",
+        "status": "completed",
+        "wallNanos": [
+          451180700
+        ]
+      },
+      {
+        "axioms": 15142,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 37899328,
+            "peakRssBytes": 107474944,
+            "phase": "before",
+            "rssBytes": 107474944
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 96656448,
+            "peakRssBytes": 257040384,
+            "phase": "after",
+            "rssBytes": 232558592
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-2",
+        "status": "completed",
+        "wallNanos": [
+          424615200
+        ]
+      }
+    ],
+    "warm": {
+      "axioms": 15142,
+      "checkpoints": [],
+      "networkAttempts": 0,
+      "sampleId": "java-warm-0",
+      "status": "completed",
+      "wallNanos": [
+        111136300,
+        73766600,
+        74512500,
+        72540700,
+        74134900
+      ]
+    },
+    "basis": "38f48257b49c14de04ed8ec17634ed6537cf5fc80804cdd84fdd8e6c9f31d8c2",
+    "load": {
+      "status": "completed",
+      "ontology": {
+        "identity": {
+          "ontologyIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+          "versionIRI": "http://purl.obolibrary.org/obo/fobi/fobi.owl"
+        },
+        "counts": {
+          "axioms": 15142,
+          "directImports": 2,
+          "ontologyAnnotations": 8,
+          "anonymousIndividuals": 0
+        },
+        "imports": [
+          "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+          "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl"
+        ],
+        "closure": [
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/fobi/fobi.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+            "versionIRI": null
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl",
+            "versionIRI": null
+          }
+        ],
+        "unparsedRdf": []
+      }
+    }
+  },
+  "cases": [
+    {
+      "caseId": "7931ffa02e2503488b748ab5a6fe62d13baf478fc520da8d6d3486f51060a01c",
+      "executionId": "dc806148bdfe9b568444b6eb1654600cc34def15f3d823150126cc590abf3843",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "strict"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+          "parsingMode": "strict",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 15142,
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/fobi/fobi.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl",
+              "versionIRI": null
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+              "versionIRI": null
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/fobi.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/fobi/fobi.owl"
+          },
+          "imports": [
+            "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+            "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl"
+          ],
+          "ontologyAnnotations": 8,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl"
+          }
+        ],
+        "networkRequests": [],
+        "documentStages": [
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+            "status": "completed"
+          }
+        ]
+      },
+      "native": {
+        "effectiveSettings": {
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat",
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://purl.obolibrary.org/obo/fobi.owl"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/fobi/fobi.owl"
+            },
+            "counts": {
+              "axioms": 15142,
+              "directImports": 2,
+              "ontologyAnnotations": 8,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+              "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/fobi/fobi.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+                "versionIRI": null
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "documentComparisons": [
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 53770400
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 1264300
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 1844200
+              }
+            },
+            "unparsedRdf": []
+          }
+        ],
+        "functionalReparse": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/fobi/fobi.owl"
+            },
+            "counts": {
+              "axioms": 15142,
+              "directImports": 2,
+              "ontologyAnnotations": 8,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+              "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/fobi/fobi.owl"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 23956100
+          }
+        },
+        "importRequests": {
+          "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+          "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl"
+        },
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 15142,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 2751290,
+                "externalBytes": 9909988,
+                "heapTotalBytes": 29466624,
+                "heapUsedBytes": 14863544,
+                "peakRssBytes": 96296960,
+                "phase": "before",
+                "rssBytes": 96296960
+              },
+              {
+                "arrayBufferBytes": 3533056,
+                "externalBytes": 10715037,
+                "heapTotalBytes": 136302592,
+                "heapUsedBytes": 84975224,
+                "peakRssBytes": 213286912,
+                "phase": "after",
+                "rssBytes": 209752064
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              586557200
+            ]
+          },
+          {
+            "axioms": 15142,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 2816926,
+                "externalBytes": 9909988,
+                "heapTotalBytes": 30072832,
+                "heapUsedBytes": 20423624,
+                "peakRssBytes": 96964608,
+                "phase": "before",
+                "rssBytes": 96735232
+              },
+              {
+                "arrayBufferBytes": 1583913,
+                "externalBytes": 8968814,
+                "heapTotalBytes": 107307008,
+                "heapUsedBytes": 40681576,
+                "peakRssBytes": 183812096,
+                "phase": "after",
+                "rssBytes": 178028544
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              581337500
+            ]
+          },
+          {
+            "axioms": 15142,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 2816926,
+                "externalBytes": 9909988,
+                "heapTotalBytes": 30334976,
+                "heapUsedBytes": 20421792,
+                "peakRssBytes": 97120256,
+                "phase": "before",
+                "rssBytes": 96481280
+              },
+              {
+                "arrayBufferBytes": 1583913,
+                "externalBytes": 8968814,
+                "heapTotalBytes": 106782720,
+                "heapUsedBytes": 46439592,
+                "peakRssBytes": 184008704,
+                "phase": "after",
+                "rssBytes": 179720192
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              614354000
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 15142,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            390654900,
+            411686100,
+            399907300,
+            403948100,
+            384780100
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "82e4143a1f169b82407355371a94817206413f57f755c82cce69d0e3025079a1",
+        "executionId": "57ba0615fa9b529881f6e63a8349511b25edb2f123e240afd52ec4b1ad1723c4"
+      }
+    },
+    {
+      "caseId": "802feadd61cf6bb82a6ed0367381a49a3082200aa34dca44b03cafbe9daeedd9",
+      "executionId": "464bacdd7a80cb527dd82338d614988c215c9607b1d4e6b7f7de636ae2376935",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "jsLoaderOptions": {
+          "remoteImports": true,
+          "remoteJsonLdContexts": false
+        },
+        "parsingMode": "strict"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+          "parsingMode": "strict",
+          "remoteImports": true,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 15142,
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/fobi/fobi.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+              "versionIRI": null
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl",
+              "versionIRI": null
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/fobi.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/fobi/fobi.owl"
+          },
+          "imports": [
+            "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+            "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl"
+          ],
+          "ontologyAnnotations": 8,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl"
+          }
+        ],
+        "networkRequests": [],
+        "documentStages": [
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl",
+            "status": "completed"
+          }
+        ]
+      },
+      "native": {
+        "effectiveSettings": {
+          "format": "RDFXMLDocumentFormat",
+          "syntax": "rdfxml",
+          "strict": false,
+          "loadAnnotationAxioms": true,
+          "documentIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+          "missingImports": "THROW_EXCEPTION"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/fobi/fobi.owl"
+            },
+            "counts": {
+              "axioms": 15142,
+              "directImports": 2,
+              "ontologyAnnotations": 8,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+              "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/fobi/fobi.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+                "versionIRI": null
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "documentComparisons": [
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 55634600
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 1195500
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 1721400
+              }
+            },
+            "unparsedRdf": []
+          }
+        ],
+        "functionalReparse": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/fobi/fobi.owl"
+            },
+            "counts": {
+              "axioms": 15142,
+              "directImports": 2,
+              "ontologyAnnotations": 8,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+              "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/fobi/fobi.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 23403400
+          }
+        },
+        "importRequests": {
+          "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+          "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl"
+        },
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 15142,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 2751290,
+                "externalBytes": 9910045,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14814640,
+                "peakRssBytes": 96555008,
+                "phase": "before",
+                "rssBytes": 96555008
+              },
+              {
+                "arrayBufferBytes": 3481722,
+                "externalBytes": 10663703,
+                "heapTotalBytes": 137261056,
+                "heapUsedBytes": 75314680,
+                "peakRssBytes": 214908928,
+                "phase": "after",
+                "rssBytes": 210108416
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              645945900
+            ]
+          },
+          {
+            "axioms": 15142,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 2751290,
+                "externalBytes": 9910045,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14829832,
+                "peakRssBytes": 96292864,
+                "phase": "before",
+                "rssBytes": 96292864
+              },
+              {
+                "arrayBufferBytes": 3487098,
+                "externalBytes": 10669079,
+                "heapTotalBytes": 138141696,
+                "heapUsedBytes": 75911856,
+                "peakRssBytes": 215863296,
+                "phase": "after",
+                "rssBytes": 211034112
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              658751100
+            ]
+          },
+          {
+            "axioms": 15142,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 2751290,
+                "externalBytes": 9842334,
+                "heapTotalBytes": 29466624,
+                "heapUsedBytes": 14836744,
+                "peakRssBytes": 96116736,
+                "phase": "before",
+                "rssBytes": 96116736
+              },
+              {
+                "arrayBufferBytes": 3584090,
+                "externalBytes": 10766071,
+                "heapTotalBytes": 138862592,
+                "heapUsedBytes": 69310088,
+                "peakRssBytes": 216735744,
+                "phase": "after",
+                "rssBytes": 211939328
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              646854100
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 15142,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            456597000,
+            454974400,
+            451365400,
+            474718300,
+            444137100
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "82e4143a1f169b82407355371a94817206413f57f755c82cce69d0e3025079a1",
+        "executionId": "57ba0615fa9b529881f6e63a8349511b25edb2f123e240afd52ec4b1ad1723c4"
+      }
+    },
+    {
+      "caseId": "82e4143a1f169b82407355371a94817206413f57f755c82cce69d0e3025079a1",
+      "executionId": "57ba0615fa9b529881f6e63a8349511b25edb2f123e240afd52ec4b1ad1723c4",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "compatible"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+          "parsingMode": "compatible",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 15142,
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/fobi/fobi.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl",
+              "versionIRI": null
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+              "versionIRI": null
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/fobi.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/fobi/fobi.owl"
+          },
+          "imports": [
+            "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+            "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl"
+          ],
+          "ontologyAnnotations": 8,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl"
+          }
+        ],
+        "networkRequests": [],
+        "documentStages": [
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+            "status": "completed"
+          }
+        ]
+      },
+      "native": {
+        "effectiveSettings": {
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat",
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://purl.obolibrary.org/obo/fobi.owl"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/fobi/fobi.owl"
+            },
+            "counts": {
+              "axioms": 15142,
+              "directImports": 2,
+              "ontologyAnnotations": 8,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+              "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/fobi/fobi.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+                "versionIRI": null
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "documentComparisons": [
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 53799300
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 1239900
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 1800600
+              }
+            },
+            "unparsedRdf": []
+          }
+        ],
+        "functionalReparse": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/fobi/fobi.owl"
+            },
+            "counts": {
+              "axioms": 15142,
+              "directImports": 2,
+              "ontologyAnnotations": 8,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+              "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/fobi/fobi.owl"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 23833000
+          }
+        },
+        "importRequests": {
+          "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+          "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl"
+        },
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 15142,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 2751290,
+                "externalBytes": 9910000,
+                "heapTotalBytes": 29204480,
+                "heapUsedBytes": 14866808,
+                "peakRssBytes": 96104448,
+                "phase": "before",
+                "rssBytes": 96104448
+              },
+              {
+                "arrayBufferBytes": 3534848,
+                "externalBytes": 10716829,
+                "heapTotalBytes": 139907072,
+                "heapUsedBytes": 83415296,
+                "peakRssBytes": 216981504,
+                "phase": "after",
+                "rssBytes": 212557824
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              637007700
+            ]
+          },
+          {
+            "axioms": 15142,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 2751290,
+                "externalBytes": 9910000,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14869216,
+                "peakRssBytes": 96903168,
+                "phase": "before",
+                "rssBytes": 96903168
+              },
+              {
+                "arrayBufferBytes": 3534848,
+                "externalBytes": 10716829,
+                "heapTotalBytes": 139907072,
+                "heapUsedBytes": 83250216,
+                "peakRssBytes": 217464832,
+                "phase": "after",
+                "rssBytes": 213471232
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              622603900
+            ]
+          },
+          {
+            "axioms": 15142,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 2751290,
+                "externalBytes": 9842334,
+                "heapTotalBytes": 29466624,
+                "heapUsedBytes": 14821344,
+                "peakRssBytes": 96489472,
+                "phase": "before",
+                "rssBytes": 96489472
+              },
+              {
+                "arrayBufferBytes": 3534848,
+                "externalBytes": 10716829,
+                "heapTotalBytes": 138072064,
+                "heapUsedBytes": 83885184,
+                "peakRssBytes": 215662592,
+                "phase": "after",
+                "rssBytes": 210907136
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              626132600
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 15142,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            448304500,
+            435311000,
+            423654000,
+            409379600,
+            427506300
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "82e4143a1f169b82407355371a94817206413f57f755c82cce69d0e3025079a1",
+        "executionId": "57ba0615fa9b529881f6e63a8349511b25edb2f123e240afd52ec4b1ad1723c4"
+      }
+    },
+    {
+      "caseId": "b898b03a75019b3f34887bb58d91cfa5dbdb451a1d12c1ae84a624adc79512f4",
+      "executionId": "74116f7e4ad58a2cb475ef7f19dfc6f31157821c80117ee76804005cf6c34724",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "jsLoaderOptions": {
+          "remoteImports": true,
+          "remoteJsonLdContexts": false
+        },
+        "parsingMode": "compatible"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+          "parsingMode": "compatible",
+          "remoteImports": true,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 15142,
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/fobi/fobi.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+              "versionIRI": null
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl",
+              "versionIRI": null
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/fobi.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/fobi/fobi.owl"
+          },
+          "imports": [
+            "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+            "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl"
+          ],
+          "ontologyAnnotations": 8,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl"
+          }
+        ],
+        "networkRequests": [],
+        "documentStages": [
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl",
+            "status": "completed"
+          }
+        ]
+      },
+      "native": {
+        "effectiveSettings": {
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat",
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://purl.obolibrary.org/obo/fobi.owl"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/fobi/fobi.owl"
+            },
+            "counts": {
+              "axioms": 15142,
+              "directImports": 2,
+              "ontologyAnnotations": 8,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+              "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/fobi/fobi.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+                "versionIRI": null
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "documentComparisons": [
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 51325000
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 1102400
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 1752400
+              }
+            },
+            "unparsedRdf": []
+          }
+        ],
+        "functionalReparse": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/fobi/fobi.owl"
+            },
+            "counts": {
+              "axioms": 15142,
+              "directImports": 2,
+              "ontologyAnnotations": 8,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+              "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/fobi/fobi.owl"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 23297600
+          }
+        },
+        "importRequests": {
+          "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+          "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl"
+        },
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 15142,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 2816926,
+                "externalBytes": 9910057,
+                "heapTotalBytes": 30859264,
+                "heapUsedBytes": 20407520,
+                "peakRssBytes": 97050624,
+                "phase": "before",
+                "rssBytes": 96706560
+              },
+              {
+                "arrayBufferBytes": 1556025,
+                "externalBytes": 8826238,
+                "heapTotalBytes": 105463808,
+                "heapUsedBytes": 49102008,
+                "peakRssBytes": 182132736,
+                "phase": "after",
+                "rssBytes": 176705536
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              765048200
+            ]
+          },
+          {
+            "axioms": 15142,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 2751290,
+                "externalBytes": 9910057,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14859032,
+                "peakRssBytes": 96350208,
+                "phase": "before",
+                "rssBytes": 96350208
+              },
+              {
+                "arrayBufferBytes": 3589466,
+                "externalBytes": 10771447,
+                "heapTotalBytes": 140267520,
+                "heapUsedBytes": 73048984,
+                "peakRssBytes": 218943488,
+                "phase": "after",
+                "rssBytes": 213700608
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              738763100
+            ]
+          },
+          {
+            "axioms": 15142,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 2751290,
+                "externalBytes": 9842334,
+                "heapTotalBytes": 29466624,
+                "heapUsedBytes": 14845256,
+                "peakRssBytes": 96595968,
+                "phase": "before",
+                "rssBytes": 96595968
+              },
+              {
+                "arrayBufferBytes": 3587674,
+                "externalBytes": 10769655,
+                "heapTotalBytes": 139649024,
+                "heapUsedBytes": 75504248,
+                "peakRssBytes": 218157056,
+                "phase": "after",
+                "rssBytes": 212799488
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              666261800
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 15142,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            505562200,
+            510183600,
+            522000300,
+            503258500,
+            526534800
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "82e4143a1f169b82407355371a94817206413f57f755c82cce69d0e3025079a1",
+        "executionId": "57ba0615fa9b529881f6e63a8349511b25edb2f123e240afd52ec4b1ad1723c4"
+      }
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "scenario": "direct-load",
+    "scenarioVersion": 1,
+    "input": {
+      "byteLength": 2473019,
+      "documentIRI": "http://purl.obolibrary.org/obo/fobi.owl",
+      "id": "obo-fobi",
+      "sha256": "d9a4eef5228aee9794922c4f1da6bc5b791ba0b5e38ddbc00473c179a8fe3505",
+      "syntax": "rdfxml"
+    },
+    "imports": [
+      {
+        "byteLength": 88232,
+        "documentIRI": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+        "id": "obo-import-fobi-imports-chebi-import",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/fobi/imports/chebi_import.owl",
+        "sha256": "6571fe8af5a064f255d10ac5843c0ddc67ea0aaef6ae5b5ca7b1d9ed941f6678",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 156433,
+        "documentIRI": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl",
+        "id": "obo-import-fobi-imports-foodon-import",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/fobi/imports/foodon_import.owl",
+        "sha256": "2ff2b22b0c1fd6295d754f8805b9b24eb3fb4b9b72550914dd0251dbde414d5c",
+        "syntax": "rdfxml"
+      }
+    ],
+    "importPolicy": "mapped",
+    "observationPoint": "public-direct-load"
+  }
+}

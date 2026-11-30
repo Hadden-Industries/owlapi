@@ -3,13 +3,16 @@ import {
   PUBLICATION_GUARD_COMMAND,
 } from "./release-publication-history.mjs";
 import { isDeepStrictEqual } from "node:util";
+import { UBUNTU } from "./ubuntu-runner.mjs";
 import { RECOVERY_JOBS } from "./rc3-recovery-policy.mjs";
+import { actionReference } from "./project-action-versions.mjs";
 
 const guarded = "${{ inputs.rc3_recovery && !inputs.qualification_only }}";
+export const qualificationAdvisoryCondition =
+  "!cancelled() && needs.release_dispatch.result == 'success' && needs.required.result == 'success' && (needs.release_dispatch.outputs.mode == 'fresh' || needs.release_dispatch.outputs.mode == 'reuse')";
 const transport = "./.github/actions/retain-artifact";
-const download =
-  "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333";
-const checkout = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1";
+const download = actionReference("actions/download-artifact");
+const checkout = actionReference("actions/checkout");
 const publish = `if [[ -z "\${ACTIONS_ID_TOKEN_REQUEST_URL:-}" || -z "\${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]]; then
   echo "::error::The protected npm-release job has no GitHub OIDC identity."
   exit 1
@@ -20,7 +23,7 @@ npm dist-tag add @hadden-industries/owlapi@0.1.0-rc.3 latest --registry=https://
 echo '{"state":"PUBLICATION_ACCEPTED","availability":"PENDING","publicationReplay":false}'`;
 const contracts = {
   recovery_source: {
-    needs: [],
+    needs: ["release_dispatch"],
     commands: [
       "npm ci",
       "node scripts/rc3-recovery-policy.mjs outputs",
@@ -151,15 +154,55 @@ export function ordinaryReleaseWorkflow(workflow, violations) {
   ];
   for (const [id, job] of Object.entries(result.jobs ?? {})) {
     if (Object.hasOwn(RECOVERY_JOBS, id)) continue;
-    const expression = [
-      "third_party_evidence",
-      "consumer_runtimes",
-      "required",
-    ].includes(id)
-      ? "!cancelled()"
-      : publicationIds.includes(id)
-        ? "!inputs.qualification_only"
-        : null;
+    if (id === "release_dispatch") {
+      check(
+        job.if === undefined &&
+          !job.needs &&
+          isDeepStrictEqual(job.permissions, { contents: "read" }) &&
+          !job.environment &&
+          isDeepStrictEqual(job.outputs, {
+            mode: "${{ steps.route.outputs.mode }}",
+            corpus_shadow: "${{ steps.route.outputs.corpus_shadow }}",
+          }) &&
+          job.steps?.length === 2 &&
+          job.steps[0].uses === checkout &&
+          job.steps[0].if === undefined &&
+          job.steps[0].with?.ref === "${{ github.sha }}" &&
+          job.steps[0].with?.["persist-credentials"] === false &&
+          job.steps[1].id === "route" &&
+          job.steps[1].if === undefined &&
+          job.steps[1]["continue-on-error"] === undefined &&
+          job.steps[1].run === "node scripts/release-qualification-route.mjs" &&
+          isDeepStrictEqual(job.steps[1].env, {
+            RELEASE_INPUTS_JSON: "${{ toJSON(inputs) }}",
+          }),
+        "release dispatch validation must run before the ordinary and recovery routes",
+      );
+      continue;
+    }
+    const routeGuards = {
+      advisory: qualificationAdvisoryCondition,
+      corpus_plan:
+        "!cancelled() && needs.release_dispatch.outputs.corpus_shadow == 'true' && needs.release_admission.result == 'success' && (needs.release_admission.outputs.mode == 'reuse' || needs.candidate.result == 'success')",
+      corpus_shard: "needs.corpus_plan.result == 'success'",
+      corpus_aggregate: "!cancelled() && needs.corpus_plan.result == 'success'",
+    };
+    const expression =
+      routeGuards[id] ??
+      (id === "third_party_evidence"
+        ? "!cancelled() && needs.release_admission.result == 'success'"
+        : id === "required"
+          ? "!cancelled()"
+          : publicationIds.includes(id)
+            ? "!inputs.qualification_only"
+            : [
+                  "metadata",
+                  "source_portable",
+                  "source_canonical",
+                  "quality_windows",
+                ].includes(id)
+              ? "needs.release_admission.outputs.mode != 'reuse'"
+              : null);
     check(
       job.if ===
         (expression
@@ -175,7 +218,11 @@ export function ordinaryReleaseWorkflow(workflow, violations) {
     check(Boolean(j), `${id} is missing`);
     if (!j) continue;
     check(
-      j.name === RECOVERY_JOBS[id] && j.if === guarded,
+      j.name === RECOVERY_JOBS[id] &&
+        j.if ===
+          (id === "recovery_source"
+            ? "${{ inputs.rc3_recovery && !inputs.qualification_only && needs.release_dispatch.outputs.mode == 'rc3' }}"
+            : guarded),
       `${id} identity or guard differs`,
     );
     check(
@@ -197,7 +244,7 @@ export function ordinaryReleaseWorkflow(workflow, violations) {
       `${id} permissions differ`,
     );
     check(
-      j["runs-on"] === "ubuntu-24.04" &&
+      j["runs-on"] === UBUNTU.label &&
         Number.isInteger(j["timeout-minutes"]) &&
         j["timeout-minutes"] <= 90 &&
         j["timeout-minutes"] > 0 &&

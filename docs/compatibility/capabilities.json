@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "release": "0.1.0-rc.3",
+  "release": "0.1.0",
   "normativeStatuses": [
     "REQUIRED_V1",
     "DEFERRED",
@@ -486,6 +486,13 @@
       "category": "public-api",
       "status": "UNSUPPORTED_BY_DESIGN",
       "progress": "NOT_STARTED",
+      "phase": null
+    },
+    {
+      "id": "swrl.java-structural-subset",
+      "category": "structural-model",
+      "status": "REQUIRED_V1",
+      "progress": "COMPLETE",
       "phase": null
     },
     {

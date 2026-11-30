@@ -1,0 +1,22 @@
+{
+  "artifactId": "00a5080c35fc87935391b5cdd9cd8ac4ad333aa6fc77f37ddfc02ec65d66cada",
+  "evidence": {
+    "keyids": [
+      "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+      "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+    ],
+    "publishedAt": "2026-11-26T13:28:58.438Z",
+    "signatures": [
+      {
+        "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+        "sig": "MEQCIFcoIaLJsr3cC1epJI0aZ4ckTkVVS+pE/n4D2SIZFqQpAiBf8XfPDWWFry7Fdf+gVhbhQ5LpLpiXa/jbaKmAq5GO2g=="
+      },
+      {
+        "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+        "sig": "MEUCIQDOEt2sy41FS4iZxHC72xKvSpuqelQqdhVtesSoJC3TAAIgGIsoENr3cfLozE3Nm4mZwS4W4lqfiZaazSxPmppy6yU="
+      }
+    ]
+  },
+  "kind": "REGISTRY_SIGNATURE",
+  "schemaVersion": 1
+}

@@ -11,6 +11,7 @@ import {
   readPublicRegistry,
   RegistryReadError,
 } from "./public-registry-read.mjs";
+import { sha256Buffer } from "./release-file-utils.mjs";
 
 export const availabilityPolicy = JSON.parse(
   readFileSync(
@@ -28,6 +29,19 @@ export class AvailabilityIncompleteError extends Error {
   }
 }
 
+export function verifyRegistryTarball(tarball, { retainedSha256, integrity }) {
+  const tarballSha256 = sha256Buffer(tarball);
+  if (
+    tarballSha256 !== retainedSha256 ||
+    `sha512-${createHash("sha512").update(tarball).digest("base64")}` !==
+      integrity
+  )
+    throw new Error(
+      "Available registry bytes differ from the approved candidate or integrity.",
+    );
+  return tarballSha256;
+}
+
 /** Only read the submitted coordinate; available bytes are validated before waiting for channels. */
 export const waitForReleaseAvailability = async ({
   retainedSha256,
@@ -36,6 +50,9 @@ export const waitForReleaseAvailability = async ({
   sleep = delay,
   observe = () => {},
   policy = availabilityPolicy,
+  channel,
+  previousTags,
+  elapsedSinceApproval = 0,
 }) => {
   const coordinate = `${PACKAGE_NAME}@${PACKAGE_VERSION}`;
   if (
@@ -57,8 +74,22 @@ export const waitForReleaseAvailability = async ({
       "Release availability policy does not bind the exact submitted coordinate and bounded read budget.",
     );
   }
+  if (
+    channel !== undefined &&
+    (!["pilot", "latest"].includes(channel) ||
+      !previousTags ||
+      !Number.isFinite(elapsedSinceApproval))
+  )
+    throw new Error("Invalid staged availability subject");
   const started = now();
-  const deadline = started + policy.deadlineMs;
+  const lateRead = channel && elapsedSinceApproval >= policy.deadlineMs;
+  if (lateRead)
+    observe({ state: "AVAILABILITY_WINDOW_ELAPSED", elapsedSinceApproval });
+  const deadline =
+    started +
+    (lateRead
+      ? policy.requestTimeoutMs
+      : policy.deadlineMs - elapsedSinceApproval);
   let stage = "metadata",
     attempt = 0;
   const remaining = () => deadline - now();
@@ -103,33 +134,38 @@ export const waitForReleaseAvailability = async ({
         );
       stage = "tarball";
       const tarball = await get(tarballUrl);
-      if (
-        createHash("sha256").update(tarball).digest("hex") !== retainedSha256 ||
-        `sha512-${createHash("sha512").update(tarball).digest("base64")}` !==
-          metadata.dist.integrity
-      )
-        throw new Error(
-          "Available registry bytes differ from the approved candidate or integrity.",
-        );
+      const tarballSha256 = verifyRegistryTarball(tarball, {
+        retainedSha256,
+        integrity: metadata.dist.integrity,
+      });
       stage = "channels";
       const distTags = await json(
         `-/package/${encodeURIComponent(PACKAGE_NAME)}/dist-tags`,
       );
       if (!distTags || typeof distTags !== "object" || Array.isArray(distTags))
         throw new Error("Registry channel metadata is malformed.");
-      for (const channel of ["next", "latest"]) {
+      for (const guarded of channel
+        ? ["pilot", "latest", "next"].filter((tag) => tag !== channel)
+        : []) {
+        if ((distTags[guarded] ?? null) !== previousTags[guarded])
+          throw new Error("Unapproved registry change to " + guarded);
+      }
+      for (const selected of channel ? [channel] : ["next", "latest"]) {
         if (
-          distTags[channel] !== undefined &&
-          distTags[channel] !== PACKAGE_VERSION &&
-          distTags[channel] !== policy.previousVersion
+          distTags[selected] !== undefined &&
+          distTags[selected] !== PACKAGE_VERSION &&
+          distTags[selected] !==
+            (channel ? previousTags[selected] : policy.previousVersion)
         )
           throw new Error(
-            `Registry ${channel} channel conflicts with the submitted release and accepted predecessor.`,
+            `Registry ${selected} channel conflicts with the submitted release and accepted predecessor.`,
           );
       }
       if (
-        distTags.next === PACKAGE_VERSION &&
-        distTags.latest === PACKAGE_VERSION
+        channel
+          ? distTags[channel] === PACKAGE_VERSION
+          : distTags.next === PACKAGE_VERSION &&
+            distTags.latest === PACKAGE_VERSION
       ) {
         observe({
           state: "REGISTRY_AVAILABLE",
@@ -137,7 +173,7 @@ export const waitForReleaseAvailability = async ({
           attempt,
           elapsedMs: Math.ceil(now() - started),
         });
-        return { metadata, distTags, tarball };
+        return { metadata, distTags, tarball, tarballSha256 };
       }
       reason = "CHANNELS_PENDING";
     } catch (error) {
@@ -159,6 +195,7 @@ export const waitForReleaseAvailability = async ({
       elapsedMs: Math.ceil(now() - started),
     });
     if (remaining() <= 0) break;
+    if (lateRead) break;
     await sleep(
       Math.min(remaining(), Math.max(policy.intervalMs, retryAfterMs)),
     );

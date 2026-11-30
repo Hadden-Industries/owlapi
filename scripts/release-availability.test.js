@@ -57,7 +57,9 @@ const available = (url) =>
 
 test("returns immediately when exact metadata, bytes and channels are visible", async () => {
   const h = harness(available);
-  expect(await h.run()).toMatchObject({ tarball, metadata });
+  const result = await h.run();
+  expect(result.tarball).toBe(tarball);
+  expect(result).toMatchObject({ metadata, tarballSha256: retainedSha256 });
   expect(h.sleep).not.toHaveBeenCalled();
   expect(h.observations).toEqual([
     {
@@ -223,4 +225,22 @@ test("does not admit another coordinate or an unbounded policy", async () => {
     await expect(h.run(policy)).rejects.toThrow("policy");
     expect(h.read).not.toHaveBeenCalled();
   }
+});
+
+test("a late approval read preserves the missed window and can reconcile available bytes once", async () => {
+  const h = harness(available);
+  const seen = [];
+  const facts = await waitForReleaseAvailability({
+    retainedSha256,
+    read: h.read,
+    now: h.now,
+    sleep: h.sleep,
+    observe: (x) => seen.push(x),
+    channel: "latest",
+    previousTags: { pilot: null, next: version, latest: null },
+    elapsedSinceApproval: 31 * 60000,
+  });
+  expect(facts.tarball).toEqual(tarball);
+  expect(seen[0].state).toBe("AVAILABILITY_WINDOW_ELAPSED");
+  expect(h.sleep).not.toHaveBeenCalled();
 });

@@ -1,0 +1,393 @@
+{
+  "id": "load.dl",
+  "memoryExecution": "96adfe7148876afd14a372fa152884c9b19f4014333ea37a3e72e4b6b1b449c3",
+  "memory": {
+    "java": [
+      {
+        "caseId": "acd0adb6a8ba8d3701978f774b44ed24e7a28e44b9d8df49115774dc7ae19986",
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 41581728,
+            "peakRssBytes": 159244288,
+            "phase": "before",
+            "rssBytes": 157454336
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 43154592,
+            "peakRssBytes": 159244288,
+            "phase": "after",
+            "rssBytes": 157888512
+          }
+        ],
+        "javaVersion": "25.0.5.1",
+        "owlapiVersion": "5.5.1.2024-09-07T21:41:32Z",
+        "sampleId": "java-cold-0",
+        "status": "completed",
+        "verificationCount": 100
+      },
+      {
+        "caseId": "acd0adb6a8ba8d3701978f774b44ed24e7a28e44b9d8df49115774dc7ae19986",
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 42191936,
+            "peakRssBytes": 174645248,
+            "phase": "before",
+            "rssBytes": 169181184
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 43764800,
+            "peakRssBytes": 177422336,
+            "phase": "after",
+            "rssBytes": 168988672
+          }
+        ],
+        "javaVersion": "25.0.5.1",
+        "owlapiVersion": "5.5.1.2024-09-07T21:41:32Z",
+        "sampleId": "java-cold-1",
+        "status": "completed",
+        "verificationCount": 100
+      },
+      {
+        "caseId": "acd0adb6a8ba8d3701978f774b44ed24e7a28e44b9d8df49115774dc7ae19986",
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 41274448,
+            "peakRssBytes": 167247872,
+            "phase": "before",
+            "rssBytes": 160522240
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 43355200,
+            "peakRssBytes": 167247872,
+            "phase": "after",
+            "rssBytes": 160788480
+          }
+        ],
+        "javaVersion": "25.0.5.1",
+        "owlapiVersion": "5.5.1.2024-09-07T21:41:32Z",
+        "sampleId": "java-cold-2",
+        "status": "completed",
+        "verificationCount": 100
+      }
+    ],
+    "java-owlapi-5.5.1": [
+      {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "caseId": "1925ada697311232906a44ce18ddbc08d9f99482f57fe79d81a101fccbefe983",
+        "checkpoints": [
+          {
+            "arrayBufferBytes": 1519402,
+            "externalBytes": 6234106,
+            "heapTotalBytes": 48373760,
+            "heapUsedBytes": 38206296,
+            "peakRssBytes": 102739968,
+            "phase": "before",
+            "rssBytes": 101466112
+          },
+          {
+            "arrayBufferBytes": 515356,
+            "externalBytes": 5164564,
+            "heapTotalBytes": 48635904,
+            "heapUsedBytes": 25507304,
+            "peakRssBytes": 102739968,
+            "phase": "after",
+            "rssBytes": 101879808
+          }
+        ],
+        "nodeVersion": "v26.13.1",
+        "sampleId": "java-owlapi-5.5.1-cold-0",
+        "status": "completed",
+        "verificationCount": 100
+      },
+      {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "caseId": "1925ada697311232906a44ce18ddbc08d9f99482f57fe79d81a101fccbefe983",
+        "checkpoints": [
+          {
+            "arrayBufferBytes": 1519402,
+            "externalBytes": 6234106,
+            "heapTotalBytes": 48898048,
+            "heapUsedBytes": 38278616,
+            "peakRssBytes": 102637568,
+            "phase": "before",
+            "rssBytes": 101376000
+          },
+          {
+            "arrayBufferBytes": 507740,
+            "externalBytes": 5156948,
+            "heapTotalBytes": 49160192,
+            "heapUsedBytes": 25133360,
+            "peakRssBytes": 102637568,
+            "phase": "after",
+            "rssBytes": 101777408
+          }
+        ],
+        "nodeVersion": "v26.13.1",
+        "sampleId": "java-owlapi-5.5.1-cold-1",
+        "status": "completed",
+        "verificationCount": 100
+      },
+      {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "caseId": "1925ada697311232906a44ce18ddbc08d9f99482f57fe79d81a101fccbefe983",
+        "checkpoints": [
+          {
+            "arrayBufferBytes": 1519402,
+            "externalBytes": 6234106,
+            "heapTotalBytes": 48373760,
+            "heapUsedBytes": 38531232,
+            "peakRssBytes": 102653952,
+            "phase": "before",
+            "rssBytes": 102055936
+          },
+          {
+            "arrayBufferBytes": 507740,
+            "externalBytes": 5156948,
+            "heapTotalBytes": 48898048,
+            "heapUsedBytes": 24918296,
+            "peakRssBytes": 102653952,
+            "phase": "after",
+            "rssBytes": 101621760
+          }
+        ],
+        "nodeVersion": "v26.13.1",
+        "sampleId": "java-owlapi-5.5.1-cold-2",
+        "status": "completed",
+        "verificationCount": 100
+      }
+    ],
+    "normative-v1": [
+      {
+        "behaviorProfileId": "normative-v1",
+        "caseId": "c09f97e585381bff158668b2fc3df2a919530c693eeea7db59cc65cba3f530ef",
+        "checkpoints": [
+          {
+            "arrayBufferBytes": 1519163,
+            "externalBytes": 6233857,
+            "heapTotalBytes": 44568576,
+            "heapUsedBytes": 34872080,
+            "peakRssBytes": 99454976,
+            "phase": "before",
+            "rssBytes": 97374208
+          },
+          {
+            "arrayBufferBytes": 498332,
+            "externalBytes": 5147530,
+            "heapTotalBytes": 45617152,
+            "heapUsedBytes": 23964424,
+            "peakRssBytes": 99454976,
+            "phase": "after",
+            "rssBytes": 97992704
+          }
+        ],
+        "nodeVersion": "v26.13.1",
+        "sampleId": "normative-v1-cold-0",
+        "status": "completed",
+        "verificationCount": 100
+      },
+      {
+        "behaviorProfileId": "normative-v1",
+        "caseId": "c09f97e585381bff158668b2fc3df2a919530c693eeea7db59cc65cba3f530ef",
+        "checkpoints": [
+          {
+            "arrayBufferBytes": 1519163,
+            "externalBytes": 6233857,
+            "heapTotalBytes": 44830720,
+            "heapUsedBytes": 34869000,
+            "peakRssBytes": 99123200,
+            "phase": "before",
+            "rssBytes": 97062912
+          },
+          {
+            "arrayBufferBytes": 498332,
+            "externalBytes": 5147530,
+            "heapTotalBytes": 45092864,
+            "heapUsedBytes": 24007472,
+            "peakRssBytes": 99123200,
+            "phase": "after",
+            "rssBytes": 97755136
+          }
+        ],
+        "nodeVersion": "v26.13.1",
+        "sampleId": "normative-v1-cold-1",
+        "status": "completed",
+        "verificationCount": 100
+      },
+      {
+        "behaviorProfileId": "normative-v1",
+        "caseId": "c09f97e585381bff158668b2fc3df2a919530c693eeea7db59cc65cba3f530ef",
+        "checkpoints": [
+          {
+            "arrayBufferBytes": 1519163,
+            "externalBytes": 6233857,
+            "heapTotalBytes": 44830720,
+            "heapUsedBytes": 34615952,
+            "peakRssBytes": 99442688,
+            "phase": "before",
+            "rssBytes": 98402304
+          },
+          {
+            "arrayBufferBytes": 1588060,
+            "externalBytes": 6237258,
+            "heapTotalBytes": 45617152,
+            "heapUsedBytes": 35159424,
+            "peakRssBytes": 99680256,
+            "phase": "after",
+            "rssBytes": 98045952
+          }
+        ],
+        "nodeVersion": "v26.13.1",
+        "sampleId": "normative-v1-cold-2",
+        "status": "completed",
+        "verificationCount": 100
+      }
+    ]
+  },
+  "cases": [
+    {
+      "caseId": "1e635c17dfe904d8387ca12572eb0e79eb6b016876be7f05c5056f6a46187e3e",
+      "profile": "java-owlapi-5.5.1",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "operation": {
+        "importClosureCount": 8,
+        "runCount": 5,
+        "scenario": "api-benchmarks",
+        "scenarioVersion": 1,
+        "schemaVersion": 1,
+        "syntaxCount": 100,
+        "warmupCount": 2
+      },
+      "admission": "qualified",
+      "memoryStatus": "qualified",
+      "witness": {
+        "admission": "independently-witnessed",
+        "caseId": "9f12c67036b6ac949dabe783e19005d4e6123a7ff9843e2018f95e73f7d9fc56",
+        "category": "Parsing & Loading",
+        "firstDifference": null,
+        "javaSha256": "bab9adc8959dbc1b36143b650aee20cd1995639500dd6fef5db0c047c7d5ca99",
+        "jsSha256": "2b74b1a7ba21b4036616bb3aa830c2abb214a88288a9e970eb1b30d8ad9e99b1",
+        "reasonId": "equivalent-workload-generated-namespace",
+        "semanticMatch": true,
+        "status": "passed"
+      },
+      "jsTime": {
+        "category": "Parsing & Loading",
+        "firstUseWallMs": 0.7671000000009371,
+        "measurements": [
+          {
+            "sampledHeapDeltaBytes": 381016,
+            "wallMs": 0.5841000000000349
+          },
+          {
+            "sampledHeapDeltaBytes": 371224,
+            "wallMs": 0.6306000000004133
+          },
+          {
+            "sampledHeapDeltaBytes": 373856,
+            "wallMs": 0.5947000000014668
+          },
+          {
+            "sampledHeapDeltaBytes": 395936,
+            "wallMs": 0.5918000000019674
+          },
+          {
+            "sampledHeapDeltaBytes": 369096,
+            "wallMs": 0.5198999999993248
+          }
+        ],
+        "verificationCount": 100
+      },
+      "method": "6ba0420149b525b3a9f9b07a5b558e732531967d30d45fb5cd0d1dbd17c3ddc0"
+    },
+    {
+      "caseId": "2eba103af371a1aa19c061f6cff6ee0607715470b215d149fed1ecf45c987b95",
+      "profile": "normative-v1",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "operation": {
+        "importClosureCount": 8,
+        "runCount": 5,
+        "scenario": "api-benchmarks",
+        "scenarioVersion": 1,
+        "schemaVersion": 1,
+        "syntaxCount": 100,
+        "warmupCount": 2
+      },
+      "admission": "diagnostic-only",
+      "memoryStatus": "diagnostic-only",
+      "memoryReason": "headerless-base-iri",
+      "witness": {
+        "admission": "known-behavioral-difference",
+        "caseId": "8a57e76d4dcfb3887effa78250f0acb2849fddc9a413667dfca92c21e8fa5aa1",
+        "category": "Parsing & Loading",
+        "firstDifference": null,
+        "javaSha256": "bab9adc8959dbc1b36143b650aee20cd1995639500dd6fef5db0c047c7d5ca99",
+        "jsSha256": "ee78e411995f65136155ad5dfaff5530a44763b470735ed858030fe5355f2048",
+        "reasonId": "headerless-base-iri",
+        "semanticMatch": false,
+        "status": "observed"
+      },
+      "jsTime": {
+        "category": "Parsing & Loading",
+        "firstUseWallMs": 0.4294000000008964,
+        "measurements": [
+          {
+            "sampledHeapDeltaBytes": 320984,
+            "wallMs": 0.35210000000006403
+          },
+          {
+            "sampledHeapDeltaBytes": 320968,
+            "wallMs": 0.3515999999981432
+          },
+          {
+            "sampledHeapDeltaBytes": 322240,
+            "wallMs": 0.3462999999974272
+          },
+          {
+            "sampledHeapDeltaBytes": -31196600,
+            "wallMs": 0.9796999999998661
+          },
+          {
+            "sampledHeapDeltaBytes": 321176,
+            "wallMs": 0.3673000000017055
+          }
+        ],
+        "verificationCount": 100
+      },
+      "method": "6ba0420149b525b3a9f9b07a5b558e732531967d30d45fb5cd0d1dbd17c3ddc0"
+    }
+  ],
+  "javaTime": {
+    "category": "Parsing & Loading",
+    "firstUseWallMs": 6.359,
+    "measurements": [
+      {
+        "retainedHeapDeltaBytes": 1471544,
+        "wallMs": 2.43
+      },
+      {
+        "retainedHeapDeltaBytes": 1450552,
+        "wallMs": 1.993
+      },
+      {
+        "retainedHeapDeltaBytes": 1759952,
+        "wallMs": 1.927
+      },
+      {
+        "retainedHeapDeltaBytes": 1450720,
+        "wallMs": 2.073
+      },
+      {
+        "retainedHeapDeltaBytes": 1450688,
+        "wallMs": 2
+      }
+    ],
+    "verificationCount": 100
+  },
+  "javaMethod": "6ba0420149b525b3a9f9b07a5b558e732531967d30d45fb5cd0d1dbd17c3ddc0"
+}

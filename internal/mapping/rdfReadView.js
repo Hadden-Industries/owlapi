@@ -1,9 +1,51 @@
 import { rdfDataFactory, rdfDatasetFactory } from "../rdfjs/environment.js";
+import { isCompactRdfGraph } from "../rdfjs/compactRdfGraph.js";
 
 const empty = Object.freeze([]);
+
+// Reconstruction often needs only cardinality or the first matching row.
+// Keep identifiers until a caller actually requests an RDF statement.
+class OutgoingRows {
+  #dataset;
+  #rows;
+
+  constructor(dataset, rows) {
+    this.#dataset = dataset;
+    this.#rows = rows;
+  }
+
+  get length() {
+    return this.#rows.length;
+  }
+
+  get 0() {
+    return this.#dataset.statementAt(this.#rows[0]);
+  }
+
+  *[Symbol.iterator]() {
+    for (const row of this.#rows) yield this.#dataset.statementAt(row);
+  }
+
+  filter(predicate) {
+    return this[Symbol.iterator]().filter(predicate).toArray();
+  }
+
+  map(project) {
+    return this[Symbol.iterator]().map(project).toArray();
+  }
+
+  some(predicate) {
+    return this[Symbol.iterator]().some(predicate);
+  }
+
+  every(predicate) {
+    return this[Symbol.iterator]().every(predicate);
+  }
+}
 const nativeDatasetPrototype = Object.getPrototypeOf(
   rdfDatasetFactory.dataset(),
 );
+const NativeDataset = nativeDatasetPrototype.constructor;
 const nativeMatch = nativeDatasetPrototype.match;
 const nativeReadMethods = [
   "match",
@@ -58,6 +100,44 @@ const nativeNamedValue = (term) => {
   return value && Object.hasOwn(value, "value") ? value.value : undefined;
 };
 
+// A whole-graph match replays the provider's insertion order into a new
+// dataset. Keep its native term ranks and SPO order without rebuilding the
+// three query indexes for a result that will only be iterated.
+const replayDefaultGraphOrder = (quads) => {
+  const ranker = new NativeDataset();
+  const ranks = new Uint32Array(quads.length * 3);
+  const order = new Uint32Array(quads.length);
+  let offset = 0;
+  ranker._addToIndex = () => {};
+  ranker._setQuad = (subject, predicate, object) => {
+    ranks[offset++] = subject;
+    ranks[offset++] = predicate;
+    ranks[offset++] = object;
+  };
+  for (let index = 0; index < quads.length; index += 1) {
+    nativeAdd.call(ranker, quads[index]);
+    order[index] = index;
+  }
+  const compareRanks = (left, right) => {
+    const a = left * 3;
+    const b = right * 3;
+    return (
+      ranks[a] - ranks[b] ||
+      ranks[a + 1] - ranks[b + 1] ||
+      ranks[a + 2] - ranks[b + 2]
+    );
+  };
+  order.sort((left, right) => compareRanks(left, right) || left - right);
+  const ordered = [];
+  for (let index = 0; index < order.length; index += 1) {
+    const current = order[index];
+    if (index + 1 === order.length || compareRanks(current, order[index + 1])) {
+      ordered.push(quads[current]);
+    }
+  }
+  return ordered;
+};
+
 /**
  * One prepared document's read-only queries, shared by its reconstruction passes.
  * DatasetCore iteration and matched-dataset iteration can differ. Preserve both
@@ -80,6 +160,38 @@ export function createRdfReadView(
     }
     execution.check();
     return Object.freeze(result);
+  }
+  if (isCompactRdfGraph(dataset)) {
+    return Object.freeze({
+      quads: { [Symbol.iterator]: () => dataset.statements() },
+      matchedQuads: () => dataset.statements(true),
+      rowOf: (quad) => dataset.rowOf(quad),
+      createRowMarks: () => dataset.createRowMarks(),
+      termId: (term) => dataset.termId(term),
+      termById: (id) => dataset.termById(id),
+      forEachMatchingRow: (...args) => dataset.forEachMatchingRow(...args),
+      forEachOutgoingRow: (...args) => dataset.forEachOutgoingRow(...args),
+      firstObjectId: (s, p) => dataset.firstObjectId(s, p),
+      outgoing: (subject, predicate) => {
+        execution.check();
+        execution.check();
+        const rows = [];
+        const predicateId =
+          predicate === undefined ? undefined : dataset.namedNodeId(predicate);
+        dataset.forEachOutgoingRow(
+          dataset.termId(subject),
+          undefined,
+          (row, _s, p) => {
+            // The original collection checked every outgoing row, even those
+            // excluded by the predicate. Keep that cancellation cadence.
+            execution.check();
+            if (predicate === undefined || p === predicateId) rows.push(row);
+          },
+        );
+        execution.check();
+        return rows.length ? new OutgoingRows(dataset, rows) : empty;
+      },
+    });
   }
   const singletons = new Map();
   let indexSingletons =
@@ -159,41 +271,56 @@ export function createRdfReadView(
     quads,
     matchedQuads() {
       execution.check();
+      if (matched !== undefined) return matched;
+      const canReplayNativeMatch =
+        nativeProjection &&
+        Object.getPrototypeOf(dataset) === nativeDatasetPrototype &&
+        !("id" in nativeDefaultGraph) &&
+        !Object.hasOwn(nativeDefaultGraph, "termType") &&
+        Object.getPrototypeOf(nativeDefaultGraph) ===
+          nativeDefaultGraphPrototype &&
+        Object.getOwnPropertyDescriptor(nativeDefaultGraphPrototype, "termType")
+          ?.value === "DefaultGraph" &&
+        Object.getOwnPropertyDescriptor(nativeNamedNodePrototype, "termType")
+          ?.value === "NamedNode" &&
+        typeof nativeAdd === "function" &&
+        Object.getOwnPropertyDescriptor(nativeDatasetPrototype, "add")
+          ?.value === nativeAdd &&
+        Object.getOwnPropertyDescriptor(Array.prototype, "values")?.value ===
+          nativeArrayIterator &&
+        Object.getOwnPropertyDescriptor(Array.prototype, Symbol.iterator)
+          ?.value === nativeArrayIterator &&
+        nativeReadMethods.every(
+          ([name, method]) =>
+            typeof method === "function" &&
+            !Object.hasOwn(dataset, name) &&
+            Object.getOwnPropertyDescriptor(nativeDatasetPrototype, name)
+              ?.value === method,
+        );
       // Reindexing retains subject order only when each subject has one quad
       // and the two constant terms never occur as subjects. There is no inner
       // subject order to change, and constants cannot gain an earlier rank.
-      matched ??= collect(
+      const alreadyInReplayOrder =
         uniformNamedSingletons &&
-          uniformPredicate !== undefined &&
-          !singletons.get("NamedNode")?.has(uniformPredicate) &&
-          !singletons.get("NamedNode")?.has(uniformObject) &&
-          !("id" in nativeDefaultGraph) &&
-          !Object.hasOwn(nativeDefaultGraph, "termType") &&
-          Object.getPrototypeOf(nativeDefaultGraph) ===
-            nativeDefaultGraphPrototype &&
-          Object.getOwnPropertyDescriptor(
-            nativeDefaultGraphPrototype,
-            "termType",
-          )?.value === "DefaultGraph" &&
-          Object.getOwnPropertyDescriptor(nativeNamedNodePrototype, "termType")
-            ?.value === "NamedNode" &&
-          typeof nativeAdd === "function" &&
-          Object.getOwnPropertyDescriptor(nativeDatasetPrototype, "add")
-            ?.value === nativeAdd &&
-          Object.getOwnPropertyDescriptor(Array.prototype, "values")?.value ===
-            nativeArrayIterator &&
-          Object.getOwnPropertyDescriptor(Array.prototype, Symbol.iterator)
-            ?.value === nativeArrayIterator &&
-          nativeReadMethods.every(
-            ([name, method]) =>
-              typeof method === "function" &&
-              !Object.hasOwn(dataset, name) &&
-              Object.getOwnPropertyDescriptor(nativeDatasetPrototype, name)
-                ?.value === method,
-          )
-          ? quads
-          : dataset.match(null, null, null, null),
-      );
+        uniformPredicate !== undefined &&
+        !singletons.get("NamedNode")?.has(uniformPredicate) &&
+        !singletons.get("NamedNode")?.has(uniformObject);
+      let ordered;
+      if (canReplayNativeMatch && alreadyInReplayOrder) {
+        ordered = quads;
+      } else if (
+        canReplayNativeMatch &&
+        quads.every(
+          (quad) =>
+            Object.getOwnPropertyDescriptor(quad, "graph")?.value ===
+            nativeDefaultGraph,
+        )
+      ) {
+        ordered = replayDefaultGraphOrder(quads);
+      } else {
+        ordered = dataset.match(null, null, null, null);
+      }
+      matched = collect(ordered);
       return matched;
     },
     outgoing(subject, predicate) {

@@ -1,3 +1,4 @@
+import { REPOSITORY, REPOSITORY_ID } from "./release-identity.mjs";
 import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
@@ -16,7 +17,6 @@ import {
 import { GITHUB_CLI_IDENTITY } from "./github-cli.mjs";
 import { sha256File } from "./release-file-utils.mjs";
 import { assertReleaseExecutionIdentity } from "./release-evidence.mjs";
-import { validateReleaseEvidence } from "./validate-release-evidence.mjs";
 import { createRepositoryReader } from "./ci-verification-command.mjs";
 
 import { PACKAGE_VERSION, PACKAGE_FILE_STEM } from "./package-identity.mjs";
@@ -31,7 +31,7 @@ export const IMMUTABLE_VERIFICATION_POLICY = Object.freeze({
   indexingBudgetMs: 180_000,
   pollMs: 15_000,
   assetLimitBytes: 64 * 1024 * 1024,
-  repositoryId: 1347610640,
+  repositoryId: REPOSITORY_ID,
   // Existing immutable rc.2 attestation, independently observed on 2026-10-29.
   // This is an access control, never evidence for the candidate's authenticity.
   controlTagSha: "79699c3816912084202551dc2e043a12e081a3ef",
@@ -200,7 +200,15 @@ const attestationCount = (value) => {
 
 /** Wait only for typed visibility with a positive same-token attestation read. */
 export async function waitForReleaseAttestation(
-  { read, tag, tagSha, sourceCommit, releaseId, expectedAssets },
+  {
+    read,
+    tag,
+    tagSha,
+    sourceCommit,
+    releaseId,
+    expectedAssets,
+    prerelease = true,
+  },
   {
     now = () => performance.now(),
     sleep = delay,
@@ -232,7 +240,11 @@ export async function waitForReleaseAttestation(
     assert.equal(annotation.verification.reason, "valid");
     const live = await boundedRead(`/releases/tags/${encodeURIComponent(tag)}`);
     assertReleaseId(live, releaseId);
-    assertPublishedRelease(live, { tag, requireImmutable: observedImmutable });
+    assertPublishedRelease(live, {
+      tag,
+      requireImmutable: observedImmutable,
+      prerelease,
+    });
     assert.equal(typeof live.immutable, "boolean", "Missing immutable state");
     assertReleaseAssets({ assets: live.assets, expected: expectedAssets });
     observedImmutable ||= live.immutable;
@@ -287,7 +299,7 @@ const main = async () => {
   const tag = `v${version}`;
   if (
     !reportPath ||
-    repository !== "Hadden-Industries/owlapi" ||
+    repository !== REPOSITORY ||
     !token ||
     !/^[0-9a-f]{40}$/u.test(promotionCommit ?? "") ||
     !/^[0-9a-f]{40}$/u.test(sourceCommit ?? "")
@@ -360,6 +372,8 @@ const main = async () => {
   const evidencePath = paths.find((path) =>
     path.endsWith(".release-evidence.json"),
   );
+  const { validateReleaseEvidence } =
+    await import("./validate-release-evidence.mjs");
   const evidence = validateReleaseEvidence(
     JSON.parse(readFileSync(evidencePath, "utf8")),
   );

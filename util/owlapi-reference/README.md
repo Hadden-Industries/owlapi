@@ -3,10 +3,352 @@
 ## Current Java execution target
 
 New Java work reads the single [`.java-version`](../../.java-version) selection through the [Java toolchain policy](../../docs/development/java-toolchain.md), which derives native and Windows package spellings.
-That declaration records the exact runtime and shared executable policy used by CI and native validation; historical build observations below retain their original JDK identity.
+That selection governs CI and records the shared executable policy.
+Historical observations below retain their original JDK identities.
+
+## Portable comparison report
+
+Open the [Java and JavaScript comparison report](../../docs/performance/java-js-comparison/index.html) from a checkout to use its filters, sortable tables and evidence links.
+It includes structural and load observations, all timing and memory groups, and the separate equal-work summaries.
+For the four Universal Ontology roots and six WebVOWL examples, the [profiling study](../../docs/performance/ontology-load-profiling/README.md) explains the costs behind the load and worker timings.
+The [API member inventory](../../docs/compatibility/0.1.0-api-delta.md#complete-member-performance-disposition) maps public symbols to the workload IDs used in the report.
+The selected measurements live beside the HTML.
+An installed-candidate report records the SHA-256 of the finished npm tarball.
+Keeping the report in the tagged source lets it identify the exact bytes that were measured.
+The HTML contains the tables and filters.
+Keep its `evidence/` directory alongside it for offline access to the underlying observations.
+These commands regenerate and check the report offline in a full clone with the repository tools installed.
+
+```sh
+npm run report:java-js
+npm run report:java-js -- --check
+```
+
+### Measure a subject in the checkout
+
+Run from the OwlAPI checkout at the intended Git revision, with its dependencies installed from the committed lock.
+`--attempt NAME` uses `.release/java-js-comparison/` for the shared fixture/JAR cache, Java helper builds, installed subjects and isolated attempts.
+`--campaign DIRECTORY` selects another ignored workspace.
+For a checkout measurement, omit `--packed`.
+To measure the installed package, add `--packed` to all three commands.
+The campaign packs the selected checkout and shares its verified installation across workloads.
+Alternatively, `--candidate DIRECTORY` accepts an existing candidate manifest and tarball.
+The package’s runtime versions come from the measured checkout lock or an appropriate consumer lock at `--consumer-lock GIT-RELATIVE-PATH`.
+The workers validate the actual installation before using it.
+Checkout measurements verify installed module bytes and dependency resolution against the Git-pinned npm archives.
+
+```sh
+npm run compare:java-js -- prepare --suite paired-corpus --input w3c-time-gregorian --attempt gregorian --measure structure,behavior,performance
+npm run compare:java-js -- run --suite paired-corpus --input w3c-time-gregorian --attempt gregorian --measure structure,behavior,performance
+npm run compare:java-js -- verify --suite paired-corpus --input w3c-time-gregorian --attempt gregorian --measure structure,behavior,performance
+```
+
+Supply the selected JDK with `--java-home` when needed.
+For reproducible resource comparisons, specify the same `--memory-budget-mib`, `--java-heap-mib` and `--node-heap-mib` for the run and verification.
+Shard by ontology to give its four JS configurations one fresh Java series.
+Cross-execution resource ratios require the same identified measurement host, workload, method and limits.
+On platforms without a working-set sampler, API timings and behavior remain available, and memory is marked unavailable.
+Use `--js-performance-only` for an extension that retains an eligible measured native series.
+Select `--suite api-benchmarks --benchmark-mode live` and the desired workload IDs to measure API calls in the same campaign.
+For example, `--input util.OWLOntologyImportsClosureSetProvider` collects both profile observations of the import-closure provider.
+
+### Refresh the current selection
+
+The shared verifier writes `independent-verification.json` to the attempt directory.
+A verified refusal or structural difference remains a measured outcome even when the CLI reports that the parity checks did not all pass.
+The updater verifies the raw worker pins, the observation and its source revision, stages the proposed report, and protects concurrent edits.
+Use the predecessor recorded at acquisition, or supply the expected report tree explicitly after inspecting it with `git rev-parse HEAD:docs/performance/java-js-comparison`.
+
+```sh
+npm run report:java-js -- update --from .release/java-js-comparison/runs/gregorian --preview
+npm run report:java-js -- update --from .release/java-js-comparison/runs/gregorian
+npm run report:java-js -- --check
+```
+
+Review and commit the generated HTML and evidence together.
+A newer verified checkout result for the same case and pinned inputs is labelled `SOURCE` and links to its Git commit.
+Package and release claims require an `INSTALLED_CANDIDATE` observation.
+For an interrupted ontology attempt, `verify --native-observations` under the same selectors verifies complete native workers independently.
+Pass `--native-only` to the update to retain those facts without asserting a JS observation or ratio.
+Use `--capture-unpaired-model` when a diagnosis specifically needs a Java Functional Syntax export.
+The report gives the pinned input and the local `materialize` command for each source-backed literal range.
+The [one-time migration adapter](https://github.com/Hadden-Industries/owlapi/blob/79e1b96d3dc803a869974e9797af242dd345781f/util/owlapi-reference/import-comparison-report.mjs) records how the first portable selection was assembled.
+
+For an installed candidate, run `npm pack --ignore-scripts` at the recorded source revision and compare its archive digest with the subject table.
+
+## Java/JS comparison
+
+Use `npm run compare:java-js -- list --suite smoke` to inspect the published CGMES and SAREF inputs and the reduced witness.
+`prepare` restores and verifies fixture and JAR bytes and prints a JSON summary.
+For the ontology comparisons, supply `--output` only when you want a saved copy of that summary.
+Publisher retrieval allows long transfers and stops after one minute without network progress.
+Publisher gzip archives have a separate byte pin.
+The cache stores the verified decoded fixture.
+`run` uses the verified cache and records the source load, Functional Syntax transport, and native verdict for each case.
+`verify` checks the original worker artifacts against the same requested case set.
+
+The `prospects` suite covers direct loading and the applicable RDF/XML closure round trips.
+Its typed stock IDMP behavior check verifies the Java and JS XML limits and their different import observations.
+`--java-xml historical-idmp` selects a separate native configuration for the exact pinned IDMP input.
+`--java-turtle owlapi` selects a separate case with Java's `TurtleDocumentFormat`.
+Comparisons with exact mapped HTTP imports enable those imports in the normative profile through a local document loader.
+The workers record unexpected network attempts.
+
+The pinned normative-compatible ePO, IOF Core and ESCO closure cases verify a typed RDF/XML save refusal.
+The merged models contain an ontology annotation whose predicate has no declaration.
+The cases require equality for every original model and the merged model, an exact Java save and reload with missing-type generation disabled, and the specific JavaScript refusal with an empty target.
+The root and import byte identities bind this check to the recorded inputs.
+
+The corpus qualification roster selects the complete published import closure for IFC4 ADD2 in the `prospects` suite.
+The catalogue pins the root and the CC BY 3.0 EXPRESS and LIST releases by SHA-256.
+Use `--input building-smart-ifcowl --imports mapped` to select the same mapping explicitly.
+The Java-compatible closure checks the declaration-preserving RDF/XML save and reload and records the default native writer result.
+Normative compatible checks the exact singleton union reductions in the root, imported EXPRESS document and merged model.
+The closure verifies native propagation and the exact JavaScript RDF/XML refusal for the undeclared license annotation.
+Normative strict checks the typed refusal for that same annotation during loading and records the completed Java load.
+
+Use `--suite ifcowl-recorded` for the incomplete-import regression.
+It uses the historical EXPRESS stand-in and checks the exact 16 Java placeholder replacements in the direct source comparison, including the corresponding JavaScript restrictions.
+Use `--input building-smart-ifcowl --imports recorded` to reproduce the raw historical comparison.
+Publication qualification reconciles the versioned roster on both release routes and both platforms.
+
+- [EXPRESS publication](https://pi.pauwel.be/evoc/express_W3ID/20151211/index.html)
+- [LIST publication](https://pi.pauwel.be/evoc/list_W3ID/20151211/index.html)
+
+Use the standard direct-load comparison to test the original RDF/XML OWL-Time, SKOS and Turtle Gregorian time documents against Java OWLAPI 5.5.1.
+
+```sh
+npm run compare:java-js -- list --input w3c-owl-time-rdfxml --input w3c-skos --input w3c-time-gregorian --profile java-owlapi-5.5.1 --parsing-mode compatible
+```
+
+Use the same inputs with `prepare`, `run` and `verify`.
+The `webvowl-examples` differential suite compares the pinned raw FOAF, OntoViBe and SIOC models to released OWLAPI 5.5.1 in compatible parsing mode.
+Use `--suite webvowl-examples --profile java-owlapi-5.5.1 --parsing-mode compatible --scenario direct-load --imports mapped` with each action.
+OntoViBe also checks the model of its sole versioned import.
+The catalogue names the publishers, and its recovery index locates byte-identical Git blobs for the chooser's pinned line endings.
+Run them with `--profile normative-v1 --parsing-mode compatible` and `--profile normative-v1 --parsing-mode strict` to check the two normative parsing modes.
+The W3C SKOS and Gregorian time pins match the pre-declaration copies in Universal Ontology byte for byte.
+Gregorian time maps its import to the same pinned W3C RDF/XML document used by the OWL-Time case.
+Both JavaScript profiles in compatible parsing mode must match Java's direct ontology structure and import closure membership.
+The normative profile in strict mode must fail during loading with `UNSUPPORTED_CONSTRUCT` for the exact recorded ontology annotation, while Java completes the load.
+[Pinned W3C OWL-Time](https://github.com/w3c/sdw-time/blob/0ce7630471f2053cb4116d3361f90a9188ff04f6/rdf/time.rdf) · [Pinned W3C Gregorian time](https://github.com/w3c/sdw-time/blob/0ce7630471f2053cb4116d3361f90a9188ff04f6/rdf/time-gregorian.ttl) · [Universal Ontology declaration changes](https://github.com/Hadden-Industries/universal-ontology/commit/ef1d278d9c63b1b9fdb9047a8700d887c118051b)
+
+Use `--input pistoia-idmp --imports mapped --java-xml historical-idmp` for the same original IDMP document with the publisher's Commons and LCC imports.
+The catalogue pins 22 direct dependencies and the transitive LCC LanguageRepresentation ontology to [Commons 1.3](https://www.omg.org/spec/Commons/1.3/) and [LCC 1.2](https://www.omg.org/spec/LCC/1.2/).
+The mapped cases have separate IDs and leave the recorded stand-in cases in the qualification roster.
+
+The pinned Brick case in the Java profile verifies a duplicate ontology ID during load in both engines.
+The receipt requires the same recorded import mappings, the complete JavaScript collision candidate set and a native exception naming one of those IDs.
+Structural and writer comparisons are inapplicable after that load failure.
+
+The ten previously local-only prospect inputs use publisher retrieval under the 2026-11-23 project-owner clearance recorded in the catalogue.
+The clearance covers automated fixture retrieval, temporary runner caching and retained test reports.
+The recorded source bytes, document IRIs and import mappings identify those cases.
+
+The 2026-11-23 OBO acquisition records 22 new byte pins from publisher releases or publisher archives.
+Each row retains the historical acquisition reason and reported length alongside its new source.
+The wider suite keeps the recorded request IRI as the logical document base.
+GAZ's verified Zenodo archive declares `http://purl.obolibrary.org/obo/TEMP` in the OWL document.
+The shared client identifies the project to publishers.
+Zenodo serves GAZ from its fixed file endpoint, which accepts a generic file request.
+Preparation verifies all 1,308,877,129 bytes against the original SHA-256 before admitting the download for offline replay.
+[Zenodo client identification](https://developers.zenodo.org/#user-agent) · [GAZ release](https://zenodo.org/records/18247183)
+The OGG publisher's merged OWL download still returns HTTP 404.
+
+Use `--suite ogg-archive --profile java-owlapi-5.5.1 --imports mapped` to compare the archived OGG base, worm and fruit-fly source documents.
+Each case pins the OGG file and its own NCBI Taxonomy import from [SourceForge revision 67](https://sourceforge.net/p/ogg/code/67/tree/trunk/src/ontology/).
+The two subset cases verify both engines' stock XML entity-limit refusals.
+The base case requires a structural comparison.
+The archive cases have independent IDs, while the recorded merged OGG document has its own acquisition record.
+Use `--suite ogg-archive-entity-free` for Java-compatible structural comparisons of the worm and fruit-fly derivatives.
+Preparation expands internal XML entities from the pinned archive with `ExpandRdfXmlEntities.java` and verifies the resulting bytes before caching them.
+The recipe blocks external XML resources, preserves the logical document and taxonomy IRIs, and bounds output by the pinned byte length.
+The complete conversion measured 629,574 expansions and 20,589,401 aggregate entity code units for the worm file, and 483,923 expansions and 15,872,386 code units for the fruit-fly file.
+Each native case worker loads the corresponding original with the finite recipe allowance and compares its structure with the derivative.
+The shared harness also compares the Java and JavaScript models for every member of the derivative's import closure.
+
+The OGG sources credit Yongqun He, Yue Liu and Bin Zhao under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+The imported taxonomic material comes from [NCBI Taxonomy](https://obofoundry.org/ontology/ncbitaxon.html).
+
+Use `--input obo-ovae-entity-free` for Java-compatible direct-load measurements of OVAE.
+The same bounded recipe expands 24,184 internal entity references totalling 772,390 code units in the pinned original.
+The Java worker compares the resulting model with the original, and both engines benchmark the same expanded bytes.
+
+This corpus uses the Human Phenotype Ontology Consortium's HPO release of 2026-09-01.
+Credit [Köhler et al. (2014)](https://doi.org/10.1093/nar/gkt1026) and the [HPO licence](https://human-phenotype-ontology.github.io/license.html).
+
+Set `--cache` and `--output` to absolute paths outside the checkout.
+Select the complete JDK with `--java-home`.
+Local qualification of Temurin `25.0.5.1+2-LTS` uses `--java-selection 25.0.5+1.2`.
+The release workflows select their shared pin through `.java-version`.
+
+By default on Windows, the comparison command admits one run at a time into a Job Object.
+The default job cap is 3 GiB of committed memory with a 1.5 GiB Node old-space setting.
+Admission checks both available RAM and commit headroom.
+The launcher terminates the job if either drops below the reserve.
+Use `--no-memory-guard` or set `memoryGuard: false` in the `runComparison` environment to disable this job cap.
+Unguarded JS workers inherit the calling process's Node options.
+
+For a larger diagnostic, select one input and provide a process-tree budget and a Node heap that fits inside it.
+The combination `--memory-budget-mib 10240 --node-heap-mib 8192` gives the worker room to profile a representative load when Windows admits that envelope.
+Use `--java-heap-mib` when the JVM needs its own heap limit.
+The large-literal scenario accepts a single test format with `--format turtle` or the corresponding Functional Syntax, RDF/XML, or OWL/XML selection.
+
+Use `--scenario large-literal-rendering` to check the public Manchester object renderer.
+The installed Java-profile renderer and released Java must produce the same quoted 33,554,433-character literal.
+The default JS renderer must return a typed output-byte refusal on that literal.
+
+The `rdfxml-writer` suite uses the same Functional Syntax fixture for seven writer modes.
+Supply `--reference-checkout` with the built historical source revision in `pinned-version.json`.
+The suite checks the original layout and separately uses Java to verify the reloaded structure.
+
+The `canonical-vowl-dl` suite uses the same reference checkout.
+It runs the 20 Functional Syntax input sequences and verifies the native OWL 2 DL verdicts and the JS preserve-mode formal and source assessments against their original expectations.
+
+The `universal-ontology` collection uses the released OWLAPI classpath and published fixture pins.
+Use the same released classpath to verify its direct-load and closure cases.
+
+The `rdfxml-corpus` suite checks the source RDF/XML adapter and translator against the recorded Wine, GeoNames and Schema.org expectations.
+Use `prepare` with `--seed ID=PATH` for the original bytes, then run against the verified cache.
+These observations cover the JavaScript pipeline.
+
+The `format-performance` suite runs the 14 JavaScript format and mapping programs with their original sampling protocols.
+Use `--input` to select a program such as `rdfxml`.
+The suite retains the original samples and reports each program's result independently.
+
+The `public-api-behavior` suite includes loader and writer configuration defaults, no-op identity and chained copies.
+It compares the supported settings with released Java and checks the default JavaScript writer's copy policy separately.
+It also observes enacted mutations, same-profile foreign manager changes and the model state after a rejected operation.
+The ontology copy case records whether the destination is visible to its provider and which declarations survive a provider failure.
+The load publication case records import visibility and retained state after a syntax failure, followed by a successful retry on the same manager.
+The storage cases check target reuse, datatype parameters and retained failure bytes in Functional Syntax, Turtle, RDF/XML and OWL/XML.
+The literal construction case checks all 678 factory invocations against the released reference and the original observations.
+The query cases check deferred search consumption and import closure membership before and after changes.
+The parser cases check selected parser outcomes, RDF metadata, OWL/XML enumeration and named datatype restrictions.
+The profile identity case checks the selected manager, factory and configuration bindings and their state after a mismatched binding is refused.
+The locality case checks exact subclass edges included from a fixed seed, including the effect of filtering a link in the chain.
+The XML provider case verifies the configured expansion limits with a finite internal entity and checks an ordinary literal under the default JavaScript profile.
+The JSON-LD cases compare first-object and first-array parsing with released Java and exercise the provider's recorded context whitelist through the public manager.
+They also verify default context refusal, the normative context count, and authorization and reuse within the same JavaScript host authority.
+The transport cases run released Java and the selected Node package against owned loopback HTTP fixtures and an owned file.
+They compare redirect and attempt behavior, document base, compression fixtures, and JSON-LD context media, links and encodings, with separate host authorization checks.
+
+Use `--measure performance` for fresh-process working-set and warmed load samples.
+For a phase-isolated observation, select an input with `--load-only` and use the same selection for `run` and `verify`.
+The default samples both engines in alternating fresh processes and stops each load clock before reading the ontology summary.
+The summary digest covers the ontology and version IRIs, axiom and annotation counts, and direct import declarations.
+Use the separate structural comparison to establish model equivalence.
+Select `--load-engine java` or `--load-engine js` to measure just one runtime.
+Use `--source-transport string` or `--source-transport stream` to exercise an explicit JavaScript source.
+`--materialize-axioms` observes the public axiom collection after the load checkpoint.
+`--load-engine js --allocation-profile` records two V8 allocation profiles per diagnostic sample.
+The `-load.heapprofile` sample captures the live ontology after the load checkpoint.
+The other profile comes from process exit.
+On Windows the load-only route requires the memory job and records the selected heap and commit budgets.
+Run `node --test util/owlapi-reference/qualify-windows-memory-job.mjs` on Windows to exercise the actual process-tree cap with a bounded allocation.
+
+On Windows, run `node --test util/owlapi-reference/qualify-oversized-streams.mjs` to verify streaming input above the current V8 single-string limit.
+This opt-in transport test loads Functional Syntax, OWL/XML, RDF/XML and Turtle in sequential 512 MiB Jobs with a 160 MiB Node heap.
+Each document has two class declarations separated by 64 KiB ASCII chunks.
+The OWL/XML case also writes the same input to a temporary file, loads it through a manager using `NodeDocumentLoader`, and removes the file.
+Allow a little more than 512 MiB of free temporary disk space on the qualified runtime.
+
+A ratio requires equivalent untimed structural evidence at the selected profile and parsing mode on the same input.
+The verifier checks the requested sample counts and calculates the summary from the retained observations.
+Imported loads qualify for ratios only after independent agreement on every model in the loaded closure.
+Mixed or incomplete loads retain their diagnostic observations.
+The `api-benchmarks` suite carries the 70 generated workload IDs and their raw historical or live observations.
+Use `--benchmark-mode live` to collect fresh Java timings with the selected JDK and run the independent API witness on the same fixture sizes and source.
+Use the same `--candidate` directory for the API timings, their semantic witness, and the ontology comparisons.
+The API receipt binds the candidate, dependency graph, generator and effective fixture bytes.
+On Windows and Linux a live run also measures the process working set for each workload, using the ontology sampler.
+Each cold trial starts a fresh Node process for each selected profile and a fresh JVM for the shared Java baseline.
+The worker prepares the benchmark fixtures and pauses immediately before and after one invocation of the timed workload.
+Select the number of trials with `--cold-samples` (default 3).
+The memory summary reports the median process peak through that invocation, including runtime startup and fixture preparation.
+It also reports the working set at both checkpoints and the increase over the pre-invocation peak.
+The `memory/` receipts preserve the individual observations.
+Memory ratios require matching work and an independent semantic witness for the selected profile.
+Warm timing samples keep their engine-specific heap deltas as diagnostics.
+Each workload/profile row records a ratio only when its observations pass the equal-work checks.
+The subject and method columns identify the recorded Java baseline and its relationship to each JS observation.
+
+Use `--suite paired-corpus --measure structure,behavior,performance` for the catalogue's selected benchmark roots.
+The roster includes 75 OBO roots, four published Universal Ontology roots, four W3C inputs (SKOS, OWL-Time in Turtle and RDF/XML, and Gregorian time), and the six OWL sources behind WebVOWL’s packaged chooser entries.
+The [chooser profiling report](../../docs/performance/ontology-load-profiling/README.md) uses the four Universal Ontology roots and those six WebVOWL sources.
+The default run covers both JS profiles in strict and compatible modes using the same root and mapped import pins.
+Use `--suite paired-corpus --input <root-id>` to run all four configurations for one ontology.
+Split longer campaigns by root so each ontology stays in one attempt.
+Each attempt measures one fresh Java cold and warm series per distinct native load.
+Every JS configuration has its own timed series and independent untimed checks against Java.
+Each `performance.json` references the producing case and SHA-256 of its `java-performance.json`.
+Verification checks the input and import identities, Java settings, trial identities and execution before using the shared samples.
+Starting a new attempt measures a fresh baseline.
+Explicit profile and parsing mode selectors remain available for individual diagnostics.
+The catalogue also pins the effective RDF/XML derivatives used for FLOPO, TO, OMIT and OVAE.
+For paired Normative v1 RDF/XML roots larger than 32 MiB, the benchmark sets both `maxInputBytes` and `maxExpandedXmlBytes` to 64 MiB in strict and compatible modes.
+The second limit includes ordinary XML text.
+The untimed observation and each timed JS trial record the effective limits.
+To reproduce the public loader defaults, select the same root with `--input <root-id> --scenario direct-load --imports mapped` and the explicit profile and parsing mode.
+For a JS-only extension of an existing paired campaign, add `--js-performance-only` to the paired-corpus performance selection.
+This still runs the untimed Java comparison and records whether the two loads completed equivalent work.
+Its performance receipt contains only JS trials.
+Cross-engine ratios require a separately verified matching Java series.
+When a direct load consistently refuses a document, the sampler records its time and working set through refusal.
+The verifier checks the refusal category against the untimed observation and reports those measurements separately from successful loads.
+Run `prepare`, `run`, and `verify` with the same selection, retained candidate, Java runtime and sampling settings.
+
+`--benchmark-mode refresh --java-baseline <absolute-file>` replaces a complete Java baseline.
+`--benchmark-mode missing --java-baseline <absolute-file>` measures only missing workload IDs using the same generator, parameters, platform, Java version and OWLAPI distribution.
+Run `verify` with the same mode, baseline path and fixture selectors.
+The frozen API mode reads the rc.3 Java observations from their immutable Git revision for reproduction.
+Refresh and missing-row operations write to a caller-supplied path or the ignored campaign baseline directory.
+
+Use `--scenario strict-first` to measure a separate downstream retry.
+A successful strict load ends the sequence.
+A typed syntax, unsupported-construct or resource refusal starts a compatible load in a fresh manager on the same document.
+The Java-compatibility profile can aggregate parser errors.
+The runner retains their types and retries when every member of a nonempty aggregate is eligible.
+The report retains the observed attempts and labels the released Java direct load as a separate diagnostic baseline.
+
+The `release-semantics` selection derives its shadow roster from the catalogue and the recorded hold reasons.
+List the frozen shard IDs with `compare:java-js list --suite release-semantics`.
+Use `prepare`, `run`, or `verify` with `--shard ID` on the listed platform.
+A shard run uses the same installed candidate and Java classpath admission as its individual cases.
+The shard verifier retains the installed subject, oracle identity, roster hash and original report digest.
+Release tooling derives the same roster before npm dependencies are installed.
+It binds the candidate dependency to the verified tarball so the same installed graph compares across producer paths.
+Upload that verification JSON and the original `report.json` together under the exact producing job and attempt.
+The authenticated reader uses `verify --suite release-semantics --corpus-artifacts PATH` to recheck the original archive, admitted candidate and case coverage with read-only GitHub access.
+Record the candidate's original producing job and attempt, including when a later partial rerun retained that package.
+Promoted qualification can select a retained descriptor using the `corpus_qualification_artifact` dispatch input with its ID and SHA-256 joined by a colon.
+The archive contains only `corpus-qualification-input.json`.
+Fresh qualification consumes the descriptor produced in its own run through `CORPUS_QUALIFICATION_INPUT`.
+A complete authenticated roster produces qualification manifest schema 3, whose original artifacts and coverage are rechecked at staging.
+Mandatory corpus coverage begins after the full hosted shadow checks pass on both release routes.
+Its verifier consumes receipts after the producer artifacts and installed candidate have been authenticated.
+Accepted public behavior decisions without a registered case hold shadow qualification.
+The stock IDMP direct and closure cases each require the typed XML refusals from both runtimes and the recorded import behavior.
+Their dependent structure stages are inapplicable once those refusals are verified.
+For the Universal Ontology closure checks, Java merges the verified JavaScript models and compares that merge with the JavaScript closure.
+Both RDF/XML writer and reload results still contribute independent verdicts.
+Every active Universal Ontology closure case disables native missing-type generation for the structural check.
+The separate native default result retains the added declarations and its own reload verdict.
+The pinned Java-profile ePO, CGMES Equipment, IOF Core and ESCO closures use the same structural check and retain the native default result.
+Run the `js-closure-after-native-refusal` input with the normative profile and the closure scenario to check both independent outcomes.
+The stock Java load records `JAXP00010004`, the JavaScript writer round trip matches in the native comparator, and the cross-engine structure remains blocked.
+JavaScript stage failures retain their typed causes and the RDF statement when the parser reports one.
+Long diagnostic text retains a prefix and a digest.
 
 The official released Java OWLAPI 5.5.1 oracle, historical source-build pins and frozen performance timings retain their distinct identities.
 Use [the 0.1.0 roadmap](../../docs/plans/2026-10-29-0.1.0-release-reconciliation.md#4-java-toolchain-and-oracle-migration) to select the appropriate oracle and preserve old evidence.
+
+The `reference-behavior` suite registers 28 native Java observations.
+On Linux x64 it compares the 27 available observations with a capture from the previous Temurin patch on Linux.
+The Turtle writer emits platform line endings, so the comparison preserves the bytes and character counts specific to that host.
+The remaining resource-contract observation holds the suite open.
+The `reference-selected-api` suite uses the 15 original selected-API observations.
+[Linux reference capture](../../docs/development/java-toolchain/temurin-25.0.5-linux-x64-behavior.json) · [Native oracle issue](https://github.com/owlcs/owlapi/issues/1187)
 
 The `java-owlapi-5.5.1` behavior work uses the released `f760b3a4` authority,
 Central/source paired captures and the current
@@ -101,20 +443,22 @@ No import is dereferenced, and the existing native oracle compares all structure
 
 The Phase 3 Java reference pair is `fixtures/manchester/phase3-structural.omn` and `fixtures/manchester/phase3-structural.java.json`.
 The sibling `phase3-structural.ofn` is the project-owned Functional counterpart used for cross-syntax structural conformance.
-The Java snapshot deliberately preserves OWLAPI 5.5.1's comparison-facet result; the two standards-correct JavaScript differences are matched only by the exact fixture-scoped rules in `docs/compatibility/expected-differences.json`.
+The Manchester snapshot test selects `java-owlapi-5.5.1` and compares its range facets directly with the pinned Java output.
 
-The Phase 4 OWL/XML reference pair is `fixtures/owlxml/phase4-structural.owx` and `fixtures/owlxml/phase4-structural.java.json`. The sibling `phase4-structural.ofn` is the project-owned Functional counterpart used for cross-syntax structural conformance. The Java snapshot omits the anonymous individual inside one `ObjectOneOf`; JavaScript retains it as required by the W3C OWL/XML schema.
-That single semantic divergence is calculated as an atomic field and accepted only by its exact fixture-scoped expected-difference rule.
+The Phase 4 OWL/XML reference pair is `fixtures/owlxml/phase4-structural.owx` and `fixtures/owlxml/phase4-structural.java.json`.
+The Java compatibility test checks the pinned Java output, including the omitted anonymous individual inside one `ObjectOneOf`.
+The normative test compares OWL/XML with the sibling `phase4-structural.ofn` and checks that the anonymous individual is present.
 
 The Phase 5 RDF reference set is under `fixtures/rdf/`:
 
-- `phase5-structural.rdf` is the RDF/XML document loaded only by the Java oracle;
+- `phase5-structural.rdf` is the source document for the pinned Java snapshot;
 - `phase5-structural.dataset.json` is the independently constructed canonical RDF/JS quad fixture consumed directly by the JavaScript translator test;
 - `phase5-structural.ofn` is the project-owned Functional counterpart used for full cross-syntax structural comparison; and
 - `phase5-structural.java.json` is the pinned OWLAPI 5.5.1 structural snapshot.
 
 The Phase 5 differential deliberately does not parse the `.rdf` file in JavaScript: syntax parsing belongs to Phase 6.
-It compares the constructed dataset translation with the Functional ontology in full, then compares ontology identity, imports, counts and signature categories with the Java snapshot.
+The normative test compares the constructed dataset translation with the Functional ontology in full.
+The Java compatibility test compares ontology identity, imports, counts and signature categories with the Java snapshot.
 
 `phase5-malformed-list.rdf` is a separate black-box probe recording that OWLAPI 5.5.1 accepts the two pinned W3C Rational fixtures' malformed non-`rdf:nil` collection terminal.
 It is not a general compatibility fixture and does not authorize silent list repair.
@@ -212,8 +556,10 @@ Regression tests route an otherwise default-allowed context URL through a loopba
 
 Set `OWLAPI_REFERENCE_CHECKOUT` to an isolated checkout of the exact revision recorded in `pinned-version.json`.
 Its `sourcePathForPhase0Evidence` remains historical provenance and is not runtime configuration.
-The launcher verifies the configured checkout with Git before compiling the oracle.
-An explicitly configured missing build or mismatched revision fails; it is never treated as a skipped Java test.
+Alternatively, after building or restoring the verified pinned OWLAPI `5.5.1` (`b61ebe2da`) runtime closure once with `historical-reference-distribution.mjs materialize --reactor-targets <targets-dir> --maven-repository <m2-dir> --output <dist-dir>`, pass `--reference-distribution <dist-dir>` (or set `OWLAPI_REFERENCE_DISTRIBUTION`) so subsequent historical import-closure and writer-configuration checks verify the SHA-256-sealed JARs directly without touching another active Java branch/checkout.
+Set `OWLAPI_JAVA_BUILD_CACHE` or pass `--java-build-cache <dir>` (and `compare-java-js.mjs --java-build-cache <dir>`) to share one SHA-256-verified compiled helper class directory across processes while keeping per-run outputs, logs, and fresh JVMs isolated.
+The launcher verifies the configured checkout or distribution before compiling or reusing the helper oracle.
+An explicitly configured missing build, tampered JAR, ambiguous environment configuration, or mismatched revision fails; it is never treated as a skipped Java test.
 
 Build the reference and its runtime classpath with Maven from that checkout:
 
@@ -233,8 +579,8 @@ $env:OWLAPI_REFERENCE_CHECKOUT = "<pinned-owlapi-checkout>"
 node util/owlapi-reference/run-import-closure-contract.mjs --root <root-document> --catalog <catalog.xml> --verify-output <collapsed-document>
 ```
 
-The focused Jest suite uses that same environment variable to enable its Java integration tests.
-Without it, the portable launcher tests still run and Java integration tests are explicitly skipped; such a run is not oracle evidence.
+The focused Jest suites enable their Java integration tests with either `OWLAPI_REFERENCE_CHECKOUT` or `OWLAPI_REFERENCE_DISTRIBUTION`.
+With neither configured, the portable launcher tests still run and the Java integration tests are explicitly skipped.
 
 Standard output contains exactly one JSON object.
 It identifies the pinned revision and loaded OWLAPI version; lists closure member ontology/version IDs; reports expected and actual direct counts; records the anonymous-individual bijection size; classifies the comparison outcome and mismatch path; and includes catalog-resolution and zero-network evidence.
@@ -251,36 +597,36 @@ The synthetic fixture under `fixtures/import-closure/` deliberately combines a c
 Synthetic and real-family runs are permitted as provisional Task 14 development evidence before baseline reconciliation.
 Neither constitutes final release acceptance: fresh evidence from the reconciled candidate remains required after the pinned source-integration baseline and accepted Phase 21 commits are ancestors.
 
-### July source-driven parsing and import-closure reconciliation
+### Universal Ontology qualification
 
-Run `npm run test:universal-ontology -- --ontology-repository <checkout> --output <new-result-directory>`.
-This fail-closed command covers all four original July variants at Universal Ontology revision `e2c667f3584b8fb705671cada0fe205b1000b617`: ISO11179-3 edition 4, reference-data, core and extended.
-It consumes only original source blobs; historical `-full` documents and VOWL projections are not reference outputs.
+CI and release qualification use the ISO/IEC 11179-3 edition 4, Reference Data, Core and Extended roots.
+The [shared fixture catalogue](comparison-fixtures.json) pins the version once in the Universal Ontology collection and records the source fingerprints for each document.
+The comparator reads the versioned documents and published import copies through the shared fixture cache and maps each declared import to its pinned fixture.
+To switch versions, update the collection version and fixture fingerprints, along with any changed import membership.
 
-The report separates four parsing results (18 direct-document comparisons in their original import contexts) from eight fresh closure results (Functional Syntax and RDF/XML).
-Parsing includes each document's own annotations and imports.
-Closures retain only root ontology identity and ontology annotations, plus the structural union of direct axioms.
-All resolution remains offline.
+Use `npm run compare:java-js -- prepare --suite universal-ontology --profile normative-v1 --parsing-mode compatible --cache <absolute-cache>`.
+Then use `run` and `verify` with the same options, `--offline`, and a single absolute result directory.
+The suite checks seven source documents and four merged closures with released Java OWLAPI 5.5.1.
+It verifies each closure in Functional Syntax and RDF/XML, with offline import resolution and strict JavaScript reloads.
 
-Native Java OWLAPI owns structural equality and the independent merge of the compared JavaScript document models.
-Exact specification-grounded differences use the one expected-difference ledger; unknown, ambiguous or stale rules fail.
-Raw Java outcomes remain visible alongside reconciliation outcomes.
+The suite requires exact structural equality.
+The normative closure cases also require the expected import membership and clean source diagnostics.
+The lossless Java RDF/XML control disables `addMissingTypes` so the round trip preserves the admitted axiom set.
+The default Java writer's declaration additions are recorded separately.
 
-The [named OWL-Time restriction decision](../../docs/compatibility/july-ontology-reconciliation.md) explains why a reconciled pass for core/extended is not raw Java equality.
-July ledger rules apply to direct document differences, not to the closure root.
-Closure reconciliation instead requires `propagationEvidence` to match with no allowed differences after Java merges those reconciled document models.
-
-The standalone Java oracle exits with code 1 for unparsed source RDF and retains `SOURCE_UNPARSED_RDF`; only the qualification command adjudicates that evidence against the exact ledger.
-Do not treat a raw oracle exit as the reconciled result.
+Use `node scripts/verify-comparison-migration.mjs --jest <full-jest-report.json>` to check the required independent Jest assertions and probe inventory.
+[Migration inventory](../../docs/compatibility/comparison-runner-migration.json)
 
 Source mode records actual source bytes, including dirty changes.
 Optional `--candidate <directory>` installs the retained tarball with scripts disabled and verifies its digest before testing the public package.
+The runner uses the retained consumer lock when present.
+Use `--offline` on a prepared installation to require that lock and restrict npm to its local cache.
 This existing source/local-candidate mode does not fetch or qualify a public npm release.
 
-After publication, run the same command with `--registry-version 0.1.0-rc.1` to exercise the public-registry package.
+After publication, pass `--registry-version <exact-package-version>` to both `run` and `verify` to exercise the public-registry package.
 Place its `--output` directory outside the owlapi checkout; registry mode rejects an output under the repository, including ignored folders.
 The registry option cannot be combined with `--candidate` and rejects tags or version ranges.
-It creates an isolated consumer and empty cache, installs the exact native alias `npm:@hadden-industries/owlapi@0.1.0-rc.1`, verifies actual scoped identity/integrity and resolves only its installed public roots.
+It creates an isolated consumer and empty cache, installs the version declared in the repository package manifest, verifies its public registry integrity and resolves its installed public exports.
 
 The package has seven entry points; UO uses the five Java-shaped subpaths.
 After artifact publication and verification, UO tests authorized remote import retrieval and its complete contract, then verifies the generated standalone ontology offline with zero loader calls.
@@ -295,8 +641,9 @@ Node resolves and executes the real public modules; Jest asserts the returned ev
 This preserves concurrent imports and the exact production qualification path without depending on Jest's experimental VM module linker, which can reject shared concurrent imports on Node 22.
 Both supported Node lines run these same assertions; native failures and missing import mappings remain test failures.
 
-The required Node 24 CI job builds the exact Java revision with Maven, runs native oracle regressions, executes both July checks and retains their artifacts, including failures.
-This adds development evidence only; it does not change the release workflow or replace final qualification of the integrated scoped RC against the pinned baseline and Phase 21.
+CI and release use the shared ontology comparison action scoped to the Universal Ontology fixtures.
+Both workflows retain the diagnostics when a comparison fails.
+The installed release candidate also needs its own qualification on the protected release path.
 
 ### Local native build-input observations
 

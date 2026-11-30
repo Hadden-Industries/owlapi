@@ -1,4 +1,5 @@
 import { parseIri } from "@hyperjump/uri";
+import { SIMPLE_ASCII_IRI } from "../parsing/iriCharacters.js";
 import { ResourceLimitError } from "../../io/errors.js";
 import { ENTITY_KINDS, OWLObjectKind as K } from "../../model/kinds.js";
 import {
@@ -16,7 +17,17 @@ import {
   XSD_NAMESPACE as XSD,
 } from "../rdfjs/vocabulary.js";
 import { createProfileBudget } from "./budget.js";
-import { inspectProfileRules } from "./profileRules.js";
+import {
+  createProfileStepCursor,
+  createScopedNodeCursor,
+  scopedProfileAxioms,
+} from "./modelTraversal.js";
+import { usesNativeStructuralKeys } from "../../model/structural.js";
+import { readSnapshotAxioms } from "../model/ontologyState.js";
+import {
+  createProfileNodeInspector,
+  inspectProfileRules,
+} from "./profileRules.js";
 import { defaultBehaviorProfileDefinition } from "../behavior/ontologyBehaviorContext.js";
 import { inspectLiteral, isBuiltinDatatype } from "./datatypes.js";
 import { inspectFacet } from "./facets.js";
@@ -34,7 +45,6 @@ import { inspectSourceStructure } from "./sourceStructure.js";
 import {
   createStructuralValidator,
   validateStructuralShape,
-  hasValidatedStructuralShape,
   StructuralValidationError,
 } from "../model/structuralValidation.js";
 
@@ -85,25 +95,15 @@ const needsSimple = new Set([
   K.ASYMMETRIC_OBJECT_PROPERTY_AXIOM,
   K.DISJOINT_OBJECT_PROPERTIES_AXIOM,
 ]);
-const forbidsAnonymous = new Set([
-  K.SAME_INDIVIDUAL_AXIOM,
-  K.DIFFERENT_INDIVIDUALS_AXIOM,
-  K.NEGATIVE_OBJECT_PROPERTY_ASSERTION_AXIOM,
-  K.NEGATIVE_DATA_PROPERTY_ASSERTION_AXIOM,
-  K.OBJECT_ONE_OF,
-  K.OBJECT_HAS_VALUE,
-]);
 const statusOf = (violations, unresolved) =>
   violations.length ? "invalid" : unresolved.length ? "unverified" : "valid";
 const frozen = (entries) =>
   Object.freeze(entries.map((entry) => Object.freeze(entry)));
 const validIriStrings = new Set();
-// Two annotation-inspection modes per immutable snapshot, retaining only the
-// latest scope/source binding. Reports, limits and rule results are never cached.
-const preparedTraversals = new WeakMap();
 
 const isValidProfileIri = (iriString) => {
-  if (validIriStrings.has(iriString)) return true;
+  if (SIMPLE_ASCII_IRI.test(iriString) || validIriStrings.has(iriString))
+    return true;
   try {
     if (!iriString.isWellFormed()) return false;
     parseIri(iriString);
@@ -114,26 +114,13 @@ const isValidProfileIri = (iriString) => {
   }
 };
 
-const checkPreparedStep = (steps, index, budget) => {
-  const depth = steps[index];
-  if (depth < 0) return;
-  budget.depth(depth);
-  if (steps[index + 1] > budget.configuration.maxLiteralLength)
-    throw new ResourceLimitError("Literal validation size limit exceeded", {
-      resource: "profileLiteralLength",
-      limit: budget.configuration.maxLiteralLength,
-    });
-  for (let edges = steps[index + 2]; edges > 0; edges--) budget.check();
-};
-// Return an interrupted step without introducing a new promise continuation.
-function replayPreparedTraversal(steps, budget, start = 0) {
-  for (let index = start; index < steps.length; index += 3) {
-    budget.check();
-    if (budget.shouldYield()) return index;
-    checkPreparedStep(steps, index, budget);
-  }
-  return -1;
-}
+const ENTITY_BITS = new Map([
+  [K.CLASS, 1],
+  [K.DATATYPE, 2],
+  [K.OBJECT_PROPERTY, 4],
+  [K.DATA_PROPERTY, 8],
+  [K.ANNOTATION_PROPERTY, 16],
+]);
 
 const checkModel = async (
   ontology,
@@ -155,293 +142,271 @@ const checkModel = async (
   const unresolved = (code, detail = {}) =>
     unverified.push({ code, ...detail });
   if (!closure.complete) unresolved("IMPORT_CLOSURE_INCOMPLETE");
-  const axioms = [],
-    nodes = [],
-    anonymous = [];
+  const axioms = scopedProfileAxioms(members);
+  const anonymous = [];
   const declarations = new Set(),
+    declaredObjects = new Set(),
     entities = new Map(),
     definitions = new Map(),
     datatypeDependencies = new Map();
-  const pendingTraversals = [];
-  let allStructuresPrepared = true;
   try {
-    await budget.checkpoint(0);
+    const startYield = budget.checkpointSync(0);
+    if (startYield) await startYield;
     const sourceRoots = includeSource
       ? await inspectSourceStructure(members, budget, violate)
       : new Map();
+    let nodeCount = 0;
+    const noInterrupts =
+      budget.configuration.signal === undefined &&
+      budget.configuration.timeoutMs === null;
+    const untrusted = [];
     for (const member of members) {
-      const { snapshot, scope } = member;
-      const mode = validationPolicy.inspectsAnnotationValues ? 1 : 0;
-      const sourceVerified = member.status === "verified";
-      const previous = includeSource
-        ? undefined
-        : preparedTraversals.get(snapshot)?.[mode];
-      const cached =
-        previous?.scope === scope && previous.sourceVerified === sourceVerified
-          ? previous
-          : undefined;
-      const memberAxioms = [];
-      let axiomIndex = 0;
-      for (const axiom of snapshot.directAxioms) {
-        budget.check();
-        if (budget.shouldYield()) await budget.yieldTurn();
-        const entry = cached
-          ? cached.axioms[axiomIndex++]
-          : { value: axiom, scope };
-        axioms.push(entry);
-        if (!cached) memberAxioms.push(entry);
-      }
-      if (cached) {
-        // Replay each original visit/depth/array-edge charge in order. No
-        // aggregate charge can move an explicit exhaustion or abort boundary.
-        let replayIndex = replayPreparedTraversal(cached.steps, budget);
-        while (replayIndex >= 0) {
-          await budget.yieldTurn();
-          checkPreparedStep(cached.steps, replayIndex, budget);
-          replayIndex = replayPreparedTraversal(
-            cached.steps,
-            budget,
-            replayIndex + 3,
-          );
+      const stored = readSnapshotAxioms(member.snapshot);
+      if (noInterrupts) {
+        budget.check(stored.length);
+      } else {
+        for (let i = 0; i < stored.length; i++) {
+          budget.check();
+          if (budget.shouldYield()) await budget.yieldTurn();
         }
-        for (const node of cached.nodes) nodes.push(node);
-        continue;
       }
-      allStructuresPrepared = false;
-      let steps = includeSource ? null : [];
-      const memberNodes = [];
-      const pending = [
-        snapshot.ontologyID,
-        snapshot.authoredImportDeclarations,
-        snapshot.directOntologyAnnotations,
-        snapshot.directAxioms,
-        ...(sourceRoots.get(scope) ?? []),
-      ].map((value) => ({ value, depth: 0 }));
-      while (pending.length) {
-        budget.check();
-        if (budget.shouldYield()) await budget.yieldTurn();
-        const entry = pending.pop(),
-          value = entry.value;
-        if (!value || typeof value !== "object") {
-          steps?.push(-1, -1, 0);
-          continue;
-        }
-        if (
-          !validationPolicy.inspectsAnnotationValues &&
-          entry.annotationContext &&
-          [K.LITERAL, K.ANONYMOUS_INDIVIDUAL].includes(value.kind)
+      const stepCursor = createProfileStepCursor(
+        member,
+        sourceRoots,
+        validationPolicy,
+        { pooled: true },
+      );
+      try {
+        for (
+          let step = stepCursor.next();
+          step !== undefined;
+          step = stepCursor.next()
         ) {
-          // Skipped values need a pre-existing stable kind proof. Do not inspect
-          // or admit a value the Java profile intentionally leaves unchecked.
-          if (!hasValidatedStructuralShape(value)) steps = null;
-          steps?.push(-1, -1, 0);
-          continue;
-        }
-        budget.depth(entry.depth);
-        validateStructuralShape(value);
-        const stepIndex = steps?.length;
-        steps?.push(
-          entry.depth,
-          value.kind === K.LITERAL && typeof value.lexicalForm === "string"
-            ? value.lexicalForm.length
-            : -1,
-          0,
-        );
-        if (Array.isArray(value)) {
-          for (const child of value) {
-            budget.check();
-            if (steps) steps[stepIndex + 2] += 1;
-            pending.push({ ...entry, value: child, depth: entry.depth + 1 });
+          budget.check();
+          if (budget.shouldYield()) await budget.yieldTurn();
+          if (step.skipped) continue;
+          budget.depth(step.depth);
+          if (!step.trusted && !step.virtual)
+            validateStructuralShape(step.value);
+          if (step.sequence) {
+            for (let i = 0; i < step.value.length; i++) budget.check();
+            continue;
           }
-          continue;
+          if (!step.trusted)
+            untrusted.push({ index: nodeCount, value: step.value });
+          nodeCount++;
+          if (
+            step.value.kind === K.LITERAL &&
+            typeof step.value.lexicalForm === "string" &&
+            step.value.lexicalForm.length >
+              budget.configuration.maxLiteralLength
+          )
+            throw new ResourceLimitError(
+              "Literal validation size limit exceeded",
+              {
+                resource: "profileLiteralLength",
+                limit: budget.configuration.maxLiteralLength,
+              },
+            );
         }
-        const node = {
-          ...entry,
-          scope,
-          value,
-          sourceVerified: member.status === "verified",
-        };
-        nodes.push(node);
-        if (steps) memberNodes.push(node);
-        if (
-          value.kind === K.LITERAL &&
-          typeof value.lexicalForm === "string" &&
-          value.lexicalForm.length > budget.configuration.maxLiteralLength
-        )
-          throw new ResourceLimitError(
-            "Literal validation size limit exceeded",
-            {
-              resource: "profileLiteralLength",
-              limit: budget.configuration.maxLiteralLength,
-            },
-          );
-        // Shape admission above guarantees own data fields. Keep their native
-        // order while avoiding a temporary [key, value] pair for every edge.
-        for (const field of Object.keys(value)) {
-          const child = value[field];
-          if (!child || typeof child !== "object") continue;
-          pending.push({
-            value: child,
-            parent: value,
-            field,
-            annotationContext:
-              entry.annotationContext ||
-              value.kind === K.ANNOTATION ||
-              (value.kind === K.ANNOTATION_ASSERTION_AXIOM &&
-                field === "value"),
-            depth: entry.depth + 1,
-            anonymousForbidden:
-              entry.anonymousForbidden ??
-              (forbidsAnonymous.has(value.kind) ? value.kind : undefined),
-            definition:
-              value.kind === K.DATATYPE_DEFINITION_AXIOM &&
-              field === "dataRange"
-                ? value.datatype
-                : entry.definition,
-          });
-        }
+      } finally {
+        stepCursor.close();
       }
-      if (steps)
-        pendingTraversals.push({
-          snapshot,
-          mode,
-          scope,
-          sourceVerified,
-          axioms: memberAxioms,
-          nodes: memberNodes,
-          steps,
-        });
     }
+    // Preserve reverse admission and cancellation points. Factory-proven
+    // snapshots need no retained per-node validation records.
     const validateStructure = createStructuralValidator();
-    for (let index = nodes.length - 1; index >= 0; index -= 1) {
-      budget.check();
-      if (budget.shouldYield()) await budget.yieldTurn();
-      if (!allStructuresPrepared) validateStructure(nodes[index].value);
+    if (untrusted.length > 0) {
+      for (let index = nodeCount - 1; index >= 0; index--) {
+        budget.check();
+        if (budget.shouldYield()) await budget.yieldTurn();
+        if (untrusted.at(-1)?.index === index)
+          validateStructure(untrusted.pop().value);
+      }
+    } else if (noInterrupts) {
+      budget.check(nodeCount);
+    } else {
+      for (let index = nodeCount - 1; index >= 0; index--) {
+        budget.check();
+        if (budget.shouldYield()) await budget.yieldTurn();
+      }
     }
-    // Publish only after complete immutable shape/structure admission. Source
-    // assessment retains its own uncached traversal and provenance checks.
-    for (const entry of pendingTraversals) {
-      const variants = preparedTraversals.get(entry.snapshot) ?? [];
-      variants[entry.mode] = Object.freeze({
-        scope: entry.scope,
-        sourceVerified: entry.sourceVerified,
-        axioms: Object.freeze(entry.axioms.map(Object.freeze)),
-        nodes: Object.freeze(entry.nodes.map(Object.freeze)),
-        steps: Object.freeze(entry.steps),
-      });
-      preparedTraversals.set(entry.snapshot, variants);
-    }
-    if (profile !== "DL")
-      await inspectProfileRules(
+    const allTrusted = untrusted.length === 0 && usesNativeStructuralKeys();
+    const entityLookupKey = (entity) =>
+      allTrusted
+        ? `${entity.kind}\0${entity.iri.value}`
+        : entity.structuralKey();
+    const literalLookupKey = (literal) =>
+      allTrusted
+        ? `${literal.datatype.iri.value}\0${literal.language}\0${literal.lexicalForm}`
+        : literal.structuralKey();
+    const rulesStart = violations.length;
+    const fuseProfileNodes = profile !== "DL";
+    if (profile !== "DL") {
+      const rules = inspectProfileRules(
         profile,
         axioms,
-        nodes,
+        undefined,
         budget,
         violate,
         validationPolicy,
+        { members, sourceRoots, allTrusted, skipNodes: fuseProfileNodes },
       );
-    for (const { value: axiom } of axioms) {
-      budget.check();
-      if (budget.shouldYield()) await budget.yieldTurn();
-      if (axiom.kind === K.DECLARATION_AXIOM)
-        declarations.add(axiom.entity.structuralKey());
-      if (axiom.kind === K.DATATYPE_DEFINITION_AXIOM) {
-        const iri = axiom.datatype.iri.value;
-        if (!definitions.has(iri)) definitions.set(iri, new Set());
-        definitions.get(iri).add(axiom.structuralKey());
+      if (rules) await rules;
+    }
+    const profileNodeViolations = [];
+    const profileNodeVisitor = fuseProfileNodes
+      ? createProfileNodeInspector(
+          profile,
+          budget,
+          (code, detail = {}) =>
+            profileNodeViolations.push({ code, ...detail }),
+          validationPolicy,
+        )
+      : undefined;
+    for (let m = 0; m < members.length; m++) {
+      const stored = readSnapshotAxioms(members[m].snapshot);
+      for (let i = 0; i < stored.length; i++) {
+        const axiom = stored.valueAt(i);
+        budget.check();
+        if (budget.shouldYield()) await budget.yieldTurn();
+        if (axiom.kind === K.DECLARATION_AXIOM) {
+          if (allTrusted) declaredObjects.add(axiom.entity);
+          declarations.add(entityLookupKey(axiom.entity));
+        }
+        if (axiom.kind === K.DATATYPE_DEFINITION_AXIOM) {
+          const iri = axiom.datatype.iri.value;
+          if (!definitions.has(iri)) definitions.set(iri, new Set());
+          definitions.get(iri).add(axiom.structuralKey());
+        }
       }
     }
-    for (const node of nodes) {
-      budget.check();
-      if (budget.shouldYield()) await budget.yieldTurn();
-      const { value, scope } = node;
-      if (value.kind === K.ONTOLOGY_ID)
-        for (const iri of [value.ontologyIRI, value.versionIRI]) {
-          if (iri && reserved(iri.value))
-            violate("RESERVED_ONTOLOGY_IRI", { scope, iri: iri.value });
-        }
-      if (value.kind === K.IRI) {
-        if (!isValidProfileIri(value.value)) violate("IRI_INVALID", { scope });
-        continue;
-      }
-      if (entityKinds.has(value.kind)) {
-        const iri = value.iri.value;
-        if (!entities.has(iri)) entities.set(iri, new Set());
-        entities.get(iri).add(value.kind);
+    const firstNodeCursor = createScopedNodeCursor(
+      members,
+      sourceRoots,
+      validationPolicy,
+    );
+    try {
+      for (
+        let node = firstNodeCursor.next();
+        node !== undefined;
+        node = firstNodeCursor.next()
+      ) {
+        budget.check(fuseProfileNodes ? 2 : 1);
+        if (budget.shouldYield()) await budget.yieldTurn();
+        const { value, scope } = node;
         if (
-          reserved(iri) &&
-          !builtin(value) &&
-          !(
-            value.kind === K.DATATYPE &&
-            validationPolicy.allowsUnknownXsdDatatypes &&
-            iri.startsWith(XSD)
+          profile === "DL" &&
+          value.kind === K.SWRL_RULE &&
+          !validationPolicy.allowsSwrlRulesInDl
+        )
+          violate("PROFILE_AXIOM_NOT_ALLOWED", { scope, kind: value.kind });
+        if (value.kind === K.ONTOLOGY_ID) {
+          if (value.ontologyIRI && reserved(value.ontologyIRI.value))
+            violate("RESERVED_ONTOLOGY_IRI", {
+              scope,
+              iri: value.ontologyIRI.value,
+            });
+          if (value.versionIRI && reserved(value.versionIRI.value))
+            violate("RESERVED_ONTOLOGY_IRI", {
+              scope,
+              iri: value.versionIRI.value,
+            });
+        }
+        if (value.kind === K.IRI) {
+          if (!isValidProfileIri(value.value))
+            violate("IRI_INVALID", { scope });
+          continue;
+        }
+        if (profileNodeVisitor) profileNodeVisitor(node);
+        if (entityKinds.has(value.kind)) {
+          const iri = value.iri.value;
+          const bit = ENTITY_BITS.get(value.kind);
+          const prev = entities.get(iri) ?? 0;
+          if (Math.floor(prev / bit) % 2 === 0) entities.set(iri, prev + bit);
+          if (
+            reserved(iri) &&
+            !builtin(value) &&
+            !(
+              value.kind === K.DATATYPE &&
+              validationPolicy.allowsUnknownXsdDatatypes &&
+              iri.startsWith(XSD)
+            )
           )
-        )
-          violate("RESERVED_ENTITY_IRI", { scope, iri, kind: value.kind });
-        if (value.kind === K.DATATYPE && node.definition) {
-          const definition = node.definition.iri.value;
-          if (!datatypeDependencies.has(definition))
-            datatypeDependencies.set(definition, new Set());
-          datatypeDependencies.get(definition).add(iri);
+            violate("RESERVED_ENTITY_IRI", { scope, iri, kind: value.kind });
+          if (value.kind === K.DATATYPE && node.definition) {
+            const definition = node.definition.iri.value;
+            if (!datatypeDependencies.has(definition))
+              datatypeDependencies.set(definition, new Set());
+            datatypeDependencies.get(definition).add(iri);
+          }
         }
-      }
-      if (value.kind === K.ANONYMOUS_INDIVIDUAL) {
-        anonymous.push(node);
+        if (value.kind === K.ANONYMOUS_INDIVIDUAL) {
+          if (validationPolicy.checksAnonymousStructure)
+            anonymous.push({ value, scope });
+          if (
+            validationPolicy.checksAnonymousStructure &&
+            node.anonymousForbidden
+          )
+            violate("ANONYMOUS_INDIVIDUAL_POSITION", {
+              scope,
+              kind: node.anonymousForbidden,
+            });
+        }
+        const setField = minimumTwoSetFields.get(value.kind);
+        if (value.kind === K.OBJECT_ONE_OF && value.individuals.length === 0)
+          violate("SET_CONSTRUCTOR_ARITY", { scope, kind: value.kind });
+        if (setField && value[setField].length < 2) {
+          const original = readSourceArity(value);
+          violate(
+            "SET_CONSTRUCTOR_ARITY",
+            { scope, kind: value.kind },
+            node.sourceVerified &&
+              original?.field === setField &&
+              original.originalCount >= original.minimum,
+          );
+        }
         if (
-          validationPolicy.checksAnonymousStructure &&
-          node.anonymousForbidden
+          value.kind === K.DATA_PROPERTY &&
+          value.iri.value === OWL + "topDataProperty" &&
+          (validationPolicy.topDataPropertyRestriction === "not-sub-property"
+            ? node.parent?.kind === K.SUB_DATA_PROPERTY_AXIOM &&
+              node.field === "subProperty"
+            : !(
+                node.parent?.kind === K.SUB_DATA_PROPERTY_AXIOM &&
+                node.field === "superProperty"
+              ))
         )
-          violate("ANONYMOUS_INDIVIDUAL_POSITION", {
-            scope,
-            kind: node.anonymousForbidden,
-          });
+          violate("TOP_DATA_PROPERTY_POSITION", { scope });
+        if (
+          validationPolicy.requiresUnaryDataRanges &&
+          (value.kind === K.DATA_SOME_VALUES_FROM ||
+            value.kind === K.DATA_ALL_VALUES_FROM) &&
+          value.properties.length !== 1
+        )
+          violate("DATA_RANGE_ARITY", { scope, kind: value.kind });
       }
-      const setField = minimumTwoSetFields.get(value.kind);
-      if (value.kind === K.OBJECT_ONE_OF && value.individuals.length === 0)
-        violate("SET_CONSTRUCTOR_ARITY", { scope, kind: value.kind });
-      if (setField && value[setField].length < 2) {
-        const original = readSourceArity(value);
-        violate(
-          "SET_CONSTRUCTOR_ARITY",
-          { scope, kind: value.kind },
-          node.sourceVerified &&
-            original?.field === setField &&
-            original.originalCount >= original.minimum,
-        );
+    } finally {
+      firstNodeCursor.close?.();
+      if (profileNodeViolations.length > 0) {
+        const tail = violations.slice(rulesStart);
+        violations.length = rulesStart;
+        for (let i = 0; i < profileNodeViolations.length; i++)
+          violations.push(profileNodeViolations[i]);
+        for (let i = 0; i < tail.length; i++) violations.push(tail[i]);
       }
-      if (
-        value.kind === K.DATA_PROPERTY &&
-        value.iri.value === OWL + "topDataProperty" &&
-        (validationPolicy.topDataPropertyRestriction === "not-sub-property"
-          ? node.parent?.kind === K.SUB_DATA_PROPERTY_AXIOM &&
-            node.field === "subProperty"
-          : !(
-              node.parent?.kind === K.SUB_DATA_PROPERTY_AXIOM &&
-              node.field === "superProperty"
-            ))
-      )
-        violate("TOP_DATA_PROPERTY_POSITION", { scope });
-      if (
-        validationPolicy.requiresUnaryDataRanges &&
-        (value.kind === K.DATA_SOME_VALUES_FROM ||
-          value.kind === K.DATA_ALL_VALUES_FROM) &&
-        value.properties.length !== 1
-      )
-        violate("DATA_RANGE_ARITY", { scope, kind: value.kind });
     }
-    for (const [iri, kinds] of entities) {
+    for (const [iri, mask] of entities) {
       budget.check();
       if (budget.shouldYield()) await budget.yieldTurn();
-      if (
-        Number(kinds.has(K.OBJECT_PROPERTY)) +
-          Number(kinds.has(K.DATA_PROPERTY)) +
-          Number(kinds.has(K.ANNOTATION_PROPERTY)) >
-        1
-      )
+      const hasObject = mask % 8 >= 4;
+      const hasData = mask % 16 >= 8;
+      const hasAnnotation = mask >= 16;
+      if (Number(hasObject) + Number(hasData) + Number(hasAnnotation) > 1)
         violate("PROPERTY_CATEGORY_COLLISION", { iri });
-      if (kinds.has(K.CLASS) && kinds.has(K.DATATYPE))
+      if (mask % 2 === 1 && mask % 4 >= 2)
         violate("CLASS_DATATYPE_COLLISION", { iri });
-      if (kinds.has(K.DATATYPE)) {
+      if (mask % 4 >= 2) {
         const count = definitions.get(iri)?.size ?? 0;
         if (
           validationPolicy.requiresUniqueDatatypeDefinition
@@ -453,114 +418,159 @@ const checkModel = async (
           violate("DATATYPE_DEFINITION_COUNT", { iri, count });
       }
     }
-    for (const from of datatypeDependencies.keys())
-      if (
-        (await reachable(datatypeDependencies, from, budget, false)).has(from)
-      )
-        violate("CYCLIC_DATATYPE_DEFINITION", { iri: from });
-    const nonsimple = await inspectPropertyHierarchy(axioms, budget, violate);
+    for (const from of datatypeDependencies.keys()) {
+      let dep = reachable(datatypeDependencies, from, budget, false);
+      if (!(dep instanceof Set)) dep = await dep;
+      if (dep.has(from)) violate("CYCLIC_DATATYPE_DEFINITION", { iri: from });
+    }
+    let nonsimple = inspectPropertyHierarchy(axioms, budget, violate, members);
+    if (!(nonsimple instanceof Set)) nonsimple = await nonsimple;
     const checkedLiterals = new Set(),
       checkedEntities = new Set();
-    for (const node of nodes) {
-      budget.check();
-      if (budget.shouldYield()) await budget.yieldTurn();
-      const { value, scope } = node;
-      if (value.kind === K.IRI) continue;
-      if (
-        entityKinds.has(value.kind) &&
-        value.kind !== K.NAMED_INDIVIDUAL &&
-        !builtin(value) &&
-        !declarations.has(value.structuralKey())
+    const secondNodeCursor = createScopedNodeCursor(
+      members,
+      sourceRoots,
+      validationPolicy,
+      { skipIris: true },
+    );
+    try {
+      for (
+        let node = secondNodeCursor.next();
+        node !== undefined;
+        node = secondNodeCursor.next()
       ) {
-        const key = `${scope}:${value.structuralKey()}`;
-        if (!checkedEntities.has(key))
-          violate(
-            "UNDECLARED_ENTITY",
-            { scope, iri: value.iri.value, kind: value.kind },
-            node.sourceVerified,
-          );
-        checkedEntities.add(key);
-      }
-      if (needsSimple.has(value.kind)) {
-        for (const property of value.properties ?? [value.property]) {
-          if (nonsimple.has(propertyKey(property)))
-            violate("NONSIMPLE_OBJECT_PROPERTY", {
-              scope,
-              kind: value.kind,
-              property: propertyKey(property),
-            });
+        budget.check(1 + secondNodeCursor.drainSkipped());
+        if (budget.shouldYield()) await budget.yieldTurn();
+        const { value, scope } = node;
+        if (value.kind === K.IRI) continue;
+        if (
+          entityKinds.has(value.kind) &&
+          value.kind !== K.NAMED_INDIVIDUAL &&
+          !(allTrusted && declaredObjects.has(value)) &&
+          !builtin(value)
+        ) {
+          const eKey = entityLookupKey(value);
+          if (!declarations.has(eKey)) {
+            const key = `${scope}:${eKey}`;
+            if (!checkedEntities.has(key))
+              violate(
+                "UNDECLARED_ENTITY",
+                { scope, iri: value.iri.value, kind: value.kind },
+                node.sourceVerified,
+              );
+            checkedEntities.add(key);
+          }
         }
-      }
-      if (
-        value.kind === K.LITERAL &&
-        !checkedLiterals.has(value.structuralKey())
-      ) {
-        checkedLiterals.add(value.structuralKey());
-        if (definitions.has(value.datatype.iri.value))
-          violate("DEFINED_DATATYPE_LITERAL", {
-            scope,
-            datatype: value.datatype.iri.value,
-          });
-        else {
-          let result =
-            validationPolicy.literalValidation === "java-pattern"
-              ? inspectJavaLiteral(value)
-              : inspectLiteral(value, budget.configuration, budget);
-          // Inspectors return an own status record or asynchronous XML work.
-          // The global Promise constructor can be replaced by instrumentation.
-          if (!Object.hasOwn(result, "status")) result = await result;
-          if (result.status === "invalid")
-            violate(result.rule, { scope, datatype: value.datatype.iri.value });
-          if (result.status === "unverified")
-            unresolved(result.rule, {
+        if (nonsimple.size > 0 && needsSimple.has(value.kind)) {
+          if (value.properties) {
+            for (let i = 0; i < value.properties.length; i++) {
+              const pKey = propertyKey(value.properties[i]);
+              if (nonsimple.has(pKey))
+                violate("NONSIMPLE_OBJECT_PROPERTY", {
+                  scope,
+                  kind: value.kind,
+                  property: pKey,
+                });
+            }
+          } else {
+            const pKey = propertyKey(value.property);
+            if (nonsimple.has(pKey))
+              violate("NONSIMPLE_OBJECT_PROPERTY", {
+                scope,
+                kind: value.kind,
+                property: pKey,
+              });
+          }
+        }
+        if (value.kind === K.LITERAL) {
+          const lKey = literalLookupKey(value);
+          if (!checkedLiterals.has(lKey)) {
+            checkedLiterals.add(lKey);
+            if (definitions.has(value.datatype.iri.value)) {
+              violate("DEFINED_DATATYPE_LITERAL", {
+                scope,
+                datatype: value.datatype.iri.value,
+              });
+            } else {
+              let result =
+                validationPolicy.literalValidation === "java-pattern"
+                  ? inspectJavaLiteral(value)
+                  : inspectLiteral(value, budget.configuration, budget);
+              // Inspectors return an own status record or asynchronous XML work.
+              // The global Promise constructor can be replaced by instrumentation.
+              if (!Object.hasOwn(result, "status")) result = await result;
+              if (result.status === "invalid")
+                violate(result.rule, {
+                  scope,
+                  datatype: value.datatype.iri.value,
+                });
+              if (result.status === "unverified")
+                unresolved(result.rule, {
+                  scope,
+                  datatype: value.datatype.iri.value,
+                });
+            }
+          }
+        }
+        if (value.kind === K.DATATYPE_RESTRICTION) {
+          if (
+            !isBuiltinDatatype(value.datatype.iri.value) &&
+            validationPolicy.definedDatatypeRestrictionOutcome === "exception"
+          )
+            throw new RangeError(
+              "The restricted datatype is not a built in datatype",
+            );
+          if (!isBuiltinDatatype(value.datatype.iri.value)) {
+            violate("DEFINED_DATATYPE_RESTRICTION", {
               scope,
               datatype: value.datatype.iri.value,
             });
+          } else {
+            for (const facet of value.facetRestrictions) {
+              budget.check();
+              if (budget.shouldYield()) await budget.yieldTurn();
+              const result = validationPolicy.checksFacetValueSpace
+                ? await inspectFacet(
+                    value.datatype,
+                    facet,
+                    budget.configuration,
+                    budget,
+                  )
+                : inspectJavaFacet(value.datatype, facet);
+              if (result.status === "invalid")
+                violate(result.rule, {
+                  scope,
+                  datatype: value.datatype.iri.value,
+                  facet: facet.facet.value,
+                });
+              if (result.status === "unverified")
+                unresolved(result.rule, {
+                  scope,
+                  datatype: value.datatype.iri.value,
+                  facet: facet.facet.value,
+                });
+            }
+          }
         }
       }
-      if (value.kind === K.DATATYPE_RESTRICTION) {
-        if (
-          !isBuiltinDatatype(value.datatype.iri.value) &&
-          validationPolicy.definedDatatypeRestrictionOutcome === "exception"
-        )
-          throw new RangeError(
-            "The restricted datatype is not a built in datatype",
-          );
-        if (!isBuiltinDatatype(value.datatype.iri.value))
-          violate("DEFINED_DATATYPE_RESTRICTION", {
-            scope,
-            datatype: value.datatype.iri.value,
-          });
-        else
-          for (const facet of value.facetRestrictions) {
-            budget.check();
-            if (budget.shouldYield()) await budget.yieldTurn();
-            const result = validationPolicy.checksFacetValueSpace
-              ? await inspectFacet(
-                  value.datatype,
-                  facet,
-                  budget.configuration,
-                  budget,
-                )
-              : inspectJavaFacet(value.datatype, facet);
-            if (result.status === "invalid")
-              violate(result.rule, {
-                scope,
-                datatype: value.datatype.iri.value,
-                facet: facet.facet.value,
-              });
-            if (result.status === "unverified")
-              unresolved(result.rule, {
-                scope,
-                datatype: value.datatype.iri.value,
-                facet: facet.facet.value,
-              });
-          }
-      }
+      const tailSkipped = secondNodeCursor.drainSkipped();
+      if (tailSkipped > 0) budget.check(tailSkipped);
+    } finally {
+      secondNodeCursor.close();
     }
-    if (validationPolicy.checksAnonymousStructure)
-      await inspectAnonymousGraph(axioms, anonymous, budget, violate);
+    if (validationPolicy.checksAnonymousStructure) {
+      const anon = inspectAnonymousGraph(
+        axioms,
+        anonymous,
+        budget,
+        violate,
+        members,
+      );
+      if (anon) await anon;
+    }
     await budget.checkpoint(0);
+    await Promise.resolve();
+    budget.check(0);
   } catch (error) {
     if (error instanceof StructuralValidationError)
       violate("STRUCTURAL_OBJECT_INVALID");

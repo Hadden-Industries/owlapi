@@ -1,0 +1,1336 @@
+{
+  "id": "personasonto",
+  "definition": {
+    "schemaVersion": 1,
+    "scenario": "direct-load",
+    "scenarioVersion": 1,
+    "input": {
+      "byteLength": 74550,
+      "documentIRI": "http://blankdots.com/open/personasonto.owl",
+      "id": "personasonto",
+      "sha256": "f38d4d259a922046c3de70010b84a6a922c5f1cbed5ead315a8007e29a461102",
+      "syntax": "owlxml"
+    },
+    "imports": [
+      {
+        "byteLength": 11430,
+        "documentIRI": "https://haddenindustries.com/ontology/external/protege-dc.owl",
+        "id": "protege-dc",
+        "ontologyIRI": "http://protege.stanford.edu/plugins/owl/dc/protege-dc.owl",
+        "sha256": "940b3992b2255d901e20839e930351b71bb10eef2f1d6550d54cefca28a67194",
+        "syntax": "rdfxml"
+      }
+    ],
+    "importPolicy": "mapped",
+    "observationPoint": "public-direct-load"
+  },
+  "cases": [
+    {
+      "caseId": "30ea3714f6a8884f1fc9afe5739f18e3516e94083d65367fff2410da367e66bf",
+      "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96",
+      "subject": "fd706d6ba36ceef2575ddd68fb19dfe0a5f1254d85968c950a0ebaff6f25a9fd",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "jsLoaderOptions": {
+          "remoteImports": true,
+          "remoteJsonLdContexts": false
+        },
+        "parsingMode": "strict"
+      },
+      "status": "incomplete",
+      "measures": {
+        "behavior": "incomplete",
+        "performance": "diagnostic-only",
+        "structure": "blocked"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://blankdots.com/open/personasonto.owl",
+          "parsingMode": "strict",
+          "remoteImports": true,
+          "remoteJsonLdContexts": false,
+          "syntax": "owlxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "category": "OWL_SYNTAX_ERROR",
+          "details": {
+            "observed": 2
+          },
+          "message": "An RDF graph cannot identify more than one OWL ontology header",
+          "phase": "load",
+          "status": "failed"
+        },
+        "importRequests": [
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/external/protege-dc.owl",
+            "ontologyIRI": "http://protege.stanford.edu/plugins/owl/dc/protege-dc.owl"
+          }
+        ],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "documentIRI": "http://blankdots.com/open/personasonto.owl",
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "owlxml",
+          "format": "OWLXMLDocumentFormat",
+          "missingImports": "THROW_EXCEPTION"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://blankdots.com/open/personasonto.owl",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 455,
+              "directImports": 1,
+              "ontologyAnnotations": 9,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://protege.stanford.edu/plugins/owl/dc/protege-dc.owl"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://blankdots.com/open/personasonto.owl",
+                "versionIRI": null
+              },
+              {
+                "ontologyIRI": "http://protege.stanford.edu/plugins/owl/dc/protege-dc.owl",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "documentComparisons": [
+          {
+            "documentIRI": "http://blankdots.com/open/personasonto.owl",
+            "comparison": {
+              "reason": "JS direct model is unavailable",
+              "status": "blocked"
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/external/protege-dc.owl",
+            "comparison": {
+              "reason": "JS direct model is unavailable",
+              "status": "blocked"
+            },
+            "unparsedRdf": []
+          }
+        ],
+        "structure": {
+          "reason": "JS Functional model is unavailable",
+          "status": "blocked"
+        },
+        "importRequests": {
+          "http://protege.stanford.edu/plugins/owl/dc/protege-dc.owl": "https://haddenindustries.com/ontology/external/protege-dc.owl"
+        },
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "category": "OWL_SYNTAX_ERROR",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5044819,
+                "heapTotalBytes": 30756864,
+                "heapUsedBytes": 20873736,
+                "peakRssBytes": 94904320,
+                "phase": "before",
+                "rssBytes": 94392320
+              },
+              {
+                "arrayBufferBytes": 514461,
+                "externalBytes": 5148220,
+                "heapTotalBytes": 38854656,
+                "heapUsedBytes": 22275256,
+                "peakRssBytes": 103215104,
+                "phase": "after",
+                "rssBytes": 103215104
+              }
+            ],
+            "details": {
+              "observed": 2
+            },
+            "message": "An RDF graph cannot identify more than one OWL ontology header",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              67663700
+            ],
+            "sampleId": "js-cold-0",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "OWL_SYNTAX_ERROR",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5044819,
+                "heapTotalBytes": 31019008,
+                "heapUsedBytes": 21108888,
+                "peakRssBytes": 94986240,
+                "phase": "before",
+                "rssBytes": 94588928
+              },
+              {
+                "arrayBufferBytes": 514461,
+                "externalBytes": 5148220,
+                "heapTotalBytes": 39116800,
+                "heapUsedBytes": 22330448,
+                "peakRssBytes": 103215104,
+                "phase": "after",
+                "rssBytes": 103112704
+              }
+            ],
+            "details": {
+              "observed": 2
+            },
+            "message": "An RDF graph cannot identify more than one OWL ontology header",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              67733400
+            ],
+            "sampleId": "js-cold-1",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "OWL_SYNTAX_ERROR",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 278271,
+                "externalBytes": 4977526,
+                "heapTotalBytes": 30416896,
+                "heapUsedBytes": 15046728,
+                "peakRssBytes": 94257152,
+                "phase": "before",
+                "rssBytes": 94011392
+              },
+              {
+                "arrayBufferBytes": 514461,
+                "externalBytes": 5148220,
+                "heapTotalBytes": 38068224,
+                "heapUsedBytes": 22212064,
+                "peakRssBytes": 102641664,
+                "phase": "after",
+                "rssBytes": 102641664
+              }
+            ],
+            "details": {
+              "observed": 2
+            },
+            "message": "An RDF graph cannot identify more than one OWL ontology header",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              65797500
+            ],
+            "sampleId": "js-cold-2",
+            "status": "failed",
+            "wallNanos": []
+          }
+        ],
+        "warm": {
+          "category": "OWL_SYNTAX_ERROR",
+          "checkpoints": [],
+          "details": {
+            "observed": 2
+          },
+          "message": "An RDF graph cannot identify more than one OWL ontology header",
+          "networkAttempts": 0,
+          "phase": "public-load",
+          "refusalNanos": [
+            13915500,
+            12280200,
+            11888900,
+            12348800,
+            11148200
+          ],
+          "sampleId": "js-warm-0",
+          "status": "failed",
+          "wallNanos": []
+        }
+      },
+      "work": {
+        "status": "diagnostic-only",
+        "reason": "An independent untimed comparison has not established equivalent completed loads"
+      },
+      "javaSeries": {
+        "caseId": "9a9f3ee08d313d91da6e21e507545a71be15d133ea1ec82d7fec444506690a5a",
+        "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96"
+      }
+    },
+    {
+      "caseId": "9a9f3ee08d313d91da6e21e507545a71be15d133ea1ec82d7fec444506690a5a",
+      "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96",
+      "subject": "fd706d6ba36ceef2575ddd68fb19dfe0a5f1254d85968c950a0ebaff6f25a9fd",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "compatible"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://blankdots.com/open/personasonto.owl",
+          "parsingMode": "compatible",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "owlxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 455,
+          "closure": [
+            {
+              "ontologyIRI": "http://blankdots.com/open/personasonto.owl",
+              "versionIRI": null
+            },
+            {
+              "ontologyIRI": "http://protege.stanford.edu/plugins/owl/dc/protege-dc.owl",
+              "versionIRI": null
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                },
+                {
+                  "candidateOntologyIRIs": [
+                    "http://protege.stanford.edu/plugins/owl/dc/protege-dc.owl",
+                    "http://purl.org/dc/elements/1.1/"
+                  ],
+                  "code": "RDF_MULTIPLE_ONTOLOGY_HEADERS",
+                  "message": "The RDF graph declared more than one OWL ontology header and one was selected",
+                  "observed": 2,
+                  "selectedOntologyIRI": "http://protege.stanford.edu/plugins/owl/dc/protege-dc.owl",
+                  "severity": "warning"
+                }
+              ],
+              "documentIRI": "https://haddenindustries.com/ontology/external/protege-dc.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://blankdots.com/open/personasonto.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://blankdots.com/open/personasonto.owl",
+            "versionIRI": null
+          },
+          "imports": [
+            "http://protege.stanford.edu/plugins/owl/dc/protege-dc.owl"
+          ],
+          "ontologyAnnotations": 9,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/external/protege-dc.owl",
+            "ontologyIRI": "http://protege.stanford.edu/plugins/owl/dc/protege-dc.owl"
+          }
+        ],
+        "networkRequests": [],
+        "documentStages": [
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/external/protege-dc.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://blankdots.com/open/personasonto.owl",
+            "status": "completed"
+          }
+        ]
+      },
+      "native": {
+        "effectiveSettings": {
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://blankdots.com/open/personasonto.owl",
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "owlxml",
+          "format": "OWLXMLDocumentFormat"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://blankdots.com/open/personasonto.owl",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 455,
+              "directImports": 1,
+              "ontologyAnnotations": 9,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://protege.stanford.edu/plugins/owl/dc/protege-dc.owl"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://blankdots.com/open/personasonto.owl",
+                "versionIRI": null
+              },
+              {
+                "ontologyIRI": "http://protege.stanford.edu/plugins/owl/dc/protege-dc.owl",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "documentComparisons": [
+          {
+            "documentIRI": "http://blankdots.com/open/personasonto.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 4317300
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/external/protege-dc.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 686600
+              }
+            },
+            "unparsedRdf": []
+          }
+        ],
+        "functionalReparse": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://blankdots.com/open/personasonto.owl",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 455,
+              "directImports": 1,
+              "ontologyAnnotations": 9,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://protege.stanford.edu/plugins/owl/dc/protege-dc.owl"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://blankdots.com/open/personasonto.owl",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 1209800
+          }
+        },
+        "importRequests": {
+          "http://protege.stanford.edu/plugins/owl/dc/protege-dc.owl": "https://haddenindustries.com/ontology/external/protege-dc.owl"
+        },
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 455,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 278271,
+                "externalBytes": 4977526,
+                "heapTotalBytes": 29892608,
+                "heapUsedBytes": 15050384,
+                "peakRssBytes": 93859840,
+                "phase": "before",
+                "rssBytes": 93655040
+              },
+              {
+                "arrayBufferBytes": 373823,
+                "externalBytes": 5007582,
+                "heapTotalBytes": 38330368,
+                "heapUsedBytes": 24603944,
+                "peakRssBytes": 102932480,
+                "phase": "after",
+                "rssBytes": 102326272
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              70900600
+            ]
+          },
+          {
+            "axioms": 455,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5044760,
+                "heapTotalBytes": 31019008,
+                "heapUsedBytes": 21114944,
+                "peakRssBytes": 94699520,
+                "phase": "before",
+                "rssBytes": 94322688
+              },
+              {
+                "arrayBufferBytes": 366432,
+                "externalBytes": 5000191,
+                "heapTotalBytes": 39641088,
+                "heapUsedBytes": 23314472,
+                "peakRssBytes": 103768064,
+                "phase": "after",
+                "rssBytes": 103518208
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              72133000
+            ]
+          },
+          {
+            "axioms": 455,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5044760,
+                "heapTotalBytes": 31281152,
+                "heapUsedBytes": 20887352,
+                "peakRssBytes": 94306304,
+                "phase": "before",
+                "rssBytes": 94146560
+              },
+              {
+                "arrayBufferBytes": 373824,
+                "externalBytes": 5007583,
+                "heapTotalBytes": 38330368,
+                "heapUsedBytes": 24615952,
+                "peakRssBytes": 102789120,
+                "phase": "after",
+                "rssBytes": 102264832
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              69478800
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 455,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            15504900,
+            14151800,
+            13282800,
+            11813400,
+            12898600
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "9a9f3ee08d313d91da6e21e507545a71be15d133ea1ec82d7fec444506690a5a",
+        "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96"
+      }
+    },
+    {
+      "caseId": "d8e45ae84a86c380c118001e360ec63461954534e234f69a7bd2c2b9b006fe34",
+      "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96",
+      "subject": "fd706d6ba36ceef2575ddd68fb19dfe0a5f1254d85968c950a0ebaff6f25a9fd",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "jsLoaderOptions": {
+          "remoteImports": true,
+          "remoteJsonLdContexts": false
+        },
+        "parsingMode": "compatible"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://blankdots.com/open/personasonto.owl",
+          "parsingMode": "compatible",
+          "remoteImports": true,
+          "remoteJsonLdContexts": false,
+          "syntax": "owlxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 455,
+          "closure": [
+            {
+              "ontologyIRI": "http://blankdots.com/open/personasonto.owl",
+              "versionIRI": null
+            },
+            {
+              "ontologyIRI": "http://protege.stanford.edu/plugins/owl/dc/protege-dc.owl",
+              "versionIRI": null
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [],
+              "documentIRI": "http://blankdots.com/open/personasonto.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "candidateOntologyIRIs": [
+                    "http://protege.stanford.edu/plugins/owl/dc/protege-dc.owl",
+                    "http://purl.org/dc/elements/1.1/"
+                  ],
+                  "code": "RDF_MULTIPLE_ONTOLOGY_HEADERS",
+                  "message": "The RDF graph declared more than one OWL ontology header and one was selected",
+                  "observed": 2,
+                  "selectedOntologyIRI": "http://protege.stanford.edu/plugins/owl/dc/protege-dc.owl",
+                  "severity": "warning"
+                }
+              ],
+              "documentIRI": "https://haddenindustries.com/ontology/external/protege-dc.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://blankdots.com/open/personasonto.owl",
+            "versionIRI": null
+          },
+          "imports": [
+            "http://protege.stanford.edu/plugins/owl/dc/protege-dc.owl"
+          ],
+          "ontologyAnnotations": 9,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/external/protege-dc.owl",
+            "ontologyIRI": "http://protege.stanford.edu/plugins/owl/dc/protege-dc.owl"
+          }
+        ],
+        "networkRequests": [],
+        "documentStages": [
+          {
+            "documentIRI": "http://blankdots.com/open/personasonto.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/external/protege-dc.owl",
+            "status": "completed"
+          }
+        ]
+      },
+      "native": {
+        "effectiveSettings": {
+          "format": "OWLXMLDocumentFormat",
+          "syntax": "owlxml",
+          "strict": false,
+          "loadAnnotationAxioms": true,
+          "documentIRI": "http://blankdots.com/open/personasonto.owl",
+          "missingImports": "THROW_EXCEPTION"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://blankdots.com/open/personasonto.owl",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 455,
+              "directImports": 1,
+              "ontologyAnnotations": 9,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://protege.stanford.edu/plugins/owl/dc/protege-dc.owl"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://blankdots.com/open/personasonto.owl",
+                "versionIRI": null
+              },
+              {
+                "ontologyIRI": "http://protege.stanford.edu/plugins/owl/dc/protege-dc.owl",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "documentComparisons": [
+          {
+            "documentIRI": "http://blankdots.com/open/personasonto.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 4317300
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/external/protege-dc.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 791500
+              }
+            },
+            "unparsedRdf": []
+          }
+        ],
+        "functionalReparse": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://blankdots.com/open/personasonto.owl",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 455,
+              "directImports": 1,
+              "ontologyAnnotations": 9,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://protege.stanford.edu/plugins/owl/dc/protege-dc.owl"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://blankdots.com/open/personasonto.owl",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 1412400
+          }
+        },
+        "importRequests": {
+          "http://protege.stanford.edu/plugins/owl/dc/protege-dc.owl": "https://haddenindustries.com/ontology/external/protege-dc.owl"
+        },
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 455,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5044823,
+                "heapTotalBytes": 30494720,
+                "heapUsedBytes": 20867800,
+                "peakRssBytes": 94842880,
+                "phase": "before",
+                "rssBytes": 94224384
+              },
+              {
+                "arrayBufferBytes": 516106,
+                "externalBytes": 5149865,
+                "heapTotalBytes": 39116800,
+                "heapUsedBytes": 24084384,
+                "peakRssBytes": 103813120,
+                "phase": "after",
+                "rssBytes": 103813120
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              72733300
+            ]
+          },
+          {
+            "axioms": 455,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5044823,
+                "heapTotalBytes": 31281152,
+                "heapUsedBytes": 20853816,
+                "peakRssBytes": 94367744,
+                "phase": "before",
+                "rssBytes": 94154752
+              },
+              {
+                "arrayBufferBytes": 516106,
+                "externalBytes": 5149865,
+                "heapTotalBytes": 38854656,
+                "heapUsedBytes": 24116864,
+                "peakRssBytes": 103436288,
+                "phase": "after",
+                "rssBytes": 103436288
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              73931400
+            ]
+          },
+          {
+            "axioms": 455,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5044823,
+                "heapTotalBytes": 31543296,
+                "heapUsedBytes": 20881744,
+                "peakRssBytes": 94580736,
+                "phase": "before",
+                "rssBytes": 94240768
+              },
+              {
+                "arrayBufferBytes": 516106,
+                "externalBytes": 5149865,
+                "heapTotalBytes": 38592512,
+                "heapUsedBytes": 24080528,
+                "peakRssBytes": 103518208,
+                "phase": "after",
+                "rssBytes": 103518208
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              79288600
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 455,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            14904000,
+            13224000,
+            13254800,
+            12718800,
+            11106400
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "9a9f3ee08d313d91da6e21e507545a71be15d133ea1ec82d7fec444506690a5a",
+        "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96"
+      }
+    },
+    {
+      "caseId": "ea3fccbc53f54afdd8c1070aefc998fbefc163051136993e60a020d4ddf3c0e9",
+      "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96",
+      "subject": "fd706d6ba36ceef2575ddd68fb19dfe0a5f1254d85968c950a0ebaff6f25a9fd",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "strict"
+      },
+      "status": "incomplete",
+      "measures": {
+        "behavior": "incomplete",
+        "performance": "diagnostic-only",
+        "structure": "blocked"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://blankdots.com/open/personasonto.owl",
+          "parsingMode": "strict",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "owlxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "category": "UNPARSABLE_ONTOLOGY",
+          "details": {},
+          "message": "No eligible parser recognized the ontology document",
+          "parserFailures": [
+            {
+              "category": "OWL_SYNTAX_ERROR",
+              "details": {
+                "observed": 2
+              },
+              "message": "An RDF graph cannot identify more than one OWL ontology header"
+            }
+          ],
+          "phase": "load",
+          "status": "failed"
+        },
+        "importRequests": [
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/external/protege-dc.owl",
+            "ontologyIRI": "http://protege.stanford.edu/plugins/owl/dc/protege-dc.owl"
+          }
+        ],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "owlxml",
+          "format": "OWLXMLDocumentFormat",
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://blankdots.com/open/personasonto.owl"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://blankdots.com/open/personasonto.owl",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 455,
+              "directImports": 1,
+              "ontologyAnnotations": 9,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://protege.stanford.edu/plugins/owl/dc/protege-dc.owl"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://blankdots.com/open/personasonto.owl",
+                "versionIRI": null
+              },
+              {
+                "ontologyIRI": "http://protege.stanford.edu/plugins/owl/dc/protege-dc.owl",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "documentComparisons": [
+          {
+            "documentIRI": "http://blankdots.com/open/personasonto.owl",
+            "comparison": {
+              "reason": "JS direct model is unavailable",
+              "status": "blocked"
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/external/protege-dc.owl",
+            "comparison": {
+              "reason": "JS direct model is unavailable",
+              "status": "blocked"
+            },
+            "unparsedRdf": []
+          }
+        ],
+        "structure": {
+          "reason": "JS Functional model is unavailable",
+          "status": "blocked"
+        },
+        "importRequests": {
+          "http://protege.stanford.edu/plugins/owl/dc/protege-dc.owl": "https://haddenindustries.com/ontology/external/protege-dc.owl"
+        },
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "category": "UNPARSABLE_ONTOLOGY",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5044756,
+                "heapTotalBytes": 31281152,
+                "heapUsedBytes": 20863176,
+                "peakRssBytes": 94334976,
+                "phase": "before",
+                "rssBytes": 94232576
+              },
+              {
+                "arrayBufferBytes": 506310,
+                "externalBytes": 5140069,
+                "heapTotalBytes": 34922496,
+                "heapUsedBytes": 23678640,
+                "peakRssBytes": 100315136,
+                "phase": "after",
+                "rssBytes": 98725888
+              }
+            ],
+            "details": {},
+            "message": "No eligible parser recognized the ontology document",
+            "networkAttempts": 0,
+            "parserFailures": [
+              {
+                "category": "OWL_SYNTAX_ERROR",
+                "details": {
+                  "observed": 2
+                },
+                "message": "An RDF graph cannot identify more than one OWL ontology header"
+              }
+            ],
+            "phase": "public-load",
+            "refusalNanos": [
+              62233400
+            ],
+            "sampleId": "js-cold-0",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNPARSABLE_ONTOLOGY",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 278271,
+                "externalBytes": 4977526,
+                "heapTotalBytes": 30154752,
+                "heapUsedBytes": 15050568,
+                "peakRssBytes": 93757440,
+                "phase": "before",
+                "rssBytes": 93757440
+              },
+              {
+                "arrayBufferBytes": 506310,
+                "externalBytes": 5140069,
+                "heapTotalBytes": 34922496,
+                "heapUsedBytes": 23738072,
+                "peakRssBytes": 100225024,
+                "phase": "after",
+                "rssBytes": 98988032
+              }
+            ],
+            "details": {},
+            "message": "No eligible parser recognized the ontology document",
+            "networkAttempts": 0,
+            "parserFailures": [
+              {
+                "category": "OWL_SYNTAX_ERROR",
+                "details": {
+                  "observed": 2
+                },
+                "message": "An RDF graph cannot identify more than one OWL ontology header"
+              }
+            ],
+            "phase": "public-load",
+            "refusalNanos": [
+              56427800
+            ],
+            "sampleId": "js-cold-1",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNPARSABLE_ONTOLOGY",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5044756,
+                "heapTotalBytes": 31019008,
+                "heapUsedBytes": 20853496,
+                "peakRssBytes": 94281728,
+                "phase": "before",
+                "rssBytes": 93904896
+              },
+              {
+                "arrayBufferBytes": 506310,
+                "externalBytes": 5140069,
+                "heapTotalBytes": 34922496,
+                "heapUsedBytes": 23670712,
+                "peakRssBytes": 100007936,
+                "phase": "after",
+                "rssBytes": 98623488
+              }
+            ],
+            "details": {},
+            "message": "No eligible parser recognized the ontology document",
+            "networkAttempts": 0,
+            "parserFailures": [
+              {
+                "category": "OWL_SYNTAX_ERROR",
+                "details": {
+                  "observed": 2
+                },
+                "message": "An RDF graph cannot identify more than one OWL ontology header"
+              }
+            ],
+            "phase": "public-load",
+            "refusalNanos": [
+              59959000
+            ],
+            "sampleId": "js-cold-2",
+            "status": "failed",
+            "wallNanos": []
+          }
+        ],
+        "warm": {
+          "category": "UNPARSABLE_ONTOLOGY",
+          "checkpoints": [],
+          "details": {},
+          "message": "No eligible parser recognized the ontology document",
+          "networkAttempts": 0,
+          "parserFailures": [
+            {
+              "category": "OWL_SYNTAX_ERROR",
+              "details": {
+                "observed": 2
+              },
+              "message": "An RDF graph cannot identify more than one OWL ontology header"
+            }
+          ],
+          "phase": "public-load",
+          "refusalNanos": [
+            10584600,
+            9280400,
+            7767300,
+            8682200,
+            6697300
+          ],
+          "sampleId": "js-warm-0",
+          "status": "failed",
+          "wallNanos": []
+        }
+      },
+      "work": {
+        "status": "diagnostic-only",
+        "reason": "An independent untimed comparison has not established equivalent completed loads"
+      },
+      "javaSeries": {
+        "caseId": "9a9f3ee08d313d91da6e21e507545a71be15d133ea1ec82d7fec444506690a5a",
+        "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96"
+      }
+    }
+  ],
+  "catalogueCommit": "2e3eb9085468cbfdcbf22ad45e4cc0659b1da879",
+  "javaSeries": {
+    "caseId": "9a9f3ee08d313d91da6e21e507545a71be15d133ea1ec82d7fec444506690a5a",
+    "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96",
+    "cold": [
+      {
+        "axioms": 455,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 37899328,
+            "peakRssBytes": 107782144,
+            "phase": "before",
+            "rssBytes": 107782144
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 16403520,
+            "peakRssBytes": 138043392,
+            "phase": "after",
+            "rssBytes": 136953856
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-0",
+        "status": "completed",
+        "wallNanos": [
+          196043800
+        ]
+      },
+      {
+        "axioms": 455,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 37899328,
+            "peakRssBytes": 108064768,
+            "phase": "before",
+            "rssBytes": 108064768
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 16964672,
+            "peakRssBytes": 136474624,
+            "phase": "after",
+            "rssBytes": 136351744
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-1",
+        "status": "completed",
+        "wallNanos": [
+          177794900
+        ]
+      },
+      {
+        "axioms": 455,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 38423616,
+            "peakRssBytes": 107429888,
+            "phase": "before",
+            "rssBytes": 107429888
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 16952384,
+            "peakRssBytes": 137863168,
+            "phase": "after",
+            "rssBytes": 135860224
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-2",
+        "status": "completed",
+        "wallNanos": [
+          174790700
+        ]
+      }
+    ],
+    "warm": {
+      "axioms": 455,
+      "checkpoints": [],
+      "networkAttempts": 0,
+      "sampleId": "java-warm-0",
+      "status": "completed",
+      "wallNanos": [
+        15647800,
+        13268400,
+        13146300,
+        14656900,
+        17086800
+      ]
+    },
+    "basis": "2d5ad7df4e030ae245c0f4507467452f52811733c95b939fc9997251ba45c6ea",
+    "load": {
+      "ontology": {
+        "identity": {
+          "ontologyIRI": "http://blankdots.com/open/personasonto.owl",
+          "versionIRI": null
+        },
+        "counts": {
+          "axioms": 455,
+          "directImports": 1,
+          "ontologyAnnotations": 9,
+          "anonymousIndividuals": 0
+        },
+        "imports": [
+          "http://protege.stanford.edu/plugins/owl/dc/protege-dc.owl"
+        ],
+        "closure": [
+          {
+            "ontologyIRI": "http://blankdots.com/open/personasonto.owl",
+            "versionIRI": null
+          },
+          {
+            "ontologyIRI": "http://protege.stanford.edu/plugins/owl/dc/protege-dc.owl",
+            "versionIRI": null
+          }
+        ],
+        "unparsedRdf": []
+      },
+      "status": "completed"
+    }
+  }
+}

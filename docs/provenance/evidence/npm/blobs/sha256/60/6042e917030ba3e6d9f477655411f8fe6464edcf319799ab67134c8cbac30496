@@ -1,0 +1,155 @@
+{
+  "artifactId": "33abbc309ce03b7e964da04d82ccc91df784538b73f156e6e64a00529eebea15",
+  "evidence": {
+    "archiveRoot": "package",
+    "compressedBytes": 4790,
+    "duplicateEntries": [],
+    "entries": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "a5fe7fa0c6e92903feb544166a42404b617dc468301df3c9d722b56ed52bd143",
+        "size": 1101,
+        "type": "FILE"
+      },
+      {
+        "path": "package/README.md",
+        "sha256": "4edea4f70d67b964925a100394754431e9f25062e4bf01465a2e424ecc30c512",
+        "size": 1332,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/index.d.ts",
+        "sha256": "a74dd7eb027336f4697f81ca7a12e1f69ee2b7b04d675e361a76960950bfb555",
+        "size": 540,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/index.js",
+        "sha256": "99f1392fc26db4e8cb30d9de781c29a0ef1ccddf3dd82ab0dc581ef00a428c57",
+        "size": 1301,
+        "type": "FILE"
+      },
+      {
+        "path": "package/native/process-start-time.win32-arm64.node",
+        "sha256": "8a26731293600f22cde01eee20eabd328a40dc7da8df5e006b8416fb10116d61",
+        "size": 3584,
+        "type": "FILE"
+      },
+      {
+        "path": "package/native/process-start-time.win32-x64.node",
+        "sha256": "9ae07ee1c98a9cc84dae577569b501c982adb82db8c68ea949b2877f0da82860",
+        "size": 3584,
+        "type": "FILE"
+      },
+      {
+        "path": "package/package.json",
+        "sha256": "b673b25896e734787e3eac87d4cdcd43331b109c7da87345b3852e7a4776fae5",
+        "size": 1425,
+        "type": "FILE"
+      }
+    ],
+    "evidenceFiles": [
+      {
+        "blob": {
+          "bytes": 1101,
+          "kind": "PACKAGE_EVIDENCE_FILE",
+          "path": "blobs/sha256/a5/a5fe7fa0c6e92903feb544166a42404b617dc468301df3c9d722b56ed52bd143",
+          "sha256": "a5fe7fa0c6e92903feb544166a42404b617dc468301df3c9d722b56ed52bd143"
+        },
+        "kind": "LICENCE",
+        "path": "package/LICENSE",
+        "sha256": "a5fe7fa0c6e92903feb544166a42404b617dc468301df3c9d722b56ed52bd143",
+        "size": 1101
+      },
+      {
+        "blob": {
+          "bytes": 1332,
+          "kind": "PACKAGE_EVIDENCE_FILE",
+          "path": "blobs/sha256/4e/4edea4f70d67b964925a100394754431e9f25062e4bf01465a2e424ecc30c512",
+          "sha256": "4edea4f70d67b964925a100394754431e9f25062e4bf01465a2e424ecc30c512"
+        },
+        "kind": "README_ATTRIBUTION",
+        "path": "package/README.md",
+        "sha256": "4edea4f70d67b964925a100394754431e9f25062e4bf01465a2e424ecc30c512",
+        "size": 1332
+      }
+    ],
+    "expandedBytes": 12867,
+    "packageIdentity": {
+      "author": null,
+      "homepage": "https://github.com/sapphi-red/napi-windows-process-start-time#readme",
+      "license": "MIT",
+      "name": "napi-windows-process-start-time",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/sapphi-red/napi-windows-process-start-time.git"
+      },
+      "version": "0.1.0"
+    },
+    "packageMetadata": {
+      "bugs": {
+        "url": "https://github.com/sapphi-red/napi-windows-process-start-time/issues"
+      },
+      "cpu": [
+        "x64",
+        "arm64"
+      ],
+      "description": "Tiny native addon for Windows process creation times",
+      "devDependencies": {
+        "@types/node": "^20.19.43",
+        "oxfmt": "^0.76.0",
+        "oxlint": "^1.91.0",
+        "oxlint-tsgolint": "^7.0.2006",
+        "pkg-pr-new": "0.0.93",
+        "tsdown": "^0.21.10",
+        "typescript": "^6.0.3",
+        "vitest": "^4.0.0"
+      },
+      "engines": {
+        "node": ">=20"
+      },
+      "exports": "./dist/index.js",
+      "files": [
+        "dist/index.js",
+        "dist/index.d.ts",
+        "native/*.node"
+      ],
+      "homepage": "https://github.com/sapphi-red/napi-windows-process-start-time#readme",
+      "keywords": [
+        "napi",
+        "node-api",
+        "process",
+        "start-time",
+        "windows"
+      ],
+      "license": "MIT",
+      "name": "napi-windows-process-start-time",
+      "os": [
+        "win32"
+      ],
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/sapphi-red/napi-windows-process-start-time.git"
+      },
+      "scripts": {
+        "build": "tsdown",
+        "build:js": "tsdown --on-success \"\"",
+        "check": "pnpm run format:check && pnpm run lint && cargo fmt --check && cargo clippy --lib --locked -- -D warnings",
+        "format": "oxfmt",
+        "format:check": "oxfmt --check",
+        "lint": "oxlint",
+        "test": "pnpm run build && vitest run",
+        "typecheck": "pnpm run lint"
+      },
+      "type": "module",
+      "version": "0.1.0"
+    },
+    "physicalEntryCount": 7,
+    "tarball": {
+      "bytes": 4790,
+      "sha256": "490f38df1e0897cd3f415681393bd598d4b66ffd03cb2e95ead23c6df73f782f"
+    }
+  },
+  "kind": "ARCHIVE_INVENTORY",
+  "schemaVersion": 1
+}

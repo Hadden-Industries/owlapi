@@ -1,0 +1,1461 @@
+{
+  "id": "ontovibe",
+  "definition": {
+    "schemaVersion": 1,
+    "scenario": "direct-load",
+    "scenarioVersion": 1,
+    "input": {
+      "byteLength": 14200,
+      "documentIRI": "http://ontovibe.visualdataweb.org",
+      "id": "ontovibe",
+      "sha256": "c7e2ee984aeb745fcdfdea8bf5b6f46f421c8b9c779a3d38decddd86d61d8dfc",
+      "syntax": "turtle"
+    },
+    "imports": [
+      {
+        "byteLength": 1450,
+        "documentIRI": "https://haddenindustries.com/ontology/external/BenchmarkOntologyModule.ttl",
+        "id": "ontovibe-imported",
+        "ontologyIRI": "http://ontovibe.visualdataweb.org/2.0/imported",
+        "sha256": "d5ecbaee4bfd8d3789d199c5ac87632630b150fb0851f25517cc99724b136e8d",
+        "syntax": "turtle"
+      }
+    ],
+    "importPolicy": "mapped",
+    "observationPoint": "public-direct-load"
+  },
+  "cases": [
+    {
+      "caseId": "4525863dd4fdd15802bfe7f3a69349b1763d37ab55e544b0207be247003e9b74",
+      "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96",
+      "subject": "fd706d6ba36ceef2575ddd68fb19dfe0a5f1254d85968c950a0ebaff6f25a9fd",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "compareMappedModels": true,
+        "jsLoaderOptions": {
+          "remoteImports": true,
+          "remoteJsonLdContexts": false
+        },
+        "parsingMode": "strict"
+      },
+      "status": "incomplete",
+      "measures": {
+        "behavior": "incomplete",
+        "performance": "diagnostic-only",
+        "structure": "blocked"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://ontovibe.visualdataweb.org",
+          "parsingMode": "strict",
+          "remoteImports": true,
+          "remoteJsonLdContexts": false,
+          "syntax": "turtle"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "category": "UNSUPPORTED_CONSTRUCT",
+          "details": {
+            "graph": "",
+            "object": "Ontology Visualization Benchmark (OntoViBe)",
+            "predicate": "http://purl.org/dc/elements/1.1/title",
+            "subject": "http://ontovibe.visualdataweb.org"
+          },
+          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+          "phase": "load",
+          "status": "failed"
+        },
+        "importRequests": [
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/external/BenchmarkOntologyModule.ttl",
+            "ontologyIRI": "http://ontovibe.visualdataweb.org/2.0/imported"
+          }
+        ],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "strict": false,
+          "syntax": "turtle",
+          "format": "RioTurtleDocumentFormat",
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://ontovibe.visualdataweb.org",
+          "loadAnnotationAxioms": true
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://ontovibe.visualdataweb.org",
+              "versionIRI": "http://ontovibe.visualdataweb.org/2.2"
+            },
+            "counts": {
+              "axioms": 217,
+              "directImports": 1,
+              "ontologyAnnotations": 13,
+              "anonymousIndividuals": 1
+            },
+            "imports": [
+              "http://ontovibe.visualdataweb.org/2.0/imported"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://ontovibe.visualdataweb.org",
+                "versionIRI": "http://ontovibe.visualdataweb.org/2.2"
+              },
+              {
+                "ontologyIRI": "http://ontovibe.visualdataweb.org/imported",
+                "versionIRI": "http://ontovibe.visualdataweb.org/2.0/imported"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "documentComparisons": [
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/external/BenchmarkOntologyModule.ttl",
+            "comparison": {
+              "status": "blocked",
+              "reason": "JS direct model is unavailable"
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://ontovibe.visualdataweb.org",
+            "comparison": {
+              "status": "blocked",
+              "reason": "JS direct model is unavailable"
+            },
+            "unparsedRdf": []
+          }
+        ],
+        "structure": {
+          "status": "blocked",
+          "reason": "JS Functional model is unavailable"
+        },
+        "importRequests": {
+          "http://ontovibe.visualdataweb.org/2.0/imported": "https://haddenindustries.com/ontology/external/BenchmarkOntologyModule.ttl"
+        },
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181671,
+                "heapTotalBytes": 30343168,
+                "heapUsedBytes": 20699064,
+                "peakRssBytes": 94601216,
+                "phase": "before",
+                "rssBytes": 93806592
+              },
+              {
+                "arrayBufferBytes": 363603,
+                "externalBytes": 4922812,
+                "heapTotalBytes": 31981568,
+                "heapUsedBytes": 18632592,
+                "peakRssBytes": 96489472,
+                "phase": "after",
+                "rssBytes": 95928320
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "Ontology Visualization Benchmark (OntoViBe)",
+              "predicate": "http://purl.org/dc/elements/1.1/title",
+              "subject": "http://ontovibe.visualdataweb.org"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              54333400
+            ],
+            "sampleId": "js-cold-0",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181671,
+                "heapTotalBytes": 30081024,
+                "heapUsedBytes": 20722560,
+                "peakRssBytes": 94064640,
+                "phase": "before",
+                "rssBytes": 93569024
+              },
+              {
+                "arrayBufferBytes": 363603,
+                "externalBytes": 4922812,
+                "heapTotalBytes": 31981568,
+                "heapUsedBytes": 18700560,
+                "peakRssBytes": 96202752,
+                "phase": "after",
+                "rssBytes": 95858688
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "Ontology Visualization Benchmark (OntoViBe)",
+              "predicate": "http://purl.org/dc/elements/1.1/title",
+              "subject": "http://ontovibe.visualdataweb.org"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              53918700
+            ],
+            "sampleId": "js-cold-1",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181671,
+                "heapTotalBytes": 30605312,
+                "heapUsedBytes": 20727920,
+                "peakRssBytes": 94183424,
+                "phase": "before",
+                "rssBytes": 93876224
+              },
+              {
+                "arrayBufferBytes": 363603,
+                "externalBytes": 4922812,
+                "heapTotalBytes": 31719424,
+                "heapUsedBytes": 18596392,
+                "peakRssBytes": 96370688,
+                "phase": "after",
+                "rssBytes": 95608832
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "Ontology Visualization Benchmark (OntoViBe)",
+              "predicate": "http://purl.org/dc/elements/1.1/title",
+              "subject": "http://ontovibe.visualdataweb.org"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              55142000
+            ],
+            "sampleId": "js-cold-2",
+            "status": "failed",
+            "wallNanos": []
+          }
+        ],
+        "warm": {
+          "category": "UNSUPPORTED_CONSTRUCT",
+          "checkpoints": [],
+          "details": {
+            "graph": "",
+            "object": "Ontology Visualization Benchmark (OntoViBe)",
+            "predicate": "http://purl.org/dc/elements/1.1/title",
+            "subject": "http://ontovibe.visualdataweb.org"
+          },
+          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+          "networkAttempts": 0,
+          "phase": "public-load",
+          "refusalNanos": [
+            8851700,
+            6500000,
+            6549600,
+            5688000,
+            5418500
+          ],
+          "sampleId": "js-warm-0",
+          "status": "failed",
+          "wallNanos": []
+        }
+      },
+      "work": {
+        "status": "diagnostic-only",
+        "reason": "An independent untimed comparison has not established equivalent completed loads"
+      },
+      "javaSeries": {
+        "caseId": "bf3b5c12a67bbf6cd1ec02f30b728cd8ebfdef49071386a9cf1d9ea216b1ec2e",
+        "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96"
+      }
+    },
+    {
+      "caseId": "7849c8ed034d7a72331c1b522b08628915fb62c6f78b42e6bc956d18a948ee77",
+      "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96",
+      "subject": "fd706d6ba36ceef2575ddd68fb19dfe0a5f1254d85968c950a0ebaff6f25a9fd",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "compareMappedModels": true,
+        "parsingMode": "strict"
+      },
+      "status": "incomplete",
+      "measures": {
+        "behavior": "incomplete",
+        "performance": "diagnostic-only",
+        "structure": "blocked"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://ontovibe.visualdataweb.org",
+          "parsingMode": "strict",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "turtle"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "category": "UNSUPPORTED_CONSTRUCT",
+          "details": {
+            "graph": "",
+            "object": "Ontology Visualization Benchmark (OntoViBe)",
+            "predicate": "http://purl.org/dc/elements/1.1/title",
+            "subject": "http://ontovibe.visualdataweb.org"
+          },
+          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+          "phase": "load",
+          "status": "failed"
+        },
+        "importRequests": [
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/external/BenchmarkOntologyModule.ttl",
+            "ontologyIRI": "http://ontovibe.visualdataweb.org/2.0/imported"
+          }
+        ],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://ontovibe.visualdataweb.org",
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "turtle",
+          "format": "RioTurtleDocumentFormat"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://ontovibe.visualdataweb.org",
+              "versionIRI": "http://ontovibe.visualdataweb.org/2.2"
+            },
+            "counts": {
+              "axioms": 217,
+              "directImports": 1,
+              "ontologyAnnotations": 13,
+              "anonymousIndividuals": 1
+            },
+            "imports": [
+              "http://ontovibe.visualdataweb.org/2.0/imported"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://ontovibe.visualdataweb.org",
+                "versionIRI": "http://ontovibe.visualdataweb.org/2.2"
+              },
+              {
+                "ontologyIRI": "http://ontovibe.visualdataweb.org/imported",
+                "versionIRI": "http://ontovibe.visualdataweb.org/2.0/imported"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "documentComparisons": [
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/external/BenchmarkOntologyModule.ttl",
+            "comparison": {
+              "status": "blocked",
+              "reason": "JS direct model is unavailable"
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://ontovibe.visualdataweb.org",
+            "comparison": {
+              "status": "blocked",
+              "reason": "JS direct model is unavailable"
+            },
+            "unparsedRdf": []
+          }
+        ],
+        "structure": {
+          "status": "blocked",
+          "reason": "JS Functional model is unavailable"
+        },
+        "importRequests": {
+          "http://ontovibe.visualdataweb.org/2.0/imported": "https://haddenindustries.com/ontology/external/BenchmarkOntologyModule.ttl"
+        },
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181608,
+                "heapTotalBytes": 30605312,
+                "heapUsedBytes": 20719040,
+                "peakRssBytes": 94003200,
+                "phase": "before",
+                "rssBytes": 93552640
+              },
+              {
+                "arrayBufferBytes": 362479,
+                "externalBytes": 4921688,
+                "heapTotalBytes": 32243712,
+                "heapUsedBytes": 18848624,
+                "peakRssBytes": 96346112,
+                "phase": "after",
+                "rssBytes": 96235520
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "Ontology Visualization Benchmark (OntoViBe)",
+              "predicate": "http://purl.org/dc/elements/1.1/title",
+              "subject": "http://ontovibe.visualdataweb.org"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              54923600
+            ],
+            "sampleId": "js-cold-0",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181608,
+                "heapTotalBytes": 30081024,
+                "heapUsedBytes": 20722040,
+                "peakRssBytes": 94130176,
+                "phase": "before",
+                "rssBytes": 93806592
+              },
+              {
+                "arrayBufferBytes": 362479,
+                "externalBytes": 4921688,
+                "heapTotalBytes": 32505856,
+                "heapUsedBytes": 19203424,
+                "peakRssBytes": 96722944,
+                "phase": "after",
+                "rssBytes": 96382976
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "Ontology Visualization Benchmark (OntoViBe)",
+              "predicate": "http://purl.org/dc/elements/1.1/title",
+              "subject": "http://ontovibe.visualdataweb.org"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              56127200
+            ],
+            "sampleId": "js-cold-1",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181608,
+                "heapTotalBytes": 30605312,
+                "heapUsedBytes": 20724912,
+                "peakRssBytes": 93954048,
+                "phase": "before",
+                "rssBytes": 93597696
+              },
+              {
+                "arrayBufferBytes": 362479,
+                "externalBytes": 4921688,
+                "heapTotalBytes": 32505856,
+                "heapUsedBytes": 18857488,
+                "peakRssBytes": 96698368,
+                "phase": "after",
+                "rssBytes": 96407552
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "Ontology Visualization Benchmark (OntoViBe)",
+              "predicate": "http://purl.org/dc/elements/1.1/title",
+              "subject": "http://ontovibe.visualdataweb.org"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              57732900
+            ],
+            "sampleId": "js-cold-2",
+            "status": "failed",
+            "wallNanos": []
+          }
+        ],
+        "warm": {
+          "category": "UNSUPPORTED_CONSTRUCT",
+          "checkpoints": [],
+          "details": {
+            "graph": "",
+            "object": "Ontology Visualization Benchmark (OntoViBe)",
+            "predicate": "http://purl.org/dc/elements/1.1/title",
+            "subject": "http://ontovibe.visualdataweb.org"
+          },
+          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+          "networkAttempts": 0,
+          "phase": "public-load",
+          "refusalNanos": [
+            8187300,
+            6356100,
+            6078600,
+            5155400,
+            5490400
+          ],
+          "sampleId": "js-warm-0",
+          "status": "failed",
+          "wallNanos": []
+        }
+      },
+      "work": {
+        "status": "diagnostic-only",
+        "reason": "An independent untimed comparison has not established equivalent completed loads"
+      },
+      "javaSeries": {
+        "caseId": "bf3b5c12a67bbf6cd1ec02f30b728cd8ebfdef49071386a9cf1d9ea216b1ec2e",
+        "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96"
+      }
+    },
+    {
+      "caseId": "bdbbdfcfdc9883996d4f0b32c77abca59bfc3b5a6952b32ec86a5b6a923bcf42",
+      "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96",
+      "subject": "fd706d6ba36ceef2575ddd68fb19dfe0a5f1254d85968c950a0ebaff6f25a9fd",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "compareMappedModels": true,
+        "jsLoaderOptions": {
+          "remoteImports": true,
+          "remoteJsonLdContexts": false
+        },
+        "parsingMode": "compatible"
+      },
+      "status": "failed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "diagnostic-only",
+        "structure": "mismatch"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://ontovibe.visualdataweb.org",
+          "parsingMode": "compatible",
+          "remoteImports": true,
+          "remoteJsonLdContexts": false,
+          "syntax": "turtle"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 216,
+          "closure": [
+            {
+              "ontologyIRI": "http://ontovibe.visualdataweb.org",
+              "versionIRI": "http://ontovibe.visualdataweb.org/2.2"
+            },
+            {
+              "ontologyIRI": "http://ontovibe.visualdataweb.org/imported",
+              "versionIRI": "http://ontovibe.visualdataweb.org/2.0/imported"
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/elements/1.1/title",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/elements/1.1/description",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/elements/1.1/creator",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/elements/1.1/contributor",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/elements/1.1/date",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/elements/1.1/rights",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                }
+              ],
+              "documentIRI": "http://ontovibe.visualdataweb.org"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "https://haddenindustries.com/ontology/external/BenchmarkOntologyModule.ttl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://ontovibe.visualdataweb.org",
+            "versionIRI": "http://ontovibe.visualdataweb.org/2.2"
+          },
+          "imports": [
+            "http://ontovibe.visualdataweb.org/2.0/imported"
+          ],
+          "ontologyAnnotations": 13,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/external/BenchmarkOntologyModule.ttl",
+            "ontologyIRI": "http://ontovibe.visualdataweb.org/2.0/imported"
+          }
+        ],
+        "networkRequests": [],
+        "documentStages": [
+          {
+            "documentIRI": "http://ontovibe.visualdataweb.org",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/external/BenchmarkOntologyModule.ttl",
+            "status": "completed"
+          }
+        ]
+      },
+      "native": {
+        "effectiveSettings": {
+          "missingImports": "THROW_EXCEPTION",
+          "format": "RioTurtleDocumentFormat",
+          "syntax": "turtle",
+          "strict": false,
+          "loadAnnotationAxioms": true,
+          "documentIRI": "http://ontovibe.visualdataweb.org"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://ontovibe.visualdataweb.org",
+              "versionIRI": "http://ontovibe.visualdataweb.org/2.2"
+            },
+            "counts": {
+              "axioms": 217,
+              "directImports": 1,
+              "ontologyAnnotations": 13,
+              "anonymousIndividuals": 1
+            },
+            "imports": [
+              "http://ontovibe.visualdataweb.org/2.0/imported"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://ontovibe.visualdataweb.org",
+                "versionIRI": "http://ontovibe.visualdataweb.org/2.2"
+              },
+              {
+                "ontologyIRI": "http://ontovibe.visualdataweb.org/imported",
+                "versionIRI": "http://ontovibe.visualdataweb.org/2.0/imported"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "documentComparisons": [
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/external/BenchmarkOntologyModule.ttl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 1467900
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://ontovibe.visualdataweb.org",
+            "comparison": {
+              "status": "mismatch",
+              "category": "AXIOMS",
+              "path": "ontology.axioms",
+              "differences": {
+                "ontologyId": null,
+                "imports": {
+                  "javaOnly": [],
+                  "jsOnly": []
+                },
+                "annotations": {
+                  "javaOnly": [],
+                  "jsOnly": []
+                },
+                "axioms": {
+                  "javaOnly": [],
+                  "jsOnly": []
+                },
+                "anonymousIndividualGraphs": {
+                  "javaOnly": [
+                    {
+                      "anonymousIndividuals": 1,
+                      "statements": [
+                        {
+                          "category": "AXIOM",
+                          "value": "AnnotationAssertion(owl:hasSelf _:comparison-0 \"true\"^^xsd:boolean)"
+                        }
+                      ]
+                    }
+                  ],
+                  "jsOnly": []
+                },
+                "anonymousIndividualComparison": "MISMATCH"
+              },
+              "detailStatus": "completed",
+              "elapsedNanos": {
+                "groundComparison": 2260000,
+                "differenceRendering": 12181500
+              }
+            },
+            "unparsedRdf": []
+          }
+        ],
+        "functionalReparse": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://ontovibe.visualdataweb.org",
+              "versionIRI": "http://ontovibe.visualdataweb.org/2.2"
+            },
+            "counts": {
+              "axioms": 216,
+              "directImports": 1,
+              "ontologyAnnotations": 13,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://ontovibe.visualdataweb.org/2.0/imported"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://ontovibe.visualdataweb.org",
+                "versionIRI": "http://ontovibe.visualdataweb.org/2.2"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "status": "mismatch",
+          "category": "AXIOMS",
+          "path": "ontology.axioms",
+          "differences": {
+            "ontologyId": null,
+            "imports": {
+              "javaOnly": [],
+              "jsOnly": []
+            },
+            "annotations": {
+              "javaOnly": [],
+              "jsOnly": []
+            },
+            "axioms": {
+              "javaOnly": [],
+              "jsOnly": []
+            },
+            "anonymousIndividualGraphs": {
+              "javaOnly": [
+                {
+                  "anonymousIndividuals": 1,
+                  "statements": [
+                    {
+                      "category": "AXIOM",
+                      "value": "AnnotationAssertion(owl:hasSelf _:comparison-0 \"true\"^^xsd:boolean)"
+                    }
+                  ]
+                }
+              ],
+              "jsOnly": []
+            },
+            "anonymousIndividualComparison": "MISMATCH"
+          },
+          "detailStatus": "completed",
+          "elapsedNanos": {
+            "groundComparison": 1089200,
+            "differenceRendering": 2536000
+          }
+        },
+        "importRequests": {
+          "http://ontovibe.visualdataweb.org/2.0/imported": "https://haddenindustries.com/ontology/external/BenchmarkOntologyModule.ttl"
+        },
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 216,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181675,
+                "heapTotalBytes": 30343168,
+                "heapUsedBytes": 20728480,
+                "peakRssBytes": 94240768,
+                "phase": "before",
+                "rssBytes": 93569024
+              },
+              {
+                "arrayBufferBytes": 365395,
+                "externalBytes": 4924604,
+                "heapTotalBytes": 32768000,
+                "heapUsedBytes": 22179616,
+                "peakRssBytes": 96948224,
+                "phase": "after",
+                "rssBytes": 96608256
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              58290400
+            ]
+          },
+          {
+            "axioms": 216,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181675,
+                "heapTotalBytes": 30605312,
+                "heapUsedBytes": 20701152,
+                "peakRssBytes": 94613504,
+                "phase": "before",
+                "rssBytes": 93904896
+              },
+              {
+                "arrayBufferBytes": 365395,
+                "externalBytes": 4924604,
+                "heapTotalBytes": 32505856,
+                "heapUsedBytes": 22278000,
+                "peakRssBytes": 96915456,
+                "phase": "after",
+                "rssBytes": 96915456
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              63919400
+            ]
+          },
+          {
+            "axioms": 216,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181675,
+                "heapTotalBytes": 30867456,
+                "heapUsedBytes": 20718744,
+                "peakRssBytes": 94203904,
+                "phase": "before",
+                "rssBytes": 93790208
+              },
+              {
+                "arrayBufferBytes": 365395,
+                "externalBytes": 4924604,
+                "heapTotalBytes": 33292288,
+                "heapUsedBytes": 22307000,
+                "peakRssBytes": 97599488,
+                "phase": "after",
+                "rssBytes": 97599488
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              64284200
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 216,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            9965800,
+            8225800,
+            7838400,
+            6562700,
+            6678600
+          ]
+        }
+      },
+      "work": {
+        "status": "diagnostic-only",
+        "reason": "An independent untimed comparison has not established equivalent completed loads"
+      },
+      "javaSeries": {
+        "caseId": "bf3b5c12a67bbf6cd1ec02f30b728cd8ebfdef49071386a9cf1d9ea216b1ec2e",
+        "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96"
+      }
+    },
+    {
+      "caseId": "bf3b5c12a67bbf6cd1ec02f30b728cd8ebfdef49071386a9cf1d9ea216b1ec2e",
+      "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96",
+      "subject": "fd706d6ba36ceef2575ddd68fb19dfe0a5f1254d85968c950a0ebaff6f25a9fd",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "compareMappedModels": true,
+        "parsingMode": "compatible"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://ontovibe.visualdataweb.org",
+          "parsingMode": "compatible",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "turtle"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 217,
+          "closure": [
+            {
+              "ontologyIRI": "http://ontovibe.visualdataweb.org",
+              "versionIRI": "http://ontovibe.visualdataweb.org/2.2"
+            },
+            {
+              "ontologyIRI": "http://ontovibe.visualdataweb.org/imported",
+              "versionIRI": "http://ontovibe.visualdataweb.org/2.0/imported"
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "https://haddenindustries.com/ontology/external/BenchmarkOntologyModule.ttl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/elements/1.1/title",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/elements/1.1/description",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/elements/1.1/creator",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/elements/1.1/contributor",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/elements/1.1/date",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/elements/1.1/rights",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                }
+              ],
+              "documentIRI": "http://ontovibe.visualdataweb.org"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://ontovibe.visualdataweb.org",
+            "versionIRI": "http://ontovibe.visualdataweb.org/2.2"
+          },
+          "imports": [
+            "http://ontovibe.visualdataweb.org/2.0/imported"
+          ],
+          "ontologyAnnotations": 13,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/external/BenchmarkOntologyModule.ttl",
+            "ontologyIRI": "http://ontovibe.visualdataweb.org/2.0/imported"
+          }
+        ],
+        "networkRequests": [],
+        "documentStages": [
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/external/BenchmarkOntologyModule.ttl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://ontovibe.visualdataweb.org",
+            "status": "completed"
+          }
+        ]
+      },
+      "native": {
+        "effectiveSettings": {
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://ontovibe.visualdataweb.org",
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "turtle",
+          "format": "RioTurtleDocumentFormat"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://ontovibe.visualdataweb.org",
+              "versionIRI": "http://ontovibe.visualdataweb.org/2.2"
+            },
+            "counts": {
+              "axioms": 217,
+              "directImports": 1,
+              "ontologyAnnotations": 13,
+              "anonymousIndividuals": 1
+            },
+            "imports": [
+              "http://ontovibe.visualdataweb.org/2.0/imported"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://ontovibe.visualdataweb.org",
+                "versionIRI": "http://ontovibe.visualdataweb.org/2.2"
+              },
+              {
+                "ontologyIRI": "http://ontovibe.visualdataweb.org/imported",
+                "versionIRI": "http://ontovibe.visualdataweb.org/2.0/imported"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "documentComparisons": [
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/external/BenchmarkOntologyModule.ttl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 1562100
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://ontovibe.visualdataweb.org",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 2551700,
+                "componentConstruction": 178800,
+                "bijection": 12288800
+              }
+            },
+            "unparsedRdf": []
+          }
+        ],
+        "functionalReparse": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://ontovibe.visualdataweb.org",
+              "versionIRI": "http://ontovibe.visualdataweb.org/2.2"
+            },
+            "counts": {
+              "axioms": 217,
+              "directImports": 1,
+              "ontologyAnnotations": 13,
+              "anonymousIndividuals": 1
+            },
+            "imports": [
+              "http://ontovibe.visualdataweb.org/2.0/imported"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://ontovibe.visualdataweb.org",
+                "versionIRI": "http://ontovibe.visualdataweb.org/2.2"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 1110900,
+            "componentConstruction": 20600,
+            "bijection": 207900
+          }
+        },
+        "importRequests": {
+          "http://ontovibe.visualdataweb.org/2.0/imported": "https://haddenindustries.com/ontology/external/BenchmarkOntologyModule.ttl"
+        },
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 217,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181612,
+                "heapTotalBytes": 30605312,
+                "heapUsedBytes": 20720992,
+                "peakRssBytes": 94023680,
+                "phase": "before",
+                "rssBytes": 93704192
+              },
+              {
+                "arrayBufferBytes": 367271,
+                "externalBytes": 4926480,
+                "heapTotalBytes": 31981568,
+                "heapUsedBytes": 21109080,
+                "peakRssBytes": 96690176,
+                "phase": "after",
+                "rssBytes": 96296960
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              56263200
+            ]
+          },
+          {
+            "axioms": 217,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181612,
+                "heapTotalBytes": 30343168,
+                "heapUsedBytes": 20711312,
+                "peakRssBytes": 93892608,
+                "phase": "before",
+                "rssBytes": 93470720
+              },
+              {
+                "arrayBufferBytes": 367271,
+                "externalBytes": 4926480,
+                "heapTotalBytes": 32243712,
+                "heapUsedBytes": 20980064,
+                "peakRssBytes": 96747520,
+                "phase": "after",
+                "rssBytes": 96063488
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              57197900
+            ]
+          },
+          {
+            "axioms": 217,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5181612,
+                "heapTotalBytes": 30605312,
+                "heapUsedBytes": 20701368,
+                "peakRssBytes": 93863936,
+                "phase": "before",
+                "rssBytes": 93810688
+              },
+              {
+                "arrayBufferBytes": 367271,
+                "externalBytes": 4926480,
+                "heapTotalBytes": 32505856,
+                "heapUsedBytes": 21093560,
+                "peakRssBytes": 96940032,
+                "phase": "after",
+                "rssBytes": 96473088
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              58334300
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 217,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            8833000,
+            7490300,
+            6865100,
+            5722200,
+            5782200
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "bf3b5c12a67bbf6cd1ec02f30b728cd8ebfdef49071386a9cf1d9ea216b1ec2e",
+        "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96"
+      }
+    }
+  ],
+  "catalogueCommit": "2e3eb9085468cbfdcbf22ad45e4cc0659b1da879",
+  "javaSeries": {
+    "caseId": "bf3b5c12a67bbf6cd1ec02f30b728cd8ebfdef49071386a9cf1d9ea216b1ec2e",
+    "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96",
+    "cold": [
+      {
+        "axioms": 217,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 37375040,
+            "peakRssBytes": 109113344,
+            "phase": "before",
+            "rssBytes": 109113344
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 19561536,
+            "peakRssBytes": 139993088,
+            "phase": "after",
+            "rssBytes": 139464704
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-0",
+        "status": "completed",
+        "wallNanos": [
+          211279100
+        ]
+      },
+      {
+        "axioms": 217,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 37375040,
+            "peakRssBytes": 107380736,
+            "phase": "before",
+            "rssBytes": 107380736
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 20073536,
+            "peakRssBytes": 137711616,
+            "phase": "after",
+            "rssBytes": 137539584
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-1",
+        "status": "completed",
+        "wallNanos": [
+          218034400
+        ]
+      },
+      {
+        "axioms": 217,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 37899328,
+            "peakRssBytes": 107466752,
+            "phase": "before",
+            "rssBytes": 107466752
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 20499536,
+            "peakRssBytes": 137371648,
+            "phase": "after",
+            "rssBytes": 137371648
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-2",
+        "status": "completed",
+        "wallNanos": [
+          214718500
+        ]
+      }
+    ],
+    "warm": {
+      "axioms": 217,
+      "checkpoints": [],
+      "networkAttempts": 0,
+      "sampleId": "java-warm-0",
+      "status": "completed",
+      "wallNanos": [
+        19473200,
+        19571900,
+        20836300,
+        17662100,
+        15518200
+      ]
+    },
+    "basis": "82a4bd79cb13ad65354403b47a9f21a391d80ec40a53a5bb74c6954770dcb20b",
+    "load": {
+      "ontology": {
+        "identity": {
+          "ontologyIRI": "http://ontovibe.visualdataweb.org",
+          "versionIRI": "http://ontovibe.visualdataweb.org/2.2"
+        },
+        "counts": {
+          "axioms": 217,
+          "directImports": 1,
+          "ontologyAnnotations": 13,
+          "anonymousIndividuals": 1
+        },
+        "imports": [
+          "http://ontovibe.visualdataweb.org/2.0/imported"
+        ],
+        "closure": [
+          {
+            "ontologyIRI": "http://ontovibe.visualdataweb.org",
+            "versionIRI": "http://ontovibe.visualdataweb.org/2.2"
+          },
+          {
+            "ontologyIRI": "http://ontovibe.visualdataweb.org/imported",
+            "versionIRI": "http://ontovibe.visualdataweb.org/2.0/imported"
+          }
+        ],
+        "unparsedRdf": []
+      },
+      "status": "completed"
+    }
+  }
+}

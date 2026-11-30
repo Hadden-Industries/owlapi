@@ -1,0 +1,635 @@
+import assert from "node:assert/strict";
+import {
+  link,
+  lstat,
+  mkdir,
+  readFile,
+  realpath,
+  writeFile,
+} from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { readControllerBlob } from "../../scripts/release-controller-blob.mjs";
+import { comparisonIdentity, sha256 } from "./comparison-evidence.mjs";
+import { resolveComparisonCatalogue } from "./comparison-fixtures.mjs";
+import { median } from "./comparison-performance.mjs";
+import {
+  assertPublicReportText,
+  reportAxiomArrays,
+  reviewedReportSourceTexts,
+} from "./comparison-report-source-text.mjs";
+
+export const reportRepository = fileURLToPath(
+  new URL("../../", import.meta.url),
+);
+export const defaultReportDirectory = join(
+  reportRepository,
+  "docs/performance/java-js-comparison",
+);
+const hexDigest = /^[0-9a-f]{64}$/u;
+const gitCommit = /^[0-9a-f]{40}$/u;
+
+/** Use the actual native load, including its import mapping and interpretation, for a cross-run series. */
+export function nativeReportBasis(definition, native) {
+  const ontology = native.javaLoad.ontology;
+  return comparisonIdentity({
+    input: definition.input,
+    mapping: definition.imports
+      .map((x) => [x.ontologyIRI, x.documentIRI, x.sha256])
+      .sort(),
+    javaXml: definition.javaXml ?? null,
+    javaTurtle: definition.javaTurtle ?? null,
+    settings: native.effectiveSettings,
+    status: native.javaLoad.status,
+    identity: ontology?.identity ?? null,
+    counts: ontology?.counts ?? null,
+    declaredImports: [...(ontology?.imports ?? [])].sort(),
+    closure: (ontology?.closure ?? []).map((x) => comparisonIdentity(x)).sort(),
+  });
+}
+
+/** Generate the same safe, case-insensitive-filesystem-friendly path for a workload on every host. */
+export function reportShardPath(family, id) {
+  assert.ok(
+    ["ontologies", "api"].includes(family) &&
+      typeof id === "string" &&
+      id.length,
+    "Invalid report workload",
+  );
+  const slug = id
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/gu, "-")
+    .slice(0, 64);
+  return (
+    "evidence/" + family + "/" + slug + "-" + sha256(id).slice(0, 16) + ".json"
+  );
+}
+
+/** The measured installation and its recovery revision both contribute to the subject identity. */
+export function reportSubject(measured, commit) {
+  assert.match(commit, gitCommit);
+  assert.match(measured.contentSha256, hexDigest);
+  let subject;
+  if (measured.mode === "INSTALLED_CANDIDATE") {
+    const {
+      tarballSha256,
+      contentSha256,
+      dependencyGraphSha256,
+      importMapSha256,
+    } = measured;
+    for (const value of [tarballSha256, dependencyGraphSha256, importMapSha256])
+      assert.match(value, hexDigest);
+    const { package: pkg, tarball } = measured.candidate;
+    assert.equal(tarball.sha256, tarballSha256);
+    subject = {
+      kind: measured.mode,
+      commit,
+      package: pkg,
+      tarballSha256,
+      bytes: tarball.bytes,
+      contentSha256,
+      dependencyGraphSha256,
+      importMapSha256,
+    };
+  } else {
+    assert.equal(measured.mode, "SOURCE");
+    assert.match(measured.head, gitCommit);
+    subject = {
+      kind: "SOURCE",
+      commit,
+      acquiredHead: measured.head,
+      contentSha256: measured.contentSha256,
+    };
+    if (measured.dependencyGraphSha256)
+      subject.dependencyGraphSha256 = measured.dependencyGraphSha256;
+    if (measured.runtimeContentSha256)
+      subject.runtimeContentSha256 = measured.runtimeContentSha256;
+    if (measured.sourceLockSha256)
+      subject.sourceLockSha256 = measured.sourceLockSha256;
+  }
+  return { id: comparisonIdentity(subject), ...subject };
+}
+
+/** Project a load series without repeating its case and execution IDs on each trial. */
+export function captureReportSeries(samples, caseId, executionId) {
+  assert.match(caseId, hexDigest);
+  assert.match(executionId, hexDigest);
+  function trial({
+    caseId: measuredCase,
+    executionId: measuredExecution,
+    kind,
+    ...observation
+  }) {
+    assert.equal(measuredCase, caseId);
+    assert.equal(measuredExecution, executionId);
+    assert.equal(kind, "sample");
+    return observation;
+  }
+  return {
+    caseId,
+    executionId,
+    cold: samples.cold.map(trial),
+    warm: trial(samples.warm),
+  };
+}
+
+/** Verify the native comparison, JS load and timing receipts describe the selected case. */
+export function projectOntologyObservation({
+  definition,
+  js,
+  native,
+  performance,
+  result,
+  qualification,
+  subject,
+  series,
+}) {
+  const { caseId, ...fullDefinition } = definition;
+  assert.equal(
+    comparisonIdentity(fullDefinition),
+    caseId,
+    "Incorrect case definition or input pin",
+  );
+  assert.equal(result.caseId, caseId);
+  for (const record of [js, native, performance].filter(Boolean)) {
+    assert.equal(record.caseId, caseId);
+    assert.equal(record.executionId, result.executionId);
+  }
+  const {
+    input,
+    imports,
+    scenario,
+    scenarioVersion,
+    schemaVersion,
+    importPolicy,
+    observationPoint,
+    ...settings
+  } = fullDefinition;
+  const base = {
+    schemaVersion,
+    scenario,
+    scenarioVersion,
+    input,
+    imports,
+    importPolicy,
+    observationPoint,
+  };
+  const observation = {
+    caseId,
+    executionId: result.executionId,
+    subject,
+    settings,
+    status: result.status,
+    measures: result.measures,
+    offline: result.offline,
+  };
+  if (js) {
+    const {
+      effectiveSettings,
+      operation,
+      load,
+      importRequests,
+      networkRequests,
+    } = js;
+    assert.equal(
+      effectiveSettings.behaviorProfileId,
+      settings.behaviorProfileId,
+    );
+    assert.equal(effectiveSettings.parsingMode, settings.parsingMode);
+    observation.js = {
+      effectiveSettings,
+      operation,
+      load,
+      importRequests,
+      networkRequests,
+    };
+    if (js.documentModels)
+      observation.js.documentStages = js.documentModels.map(
+        ({ artifact, ...stage }) => stage,
+      );
+  }
+  if (native) {
+    const observed = { ...native };
+    for (const key of [
+      "caseId",
+      "executionId",
+      "schemaVersion",
+      "oracleVersion",
+      "javaModel",
+    ])
+      delete observed[key];
+    observation.native = observed;
+  }
+  if (performance?.samples.js) {
+    const trials = captureReportSeries(
+      performance.samples.js,
+      caseId,
+      result.executionId,
+    );
+    observation.jsTrials = { cold: trials.cold, warm: trials.warm };
+  }
+  if (qualification) {
+    observation.work = { status: qualification.status };
+    if (typeof qualification.equivalentLoad === "boolean")
+      observation.work.equivalentLoad = qualification.equivalentLoad;
+    if (typeof qualification.completedSamples === "boolean")
+      observation.work.completedSamples = qualification.completedSamples;
+    if (qualification.reason) observation.work.reason = qualification.reason;
+    if (series)
+      observation.javaSeries = {
+        caseId: series.caseId,
+        executionId: series.executionId,
+      };
+  }
+  return { base, observation };
+}
+
+/** Keep each independent API run and derive its medians from the original measured values. */
+export function projectApiWorkload(
+  cases,
+  definitions,
+  witnesses,
+  memory,
+  subject,
+) {
+  const id = cases[0].input;
+  if (memory) assert.equal(memory.input, id);
+  const { executionId, samples } = memory ?? { samples: {} };
+  const compactSamples = {};
+  for (const [engine, trials] of Object.entries(samples)) {
+    compactSamples[engine] = trials.map(
+      ({ input, executionId: origin, kind, ...trial }) => {
+        assert.equal(input, id);
+        assert.equal(origin, executionId);
+        assert.equal(kind, "sample");
+        return trial;
+      },
+    );
+  }
+  const shard = {
+    id,
+    ...(memory ? { memoryExecution: executionId, memory: compactSamples } : {}),
+    cases: [],
+  };
+  function runtime({ id: workload, median: derived, ...observed }) {
+    assert.equal(workload, id);
+    return observed;
+  }
+  for (const raw of cases) {
+    assert.equal(raw.input, id);
+    const definition = definitions.get(raw.caseId);
+    assert.ok(definition, "Missing API case definition");
+    const { caseId: timingCase, ...timingDefinition } = definition;
+    assert.equal(comparisonIdentity(timingDefinition), timingCase);
+    const witness = witnesses.get(id + "\0" + raw.behaviorProfileId);
+    assert.ok(witness, "Missing independently identified API behavior");
+    if (raw.witnessCaseId) assert.equal(raw.witnessCaseId, witness.caseId);
+    const { groupId, behaviorProfileId, ...semantic } = witness;
+    assert.equal(groupId, id);
+    assert.equal(behaviorProfileId, raw.behaviorProfileId);
+    const java = runtime(raw.java);
+    if (shard.javaTime) assert.deepEqual(shard.javaTime, java);
+    else shard.javaTime = java;
+    const {
+      input,
+      behaviorProfileId: profile,
+      ...operation
+    } = timingDefinition;
+    assert.equal(input, id);
+    assert.equal(profile, behaviorProfileId);
+    shard.cases.push({
+      caseId: raw.caseId,
+      profile,
+      subject,
+      operation,
+      admission: raw.status,
+      ...(raw.reason &&
+      (raw.reason !== raw.memory.reason || raw.status !== raw.memory.status)
+        ? { timingReason: raw.reason }
+        : {}),
+      memoryStatus: raw.memory.status,
+      ...(raw.memory.reason ? { memoryReason: raw.memory.reason } : {}),
+      witness: semantic,
+      jsTime: runtime(raw.js),
+    });
+  }
+  return shard;
+}
+
+/** Summarize only complete series. Failed loads retain their measured refusal times. */
+export function reportLoadSummary(series) {
+  if (!series) return null;
+  const { cold, warm } = series;
+  assert.ok(cold.length && warm);
+  const field = warm.status === "completed" ? "wallNanos" : "refusalNanos";
+  const times = warm[field];
+  assert.ok(
+    times?.length && times.every((n) => Number.isFinite(n) && n > 0),
+    "Invalid warm load trials",
+  );
+  const coldTrials = cold.map((t) => {
+    assert.equal(t.status, warm.status);
+    assert.ok(
+      t[field]?.length === 1 && Number.isFinite(t[field][0]) && t[field][0] > 0,
+      "Invalid cold load",
+    );
+    const [before, after] = t.checkpoints;
+    assert.equal(before?.phase, "before");
+    assert.equal(after?.phase, "after");
+    assert.ok(
+      Number.isSafeInteger(after.peakRssBytes) && after.peakRssBytes > 0,
+      "Invalid native memory checkpoint",
+    );
+    return { ns: t[field][0], before, after };
+  });
+  return {
+    cold: coldTrials,
+    warm: times,
+    outcome: warm.status === "completed" ? "load" : "refusal",
+    coldNs: median(coldTrials.map((t) => t.ns)),
+    warmNs: median(times),
+    peak: median(coldTrials.map((t) => t.after.peakRssBytes)),
+  };
+}
+
+export function reportApiTiming(raw) {
+  if (!raw) return null;
+  assert.ok(
+    raw.measurements?.length && Number.isFinite(raw.firstUseWallMs),
+    "Missing API time measurements",
+  );
+  const middle = {};
+  for (const key of Object.keys(raw.measurements[0])) {
+    const values = raw.measurements.map((m) => m[key]);
+    assert.ok(values.every(Number.isFinite), "Invalid API sample");
+    middle[key] = median(values);
+  }
+  return { ...raw, median: middle };
+}
+
+/** Resolve relative evidence under its declared root without following directory or file links. */
+export async function readReportBytes(root, relative) {
+  const parts = relative.split("/");
+  assert.ok(
+    parts.length &&
+      parts.every(
+        (k) => /^[a-z0-9][a-z0-9._-]*$/iu.test(k) && !k.endsWith("."),
+      ),
+    "Invalid report evidence path",
+  );
+  const first = resolve(root);
+  assert.equal(
+    await realpath(first),
+    first,
+    "Report root must be a real directory",
+  );
+  let target = first;
+  for (const part of parts) {
+    target = join(target, part);
+    const st = await lstat(target);
+    assert.ok(!st.isSymbolicLink(), "Unexpected link in report evidence");
+  }
+  assert.ok((await lstat(target)).isFile(), "Expected a report evidence file");
+  return readFile(target);
+}
+
+export async function readReportFile(root, relative) {
+  return JSON.parse(await readReportBytes(root, relative));
+}
+
+/** Load the portable selection; a clean clone needs Git objects but no JVM, npm tarball or benchmark cache. */
+export async function readComparisonReport(
+  directory = defaultReportDirectory,
+  repository = reportRepository,
+) {
+  const index = await readReportFile(directory, "evidence/index.json");
+  const policies = reviewedReportSourceTexts(repository);
+  assertPublicReportText(index, policies);
+  assert.equal(index.schemaVersion, 1);
+  assert.ok(
+    Number.isFinite(Date.parse(index.measuredAt)),
+    "Invalid report measurement cutoff",
+  );
+  const { commit, path } = index.catalogue;
+  const oracle = readControllerBlob(
+    index.javaOracle.commit,
+    index.javaOracle.path,
+    repository,
+  );
+  assert.equal(
+    sha256(oracle),
+    index.javaOracle.sha256,
+    "Released Java oracle lock differs from the selected Git object",
+  );
+  const catalogue = resolveComparisonCatalogue(
+    JSON.parse(readControllerBlob(commit, path, repository)),
+  );
+  const byId = new Map(catalogue.fixtures.map((f) => [f.id, f]));
+  const revisions = new Map([[commit, byId]]);
+  const loaded = {
+    index,
+    catalogue,
+    ontologies: [],
+    api: [],
+    attachments: new Map(),
+    sourceTexts: {},
+  };
+  for (const method of Object.values(index.methods ?? {})) {
+    if (!method.patch || loaded.attachments.has(method.patch)) continue;
+    assert.match(method.patch, /^evidence\/methods\/[a-z0-9-]+\.patch$/u);
+    const bytes = await readReportBytes(directory, method.patch);
+    assert.equal(
+      sha256(bytes),
+      method.patchSha256,
+      "Measured harness patch changed",
+    );
+    loaded.attachments.set(method.patch, bytes);
+  }
+  for (const family of ["ontologies", "api"]) {
+    const ids = index[family],
+      names = new Set();
+    assert.ok(Array.isArray(ids), "Missing " + family + " selection");
+    for (const id of ids) {
+      const file = reportShardPath(family, id);
+      assert.ok(!names.has(file), "Duplicate report workload");
+      names.add(file);
+      const row = await readReportFile(directory, file);
+      assert.equal(row.id, id);
+      assertPublicReportText(row, policies);
+      let selectedCatalogue = byId;
+      if (family === "ontologies" && row.catalogueCommit) {
+        if (!revisions.has(row.catalogueCommit)) {
+          const pinned = resolveComparisonCatalogue(
+            JSON.parse(
+              readControllerBlob(row.catalogueCommit, path, repository),
+            ),
+          );
+          revisions.set(
+            row.catalogueCommit,
+            new Map(pinned.fixtures.map((f) => [f.id, f])),
+          );
+        }
+        selectedCatalogue = revisions.get(row.catalogueCommit);
+        for (const key of [
+          row.id,
+          ...(row.definition?.imports ?? []).map((x) => x.id),
+        ]) {
+          const fixture = selectedCatalogue.get(key);
+          assert.ok(
+            fixture,
+            "Missing selected fixture in its acquisition catalogue",
+          );
+          loaded.selectedFixtures ??= new Map();
+          loaded.selectedFixtures.set(key, fixture);
+        }
+      }
+      const caseIds = new Set();
+      if (family === "ontologies") {
+        assert.equal(row.definition.input.id, id);
+        const fixture = selectedCatalogue.get(id);
+        assert.ok(
+          fixture?.sha256 && row.definition.input.sha256 === fixture.sha256,
+          "Pinned ontology differs from catalogue",
+        );
+        for (const imported of row.definition.imports)
+          assert.equal(
+            imported.sha256,
+            selectedCatalogue.get(imported.id)?.sha256,
+            "Pinned import differs from catalogue",
+          );
+        if (row.nativeObservation) {
+          assert.match(row.nativeObservation.caseId, hexDigest);
+          assert.ok(
+            index.executions[row.nativeObservation.executionId] &&
+              row.nativeObservation.javaLoad?.status,
+            "Missing independent native observation",
+          );
+        }
+        for (const source of reportAxiomArrays(row)) {
+          for (const statement of [...source.javaOnly, ...source.jsOnly]) {
+            if (typeof statement === "string") continue;
+            const policy = policies[statement?.sourceLiterals];
+            assert.ok(
+              policy &&
+                [row.definition.input, ...row.definition.imports].some(
+                  (pin) => pin.sha256 === policy.sha256,
+                ),
+              "Unpinned source-backed statement",
+            );
+            loaded.sourceTexts[statement.sourceLiterals] = policy;
+            assert.ok(
+              ["AnnotationAssertion", "DataPropertyAssertion"].includes(
+                statement.axiom,
+              ) &&
+                Number.isSafeInteger(statement.start) &&
+                statement.start >= 0 &&
+                Number.isSafeInteger(statement.count) &&
+                statement.count > 0 &&
+                statement.start + statement.count <= policy.count,
+              "Invalid source-backed statement range",
+            );
+            assert.match(statement.sha256, hexDigest);
+          }
+        }
+      }
+      for (const c of row.cases) {
+        assert.match(c.caseId, hexDigest);
+        assert.ok(!caseIds.has(c.caseId), "Duplicate report case");
+        caseIds.add(c.caseId);
+        if (c.subject)
+          assert.ok(
+            Object.hasOwn(index.subjects, c.subject),
+            "Unknown measured subject",
+          );
+        if (family === "ontologies") {
+          assert.equal(
+            comparisonIdentity({ ...row.definition, ...c.settings }),
+            c.caseId,
+            "Report case pin or settings changed",
+          );
+          if (c.javaSeries) {
+            assert.ok(
+              row.javaSeries && c.native,
+              "An asserted pair needs a measured native basis",
+            );
+            assert.equal(c.javaSeries.caseId, row.javaSeries.caseId);
+            assert.equal(c.javaSeries.executionId, row.javaSeries.executionId);
+            assert.equal(
+              nativeReportBasis({ ...row.definition, ...c.settings }, c.native),
+              row.javaSeries.basis,
+              "Java series differs from the case input or native model facts",
+            );
+          }
+        } else {
+          assert.ok(
+            Object.hasOwn(index.apiMethods, c.method) &&
+              Object.hasOwn(index.apiMethods, row.javaMethod),
+            "Missing API method identity",
+          );
+          assert.equal(
+            comparisonIdentity({
+              ...c.operation,
+              input: id,
+              behaviorProfileId: c.profile,
+            }),
+            c.caseId,
+            "API operation differs from case ID",
+          );
+        }
+      }
+      loaded[family].push(row);
+    }
+  }
+  for (const [id, subject] of Object.entries(index.subjects)) {
+    assert.equal(comparisonIdentity(subject), id, "Subject identity changed");
+    assert.match(subject.commit, gitCommit);
+  }
+  return loaded;
+}
+
+/** Write a new selection in an empty staging directory. The index is published after its shards. */
+export async function stageComparisonReport(
+  directory,
+  { index, ontologies, api, attachments = new Map() },
+  { reuse, repository = reportRepository } = {},
+) {
+  const policies = reviewedReportSourceTexts(repository);
+  assertPublicReportText(index, policies);
+  for (const [family, shards] of [
+    ["ontologies", ontologies],
+    ["api", api],
+  ]) {
+    assert.deepEqual(
+      index[family],
+      shards.map((s) => s.id),
+      "Selection and shard order differ",
+    );
+    await mkdir(join(directory, "evidence", family), { recursive: true });
+    const prior = new Map((reuse?.current[family] ?? []).map((s) => [s.id, s]));
+    for (const shard of shards) {
+      const target = join(directory, reportShardPath(family, shard.id));
+      if (prior.get(shard.id) === shard) {
+        await link(
+          join(reuse.directory, reportShardPath(family, shard.id)),
+          target,
+        );
+        continue;
+      }
+      assertPublicReportText(shard, policies);
+      await writeFile(target, JSON.stringify(shard, null, 2) + "\n", {
+        flag: "wx",
+      });
+    }
+  }
+  for (const [path, bytes] of attachments) {
+    assert.match(path, /^evidence\/methods\/[a-z0-9-]+\.patch$/u);
+    const destination = join(directory, path);
+    await mkdir(dirname(destination), { recursive: true });
+    await writeFile(destination, bytes, { flag: "wx" });
+  }
+  await writeFile(
+    join(directory, "evidence/index.json"),
+    JSON.stringify(index, null, 2) + "\n",
+    { flag: "wx" },
+  );
+}

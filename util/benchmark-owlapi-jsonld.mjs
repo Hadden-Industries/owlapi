@@ -17,6 +17,8 @@ import { cpus, release, totalmem } from "node:os";
 import process from "node:process";
 
 import { StringDocumentSource } from "../io/index.js";
+import { OWLDocumentFormats } from "../formats/index.js";
+import { OWLOntologyLoaderConfiguration } from "../model/owlOntologyLoaderConfiguration.js";
 import { OWLOntologyManager } from "../model/owlOntologyManager.js";
 import { OWLParserRegistry } from "../internal/parsing/parserRegistry.js";
 
@@ -148,6 +150,109 @@ const benchmarks = [
     operation: () => rejectMismatch(mismatchSources[2], phase15Descriptors),
   },
 ];
+// Keep the historical inventory unchanged for the format-comparison reader.
+const quadBudgetRun = process.argv.includes("--quad-budget");
+if (quadBudgetRun) {
+  const count = 50_000,
+    listLength = 256;
+  const list = new StringDocumentSource(
+    JSON.stringify({
+      "@id": "urn:list:owner",
+      "urn:list:items": {
+        "@list": Array.from({ length: listLength }, (_, i) => "item-" + i),
+      },
+    }),
+    { format: OWLDocumentFormats.JSON_LD },
+  );
+  const small = new StringDocumentSource(classDocument(5), {
+    format: OWLDocumentFormats.JSON_LD,
+  });
+  for (const [name, behaviorProfileId, limit] of [
+    ["normative-finite", "normative-v1", count],
+    ["java-finite", "java-owlapi-5.5.1", count],
+    ["java-unlimited", "java-owlapi-5.5.1", Infinity],
+  ]) {
+    const config = new OWLOntologyLoaderConfiguration({
+      behaviorProfileId,
+      maxQuads: limit,
+      format: OWLDocumentFormats.JSON_LD,
+    });
+    const adapter = new JsonLdSyntaxAdapter();
+    // Prove the complete accepted graph outside the timed operations.
+    const proof = (await adapter.parse(sources.jsonLd, config)).dataset;
+    const expected = new Set(
+      Array.from(
+        { length: count },
+        (_, i) => "urn:owlapi-js:benchmark:jsonld#Class" + i,
+      ),
+    );
+    for (const quad of proof) {
+      if (
+        !expected.delete(quad.subject.value) ||
+        quad.graph.termType !== "DefaultGraph" ||
+        quad.predicate.value !==
+          "http://www.w3.org/1999/02/22-rdf-syntax-ns#type" ||
+        quad.object.value !== "http://www.w3.org/2002/07/owl#Class"
+      )
+        throw new Error("Unexpected class graph");
+    }
+    if (expected.size) throw new Error("Incomplete class graph");
+    benchmarks.push(
+      {
+        id: name + ".syntax-to-rdf",
+        operation: async () => {
+          if (
+            (await adapter.parse(sources.jsonLd, config)).dataset.size !== count
+          )
+            throw new Error("Incomplete RDF result");
+        },
+      },
+      {
+        id: name + ".end-to-end",
+        operation: async () => {
+          const m = new OWLOntologyManager({ behaviorProfileId });
+          const o = await m.loadOntologyFromOntologyDocument(
+            sources.jsonLd,
+            config,
+          );
+          if (o.getAxiomCount() !== count)
+            throw new Error("Incomplete class ontology");
+        },
+      },
+      {
+        id: name + ".rdf-list",
+        operation: async () => {
+          if (
+            (await adapter.parse(list, config)).dataset.size !==
+            2 * listLength + 1
+          )
+            throw new Error("Incomplete RDF list");
+        },
+      },
+    );
+    if (Number.isFinite(limit))
+      benchmarks.push({
+        id: name + ".first-excess",
+        operation: async () => {
+          try {
+            await new OWLOntologyManager({
+              behaviorProfileId,
+            }).loadOntologyFromOntologyDocument(
+              small,
+              config.with({ maxQuads: 4 }),
+            );
+          } catch (error) {
+            if (error.code === "RESOURCE_LIMIT_EXCEEDED" && error.limit === 4)
+              return;
+            throw error;
+          }
+          throw new Error(
+            "The quad budget did not reject the fifth declaration",
+          );
+        },
+      });
+  }
+}
 const results = [];
 for (const benchmark of benchmarks) {
   for (let index = 0; index < WARMUP_COUNT; index += 1) {

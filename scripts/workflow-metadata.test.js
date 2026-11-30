@@ -35,9 +35,14 @@ describe("workflow metadata", () => {
       step.run?.startsWith("npm run finalize:github-release"),
     );
     const { version } = deriveWorkflowMetadata({
-      manifest: { ...manifest, version: "0.1.0-rc.9" },
+      manifest: {
+        ...manifest,
+        version: "0.1.0-rc.9",
+        publishConfig: { tag: "pilot" },
+      },
       publication: {
         ...disabledPublication,
+        channel: "pilot",
         coordinate: "@hadden-industries/owlapi@0.1.0-rc.9",
       },
     });
@@ -83,10 +88,6 @@ describe("workflow metadata", () => {
   });
 
   test("preserves the historical rc.1 bootstrap decision and rejects contradictory controls", () => {
-    const currentManifest = {
-      ...JSON.parse(readFileSync("package.json", "utf8")),
-      version: "0.1.0-rc.1",
-    };
     const publication = JSON.parse(
       readFileSync(
         "docs/release/history/0.1.0-rc.1-publication-control.json",
@@ -99,12 +100,9 @@ describe("workflow metadata", () => {
     const ajv = new Ajv2020({ allErrors: true, strict: true });
     addFormats(ajv);
     const validate = ajv.compile(schema);
-    expect(currentManifest.version).toBe("0.1.0-rc.1");
     expect(validate(publication)).toBe(true);
     expect(publication.reconciliation).toBeNull();
-    expect(
-      deriveWorkflowMetadata({ manifest: currentManifest, publication }),
-    ).toMatchObject({
+    expect(deriveWorkflowMetadata({ manifest, publication })).toMatchObject({
       coordinate: "@hadden-industries/owlapi@0.1.0-rc.1",
       tag: "v0.1.0-rc.1",
       channel: "next",

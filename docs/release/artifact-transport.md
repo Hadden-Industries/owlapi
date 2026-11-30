@@ -1,15 +1,35 @@
 # Actions artifact transport
 
-All 39 qualification and diagnostic upload sites use the shared `retain-artifact` action.
-Six logical-name collectors use `collect-artifacts`.
-Both execute one self-contained JavaScript bundle.
-Workflow callers select their logical name, literal payload paths and retention period.
+Candidate and qualification proofs, publisher receipts, and artifacts consumed by logical-name collectors use the shared `retain-artifact` action.
+That action and `collect-artifacts` execute one self-contained JavaScript bundle.
+Their callers select literal payload paths, logical names and retention periods.
 Recovery limits, waits, compression defaults and inventory limits belong to `artifact-transport-policy.json`.
 
-Release qualification of this transport revision is pending.
-Local checks, independent review, exact-head hosted CI and release acceptance are separate claims.
-The release workflow has not been dispatched to qualify this change.
-Human review of rights and licensing for the new isolated development material remains pending.
+ScanCode reports, Universal Ontology comparison diagnostics and failed OWL contract assertions use pinned `actions/upload-artifact`.
+These six uploads are for inspection and have no downstream workflow consumer.
+They stage the selected payload with the existing path, symlink and size checks before the official uploader runs.
+Each artifact name includes the workflow attempt so reruns preserve earlier reports.
+
+The CI and release qualification receipts identify the transport build tested for each candidate.
+Maksym Shostak approved the isolated development material and its retained notices on 30 November 2026.
+[Artifact transport rights review](../../tooling/artifact-transport/rights-review.json)
+
+## Release evidence retention
+
+The workflow upload windows follow the equivalent evidence roles on JSON Quality's protected `main` at `78e901148f829cd1dd44953de22791fea6aa7f2d`.
+[Qualification, including short transfers](https://github.com/Hadden-Industries/json-quality/blob/78e901148f829cd1dd44953de22791fea6aa7f2d/.github/workflows/qualification.yml) · [Release qualification and pre-publication security](https://github.com/Hadden-Industries/json-quality/blob/78e901148f829cd1dd44953de22791fea6aa7f2d/.github/workflows/release-qualification.yml) · [Public registry evidence](https://github.com/Hadden-Industries/json-quality/blob/78e901148f829cd1dd44953de22791fea6aa7f2d/.github/workflows/release-registry.yml)
+
+| Window  | OwlAPI evidence                                                                                                                                                                        |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 day   | Same-run maintenance candidates, reporters and lane handoffs, npm registry signing-key snapshots and evidence shards sent to aggregation                                               |
+| 30 days | Public recipient observations, material decisions, lane proofs and the protected public advisory result                                                                                |
+| 90 days | Release-capable candidates and producer, CI and qualification proofs, the pre-publication advisory result, the public registry controller receipt and final release-operation receipts |
+
+OwlAPI's exceptional recipient material cases, pending observations, scoped scanner outputs and replay proofs use the 30-day recipient evidence window.
+Their original bytes can support a later rights disposition, a replay dispatch or a fresh qualification through a signed checkpoint.
+The standalone installed-only diagnostic reuses the original main CI candidate and reports its verdict in the run summary.
+Check each required original's actual expiry before planning a later operation.
+[Staged operations and recovery](staged-operations.md#verify-public-recipients-and-seal)
 
 ## Failure and recovery
 
@@ -42,6 +62,9 @@ SDK calls run in child processes so cancellation or deadline expiry can terminat
 Handle closure precedes temporary-file retirement.
 Callers with formerly shorter receipt steps now allow five minutes.
 Safe diagnostics retain physical names, ordinal, elapsed and remaining budget, and terminal upload disposition, including cancellation and deadline expiry.
+The SDK worker discards its standard output and error streams.
+SDK mask registrations travel through ordered private IPC, where the parent calls the native Actions toolkit before reporting the worker’s result.
+The parent never interprets worker log lines as workflow commands.
 
 Only structured SDK network errors and the narrowly specified network wrapper from the pinned SDK qualify for recovery.
 Exhausted HTTP retry cycles, quota, authentication, invalid input, unknown errors and integrity contradictions fail closed.
@@ -128,10 +151,12 @@ node scripts/artifact-tool-evidence.mjs
 ```
 
 The second build binds the refreshed rights record to the action bundle.
+Verification checks the owner review against the digest of the current automated evidence, scope, and limitations.
 Any existing human rights decision requires explicit reassessment before the record can be regenerated.
 
 The build record binds source, policy, both dependency locks and generated outputs.
-Workflow governance rejects direct upload bypasses, changed action contracts and caller policy overrides, and closes the producer/collector census.
+Workflow governance limits direct uploads to the declared diagnostic steps and checks their staged paths and inputs.
+It also checks the recovery producer and collector inventories, action contracts and caller inputs.
 The current CI qualification policy binds the transport policy and build record; older green receipts cannot automatically qualify this protocol.
 
 Recovery fault injection covers lost acknowledgements, delayed visibility, conflicting copies, failed lookups/downloads, bounded retries, deadlines, cancellation, unsafe ZIPs and a standalone SDK bundle.

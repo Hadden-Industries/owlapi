@@ -60,10 +60,8 @@
     {
       "paths": [
         "**/node_modules/**",
-        ".development-tools/**",
         ".git/**",
         ".release/**",
-        ".venv/**",
         "docs/conformance/**",
         "docs/provenance/evidence/**",
         "tooling/artifact-transport/docs/provenance/evidence/**",
@@ -75,20 +73,31 @@
     },
     {
       "paths": [
-        ".development-tools/python/**"
+        "docs/compatibility/research/java-api-behavior/2026-10-13-owlapi-api-behavior-evidence.json"
       ],
-      "owner": "repository Python toolchain installer",
-      "reason": "Owner-approved temporary exclusion of the ignored installed Python tree, including its directory aliases. Reassess during JSON gate qualification; Python version and locked environment checks remain mandatory, and tracked JSON stays checked.",
-      "excludeUntrackedSources": true
+      "owner": "Java API behavior research dossier",
+      "reason": "The 13 October research manifest and the released Java fixture manifest both bind the exact bytes of the primary evidence snapshot.",
+      "allowSourceRewrites": false,
+      "formatContract": "preserved-bytes",
+      "expected": {
+        "sha256": "8190c531b5a2a7920bf774c11fe49ae04919bf76e9230a42d0dbe1da4c087166",
+        "byteLength": "172357",
+        "diagnostics": []
+      }
     },
     {
       "paths": [
-        ".development-tools/uv-cache/**",
-        ".venv/**"
+        "docs/compatibility/research/java-api-behavior/2026-10-13-owlapi-api-behavior-gap-closure-evidence.json"
       ],
-      "owner": "Native locked Python environment/cache installer",
-      "reason": "Owner-approved temporary exclusion of ignored uv cache and installed virtual environment from JSON quality. Tracked JSON is independently rescued; native Python versions, locked offline environment checks and Python tests remain mandatory.",
-      "excludeUntrackedSources": true
+      "owner": "Java API behavior research dossier",
+      "reason": "The 13 October research manifest and the released Java fixture manifest both bind the exact bytes of the supplementary evidence snapshot.",
+      "allowSourceRewrites": false,
+      "formatContract": "preserved-bytes",
+      "expected": {
+        "sha256": "ce1efafce28b4fd4893a09efeb12b90987f02e2811b728c3925d220108c99430",
+        "byteLength": "180504",
+        "diagnostics": []
+      }
     },
     {
       "paths": [
@@ -240,6 +249,35 @@
     },
     {
       "paths": [
+        ".release/java-js-comparison/measurement-cohort.json",
+        ".release/java-js-comparison/packed/*/candidate-manifest.json",
+        ".release/java-js-comparison/packages/*/candidate-manifest.json",
+        ".release/java-js-comparison/subjects/*/subject.json",
+        ".release/java-js-comparison/promotion/promotion.json",
+        ".release/java-js-comparison/runs/*/*.json",
+        ".release/java-js-comparison/runs/*/memory/*.json",
+        ".release/java-js-comparison/runs/*/semantic-witness/*.json",
+        ".release/java-js-comparison/runs/*/*/case.json",
+        ".release/java-js-comparison/runs/*/*/result.json",
+        ".release/java-js-comparison/runs/*/*/performance.json",
+        ".release/java-js-comparison/runs/*/*/java-performance.json",
+        ".release/java-js-comparison/runs/*/*/js-*.json",
+        ".release/java-js-comparison/runs/*/*/native-*.json",
+        ".release/java-js-comparison/runs/*/*/java-cold-*-request.json",
+        ".release/java-js-comparison/runs/*/*/java-warm-*-request.json",
+        ".release/ontology-comparison/attempt.json",
+        ".release/ontology-comparison/report.json",
+        ".release/ontology-comparison/*/case.json",
+        ".release/ontology-comparison/*/result.json",
+        ".release/ontology-comparison/*/js-*.json",
+        ".release/ontology-comparison/*/native-*.json"
+      ],
+      "owner": "Shared Java and JavaScript comparison harness",
+      "reason": "The launchers and workers write compact JSON and one final LF. Receipts authenticate the complete file, including its final byte.",
+      "formatContract": "producer-json-compact"
+    },
+    {
+      "paths": [
         ".release/playwright-output/.last-run.json"
       ],
       "owner": "Native Playwright LastRunReporter",
@@ -253,14 +291,6 @@
       "owner": "locked native ScanCode runtime qualifier",
       "reason": "The existing qualifier requests ScanCode --json-pp. Check its canonical JSON body while accepting the Python producer's newline convention and preserving numeric lexemes; syntax, NFC, interoperable numbers and all native scanner assertions remain mandatory.",
       "formatContract": "producer-json-body"
-    },
-    {
-      "paths": [
-        ".release/universal-ontology/**"
-      ],
-      "owner": "pinned Universal Ontology integration checkout",
-      "reason": "Owner-approved separately owned checkout boundary, guarded by its real contained Git root and the frozen July input revision. Full native ontology reconciliation and every OwlAPI JSON report remain checked; tracked OwlAPI JSON remains independently checked.",
-      "excludeUntrackedSources": true
     },
     {
       "paths": [
@@ -372,7 +402,7 @@
     },
     {
       "paths": [
-        "docs/provenance/evidence/npm/blobs/sha256/43/43676e3bfbd1e8044dbcd066c284aebeeaec817cd4c67d9c3c3025bd8e95e937"
+        "docs/provenance/evidence/npm/blobs/sha256/4e/4e99e58b2461123dca8c6839be83ebe4428ce0d076293aec6fec47e8735b7e51"
       ],
       "owner": "native npm evidence verifier",
       "reason": "Owner-approved DEC-004 preservation of the two exact captured source-map-js contributor-name values. The native manifest independently binds original envelope bytes.",
@@ -403,7 +433,7 @@
     },
     {
       "paths": [
-        "docs/provenance/evidence/npm/blobs/sha256/83/83d624b3d46dc3a8c39e5c7ffb1c24349dfab4e6d9295ee7958bb12a48b76781"
+        "docs/provenance/evidence/npm/blobs/sha256/cb/cbeee087cda43376304737b6dc6d8d9bb0442981e1ecc2e60cc3c28380ea52e9"
       ],
       "owner": "native npm evidence verifier",
       "reason": "Owner-approved DEC-004 preservation of the exact captured source-map-js contributor value. The native manifest independently binds original envelope bytes.",

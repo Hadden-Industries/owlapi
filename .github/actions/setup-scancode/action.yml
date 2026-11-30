@@ -1,0 +1,51 @@
+name: Set up ScanCode prerequisites
+description: Select the pinned CPython and uv for the isolated ScanCode build
+outputs:
+  python-path:
+    description: Absolute path to the runner's selected CPython executable
+    value: ${{ steps.python.outputs.python-path }}
+runs:
+  using: composite
+  steps:
+    - name: Set up CPython
+      id: python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version-file: .python-version
+        update-environment: false
+    - name: Install checksum-verified uv
+      shell: pwsh
+      run: |
+        $platform = switch ("$env:RUNNER_OS/$env:RUNNER_ARCH") {
+          'Windows/X64' { 'win32' }
+          'Linux/X64'   { 'linux' }
+          default       { throw "No pinned uv archive for $env:RUNNER_OS/$env:RUNNER_ARCH" }
+        }
+        $policy = Join-Path $env:GITHUB_ACTION_PATH '../../../docs/release/development-tools.json'
+        $uv = (Get-Content -LiteralPath $policy -Raw | ConvertFrom-Json -AsHashtable).uv
+        $asset = $uv.assets[$platform]
+        $directory = Join-Path $env:RUNNER_TEMP "owlapi-uv-$([guid]::NewGuid())"
+        $null = New-Item -ItemType Directory -Path $directory
+        $archive = Join-Path $directory $asset.file
+        $url = "https://github.com/astral-sh/uv/releases/download/$($uv.version)/$($asset.file)"
+        Invoke-WebRequest -Uri $url -OutFile $archive -MaximumRetryCount 2 -RetryIntervalSec 2
+        if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $asset.sha256) {
+          throw "SHA-256 mismatch for $($asset.file)"
+        }
+
+        if ($platform -eq 'win32') {
+          $tar = Join-Path $env:SystemRoot 'System32/tar.exe'
+          $member = 'uv.exe'
+        } else {
+          $tar = 'tar'
+          $member = ($asset.file -replace '\.tar\.gz$', '') + '/uv'
+        }
+        & $tar -xf $archive -C $directory $member
+        if ($LASTEXITCODE -ne 0) { throw "Could not extract $member from $($asset.file)" }
+        $executable = Join-Path $directory $member
+        $reported = & $executable --version
+        if ($LASTEXITCODE -ne 0 -or $reported -cnotmatch "^uv $([regex]::Escape($uv.version))(\s|$)") {
+          throw "Expected uv $($uv.version), got '$reported'"
+        }
+        Remove-Item -LiteralPath $archive
+        Add-Content -LiteralPath $env:GITHUB_PATH -Value (Split-Path -Parent $executable) -Encoding utf8

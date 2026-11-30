@@ -94,6 +94,74 @@ test("complete read-only checking removes admission ceilings while preserving fi
   }
 });
 
+test("Java and JavaScript comparison receipts require compact JSON and one final LF", async () => {
+  const policy = await readPolicyFixture(repository),
+    session = await openJsonSourceSession();
+  try {
+    const body = '{"n":1}\n';
+    for (const path of [
+      ".release/java-js-comparison/runs/smoke/workload/js-load.json",
+      ".release/java-js-comparison/runs/smoke/workload/native-result.json",
+      ".release/java-js-comparison/runs/smoke/workload/native-source-load.json",
+      ".release/java-js-comparison/runs/smoke/workload/native-request.json",
+      ".release/java-js-comparison/runs/smoke/workload/java-cold-0-request.json",
+      ".release/java-js-comparison/runs/smoke/workload/java-warm-0-request.json",
+      ".release/ontology-comparison/attempt.json",
+      ".release/ontology-comparison/report.json",
+      ".release/ontology-comparison/workload/case.json",
+      ".release/ontology-comparison/workload/result.json",
+      ".release/ontology-comparison/workload/js-direct-0.json",
+      ".release/ontology-comparison/workload/native-result.json",
+    ]) {
+      const rules = resolveJsonSourceContract(path, policy);
+      assert.equal(rules.formatContract, "producer-json-compact", path);
+      assert.equal(rules.excludeUntrackedSources, false);
+      assert.equal(rules.allowSourceRewrites, false);
+      const contract = sourceFixtureContract(path, policy);
+      const accepted = await collectSourceEvents(
+        session,
+        Buffer.from(body),
+        contract,
+      );
+      assert.equal(accepted.at(-1).contractSatisfied, true);
+      for (const unexpected of [
+        body.trimEnd(),
+        body + "\n",
+        body.replaceAll("\n", "\r\n"),
+      ]) {
+        const result = await collectSourceEvents(
+          session,
+          Buffer.from(unexpected),
+          contract,
+        );
+        assert.equal(result.at(-1).contractSatisfied, false, path);
+      }
+      const duplicate = await collectSourceEvents(
+        session,
+        Buffer.from(body.replace('"n":1', '"n":1,"n":2')),
+        contract,
+      );
+      assert.ok(duplicate.some((e) => e.ruleId === "json/no-duplicate-keys"));
+    }
+    assert.equal(
+      resolveJsonSourceContract(
+        "docs/performance/java-js-comparison/evidence/index.json",
+        policy,
+      ).formatContract,
+      "prettier-json",
+    );
+    assert.equal(
+      resolveJsonSourceContract(
+        ".release/ontology-comparison/workload/other.json",
+        policy,
+      ).formatContract,
+      "prettier-json",
+    );
+  } finally {
+    await session.close();
+  }
+});
+
 test("owned release documents and every Java profile JSON receive ordinary strict checks", async () => {
   const directory = "docs/compatibility/profiles/java-owlapi-5.5.1";
   const paths = [
@@ -220,30 +288,23 @@ test("ignored and hidden bad peers block an eligible guarded batch and unapprove
   }
   const policy = await readPolicyFixture(root);
   await assert.rejects(
-    validateRepositoryJsonPolicy(
-      { ...policy, exceptions: [exclusion(["generated/**"])] },
-      root,
-    ),
+    validateRepositoryJsonPolicy({
+      ...policy,
+      exceptions: [exclusion(["generated/**"])],
+    }),
     /new owner decision/u,
   );
 });
 
-test("only six explicit physical exclusions are approved and retained cargo provenance remains in scope", async () => {
+test("only the approved installation trees are excluded and retained cargo provenance remains in scope", async () => {
   const policy = await readPolicyFixture(repository);
-  await validateRepositoryJsonPolicy(policy, repository);
+  await validateRepositoryJsonPolicy(policy);
   assert.deepEqual(
     policy.exceptions
       .filter((entry) => entry.excludeUntrackedSources)
       .flatMap((entry) => entry.paths)
       .sort(),
-    [
-      "node_modules/**",
-      "tooling/artifact-transport/node_modules/**",
-      ".development-tools/python/**",
-      ".development-tools/uv-cache/**",
-      ".venv/**",
-      ".release/universal-ontology/**",
-    ].sort(),
+    ["node_modules/**", "tooling/artifact-transport/node_modules/**"].sort(),
   );
   const path =
     "docs/provenance/markdown-quality-1.0.3-linux-cargo-notices.json";
@@ -264,16 +325,14 @@ test("only six explicit physical exclusions are approved and retained cargo prov
     ]),
   );
   await assert.rejects(
-    validateRepositoryJsonPolicy(altered, repository),
+    validateRepositoryJsonPolicy(altered),
     /new owner decision/u,
   );
 });
 
-test("Python installation junctions remain pruned while siblings and tracked JSON stay checked", async (t) => {
-  const root = await repositoryFixture(t, [
-    exclusion([".development-tools/python/**"]),
-  ]);
-  const installed = join(root, ".development-tools/python"),
+test("installation junctions remain pruned while siblings and tracked JSON stay checked", async (t) => {
+  const root = await repositoryFixture(t, [exclusion(["node_modules/**"])]);
+  const installed = join(root, "node_modules"),
     runtime = join(installed, "runtime");
   await mkdir(runtime, { recursive: true });
   await writeFile(join(runtime, "untracked.json"), '{"bad":}\n');
@@ -283,21 +342,20 @@ test("Python installation junctions remain pruned while siblings and tracked JSO
     process.platform === "win32" ? "junction" : "dir",
   );
   assert.equal((await checkedFixture(root)).at(-1).contractSatisfied, true);
-  await mkdir(join(root, ".development-tools/python-neighbor"));
-  await writeFile(
-    join(root, ".development-tools/python-neighbor/bad.json"),
-    '{"bad":}\n',
-  );
+  await mkdir(join(root, "node_modules-neighbor"));
+  await writeFile(join(root, "node_modules-neighbor/bad.json"), '{"bad":}\n');
   await writeFile(join(installed, "tracked.json"), '{"bad":}\n');
   execFileSync(
     "git",
-    ["-C", root, "add", "--force", ".development-tools/python/tracked.json"],
-    { windowsHide: true },
+    ["-C", root, "add", "--force", "node_modules/tracked.json"],
+    {
+      windowsHide: true,
+    },
   );
   const events = await checkedFixture(root);
   for (const path of [
-    ".development-tools/python-neighbor/bad.json",
-    ".development-tools/python/tracked.json",
+    "node_modules-neighbor/bad.json",
+    "node_modules/tracked.json",
   ])
     assert.ok(
       events.some((event) => event.type === "finding" && event.path === path),
@@ -388,7 +446,7 @@ test("captured policy approval rejects a changed exclusion before any guarded wr
           minimumDocuments: 0,
           containerPaths: [".json-quality.json"],
         },
-        inventory: (access) => capturedRepositoryPolicy(access, { root }),
+        inventory: capturedRepositoryPolicy,
       },
     ],
   });

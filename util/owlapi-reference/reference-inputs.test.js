@@ -1,3 +1,5 @@
+import { UBUNTU } from "../../scripts/ubuntu-runner.mjs";
+import { OTHER_UBUNTU } from "../../scripts/fixtures/ubuntu-runner.mjs";
 import { JAVA_TOOLCHAIN } from "../../scripts/java-toolchain.mjs";
 import { describe, expect, test } from "@jest/globals";
 import {
@@ -38,7 +40,7 @@ const inputs = () => ({
   host: {
     os: "Linux",
     architecture: "X64",
-    image: "ubuntu24",
+    image: UBUNTU.image,
     imageVersion: "20261001.1.0",
   },
 });
@@ -127,7 +129,11 @@ describe("native reference preparation boundary", () => {
     expect(REFERENCE_RECIPE.sourceCommit).toBe(
       "b61ebe2da83daceebb3e7ba7afbd2582c9240c33",
     );
-    expect(REFERENCE_RECIPE.maven).toBe("3.10.0");
+    expect(REFERENCE_RECIPE.maven).toEqual({
+      version: expect.stringMatching(/^3\.\d+\.\d+$/u),
+      revision: expect.stringMatching(/^[0-9a-f]{40}$/u),
+      zipSha512: expect.stringMatching(/^[0-9a-f]{128}$/u),
+    });
     for (const goal of [...recipe.preparation, recipe.build]) {
       expect(goal[goal.indexOf("-s") + 1]).toBe(recipe.settings);
       expect(goal[goal.indexOf("-gs") + 1]).toBe(recipe.settings);
@@ -193,7 +199,7 @@ describe("native reference preparation boundary", () => {
     expect(() =>
       createReferenceInputRecord({
         ...original,
-        host: { ...original.host, image: "ubuntu26" },
+        host: { ...original.host, image: OTHER_UBUNTU.image },
       }),
     ).toThrow();
   });

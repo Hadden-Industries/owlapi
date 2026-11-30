@@ -6,8 +6,11 @@ import {
   blankNodeKeys,
 } from "./streamPrimitives.js";
 import { OWLSyntaxError, ResourceLimitError } from "../../../io/errors.js";
+import { StreamDocumentSource } from "../../../io/streamDocumentSource.js";
+import { decodeStreamText } from "../streamByteReader.js";
 import { OWLOntologyLoaderConfiguration } from "../../../model/owlOntologyLoaderConfiguration.js";
-import { rdfDataFactory, rdfDatasetFactory } from "../../rdfjs/environment.js";
+import { rdfDataFactory } from "../../rdfjs/environment.js";
+import { CompactRdfGraph } from "../../rdfjs/compactRdfGraph.js";
 import { recordSourceStatementCount } from "../../rdfjs/sourceStatementCount.js";
 
 const TURTLE_MEDIA_TYPE = "text/turtle";
@@ -136,6 +139,25 @@ class ExecutionController {
     }
   }
 
+  checkQuad(quadCount) {
+    const { signal, timeoutMs } = this.#configuration;
+    if (signal?.aborted) {
+      throw abortError(signal, this.#syntaxName);
+    }
+    if (timeoutMs === Infinity) return;
+    if (quadCount === 1 || quadCount % 64 === 0) {
+      const elapsed = this.elapsedMs();
+      if (elapsed >= timeoutMs) {
+        resourceLimit(
+          `${this.#syntaxName} parsing timed out`,
+          "timeoutMs",
+          timeoutMs,
+          Math.ceil(elapsed),
+        );
+      }
+    }
+  }
+
   cooperate() {
     this.check();
     if (monotonicNow() < this.#nextYieldAt) {
@@ -181,6 +203,10 @@ const createBudgetedLexer = (
       "The N3 implementation Lexer must implement tokenize()",
     );
   }
+  const { maxTokenCount, maxTokenLength } = configuration;
+  if (maxTokenCount === Infinity && maxTokenLength === Infinity) {
+    return lexer;
+  }
   const tokenize = lexer.tokenize.bind(lexer);
   let tokenCount = 0;
 
@@ -201,26 +227,32 @@ const createBudgetedLexer = (
       try {
         if (token?.type !== "eof") {
           tokenCount += 1;
-          if (tokenCount > configuration.maxTokenCount) {
+          if (tokenCount > maxTokenCount) {
             resourceLimit(
               `The ${syntaxName} lexer-token limit was exceeded`,
               "maxTokenCount",
-              configuration.maxTokenCount,
+              maxTokenCount,
               tokenCount,
             );
           }
-          const observed = tokenBytesAboveLimit(
-            token,
-            configuration.maxTokenLength,
-          );
-          if (observed !== undefined) {
-            resourceLimit(
-              `An ${syntaxName} token exceeded the token byte limit`,
-              "maxTokenLength",
-              configuration.maxTokenLength,
-              observed,
-              { tokenType: token.type },
-            );
+          const prefixLen = token?.prefix?.length || 0;
+          const valueLen = token?.value?.length || 0;
+          if (
+            (prefixLen + valueLen) * 3 > maxTokenLength ||
+            (Number.isSafeInteger(token?.start) &&
+              Number.isSafeInteger(token?.end) &&
+              token.end - token.start > maxTokenLength)
+          ) {
+            const observed = tokenBytesAboveLimit(token, maxTokenLength);
+            if (observed !== undefined) {
+              resourceLimit(
+                `An ${syntaxName} token exceeded the token byte limit`,
+                "maxTokenLength",
+                maxTokenLength,
+                observed,
+                { tokenType: token.type },
+              );
+            }
           }
         }
         callback(null, token);
@@ -276,6 +308,25 @@ const normalizeParserFailure = (cause, configuration, syntaxName) => {
   );
 };
 
+const validateLiteralComponentLength = (
+  component,
+  termType,
+  maxTokenLength,
+  syntaxName,
+) => {
+  if (!component || component.length * 3 <= maxTokenLength) return;
+  const componentBytes = textEncoder.encode(component).byteLength;
+  if (componentBytes > maxTokenLength) {
+    resourceLimit(
+      `A ${syntaxName} literal component exceeded the token byte limit`,
+      "maxTokenLength",
+      maxTokenLength,
+      componentBytes,
+      { termType },
+    );
+  }
+};
+
 const validateTermLength = (term, configuration, syntaxName) => {
   if (!term || term.termType === "DefaultGraph") {
     return;
@@ -288,40 +339,32 @@ const validateTermLength = (term, configuration, syntaxName) => {
     return;
   }
   const value = term.value || "";
-  const observed =
-    value.length * 3 <= configuration.maxTokenLength
-      ? 0
-      : textEncoder.encode(value).byteLength;
-  if (observed > configuration.maxTokenLength) {
-    resourceLimit(
-      `An RDF term produced from ${syntaxName} exceeded the token byte limit`,
-      "maxTokenLength",
-      configuration.maxTokenLength,
-      observed,
-      { termType: term.termType },
-    );
+  if (value.length * 3 > configuration.maxTokenLength) {
+    const observed = textEncoder.encode(value).byteLength;
+    if (observed > configuration.maxTokenLength) {
+      resourceLimit(
+        `An RDF term produced from ${syntaxName} exceeded the token byte limit`,
+        "maxTokenLength",
+        configuration.maxTokenLength,
+        observed,
+        { termType: term.termType },
+      );
+    }
   }
   if (term.termType === "Literal") {
     validateTermLength(term.datatype, configuration, syntaxName);
-    for (const [termType, value] of [
-      ["LanguageTag", term.language],
-      ["BaseDirection", term.direction],
-    ]) {
-      const component = value || "";
-      const componentBytes =
-        component.length * 3 <= configuration.maxTokenLength
-          ? 0
-          : textEncoder.encode(component).byteLength;
-      if (componentBytes > configuration.maxTokenLength) {
-        resourceLimit(
-          `A ${syntaxName} literal component exceeded the token byte limit`,
-          "maxTokenLength",
-          configuration.maxTokenLength,
-          componentBytes,
-          { termType },
-        );
-      }
-    }
+    validateLiteralComponentLength(
+      term.language,
+      "LanguageTag",
+      configuration.maxTokenLength,
+      syntaxName,
+    );
+    validateLiteralComponentLength(
+      term.direction,
+      "BaseDirection",
+      configuration.maxTokenLength,
+      syntaxName,
+    );
   }
 };
 
@@ -359,9 +402,38 @@ const canonicalTerm = (term, syntaxName, nativeTerms = false) => {
   }
 };
 
-const canonicalQuad = (quad, syntaxName, nativeTerms) => {
+const isSimpleNativeTerm = (term) => {
+  const t = term?.termType;
+  return t === "NamedNode" || t === "BlankNode";
+};
+
+const isSimpleNativeObject = (term) => {
+  const t = term?.termType;
+  return (
+    t === "NamedNode" ||
+    t === "BlankNode" ||
+    (t === "Literal" && !term.language && !term.direction)
+  );
+};
+
+const canonicalQuad = (
+  quad,
+  syntaxName,
+  nativeTerms,
+  forceDefaultGraph = false,
+) => {
   if (quad?.termType !== "Quad") {
     throw new TypeError(`The ${syntaxName} parser emitted a non-quad value`);
+  }
+  if (
+    nativeTerms &&
+    isSimpleNativeTerm(quad.subject) &&
+    isSimpleNativeTerm(quad.predicate) &&
+    isSimpleNativeObject(quad.object) &&
+    (quad.graph?.termType === "DefaultGraph" ||
+      (!forceDefaultGraph && isSimpleNativeTerm(quad.graph)))
+  ) {
+    return quad;
   }
   return canonicalTerm(quad, syntaxName, nativeTerms);
 };
@@ -401,9 +473,10 @@ export class N3SyntaxAdapter {
   }
 
   async parse(source, configuration = {}) {
+    const streamed = source instanceof StreamDocumentSource;
     if (
       !source ||
-      typeof source.getText !== "function" ||
+      (!streamed && typeof source.getText !== "function") ||
       typeof source.getDocumentIRI !== "function"
     ) {
       throw new TypeError(
@@ -417,13 +490,16 @@ export class N3SyntaxAdapter {
       this.#syntaxName,
     );
     execution.check();
-    const sourceText = source.getText();
-    if (typeof sourceText !== "string") {
+    const sourceText = streamed ? undefined : source.getText();
+    if (!streamed && typeof sourceText !== "string") {
       throw new TypeError(`${this.#syntaxName} source text must be a string`);
     }
     // A UTF-16 code unit occupies at most three UTF-8 bytes. Only allocate an
     // encoding when that conservative bound cannot prove input admission.
-    if (sourceText.length * 3 > normalizedConfiguration.maxInputBytes) {
+    if (
+      !streamed &&
+      sourceText.length * 3 > normalizedConfiguration.maxInputBytes
+    ) {
       const inputBytes = textEncoder.encode(sourceText).byteLength;
       if (inputBytes > normalizedConfiguration.maxInputBytes) {
         resourceLimit(
@@ -469,19 +545,23 @@ export class N3SyntaxAdapter {
       );
     }
 
-    const dataset = rdfDatasetFactory.dataset();
+    const dataset = new CompactRdfGraph();
     const prefixes = Object.create(null);
     const blankNodes = new Set();
     let emittedQuads = 0;
     let adapterFailure;
+    const streamAbort = streamed ? new AbortController() : undefined;
+    const forceDefaultGraph = this.#mediaType === N_TRIPLES_MEDIA_TYPE;
+    const isNativeImpl =
+      this.#loadImplementation === defaultImplementationLoader;
     const completion = new Promise((resolve, reject) => {
       parser.on("data", (quad) => {
         if (adapterFailure) {
           return;
         }
         try {
-          execution.check();
           emittedQuads += 1;
+          execution.checkQuad(emittedQuads);
           if (emittedQuads > normalizedConfiguration.maxQuads) {
             resourceLimit(
               `The ${this.#syntaxName} quad limit was exceeded`,
@@ -497,9 +577,13 @@ export class N3SyntaxAdapter {
           let normalizedQuad = canonicalQuad(
             quad,
             this.#syntaxName,
-            this.#loadImplementation === defaultImplementationLoader,
+            isNativeImpl,
+            forceDefaultGraph,
           );
-          if (this.#mediaType === N_TRIPLES_MEDIA_TYPE) {
+          if (
+            forceDefaultGraph &&
+            normalizedQuad.graph.termType !== "DefaultGraph"
+          ) {
             // N-Triples is an RDF graph syntax: dependency-specific stream
             // behavior must not introduce dataset membership at this seam.
             normalizedQuad = rdfDataFactory.quad(
@@ -508,15 +592,30 @@ export class N3SyntaxAdapter {
               normalizedQuad.object,
             );
           }
-          for (const term of [
+          validateTermLength(
             normalizedQuad.subject,
+            normalizedConfiguration,
+            this.#syntaxName,
+          );
+          blankNodeKeys(normalizedQuad.subject, blankNodes);
+          validateTermLength(
             normalizedQuad.predicate,
+            normalizedConfiguration,
+            this.#syntaxName,
+          );
+          blankNodeKeys(normalizedQuad.predicate, blankNodes);
+          validateTermLength(
             normalizedQuad.object,
+            normalizedConfiguration,
+            this.#syntaxName,
+          );
+          blankNodeKeys(normalizedQuad.object, blankNodes);
+          validateTermLength(
             normalizedQuad.graph,
-          ]) {
-            validateTermLength(term, normalizedConfiguration, this.#syntaxName);
-            blankNodeKeys(term, blankNodes);
-          }
+            normalizedConfiguration,
+            this.#syntaxName,
+          );
+          blankNodeKeys(normalizedQuad.graph, blankNodes);
           if (blankNodes.size > normalizedConfiguration.maxBlankNodes) {
             resourceLimit(
               `The ${this.#syntaxName} blank-node limit was exceeded`,
@@ -542,7 +641,10 @@ export class N3SyntaxAdapter {
           prefixes[prefix] = iri.value;
         }
       });
-      parser.once("error", reject);
+      parser.once("error", (cause) => {
+        streamAbort?.abort(cause);
+        reject(cause);
+      });
       parser.once("end", resolve);
     });
     completion.catch(() => {});
@@ -563,6 +665,7 @@ export class N3SyntaxAdapter {
           return;
         }
         adapterFailure = execution.timeoutError();
+        streamAbort?.abort(adapterFailure);
         parser.destroy(adapterFailure);
       }, delay);
     };
@@ -570,13 +673,18 @@ export class N3SyntaxAdapter {
     const onAbort = () => {
       if (!adapterFailure) {
         adapterFailure = abortError(signal, this.#syntaxName);
+        streamAbort?.abort(adapterFailure);
         parser.destroy(adapterFailure);
       }
     };
     signal?.addEventListener("abort", onAbort, { once: true });
 
     try {
-      for (const chunk of chunksOf(sourceText, this.#chunkSize)) {
+      execution.check();
+      const input = streamed
+        ? decodeStreamText(source, normalizedConfiguration, streamAbort.signal)
+        : chunksOf(sourceText, this.#chunkSize);
+      for await (const chunk of input) {
         execution.check();
         if (!parser.write(chunk)) {
           await waitForDrain(parser);
@@ -589,6 +697,7 @@ export class N3SyntaxAdapter {
       parser.end();
       await completion;
       execution.check();
+      dataset.seal();
       recordSourceStatementCount(dataset, emittedQuads);
       return Object.freeze({
         dataset,
@@ -604,6 +713,7 @@ export class N3SyntaxAdapter {
         this.#syntaxName,
       );
     } finally {
+      streamAbort?.abort();
       globalThis.clearTimeout(timeoutId);
       signal?.removeEventListener("abort", onAbort);
     }

@@ -1,5 +1,7 @@
 import { OWLObjectKind } from "../../model/kinds.js";
 import { readOntologySnapshot } from "../../model/owlOntology.js";
+import { readSnapshotAxioms } from "./ontologyState.js";
+import { capturedKeysEqual } from "../collections/structuralComparator.js";
 import {
   isCanonicalStructuralObject,
   OWLStructuralObject,
@@ -497,7 +499,12 @@ const runStructuralMatch = (initialTask) => {
   return task;
 };
 
-const compareStructuralCollections = (leftValues, rightValues, context) => {
+const compareStructuralCollections = (
+  leftValues,
+  rightValues,
+  context,
+  uniqueNativeRight = false,
+) => {
   if (leftValues.length !== rightValues.length) return null;
   if (
     Object.getOwnPropertyDescriptor(
@@ -511,6 +518,18 @@ const compareStructuralCollections = (leftValues, rightValues, context) => {
     leftValues.every(isNativeGroundStructuralObject) &&
     rightValues.every(isNativeGroundStructuralObject)
   ) {
+    // A freshly reconstructed native axiom table proves its representatives
+    // are distinct. Equal values in the same order are already a complete
+    // bijection; verify every pair independently before charging the original
+    // search budget. Other orders, overrides and anonymous mappings keep
+    // their original matching and diagnostic path.
+    if (
+      uniqueNativeRight &&
+      leftValues.every((value, i) => capturedKeysEqual(value, rightValues[i]))
+    ) {
+      for (let i = 0; i < leftValues.length; i++) consumeSearchState(context);
+      return createEmptyAnonymousIndividualMapping();
+    }
     const keys = new Set(
       leftValues.map((value) => nativeStructuralKey.call(value)),
     );
@@ -645,10 +664,12 @@ const mismatchResult = (category, path) =>
 
 const EQUAL_RESULT = Object.freeze({ equal: true, mismatch: null });
 
-export const compareOntologies = (left, right, options = {}) => {
-  const normalizedOptions = normalizeOptions(options);
-  const leftSnapshot = createOntologySnapshot(left, "left");
-  const rightSnapshot = createOntologySnapshot(right, "right");
+const compareSnapshots = (
+  leftSnapshot,
+  rightSnapshot,
+  normalizedOptions,
+  nativeRightAxioms = false,
+) => {
   const context = {
     maximumSearchStates: normalizedOptions.maximumSearchStates,
     searchStatesExamined: 0,
@@ -712,6 +733,9 @@ export const compareOntologies = (left, right, options = {}) => {
         leftComparedValues,
         rightComparedValues,
         context,
+        nativeRightAxioms &&
+          leftSnapshot.annotations.length === 0 &&
+          rightSnapshot.annotations.length === 0,
       )
     ) {
       return mismatchResult(
@@ -727,3 +751,19 @@ export const compareOntologies = (left, right, options = {}) => {
 
   return EQUAL_RESULT;
 };
+
+export const compareOntologies = (left, right, options = {}) => {
+  const normalizedOptions = normalizeOptions(options);
+  const leftSnapshot = createOntologySnapshot(left, "left");
+  const rightSnapshot = createOntologySnapshot(right, "right");
+  return compareSnapshots(leftSnapshot, rightSnapshot, normalizedOptions);
+};
+
+/** Same lossless comparison for the direct values already captured by a storer. */
+export const compareStoredOntology = (leftSnapshot, ontology) =>
+  compareSnapshots(
+    leftSnapshot,
+    createOntologySnapshot(ontology, "right"),
+    normalizeOptions({}),
+    readSnapshotAxioms(readOntologySnapshot(ontology)).hasNativeKeys,
+  );

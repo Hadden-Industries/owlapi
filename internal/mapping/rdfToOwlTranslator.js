@@ -10,18 +10,35 @@ import {
 import {
   OWLDataFactory,
   createSourcePreservingDataFactory,
+  readDataFactoryBehaviorDefinition,
 } from "../../model/owlDataFactory.js";
 import { OWLObjectKind } from "../../model/kinds.js";
 import { OWLOntology } from "../../model/owlOntology.js";
 import { OWLOntologyLoaderConfiguration } from "../../model/owlOntologyLoaderConfiguration.js";
 import { IRI, StructuralSet } from "../../model/structural.js";
 import { normalizeCardinality } from "../model/cardinality.js";
+import {
+  createSwrlRdfRuleBuilder,
+  swrlClassAtom,
+  swrlDifferentIndividualsAtom,
+  swrlObjectPropertyAtom,
+  swrlSameIndividualAtom,
+  swrlVariable,
+} from "../model/swrl.js";
+import { OntologyBuildBuffer } from "../model/ontologyBuildBuffer.js";
+import { requireTwoDistinctBooleanOperands } from "../model/setConstructs.js";
 import { OntologyBehaviorContext } from "../behavior/ontologyBehaviorContext.js";
 import { readSourceStatementCount } from "../rdfjs/sourceStatementCount.js";
+import { rdfDataFactory } from "../rdfjs/environment.js";
 import { createRdfReadView } from "./rdfReadView.js";
+import { repeatedClassExpression } from "./repeatedClassExpression.js";
 import { selectOntologyGraph } from "../rdfjs/graphPolicy.js";
+import { isCompactRdfGraph } from "../rdfjs/compactRdfGraph.js";
 import {
   BUILT_IN_ANNOTATION_PROPERTIES,
+  BUILT_IN_DATA_PROPERTIES,
+  BUILT_IN_OBJECT_PROPERTIES,
+  OWL1_OBJECT_PROPERTY_TYPES,
   OWL_BUILT_IN_DATATYPES,
   OWL_NAMESPACE,
   OWL_VOCABULARY,
@@ -30,6 +47,9 @@ import {
   RDFS_NAMESPACE,
   RDFS_VOCABULARY,
   XSD_NAMESPACE,
+  SWRL_NAMESPACE,
+  SWRL_VOCABULARY as SWRL,
+  isSwrlStructuralProperty,
 } from "../rdfjs/vocabulary.js";
 
 const COOPERATIVE_YIELD_INTERVAL_MS = 50;
@@ -65,21 +85,32 @@ const OBJECT_ONLY_CHARACTERISTICS = new Set([
   OWL_VOCABULARY.SymmetricProperty,
   OWL_VOCABULARY.TransitiveProperty,
 ]);
-const NON_ASSERTION_TYPES = new Set([
+const RDF_AXIOM_NODE_TYPES = new Set([
   OWL_VOCABULARY.AllDifferent,
   OWL_VOCABULARY.AllDisjointClasses,
   OWL_VOCABULARY.AllDisjointProperties,
   OWL_VOCABULARY.Annotation,
+  OWL_VOCABULARY.Axiom,
+  OWL_VOCABULARY.NegativePropertyAssertion,
+]);
+const classExpressionAxiomPredicates = new Set([
+  RDFS_VOCABULARY.subClassOf,
+  RDFS_VOCABULARY.domain,
+  RDFS_VOCABULARY.range,
+  OWL_VOCABULARY.equivalentClass,
+]);
+// OWLRDFConsumer.getErrorEntity numbers recovered error IRIs across managers.
+let javaParseErrorNumber = 0;
+const NON_ASSERTION_TYPES = new Set([
+  ...RDF_AXIOM_NODE_TYPES,
   OWL_VOCABULARY.AnnotationProperty,
   OWL_VOCABULARY.AsymmetricProperty,
-  OWL_VOCABULARY.Axiom,
   OWL_VOCABULARY.Class,
   OWL_VOCABULARY.DatatypeProperty,
   OWL_VOCABULARY.FunctionalProperty,
   OWL_VOCABULARY.InverseFunctionalProperty,
   OWL_VOCABULARY.IrreflexiveProperty,
   OWL_VOCABULARY.NamedIndividual,
-  OWL_VOCABULARY.NegativePropertyAssertion,
   OWL_VOCABULARY.ObjectProperty,
   OWL_VOCABULARY.Ontology,
   OWL_VOCABULARY.ReflexiveProperty,
@@ -471,14 +502,19 @@ class ExecutionController {
 
 class OntologyTransaction {
   #annotations = new StructuralSet();
-  #axioms = new StructuralSet();
-  #configuration;
+  #axioms;
+  #maxAxioms;
+  #owned;
   #dataFactory;
   #imports = new StructuralSet();
   #ontologyID;
 
-  constructor(dataFactory, configuration) {
-    this.#configuration = configuration;
+  constructor(dataFactory, configuration, owned = false) {
+    this.#maxAxioms = configuration.maxAxioms;
+    this.#owned = owned;
+    this.#axioms = owned
+      ? new OntologyBuildBuffer(this.#maxAxioms)
+      : new StructuralSet();
     this.#dataFactory = dataFactory;
   }
 
@@ -487,14 +523,16 @@ class OntologyTransaction {
   }
 
   addAxiom(axiom) {
-    if (this.#axioms.has(axiom)) {
-      return;
-    }
-    if (this.#axioms.size >= this.#configuration.maxAxioms) {
-      throw new ResourceLimitError("The ontology axiom limit was exceeded", {
-        limit: this.#configuration.maxAxioms,
-        resource: "maxAxioms",
-      });
+    if (!this.#owned) {
+      // Foreign factories and DatasetCore inputs retain their original
+      // structural observations and are admitted when the ontology is made.
+      if (this.#axioms.has(axiom)) return;
+      if (this.#axioms.size >= this.#maxAxioms) {
+        throw new ResourceLimitError("The ontology axiom limit was exceeded", {
+          limit: this.#maxAxioms,
+          resource: "maxAxioms",
+        });
+      }
     }
     this.#axioms.add(axiom);
   }
@@ -507,29 +545,73 @@ class OntologyTransaction {
     this.#ontologyID = ontologyID;
   }
 
-  *structuralValues() {
-    yield* this.#axioms;
-    yield* this.#annotations;
+  *reverseStructuralValues() {
+    yield* [...this.#annotations].reverse();
+    yield* this.#owned
+      ? this.#axioms.reverseValues()
+      : [...this.#axioms].reverse();
   }
 
-  commit(context) {
-    const ontology = new OWLOntology({
-      annotations: this.#annotations,
-      axioms: this.#axioms,
-      imports: this.#imports,
-      ontologyID: this.#ontologyID || this.#dataFactory.getOWLOntologyID(),
-    });
+  commit(context, transfer = false) {
+    transfer &&= this.#owned;
+    const ontologyID = this.#ontologyID || this.#dataFactory.getOWLOntologyID();
+    const ontology = transfer
+      ? {
+          getOntologyID: () => ontologyID,
+          getAxioms: () => this.#axioms,
+          getAnnotations: () => this.#annotations.values(),
+          getImportsDeclarations: () => this.#imports.values(),
+        }
+      : new OWLOntology({
+          annotations: this.#annotations,
+          axioms: this.#axioms,
+          imports: this.#imports,
+          ontologyID,
+        });
     const frozenContext = Object.freeze({
       ...context,
       diagnostics: Object.freeze(context.diagnostics.map(freezeDiagnostic)),
     });
-    return Object.freeze({ context: frozenContext, ontology });
+    return Object.freeze({
+      context: frozenContext,
+      ontology,
+      ...(transfer ? { buildBuffer: this.#axioms } : {}),
+    });
   }
 }
 
+const nativeCreateIri = IRI.create;
+
+/** RDF term IDs and the fallback vocabulary cache have exactly one document's lifetime. */
+function parseIriFactory(graph) {
+  const iriByTermId = new Array(graph.termCount);
+  const vocabulary = new Map();
+  return {
+    release() {
+      iriByTermId.length = 0;
+      vocabulary.clear();
+    },
+    create(value) {
+      const create = IRI.create;
+      if (create !== nativeCreateIri || typeof value !== "string")
+        return create.call(IRI, value);
+      const id = graph.namedNodeId(value);
+      if (id !== undefined)
+        return (iriByTermId[id] ??= create.call(IRI, value));
+      // A datatype mentioned only as part of a literal has no SPO dictionary ID.
+      let iri = vocabulary.get(value);
+      if (!iri) vocabulary.set(value, (iri = create.call(IRI, value)));
+      return iri;
+    },
+  };
+}
+
 class RdfGraphInterpreter {
+  #iri;
   #metadataPolicy;
   #rdfReconstructionPolicy;
+  #supportsScopedSwrl;
+  #retainsSingletonObjectBooleans;
   #sourceStatementCount;
   #unparsedTriples = [];
   #headerState = RDFOntologyHeaderStatus.PARSED_ZERO_HEADERS;
@@ -538,7 +620,12 @@ class RdfGraphInterpreter {
   #anonymousDataRangeNodes = new Set();
   #annotationReifications = new Map();
   #annotationPropertyIris = new Set(BUILT_IN_ANNOTATION_PROPERTIES);
+  #implicitAnnotationDomainIris;
   #axiomReifications = new Map();
+  #detachedSubclassRestrictions = new Map();
+  #reifiedSelfSubclasses;
+  #repeatedClassExpressionReifications = new Map();
+  #propertyChainReifications = new Map();
   #retainedAxiomAnnotationBases = new Set();
   #retainedAnnotationBases = new Set();
   #reificationNodes = new Set();
@@ -547,11 +634,9 @@ class RdfGraphInterpreter {
   #classIris = new Set([OWL_VOCABULARY.Nothing, OWL_VOCABULARY.Thing]);
   #configuration;
   #consumed = new Set();
+  #consumedRows;
   #consumptionKeys = new WeakMap();
-  #dataPropertyIris = new Set([
-    OWL_VOCABULARY.bottomDataProperty,
-    OWL_VOCABULARY.topDataProperty,
-  ]);
+  #dataPropertyIris = new Set(BUILT_IN_DATA_PROPERTIES);
   #dataRangeCache = new Map();
   #dataRangeStack = new Set();
   #dataFactory;
@@ -568,13 +653,14 @@ class RdfGraphInterpreter {
   #recoveredAnnotationPropertyIris = new Set();
   #execution;
   #individualIris = new Set();
+  #javaAssertionObjectPropertyIris;
+  #javaPunnedPropertyRoles;
+  #defersJavaRdfOntologyId = false;
+  #javaRdfOntologyIdCandidates;
   #listOwners = new Map();
   #objectPropertyExpressionCache = new Map();
   #objectPropertyExpressionStack = new Set();
-  #objectPropertyIris = new Set([
-    OWL_VOCABULARY.bottomObjectProperty,
-    OWL_VOCABULARY.topObjectProperty,
-  ]);
+  #objectPropertyIris = new Set(BUILT_IN_OBJECT_PROPERTIES);
   #owl1DataRangeNodes = new Set();
   #ontologyHeaderReferencePropertyIris = new Set([
     OWL_VOCABULARY.backwardCompatibleWith,
@@ -593,12 +679,14 @@ class RdfGraphInterpreter {
   #namedRoles;
   #roleProofScope;
   #retainedStatements = [];
+  #swrlRuleSides = new Set();
   #transaction;
 
   constructor({
     configuration,
     dataFactory,
     dataset,
+    iriFactory,
     read,
     declarationEntities = [],
     sourceRoles = [],
@@ -620,9 +708,18 @@ class RdfGraphInterpreter {
     ).behaviorProfileDefinition;
     this.#metadataPolicy = behaviorDefinition.rdfParserMetadataPolicy;
     this.#rdfReconstructionPolicy = behaviorDefinition.rdfReconstructionPolicy;
+    this.#supportsScopedSwrl =
+      configuration.parsingMode === "compatible" &&
+      behaviorDefinition.owlSyntaxPolicy.supportsScopedSwrl;
+    this.#retainsSingletonObjectBooleans =
+      configuration.parsingMode === "compatible" &&
+      behaviorDefinition.objectBooleanExpressionPolicy
+        .minimumDistinctOperands === 1;
     this.#sourceStatementCount = sourceStatementCount;
     this.#dataFactory = dataFactory;
     this.#dataset = dataset;
+    this.#iri = iriFactory;
+    this.#consumedRows = read.createRowMarks?.();
     this.#read = read;
     this.#diagnostics = diagnostics;
     this.#documentScope = documentScope;
@@ -691,28 +788,66 @@ class RdfGraphInterpreter {
     ]));
   }
 
-  async parserMetaData() {
+  async #guessedDeclarations() {
     const guessedDeclarations = [];
+    const guessedIrisByKind = new Map();
     const visited = new Set();
-    const pending = [...this.#transaction.structuralValues()];
-    while (pending.length) {
-      const value = pending.pop();
-      if (value && typeof value === "object" && !visited.has(value)) {
-        visited.add(value);
-        const type = RDF_ROLE_BY_ENTITY_KIND.get(value.kind);
-        if (type && !this.#knownRoles.get(type)?.has(value.iri.value))
-          guessedDeclarations.push({ iri: value.iri, entityType: value.kind });
-        // Scalars cannot contain entity declarations. Preserve object/array
-        // traversal order and the checkpoint on every visited graph node,
-        // without scheduling a second visit for each immutable scalar field.
-        for (const child of Object.values(value))
-          if (child && typeof child === "object") pending.push(child);
+    const cachedVisits = new WeakMap();
+    for (const cache of [
+      this.#classExpressionCache,
+      this.#dataRangeCache,
+      this.#objectPropertyExpressionCache,
+      this.#swrlRuleSides,
+    ])
+      for (const expression of cache.values()) {
+        cachedVisits.set(expression, false);
+        const yielded = this.#execution.cooperate();
+        if (yielded) await yielded;
       }
-      {
+    const pending = [];
+    // Visit each immutable root in the previous order. Identity tracking is
+    // local to one axiom or annotation. A cached anonymous expression can be
+    // shared by many axioms, so remember those subtrees across roots.
+    for (const root of this.#transaction.reverseStructuralValues()) {
+      pending.push(root);
+      visited.clear();
+      while (pending.length) {
+        const value = pending.pop();
+        const cached = cachedVisits.get(value);
+        if (
+          value &&
+          typeof value === "object" &&
+          cached !== true &&
+          !visited.has(value)
+        ) {
+          if (cached === false) cachedVisits.set(value, true);
+          else visited.add(value);
+          const type = RDF_ROLE_BY_ENTITY_KIND.get(value.kind);
+          if (type && !this.#knownRoles.get(type)?.has(value.iri.value)) {
+            let guessedIris = guessedIrisByKind.get(value.kind);
+            if (!guessedIris) {
+              guessedIris = new Set();
+              guessedIrisByKind.set(value.kind, guessedIris);
+            }
+            if (!guessedIris.has(value.iri.value)) {
+              guessedIris.add(value.iri.value);
+              guessedDeclarations.push({
+                iri: value.iri,
+                entityType: value.kind,
+              });
+            }
+          }
+          for (const child of Object.values(value))
+            if (child && typeof child === "object") pending.push(child);
+        }
         const yielded = this.#execution.cooperate();
         if (yielded) await yielded;
       }
     }
+    return guessedDeclarations;
+  }
+
+  async parserMetaData() {
     return new RDFParserMetaData({
       tripleCount:
         this.#metadataPolicy.tripleCount === "source-statement-occurrences"
@@ -723,7 +858,9 @@ class RdfGraphInterpreter {
           ? RDFOntologyHeaderStatus.PARSED_ONE_HEADER
           : this.#headerState,
       unparsedTriples: this.#unparsedTriples,
-      guessedDeclarations,
+      guessedDeclarations: this.#metadataPolicy.reportsGuessedDeclarations
+        ? await this.#guessedDeclarations()
+        : [],
     });
   }
 
@@ -1172,15 +1309,133 @@ class RdfGraphInterpreter {
     if (this.#configuration.parsingMode === "preserve")
       await this.#discoverOwlUseRoles();
     await this.#propagateRdfsRoles();
+    if (
+      this.#configuration.parsingMode === "compatible" &&
+      this.#rdfReconstructionPolicy.usesJavaResourcePropertyTyping
+    ) {
+      // Java dispatches resource assertions before translating restrictions.
+      // A property expression recovered inside a restriction does not type the predicate.
+      this.#javaAssertionObjectPropertyIris = new Set(this.#objectPropertyIris);
+    }
     await this.#readOntologyHeader();
-    await this.#readExpressionDefinitions();
+    // Java consumes owl:hasSelf while translating an expression for a real
+    // axiom. An eager scan of disconnected expressions would erase the literal
+    // before its anonymous-subject annotation handler sees it.
+    const selfStatements =
+      this.#configuration.parsingMode === "compatible" &&
+      this.#rdfReconstructionPolicy.recoversUnusedSelfRestrictions
+        ? this.#dataset.match(
+            null,
+            rdfDataFactory.namedNode(OWL_VOCABULARY.hasSelf),
+            null,
+            null,
+          )
+        : undefined;
+    const selfAncestors = selfStatements?.size
+      ? this.#selfExpressionAncestors(selfStatements)
+      : undefined;
+    const deferredClasses =
+      await this.#readExpressionDefinitions(selfAncestors);
     await this.#readNamedDatatypeRestrictions();
     await this.#readRetainedRdfs();
     await this.#readClassAxioms();
     await this.#readPropertyAxioms();
     await this.#readNaryAxioms();
     await this.#readKeysAndAssertions();
+    for (const base of this.#reifiedSelfSubclasses?.values() ?? []) {
+      this.#addAxiomWithAnnotationGroups(
+        this.#dataFactory.getOWLSubClassOfAxiom(
+          await this.#classExpression(base.subject, 0),
+          await this.#classExpression(base.object, 0, true),
+        ),
+        await this.#axiomAnnotationGroups(base),
+      );
+    }
+    if (deferredClasses)
+      await this.#finishDeferredClassDefinitions(
+        deferredClasses,
+        selfStatements,
+      );
     await this.#accountForUnconsumedTriples();
+  }
+
+  async #finishDeferredClassDefinitions(classes, selfStatements) {
+    const unowned = new Set();
+    for (const quad of selfStatements) {
+      this.#execution.check();
+      if (
+        quad.subject.termType !== "BlankNode" ||
+        quad.object.termType !== "Literal" ||
+        this.#isConsumed(quad) ||
+        this.#reificationNodes.has(this.#termIndexKey(quad.subject))
+      )
+        continue;
+      unowned.add(this.#termIndexKey(quad.subject));
+      if (this.#configuration.loadAnnotationAxioms) {
+        this.#addAxiomWithAnnotationGroups(
+          this.#dataFactory.getOWLAnnotationAssertionAxiom(
+            this.#dataFactory.getOWLAnnotationProperty(
+              this.#iri.create(OWL_VOCABULARY.hasSelf),
+            ),
+            this.#annotationSubject(quad.subject),
+            this.#literal(quad.object),
+          ),
+          await this.#axiomAnnotationGroups(quad),
+        );
+      }
+      this.#consume(quad);
+    }
+    for (const term of classes) {
+      if (!unowned.has(this.#termIndexKey(term))) {
+        await this.#classExpression(term, 0);
+        continue;
+      }
+      // The native reader recognized the restriction node and property slot,
+      // but no owning axiom requested an ObjectHasSelf expression.
+      for (const quad of this.#outgoing(term, RDF_VOCABULARY.type))
+        if (
+          quad.object.value === OWL_VOCABULARY.Restriction ||
+          quad.object.value === OWL_VOCABULARY.Class
+        )
+          this.#consume(quad);
+      for (const quad of this.#outgoing(term, OWL_VOCABULARY.onProperty))
+        this.#consume(quad);
+      const yielded = this.#execution.cooperate();
+      if (yielded) await yielded;
+    }
+  }
+
+  #selfExpressionAncestors(statements) {
+    const edges = new Set([
+      RDF_VOCABULARY.first,
+      RDF_VOCABULARY.rest,
+      OWL_VOCABULARY.intersectionOf,
+      OWL_VOCABULARY.unionOf,
+      OWL_VOCABULARY.complementOf,
+      OWL_VOCABULARY.someValuesFrom,
+      OWL_VOCABULARY.allValuesFrom,
+      OWL_VOCABULARY.onClass,
+    ]);
+    const visited = new Set();
+    const pending = Array.from(statements, ({ subject }) => subject);
+    while (pending.length) {
+      this.#execution.check();
+      const term = pending.pop();
+      if (term.termType !== "BlankNode") continue;
+      const key = this.#termIndexKey(term);
+      if (visited.has(key)) continue;
+      visited.add(key);
+      for (const { subject, predicate } of this.#dataset.match(
+        null,
+        null,
+        term,
+        null,
+      )) {
+        if (subject.termType === "BlankNode" && edges.has(predicate.value))
+          pending.push(subject);
+      }
+    }
+    return visited;
   }
 
   #recordRdfsRole(term, type, origin = "use") {
@@ -1263,7 +1518,7 @@ class RdfGraphInterpreter {
     this.#retainedStatements.push(
       Object.freeze({
         subject,
-        predicate: IRI.create(quad.predicate.value),
+        predicate: this.#iri.create(quad.predicate.value),
         object,
         annotations: Object.freeze(await this.#axiomAnnotations(quad)),
       }),
@@ -1367,7 +1622,7 @@ class RdfGraphInterpreter {
         await this.#retainStatement(
           quad,
           this.#annotationSubject(quad.subject),
-          IRI.create(quad.object.value),
+          this.#iri.create(quad.object.value),
         );
       } else if (
         predicate === RDFS_VOCABULARY.subClassOf &&
@@ -1454,7 +1709,11 @@ class RdfGraphInterpreter {
     });
   }
 
-  async #readExpressionDefinitions() {
+  async #readExpressionDefinitions(selfAncestors) {
+    const deferredClasses = selfAncestors ? [] : undefined;
+    const preservesOrphanDatatypeUnions =
+      this.#configuration.parsingMode === "compatible" &&
+      this.#rdfReconstructionPolicy.preservesUnparsedOrphanDatatypeUnions;
     let visited = 0;
     for (const currentQuad of this.#read.quads) {
       if (
@@ -1472,7 +1731,33 @@ class RdfGraphInterpreter {
             currentQuad.object.value,
           )
         ) {
-          await this.#classExpression(currentQuad.subject, 0);
+          const orphan =
+            preservesOrphanDatatypeUnions &&
+            currentQuad.object.value === OWL_VOCABULARY.Class &&
+            this.#orphanDatatypeUnion(currentQuad.subject);
+          if (orphan) {
+            const operands = await this.#rdfList(
+              orphan.object,
+              (item) => item,
+              quadKey(orphan),
+            );
+            if (
+              operands.length >= 2 &&
+              operands.every(
+                (item) =>
+                  item.termType === "NamedNode" && this.#isDataRangeTerm(item),
+              )
+            ) {
+              // Java consumes the type and collection cells. The union triple
+              // remains unparsed because the class has no place in an axiom.
+              this.#consume(currentQuad);
+              continue;
+            }
+          }
+          if (selfAncestors?.has(this.#termIndexKey(currentQuad.subject))) {
+            this.#anonymousClassNodes.add(termKey(currentQuad.subject));
+            deferredClasses.push(currentQuad.subject);
+          } else await this.#classExpression(currentQuad.subject, 0);
         } else if (
           [OWL_VOCABULARY.DataRange, RDFS_VOCABULARY.Datatype].includes(
             currentQuad.object.value,
@@ -1491,6 +1776,20 @@ class RdfGraphInterpreter {
         }
       }
     }
+    return deferredClasses;
+  }
+
+  #orphanDatatypeUnion(subject) {
+    const [union] = this.#outgoing(subject, OWL_VOCABULARY.unionOf);
+    if (!union || this.#outgoing(subject).length !== 2) return undefined;
+    const [first] = this.#outgoing(union.object, RDF_VOCABULARY.first);
+    if (
+      first?.object.termType === "NamedNode" &&
+      this.#isDataRangeTerm(first.object) &&
+      this.#dataset.match(null, null, subject, null).size === 0
+    )
+      return union;
+    return undefined;
   }
 
   async #readNamedDatatypeRestrictions() {
@@ -1511,7 +1810,7 @@ class RdfGraphInterpreter {
       )
         continue;
       const datatype = this.#dataFactory.getOWLDatatype(
-        IRI.create(currentQuad.subject.value),
+        this.#iri.create(currentQuad.subject.value),
       );
       const restriction = await this.#datatypeRestriction(currentQuad.subject);
       // Both consumed links jointly encode the recovered definition. Preserve
@@ -1549,55 +1848,77 @@ class RdfGraphInterpreter {
   }
 
   async #readDeclarations(includeAxiomAnnotations = true) {
-    const owl1ObjectPropertyTypes = new Set([
-      OWL_VOCABULARY.InverseFunctionalProperty,
-      OWL_VOCABULARY.SymmetricProperty,
-      OWL_VOCABULARY.TransitiveProperty,
-    ]);
+    const ruleTypes = [];
+    const variableTypes = [];
+    const variables = new Map();
     const inferredObjectPropertyIris = new Set();
-    for (const currentQuad of this.#read.quads) {
-      if (
-        currentQuad.subject.termType === "NamedNode" &&
-        currentQuad.predicate.value === RDF_VOCABULARY.type &&
-        currentQuad.object.termType === "NamedNode" &&
-        owl1ObjectPropertyTypes.has(currentQuad.object.value)
-      ) {
-        inferredObjectPropertyIris.add(currentQuad.subject.value);
-        this.#objectPropertyIris.add(currentQuad.subject.value);
-      }
-    }
     const declarations = [];
     const explicitObjectPropertyIris = new Set();
+    const genericProperties =
+      this.#configuration.parsingMode === "compatible" &&
+      this.#rdfReconstructionPolicy.recoversRdfPropertyRolesWithoutDeclarations
+        ? new Set()
+        : null;
     let visited = 0;
     for (const currentQuad of this.#read.quads) {
+      visited += 1;
+      if (visited % CHECK_INTERVAL === 0) {
+        const yielded = this.#execution.cooperate();
+        if (yielded) await yielded;
+      }
       if (
         currentQuad.predicate.value !== RDF_VOCABULARY.type ||
         currentQuad.object.termType !== "NamedNode"
       ) {
         continue;
       }
-      const constructorName = DECLARATION_CONSTRUCTORS.get(
-        currentQuad.object.value,
-      );
+      const objectValue = currentQuad.object.value;
+      if (
+        this.#supportsScopedSwrl &&
+        includeAxiomAnnotations &&
+        objectValue === SWRL.Variable &&
+        currentQuad.subject.termType === "NamedNode"
+      ) {
+        variableTypes.push(currentQuad);
+        variables.set(currentQuad.subject.value, undefined);
+      }
+      if (
+        this.#supportsScopedSwrl &&
+        includeAxiomAnnotations &&
+        objectValue === SWRL.Imp
+      )
+        ruleTypes.push(currentQuad);
+      const constructorName = DECLARATION_CONSTRUCTORS.get(objectValue);
       if (!constructorName) {
+        if (currentQuad.subject.termType === "NamedNode") {
+          if (OWL1_OBJECT_PROPERTY_TYPES.has(objectValue)) {
+            inferredObjectPropertyIris.add(currentQuad.subject.value);
+            this.#objectPropertyIris.add(currentQuad.subject.value);
+          } else if (
+            genericProperties &&
+            objectValue === RDF_VOCABULARY.Property
+          ) {
+            genericProperties.add(currentQuad.subject.value);
+          }
+        }
         continue;
       }
       if (currentQuad.subject.termType === "BlankNode") {
-        if (currentQuad.object.value === OWL_VOCABULARY.Class) {
+        if (objectValue === OWL_VOCABULARY.Class) {
           this.#anonymousClassNodes.add(termKey(currentQuad.subject));
           continue;
         }
-        if (currentQuad.object.value === RDFS_VOCABULARY.Datatype) {
+        if (objectValue === RDFS_VOCABULARY.Datatype) {
           this.#anonymousDataRangeNodes.add(termKey(currentQuad.subject));
           continue;
         }
-        if (currentQuad.object.value === OWL_VOCABULARY.DataRange) {
+        if (objectValue === OWL_VOCABULARY.DataRange) {
           const key = termKey(currentQuad.subject);
           this.#anonymousDataRangeNodes.add(key);
           this.#owl1DataRangeNodes.add(key);
           continue;
         }
-        if (currentQuad.object.value === OWL_VOCABULARY.NamedIndividual) {
+        if (objectValue === OWL_VOCABULARY.NamedIndividual) {
           this.#consume(currentQuad);
           continue;
         }
@@ -1609,40 +1930,59 @@ class RdfGraphInterpreter {
       );
       declarations.push({ constructorName, currentQuad, subject });
       if (
-        [
-          OWL_VOCABULARY.AnnotationProperty,
-          OWL_VOCABULARY.OntologyProperty,
-        ].includes(currentQuad.object.value)
+        objectValue === OWL_VOCABULARY.AnnotationProperty ||
+        objectValue === OWL_VOCABULARY.OntologyProperty
       ) {
         this.#annotationPropertyIris.add(subject.value);
-        if (currentQuad.object.value === OWL_VOCABULARY.OntologyProperty) {
+        if (objectValue === OWL_VOCABULARY.OntologyProperty) {
           this.#ontologyHeaderReferencePropertyIris.add(subject.value);
         }
-      } else if (currentQuad.object.value === OWL_VOCABULARY.Class) {
+      } else if (objectValue === OWL_VOCABULARY.Class) {
         this.#classIris.add(subject.value);
-      } else if (currentQuad.object.value === OWL_VOCABULARY.DatatypeProperty) {
+      } else if (objectValue === OWL_VOCABULARY.DatatypeProperty) {
         this.#dataPropertyIris.add(subject.value);
-      } else if (currentQuad.object.value === OWL_VOCABULARY.ObjectProperty) {
+      } else if (objectValue === OWL_VOCABULARY.ObjectProperty) {
         this.#objectPropertyIris.add(subject.value);
         explicitObjectPropertyIris.add(subject.value);
-      } else if (currentQuad.object.value === OWL_VOCABULARY.NamedIndividual) {
+      } else if (objectValue === OWL_VOCABULARY.NamedIndividual) {
         this.#individualIris.add(subject.value);
-      } else if (currentQuad.object.value === RDFS_VOCABULARY.Datatype) {
+      } else if (objectValue === RDFS_VOCABULARY.Datatype) {
         this.#datatypeIris.add(subject.value);
       }
-      visited += 1;
-      if (visited % CHECK_INTERVAL === 0) {
-        {
+    }
+
+    this.#resolvePropertyCategoryPunning();
+    if (genericProperties?.size) {
+      const evidence = this.#propertyEvidenceIndex();
+      for (const iri of genericProperties) {
+        const role = evidence.get(iri);
+        if (
+          this.#objectPropertyIris.has(iri) ||
+          this.#dataPropertyIris.has(iri) ||
+          this.#annotationPropertyIris.has(iri) ||
+          role?.ranges.length ||
+          role?.objectOnlyCharacteristic
+        ) {
+          genericProperties.delete(iri);
+        }
+      }
+      // Java emits the source domain before restriction and subproperty
+      // inference has assigned the property's role in a logical axiom.
+      this.#implicitAnnotationDomainIris = genericProperties;
+    }
+    if (this.#configuration.parsingMode !== "preserve")
+      this.#inferImplicitPropertyCategories();
+    if (includeAxiomAnnotations) this.#indexReifications();
+    if (ruleTypes.length) {
+      await this.#readSwrlRules(ruleTypes, variables);
+      for (let index = 0; index < variableTypes.length; index += 1) {
+        this.#consume(variableTypes[index]);
+        if ((index + 1) % CHECK_INTERVAL === 0) {
           const yielded = this.#execution.cooperate();
           if (yielded) await yielded;
         }
       }
     }
-
-    this.#resolvePropertyCategoryPunning();
-    if (this.#configuration.parsingMode !== "preserve")
-      this.#inferImplicitPropertyCategories();
-    if (includeAxiomAnnotations) this.#indexReifications();
     for (const { constructorName, currentQuad, subject } of declarations) {
       this.#recordDiscoveredRole(
         subject,
@@ -1653,17 +1993,16 @@ class RdfGraphInterpreter {
             : currentQuad.object.value,
       );
       const entity = this.#dataFactory[constructorName](
-        IRI.create(subject.value),
+        this.#iri.create(subject.value),
       );
       const role = RDF_ROLE_BY_ENTITY_KIND.get(entity.kind);
       if (role) this.#knownRoles.get(role).add(subject.value);
-      this.#transaction.addAxiom(
-        this.#dataFactory.getOWLDeclarationAxiom(
-          entity,
-          includeAxiomAnnotations
-            ? await this.#axiomAnnotations(currentQuad)
-            : [],
-        ),
+      const groups = includeAxiomAnnotations
+        ? await this.#axiomAnnotationGroups(currentQuad)
+        : [];
+      this.#addAxiomWithAnnotationGroups(
+        this.#dataFactory.getOWLDeclarationAxiom(entity),
+        groups,
       );
       this.#consume(currentQuad);
     }
@@ -1679,7 +2018,7 @@ class RdfGraphInterpreter {
       }
       this.#transaction.addAxiom(
         this.#dataFactory.getOWLDeclarationAxiom(
-          this.#dataFactory.getOWLObjectProperty(IRI.create(iri)),
+          this.#dataFactory.getOWLObjectProperty(this.#iri.create(iri)),
         ),
       );
     }
@@ -1702,7 +2041,11 @@ class RdfGraphInterpreter {
     // annotation by construction: the mapping makes every triple on such a node
     // beyond the three `owl:annotated*` ones part of the annotation set. The
     // object may be anything, so no further test applies.
-    if (annotationCarriers.has(termKey(quad.subject))) return true;
+    if (
+      annotationCarriers.size &&
+      annotationCarriers.has(this.#termIndexKey(quad.subject))
+    )
+      return true;
     if (quad.subject.termType !== "NamedNode") {
       return false;
     }
@@ -1727,8 +2070,6 @@ class RdfGraphInterpreter {
   // exists when reifications are indexed. Reconstructing the assertion later,
   // while sweeping up unconsumed triples, is too late - the reification has
   // already failed to find it, and its own annotations go with it.
-  // `universal_reference-data_20260714` declares eight annotation properties and
-  // uses dozens, so this cost it 144 annotations.
   //
   // The sets that decide whether an IRI-valued triple qualifies are captured
   // before the scan, so declaring one property cannot change the verdict for a
@@ -1753,7 +2094,7 @@ class RdfGraphInterpreter {
             (quad.object.value === OWL_VOCABULARY.Axiom ||
               quad.object.value === OWL_VOCABULARY.Annotation)))
       ) {
-        annotationCarriers.add(termKey(quad.subject));
+        annotationCarriers.add(this.#termIndexKey(quad.subject));
       }
     }
     const recovered = new Set();
@@ -1819,7 +2160,7 @@ class RdfGraphInterpreter {
       this.#classIris.add(iri);
       this.#transaction.addAxiom(
         this.#dataFactory.getOWLDeclarationAxiom(
-          this.#dataFactory.getOWLClass(IRI.create(iri)),
+          this.#dataFactory.getOWLClass(this.#iri.create(iri)),
         ),
       );
       this.#consume(quad);
@@ -1846,13 +2187,16 @@ class RdfGraphInterpreter {
   // properties this way and no OWL property at all - so emitting nothing would
   // discard the entire vocabulary. Compatible mode recovers, taking the category
   // from the same evidence ADR 0005 uses for punning: a literal range means a
-  // data property, a class range an object property. A property with no range
-  // evidence is left alone, because guessing its category would invent a
-  // distinction the document does not make.
+  // data property, a class range an object property. The normative profile
+  // declares the recovered category and leaves properties without range
+  // evidence alone. The Java profile recovers roles without declarations,
+  // using the annotation role when there is no range evidence.
   #declareUntypedProperties() {
     if (this.#configuration.parsingMode !== "compatible") {
       return;
     }
+    const { recoversRdfPropertyRolesWithoutDeclarations } =
+      this.#rdfReconstructionPolicy;
     const index = this.#propertyEvidenceIndex();
     const alreadyTyped = (iri) =>
       this.#objectPropertyIris.has(iri) ||
@@ -1860,9 +2204,14 @@ class RdfGraphInterpreter {
       this.#annotationPropertyIris.has(iri);
 
     for (const quad of this.#read.matchedQuads()) {
+      const malformedPropertyType =
+        quad.object.value === `${RDFS_NAMESPACE}Property`;
       if (
         quad.predicate.value !== RDF_VOCABULARY.type ||
-        quad.object.value !== RDF_VOCABULARY.Property ||
+        (quad.object.value !== RDF_VOCABULARY.Property &&
+          !(
+            recoversRdfPropertyRolesWithoutDeclarations && malformedPropertyType
+          )) ||
         quad.subject.termType !== "NamedNode"
       ) {
         continue;
@@ -1873,22 +2222,31 @@ class RdfGraphInterpreter {
       }
       const category = this.#categoryFromRanges(iri, index);
       if (!category) {
+        const evidence = index.get(iri);
+        if (
+          recoversRdfPropertyRolesWithoutDeclarations &&
+          !malformedPropertyType &&
+          !evidence?.objectOnlyCharacteristic &&
+          !evidence?.usedAsRestrictionProperty
+        ) {
+          this.#annotationPropertyIris.add(iri);
+        }
         continue;
       }
 
       if (category === "data") {
         this.#dataPropertyIris.add(iri);
-        this.#transaction.addAxiom(
-          this.#dataFactory.getOWLDeclarationAxiom(
-            this.#dataFactory.getOWLDataProperty(IRI.create(iri)),
-          ),
-        );
       } else {
         this.#objectPropertyIris.add(iri);
+      }
+      if (!recoversRdfPropertyRolesWithoutDeclarations) {
+        const propertyIri = this.#iri.create(iri);
+        const property =
+          category === "data"
+            ? this.#dataFactory.getOWLDataProperty(propertyIri)
+            : this.#dataFactory.getOWLObjectProperty(propertyIri);
         this.#transaction.addAxiom(
-          this.#dataFactory.getOWLDeclarationAxiom(
-            this.#dataFactory.getOWLObjectProperty(IRI.create(iri)),
-          ),
+          this.#dataFactory.getOWLDeclarationAxiom(property),
         );
       }
 
@@ -1896,8 +2254,9 @@ class RdfGraphInterpreter {
         this.#diagnostics.push({
           code: "RDF_UNTYPED_PROPERTY",
           iri,
-          message:
-            "A property was declared only as rdf:Property and its category was recovered from its range",
+          message: malformedPropertyType
+            ? "A malformed rdfs:Property type was recovered from the property's range"
+            : "A property was declared only as rdf:Property and its category was recovered from its range",
           resolvedCategory: category,
           severity: "warning",
         });
@@ -1973,7 +2332,7 @@ class RdfGraphInterpreter {
         ) {
           this.#transaction.addImportsDeclaration(
             this.#dataFactory.getOWLImportsDeclaration(
-              IRI.create(quad.object.value),
+              this.#iri.create(quad.object.value),
             ),
           );
           this.#consume(quad);
@@ -1984,14 +2343,17 @@ class RdfGraphInterpreter {
         }
       }
     }
-    const allOntologyTypeQuads = [...this.#read.matchedQuads()].filter(
-      (currentQuad) =>
+    const allOntologyTypeQuads = [];
+    for (const currentQuad of this.#read.matchedQuads()) {
+      if (
         currentQuad.predicate.value === RDF_VOCABULARY.type &&
         currentQuad.object.termType === "NamedNode" &&
-        currentQuad.object.value === OWL_VOCABULARY.Ontology,
-    );
+        currentQuad.object.value === OWL_VOCABULARY.Ontology
+      )
+        allOntologyTypeQuads.push(currentQuad);
+    }
     const ontologyNodeKeys = new Set(
-      allOntologyTypeQuads.map(({ subject }) => termKey(subject)),
+      allOntologyTypeQuads.map(({ subject }) => this.#termIndexKey(subject)),
     );
     this.#headerState =
       ontologyNodeKeys.size === 0
@@ -2005,18 +2367,19 @@ class RdfGraphInterpreter {
     // properties and explicit ontology-property declarations in this category.
     for (const currentQuad of this.#read.quads) {
       if (
-        !ontologyNodeKeys.has(termKey(currentQuad.subject)) ||
-        !ontologyNodeKeys.has(termKey(currentQuad.object)) ||
         !this.#ontologyHeaderReferencePropertyIris.has(
           currentQuad.predicate.value,
-        )
+        ) ||
+        !ontologyNodeKeys.has(this.#termIndexKey(currentQuad.subject)) ||
+        !ontologyNodeKeys.has(this.#termIndexKey(currentQuad.object))
       ) {
         continue;
       }
-      referencedOntologyNodeKeys.add(termKey(currentQuad.object));
+      referencedOntologyNodeKeys.add(this.#termIndexKey(currentQuad.object));
     }
     const ontologyTypeQuads = allOntologyTypeQuads.filter(
-      ({ subject }) => !referencedOntologyNodeKeys.has(termKey(subject)),
+      ({ subject }) =>
+        !referencedOntologyNodeKeys.has(this.#termIndexKey(subject)),
     );
     if (ontologyTypeQuads.length > 1) {
       // OWL 2 expects a document to carry one ontology header, so strict mode
@@ -2091,18 +2454,27 @@ class RdfGraphInterpreter {
     const ontologyNode = ontologyTypeQuad.subject;
     this.#consume(ontologyTypeQuad);
     for (const referencedTypeQuad of allOntologyTypeQuads) {
-      if (referencedOntologyNodeKeys.has(termKey(referencedTypeQuad.subject))) {
+      if (
+        referencedOntologyNodeKeys.has(
+          this.#termIndexKey(referencedTypeQuad.subject),
+        )
+      ) {
         this.#consume(referencedTypeQuad);
       }
     }
     const ontologyIRI =
       ontologyNode.termType === "NamedNode"
-        ? IRI.create(ontologyNode.value)
+        ? this.#iri.create(ontologyNode.value)
         : undefined;
-    const versionQuads = this.#outgoing(
-      ontologyNode,
-      OWL_VOCABULARY.versionIRI,
-    );
+    let versionQuads = this.#outgoing(ontologyNode, OWL_VOCABULARY.versionIRI);
+    const retainsLiteralVersionAsAnnotation =
+      this.#configuration.parsingMode === "compatible" &&
+      this.#rdfReconstructionPolicy.retainsLiteralVersionAsAnnotation;
+    if (retainsLiteralVersionAsAnnotation) {
+      versionQuads = versionQuads.filter(
+        ({ object }) => object.termType !== "Literal",
+      );
+    }
     if (versionQuads.length > 1) {
       throw new OWLSyntaxError("An ontology header has multiple version IRIs", {
         observed: versionQuads.length,
@@ -2115,7 +2487,7 @@ class RdfGraphInterpreter {
           "An anonymous ontology cannot declare a version IRI",
         );
       }
-      versionIRI = IRI.create(
+      versionIRI = this.#iri.create(
         requireNamedNode(
           versionQuads[0].object,
           "owl:versionIRI requires an IRI object",
@@ -2138,14 +2510,40 @@ class RdfGraphInterpreter {
         { predicate: OWL_VOCABULARY.imports },
       );
       this.#transaction.addImportsDeclaration(
-        this.#dataFactory.getOWLImportsDeclaration(IRI.create(imported.value)),
+        this.#dataFactory.getOWLImportsDeclaration(
+          this.#iri.create(imported.value),
+        ),
       );
       this.#consume(currentQuad);
     }
 
+    const headerQuads = this.#outgoing(ontologyNode);
+    const javaRdfHeaderImports =
+      this.#configuration.parsingMode === "compatible" &&
+      this.#rdfReconstructionPolicy
+        .filtersJavaRdfOntologyIdentityByAnnotations &&
+      allOntologyTypeQuads.length === 1 &&
+      ontologyIRI &&
+      headerQuads.some(
+        ({ predicate, object }) =>
+          this.#annotationPropertyIris.has(predicate.value) &&
+          object.termType === "NamedNode" &&
+          object.value === ontologyIRI.value,
+      )
+        ? this.#javaRdfHeaderImports(ontologyNode, importQuads)
+        : undefined;
+    this.#defersJavaRdfOntologyId = Boolean(javaRdfHeaderImports);
     if (!includeAnnotations) return;
-    for (const currentQuad of this.#outgoing(ontologyNode)) {
-      if (!this.#annotationPropertyIris.has(currentQuad.predicate.value)) {
+    for (const currentQuad of headerQuads) {
+      if (this.#isConsumed(currentQuad)) continue;
+      const literalVersion =
+        retainsLiteralVersionAsAnnotation &&
+        currentQuad.predicate.value === OWL_VOCABULARY.versionIRI &&
+        currentQuad.object.termType === "Literal";
+      if (
+        !literalVersion &&
+        !this.#annotationPropertyIris.has(currentQuad.predicate.value)
+      ) {
         continue;
       }
       const annotation = await this.#annotationFromQuad(currentQuad, 0);
@@ -2153,14 +2551,157 @@ class RdfGraphInterpreter {
         this.#transaction.addAnnotation(annotation);
       }
     }
+    if (javaRdfHeaderImports)
+      await this.#setJavaRdfOntologyIdentity(headerQuads, javaRdfHeaderImports);
     {
       const yielded = this.#execution.cooperate();
       if (yielded) await yielded;
     }
   }
 
+  #javaRdfHeaderImports(ontologyNode, imports) {
+    const imported = new Map(
+      imports.map(({ object }) => [object.value, object]),
+    );
+    imported.delete(ontologyNode.value);
+    // A single candidate is assigned before the native annotation filter.
+    if (imported.size === 0) return undefined;
+    const headerKey = this.#termIndexKey(ontologyNode);
+    // The released consumer also creates candidates from other imports statements.
+    // This recovery applies to the sole declared header's own import starts.
+    for (const { predicate, subject } of this.#read.quads) {
+      if (
+        predicate.value === OWL_VOCABULARY.imports &&
+        this.#termIndexKey(subject) !== headerKey
+      )
+        return undefined;
+    }
+    return imported;
+  }
+
+  async #setJavaRdfOntologyIdentity(headerQuads, imported) {
+    const annotationIRIs = new Set();
+    const isResourceAnnotation = ({ predicate, object }) =>
+      this.#annotationPropertyIris.has(predicate.value) &&
+      object.termType === "NamedNode";
+    for (const quad of headerQuads) {
+      if (isResourceAnnotation(quad)) annotationIRIs.add(quad.object.value);
+    }
+    // The native imports handler marks both ends as ontology resources.
+    for (const term of imported.values()) {
+      for (const quad of this.#outgoing(term)) {
+        if (this.#isConsumed(quad) || !isResourceAnnotation(quad)) continue;
+        annotationIRIs.add(quad.object.value);
+        const annotation = await this.#annotationFromQuad(quad, 0);
+        if (annotation) this.#transaction.addAnnotation(annotation);
+      }
+    }
+    const candidates = [];
+    for (const [iri, term] of imported) {
+      if (annotationIRIs.has(iri)) continue;
+      const versions = this.#outgoing(term, OWL_VOCABULARY.versionIRI);
+      if (
+        versions.length > 1 ||
+        (versions[0] && versions[0].object.termType !== "NamedNode")
+      )
+        return;
+      candidates.push(
+        this.#dataFactory.getOWLOntologyID(
+          this.#iri.create(iri),
+          versions[0] ? this.#iri.create(versions[0].object.value) : undefined,
+        ),
+      );
+    }
+    this.#javaRdfOntologyIdCandidates = Object.freeze(candidates);
+    if (candidates.length <= 1) {
+      this.#transaction.setOntologyID(
+        candidates[0] ?? this.#dataFactory.getOWLOntologyID(),
+      );
+    }
+  }
+
+  javaRdfOntologyIdCandidates() {
+    return this.#javaRdfOntologyIdCandidates;
+  }
+
+  defersJavaRdfOntologyId() {
+    return this.#defersJavaRdfOntologyId;
+  }
+
   #indexReifications() {
+    const recoversDetachedRestrictions =
+      this.#configuration.parsingMode === "compatible" &&
+      this.#configuration.loadAnnotationAxioms;
+    const recoversDetachedChains =
+      recoversDetachedRestrictions &&
+      this.#rdfReconstructionPolicy.recoversDetachedPropertyChainAnnotations;
+    const recoversRepeatedClassExpressions =
+      recoversDetachedRestrictions &&
+      this.#rdfReconstructionPolicy.recoversRepeatedClassExpressionAnnotations;
+    const explicitChains = new Set();
+    const chainReifications = [];
+    const subclassTargetsBySource = new Map();
+    const assertedSourcesByTarget = new Map();
+    const isAssertedSubclass = (source, predicate, target) => {
+      const key = this.#termIndexKey(target);
+      let sources = assertedSourcesByTarget.get(key);
+      if (!sources) {
+        sources = new Set();
+        // An object-only match selects the incoming-edge index on compact graphs.
+        // Binding the predicate here would rescan all subclass edges for each target.
+        for (const quad of this.#dataset.match(null, null, target, null)) {
+          this.#execution.check();
+          if (quad.predicate.value === predicate.value)
+            sources.add(this.#termIndexKey(quad.subject));
+        }
+        assertedSourcesByTarget.set(key, sources);
+      }
+      return sources.has(this.#termIndexKey(source));
+    };
+    const subclassTargetShapes = new Map();
+    const shapeOf = (term) => {
+      const key = this.#termIndexKey(term);
+      let shape = subclassTargetShapes.get(key);
+      if (!shape) {
+        const quads = this.#outgoing(term);
+        const signature = this.#flatRestrictionSignature(quads);
+        shape = {
+          self: quads.some(
+            (q) =>
+              q.predicate.value === OWL_VOCABULARY.hasSelf &&
+              q.object.termType === "Literal",
+          ),
+          signature,
+          quads: signature === undefined ? undefined : quads,
+        };
+        subclassTargetShapes.set(key, shape);
+      }
+      return shape;
+    };
+    const checkedSubclassTargets = new Set();
+    const classExpressionTargets = new Map();
+    const exclusiveCopies = new Map();
+    const isExclusiveCopy = (term) => {
+      let exclusive = exclusiveCopies.get(term.value);
+      if (exclusive === undefined) {
+        exclusive = this.#dataset.match(null, null, term, null).size === 1;
+        exclusiveCopies.set(term.value, exclusive);
+      }
+      return exclusive;
+    };
     for (const currentQuad of this.#read.quads) {
+      if (
+        recoversDetachedChains &&
+        currentQuad.predicate.value === OWL_VOCABULARY.propertyChainAxiom
+      ) {
+        explicitChains.add(
+          this.#reificationKey(
+            currentQuad.subject,
+            currentQuad.predicate,
+            currentQuad.object,
+          ),
+        );
+      }
       if (
         currentQuad.predicate.value !== RDF_VOCABULARY.type ||
         currentQuad.object.termType !== "NamedNode" ||
@@ -2186,8 +2727,86 @@ class RdfGraphInterpreter {
         property.object,
         "owl:annotatedProperty requires an IRI object",
       );
-      const key = tripleKey(source.object, property.object, target.object);
-      this.#reificationNodes.add(termKey(currentQuad.subject));
+      const nodeKey = this.#termIndexKey(currentQuad.subject);
+      const predicate = property.object.value;
+      const hasAnonymousAxiomTarget =
+        currentQuad.object.value === OWL_VOCABULARY.Axiom &&
+        target.object.termType === "BlankNode";
+      const nativeSelfTarget =
+        hasAnonymousAxiomTarget &&
+        predicate === RDFS_VOCABULARY.subClassOf &&
+        source.object.termType !== "Literal" &&
+        this.#configuration.parsingMode === "compatible" &&
+        this.#rdfReconstructionPolicy.recoversUnusedSelfRestrictions &&
+        shapeOf(target.object).self;
+      let detachedRestriction;
+      if (
+        recoversDetachedRestrictions &&
+        hasAnonymousAxiomTarget &&
+        (source.object.termType === "NamedNode" ||
+          (recoversRepeatedClassExpressions &&
+            source.object.termType === "BlankNode")) &&
+        predicate === RDFS_VOCABULARY.subClassOf
+      ) {
+        detachedRestriction = this.#findDetachedSubclassRestriction(
+          source.object,
+          target.object,
+          subclassTargetsBySource,
+          checkedSubclassTargets,
+          isExclusiveCopy,
+          nativeSelfTarget,
+          shapeOf,
+        );
+      }
+      const key = this.#reificationKey(
+        source.object,
+        property.object,
+        detachedRestriction?.baseTarget ?? target.object,
+      );
+      if (detachedRestriction)
+        this.#detachedSubclassRestrictions.set(nodeKey, detachedRestriction);
+      if (
+        !detachedRestriction &&
+        nativeSelfTarget &&
+        !this.#axiomReifications.has(key) &&
+        !isAssertedSubclass(source.object, property.object, target.object)
+      ) {
+        this.#reifiedSelfSubclasses ??= new Map();
+        this.#reifiedSelfSubclasses.set(key, {
+          subject: source.object,
+          predicate: property.object,
+          object: target.object,
+        });
+      }
+      if (
+        !detachedRestriction &&
+        recoversRepeatedClassExpressions &&
+        hasAnonymousAxiomTarget &&
+        classExpressionAxiomPredicates.has(predicate) &&
+        (source.object.termType === "NamedNode" ||
+          (source.object.termType === "BlankNode" &&
+            predicate === OWL_VOCABULARY.equivalentClass))
+      ) {
+        const repeated = this.#findRepeatedClassExpressionTarget(
+          source.object,
+          predicate,
+          target.object,
+          classExpressionTargets,
+          isExclusiveCopy,
+        );
+        if (repeated) {
+          const baseKey = this.#reificationKey(
+            source.object,
+            property.object,
+            repeated.baseTarget,
+          );
+          const entries =
+            this.#repeatedClassExpressionReifications.get(baseKey) ?? [];
+          entries.push({ ...repeated, node: currentQuad.subject, key });
+          this.#repeatedClassExpressionReifications.set(baseKey, entries);
+        }
+      }
+      this.#reificationNodes.add(nodeKey);
       const index =
         currentQuad.object.value === OWL_VOCABULARY.Axiom
           ? this.#axiomReifications
@@ -2195,32 +2814,318 @@ class RdfGraphInterpreter {
       const nodes = index.get(key) || [];
       nodes.push(currentQuad.subject);
       index.set(key, nodes);
+      if (
+        recoversDetachedChains &&
+        currentQuad.object.value === OWL_VOCABULARY.Axiom &&
+        source.object.termType === "NamedNode" &&
+        property.object.value === OWL_VOCABULARY.propertyChainAxiom
+      ) {
+        chainReifications.push({
+          baseKey: key,
+          superProperty: source.object.value,
+          head: target.object,
+          node: currentQuad.subject,
+        });
+      }
       this.#consume(currentQuad);
       this.#consume(source);
       this.#consume(property);
       this.#consume(target);
     }
+    // Use RDF term identity for the base, even when a dataset indexes provider IDs.
+    for (const { baseKey, superProperty, head, node } of chainReifications) {
+      if (explicitChains.has(baseKey)) continue;
+      const chain = this.#readNamedPropertyChain(head);
+      if (!chain) continue;
+      const signature = JSON.stringify([superProperty, ...chain.members]);
+      const entries = this.#propertyChainReifications.get(signature) ?? [];
+      entries.push({ baseKey, cells: chain.cells, node });
+      this.#propertyChainReifications.set(signature, entries);
+    }
   }
 
-  async #axiomAnnotations(baseQuad) {
+  #findRepeatedClassExpressionTarget(
+    source,
+    predicate,
+    target,
+    targetCache,
+    isExclusiveCopy,
+  ) {
+    const outgoing = (term) => this.#outgoing(term);
+    const copied = repeatedClassExpression(
+      target,
+      outgoing,
+      termKey,
+      isExclusiveCopy,
+    );
+    if (!copied) return undefined;
+    const key = JSON.stringify([termKey(source), predicate]);
+    let targets = targetCache.get(key);
+    if (!targets) {
+      targets = new Map();
+      for (const { object } of this.#outgoing(source, predicate)) {
+        if (object.termType !== "BlankNode") continue;
+        const authored = repeatedClassExpression(object, outgoing, termKey);
+        if (!authored) continue;
+        targets.set(
+          authored.signature,
+          targets.has(authored.signature)
+            ? null
+            : { baseTarget: object, baseQuads: authored.quads },
+        );
+      }
+      targetCache.set(key, targets);
+    }
+    const base = targets.get(copied.signature);
+    return base && { ...base, targetQuads: copied.quads };
+  }
+
+  #findDetachedSubclassRestriction(
+    source,
+    target,
+    subclassTargetsBySource,
+    checkedSubclassTargets,
+    isExclusiveCopy,
+    nativeSelfTarget,
+    shapeOf,
+  ) {
+    if (
+      target.termType !== "BlankNode" ||
+      (!nativeSelfTarget && checkedSubclassTargets.has(target.value))
+    )
+      return undefined;
+    checkedSubclassTargets.add(target.value);
+    if (!nativeSelfTarget && !isExclusiveCopy(target)) return undefined;
+    const { signature, quads: targetQuads } = shapeOf(target);
+    if (signature === undefined) return undefined;
+    // An RDF/XML exporter can repeat a restriction under owl:annotatedTarget.
+    // Attach its annotations only when one asserted subclass triple has that shape.
+    const sourceKey = this.#termIndexKey(source);
+    let bySignature = subclassTargetsBySource.get(sourceKey);
+    if (!bySignature) {
+      bySignature = new Map();
+      for (const { object } of this.#outgoing(
+        source,
+        RDFS_VOCABULARY.subClassOf,
+      )) {
+        if (object.termType !== "BlankNode") continue;
+        const shape = shapeOf(object).signature;
+        if (shape !== undefined)
+          bySignature.set(shape, bySignature.has(shape) ? null : object);
+      }
+      subclassTargetsBySource.set(sourceKey, bySignature);
+    }
+    const baseTarget = bySignature.get(signature);
+    return baseTarget &&
+      this.#termIndexKey(baseTarget) !== this.#termIndexKey(target)
+      ? { baseTarget, targetQuads, source }
+      : undefined;
+  }
+
+  #flatRestrictionSignature(quads) {
+    if (quads.length !== 3 && quads.length !== 4) return undefined;
+    const terms = new Map(
+      quads.map(({ predicate, object }) => [predicate.value, object]),
+    );
+    const type = terms.get(RDF_VOCABULARY.type);
+    if (
+      terms.size !== quads.length ||
+      type?.termType !== "NamedNode" ||
+      type.value !== OWL_VOCABULARY.Restriction ||
+      terms.get(OWL_VOCABULARY.onProperty)?.termType !== "NamedNode"
+    ) {
+      return undefined;
+    }
+    const hasNamedExistential =
+      quads.length === 3 &&
+      terms.get(OWL_VOCABULARY.someValuesFrom)?.termType === "NamedNode";
+    const cardinality = terms.get(OWL_VOCABULARY.minQualifiedCardinality);
+    const hasNamedMinimumCardinality =
+      quads.length === 4 &&
+      terms.get(OWL_VOCABULARY.onClass)?.termType === "NamedNode" &&
+      cardinality?.termType === "Literal" &&
+      cardinality.datatype.value === `${XSD_NAMESPACE}nonNegativeInteger`;
+    const hasSelf =
+      this.#rdfReconstructionPolicy.recoversUnusedSelfRestrictions &&
+      quads.length === 3 &&
+      terms.get(OWL_VOCABULARY.hasSelf)?.termType === "Literal";
+    if (!hasNamedExistential && !hasNamedMinimumCardinality && !hasSelf)
+      return undefined;
+    return JSON.stringify(
+      [...terms]
+        .map(([predicate, object]) => [predicate, termKey(object)])
+        .sort(),
+    );
+  }
+
+  #readNamedPropertyChain(head) {
+    const members = [];
+    const cells = [];
+    const visited = new Set();
+    let node = head;
+    while (node.termType === "BlankNode") {
+      if (
+        visited.has(node.value) ||
+        members.length >= this.#configuration.maxRdfListLength
+      ) {
+        return undefined;
+      }
+      visited.add(node.value);
+      const first = this.#outgoing(node, RDF_VOCABULARY.first);
+      const rest = this.#outgoing(node, RDF_VOCABULARY.rest);
+      if (
+        first.length !== 1 ||
+        rest.length !== 1 ||
+        first[0].object.termType !== "NamedNode"
+      ) {
+        return undefined;
+      }
+      members.push(first[0].object.value);
+      cells.push(first[0], rest[0]);
+      node = rest[0].object;
+    }
+    if (
+      members.length >= 2 &&
+      node.termType === "NamedNode" &&
+      node.value === RDF_VOCABULARY.nil
+    ) {
+      return { members, cells };
+    }
+    return undefined;
+  }
+
+  async #appendDetachedPropertyChainAnnotationGroups(baseQuad, chain, groups) {
+    if (
+      !this.#propertyChainReifications.size ||
+      baseQuad.subject.termType !== "NamedNode" ||
+      !chain.every(({ kind }) => kind === OWLObjectKind.OBJECT_PROPERTY)
+    ) {
+      return;
+    }
+    // The Java RDF/XML writer can serialize the reified target as a second list.
+    // Match its ordered named properties before consuming that list's triples.
+    const signature = JSON.stringify([
+      baseQuad.subject.value,
+      ...chain.map(({ iri }) => iri.value),
+    ]);
+    for (const entry of this.#propertyChainReifications.get(signature) ?? []) {
+      this.#retainedAxiomAnnotationBases.add(entry.baseKey);
+      for (const cell of entry.cells) this.#consume(cell);
+      groups.push(await this.#nodeAnnotations(entry.node, 0));
+    }
+  }
+
+  #axiomReificationNodes(baseQuad) {
     if (
       !this.#configuration.loadAnnotationAxioms ||
       this.#axiomReifications.size === 0
     ) {
       return [];
     }
-    const key = tripleKey(
+    const key = this.#reificationKey(
       baseQuad.subject,
       baseQuad.predicate,
       baseQuad.object,
     );
-    this.#retainedAxiomAnnotationBases.add(key);
-    const nodes = this.#axiomReifications.get(key) || [];
-    const annotations = [];
-    for (const node of nodes) {
-      annotations.push(...(await this.#nodeAnnotations(node, 0)));
+    const nodes = this.#axiomReifications.get(key) ?? [];
+    if (nodes.length) this.#retainedAxiomAnnotationBases.add(key);
+    return nodes;
+  }
+
+  async #axiomAnnotationGroups(baseQuad) {
+    const groups = [];
+    for (const node of this.#axiomReificationNodes(baseQuad)) {
+      const nested = await this.#nodeAnnotations(node, 0);
+      groups.push(nested);
+      const detached = this.#detachedSubclassRestrictions.get(
+        this.#termIndexKey(node),
+      );
+      if (
+        !detached ||
+        (!nested.length &&
+          !detached.targetQuads.some(
+            (quad) => quad.predicate.value === OWL_VOCABULARY.hasSelf,
+          ))
+      )
+        continue;
+      for (const quad of detached.targetQuads) this.#consume(quad);
+      if (this.#configuration.collectWarnings) {
+        this.#diagnostics.push({
+          code: "RDF_DETACHED_SUBCLASS_ANNOTATION",
+          message:
+            "A repeated restriction was matched to its asserted subclass axiom",
+          severity: "warning",
+          subject: detached.source.value,
+        });
+      }
     }
-    return annotations;
+    return groups;
+  }
+
+  async #axiomAnnotations(baseQuad) {
+    return (await this.#axiomAnnotationGroups(baseQuad)).flat();
+  }
+
+  #addAxiomWithAnnotationGroups(axiom, groups) {
+    if (groups.length === 0) {
+      this.#transaction.addAxiom(axiom);
+      return;
+    }
+    if (
+      groups.length > 1 &&
+      this.#configuration.parsingMode === "preserve" &&
+      this.#rdfReconstructionPolicy.mergesReifiedAxiomsInPreserveMode
+    ) {
+      this.#transaction.addAxiom(axiom.getAnnotatedAxiom(groups.flat()));
+      return;
+    }
+    // OWL 2 RDF mapping, Table 17: each owl:Axiom node supplies its own annotations.
+    for (const annotations of groups) {
+      this.#transaction.addAxiom(
+        annotations.length ? axiom.getAnnotatedAxiom(annotations) : axiom,
+      );
+    }
+  }
+
+  #repeatedClassExpressionReificationsFor(baseQuad) {
+    if (
+      !this.#repeatedClassExpressionReifications.size ||
+      baseQuad.object.termType !== "BlankNode" ||
+      !classExpressionAxiomPredicates.has(baseQuad.predicate.value)
+    )
+      return undefined;
+    const key = this.#reificationKey(
+      baseQuad.subject,
+      baseQuad.predicate,
+      baseQuad.object,
+    );
+    return this.#repeatedClassExpressionReifications.get(key);
+  }
+
+  async #appendRepeatedClassExpressionAnnotationGroups(
+    baseQuad,
+    entries,
+    groups,
+  ) {
+    for (const { baseQuads, targetQuads, node, key } of entries) {
+      // Copy only syntax consumed by a class expression on an accepted axiom.
+      if (!baseQuads.every((quad) => this.#isConsumed(quad))) continue;
+      const nested = await this.#nodeAnnotations(node, 0);
+      if (!nested.length) continue;
+      groups.push(nested);
+      this.#retainedAxiomAnnotationBases.add(key);
+      for (const quad of targetQuads) this.#consume(quad);
+      if (this.#configuration.collectWarnings) {
+        this.#diagnostics.push({
+          code: "RDF_REPEATED_CLASS_EXPRESSION_ANNOTATION",
+          message:
+            "A repeated class expression was matched to its asserted axiom",
+          severity: "warning",
+          subject: baseQuad.subject.value,
+          predicate: baseQuad.predicate.value,
+        });
+      }
+    }
   }
 
   async #nodeAnnotations(node, depth) {
@@ -2246,13 +3151,13 @@ class RdfGraphInterpreter {
     }
     let nestedNodes = [];
     if (this.#annotationReifications.size > 0) {
-      const key = tripleKey(
+      const key = this.#reificationKey(
         currentQuad.subject,
         currentQuad.predicate,
         currentQuad.object,
       );
-      this.#retainedAnnotationBases.add(key);
       nestedNodes = this.#annotationReifications.get(key) || [];
+      if (nestedNodes.length) this.#retainedAnnotationBases.add(key);
     }
     const nested = [];
     for (const node of nestedNodes) {
@@ -2283,12 +3188,11 @@ class RdfGraphInterpreter {
       )
         continue;
       let axiom;
-      const annotations = await this.#axiomAnnotations(currentQuad);
+      const groups = await this.#axiomAnnotationGroups(currentQuad);
       if (currentQuad.predicate.value === RDFS_VOCABULARY.subClassOf) {
         axiom = this.#dataFactory.getOWLSubClassOfAxiom(
           await this.#classExpression(currentQuad.subject, 0),
           await this.#classExpression(currentQuad.object, 0),
-          annotations,
         );
       } else if (
         currentQuad.predicate.value === OWL_VOCABULARY.equivalentClass
@@ -2311,7 +3215,7 @@ class RdfGraphInterpreter {
         if (dataDefinition) {
           axiom = this.#dataFactory.getOWLDatatypeDefinitionAxiom(
             this.#dataFactory.getOWLDatatype(
-              IRI.create(
+              this.#iri.create(
                 requireNamedNode(
                   currentQuad.subject,
                   "A datatype definition requires an IRI datatype",
@@ -2319,28 +3223,23 @@ class RdfGraphInterpreter {
               ),
             ),
             await this.#dataRange(currentQuad.object, 0),
-            annotations,
           );
         } else {
           axiom = this.#equivalentClassesAxiom(
             await this.#classExpression(currentQuad.subject, 0),
             await this.#classExpression(currentQuad.object, 0),
-            annotations,
           );
         }
       } else if (currentQuad.predicate.value === OWL_VOCABULARY.disjointWith) {
-        axiom = this.#dataFactory.getOWLDisjointClassesAxiom(
-          [
-            await this.#classExpression(currentQuad.subject, 0),
-            await this.#classExpression(currentQuad.object, 0),
-          ],
-          annotations,
-        );
+        axiom = this.#dataFactory.getOWLDisjointClassesAxiom([
+          await this.#classExpression(currentQuad.subject, 0),
+          await this.#classExpression(currentQuad.object, 0),
+        ]);
       } else if (
         currentQuad.predicate.value === OWL_VOCABULARY.disjointUnionOf
       ) {
         const owlClass = this.#dataFactory.getOWLClass(
-          IRI.create(
+          this.#iri.create(
             requireNamedNode(
               currentQuad.subject,
               "owl:disjointUnionOf requires an IRI class subject",
@@ -2360,7 +3259,6 @@ class RdfGraphInterpreter {
         axiom = this.#dataFactory.getOWLDisjointUnionAxiom(
           owlClass,
           classExpressions,
-          annotations,
         );
       } else if (
         currentQuad.subject.termType === "NamedNode" &&
@@ -2376,15 +3274,20 @@ class RdfGraphInterpreter {
             "Named OWL 1 class-expression recovery is unavailable in preserve mode",
             { reason: "RDF_LEGACY_CLASS_RECOVERY" },
           );
-        axiom = await this.#owl1CompatibleNamedClassAxiom(
-          currentQuad,
-          annotations,
-        );
+        axiom = await this.#owl1CompatibleNamedClassAxiom(currentQuad);
       } else {
         continue;
       }
       if (axiom) {
-        this.#transaction.addAxiom(axiom);
+        const repeated =
+          this.#repeatedClassExpressionReificationsFor(currentQuad);
+        if (repeated)
+          await this.#appendRepeatedClassExpressionAnnotationGroups(
+            currentQuad,
+            repeated,
+            groups,
+          );
+        this.#addAxiomWithAnnotationGroups(axiom, groups);
       }
       this.#consume(currentQuad);
       visited += 1;
@@ -2397,7 +3300,7 @@ class RdfGraphInterpreter {
     }
   }
 
-  async #owl1CompatibleNamedClassAxiom(currentQuad, annotations) {
+  async #owl1CompatibleNamedClassAxiom(currentQuad) {
     const namedClass = await this.#classExpression(currentQuad.subject, 0);
     let expression;
     if (currentQuad.predicate.value === OWL_VOCABULARY.complementOf) {
@@ -2418,7 +3321,9 @@ class RdfGraphInterpreter {
       );
       expression =
         individuals.length === 0
-          ? this.#dataFactory.getOWLClass(IRI.create(OWL_VOCABULARY.Nothing))
+          ? this.#dataFactory.getOWLClass(
+              this.#iri.create(OWL_VOCABULARY.Nothing),
+            )
           : this.#dataFactory.getOWLObjectOneOf(individuals);
     } else {
       const operands = await this.#rdfList(
@@ -2431,16 +3336,13 @@ class RdfGraphInterpreter {
         operands,
       );
     }
-    return this.#equivalentClassesAxiom(namedClass, expression, annotations);
+    return this.#equivalentClassesAxiom(namedClass, expression);
   }
 
-  #equivalentClassesAxiom(left, right, annotations) {
+  #equivalentClassesAxiom(left, right) {
     return left.equals(right) && this.#configuration.parsingMode !== "preserve"
       ? undefined
-      : this.#dataFactory.getOWLEquivalentClassesAxiom(
-          [left, right],
-          annotations,
-        );
+      : this.#dataFactory.getOWLEquivalentClassesAxiom([left, right]);
   }
 
   #normalizedObjectBooleanExpression(predicate, operands) {
@@ -2448,6 +3350,7 @@ class RdfGraphInterpreter {
       this.#requireListArity(operands, 2, predicate);
     if (
       operands.length === 1 &&
+      !this.#retainsSingletonObjectBooleans &&
       this.#configuration.parsingMode !== "preserve"
     ) {
       return operands[0];
@@ -2457,12 +3360,15 @@ class RdfGraphInterpreter {
       this.#configuration.parsingMode !== "preserve"
     ) {
       return this.#dataFactory.getOWLClass(
-        IRI.create(
+        this.#iri.create(
           predicate === OWL_VOCABULARY.intersectionOf
             ? OWL_VOCABULARY.Thing
             : OWL_VOCABULARY.Nothing,
         ),
       );
+    }
+    if (this.#configuration.parsingMode === "strict") {
+      requireTwoDistinctBooleanOperands(operands);
     }
     return predicate === OWL_VOCABULARY.intersectionOf
       ? this.#dataFactory.getOWLObjectIntersectionOf(operands)
@@ -2488,14 +3394,21 @@ class RdfGraphInterpreter {
         continue;
       const selectedCategory = this.#preservedAxiomCategory(currentQuad);
       let axiom;
-      const annotations = await this.#axiomAnnotations(currentQuad);
+      let groups =
+        this.#javaAssertionObjectPropertyIris &&
+        predicate === OWL_VOCABULARY.equivalentProperty
+          ? undefined
+          : await this.#axiomAnnotationGroups(currentQuad);
       if (predicate === RDFS_VOCABULARY.subPropertyOf) {
         // Strict mode is left to the dispatch below, whose strict accessors
         // already reject the document and say more precisely why. Only the
         // compatible-mode recovery is at issue here.
-        if (
+        const crossing =
           this.#configuration.parsingMode === "compatible" &&
-          this.#isCrossCategorySubProperty(currentQuad)
+          this.#isCrossCategorySubProperty(currentQuad);
+        if (
+          crossing &&
+          !this.#rdfReconstructionPolicy.usesJavaResourcePropertyTyping
         ) {
           this.#consume(currentQuad);
           if (this.#configuration.collectWarnings) {
@@ -2510,13 +3423,24 @@ class RdfGraphInterpreter {
           }
           continue;
         }
-        if (
+        const javaRoleConflict =
+          this.#configuration.parsingMode === "compatible" &&
+          this.#rdfReconstructionPolicy.usesJavaResourcePropertyTyping &&
+          this.#hasJavaSubPropertyConflict(currentQuad);
+        if (javaRoleConflict) {
+          // The native subproperty handler first tries a shared logical role,
+          // then dispatches on the super-property's role for this axiom alone.
+          axiom = this.#javaSubPropertyAxiom(currentQuad);
+          if (!axiom) {
+            this.#consume(currentQuad);
+            continue;
+          }
+        } else if (
           this.#isAnnotationPropertyTerm(currentQuad.subject, selectedCategory)
         ) {
           axiom = this.#dataFactory.getOWLSubAnnotationPropertyOfAxiom(
             this.#annotationProperty(currentQuad.subject),
             this.#annotationProperty(currentQuad.object),
-            annotations,
           );
         } else if (
           this.#isDataPropertyTerm(currentQuad.subject, selectedCategory)
@@ -2524,7 +3448,6 @@ class RdfGraphInterpreter {
           axiom = this.#dataFactory.getOWLSubDataPropertyOfAxiom(
             this.#dataProperty(currentQuad.subject),
             this.#dataPropertyForAxiom(currentQuad.object),
-            annotations,
           );
         } else if (
           this.#isObjectPropertyTerm(currentQuad.subject, selectedCategory)
@@ -2532,7 +3455,6 @@ class RdfGraphInterpreter {
           axiom = this.#dataFactory.getOWLSubObjectPropertyOfAxiom(
             await this.#objectPropertyExpression(currentQuad.subject, 0),
             await this.#objectPropertyExpressionForAxiom(currentQuad.object, 0),
-            annotations,
           );
         } else {
           continue;
@@ -2544,76 +3466,122 @@ class RdfGraphInterpreter {
           quadKey(currentQuad),
         );
         this.#requireListArity(chain, 2, OWL_VOCABULARY.propertyChainAxiom);
+        await this.#appendDetachedPropertyChainAnnotationGroups(
+          currentQuad,
+          chain,
+          groups,
+        );
         axiom = this.#dataFactory.getOWLSubPropertyChainOfAxiom(
           chain,
           await this.#objectPropertyExpression(currentQuad.subject, 0),
-          annotations,
         );
       } else if (predicate === OWL_VOCABULARY.equivalentProperty) {
-        if (this.#isDataPropertyTerm(currentQuad.subject, selectedCategory)) {
-          axiom = this.#dataFactory.getOWLEquivalentDataPropertiesAxiom(
-            [
-              this.#dataProperty(currentQuad.subject),
-              this.#dataProperty(currentQuad.object),
-            ],
-            annotations,
-          );
-        } else if (
-          this.#isObjectPropertyTerm(currentQuad.subject, selectedCategory)
+        const javaTyping = this.#javaAssertionObjectPropertyIris;
+        if (
+          this.#isDataPropertyTerm(currentQuad.subject, selectedCategory) &&
+          (!javaTyping || this.#isDataPropertyTerm(currentQuad.object))
         ) {
-          axiom = this.#dataFactory.getOWLEquivalentObjectPropertiesAxiom(
-            [
-              await this.#objectPropertyExpression(currentQuad.subject, 0),
-              await this.#objectPropertyExpression(currentQuad.object, 0),
-            ],
-            annotations,
-          );
+          axiom = this.#dataFactory.getOWLEquivalentDataPropertiesAxiom([
+            this.#dataProperty(currentQuad.subject),
+            this.#dataProperty(currentQuad.object),
+          ]);
+        } else if (
+          this.#isObjectPropertyTerm(currentQuad.subject, selectedCategory) &&
+          (!javaTyping ||
+            [currentQuad.subject, currentQuad.object].every(
+              (term) =>
+                term.termType === "BlankNode" || javaTyping.has(term.value),
+            ))
+        ) {
+          axiom = this.#dataFactory.getOWLEquivalentObjectPropertiesAxiom([
+            await this.#objectPropertyExpression(currentQuad.subject, 0),
+            await this.#objectPropertyExpression(currentQuad.object, 0),
+          ]);
         } else {
           continue;
         }
       } else if (predicate === OWL_VOCABULARY.propertyDisjointWith) {
         if (this.#isDataPropertyTerm(currentQuad.subject, selectedCategory)) {
-          axiom = this.#dataFactory.getOWLDisjointDataPropertiesAxiom(
-            [
-              this.#dataProperty(currentQuad.subject),
-              this.#dataProperty(currentQuad.object),
-            ],
-            annotations,
-          );
+          axiom = this.#dataFactory.getOWLDisjointDataPropertiesAxiom([
+            this.#dataProperty(currentQuad.subject),
+            this.#dataProperty(currentQuad.object),
+          ]);
         } else if (
           this.#isObjectPropertyTerm(currentQuad.subject, selectedCategory)
         ) {
-          axiom = this.#dataFactory.getOWLDisjointObjectPropertiesAxiom(
-            [
-              await this.#objectPropertyExpression(currentQuad.subject, 0),
-              await this.#objectPropertyExpression(currentQuad.object, 0),
-            ],
-            annotations,
-          );
+          axiom = this.#dataFactory.getOWLDisjointObjectPropertiesAxiom([
+            await this.#objectPropertyExpression(currentQuad.subject, 0),
+            await this.#objectPropertyExpression(currentQuad.object, 0),
+          ]);
         } else {
           continue;
         }
       } else if (predicate === RDFS_VOCABULARY.domain) {
-        if (
-          this.#isAnnotationPropertyTerm(currentQuad.subject, selectedCategory)
+        const nativeRoles = this.#javaPunnedPropertyRoles?.get(
+          currentQuad.subject.value,
+        );
+        const implicitAnnotationDomain =
+          currentQuad.subject.termType === "NamedNode" &&
+          this.#implicitAnnotationDomainIris?.has(currentQuad.subject.value);
+        const annotationProperty = this.#isAnnotationPropertyTerm(
+          currentQuad.subject,
+          selectedCategory,
+        );
+        const recoveredDataDomain =
+          annotationProperty &&
+          (nativeRoles?.includes("data") ||
+            (this.#configuration.parsingMode === "compatible" &&
+              this.#rdfReconstructionPolicy.recoversDatatypePropertyRanges &&
+              currentQuad.subject.termType === "NamedNode" &&
+              this.#outgoing(currentQuad.subject, RDFS_VOCABULARY.range).some(
+                ({ object }) =>
+                  object.termType === "BlankNode" &&
+                  this.#isDataRangeTerm(object),
+              )));
+        if (nativeRoles?.includes("object")) {
+          axiom = this.#dataFactory.getOWLObjectPropertyDomainAxiom(
+            this.#dataFactory.getOWLObjectProperty(
+              this.#iri.create(currentQuad.subject.value),
+            ),
+            await this.#propertyDomainClass(currentQuad.object, nativeRoles),
+          );
+        } else if (
+          implicitAnnotationDomain ||
+          (annotationProperty && !recoveredDataDomain)
         ) {
+          if (
+            this.#configuration.parsingMode === "compatible" &&
+            this.#rdfReconstructionPolicy
+              .ignoresNonIriAnnotationPropertyBounds &&
+            currentQuad.object.termType !== "NamedNode"
+          ) {
+            this.#consume(currentQuad);
+            continue;
+          }
           axiom = this.#dataFactory.getOWLAnnotationPropertyDomainAxiom(
-            this.#annotationProperty(currentQuad.subject),
-            IRI.create(
+            implicitAnnotationDomain
+              ? this.#dataFactory.getOWLAnnotationProperty(
+                  this.#iri.create(currentQuad.subject.value),
+                )
+              : this.#annotationProperty(currentQuad.subject),
+            this.#iri.create(
               requireNamedNode(
                 currentQuad.object,
                 "An annotation property domain requires an IRI",
               ).value,
             ),
-            annotations,
           );
         } else if (
+          recoveredDataDomain ||
           this.#isDataPropertyTerm(currentQuad.subject, selectedCategory)
         ) {
           axiom = this.#dataFactory.getOWLDataPropertyDomainAxiom(
-            this.#dataProperty(currentQuad.subject),
-            await this.#classExpression(currentQuad.object, 0),
-            annotations,
+            recoveredDataDomain
+              ? this.#dataFactory.getOWLDataProperty(
+                  this.#iri.create(currentQuad.subject.value),
+                )
+              : this.#dataProperty(currentQuad.subject),
+            await this.#propertyDomainClass(currentQuad.object, nativeRoles),
           );
         } else if (
           this.#isObjectPropertyTerm(currentQuad.subject, selectedCategory)
@@ -2621,27 +3589,65 @@ class RdfGraphInterpreter {
           axiom = this.#dataFactory.getOWLObjectPropertyDomainAxiom(
             await this.#objectPropertyExpression(currentQuad.subject, 0),
             await this.#classExpression(currentQuad.object, 0),
-            annotations,
           );
         } else {
           continue;
         }
       } else if (predicate === RDFS_VOCABULARY.range) {
-        if (
-          this.#isAnnotationPropertyTerm(currentQuad.subject, selectedCategory)
-        ) {
+        const dataProperty = this.#isDataPropertyTerm(
+          currentQuad.subject,
+          selectedCategory,
+        );
+        // With both declarations present, Java uses the annotation role for an
+        // IRI range while retaining the object role for logical statements.
+        const javaPunnedAnnotationRange =
+          this.#configuration.parsingMode === "compatible" &&
+          this.#rdfReconstructionPolicy.usesJavaResourcePropertyTyping &&
+          currentQuad.subject.termType === "NamedNode" &&
+          currentQuad.object.termType === "NamedNode" &&
+          this.#knownRoles
+            .get(OWL_VOCABULARY.ObjectProperty)
+            .has(currentQuad.subject.value) &&
+          this.#knownRoles
+            .get(OWL_VOCABULARY.AnnotationProperty)
+            .has(currentQuad.subject.value);
+        const annotationProperty =
+          javaPunnedAnnotationRange ||
+          this.#isAnnotationPropertyTerm(currentQuad.subject, selectedCategory);
+        const recoveredDatatypeRange =
+          !javaPunnedAnnotationRange &&
+          this.#configuration.parsingMode === "compatible" &&
+          this.#rdfReconstructionPolicy.recoversDatatypePropertyRanges &&
+          currentQuad.subject.termType === "NamedNode" &&
+          (this.#isObjectPropertyTerm(currentQuad.subject, selectedCategory) ||
+            (annotationProperty &&
+              currentQuad.object.termType === "BlankNode")) &&
+          this.#isDataRangeTerm(currentQuad.object);
+        if (annotationProperty && !recoveredDatatypeRange) {
+          if (
+            this.#configuration.parsingMode === "compatible" &&
+            this.#rdfReconstructionPolicy
+              .ignoresNonIriAnnotationPropertyBounds &&
+            currentQuad.object.termType !== "NamedNode"
+          ) {
+            this.#consume(currentQuad);
+            continue;
+          }
           axiom = this.#dataFactory.getOWLAnnotationPropertyRangeAxiom(
-            this.#annotationProperty(currentQuad.subject),
-            IRI.create(
+            javaPunnedAnnotationRange
+              ? this.#dataFactory.getOWLAnnotationProperty(
+                  this.#iri.create(currentQuad.subject.value),
+                )
+              : this.#annotationProperty(currentQuad.subject),
+            this.#iri.create(
               requireNamedNode(
                 currentQuad.object,
                 "An annotation property range requires an IRI",
               ).value,
             ),
-            annotations,
           );
         } else if (
-          this.#isDataPropertyTerm(currentQuad.subject, selectedCategory) &&
+          dataProperty &&
           this.#isKnownClassExpressionTerm(currentQuad.object)
         ) {
           const details = {
@@ -2656,10 +3662,9 @@ class RdfGraphInterpreter {
           }
           axiom = this.#dataFactory.getOWLObjectPropertyRangeAxiom(
             this.#dataFactory.getOWLObjectProperty(
-              IRI.create(currentQuad.subject.value),
+              this.#iri.create(currentQuad.subject.value),
             ),
             await this.#classExpression(currentQuad.object, 0),
-            annotations,
           );
           if (this.#configuration.collectWarnings) {
             this.#diagnostics.push({
@@ -2670,13 +3675,14 @@ class RdfGraphInterpreter {
               ...details,
             });
           }
-        } else if (
-          this.#isDataPropertyTerm(currentQuad.subject, selectedCategory)
-        ) {
+        } else if (dataProperty || recoveredDatatypeRange) {
           axiom = this.#dataFactory.getOWLDataPropertyRangeAxiom(
-            this.#dataProperty(currentQuad.subject),
+            dataProperty
+              ? this.#dataProperty(currentQuad.subject)
+              : this.#dataFactory.getOWLDataProperty(
+                  this.#iri.create(currentQuad.subject.value),
+                ),
             await this.#dataRange(currentQuad.object, 0),
-            annotations,
           );
         } else if (
           this.#isObjectPropertyTerm(currentQuad.subject, selectedCategory)
@@ -2684,7 +3690,6 @@ class RdfGraphInterpreter {
           axiom = this.#dataFactory.getOWLObjectPropertyRangeAxiom(
             await this.#objectPropertyExpression(currentQuad.subject, 0),
             await this.#classExpression(currentQuad.object, 0),
-            annotations,
           );
         } else {
           continue;
@@ -2694,15 +3699,30 @@ class RdfGraphInterpreter {
         currentQuad.subject.termType === "NamedNode" &&
         this.#isObjectPropertyTerm(currentQuad.subject)
       ) {
+        // Java processes inverse-property axioms after its annotation pass.
+        if (
+          this.#configuration.parsingMode !== "preserve" &&
+          this.#rdfReconstructionPolicy.defersInverseAxiomsPastAnnotations
+        ) {
+          groups = [];
+        }
         axiom = this.#dataFactory.getOWLInverseObjectPropertiesAxiom(
           await this.#objectPropertyExpression(currentQuad.subject, 0),
           await this.#objectPropertyExpression(currentQuad.object, 0),
-          annotations,
         );
       } else {
         continue;
       }
-      this.#transaction.addAxiom(axiom);
+      const repeated =
+        this.#repeatedClassExpressionReificationsFor(currentQuad);
+      groups ??= await this.#axiomAnnotationGroups(currentQuad);
+      if (repeated)
+        await this.#appendRepeatedClassExpressionAnnotationGroups(
+          currentQuad,
+          repeated,
+          groups,
+        );
+      this.#addAxiomWithAnnotationGroups(axiom, groups);
       this.#consume(currentQuad);
       visited += 1;
       if (visited % CHECK_INTERVAL === 0) {
@@ -2746,7 +3766,7 @@ class RdfGraphInterpreter {
       )
         continue;
       let axiom;
-      const annotations = await this.#axiomAnnotations(currentQuad);
+      const groups = await this.#axiomAnnotationGroups(currentQuad);
       if (currentQuad.object.value === OWL_VOCABULARY.FunctionalProperty) {
         const selectedCategory = this.#preservedUniqueCategory(
           [currentQuad.subject],
@@ -2755,14 +3775,12 @@ class RdfGraphInterpreter {
         axiom = this.#isDataPropertyTerm(currentQuad.subject, selectedCategory)
           ? this.#dataFactory.getOWLFunctionalDataPropertyAxiom(
               this.#dataProperty(currentQuad.subject),
-              annotations,
             )
           : this.#dataFactory.getOWLFunctionalObjectPropertyAxiom(
               await this.#objectPropertyExpressionForAxiom(
                 currentQuad.subject,
                 0,
               ),
-              annotations,
             );
       } else {
         const method = characteristicMethods.get(currentQuad.object.value);
@@ -2775,10 +3793,9 @@ class RdfGraphInterpreter {
         // reuse is recorded, rather than the whole document being rejected.
         axiom = this.#dataFactory[method](
           await this.#objectPropertyExpressionForAxiom(currentQuad.subject, 0),
-          annotations,
         );
       }
-      this.#transaction.addAxiom(axiom);
+      this.#addAxiomWithAnnotationGroups(axiom, groups);
       this.#consume(currentQuad);
     }
   }
@@ -2877,7 +3894,11 @@ class RdfGraphInterpreter {
       // Reification payload belongs to its original owner even if that owner
       // is encountered later. It must never become an assertion about the
       // reification blank node merely because the dataset order changed.
-      if (this.#reificationNodes.has(termKey(currentQuad.subject))) continue;
+      if (
+        this.#reificationNodes.size &&
+        this.#reificationNodes.has(this.#termIndexKey(currentQuad.subject))
+      )
+        continue;
       const selectedCategory = this.#preservedUniqueCategory(
         [currentQuad.predicate],
         currentQuad.object.termType === "Literal"
@@ -2885,24 +3906,44 @@ class RdfGraphInterpreter {
           : ["annotation", "object"],
         true,
       );
+      const builtInAssertion = [
+        RDF_VOCABULARY.type,
+        OWL_VOCABULARY.sameAs,
+        OWL_VOCABULARY.differentFrom,
+      ].includes(predicate);
+      const javaAnnotationFallback =
+        this.#javaAssertionObjectPropertyIris &&
+        currentQuad.object.termType !== "Literal" &&
+        !this.#javaAssertionObjectPropertyIris.has(predicate) &&
+        !this.#dataPropertyIris.has(predicate) &&
+        ![RDF_NAMESPACE, RDFS_NAMESPACE, OWL_NAMESPACE, XSD_NAMESPACE].some(
+          (namespace) => predicate.startsWith(namespace),
+        ) &&
+        !this.#outgoing(currentQuad.subject, RDF_VOCABULARY.type).some(
+          ({ object }) =>
+            object.termType === "NamedNode" &&
+            RDF_AXIOM_NODE_TYPES.has(object.value),
+        );
+      const annotationAssertion =
+        !builtInAssertion &&
+        (javaAnnotationFallback ||
+          this.#isAnnotationPropertyTerm(
+            currentQuad.predicate,
+            selectedCategory,
+          ));
       if (
         (predicate === RDF_VOCABULARY.type &&
           currentQuad.object.termType === "NamedNode" &&
           NON_ASSERTION_TYPES.has(currentQuad.object.value)) ||
-        (![
-          RDF_VOCABULARY.type,
-          OWL_VOCABULARY.sameAs,
-          OWL_VOCABULARY.differentFrom,
-        ].includes(predicate) &&
-          !this.#isAnnotationPropertyTerm(
-            currentQuad.predicate,
-            selectedCategory,
-          ) &&
+        (!builtInAssertion &&
+          !annotationAssertion &&
           !this.#isDataPropertyTerm(currentQuad.predicate, selectedCategory) &&
           !this.#isObjectPropertyTerm(currentQuad.predicate, selectedCategory))
       )
         continue;
-      const annotations = await this.#axiomAnnotations(currentQuad);
+      let groups = annotationAssertion
+        ? undefined
+        : await this.#axiomAnnotationGroups(currentQuad);
       let axiom;
       if (predicate === RDF_VOCABULARY.type) {
         if (
@@ -2914,9 +3955,9 @@ class RdfGraphInterpreter {
         ) {
           axiom = this.#dataFactory.getOWLAnnotationAssertionAxiom(
             this.#dataFactory.getOWLAnnotationProperty(
-              IRI.create(OWL_VOCABULARY.deprecated),
+              this.#iri.create(OWL_VOCABULARY.deprecated),
             ),
-            IRI.create(
+            this.#iri.create(
               requireNamedNode(
                 currentQuad.subject,
                 "OWL deprecated entity markers require an IRI subject",
@@ -2924,9 +3965,8 @@ class RdfGraphInterpreter {
             ),
             this.#dataFactory.getOWLLiteral(
               "true",
-              IRI.create(`${XSD_NAMESPACE}boolean`),
+              this.#iri.create(`${XSD_NAMESPACE}boolean`),
             ),
-            annotations,
           );
         } else if (
           currentQuad.object.termType === "NamedNode" &&
@@ -2937,37 +3977,33 @@ class RdfGraphInterpreter {
           axiom = this.#dataFactory.getOWLClassAssertionAxiom(
             await this.#classExpression(currentQuad.object, 0),
             this.#individual(currentQuad.subject),
-            annotations,
           );
         }
       } else if (predicate === OWL_VOCABULARY.sameAs) {
-        axiom = this.#dataFactory.getOWLSameIndividualAxiom(
-          [
-            this.#individual(currentQuad.subject),
-            this.#individual(currentQuad.object),
-          ],
-          annotations,
-        );
+        axiom = this.#dataFactory.getOWLSameIndividualAxiom([
+          this.#individual(currentQuad.subject),
+          this.#individual(currentQuad.object),
+        ]);
       } else if (predicate === OWL_VOCABULARY.differentFrom) {
-        axiom = this.#dataFactory.getOWLDifferentIndividualsAxiom(
-          [
-            this.#individual(currentQuad.subject),
-            this.#individual(currentQuad.object),
-          ],
-          annotations,
-        );
-      } else if (
-        this.#isAnnotationPropertyTerm(currentQuad.predicate, selectedCategory)
-      ) {
+        axiom = this.#dataFactory.getOWLDifferentIndividualsAxiom([
+          this.#individual(currentQuad.subject),
+          this.#individual(currentQuad.object),
+        ]);
+      } else if (annotationAssertion) {
         this.#consume(currentQuad);
         if (!this.#configuration.loadAnnotationAxioms) {
           continue;
         }
+        groups = await this.#axiomAnnotationGroups(currentQuad);
+        const property = javaAnnotationFallback
+          ? this.#dataFactory.getOWLAnnotationProperty(
+              this.#iri.create(predicate),
+            )
+          : this.#annotationProperty(currentQuad.predicate);
         axiom = this.#dataFactory.getOWLAnnotationAssertionAxiom(
-          this.#annotationProperty(currentQuad.predicate),
+          property,
           this.#annotationSubject(currentQuad.subject),
           this.#annotationValue(currentQuad.object),
-          annotations,
         );
       } else if (
         this.#isObjectPropertyTerm(currentQuad.predicate, selectedCategory)
@@ -3007,11 +4043,11 @@ class RdfGraphInterpreter {
           this.#transaction.addAxiom(
             this.#dataFactory.getOWLAnnotationAssertionAxiom(
               this.#dataFactory.getOWLAnnotationProperty(
-                IRI.create(currentQuad.predicate.value),
+                this.#iri.create(currentQuad.predicate.value),
               ),
               this.#annotationSubject(currentQuad.subject),
               this.#annotationValue(currentQuad.object),
-              annotations,
+              groups.flat(),
             ),
           );
           continue;
@@ -3020,7 +4056,6 @@ class RdfGraphInterpreter {
           await this.#objectPropertyExpression(currentQuad.predicate, 0),
           this.#individual(currentQuad.subject),
           this.#individual(currentQuad.object),
-          annotations,
         );
       } else if (
         this.#isDataPropertyTerm(currentQuad.predicate, selectedCategory)
@@ -3029,12 +4064,11 @@ class RdfGraphInterpreter {
           this.#dataProperty(currentQuad.predicate),
           this.#individual(currentQuad.subject),
           this.#literal(currentQuad.object),
-          annotations,
         );
       } else {
         continue;
       }
-      this.#transaction.addAxiom(axiom);
+      this.#addAxiomWithAnnotationGroups(axiom, groups);
       this.#consume(currentQuad);
       visited += 1;
       if (visited % CHECK_INTERVAL === 0) {
@@ -3121,11 +4155,17 @@ class RdfGraphInterpreter {
         );
       }
 
-      const evidenced = this.#categoryFromEvidence(
-        iri,
-        categories,
-        declaredCategories,
-      );
+      const annotationForDataProperty =
+        this.#rdfReconstructionPolicy.prefersAnnotationForDataPropertyPunning &&
+        categories.length === 2 &&
+        categories.includes("annotation") &&
+        categories.includes("data");
+      if (this.#rdfReconstructionPolicy.usesJavaResourcePropertyTyping) {
+        (this.#javaPunnedPropertyRoles ??= new Map()).set(iri, categories);
+      }
+      const evidenced = annotationForDataProperty
+        ? { category: "annotation", evidence: "precedence" }
+        : this.#categoryFromEvidence(iri, categories, declaredCategories);
       const resolvedCategory =
         evidenced?.category ??
         precedence.find((name) => categories.includes(name));
@@ -3173,6 +4213,9 @@ class RdfGraphInterpreter {
       this.#objectPropertyIris,
     ];
     const relatedByIri = new Map();
+    const supportsEquivalenceInference =
+      this.#configuration.parsingMode !== "compatible" ||
+      !this.#rdfReconstructionPolicy.usesJavaResourcePropertyTyping;
     const relate = (left, right) => {
       if (!relatedByIri.has(left)) {
         relatedByIri.set(left, new Set());
@@ -3183,10 +4226,11 @@ class RdfGraphInterpreter {
       if (
         quad.subject.termType !== "NamedNode" ||
         quad.object.termType !== "NamedNode" ||
-        ![
-          RDFS_VOCABULARY.subPropertyOf,
-          OWL_VOCABULARY.equivalentProperty,
-        ].includes(quad.predicate.value)
+        (quad.predicate.value !== RDFS_VOCABULARY.subPropertyOf &&
+          !(
+            supportsEquivalenceInference &&
+            quad.predicate.value === OWL_VOCABULARY.equivalentProperty
+          ))
       ) {
         continue;
       }
@@ -3288,6 +4332,14 @@ class RdfGraphInterpreter {
         OBJECT_ONLY_CHARACTERISTICS.has(quad.object.value)
       ) {
         mark(quad.subject, "object");
+      } else if (
+        this.#rdfReconstructionPolicy.usesJavaResourcePropertyTyping &&
+        quad.predicate.value === RDFS_VOCABULARY.range &&
+        quad.object.termType === "NamedNode" &&
+        this.#classIris.has(quad.object.value)
+      ) {
+        // The native consumer resolves a named class range before resource assertions.
+        mark(quad.subject, "object");
       }
       {
         const yielded = this.#execution.cooperate();
@@ -3370,7 +4422,7 @@ class RdfGraphInterpreter {
     this.#annotationPropertyIris.add(iri);
     this.#transaction.addAxiom(
       this.#dataFactory.getOWLAnnotationAssertionAxiom(
-        this.#dataFactory.getOWLAnnotationProperty(IRI.create(iri)),
+        this.#dataFactory.getOWLAnnotationProperty(this.#iri.create(iri)),
         this.#annotationSubject(quad.subject),
         this.#annotationValue(quad.object),
       ),
@@ -3524,7 +4576,12 @@ class RdfGraphInterpreter {
         (item) => item,
         quadKey(currentQuad),
       );
-      this.#requireListArity(propertyTerms, 1, OWL_VOCABULARY.hasKey);
+      if (
+        this.#configuration.parsingMode !== "compatible" ||
+        !this.#rdfReconstructionPolicy.allowsEmptyHasKey
+      ) {
+        this.#requireListArity(propertyTerms, 1, OWL_VOCABULARY.hasKey);
+      }
       const objectProperties = [];
       const dataProperties = [];
       for (const term of propertyTerms) {
@@ -3543,13 +4600,15 @@ class RdfGraphInterpreter {
           );
         }
       }
-      this.#transaction.addAxiom(
+      const owlClass = await this.#classExpression(currentQuad.subject, 0);
+      const groups = await this.#axiomAnnotationGroups(currentQuad);
+      this.#addAxiomWithAnnotationGroups(
         this.#dataFactory.getOWLHasKeyAxiom(
-          await this.#classExpression(currentQuad.subject, 0),
+          owlClass,
           objectProperties,
           dataProperties,
-          await this.#axiomAnnotations(currentQuad),
         ),
+        groups,
       );
       this.#consume(currentQuad);
     }
@@ -3653,7 +4712,7 @@ class RdfGraphInterpreter {
     }
   }
 
-  async #classExpression(term, depth) {
+  async #classExpression(term, depth, recoverUnrecognized = false) {
     this.#checkExpressionDepth(depth);
     if (term.termType === "NamedNode") {
       if (
@@ -3671,7 +4730,7 @@ class RdfGraphInterpreter {
         );
       }
       this.#classIris.add(term.value);
-      return this.#dataFactory.getOWLClass(IRI.create(term.value));
+      return this.#dataFactory.getOWLClass(this.#iri.create(term.value));
     }
     if (term.termType !== "BlankNode") {
       throw new OWLSyntaxError("Invalid RDF term for an OWL class expression", {
@@ -3707,7 +4766,16 @@ class RdfGraphInterpreter {
       const hasRestrictionShape =
         this.#outgoing(term, OWL_VOCABULARY.onProperty).length > 0 ||
         this.#outgoing(term, OWL_VOCABULARY.onProperties).length > 0;
-      if (patterns.length + Number(hasRestrictionShape) !== 1) {
+      const shapeCount = patterns.length + Number(hasRestrictionShape);
+      if (recoverUnrecognized && shapeCount === 0) {
+        const iri = this.#iri.create(
+          "http://org.semanticweb.owlapi/error#Error" + ++javaParseErrorNumber,
+        );
+        const recovered = this.#dataFactory.getOWLClass(iri);
+        this.#classExpressionCache.set(key, recovered);
+        return recovered;
+      }
+      if (shapeCount !== 1) {
         throw new OWLSyntaxError(
           "An anonymous class expression must have exactly one recognized OWL shape",
           { nodeID: term.value },
@@ -3753,7 +4821,9 @@ class RdfGraphInterpreter {
           this.#requireListArity(individuals, 1, OWL_VOCABULARY.oneOf);
         expression =
           individuals.length === 0
-            ? this.#dataFactory.getOWLClass(IRI.create(OWL_VOCABULARY.Nothing))
+            ? this.#dataFactory.getOWLClass(
+                this.#iri.create(OWL_VOCABULARY.Nothing),
+              )
             : this.#dataFactory.getOWLObjectOneOf(individuals);
       } else {
         expression = await this.#restriction(term, depth);
@@ -3879,7 +4949,11 @@ class RdfGraphInterpreter {
     }
     if (hasSelf) {
       this.#consume(hasSelf);
-      if (!this.#booleanLiteral(hasSelf.object)) {
+      const nativeLiteral =
+        this.#configuration.parsingMode === "compatible" &&
+        this.#rdfReconstructionPolicy.recoversUnusedSelfRestrictions &&
+        hasSelf.object.termType === "Literal";
+      if (!nativeLiteral && !this.#booleanLiteral(hasSelf.object)) {
         throw new OWLSyntaxError("owl:hasSelf requires the literal true");
       }
       return this.#dataFactory.getOWLObjectHasSelf(
@@ -3974,7 +5048,7 @@ class RdfGraphInterpreter {
     this.#checkExpressionDepth(depth);
     if (term.termType === "NamedNode") {
       this.#datatypeIris.add(term.value);
-      return this.#dataFactory.getOWLDatatype(IRI.create(term.value));
+      return this.#dataFactory.getOWLDatatype(this.#iri.create(term.value));
     }
     if (term.termType !== "BlankNode") {
       throw new OWLSyntaxError("Invalid RDF term for an OWL data range", {
@@ -4054,7 +5128,7 @@ class RdfGraphInterpreter {
         ) {
           dataRange = this.#dataFactory.getOWLDataComplementOf(
             this.#dataFactory.getOWLDatatype(
-              IRI.create(RDFS_VOCABULARY.Literal),
+              this.#iri.create(RDFS_VOCABULARY.Literal),
             ),
           );
         } else {
@@ -4085,7 +5159,7 @@ class RdfGraphInterpreter {
     const onDatatype = this.#exactlyOne(term, OWL_VOCABULARY.onDatatype);
     this.#consume(onDatatype);
     const datatype = this.#dataFactory.getOWLDatatype(
-      IRI.create(
+      this.#iri.create(
         requireNamedNode(
           onDatatype.object,
           "owl:onDatatype requires an IRI datatype",
@@ -4126,7 +5200,7 @@ class RdfGraphInterpreter {
     const currentQuad = candidates[0];
     this.#consume(currentQuad);
     return this.#dataFactory.getOWLFacetRestriction(
-      IRI.create(currentQuad.predicate.value),
+      this.#iri.create(currentQuad.predicate.value),
       this.#literal(currentQuad.object),
     );
   }
@@ -4150,7 +5224,9 @@ class RdfGraphInterpreter {
         );
       }
       this.#objectPropertyIris.add(term.value);
-      return this.#dataFactory.getOWLObjectProperty(IRI.create(term.value));
+      return this.#dataFactory.getOWLObjectProperty(
+        this.#iri.create(term.value),
+      );
     }
     if (term.termType !== "BlankNode") {
       throw new OWLSyntaxError(
@@ -4189,7 +5265,9 @@ class RdfGraphInterpreter {
           "object",
           conflictingCategories,
         );
-        return this.#dataFactory.getOWLObjectProperty(IRI.create(term.value));
+        return this.#dataFactory.getOWLObjectProperty(
+          this.#iri.create(term.value),
+        );
       }
     }
     return this.#objectPropertyExpression(term, depth);
@@ -4216,7 +5294,7 @@ class RdfGraphInterpreter {
       );
     }
     this.#dataPropertyIris.add(named.value);
-    return this.#dataFactory.getOWLDataProperty(IRI.create(named.value));
+    return this.#dataFactory.getOWLDataProperty(this.#iri.create(named.value));
   }
 
   #dataPropertyForAxiom(term) {
@@ -4233,7 +5311,9 @@ class RdfGraphInterpreter {
         "data",
         conflictingCategories,
       );
-      return this.#dataFactory.getOWLDataProperty(IRI.create(named.value));
+      return this.#dataFactory.getOWLDataProperty(
+        this.#iri.create(named.value),
+      );
     }
     return this.#dataProperty(named);
   }
@@ -4370,13 +5450,17 @@ class RdfGraphInterpreter {
       );
     }
     this.#annotationPropertyIris.add(named.value);
-    return this.#dataFactory.getOWLAnnotationProperty(IRI.create(named.value));
+    return this.#dataFactory.getOWLAnnotationProperty(
+      this.#iri.create(named.value),
+    );
   }
 
   #individual(term) {
     if (term.termType === "NamedNode") {
       this.#individualIris.add(term.value);
-      return this.#dataFactory.getOWLNamedIndividual(IRI.create(term.value));
+      return this.#dataFactory.getOWLNamedIndividual(
+        this.#iri.create(term.value),
+      );
     }
     if (term.termType === "BlankNode") {
       return this.#dataFactory.getOWLAnonymousIndividual(
@@ -4389,7 +5473,7 @@ class RdfGraphInterpreter {
 
   #annotationSubject(term) {
     if (term.termType === "NamedNode") {
-      return IRI.create(term.value);
+      return this.#iri.create(term.value);
     }
     if (term.termType === "BlankNode") {
       return this.#dataFactory.getOWLAnonymousIndividual(
@@ -4410,11 +5494,227 @@ class RdfGraphInterpreter {
       ? this.#dataFactory.getOWLLiteral(term.value, term.language)
       : this.#dataFactory.getOWLLiteral(
           term.value,
-          IRI.create(term.datatype.value),
+          this.#iri.create(term.datatype.value),
         );
   }
 
-  async #rdfList(head, decodeItem, owner) {
+  #unsupportedRuleMember(construct, subject) {
+    throw new UnsupportedConstructError(
+      "Unsupported SWRL rule member: " + construct,
+      { construct, subject: subject.value },
+    );
+  }
+
+  async #readSwrlRules(ruleTypes, variables) {
+    const lists = new Map();
+    const atoms = new Map();
+    const { prepareSide, buildRule } = createSwrlRdfRuleBuilder();
+    const empty = prepareSide([]);
+    let visited = 0;
+    const checkpoint = () => {
+      visited += 1;
+      if (visited % CHECK_INTERVAL === 0) return this.#execution.cooperate();
+    };
+    for (const type of ruleTypes) {
+      const subject = type.subject;
+      const claimed = [type];
+      const annotations = [];
+      for (const row of this.#outgoing(subject)) {
+        const yielded = checkpoint();
+        if (yielded) await yielded;
+        const predicate = row.predicate.value;
+        if (
+          predicate === RDF_VOCABULARY.type ||
+          predicate === SWRL.body ||
+          predicate === SWRL.head
+        )
+          continue;
+        if (isSwrlStructuralProperty(predicate))
+          this.#unsupportedRuleMember(predicate, subject);
+        if (
+          row.object.termType !== "Literal" &&
+          !this.#annotationPropertyIris.has(predicate) &&
+          (predicate.startsWith(OWL_NAMESPACE) ||
+            predicate.startsWith(RDFS_NAMESPACE) ||
+            predicate.startsWith(RDF_NAMESPACE))
+        )
+          continue;
+        if (
+          this.#objectPropertyIris.has(predicate) ||
+          this.#dataPropertyIris.has(predicate)
+        )
+          continue;
+        const key = this.#reificationKey(subject, row.predicate, row.object);
+        if (
+          row.object.termType !== "Literal" ||
+          this.#annotationReifications.has(key) ||
+          this.#axiomReifications.has(key)
+        )
+          this.#unsupportedRuleMember(predicate, subject);
+        annotations.push(
+          this.#dataFactory.getOWLAnnotation(
+            this.#annotationProperty(row.predicate),
+            this.#annotationValue(row.object),
+          ),
+        );
+        claimed.push(row);
+      }
+      const side = async (predicate) => {
+        const edge = this.#exactlyZeroOrOne(subject, predicate);
+        if (!edge) return empty;
+        claimed.push(edge);
+        const key = this.#termIndexKey(edge.object);
+        if (!lists.has(key)) {
+          const items = await this.#rdfList(
+            edge.object,
+            async (atom) => {
+              const key = this.#termIndexKey(atom);
+              let value = atoms.get(key);
+              if (value === undefined) {
+                value = await this.#readSwrlAtom(
+                  atom,
+                  claimed,
+                  variables,
+                  checkpoint,
+                );
+                atoms.set(key, value);
+              }
+              return value;
+            },
+            edge,
+            async (cell, first, rest) => {
+              claimed.push(first, rest);
+              for (const row of this.#outgoing(cell, RDF_VOCABULARY.type)) {
+                const yielded = checkpoint();
+                if (yielded) await yielded;
+                if (
+                  row.object.value === SWRL.AtomList ||
+                  row.object.value === RDF_NAMESPACE + "List"
+                )
+                  claimed.push(row);
+              }
+            },
+          );
+          this.#execution.check();
+          lists.set(key, items.length ? prepareSide(items) : empty);
+        }
+        return lists.get(key);
+      };
+      const body = await side(SWRL.body);
+      const head = await side(SWRL.head);
+      this.#execution.check();
+      const rule = buildRule(body, head, annotations);
+      this.#swrlRuleSides.add(rule.body);
+      this.#swrlRuleSides.add(rule.head);
+      for (const row of claimed) {
+        this.#consume(row);
+        const yielded = checkpoint();
+        if (yielded) await yielded;
+      }
+      this.#execution.check();
+      this.#transaction.addAxiom(rule);
+      const pause = this.#execution.cooperate();
+      if (pause) await pause;
+    }
+  }
+
+  async #readSwrlAtom(atom, claimed, variables, checkpoint) {
+    let typeRow;
+    for (const row of this.#outgoing(atom, RDF_VOCABULARY.type)) {
+      const yielded = checkpoint();
+      if (yielded) await yielded;
+      if (
+        row.object.termType === "NamedNode" &&
+        row.object.value.startsWith(SWRL_NAMESPACE)
+      ) {
+        if (typeRow) {
+          typeRow = undefined;
+          break;
+        }
+        typeRow = row;
+      }
+    }
+    if (!typeRow)
+      throw new OWLSyntaxError("Expected one SWRL atom type", {
+        subject: atom.value,
+      });
+    const type = typeRow.object.value;
+    const isClass = type === SWRL.ClassAtom;
+    const isProperty = type === SWRL.IndividualPropertyAtom;
+    if (
+      !isClass &&
+      !isProperty &&
+      type !== SWRL.SameIndividualAtom &&
+      type !== SWRL.DifferentIndividualsAtom
+    )
+      this.#unsupportedRuleMember(type, atom);
+    claimed.push(typeRow);
+    const predicateField = isClass
+      ? SWRL.classPredicate
+      : isProperty
+        ? SWRL.propertyPredicate
+        : undefined;
+    for (const row of this.#outgoing(atom)) {
+      const yielded = checkpoint();
+      if (yielded) await yielded;
+      const p = row.predicate.value;
+      if (
+        isSwrlStructuralProperty(p) &&
+        p !== predicateField &&
+        p !== SWRL.argument1 &&
+        (isClass || p !== SWRL.argument2)
+      )
+        throw new OWLSyntaxError("Unexpected field on a SWRL atom", {
+          subject: atom.value,
+          predicate: p,
+        });
+    }
+    const field = (predicate) => {
+      const row = this.#exactlyOne(atom, predicate);
+      claimed.push(row);
+      return row.object;
+    };
+    const predicate = predicateField ? field(predicateField) : undefined;
+    if (
+      predicate &&
+      predicate.termType !== "NamedNode" &&
+      !(isClass && predicate.termType === "BlankNode")
+    )
+      this.#unsupportedRuleMember("SWRLComplexPredicate", atom);
+    const variable = (property) => {
+      const arg = field(property);
+      if (arg.termType !== "NamedNode" || !variables.has(arg.value))
+        this.#unsupportedRuleMember("SWRLConstant", atom);
+      let value = variables.get(arg.value);
+      if (value === undefined) {
+        value = swrlVariable(this.#iri.create(arg.value));
+        variables.set(arg.value, value);
+      }
+      return value;
+    };
+    const first = variable(SWRL.argument1);
+    if (isClass) {
+      const expression =
+        predicate.termType === "NamedNode"
+          ? this.#dataFactory.getOWLClass(this.#iri.create(predicate.value))
+          : await this.#classExpression(predicate, 0);
+      return swrlClassAtom(expression, first);
+    }
+    const second = variable(SWRL.argument2);
+    if (isProperty)
+      return swrlObjectPropertyAtom(
+        this.#dataFactory.getOWLObjectProperty(
+          this.#iri.create(predicate.value),
+        ),
+        first,
+        second,
+      );
+    return type === SWRL.SameIndividualAtom
+      ? swrlSameIndividualAtom(first, second)
+      : swrlDifferentIndividualsAtom(first, second);
+  }
+
+  async #rdfList(head, decodeItem, owner, claimCell) {
     if (head.termType === "NamedNode" && head.value === RDF_VOCABULARY.nil) {
       return [];
     }
@@ -4449,7 +5749,7 @@ class RdfGraphInterpreter {
           "An RDF collection must terminate in rdf:nil and use blank list nodes",
         );
       }
-      const key = termKey(node);
+      const key = this.#termIndexKey(node);
       if (path.has(key)) {
         throw new OWLSyntaxError("Cyclic RDF list");
       }
@@ -4470,8 +5770,11 @@ class RdfGraphInterpreter {
       }
       const first = this.#exactlyOne(node, RDF_VOCABULARY.first);
       const rest = this.#exactlyOne(node, RDF_VOCABULARY.rest);
-      this.#consume(first);
-      this.#consume(rest);
+      if (claimCell) await claimCell(node, first, rest);
+      else {
+        this.#consume(first);
+        this.#consume(rest);
+      }
       result.push(await decodeItem(first.object));
       node = rest.object;
       if (result.length % CHECK_INTERVAL === 0) {
@@ -4546,6 +5849,19 @@ class RdfGraphInterpreter {
       term,
       this.#configuration.parsingMode === "preserve",
     );
+    if (
+      value === undefined &&
+      this.#configuration.parsingMode === "compatible" &&
+      this.#rdfReconstructionPolicy.recoversStringCardinalities &&
+      term.termType === "Literal" &&
+      term.datatype.value === `${XSD_NAMESPACE}string` &&
+      /^[0-9]+$/u.test(term.value)
+    ) {
+      const recovered = normalizeCardinality(term.value);
+      if (typeof recovered === "number" && recovered <= 2_147_483_647) {
+        return recovered;
+      }
+    }
     if (value === undefined || value < 0) {
       throw new OWLSyntaxError(
         "OWL cardinalities require a non-negative integer literal",
@@ -4621,7 +5937,7 @@ class RdfGraphInterpreter {
     return this.#objectPropertyIris.has(term.value) ? "object" : null;
   }
 
-  // Only a crossing that involves the annotation category is refused. ADR 0005
+  // Normative compatible recovery discards crossings of the annotation category. ADR 0005
   // has evidence for recovering `data` against `object` - the oracle renders
   // `foaf:mbox_sha1sum` and `sioc:delivered_at`, and FOAF needs the axiom-local
   // reuse to load at all - so that recovery is left exactly as it is. It has no
@@ -4634,6 +5950,62 @@ class RdfGraphInterpreter {
       return false;
     }
     return subject === "annotation" || object === "annotation";
+  }
+
+  #propertyDomainClass(term, nativeRoles) {
+    if (
+      nativeRoles &&
+      term.termType === "NamedNode" &&
+      this.#isDataRangeTerm(term)
+    )
+      return this.#dataFactory.getOWLClass(this.#iri.create(term.value));
+    return this.#classExpression(term, 0);
+  }
+
+  #hasJavaSubPropertyConflict({ subject, object }) {
+    if (subject.termType !== "NamedNode" || object.termType !== "NamedNode")
+      return false;
+    const subRole = this.#propertyCategoryOf(subject);
+    const superRole = this.#propertyCategoryOf(object);
+    if (!subRole || !superRole) return false;
+    return (
+      this.#javaPunnedPropertyRoles?.has(subject.value) ||
+      this.#javaPunnedPropertyRoles?.has(object.value) ||
+      subRole !== superRole
+    );
+  }
+
+  #javaSubPropertyAxiom({ subject, object }) {
+    const roles = (term) =>
+      this.#javaPunnedPropertyRoles?.get(term.value) ?? [
+        this.#propertyCategoryOf(term),
+      ];
+    const sub = roles(subject),
+      sup = roles(object);
+    const left = this.#iri.create(subject.value),
+      right = this.#iri.create(object.value);
+    const factory = this.#dataFactory;
+    const logicalRoles = ["object", "data"];
+    const role =
+      logicalRoles.find((kind) => sub.includes(kind) && sup.includes(kind)) ??
+      logicalRoles.find((kind) => sup.includes(kind)) ??
+      "annotation";
+    if (role === "object") {
+      return factory.getOWLSubObjectPropertyOfAxiom(
+        factory.getOWLObjectProperty(left),
+        factory.getOWLObjectProperty(right),
+      );
+    }
+    if (role === "data")
+      return factory.getOWLSubDataPropertyOfAxiom(
+        factory.getOWLDataProperty(left),
+        factory.getOWLDataProperty(right),
+      );
+    if (!this.#configuration.loadAnnotationAxioms) return undefined;
+    return factory.getOWLSubAnnotationPropertyOfAxiom(
+      factory.getOWLAnnotationProperty(left),
+      factory.getOWLAnnotationProperty(right),
+    );
   }
 
   #isAnnotationPropertyTerm(term, selectedCategory) {
@@ -4658,7 +6030,7 @@ class RdfGraphInterpreter {
   #annotationValue(term) {
     switch (term.termType) {
       case "NamedNode":
-        return IRI.create(term.value);
+        return this.#iri.create(term.value);
       case "BlankNode":
         return this.#dataFactory.getOWLAnonymousIndividual(
           term.value,
@@ -4669,7 +6041,7 @@ class RdfGraphInterpreter {
           ? this.#dataFactory.getOWLLiteral(term.value, term.language)
           : this.#dataFactory.getOWLLiteral(
               term.value,
-              IRI.create(term.datatype.value),
+              this.#iri.create(term.datatype.value),
             );
       default:
         throw new OWLSyntaxError("Invalid OWL annotation value", {
@@ -4678,15 +6050,39 @@ class RdfGraphInterpreter {
     }
   }
 
+  // These keys never leave this graph's reconstruction. Source locations,
+  // diagnostics and role proofs keep their original, dataset-independent spelling.
+  #termIndexKey(term) {
+    return this.#read.termId?.(term) ?? termKey(term);
+  }
+
+  #reificationKey(subject, predicate, object) {
+    if (this.#read.termId) {
+      const s = this.#read.termId(subject);
+      const p = this.#read.termId(predicate);
+      const o = this.#read.termId(object);
+      if (s !== undefined && p !== undefined && o !== undefined)
+        return `${s}/${p}/${o}`;
+    }
+    return tripleKey(subject, predicate, object);
+  }
+
   #consume(quad) {
-    this.#consumed.add(this.#consumptionKey(quad));
+    const key = this.#consumptionKey(quad);
+    if (typeof key === "number") this.#consumedRows[key] = 1;
+    else this.#consumed.add(key);
   }
 
   #isConsumed(quad) {
-    return this.#consumed.has(this.#consumptionKey(quad));
+    const key = this.#consumptionKey(quad);
+    return typeof key === "number"
+      ? Boolean(this.#consumedRows[key])
+      : this.#consumed.has(key);
   }
 
   #consumptionKey(quad) {
+    const row = this.#read.rowOf?.(quad);
+    if (row !== undefined) return row;
     let key = this.#consumptionKeys.get(quad);
     if (key === undefined) {
       // The projected dataset is private and read-only. RDF/JS requires Term
@@ -4797,6 +6193,15 @@ class RdfGraphInterpreter {
       const subject = quad.subject.value;
       const object = quad.object.value;
       switch (quad.predicate.value) {
+        case OWL_VOCABULARY.onProperty:
+          if (
+            this.#rdfReconstructionPolicy
+              .recoversRdfPropertyRolesWithoutDeclarations &&
+            quad.object.termType === "NamedNode"
+          ) {
+            entryFor(object).usedAsRestrictionProperty = true;
+          }
+          break;
         case RDFS_VOCABULARY.range:
           entryFor(subject).ranges.push(object);
           break;
@@ -4845,9 +6250,10 @@ const validateDataset = async (dataset, configuration, execution) => {
     !dataset ||
     typeof dataset[Symbol.iterator] !== "function" ||
     typeof dataset.match !== "function" ||
-    typeof dataset.add !== "function" ||
-    typeof dataset.delete !== "function" ||
-    typeof dataset.has !== "function" ||
+    (!isCompactRdfGraph(dataset) &&
+      (typeof dataset.add !== "function" ||
+        typeof dataset.delete !== "function" ||
+        typeof dataset.has !== "function")) ||
     !Number.isSafeInteger(dataset.size) ||
     dataset.size < 0
   ) {
@@ -4966,14 +6372,20 @@ export class RdfToOwlTranslator {
       execution,
     );
 
+    const owned =
+      isCompactRdfGraph(graphSelection.dataset) &&
+      readDataFactoryBehaviorDefinition(this.#dataFactory) !== undefined &&
+      Object.getPrototypeOf(this.#dataFactory) === OWLDataFactory.prototype;
     return {
       configuration: normalizedConfiguration,
+      owned,
       sourceStatementCount: readSourceStatementCount(dataset),
       dataFactory:
         normalizedConfiguration.parsingMode === "preserve"
           ? createSourcePreservingDataFactory(this.#dataFactory)
           : this.#dataFactory,
       dataset: graphSelection.dataset,
+      iriFactory: owned ? parseIriFactory(graphSelection.dataset) : IRI,
       read: createRdfReadView(graphSelection.dataset, execution, true),
       diagnostics,
       documentIRI: normalizedDocumentIRI,
@@ -4991,11 +6403,16 @@ export class RdfToOwlTranslator {
   }
 
   /** Prepare a document once; the manager supplies AllDecl after resolving imports. */
-  async prepare(dataset, options = {}) {
-    const input = await this.#prepareReconstructionInput(dataset, options);
+  async prepare(dataset, options = {}, transfer = false) {
+    let input = await this.#prepareReconstructionInput(dataset, options);
+    if (transfer && input.owned && dataset !== input.dataset) dataset.release();
+    // The input owns a projected graph and the source evidence still needed.
+    // eslint-disable-next-line no-useless-assignment -- Release the original graph before discovering declarations in the copy.
+    dataset = undefined;
     const transaction = new OntologyTransaction(
       this.#dataFactory,
       input.configuration,
+      input.owned,
     );
     const interpreter = new RdfGraphInterpreter({
       ...input,
@@ -5003,17 +6420,18 @@ export class RdfToOwlTranslator {
       transaction,
     });
     await interpreter.discoverDeclarationsAndImports();
-    const { ontology } = transaction.commit({ diagnostics: [] });
-    const declarations = Object.freeze(
-      [...ontology.getAxioms()]
-        .filter(({ kind }) => kind === OWLObjectKind.DECLARATION_AXIOM)
-        .map(({ entity }) => entity),
-    );
+    const { ontology } = transaction.commit({ diagnostics: [] }, transfer);
+    const ontologyID = ontology.getOntologyID();
+    const declarations = [];
+    for (const axiom of ontology.getAxioms())
+      if (axiom.kind === OWLObjectKind.DECLARATION_AXIOM)
+        declarations.push(axiom.entity);
     // Network/file retrieval and parsing other documents are not work on this
     // RDF document. Preserve its spent budget across the import-discovery gap.
     input.execution.pause();
     return {
-      declarations,
+      declarations: Object.freeze(declarations),
+      deferOntologyIdentity: interpreter.defersJavaRdfOntologyId(),
       sourceComplete: input.sourceComplete,
       sourceRoles: interpreter.sourceStructure().roles,
       ontology,
@@ -5027,6 +6445,7 @@ export class RdfToOwlTranslator {
           transaction: new OntologyTransaction(
             this.#dataFactory,
             input.configuration,
+            input.owned,
           ),
         });
         try {
@@ -5039,21 +6458,45 @@ export class RdfToOwlTranslator {
           input.execution.pause();
         }
       },
-      reconstruct: (declarationEntities, sourceRoles) => {
-        input.execution.resume();
-        return this.#reconstruct(
-          input,
+      reconstruct: (
+        declarationEntities,
+        sourceRoles,
+        transferResult = false,
+      ) => {
+        const reconstruction = input;
+        // Built-in manager CP 3 is single-use. The interpreter owns the graph
+        // until it returns the buffer; publication then retains no parser input.
+        if (transferResult) input = undefined;
+        reconstruction.execution.resume();
+        const translated = this.#reconstruct(
+          reconstruction,
           declarationEntities,
-          ontology.getOntologyID(),
+          ontologyID,
           sourceRoles,
+          transferResult,
         );
+        if (!transferResult || !reconstruction.owned) return translated;
+        return translated.finally(() => {
+          reconstruction.iriFactory.release();
+          reconstruction.dataset.release();
+          reconstruction.read =
+            reconstruction.dataset =
+            reconstruction.iriFactory =
+              undefined;
+        });
       },
     };
   }
 
   async translate(dataset, options = {}) {
+    const input = await this.#prepareReconstructionInput(dataset, options);
+    // eslint-disable-next-line no-useless-assignment -- Release the original graph before reconstructing from the projection.
+    dataset = undefined;
     return this.#reconstruct(
-      await this.#prepareReconstructionInput(dataset, options),
+      input,
+      options.declarationEntities,
+      undefined,
+      options.sourceRoles,
     );
   }
 
@@ -5062,10 +6505,12 @@ export class RdfToOwlTranslator {
     declarationEntities = [],
     ontologyID,
     sourceRoles = [],
+    transfer = false,
   ) {
     const transaction = new OntologyTransaction(
       this.#dataFactory,
       input.configuration,
+      input.owned,
     );
     if (ontologyID) transaction.setOntologyID(ontologyID);
     const diagnostics = [...input.diagnostics];
@@ -5079,17 +6524,23 @@ export class RdfToOwlTranslator {
     });
     await interpreter.interpret();
     const loaderMetaData = await interpreter.parserMetaData();
+    const javaRdfOntologyIdCandidates =
+      interpreter.javaRdfOntologyIdCandidates();
     input.execution.check();
 
-    return transaction.commit({
-      diagnostics,
-      loaderMetaData,
-      ...(input.configuration.parsingMode === "preserve"
-        ? { sourceStructure: interpreter.sourceStructure() }
-        : {}),
-      documentIRI: input.documentIRI,
-      merged: input.merged,
-      selectedGraph: input.selectedGraph,
-    });
+    return transaction.commit(
+      {
+        diagnostics,
+        loaderMetaData,
+        ...(javaRdfOntologyIdCandidates ? { javaRdfOntologyIdCandidates } : {}),
+        ...(input.configuration.parsingMode === "preserve"
+          ? { sourceStructure: interpreter.sourceStructure() }
+          : {}),
+        documentIRI: input.documentIRI,
+        merged: input.merged,
+        selectedGraph: input.selectedGraph,
+      },
+      transfer,
+    );
   }
 }

@@ -15,11 +15,48 @@ const successfulNeeds = (workflow) =>
   Object.fromEntries(
     REQUIRED_JOB_IDS[workflow].map((jobId) => [
       jobId,
-      { result: "success", outputs: {} },
+      {
+        result: jobId === "corpus_aggregate" ? "skipped" : "success",
+        outputs: {},
+      },
     ]),
   );
 
 describe("required workflow aggregation", () => {
+  test("a release reuse verdict accepts only the original CI route and successful release obligations", () => {
+    const needs = successfulNeeds("release");
+    const required = [
+      "release_dispatch",
+      "runtime_matrix",
+      "release_preflight",
+      "release_admission",
+      "dependency_review",
+      "third_party_evidence",
+    ];
+    for (const [job, detail] of Object.entries(needs)) {
+      detail.result = required.includes(job) ? "success" : "skipped";
+    }
+    needs.release_admission = {
+      result: "success",
+      outputs: {
+        mode: "reuse",
+        evidence: JSON.stringify({ landed: { commit: "c".repeat(40) } }),
+      },
+    };
+    expect(
+      requireReleaseJobs(needs, { mode: "reuse", sha: "c".repeat(40) })
+        .requiredJobs,
+    ).toEqual(required);
+    needs.third_party_evidence.result = "skipped";
+    expect(() =>
+      requireReleaseJobs(needs, { mode: "reuse", sha: "c".repeat(40) }),
+    ).toThrow(/third_party_evidence/u);
+    needs.third_party_evidence.result = "success";
+    needs.candidate.result = "success";
+    expect(() =>
+      requireReleaseJobs(needs, { mode: "reuse", sha: "c".repeat(40) }),
+    ).toThrow(/candidate/u);
+  });
   test("release requires complete current Java parity as well as installed OWL proof", () => {
     const identity = { runId: 100, runAttempt: 2, commit: "c".repeat(40) };
     const native = JSON.parse(
@@ -80,6 +117,25 @@ describe("required workflow aggregation", () => {
   test("adds evidence closure to releases without slowing ordinary CI", () => {
     expect(REQUIRED_JOB_IDS.release).toContain("third_party_evidence");
     expect(REQUIRED_JOB_IDS.ci).not.toContain("third_party_evidence");
+  });
+
+  test("requested hosted corpus production must succeed and expose the exact descriptor", () => {
+    const needs = successfulNeeds("release");
+    needs.release_dispatch.outputs.corpus_shadow = "true";
+    expect(() => requireSuccessfulJobs("release", needs)).toThrow(
+      /corpus_aggregate/,
+    );
+    needs.corpus_aggregate.result = "success";
+    expect(() => requireReleaseJobs(needs, {})).toThrow(
+      "authenticated descriptor",
+    );
+    needs.corpus_aggregate.outputs = {
+      artifact_id: "50",
+      artifact_digest: "a".repeat(64),
+    };
+    expect(requireSuccessfulJobs("release", needs)).toContain(
+      "corpus_aggregate",
+    );
   });
 
   test.each(["ci", "release"])(

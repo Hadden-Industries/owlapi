@@ -1,32 +1,19 @@
 # Installed OWL interface qualification
 
-CI and release run `test:owl-contract` against their own exact retained tarball.
-The suite exercises public OwlAPI exports and OWL data only.
-It loads no UO, VOWL or WebVOWL adapter, projection, build, renderer, filter or worker protocol.
-Existing producer portability and browser jobs remain required; their native package fixtures now also exercise the public model fields and acquisition metadata used by the current consumers.
-
-The owner accepted both 6 October 2026 implementation plans.
-They were committed first at `a83bf47b55c3043d0a3fe779d6435f16d590013d`.
-HISEW execution `aaba2f74-408b-4659-8e45-5b163d936ebf` uses the accepted R2 route and protected plan snapshots `a60f607d-41dc-4eaf-a6ce-593883169f98` and `007fd39d-2c57-4a62-95f6-31e18ee72d93`.
-Implementation evidence, review and hosted acceptance are recorded separately; this specification is not a release or deployment approval.
+The producer installs the candidate tarball and exercises the OwlAPI calls used by Universal Ontology and WebVOWL.
+Use this contract to check package behavior at those interface boundaries.
+For results on the consumers’ actual ontology documents, use the [shared-harness report](../performance/java-js-comparison/index.html) and the [ten-ontology profiling study](../performance/ontology-load-profiling/README.md).
 
 ## Inventory and independent oracles
 
-The initial committed source review covers UO `e2b7cd888a5d38bb32e7c42853c0b1b6dd301a36` and WebVOWL `c10c41003de9c0fb1940964f3bb40274174538c2`.
-The UO advancement from the planning snapshot changed development manifest/lock evidence, with unchanged relevant OWL call sites.
-Local consumer working copies are not qualification inputs.
+The [consumer source selection](../release/owl-contract-sources.json) identifies the exact Git snapshots and reviewed files.
+It includes WebVOWL’s cached input selection, source acquisition, catalogue loading and materialization client.
+The installed checks cover format detection, missing-base diagnostics, import suppression, byte and import-count limits, and the public error details an application can inspect.
 
-The 7 October 2026 inventory review advances the source bindings to UO `45fce47ce0b226cf4fd25b152f482758eeb268b8` and WebVOWL `f3cb7b19fcb6f334889d86532eb834f9f3b5f86a`.
-Only UO's root package manifest and WebVOWL's root and VOWL package manifests changed within the captured seams.
-UO changed development/documentation commands; WebVOWL changed development dependencies and the runtime `@hyperjump/uri` dependency from `1.3.6` to `1.3.8`.
-
-The OwlAPI dependency declarations and all inventoried OWL interface code remain unchanged.
-This refresh changes source identities and their derived inventory digest; it preserves the 68 producer assertions and the strict rejection of future unreviewed source changes.
-
-The inventory consists of 69 native named assertions: nine boundary groups and 60 explicit public model shape cases.
-The reviewed names live in `test/consumers/owl-contract/public-model-cases.js`; cases spell out supplied operands and expected public fields.
-Each owning probe must fail when its promised public value changes.
-Neither candidate output nor consumer output is used to generate an expected semantic result.
+The [named assertions](../../test/consumers/owl-contract/public-model-cases.js) cover ten package or operation groups and 60 public model-field cases.
+Each model-field check supplies its own input operands and expected result.
+Node, browser document and dedicated worker checks also exercise the relevant public interfaces in their own environments.
+Application deployment and adoption are verified by the two consumers.
 
 | Committed consumer seam                                                                             | Producer obligation and oracle                                                                                                                                                                          | Owning native assertion                                                                                 |
 | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
@@ -40,7 +27,8 @@ Neither candidate output nor consumer output is used to generate an expected sem
 | UO document loader; WebVOWL `importResolver.js`                                                     | Public missing/unloadable/resource/security error constructors, codes, native causes and supplied detail fields                                                                                         | public import, resource and security error identity and details; graph loading failure                  |
 | UO materializer prefix preservation; public writer configuration                                    | Manager-local immutable settings, copied RDF/XML prefixes, reserved-prefix rejection, configured save and reload; authored configuration and OWL fixtures                                               | manager-local immutable writer configuration and configured RDF/XML save                                |
 
-The reused `test/import-closure/public-contract.js` specifies independent OWL structures and failure expectations and already runs in producer browser modes.
+The installed rc.2 API assertions also cover queries, changes, entity transformations, rendering, storage and profile checking.
+The shared `test/import-closure/public-contract.js` specifies independent OWL structures and failure expectations and also runs in producer browser modes.
 Its closure fixture includes shared/cyclic relationships, annotation changes, identity changes, deterministic serialization and non-representable storage.
 
 Projection, annotation selection, UO losslessness policy, remote retries, atomic publication and application deadlines are excluded from the oracles.
@@ -48,7 +36,7 @@ Factory shape assertions supplement parser/Java conformance; they do not claim t
 
 ## Pinned consumer-source admission
 
-The owner's 9 October 2026 amendment makes `docs/release/owl-contract-sources.json` the input selection for qualification, CI evidence reuse and release preflight.
+The committed source selection governs package qualification, CI evidence reuse and release preflight.
 Edit the commit and reviewed tree/blob bindings only in [the source configuration](../release/owl-contract-sources.json); every executable reader and test uses that one definition.
 
 Commit values in dated decision records below are historical observations and are not additional settings.
@@ -57,8 +45,14 @@ Each acquisition reads those exact commits and their complete native Git trees, 
 The report preserves every configured identity; `defaultBranch` records review provenance and does not select a moving branch.
 Missing or substituted pinned source fails admission without falling back to a branch head or another revision.
 
-The bounded scopes cover UO's `scripts/ontology` and its three relevant entry points, VOWL's `packages/vowl/src/owl`, the four direct WebVOWL metadata/error call sites, and consumer package manifests.
+The bounded scopes cover UO's `scripts/ontology` and its three relevant entry points, VOWL's `packages/vowl/src/owl`, and the consumer package manifests.
+WebVOWL also uses the public format and error APIs at four application call sites and in cached source acquisition, OASIS catalogue loading, and the materialization client under `src/ontology-loading`.
 Production imports were checked at the immutable SHAs with native Git search; consumer tests, historical migration generators and notice tooling are not runtime interface oracles.
+
+The installed loader probe covers local documents without a retrieval IRI, automatic XML format selection, and missing-base diagnostics from OWL/XML and multiline RDF/XML.
+It checks base resolution with remote imports suppressed and the resource details returned at the import-count and input-byte limits.
+The error probe distinguishes a missing import with a transport cause from one with an HTTP status.
+Catalogue and materialization size failures use the existing `ResourceLimitError` contract.
 
 A proposed pin update requires review of edited interface files, removed/new adapter files and new interface subdirectories.
 A changed consumer algorithm does not justify a new producer assertion.
@@ -101,7 +95,7 @@ Partial reruns retain only bounded earlier successful producing attempts in the 
 Selective omission remains unapproved.
 
 Release uses identical assertions and native coverage.
-Both source Node 24 jobs also run the complete live pinned Java parity inventory and the pinned UO-origin July producer corpus (parsing and both closure formats).
+Both canonical source jobs run the live pinned Java parity inventory and use released Java OWLAPI 5.5.1 to compare the [Universal Ontology fixtures](../../util/owlapi-reference/comparison-fixtures.json) through the shared ontology harness.
 The retained candidate depends on that same-commit source qualification; the installed interface suite separately binds the exact retained tarball.
 
 These producer semantic checks execute no UO materialization code or WebVOWL application code.
@@ -139,33 +133,6 @@ Configured consumer-pin mismatch, unexplained public contracts, candidate mismat
 
 ## Decision basis
 
-The 9 October 2026 inventory review binds UO `9a3b5bff5aeaff4540f14bdf65baeffc1c0d188d` and WebVOWL `1d669a6261bbc2e124dfc1fcbc7fb735faf872ca`.
-Within the captured UO seams, the root manifest adopts the exact OwlAPI Git pin, the materializer copies loaded RDF/XML root prefixes, and the qualifier and its identity collector are explicitly renamed as historical RC lineage.
-
-The inventory follows `scripts/qualifyHistoricalRcImportClosure.js`; that file is not current Git-source acceptance.
-Current UO acceptance remains with its maintained qualification and full-build checks.
-WebVOWL's only captured change is its root manifest's documentation tooling commands, markdown probe entry and bounded Jest worker setting; its OwlAPI dependency and all inventoried OWL interface modules are unchanged.
-
-The existing shared writer-configuration probe now also loads an authored RDF/XML prefix, copies it through `RDFXMLDocumentFormat.copyPrefixesFrom`, rejects a reserved XML prefix, saves through the public manager, and reloads the authored class axiom.
-
-The same probe runs against installed Node, browser document and dedicated worker consumers, retaining the existing named assertion inventory.
-Source bindings, candidate/fixture digests and browser import maps remain independently verified; unreviewed changes to selected source still fail admission.
-
-The subsequent 9 October 2026 source review advances WebVOWL from `b7ee72199d75674578c6657d90964c039959b390` to `a468e17701d495fd9e1a801aef169894b2045186`; UO remains at `9a3b5bff5aeaff4540f14bdf65baeffc1c0d188d`.
-The only changed captured blobs are WebVOWL's root and VOWL package manifests, which replace the published rc.1 dependency with the exact OwlAPI Git commit `ccace6afe201c6e2cc6a49e53b2d50bd6617916f`.
-
-Every inventoried OWL interface module is byte-identical to the previously reviewed snapshot, so the existing producer obligations and native assertions cover this source refresh.
-The reviewed source bindings and their derived inventory digest were refreshed under the admission policy then in force.
-
-The subsequent pinned-input decision preserves those exact configured identities and all 69 native assertions.
-It replaces repeated latest-branch capture with deliberate consumer-baseline updates across the shared runner, CI reuse and release preflight.
-
-The semantic inventory digest continues to bind assertion names and source blobs; the report's separately validated consumer commit/tree identities enforce the selected pins.
-Historical archive validation retains its recorded definitions, while current admission requires the selected baseline.
-
-First principles place assertions with the party that owns the public guarantee: OwlAPI owns parsing/model/loading/storage/profile data; consumers own their composition and UI.
-Modern practice favors small independent contract fixtures at that seam, native package resolution and explicit artifact provenance.
-
-Authoritative guidance supplies the native transport and identity controls: [GitHub repository metadata](https://docs.github.com/en/rest/repos/repos#get-a-repository), [complete native Git trees](https://docs.github.com/en/rest/git/trees#get-a-tree), [secure Actions use](https://docs.github.com/en/actions/reference/security/secure-use), [Node native test reporters](https://nodejs.org/api/test.html#test-reporters), and [branch dispatch](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow).
-The adopted repository practice already provides retained candidate verification, producer browser modes, typed receipts and fail-closed aggregate controls.
-The implementation extends those seams without a consumer shim, test framework, additional runtime dependency or alternate governance ledger.
+Updates to the pinned consumer sources add an assertion when a newly used public behavior lacks coverage.
+Earlier source selections and their acceptance records remain available at their original revisions.
+[Consumer source selection](../release/owl-contract-sources.json) · [Release operations](../release/staged-operations.md)

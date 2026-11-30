@@ -1,19 +1,14 @@
 import { resolveJsonQualityPolicy } from "@hadden-industries/json-quality";
-import { verifyPinnedIntegrationCheckout } from "../util/owlapi-reference/pinned-integration-checkout.mjs";
 
 const approvedExclusions = new Set([
   "node_modules/**",
   "tooling/artifact-transport/node_modules/**",
-  ".development-tools/python/**",
-  ".development-tools/uv-cache/**",
-  ".venv/**",
-  ".release/universal-ontology/**",
 ]);
 
 /** Repository approval authority only; the package owns schema and checking.
  * Retained original provenance values remain protected by their physical owner.
  */
-export async function validateRepositoryJsonPolicy(policy, root) {
+export async function validateRepositoryJsonPolicy(policy) {
   policy = resolveJsonQualityPolicy(policy);
   for (const entry of policy.exceptions.filter(
     (entry) => entry.excludeUntrackedSources,
@@ -23,14 +18,6 @@ export async function validateRepositoryJsonPolicy(policy, root) {
         throw new Error(
           `OwlAPI JSON coverage exclusion requires a new owner decision: ${path}`,
         );
-  if (
-    policy.exceptions.some(
-      (entry) =>
-        entry.excludeUntrackedSources &&
-        entry.paths.includes(".release/universal-ontology/**"),
-    )
-  )
-    await verifyPinnedIntegrationCheckout(root);
   return policy;
 }
 
@@ -38,7 +25,7 @@ export async function validateRepositoryJsonPolicy(policy, root) {
  * unaccounted parse can authorize different exclusions before guarded writes.
  * This zero-member inventory is a domain gate, not a JSON source collection.
  */
-export async function* capturedRepositoryPolicy(access, { root }) {
+export async function* capturedRepositoryPolicy(access) {
   const lease = await access.materializeControl(
     await access.select(await access.capturedSource(".json-quality.json")),
     "262144",
@@ -48,7 +35,7 @@ export async function* capturedRepositoryPolicy(access, { root }) {
     },
   );
   try {
-    await validateRepositoryJsonPolicy(lease.value, root);
+    await validateRepositoryJsonPolicy(lease.value);
   } finally {
     await lease.release();
   }

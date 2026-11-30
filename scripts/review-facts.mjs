@@ -3,6 +3,12 @@ import { stableJson } from "./canonical-json.mjs";
 
 export const REVIEW_DIGEST_ALGORITHM = "sha256-sorted-json-v1";
 const fields = {
+  artifactTransport: [
+    "schemaVersion",
+    "scope",
+    "automatedEvidence",
+    "limitation",
+  ],
   rights: [
     "package",
     "contributors",

@@ -7,12 +7,14 @@ import { javaJsonLdContextIRIs } from "./jsonLdProviderPolicy.js";
  */
 const normativeDocumentStoragePolicy = Object.freeze({
   targetPublication: "replace-complete",
+  supportsScopedSwrl: false,
   xmlLiteralRepresentation: "escaped",
   rejectsUnknownFormatParameters: true,
   functionalStringDatatypeDefault: "explicit",
   turtlePresentation: "provider",
   owlXmlPresentation: "compact",
   inlinesEmptyAnonymousIndividuals: false,
+  preservesGenericRdfPropertyRoles: false,
   requiresLosslessRdfRoundTrip: true,
   requiresXml10Characters: true,
   validatesRdfLanguageTags: true,
@@ -23,12 +25,14 @@ const normativeDocumentStoragePolicy = Object.freeze({
 });
 const javaDocumentStoragePolicy = Object.freeze({
   targetPublication: "append",
+  supportsScopedSwrl: true,
   xmlLiteralRepresentation: "embedded",
   rejectsUnknownFormatParameters: false,
   functionalStringDatatypeDefault: "omit",
   turtlePresentation: "java-writer",
   owlXmlPresentation: "java-writer",
   inlinesEmptyAnonymousIndividuals: true,
+  preservesGenericRdfPropertyRoles: true,
   xmlDeclaration: '<?xml version="1.0"?>',
   requiresLosslessRdfRoundTrip: false,
   requiresXml10Characters: false,
@@ -43,9 +47,25 @@ const definitions = new Map([
     "normative-v1",
     Object.freeze({
       behaviorProfileId: "normative-v1",
+      objectBooleanExpressionPolicy: Object.freeze({
+        minimumDistinctOperands: 2,
+      }),
       rdfReconstructionPolicy: Object.freeze({
         recoversNamedDatatypeRestrictions: true,
         recoversAnonymousUndeclaredAnnotations: false,
+        recoversRdfPropertyRolesWithoutDeclarations: false,
+        recoversDetachedPropertyChainAnnotations: false,
+        mergesReifiedAxiomsInPreserveMode: false,
+        recoversDatatypePropertyRanges: false,
+        preservesUnparsedOrphanDatatypeUnions: false,
+        retainsLiteralVersionAsAnnotation: false,
+        prefersAnnotationForDataPropertyPunning: false,
+        usesJavaResourcePropertyTyping: false,
+        recoversUnusedSelfRestrictions: false,
+        filtersJavaRdfOntologyIdentityByAnnotations: false,
+        allowsEmptyHasKey: false,
+        recoversStringCardinalities: false,
+        ignoresNonIriAnnotationPropertyBounds: false,
       }),
       individualEnumerationPolicy: Object.freeze({
         minimumIndividualCount: 1,
@@ -54,6 +74,7 @@ const definitions = new Map([
       rdfParserMetadataPolicy: Object.freeze({
         headerStatus: "explicit-header-count",
         tripleCount: "selected-unique-triples",
+        reportsGuessedDeclarations: true,
       }),
       ontologyCopyPolicy: Object.freeze({
         mergePublication: "after-snapshot-validation",
@@ -98,9 +119,11 @@ const definitions = new Map([
       }),
       owlSyntaxPolicy: Object.freeze({
         rejectsUndeclaredOwlXmlAttributes: true,
+        supportsScopedSwrl: false,
         requiresUnaryFunctionalDataRestrictions: false,
       }),
       owlLanguageProfilePolicy: Object.freeze({
+        allowsSwrlRulesInDl: false,
         literalValidation: "normative",
         allowsUnknownXsdDatatypes: false,
         requiresUniqueDatatypeDefinition: true,
@@ -153,9 +176,27 @@ const definitions = new Map([
     "java-owlapi-5.5.1",
     Object.freeze({
       behaviorProfileId: "java-owlapi-5.5.1",
+      objectBooleanExpressionPolicy: Object.freeze({
+        minimumDistinctOperands: 1,
+      }),
       rdfReconstructionPolicy: Object.freeze({
         recoversNamedDatatypeRestrictions: false,
         recoversAnonymousUndeclaredAnnotations: true,
+        recoversRdfPropertyRolesWithoutDeclarations: true,
+        recoversRepeatedClassExpressionAnnotations: true,
+        defersInverseAxiomsPastAnnotations: true,
+        recoversDetachedPropertyChainAnnotations: true,
+        mergesReifiedAxiomsInPreserveMode: true,
+        recoversDatatypePropertyRanges: true,
+        preservesUnparsedOrphanDatatypeUnions: true,
+        retainsLiteralVersionAsAnnotation: true,
+        prefersAnnotationForDataPropertyPunning: true,
+        usesJavaResourcePropertyTyping: true,
+        recoversUnusedSelfRestrictions: true,
+        filtersJavaRdfOntologyIdentityByAnnotations: true,
+        allowsEmptyHasKey: true,
+        recoversStringCardinalities: true,
+        ignoresNonIriAnnotationPropertyBounds: true,
       }),
       individualEnumerationPolicy: Object.freeze({
         minimumIndividualCount: 0,
@@ -164,6 +205,7 @@ const definitions = new Map([
       rdfParserMetadataPolicy: Object.freeze({
         headerStatus: "java-consumer-one-header",
         tripleCount: "source-statement-occurrences",
+        reportsGuessedDeclarations: false,
       }),
       ontologyCopyPolicy: Object.freeze({
         mergePublication: "before-provider-read",
@@ -238,9 +280,11 @@ const definitions = new Map([
       }),
       owlSyntaxPolicy: Object.freeze({
         rejectsUndeclaredOwlXmlAttributes: false,
+        supportsScopedSwrl: true,
         requiresUnaryFunctionalDataRestrictions: true,
       }),
       owlLanguageProfilePolicy: Object.freeze({
+        allowsSwrlRulesInDl: true,
         literalValidation: "java-pattern",
         allowsUnknownXsdDatatypes: true,
         requiresUniqueDatatypeDefinition: false,

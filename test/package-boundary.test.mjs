@@ -21,6 +21,8 @@ const EXPECTED_EXPORTS = Object.freeze({
     "RDFParserMetaData",
     "ResourceLimitError",
     "SecurityPolicyError",
+    "StreamDocumentSource",
+    "StreamDocumentTarget",
     "StringDocumentSource",
     "StringDocumentTarget",
     "UnloadableImportError",
@@ -31,6 +33,7 @@ const EXPECTED_EXPORTS = Object.freeze({
   model: [
     "ANNOTATION_VALUE_KINDS",
     "AXIOM_KINDS",
+    "AXIOM_KINDS_WITH_SWRL",
     "AddAxiom",
     "AddImport",
     "AddOntologyAnnotation",
@@ -50,6 +53,7 @@ const EXPECTED_EXPORTS = Object.freeze({
     "OWLOntologyWriterConfiguration",
     "OWLStructuralObject",
     "OWL_OBJECT_KINDS",
+    "OWL_OBJECT_KINDS_WITH_SWRL",
     "RemoveAxiom",
     "RemoveImport",
     "RemoveOntologyAnnotation",
@@ -171,6 +175,18 @@ test("the parity target has no public writer or replacement helper", async () =>
     ["constructor", "toString"],
   );
   for (const namespace of [io, root]) {
+    assert.deepEqual(
+      Reflect.ownKeys(namespace.StreamDocumentTarget.prototype),
+      ["constructor"],
+    );
+    for (const name of [
+      "RDFXMLStreamDocumentSource",
+      "FunctionalSyntaxStreamDocumentTarget",
+      "isStreamDocumentTarget",
+      "writeStreamDocumentTarget",
+    ]) {
+      assert.equal(Object.hasOwn(namespace, name), false);
+    }
     assert.equal(namespace.UnrepresentableOntologyError, undefined);
     assert.equal(namespace.replaceStringDocumentTargetText, undefined);
   }

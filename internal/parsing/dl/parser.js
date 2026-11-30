@@ -6,7 +6,7 @@ import { OWL_NAMESPACE, XSD_NAMESPACE } from "../../rdfjs/vocabulary.js";
 import { OWLDocumentFormats } from "../../../formats/owlDocumentFormats.js";
 import { OWLSyntaxError, ResourceLimitError } from "../../../io/errors.js";
 import { OWLObjectKind } from "../../../model/kinds.js";
-import { IRI } from "../../../model/structural.js";
+import { IRI, StructuralSet } from "../../../model/structural.js";
 import { normalizeCardinality } from "../../model/cardinality.js";
 
 import { DLSyntaxLexer } from "./lexer.js";
@@ -17,6 +17,7 @@ const XSD_DOUBLE_IRI = XSD_NAMESPACE + "double";
 const XSD_INTEGER_IRI = XSD_NAMESPACE + "integer";
 
 let anonymousDocumentSequence = 0;
+let javaDLSyntaxSequence = BigInt(Date.now()) * 1_000_000n;
 
 const documentNamespace = (source) => {
   const documentIri = source.getDocumentIRI()?.value;
@@ -29,11 +30,15 @@ const documentNamespace = (source) => {
 };
 
 const uniqueStructuralValues = (values) => {
-  const byKey = new Map();
-  for (const value of values) {
-    byKey.set(value.structuralKey(), value);
+  if (values.length <= 1) {
+    return values;
   }
-  return [...byKey.values()];
+  if (values.length === 2) {
+    return values[0] === values[1] || values[0].equals(values[1])
+      ? [values[0]]
+      : values;
+  }
+  return [...new StructuralSet(values)];
 };
 
 export class OWLDLSyntaxOWLParser {
@@ -47,7 +52,10 @@ export class OWLDLSyntaxOWLParser {
   async parse(source, transaction, configuration) {
     this.#configuration = configuration;
     this.#dataFactory = transaction.getOWLDataFactory();
-    this.#namespace = documentNamespace(source);
+    this.#namespace =
+      this.#dataFactory.getBehaviorProfileId() === "java-owlapi-5.5.1"
+        ? `http://www.semanticweb.org/ontologies/Ontology${++javaDLSyntaxSequence}#`
+        : documentNamespace(source);
     const startedAt = monotonicNow();
     this.#executionBudget = Object.freeze({
       deadline: startedAt + configuration.timeoutMs,

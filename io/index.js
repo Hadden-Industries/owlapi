@@ -1,5 +1,7 @@
 export { StringDocumentSource } from "./stringDocumentSource.js";
+export { StreamDocumentSource } from "./streamDocumentSource.js";
 export { StringDocumentTarget } from "./stringDocumentTarget.js";
+export { StreamDocumentTarget } from "./streamDocumentTarget.js";
 export {
   RDFParserMetaData,
   RDFOntologyHeaderStatus,

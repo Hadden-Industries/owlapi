@@ -25,7 +25,11 @@ try {
   temporary = await mkdtemp(join(process.env.RUNNER_TEMP, "owlapi-artifact-"));
   // Both local action descriptors reference this one reproducible bundle directory.
   const worker = join(import.meta.dirname, "sdk-worker.mjs");
-  const adapter = createSdkAdapter({ worker, temporary });
+  const adapter = createSdkAdapter({
+    worker,
+    temporary,
+    registerMask: core.setSecret,
+  });
   const run = process.env.GITHUB_RUN_ID;
   const attempt = Number(process.env.GITHUB_RUN_ATTEMPT);
   if (collect) {

@@ -38,7 +38,7 @@ describe("one runtime version authority", () => {
     const before = JSON.parse(files["package.json"]),
       after = JSON.parse(projected["package.json"]);
     expect(after.engines.node).toBe(">=22.1.0");
-    expect(after.devEngines.runtime.version).toBe(">=26.14.0");
+    expect(after.devEngines.runtime).toEqual(before.devEngines.runtime);
     expect(after.dependencies).toEqual(before.dependencies);
     expect(after.devDependencies).toEqual(before.devDependencies);
     expect(after.devEngines.packageManager).toEqual(
@@ -46,11 +46,10 @@ describe("one runtime version authority", () => {
     );
     expect(projected[".node-version"]).toBe("26.14.0\n");
     expect(projected["README.md"]).toContain(
-      "Node 26.14.0 is the selected canonical package producer.",
+      "Official support starts at Node.js 22.1.0, 24.1.0 and 26.0.0",
     );
-    // A frozen historical observation must not be rewritten as a current declaration.
-    expect(projected["README.md"]).toContain(
-      "Node 26.11.1 passed blocking source",
+    expect(projected["CONTRIBUTING.md"]).toContain(
+      "Producer tooling uses Node 26.14.0",
     );
     expect(projected["CONTRIBUTING.md"]).toContain("select exact npm 12.3.0");
     expect(projected[".github/workflows/ci.yml"]).toContain(

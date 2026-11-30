@@ -1,0 +1,1394 @@
+{
+  "id": "obo-ovae-entity-free",
+  "javaSeries": {
+    "caseId": "7a5a3237ae7292c6beb20914437d76ffccfb78e52ff4e0e7040448babad4270e",
+    "executionId": "8664491931110b68bbfdd704861de17d5e6d9e2fec26591b0be32fafdf1c012e",
+    "cold": [
+      {
+        "axioms": 24046,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 40037616,
+            "peakRssBytes": 108728320,
+            "phase": "before",
+            "rssBytes": 108728320
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 135831632,
+            "peakRssBytes": 310501376,
+            "phase": "after",
+            "rssBytes": 298622976
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-0",
+        "status": "completed",
+        "wallNanos": [
+          650930600
+        ]
+      },
+      {
+        "axioms": 24046,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 38947904,
+            "peakRssBytes": 108785664,
+            "phase": "before",
+            "rssBytes": 108785664
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 136063560,
+            "peakRssBytes": 326586368,
+            "phase": "after",
+            "rssBytes": 300056576
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-1",
+        "status": "completed",
+        "wallNanos": [
+          644034400
+        ]
+      },
+      {
+        "axioms": 24046,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 38947904,
+            "peakRssBytes": 108797952,
+            "phase": "before",
+            "rssBytes": 108797952
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 135489824,
+            "peakRssBytes": 285147136,
+            "phase": "after",
+            "rssBytes": 282411008
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-2",
+        "status": "completed",
+        "wallNanos": [
+          627560900
+        ]
+      }
+    ],
+    "warm": {
+      "axioms": 24046,
+      "checkpoints": [],
+      "networkAttempts": 0,
+      "sampleId": "java-warm-0",
+      "status": "completed",
+      "wallNanos": [
+        138940600,
+        112052700,
+        113156800,
+        100090000,
+        109376900
+      ]
+    },
+    "basis": "3c1c201a89e98c9826dce1d1111835aa31e76828baa1d815188c5733594ebfa3",
+    "load": {
+      "status": "completed",
+      "ontology": {
+        "identity": {
+          "ontologyIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+          "versionIRI": null
+        },
+        "counts": {
+          "axioms": 24046,
+          "directImports": 0,
+          "ontologyAnnotations": 9,
+          "anonymousIndividuals": 49
+        },
+        "imports": [],
+        "closure": [
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+            "versionIRI": null
+          }
+        ],
+        "unparsedRdf": []
+      }
+    }
+  },
+  "cases": [
+    {
+      "caseId": "05dcdc67eb7998b3cc8a03ab897c7e8f0e7b56c40d48dcf5773a4d2df08f82ea",
+      "executionId": "fd40339f0375d78bed111208382c45206dbb5839ec910741b87b9e11d85d9a15",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "originalRdfXml": {
+          "document": {
+            "byteLength": 3945072,
+            "documentIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+            "id": "obo-ovae",
+            "sha256": "25d1bf39ba7eade77d08ab59558d54b8de58c519a725dae290f98d3d97e20cd4",
+            "syntax": "rdfxml"
+          },
+          "limits": {
+            "entityExpansionLimit": 30000,
+            "totalEntitySizeLimit": 800000
+          },
+          "recipe": "jaxp-sax-v1"
+        },
+        "parsingMode": "strict",
+        "requiredImportClosure": [
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+            "versionIRI": null
+          }
+        ]
+      },
+      "status": "incomplete",
+      "measures": {
+        "behavior": "incomplete",
+        "performance": "diagnostic-only",
+        "structure": "blocked"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+          "parsingMode": "strict",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "category": "UNPARSABLE_ONTOLOGY",
+          "details": {},
+          "message": "No eligible parser recognized the ontology document",
+          "parserFailures": [
+            {
+              "category": "OWL_SYNTAX_ERROR",
+              "details": {
+                "iri": "http://purl.obolibrary.org/obo/OBI_0000293"
+              },
+              "message": "An IRI cannot identify conflicting OWL property categories"
+            }
+          ],
+          "phase": "load",
+          "status": "failed"
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "strict": false,
+          "loadAnnotationAxioms": true,
+          "documentIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+          "missingImports": "THROW_EXCEPTION",
+          "format": "RDFXMLDocumentFormat",
+          "syntax": "rdfxml"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": "30000",
+          "jdk.xml.totalEntitySizeLimit": "800000",
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 24046,
+              "directImports": 0,
+              "ontologyAnnotations": 9,
+              "anonymousIndividuals": 49
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "originalRdfXml": {
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+              "versionIRI": null
+            }
+          ],
+          "source": {
+            "byteLength": 3945072,
+            "name": "25d1bf39ba7eade77d08ab59558d54b8de58c519a725dae290f98d3d97e20cd4",
+            "sha256": "25d1bf39ba7eade77d08ab59558d54b8de58c519a725dae290f98d3d97e20cd4"
+          },
+          "importRequests": {},
+          "comparison": {
+            "status": "match",
+            "category": null,
+            "path": null,
+            "elapsedNanos": {
+              "groundComparison": 80254800,
+              "componentConstruction": 972100,
+              "bijection": 32836100
+            }
+          }
+        },
+        "structure": {
+          "status": "blocked",
+          "reason": "JS Functional model is unavailable"
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "category": "UNPARSABLE_ONTOLOGY",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 4935613,
+                "externalBytes": 14277546,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14834984,
+                "peakRssBytes": 103010304,
+                "phase": "before",
+                "rssBytes": 103010304
+              },
+              {
+                "arrayBufferBytes": 3803462,
+                "externalBytes": 13013150,
+                "heapTotalBytes": 126906368,
+                "heapUsedBytes": 84321824,
+                "peakRssBytes": 208375808,
+                "phase": "after",
+                "rssBytes": 205266944
+              }
+            ],
+            "details": {},
+            "message": "No eligible parser recognized the ontology document",
+            "networkAttempts": 0,
+            "parserFailures": [
+              {
+                "category": "OWL_SYNTAX_ERROR",
+                "details": {
+                  "iri": "http://purl.obolibrary.org/obo/OBI_0000293"
+                },
+                "message": "An IRI cannot identify conflicting OWL property categories"
+              }
+            ],
+            "phase": "public-load",
+            "refusalNanos": [
+              482845900
+            ],
+            "sampleId": "js-cold-0",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNPARSABLE_ONTOLOGY",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 4935613,
+                "externalBytes": 14277546,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14823312,
+                "peakRssBytes": 103292928,
+                "phase": "before",
+                "rssBytes": 103292928
+              },
+              {
+                "arrayBufferBytes": 3803462,
+                "externalBytes": 13013150,
+                "heapTotalBytes": 127168512,
+                "heapUsedBytes": 85591080,
+                "peakRssBytes": 216723456,
+                "phase": "after",
+                "rssBytes": 205234176
+              }
+            ],
+            "details": {},
+            "message": "No eligible parser recognized the ontology document",
+            "networkAttempts": 0,
+            "parserFailures": [
+              {
+                "category": "OWL_SYNTAX_ERROR",
+                "details": {
+                  "iri": "http://purl.obolibrary.org/obo/OBI_0000293"
+                },
+                "message": "An IRI cannot identify conflicting OWL property categories"
+              }
+            ],
+            "phase": "public-load",
+            "refusalNanos": [
+              451822000
+            ],
+            "sampleId": "js-cold-1",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNPARSABLE_ONTOLOGY",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 5001249,
+                "externalBytes": 14277546,
+                "heapTotalBytes": 30334976,
+                "heapUsedBytes": 20414672,
+                "peakRssBytes": 103477248,
+                "phase": "before",
+                "rssBytes": 102825984
+              },
+              {
+                "arrayBufferBytes": 3803462,
+                "externalBytes": 13013150,
+                "heapTotalBytes": 127430656,
+                "heapUsedBytes": 85313136,
+                "peakRssBytes": 218329088,
+                "phase": "after",
+                "rssBytes": 205524992
+              }
+            ],
+            "details": {},
+            "message": "No eligible parser recognized the ontology document",
+            "networkAttempts": 0,
+            "parserFailures": [
+              {
+                "category": "OWL_SYNTAX_ERROR",
+                "details": {
+                  "iri": "http://purl.obolibrary.org/obo/OBI_0000293"
+                },
+                "message": "An IRI cannot identify conflicting OWL property categories"
+              }
+            ],
+            "phase": "public-load",
+            "refusalNanos": [
+              449487000
+            ],
+            "sampleId": "js-cold-2",
+            "status": "failed",
+            "wallNanos": []
+          }
+        ],
+        "warm": {
+          "category": "UNPARSABLE_ONTOLOGY",
+          "checkpoints": [],
+          "details": {},
+          "message": "No eligible parser recognized the ontology document",
+          "networkAttempts": 0,
+          "parserFailures": [
+            {
+              "category": "OWL_SYNTAX_ERROR",
+              "details": {
+                "iri": "http://purl.obolibrary.org/obo/OBI_0000293"
+              },
+              "message": "An IRI cannot identify conflicting OWL property categories"
+            }
+          ],
+          "phase": "public-load",
+          "refusalNanos": [
+            351503700,
+            326081100,
+            309754500,
+            325186200,
+            332965400
+          ],
+          "sampleId": "js-warm-0",
+          "status": "failed",
+          "wallNanos": []
+        }
+      },
+      "work": {
+        "status": "diagnostic-only",
+        "reason": "An independent untimed comparison has not established equivalent completed loads"
+      },
+      "javaSeries": {
+        "caseId": "7a5a3237ae7292c6beb20914437d76ffccfb78e52ff4e0e7040448babad4270e",
+        "executionId": "8664491931110b68bbfdd704861de17d5e6d9e2fec26591b0be32fafdf1c012e"
+      }
+    },
+    {
+      "caseId": "30faaa757eaf7fbdd2e09a1dda822dbd3966e299f3dba9c2b79a67efd68cb413",
+      "executionId": "b7ea11bdf3682150bf32e8ad424b9c21933275b7c2afb3041374159456a51868",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "originalRdfXml": {
+          "document": {
+            "byteLength": 3945072,
+            "documentIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+            "id": "obo-ovae",
+            "sha256": "25d1bf39ba7eade77d08ab59558d54b8de58c519a725dae290f98d3d97e20cd4",
+            "syntax": "rdfxml"
+          },
+          "limits": {
+            "entityExpansionLimit": 30000,
+            "totalEntitySizeLimit": 800000
+          },
+          "recipe": "jaxp-sax-v1"
+        },
+        "parsingMode": "strict",
+        "requiredImportClosure": [
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+            "versionIRI": null
+          }
+        ]
+      },
+      "status": "incomplete",
+      "measures": {
+        "behavior": "incomplete",
+        "performance": "diagnostic-only",
+        "structure": "blocked"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+          "parsingMode": "strict",
+          "remoteImports": false,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "category": "OWL_SYNTAX_ERROR",
+          "details": {
+            "iri": "http://purl.obolibrary.org/obo/OBI_0000293"
+          },
+          "message": "An IRI cannot identify conflicting OWL property categories",
+          "phase": "load",
+          "status": "failed"
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "documentIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+          "missingImports": "THROW_EXCEPTION",
+          "format": "RDFXMLDocumentFormat",
+          "syntax": "rdfxml",
+          "strict": false,
+          "loadAnnotationAxioms": true
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": "30000",
+          "jdk.xml.totalEntitySizeLimit": "800000",
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 24046,
+              "directImports": 0,
+              "ontologyAnnotations": 9,
+              "anonymousIndividuals": 49
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "originalRdfXml": {
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+              "versionIRI": null
+            }
+          ],
+          "source": {
+            "name": "25d1bf39ba7eade77d08ab59558d54b8de58c519a725dae290f98d3d97e20cd4",
+            "sha256": "25d1bf39ba7eade77d08ab59558d54b8de58c519a725dae290f98d3d97e20cd4",
+            "byteLength": 3945072
+          },
+          "importRequests": {},
+          "comparison": {
+            "status": "match",
+            "category": null,
+            "path": null,
+            "elapsedNanos": {
+              "groundComparison": 87797000,
+              "componentConstruction": 1078200,
+              "bijection": 27220100
+            }
+          }
+        },
+        "structure": {
+          "status": "blocked",
+          "reason": "JS Functional model is unavailable"
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "category": "OWL_SYNTAX_ERROR",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 4935613,
+                "externalBytes": 14277535,
+                "heapTotalBytes": 29466624,
+                "heapUsedBytes": 14853904,
+                "peakRssBytes": 102727680,
+                "phase": "before",
+                "rssBytes": 102727680
+              },
+              {
+                "arrayBufferBytes": 3333382,
+                "externalBytes": 13577894,
+                "heapTotalBytes": 127455232,
+                "heapUsedBytes": 55365648,
+                "peakRssBytes": 216473600,
+                "phase": "after",
+                "rssBytes": 204668928
+              }
+            ],
+            "details": {
+              "iri": "http://purl.obolibrary.org/obo/OBI_0000293"
+            },
+            "message": "An IRI cannot identify conflicting OWL property categories",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              445031600
+            ],
+            "sampleId": "js-cold-0",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "OWL_SYNTAX_ERROR",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 4935613,
+                "externalBytes": 14277535,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14821880,
+                "peakRssBytes": 103157760,
+                "phase": "before",
+                "rssBytes": 103157760
+              },
+              {
+                "arrayBufferBytes": 3333382,
+                "externalBytes": 13577894,
+                "heapTotalBytes": 127717376,
+                "heapUsedBytes": 55310496,
+                "peakRssBytes": 216657920,
+                "phase": "after",
+                "rssBytes": 205631488
+              }
+            ],
+            "details": {
+              "iri": "http://purl.obolibrary.org/obo/OBI_0000293"
+            },
+            "message": "An IRI cannot identify conflicting OWL property categories",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              502334100
+            ],
+            "sampleId": "js-cold-1",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "OWL_SYNTAX_ERROR",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 4935613,
+                "externalBytes": 14277535,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14841624,
+                "peakRssBytes": 102838272,
+                "phase": "before",
+                "rssBytes": 102838272
+              },
+              {
+                "arrayBufferBytes": 3333382,
+                "externalBytes": 13577894,
+                "heapTotalBytes": 127193088,
+                "heapUsedBytes": 55357056,
+                "peakRssBytes": 218112000,
+                "phase": "after",
+                "rssBytes": 205398016
+              }
+            ],
+            "details": {
+              "iri": "http://purl.obolibrary.org/obo/OBI_0000293"
+            },
+            "message": "An IRI cannot identify conflicting OWL property categories",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              484620400
+            ],
+            "sampleId": "js-cold-2",
+            "status": "failed",
+            "wallNanos": []
+          }
+        ],
+        "warm": {
+          "category": "OWL_SYNTAX_ERROR",
+          "checkpoints": [],
+          "details": {
+            "iri": "http://purl.obolibrary.org/obo/OBI_0000293"
+          },
+          "message": "An IRI cannot identify conflicting OWL property categories",
+          "networkAttempts": 0,
+          "phase": "public-load",
+          "refusalNanos": [
+            374316100,
+            367473000,
+            368298300,
+            362800900,
+            342537900
+          ],
+          "sampleId": "js-warm-0",
+          "status": "failed",
+          "wallNanos": []
+        }
+      },
+      "work": {
+        "status": "diagnostic-only",
+        "reason": "An independent untimed comparison has not established equivalent completed loads"
+      },
+      "javaSeries": {
+        "caseId": "7a5a3237ae7292c6beb20914437d76ffccfb78e52ff4e0e7040448babad4270e",
+        "executionId": "8664491931110b68bbfdd704861de17d5e6d9e2fec26591b0be32fafdf1c012e"
+      }
+    },
+    {
+      "caseId": "78e305e5f2438ec82a77833c051c9c651314473963cd93eb862e92b483e47a97",
+      "executionId": "1aa86923fbb92efe4e6b30e2bae8ad4eec3c8f56f9d6af6e3078b4877aecf777",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "originalRdfXml": {
+          "document": {
+            "byteLength": 3945072,
+            "documentIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+            "id": "obo-ovae",
+            "sha256": "25d1bf39ba7eade77d08ab59558d54b8de58c519a725dae290f98d3d97e20cd4",
+            "syntax": "rdfxml"
+          },
+          "limits": {
+            "entityExpansionLimit": 30000,
+            "totalEntitySizeLimit": 800000
+          },
+          "recipe": "jaxp-sax-v1"
+        },
+        "parsingMode": "compatible",
+        "requiredImportClosure": [
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+            "versionIRI": null
+          }
+        ]
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+          "parsingMode": "compatible",
+          "remoteImports": false,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 24046,
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+              "versionIRI": null
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_PROPERTY_CATEGORY_PUNNING",
+                  "declaredCategories": [
+                    "annotation",
+                    "object"
+                  ],
+                  "evidence": "inferred",
+                  "iri": "http://purl.obolibrary.org/obo/OBI_0000293",
+                  "message": "An IRI was declared in more than one OWL property category",
+                  "resolvedCategory": "object",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_PROPERTY_CATEGORY_PUNNING",
+                  "declaredCategories": [
+                    "annotation",
+                    "object"
+                  ],
+                  "evidence": "inferred",
+                  "iri": "http://purl.obolibrary.org/obo/OBI_0000299",
+                  "message": "An IRI was declared in more than one OWL property category",
+                  "resolvedCategory": "object",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/elements/1.1/date",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/elements/1.1/subject",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/elements/1.1/description",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/elements/1.1/title",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/elements/1.1/format",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/ovae.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+            "versionIRI": null
+          },
+          "imports": [],
+          "ontologyAnnotations": 9,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "missingImports": "THROW_EXCEPTION",
+          "format": "RDFXMLDocumentFormat",
+          "syntax": "rdfxml",
+          "strict": false,
+          "loadAnnotationAxioms": true,
+          "documentIRI": "http://purl.obolibrary.org/obo/ovae.owl"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": "30000",
+          "jdk.xml.totalEntitySizeLimit": "800000",
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 24046,
+              "directImports": 0,
+              "ontologyAnnotations": 9,
+              "anonymousIndividuals": 49
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "originalRdfXml": {
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+              "versionIRI": null
+            }
+          ],
+          "source": {
+            "name": "25d1bf39ba7eade77d08ab59558d54b8de58c519a725dae290f98d3d97e20cd4",
+            "sha256": "25d1bf39ba7eade77d08ab59558d54b8de58c519a725dae290f98d3d97e20cd4",
+            "byteLength": 3945072
+          },
+          "importRequests": {},
+          "comparison": {
+            "status": "match",
+            "category": null,
+            "path": null,
+            "elapsedNanos": {
+              "groundComparison": 68330900,
+              "componentConstruction": 923300,
+              "bijection": 25760500
+            }
+          }
+        },
+        "functionalReparse": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 24046,
+              "directImports": 0,
+              "ontologyAnnotations": 9,
+              "anonymousIndividuals": 49
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 43482100,
+            "componentConstruction": 240200,
+            "bijection": 4219100
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 24046,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 4935613,
+                "externalBytes": 14277547,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14826256,
+                "peakRssBytes": 103051264,
+                "phase": "before",
+                "rssBytes": 103051264
+              },
+              {
+                "arrayBufferBytes": 3854737,
+                "externalBytes": 13064425,
+                "heapTotalBytes": 139079680,
+                "heapUsedBytes": 83119456,
+                "peakRssBytes": 220192768,
+                "phase": "after",
+                "rssBytes": 218275840
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              955653400
+            ]
+          },
+          {
+            "axioms": 24046,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 4935613,
+                "externalBytes": 14277547,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14841808,
+                "peakRssBytes": 103010304,
+                "phase": "before",
+                "rssBytes": 103010304
+              },
+              {
+                "arrayBufferBytes": 3854737,
+                "externalBytes": 13064425,
+                "heapTotalBytes": 138817536,
+                "heapUsedBytes": 84953936,
+                "peakRssBytes": 219324416,
+                "phase": "after",
+                "rssBytes": 217366528
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              900502400
+            ]
+          },
+          {
+            "axioms": 24046,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 4935613,
+                "externalBytes": 14210797,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14844448,
+                "peakRssBytes": 102543360,
+                "phase": "before",
+                "rssBytes": 102543360
+              },
+              {
+                "arrayBufferBytes": 3789201,
+                "externalBytes": 12998889,
+                "heapTotalBytes": 135798784,
+                "heapUsedBytes": 78319392,
+                "peakRssBytes": 216219648,
+                "phase": "after",
+                "rssBytes": 213831680
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              894290500
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 24046,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            728430300,
+            728296100,
+            712909200,
+            705383600,
+            729632700
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "7a5a3237ae7292c6beb20914437d76ffccfb78e52ff4e0e7040448babad4270e",
+        "executionId": "8664491931110b68bbfdd704861de17d5e6d9e2fec26591b0be32fafdf1c012e"
+      }
+    },
+    {
+      "caseId": "7a5a3237ae7292c6beb20914437d76ffccfb78e52ff4e0e7040448babad4270e",
+      "executionId": "8664491931110b68bbfdd704861de17d5e6d9e2fec26591b0be32fafdf1c012e",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "originalRdfXml": {
+          "document": {
+            "byteLength": 3945072,
+            "documentIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+            "id": "obo-ovae",
+            "sha256": "25d1bf39ba7eade77d08ab59558d54b8de58c519a725dae290f98d3d97e20cd4",
+            "syntax": "rdfxml"
+          },
+          "limits": {
+            "entityExpansionLimit": 30000,
+            "totalEntitySizeLimit": 800000
+          },
+          "recipe": "jaxp-sax-v1"
+        },
+        "parsingMode": "compatible",
+        "requiredImportClosure": [
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+            "versionIRI": null
+          }
+        ]
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+          "parsingMode": "compatible",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 24046,
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+              "versionIRI": null
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                },
+                {
+                  "code": "RDF_PROPERTY_CATEGORY_PUNNING",
+                  "declaredCategories": [
+                    "annotation",
+                    "object"
+                  ],
+                  "evidence": "inferred",
+                  "iri": "http://purl.obolibrary.org/obo/OBI_0000293",
+                  "message": "An IRI was declared in more than one OWL property category",
+                  "resolvedCategory": "object",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_PROPERTY_CATEGORY_PUNNING",
+                  "declaredCategories": [
+                    "annotation",
+                    "object"
+                  ],
+                  "evidence": "inferred",
+                  "iri": "http://purl.obolibrary.org/obo/OBI_0000299",
+                  "message": "An IRI was declared in more than one OWL property category",
+                  "resolvedCategory": "object",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/elements/1.1/date",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/elements/1.1/subject",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/elements/1.1/description",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/elements/1.1/title",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/elements/1.1/format",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/ovae.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+            "versionIRI": null
+          },
+          "imports": [],
+          "ontologyAnnotations": 9,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": "30000",
+          "jdk.xml.totalEntitySizeLimit": "800000",
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 24046,
+              "directImports": 0,
+              "ontologyAnnotations": 9,
+              "anonymousIndividuals": 49
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "originalRdfXml": {
+          "source": {
+            "name": "25d1bf39ba7eade77d08ab59558d54b8de58c519a725dae290f98d3d97e20cd4",
+            "byteLength": 3945072,
+            "sha256": "25d1bf39ba7eade77d08ab59558d54b8de58c519a725dae290f98d3d97e20cd4"
+          },
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+              "versionIRI": null
+            }
+          ],
+          "comparison": {
+            "status": "match",
+            "category": null,
+            "path": null,
+            "elapsedNanos": {
+              "groundComparison": 64084500,
+              "componentConstruction": 910400,
+              "bijection": 26762300
+            }
+          },
+          "importRequests": {}
+        },
+        "functionalReparse": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 24046,
+              "directImports": 0,
+              "ontologyAnnotations": 9,
+              "anonymousIndividuals": 49
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 47448400,
+            "componentConstruction": 308300,
+            "bijection": 4573600
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 24046,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 4935613,
+                "externalBytes": 14210797,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14856472,
+                "peakRssBytes": 103460864,
+                "phase": "before",
+                "rssBytes": 103460864
+              },
+              {
+                "arrayBufferBytes": 2901273,
+                "externalBytes": 12110961,
+                "heapTotalBytes": 115924992,
+                "heapUsedBytes": 65652216,
+                "peakRssBytes": 196067328,
+                "phase": "after",
+                "rssBytes": 192651264
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              769151500
+            ]
+          },
+          {
+            "axioms": 24046,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 4935613,
+                "externalBytes": 14210797,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14821848,
+                "peakRssBytes": 102735872,
+                "phase": "before",
+                "rssBytes": 102735872
+              },
+              {
+                "arrayBufferBytes": 3932957,
+                "externalBytes": 13142645,
+                "heapTotalBytes": 135458816,
+                "heapUsedBytes": 82243304,
+                "peakRssBytes": 218165248,
+                "phase": "after",
+                "rssBytes": 216182784
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              812315400
+            ]
+          },
+          {
+            "axioms": 24046,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 4935613,
+                "externalBytes": 14277558,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14862488,
+                "peakRssBytes": 102891520,
+                "phase": "before",
+                "rssBytes": 102891520
+              },
+              {
+                "arrayBufferBytes": 3998493,
+                "externalBytes": 13208181,
+                "heapTotalBytes": 138080256,
+                "heapUsedBytes": 84317880,
+                "peakRssBytes": 221040640,
+                "phase": "after",
+                "rssBytes": 217067520
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              793194000
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 24046,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            680390200,
+            631163900,
+            623425700,
+            632529900,
+            611529100
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "7a5a3237ae7292c6beb20914437d76ffccfb78e52ff4e0e7040448babad4270e",
+        "executionId": "8664491931110b68bbfdd704861de17d5e6d9e2fec26591b0be32fafdf1c012e"
+      }
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "scenario": "direct-load",
+    "scenarioVersion": 1,
+    "input": {
+      "byteLength": 4657342,
+      "documentIRI": "http://purl.obolibrary.org/obo/ovae.owl",
+      "id": "obo-ovae-entity-free",
+      "sha256": "5121a9264bdd6c2d522072dd6533a2bf7072b024176e8692814bd1560a05efa2",
+      "syntax": "rdfxml"
+    },
+    "imports": [],
+    "importPolicy": "mapped",
+    "observationPoint": "public-direct-load"
+  }
+}

@@ -1,0 +1,531 @@
+{
+  "artifactId": "339e125a21ff5682279ec8167a3d8175595956a8c74c4eb4e97a1c474e368fb5",
+  "evidence": {
+    "archiveRoot": "package",
+    "compressedBytes": 236948,
+    "duplicateEntries": [],
+    "entries": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734",
+        "size": 1302,
+        "type": "FILE"
+      },
+      {
+        "path": "package/README.md",
+        "sha256": "3d65150aadb440393668579bd47674f9c6d51f32d1f352510e0c1d6ddf549005",
+        "size": 665,
+        "type": "FILE"
+      },
+      {
+        "path": "package/THIRD-PARTY-LICENSE",
+        "sha256": "06ca95d152cebd84d9b67ca6db331a35918fc6a4958f7fb4c6f235a86f74f8e0",
+        "size": 28720,
+        "type": "FILE"
+      },
+      {
+        "path": "package/bin/cli.mjs",
+        "sha256": "98d6df62aa3c84284db17944a2a8017f911640e9c4d3de907a9f93b467ee47c8",
+        "size": 244,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/cli.d.mts",
+        "sha256": "f4c5cf9bb78e85f15dc27180260637cf24b2a24bc39e0788783a3accc4dde614",
+        "size": 9,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/cli.mjs",
+        "sha256": "160a5ba912cd2fa2472b2a9de7136c0d4c6895107af7866b7b461a961ee1c4d0",
+        "size": 31741,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/config.d.mts",
+        "sha256": "aef18adc95256617e9522d49d889828123d03948ae8a2e3c60d6bd86e8b5023f",
+        "size": 1025,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/config.mjs",
+        "sha256": "7a28ed1f50dd7fa09018494ddde31a2e4dd24cf449c31b9e64ef07e30489a498",
+        "size": 264,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/experimental-index.d.mts",
+        "sha256": "469bba5bd2a0778ca51907fa65e3b2547d0349cb6bb1c6822cc680cff87b3e7e",
+        "size": 12702,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/experimental-index.mjs",
+        "sha256": "fd9d23e759a41d4086eb4d1a3946267fcbb429a23305264c8f1abe8c0a052ac8",
+        "size": 12793,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/experimental-runtime-types.d.ts",
+        "sha256": "1b6627e55e2a323e46d57b8a0cd187277cace2a6d4400589d9702aaa4228cb93",
+        "size": 10282,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/experimental-runtime.d.ts",
+        "sha256": "1b6627e55e2a323e46d57b8a0cd187277cace2a6d4400589d9702aaa4228cb93",
+        "size": 10282,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/experimental-runtime.mjs",
+        "sha256": "bfb779ca266b9ad39ba2c9445406e29bbfd5097883d7e34970c3f41c73fe77df",
+        "size": 13101,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/filter-index.d.mts",
+        "sha256": "abeee83c6a9242d06a6290d8a95d680a50c2e363ee0b3b6c4b666ecc771f8c65",
+        "size": 7088,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/filter-index.mjs",
+        "sha256": "2f3637879daabb8725ddbf23fd146606d2123d1482f3316ad631d36e596b939f",
+        "size": 11839,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/get-log-filter.d.mts",
+        "sha256": "6741a371d27b573efc68b9304443ddfd48ee780d63bbf257375bf8cf260ce366",
+        "size": 257,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/get-log-filter.mjs",
+        "sha256": "06230ffcc248ad95cb42ac506761d604f8c132c36a9622284ea37d37b6cfada0",
+        "size": 2017,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/index.d.mts",
+        "sha256": "389c4417e68906d32c03907c3fe032116b61e5d39f6842205f389304389031c7",
+        "size": 5514,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/index.mjs",
+        "sha256": "3ca6af8dcd48cc51ea4790bb8d15f02d1b4efe7be7020e259ba8f0903f2b09b2",
+        "size": 1810,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/parse-ast-index.d.mts",
+        "sha256": "954c11ab317264cec2cf67c5d4bd5034354ab5a6efc1c6b78318410f9b750200",
+        "size": 1022,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/parse-ast-index.mjs",
+        "sha256": "d3b961b125eb81bf44137d71dd32252fa99ecd01bff60e33425925c7fd240c0e",
+        "size": 2128,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/plugins-index.d.mts",
+        "sha256": "c93b6bfa22b9ada23a5161d1e91f0f6171b128db76d58857dca9174cb6739534",
+        "size": 1831,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/plugins-index.mjs",
+        "sha256": "62663e32ac66e53123e02c01fe85bc98490862f1e860ceee98dc7b2f28a67538",
+        "size": 1870,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/shared/binding-Dv--ZLtl.mjs",
+        "sha256": "0152172cb5bd40b054dcbea2a62b4107ded7b1cd51902bbbf3939c5e5d63fc58",
+        "size": 37143,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/shared/binding-Nx6bld_X.d.mts",
+        "sha256": "0e73ed0c48f0a6830038feddd9f310db15b05f7103955af05ecca52a3f4b3595",
+        "size": 70892,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/shared/bundle-CKxU1wPS.mjs",
+        "sha256": "c37dc82883b45db011f2ce09de7ad77261a975619478fc1b9c48aa2d59fc0324",
+        "size": 8026,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/shared/constructors-Bd8K1zT4.d.mts",
+        "sha256": "6bf734c346393b5c6db6defb716389c34c86d0e868c5d41187f343035855fc13",
+        "size": 2861,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/shared/constructors-Cns1f2JN.mjs",
+        "sha256": "4d166d8806978120da4edb6587d47a6d27e8dd02659ca07a8aac2a1f794ec14f",
+        "size": 2890,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/shared/create-bundler-option-BsAwgu1u.mjs",
+        "sha256": "974d2d368c8487151923177ae9a22d809b9c50713df46acc09c194b78a49f55b",
+        "size": 140628,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/shared/define-config-8qWQAt7e.d.mts",
+        "sha256": "94ce1c29d8f7b2abef97cd09316d1477dc899869a5d9509a180ca21832890fd8",
+        "size": 166600,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/shared/define-config-BQBrxnNZ.mjs",
+        "sha256": "49aee64071f9ecbd888b3cdd7344dad73cdaa6dd3f0f982da07aafd369f45df8",
+        "size": 110,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/shared/dist-C-GMLZnX.mjs",
+        "sha256": "847447d7c011e7f5e53b4fc3232aef0351695c86c58f41a36e35c9c67bb2d7fc",
+        "size": 7719,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/shared/error-z4CTM_u3.mjs",
+        "sha256": "0beefd0dd098fcd4fbc8836888c11f2e1ba4dc5f8db032317ac66bc406b0fbac",
+        "size": 5222,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/shared/get-log-filter-Dx6VToLs.d.mts",
+        "sha256": "2448b4b69d9a9811c6500c05eaeb69db94526670b3b3d8976556dc40d257ccdf",
+        "size": 839,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/shared/load-config-BlS56-EL.mjs",
+        "sha256": "f64acacd8d1e85a79855565d172672085170efc4fd3e2d0c8ec8b6904c3abbe1",
+        "size": 6979,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/shared/logger-Boq60GmA.mjs",
+        "sha256": "448b6d0bd121806e8bb5da1b0787850a8a546f4a59f1f0e77c1c2b54a988a3ef",
+        "size": 51655,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/shared/logging-D0ofgIMY.d.mts",
+        "sha256": "ef31a4b6f127ade126e9046b37b6930511e24fca8e25a0a7aee7ca12956e7a8d",
+        "size": 1837,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/shared/logs-BZ4h6bri.mjs",
+        "sha256": "a02e788af1dc0f76f2b79bcaf9d32189524d1503296183b9c64acc34987dd558",
+        "size": 6656,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/shared/misc-Dz208wMN.mjs",
+        "sha256": "8e33b3aafba7219b044deb9e6316f8783b69df90a6f93e2af1d56342d5e8fed9",
+        "size": 1211,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/shared/module-id-BAA7sRsY.d.mts",
+        "sha256": "ac2db9aedba2cf02609f0e554565caa263d3ac8f2bd004c8d52309a89fb1df16",
+        "size": 1395,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/shared/normalize-string-or-regex-kfN4G66d.mjs",
+        "sha256": "1816fbac719643d0f965b99a8114bd569a76e26958eaec30424ec43faada8918",
+        "size": 3351,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/shared/parse-CKFHq3Qc.mjs",
+        "sha256": "10195bd6871067d5fe5e4db505a4f58769afd08b8067952a3813048b16ee819c",
+        "size": 2502,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/shared/prompt-C8pEKJl9.mjs",
+        "sha256": "9f0655968056ada1d019796bd5b9073f286560e412ff510482e59a6d32acbb64",
+        "size": 49908,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/shared/resolve-tsconfig-CsamUth5.mjs",
+        "sha256": "af2ee3ec9c3f6a91695cb6ba797e03e34363d70bb9b8ca2823c4c1008833a335",
+        "size": 5206,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/shared/rolldown-CiTwiklC.mjs",
+        "sha256": "d227507da1b354cb192d2fec2ec232b4ed122a8c5a729759f68e3870a787085e",
+        "size": 4863,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/shared/rolldown-runtime-BuRBZLzk.mjs",
+        "sha256": "59b39f697670c8c8e77b29370af032ab6b763f557f31aec9ffc0b63c31601c58",
+        "size": 1641,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/shared/transform-D8TYU_aJ.d.mts",
+        "sha256": "69d24f7449405d48c0502babbaf3b7fcdccf523394333446582473d640e6b0f0",
+        "size": 6146,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/shared/validator-D_17ElVY.mjs",
+        "sha256": "d79b7d617490e7e5c8aea0d17a659b0fc3c9f58f3326ce6c50ac8105970cadef",
+        "size": 88157,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/shared/watch-tgMwrGvA.mjs",
+        "sha256": "baae28ffedf4ae9bb1f9ba0206f76db4f72536d8586eef6e3da570e6b46346a7",
+        "size": 11110,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/utils-index.d.mts",
+        "sha256": "ede2204dc705fadd83ecc8eec36f345c3e4cbf30e9db38ec5523a7a9f505390e",
+        "size": 28251,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/utils-index.mjs",
+        "sha256": "70245cb7fb5211653a2650aa9aec8a602f6eb021a801e641cff5b23fd6bc9e07",
+        "size": 140837,
+        "type": "FILE"
+      },
+      {
+        "path": "package/package.json",
+        "sha256": "c3f2b663f625b7a9c4da30884677f187ca0a6f61ea5f271e5a2c7cc60881b299",
+        "size": 6018,
+        "type": "FILE"
+      }
+    ],
+    "evidenceFiles": [
+      {
+        "blob": {
+          "bytes": 1302,
+          "kind": "PACKAGE_EVIDENCE_FILE",
+          "path": "blobs/sha256/23/23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734",
+          "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734"
+        },
+        "kind": "LICENCE",
+        "path": "package/LICENSE",
+        "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734",
+        "size": 1302
+      },
+      {
+        "blob": {
+          "bytes": 28720,
+          "kind": "PACKAGE_EVIDENCE_FILE",
+          "path": "blobs/sha256/06/06ca95d152cebd84d9b67ca6db331a35918fc6a4958f7fb4c6f235a86f74f8e0",
+          "sha256": "06ca95d152cebd84d9b67ca6db331a35918fc6a4958f7fb4c6f235a86f74f8e0"
+        },
+        "kind": "THIRD_PARTY_LICENCE",
+        "path": "package/THIRD-PARTY-LICENSE",
+        "sha256": "06ca95d152cebd84d9b67ca6db331a35918fc6a4958f7fb4c6f235a86f74f8e0",
+        "size": 28720
+      }
+    ],
+    "expandedBytes": 1019159,
+    "packageIdentity": {
+      "author": null,
+      "homepage": "https://rolldown.rs/",
+      "license": "MIT",
+      "name": "rolldown",
+      "repository": {
+        "directory": "packages/rolldown",
+        "type": "git",
+        "url": "git+https://github.com/rolldown/rolldown.git"
+      },
+      "version": "1.3.4"
+    },
+    "packageMetadata": {
+      "bin": {
+        "rolldown": "./bin/cli.mjs"
+      },
+      "bugs": {
+        "url": "https://github.com/rolldown/rolldown/issues"
+      },
+      "dependencies": {
+        "@oxc-project/types": "=0.160.0",
+        "@rolldown/pluginutils": "^1.0.0"
+      },
+      "description": "Fast JavaScript/TypeScript bundler in Rust with Rollup-compatible API.",
+      "devDependencies": {
+        "@emnapi/core": "2.0.0-beta.2",
+        "@emnapi/runtime": "2.0.0-beta.2",
+        "@napi-rs/cli": "^3.10.8",
+        "@napi-rs/wasm-runtime": "1.2.6",
+        "@oxc-node/cli": "^0.1.0",
+        "@rolldown/notify": "0.2.0",
+        "cac": "^7.1.0",
+        "consola": "^3.4.2",
+        "emnapi": "2.0.0-beta.2",
+        "execa": "^9.2.0",
+        "fresh-import": "^0.2.1",
+        "glob": "^14.0.0",
+        "oxc-parser": "=0.160.0",
+        "pathe": "^2.0.3",
+        "remeda": "^2.60.0",
+        "rolldown": "1.3.4",
+        "rolldown-plugin-dts": "^0.30.0",
+        "rollup": "^4.63.0",
+        "signal-exit": "4.1.0",
+        "source-map": "0.8.0",
+        "typescript": "^6.0.0",
+        "valibot": "1.5.0"
+      },
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      },
+      "exports": {
+        ".": "./dist/index.mjs",
+        "./config": "./dist/config.mjs",
+        "./experimental": "./dist/experimental-index.mjs",
+        "./experimental/runtime": {
+          "default": "./dist/experimental-runtime.mjs",
+          "types": "./dist/experimental-runtime.d.ts"
+        },
+        "./experimental/runtime-types": {
+          "types": "./dist/experimental-runtime-types.d.ts"
+        },
+        "./filter": "./dist/filter-index.mjs",
+        "./getLogFilter": "./dist/get-log-filter.mjs",
+        "./package.json": "./package.json",
+        "./parseAst": "./dist/parse-ast-index.mjs",
+        "./plugins": "./dist/plugins-index.mjs",
+        "./utils": "./dist/utils-index.mjs"
+      },
+      "files": [
+        "bin",
+        "cli",
+        "dist",
+        "LICENSE",
+        "THIRD-PARTY-LICENSE",
+        "!dist/*.node"
+      ],
+      "homepage": "https://rolldown.rs/",
+      "keywords": [
+        "bundler",
+        "esbuild",
+        "parcel",
+        "rolldown",
+        "rollup",
+        "webpack"
+      ],
+      "license": "MIT",
+      "main": "./dist/index.mjs",
+      "module": "./dist/index.mjs",
+      "name": "rolldown",
+      "napi": {
+        "binaryName": "rolldown-binding",
+        "dtsHeader": "type MaybePromise<T> = T | Promise<T>\ntype Nullable<T> = T | null | undefined\ntype VoidNullable<T = void> = T | null | undefined | void\nexport type BindingStringOrRegex = string | RegExp\nexport type BindingResult<T> = { errors: BindingError[], isBindingErrors: boolean } | T\n\n",
+        "packageName": "@rolldown/binding",
+        "targets": [
+          "aarch64-apple-darwin",
+          "aarch64-linux-android",
+          "aarch64-pc-windows-msvc",
+          "aarch64-unknown-linux-gnu",
+          "aarch64-unknown-linux-musl",
+          "aarch64-unknown-linux-ohos",
+          "armv7-linux-androideabi",
+          "armv7-unknown-linux-gnueabihf",
+          "powerpc64le-unknown-linux-gnu",
+          "s390x-unknown-linux-gnu",
+          "wasm32-wasip1-threads",
+          "x86_64-apple-darwin",
+          "x86_64-pc-windows-msvc",
+          "x86_64-unknown-freebsd",
+          "x86_64-unknown-linux-gnu",
+          "x86_64-unknown-linux-musl"
+        ],
+        "wasm": {
+          "browser": {
+            "asyncInit": true,
+            "errorEvent": true,
+            "fs": true
+          },
+          "initialMemory": 16384
+        }
+      },
+      "optionalDependencies": {
+        "@rolldown/binding-android-arm-eabi": "1.3.4",
+        "@rolldown/binding-android-arm64": "1.3.4",
+        "@rolldown/binding-darwin-arm64": "1.3.4",
+        "@rolldown/binding-darwin-x64": "1.3.4",
+        "@rolldown/binding-freebsd-x64": "1.3.4",
+        "@rolldown/binding-linux-arm-gnueabihf": "1.3.4",
+        "@rolldown/binding-linux-arm64-gnu": "1.3.4",
+        "@rolldown/binding-linux-arm64-musl": "1.3.4",
+        "@rolldown/binding-linux-ppc64-gnu": "1.3.4",
+        "@rolldown/binding-linux-s390x-gnu": "1.3.4",
+        "@rolldown/binding-linux-x64-gnu": "1.3.4",
+        "@rolldown/binding-linux-x64-musl": "1.3.4",
+        "@rolldown/binding-openharmony-arm64": "1.3.4",
+        "@rolldown/binding-wasm32-wasi": "1.3.4",
+        "@rolldown/binding-win32-arm64-msvc": "1.3.4",
+        "@rolldown/binding-win32-x64-msvc": "1.3.4"
+      },
+      "publishConfig": {
+        "access": "public",
+        "registry": "https://registry.npmjs.org/"
+      },
+      "repository": {
+        "directory": "packages/rolldown",
+        "type": "git",
+        "url": "git+https://github.com/rolldown/rolldown.git"
+      },
+      "scripts": {
+        "# Scrips for binding #": "_",
+        "# Scrips for docs #": "_",
+        "# Scrips for node #": "_",
+        "artifacts": "napi artifacts --cwd ./src --package-json-path ../package.json -o=../artifacts --npm-dir ../npm",
+        "build-binding": "oxnode ./build-binding.ts",
+        "build-binding:profile": "pnpm build-binding --profile profile --features chrome-tracing",
+        "build-binding:release": "pnpm build-binding --release",
+        "build-binding:wasi": "pnpm build-binding --target wasm32-wasip1-threads",
+        "build-binding:wasi:release": "pnpm build-binding --profile release-wasi --target wasm32-wasip1-threads",
+        "build-browser-pkg:debug": "TARGET='browser' pnpm run --sequential '/^build-(binding:wasi|node)$/'",
+        "build-browser-pkg:release": "TARGET='browser' pnpm run --sequential '/^build-(binding:wasi:release|node)$/'",
+        "build-js-glue": "pnpm run --sequential '/^build-(node|types-check)$/'",
+        "build-native:debug": "pnpm run --sequential '/^build-(binding|js-glue)$/'",
+        "build-native:memory-profile": "pnpm run build-binding:profile --features default_global_allocator && pnpm run build-js-glue",
+        "build-native:profile": "pnpm run build-binding:profile && pnpm run build-js-glue",
+        "build-native:release": "pnpm run --sequential '/^build-(binding:release|js-glue)$/'",
+        "build-node": "node --enable-source-maps --import @oxc-node/core/register -C dev ./build.ts",
+        "build-types-check": "tsc -p ./tsconfig.check.json",
+        "build-wasi:debug": "TARGET='rolldown-wasi' pnpm run --sequential '/^build-(binding|binding:wasi|node)$/'",
+        "build-wasi:release": "TARGET='rolldown-wasi' pnpm run --sequential '/^build-(binding|binding:wasi:release|node)$/'",
+        "publint": "publint ."
+      },
+      "type": "module",
+      "types": "./dist/index.d.mts",
+      "version": "1.3.4"
+    },
+    "physicalEntryCount": 52,
+    "tarball": {
+      "bytes": 236948,
+      "sha256": "8a601b6666973a0f9aa643a1bae8bcdb01e5d780a49e3db7154ec048bda7599c"
+    }
+  },
+  "kind": "ARCHIVE_INVENTORY",
+  "schemaVersion": 1
+}

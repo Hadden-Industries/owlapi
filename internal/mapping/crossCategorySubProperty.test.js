@@ -56,6 +56,95 @@ const objectPropertySubPropertyOf = `
   </owl:ObjectProperty>`;
 
 describe("rdfs:subPropertyOf across two property categories", () => {
+  it("infers an undeclared super-property before translating the next edge", async () => {
+    const body = `<owl:Class rdf:about="urn:test:C"/>
+      <owl:ObjectProperty rdf:about="urn:test:p"><rdf:type rdf:resource="${OWL}DatatypeProperty"/>
+      <rdfs:range rdf:resource="urn:test:C"/><rdfs:subPropertyOf rdf:resource="urn:test:q"/></owl:ObjectProperty>
+      <owl:AnnotationProperty rdf:about="urn:test:a"/>
+      <rdf:Description rdf:about="urn:test:q"><rdfs:subPropertyOf rdf:resource="urn:test:a"/></rdf:Description>`;
+    const ontology = await OWLManager.createOWLOntologyManager({
+      behaviorProfileId: "java-owlapi-5.5.1",
+    }).loadOntologyFromOntologyDocument(
+      new StringDocumentSource(document(body), {
+        contentType: "application/rdf+xml",
+      }),
+      { parsingMode: "compatible" },
+    );
+    const links = [...ontology.getAxioms()].filter(
+      (a) => a.kind.includes("Sub") && a.superProperty,
+    );
+    expect(
+      links.map((a) => [
+        a.kind,
+        a.subProperty.iri.value,
+        a.superProperty.iri.value,
+      ]),
+    ).toEqual(
+      expect.arrayContaining([
+        ["OWLSubObjectPropertyOfAxiom", "urn:test:p", "urn:test:q"],
+        ["OWLSubAnnotationPropertyOfAxiom", "urn:test:q", "urn:test:a"],
+      ]),
+    );
+  });
+  it("selects the native logical role of punned endpoints when annotation loading is disabled", async () => {
+    const manager = OWLManager.createOWLOntologyManager({
+      behaviorProfileId: "java-owlapi-5.5.1",
+    });
+    const graph = document(`
+      <owl:DatatypeProperty rdf:about="urn:test:sub"><rdf:type rdf:resource="${OWL}AnnotationProperty"/>
+      <rdfs:subPropertyOf rdf:resource="${LABEL}"/><rdfs:subPropertyOf rdf:resource="urn:test:sup"/>
+      <rdfs:domain rdf:resource="http://www.w3.org/2001/XMLSchema#string"/></owl:DatatypeProperty>
+      <owl:DatatypeProperty rdf:about="urn:test:sup"><rdf:type rdf:resource="${OWL}AnnotationProperty"/></owl:DatatypeProperty>`);
+    const ontology = await manager.loadOntologyFromOntologyDocument(
+      new StringDocumentSource(graph, { contentType: "application/rdf+xml" }),
+      { parsingMode: "compatible", loadAnnotationAxioms: false },
+    );
+    const axioms = [...ontology.getAxioms()];
+    expect(
+      axioms.filter((a) => a.kind === "OWLSubAnnotationPropertyOfAxiom"),
+    ).toHaveLength(0);
+    expect(
+      axioms.filter((a) => a.kind === "OWLSubDataPropertyOfAxiom"),
+    ).toHaveLength(1);
+    expect(
+      axioms.find((a) => a.kind === "OWLDataPropertyDomainAxiom").domain.iri
+        .value,
+    ).toBe("http://www.w3.org/2001/XMLSchema#string");
+  });
+  it.each([
+    ["java-owlapi-5.5.1", 1],
+    ["normative-v1", 0],
+  ])(
+    "%s applies its own recovery to a datatype property below rdfs:label",
+    async (behaviorProfileId, expected) => {
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId,
+      });
+      const { ontology, documents } =
+        await manager.loadOntologyGraphFromOntologyDocument(
+          new StringDocumentSource(
+            document(
+              `<owl:DatatypeProperty rdf:about="urn:test:name"><rdfs:subPropertyOf rdf:resource="${LABEL}"/></owl:DatatypeProperty>`,
+            ),
+            { contentType: "application/rdf+xml" },
+          ),
+          { parsingMode: "compatible", collectWarnings: true },
+        );
+      const sub = [...ontology.getAxioms()].filter(
+        (a) => a.kind === "OWLSubAnnotationPropertyOfAxiom",
+      );
+      expect(sub).toHaveLength(expected);
+      if (expected) {
+        expect(sub[0].subProperty.iri.value).toBe("urn:test:name");
+        expect(sub[0].superProperty.iri.value).toBe(LABEL);
+      }
+      expect(
+        documents[0].context.diagnostics.some(
+          (d) => d.code === "RDF_CROSS_CATEGORY_SUBPROPERTY",
+        ),
+      ).toBe(!expected);
+    },
+  );
   it("does not make a built-in annotation property an object property", async () => {
     const { ontology } = await load(objectPropertySubPropertyOf);
 

@@ -2,9 +2,26 @@ import { OWLOntologyStateError } from "../../io/errors.js";
 import { OWLObjectKind } from "../../model/kinds.js";
 import {
   isCanonicalStructuralObject,
+  isFactoryStructuralObject,
   OWLStructuralObject,
   structuralKey,
+  usesNativeStructuralKeys,
 } from "../../model/structural.js";
+
+const isSimpleJsonString = (value) => {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (
+      code < 0x20 ||
+      code === 34 ||
+      code === 92 ||
+      (code >= 0xd800 && code <= 0xdfff)
+    ) {
+      return false;
+    }
+  }
+  return true;
+};
 
 const ontologyIDKey = (ontologyID, name = "ontologyID") => {
   if (
@@ -13,6 +30,18 @@ const ontologyIDKey = (ontologyID, name = "ontologyID") => {
     Object.getPrototypeOf(ontologyID) !== OWLStructuralObject.prototype
   ) {
     throw new TypeError(`${name} must be an OWLOntologyID`);
+  }
+  if (isFactoryStructuralObject(ontologyID) && usesNativeStructuralKeys()) {
+    const { ontologyIRI, versionIRI } = ontologyID;
+    if (
+      ontologyIRI !== undefined &&
+      isSimpleJsonString(ontologyIRI.value) &&
+      (versionIRI === undefined || isSimpleJsonString(versionIRI.value))
+    ) {
+      return versionIRI === undefined
+        ? `["OWLOntologyID",["IRI","${ontologyIRI.value}"],null]`
+        : `["OWLOntologyID",["IRI","${ontologyIRI.value}"],["IRI","${versionIRI.value}"]]`;
+    }
   }
   try {
     return OWLStructuralObject.prototype.structuralKey.call(ontologyID);
@@ -128,7 +157,9 @@ const createDeterministicImportOrderKey = (ontologyID, documentIRI) => {
 };
 
 const normalizeOntologyRegistration = (ontology, { documentIRI } = {}) => {
-  requireOntology(ontology);
+  if (!ontology || typeof ontology.getOntologyID !== "function") {
+    throw new TypeError("ontology must be an OWLOntology");
+  }
   const ontologyID = ontology.getOntologyID();
   return {
     documentIRI,
@@ -247,10 +278,12 @@ const getOntologyByIRIFromStates = (
 ) => {
   const key = iriKey(iri, "iri");
   if (allowNamedIDFallback) {
-    const exactIDKey = structuralKey(OWLObjectKind.ONTOLOGY_ID, [
-      iri,
-      undefined,
-    ]);
+    const exactIDKey =
+      usesNativeStructuralKeys() &&
+      isFactoryStructuralObject(iri) &&
+      isSimpleJsonString(iri.value)
+        ? `["OWLOntologyID",["IRI","${iri.value}"],null]`
+        : structuralKey(OWLObjectKind.ONTOLOGY_ID, [iri, undefined]);
     for (const state of states) {
       const exact = state.ontologyByID.get(exactIDKey);
       if (exact) return exact;

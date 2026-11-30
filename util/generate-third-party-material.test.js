@@ -4,11 +4,11 @@ import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
+import semver from "semver";
 import { createHash } from "node:crypto";
-import { repositoryPythonTools } from "../scripts/repository-python-tools.mjs";
 
 describe("third-party-material prospective generation", () => {
-  it("binds installed scanner declarations to the native locked package graph", () => {
+  it("binds scanner notices and their inventory to the recorded lock", () => {
     const root = resolve(import.meta.dirname, "..");
     const lock = readFileSync(join(root, "util/scancode-runtime/uv.lock"));
     const inventory = JSON.parse(
@@ -19,31 +19,6 @@ describe("third-party-material prospective generation", () => {
     );
     expect(inventory.lockSha256).toBe(
       createHash("sha256").update(lock).digest("hex"),
-    );
-    const tools = repositoryPythonTools();
-    const parsed = spawnSync(
-      tools.python,
-      [
-        "-I",
-        "-c",
-        "import json,tomllib; from pathlib import Path; p=[x for x in tomllib.loads(Path('util/scancode-runtime/uv.lock').read_text(encoding='utf-8'))['package'] if not x.get('source', {}).get('virtual')]; print(json.dumps({'packages': p, 'sourceBuilt': [x for x in p if x.get('sdist') and not x.get('wheels')]}))",
-      ],
-      { cwd: root, encoding: "utf8", timeout: 30000, windowsHide: true },
-    );
-    expect(parsed.status).toBe(0);
-    const identities = (values) =>
-      values
-        .map(
-          ({ name, version }) =>
-            `${name.toLowerCase().replaceAll(/[-_.]+/gu, "-")}==${version}`,
-        )
-        .sort();
-    const nativeGraph = JSON.parse(parsed.stdout);
-    expect(identities(inventory.components)).toEqual(
-      identities(nativeGraph.packages),
-    );
-    expect(identities(inventory.sourceBuiltComponents)).toEqual(
-      identities(nativeGraph.sourceBuilt),
     );
     for (const component of inventory.components) {
       expect(component.noticeEvidenceStatus).toBe(
@@ -194,14 +169,17 @@ describe("third-party-material prospective generation", () => {
         readFileSync(join(repositoryRoot, "package-lock.json"), "utf8"),
       );
       const name = "@hadden-industries/markdown-quality";
-      expect(manifest.devDependencies[name]).toBe(">=3.0.1");
-      expect(lock.packages[`node_modules/${name}`].bundleDependencies).toEqual(
-        expect.arrayContaining(["@eslint/markdown", "eslint"]),
-      );
+      const range = manifest.devDependencies[name];
+      const lockedTool = lock.packages[`node_modules/${name}`];
+      expect(range).toMatch(/^>=\d+\.\d+\.\d+$/u);
+      expect(lock.packages[""].devDependencies[name]).toBe(range);
+      expect(semver.satisfies(lockedTool.version, range)).toBe(true);
+      expect(lockedTool.dependencies).toMatchObject({
+        "@eslint/markdown": expect.any(String),
+        eslint: expect.any(String),
+      });
       expect(prospective.package.tarballDependenciesBundled).toBe(false);
-      expect(shared.versionOrRevision).toBe(
-        lock.packages[`node_modules/${name}`].version,
-      );
+      expect(shared.versionOrRevision).toBe(lockedTool.version);
       expect(shared.evidenceFiles.map(({ path }) => path)).toEqual(
         expect.arrayContaining([
           "package.json",

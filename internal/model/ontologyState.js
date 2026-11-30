@@ -1,14 +1,18 @@
 import { OWLObjectKind } from "../../model/kinds.js";
 import {
   createOntologyID,
-  IRI,
   isCanonicalStructuralObject,
-  OWLStructuralObject,
+  isPackageStructuralObject,
   StructuralSet,
 } from "../../model/structural.js";
 import { OWLDocumentFormat } from "../../model/owlDocumentFormat.js";
 import { rdfDataFactory } from "../rdfjs/environment.js";
 import { StructuralAxiomSet } from "./axiomSemantics.js";
+import { registerStructuralSnapshot } from "./structuralValidation.js";
+import {
+  isOntologyBuildBuffer,
+  takeOntologyBuildAxioms,
+} from "./ontologyBuildBuffer.js";
 
 const ONTOLOGY_ANNOTATION_KINDS = Object.freeze([OWLObjectKind.ANNOTATION]);
 const IMPORT_DECLARATION_KINDS = Object.freeze([
@@ -29,25 +33,6 @@ const immutableDocumentMetadataSnapshots = new WeakSet();
 const DOCUMENT_FORMAT_BRAND_PROBE_KEY =
   "__owlapi_ontology_state_document_format_brand_probe__";
 
-const isPackageOwnedStructuralObject = (value) => {
-  if (!isCanonicalStructuralObject(value)) {
-    return false;
-  }
-  const prototype = Object.getPrototypeOf(value);
-  if (
-    prototype !== OWLStructuralObject.prototype &&
-    prototype !== IRI.prototype
-  ) {
-    return false;
-  }
-  try {
-    OWLStructuralObject.prototype.structuralKey.call(value);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
 const isPackageOwnedDocumentFormat = (value) => {
   if (
     !Object.isFrozen(value) ||
@@ -67,7 +52,8 @@ const isPackageOwnedDocumentFormat = (value) => {
 };
 
 const isRetainableImmutableMetadataObject = (value) =>
-  isPackageOwnedStructuralObject(value) || isPackageOwnedDocumentFormat(value);
+  (isCanonicalStructuralObject(value) && isPackageStructuralObject(value)) ||
+  isPackageOwnedDocumentFormat(value);
 
 const requireStructuralKind = (value, kinds, name) => {
   if (!isCanonicalStructuralObject(value) || !kinds.includes(value.kind)) {
@@ -269,9 +255,81 @@ export const createImmutableDocumentMetadataSnapshot = (documentMetadata) => {
 };
 
 const mutationDraftRecords = new WeakMap();
+const axiomOrdinals = new WeakMap();
+const EMPTY_FROZEN_ARRAY = Object.freeze([]);
 
-const equalStructuralSets = (left, right) =>
-  left.size === right.size && [...left].every((value) => right.has(value));
+class SnapshotAxiomView {
+  #axioms;
+
+  constructor(axioms) {
+    this.#axioms = axioms;
+    this.length = axioms.size;
+    this.hasNativeKeys = axioms.hasNativeKeys;
+    Object.freeze(this);
+  }
+
+  valueAt(id) {
+    return this.#axioms.valueAt(id);
+  }
+
+  idOfCapturedKey(key) {
+    return this.#axioms.idOfCapturedKey(key);
+  }
+
+  toSet() {
+    return this.#axioms.toSet();
+  }
+
+  [Symbol.iterator]() {
+    return this.#axioms.values();
+  }
+}
+
+/** Read-only access to the axiom table owned by a committed snapshot. */
+export function readSnapshotAxioms(snapshot) {
+  const values = axiomOrdinals.get(snapshot);
+  if (!values) throw new TypeError("Expected an ontology state snapshot");
+  return values;
+}
+
+function createSnapshot(
+  imports,
+  axioms,
+  annotations,
+  documentMetadata,
+  ontologyID,
+  revision,
+  reusedImports,
+  reusedAnnotations,
+) {
+  let materialized;
+  const snapshot = Object.freeze({
+    authoredImportDeclarations:
+      reusedImports ??
+      (imports.size === 0 ? EMPTY_FROZEN_ARRAY : Object.freeze([...imports])),
+    get directAxioms() {
+      return (materialized ??= axioms.toFrozenArray());
+    },
+    directOntologyAnnotations:
+      reusedAnnotations ??
+      (annotations.size === 0
+        ? EMPTY_FROZEN_ARRAY
+        : Object.freeze([...annotations])),
+    documentMetadata,
+    ontologyID,
+    revision,
+  });
+  // Drafts clone the table before their first edit. These ordinals therefore
+  // retain the original order even when a caller holds a previous revision.
+  axiomOrdinals.set(snapshot, new SnapshotAxiomView(axioms));
+  return registerStructuralSnapshot(snapshot, axioms);
+}
+
+const equalStructuralSets = (left, right) => {
+  if (left.size !== right.size) return false;
+  for (const value of left) if (!right.has(value)) return false;
+  return true;
+};
 
 const refreshMutationDraftChangeStatus = (record) => {
   // Compare full sets once at preflight, rather than after every bulk edit.
@@ -285,7 +343,7 @@ const calculateMutationDraftChangeStatus = (record) => {
   if (!record.changesState) return;
   record.changesState =
     (record.axiomsTouched &&
-      !equalStructuralSets(record.directAxioms, record.baseDirectAxioms)) ||
+      !record.directAxioms.sameMembers(record.baseDirectAxioms)) ||
     (record.annotationsTouched &&
       !equalStructuralSets(
         record.directOntologyAnnotations,
@@ -321,6 +379,26 @@ class OntologyStateMutationDraft {
       record.preparedSnapshot = undefined;
     }
     return changed;
+  }
+
+  /** Publish a parser's admitted table in one transfer into a fresh ontology.
+   * Import callbacks may already have edited a Java-profile ontology. In that
+   * case keep their existing axioms and apply the parser's additions in order.
+   */
+  stageBuiltAxioms(buffer) {
+    const record = mutationDraftRecords.get(this);
+    if (!record.open)
+      throw new Error("The ontology state mutation draft is closed");
+    const axioms = takeOntologyBuildAxioms(buffer);
+    if (!axioms.size) return;
+    if (record.directAxioms.size) {
+      for (const axiom of axioms) this.stageAxiomAddition(axiom);
+      return;
+    }
+    record.directAxioms = axioms;
+    record.axiomsTouched = true;
+    refreshMutationDraftChangeStatus(record);
+    record.preparedSnapshot = undefined;
   }
 
   /** Stage exact structural removal, preserving differently annotated axioms. */
@@ -487,7 +565,9 @@ export class OntologyState {
       IMPORT_DECLARATION_KINDS,
       "authoredImportDeclarations",
     );
-    this.#directAxioms = new StructuralAxiomSet(directAxioms);
+    this.#directAxioms = isOntologyBuildBuffer(directAxioms)
+      ? takeOntologyBuildAxioms(directAxioms)
+      : new StructuralAxiomSet(directAxioms);
     this.#directOntologyAnnotations = createStructuralSet(
       directOntologyAnnotations,
       ONTOLOGY_ANNOTATION_KINDS,
@@ -609,32 +689,30 @@ export class OntologyState {
   }
 
   #createCurrentSnapshot() {
-    return Object.freeze({
-      authoredImportDeclarations: Object.freeze([
-        ...this.#authoredImportDeclarations,
-      ]),
-      directAxioms: this.#directAxioms.toFrozenArray(),
-      directOntologyAnnotations: Object.freeze([
-        ...this.#directOntologyAnnotations,
-      ]),
-      documentMetadata: this.#documentMetadata,
-      ontologyID: this.#ontologyID,
-      revision: this.#revision,
-    });
+    return createSnapshot(
+      this.#authoredImportDeclarations,
+      this.#directAxioms,
+      this.#directOntologyAnnotations,
+      this.#documentMetadata,
+      this.#ontologyID,
+      this.#revision,
+    );
   }
 
   #createMutationSnapshot(record) {
-    return Object.freeze({
-      authoredImportDeclarations: Object.freeze([
-        ...record.authoredImportDeclarations,
-      ]),
-      directAxioms: record.directAxioms.toFrozenArray(),
-      directOntologyAnnotations: Object.freeze([
-        ...record.directOntologyAnnotations,
-      ]),
-      documentMetadata: record.documentMetadata,
-      ontologyID: record.ontologyID,
-      revision: record.baseRevision + 1,
-    });
+    return createSnapshot(
+      record.authoredImportDeclarations,
+      record.directAxioms,
+      record.directOntologyAnnotations,
+      record.documentMetadata,
+      record.ontologyID,
+      record.baseRevision + 1,
+      record.importsTouched
+        ? undefined
+        : this.#snapshot.authoredImportDeclarations,
+      record.annotationsTouched
+        ? undefined
+        : this.#snapshot.directOntologyAnnotations,
+    );
   }
 }

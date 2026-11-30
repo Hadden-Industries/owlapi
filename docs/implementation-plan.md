@@ -1,8 +1,7 @@
 # OwlAPI 0.1.0 programme and historical implementation blueprint
 
-> **30 October 2026 publication update:** use the [latest release status](../README.md#release-status) for the published package and channels, and the [current 0.1.0 release roadmap](plans/2026-10-29-0.1.0-release-reconciliation.md) for remaining work, sequencing, scope and evidence disposition.
-> rc.3 is published with both behavior profiles, the authorized Node transport, refreshed tooling and bounded performance acceptance; stable 0.1.0 is not.
-> The roadmap records its successful publication and the owner's explicit exception for the incomplete historical Java-profile security review; neither complete security coverage nor full performance parity is claimed.
+> For usage, see the [installation guide](../README.md#install), the [0.1.0 release notes](../CHANGELOG.md#010), and the [migration guide](migration/0.1.0-java-api-parity.md).
+> The [0.1.0 roadmap](plans/2026-10-29-0.1.0-release-reconciliation.md) records the earlier work and decisions, including the rc.3 publication, its measured performance scope, and the specific exception for the incomplete historical Java-profile security review.
 > The roadmap distinguishes published APIs, implemented but unpublished APIs, unresolved required work and deferred capabilities.
 > Both `java-owlapi-5.5.1` and `normative-v1`, semantic/performance admission, latest applicable dependencies and the selected [Java toolchain](development/java-toolchain.md) are explicit continuation obligations.
 > The [release and CI evidence reconciliation](plans/2026-10-29-release-and-ci-evidence-reuse.md) records source-grounded lessons from JSON Quality and maps them to existing OwlAPI controls.
@@ -1380,7 +1379,7 @@ The import map belongs to the application because its base URL, CSP, hosting lay
 `owlapi` therefore supplies a generated, tested reference example but does not install a global map, publish a universal map as package metadata, or introduce a sixth public subpath.
 The example is merged inline into the consuming document as required by the HTML import-map model.
 
-Phase 19 uses exact `@jspm/generator@2.16.3` under §2.46 as release/development tooling to trace static imports and statically analyzable literal `import()` calls from the packed package. Its provider is `jspm.io`, its environment is `production`/`browser`/`module`, and integrity metadata is mandatory. The exact generator version and development-dependency/configuration diff remain subject to the configuration approval in §17.26.1.
+Phase 19 uses the generator and lockfile selection in §2.46 to trace static imports and statically analyzable literal `import()` calls from the packed package. Its provider is `jspm.io`, its environment is `production`/`browser`/`module`, and SHA-384 integrity metadata is required for the provider closure. The exact generator version and development-dependency/configuration diff remain subject to the configuration approval in §17.26.1.
 Neither the generator nor provider is a production dependency or a URL hard-coded into package source.
 
 The reference path **MUST** prove the actual accepted capability surface rather than a reduced no-build edition.
@@ -1809,12 +1808,13 @@ When confidentiality, safety or law requires removing otherwise immutable public
 
 ### 2.34 Decision: separate audit visibility from a strict, reviewable release gate
 
-Every release candidate **MUST** retain both:
-
-1. a full dependency-graph `npm audit --json` result covering production and development dependencies; and
-2. a blocking production-tree result equivalent to `npm audit --omit=dev --audit-level=high` against the exact accepted lockfile.
-
-The first preserves complete visibility; the second gives the release gate a deterministic minimum threshold.
+Every release candidate **MUST** run both a full dependency-graph audit covering production and development dependencies and a blocking production-tree audit equivalent to `npm audit --omit=dev --audit-level=high` against the exact accepted lockfile.
+At release admission the protected OwlAPI workflow refreshes applicable advisory decisions against the exact retained producer and recipient graphs.
+For routine passes retain the release subject, original lock or recoverable graph identity, audit scope, policy revision, observation time, original job and disclosure-cleared project decision.
+Keep routine progress in native Actions logs or step summaries. Upload exact bytes only for an identified later verifier. Release-wide proof may index a shared original once.
+Full npm responses are transient during routine evaluation. Retain an original privately only for a documented exception, active investigation or explicit retention obligation, under its authorised access and disposal rules.
+A future auditor can verify the historical release decision and perform a new audit. Re-scoring the original provider response requires an applicable retained original.
+This prospective retention amendment was accepted on 26 November 2026 and governs references to audit retention elsewhere in this plan.
 An unavailable audit service is retried and diagnosed but is not converted into a passing or `NOT_RUN` result for a public release.
 Audit output is evidence, not an instruction to mutate the tree.
 `npm audit fix`, `npm audit fix --force` and equivalent automatic remediation **MUST NOT** run against release inputs; corrections use the exact-pin, one-foundational-runtime-per-pull-request process in §2.32.
@@ -2183,7 +2183,9 @@ No workflow follows `latest` or silently updates the release CLI.
 
 ### 2.46 Decision: use JSPM only as the exact-pinned reference import-map tool and provider
 
-Phase 19 **MUST** add exact `@jspm/generator@2.16.3` as a development dependency and configure the named reference-generation npm script with:
+The [25 November 2026 browser integrity amendment](adr/0014-browser-provider-integrity.md) binds first-party bytes at tarball admission and fixture source selection, limits map integrity to the provider closure and governs exact same-URL replacement approvals.
+
+Phase 19 **MUST** use the locked `@jspm/generator` development dependency (`2.18.0` at the amendment) and configure the named reference-generation npm script with:
 
 ```js
 {
@@ -2193,19 +2195,18 @@ Phase 19 **MUST** add exact `@jspm/generator@2.16.3` as a development dependency
 }
 ```
 
-The generator links the seven entry points from the unpacked retained `owlapi` tarball and traces their static and statically analyzable literal dynamic-import closure.
-`owlapi` itself therefore remains the locally inspected candidate; only browser-loadable third-party dependency resolutions use the provider.
-The checked reference map names all seven public specifiers, exact package versions, scopes where required and integrity metadata for every provider asset that can carry it.
+Preparation verifies the retained tarball's SHA-256 before installing it and checks the installed package identity. The generator links the browser fixture and public entry points from that installation and traces their static and statically analyzable literal dynamic-import closure.
+The checked reference map names the browser public specifiers, exact package versions and scopes where required. Its SHA-384 pins cover the JSPM module URLs in the trace, including relative transitive imports. Preparation admits local targets and scopes against the installed package and the explicit staging list. Tarball admission and the producing revision identify the first-party inputs.
 It uses documented upstream browser ESM entry points where available.
 Generation fails on a floating version, missing public root, unresolved lazy import, unresolved CommonJS/UMD execution at browser runtime or integrity omission.
 An audited provider conversion of a private CommonJS dependency is permitted only when the converted module and every introduced shim are explicit members of the governed closure rather than hidden runtime behavior.
 
 The repository commits the small version-specific reference map and generator configuration, not downloaded provider modules or a package-owned universal map.
-The required Playwright job hydrates the exact resolved module closure, checks every response against the generated integrity metadata and creates an ephemeral, mechanically equivalent local mirror/map for Chromium, Firefox and WebKit.
+The required Playwright route compares the full projected map with the checked reference map and checks each unredirected HTTP 200 provider response against the reviewed SHA-384 pin before mirroring it. It injects the provider pins at the corresponding mirror URLs. Chromium, Firefox and WebKit qualify the installed package through the native import map, bundler and worker.
 Mirroring does not perform another source transformation after the provider has supplied the governed ESM graph.
 The release gate inventories and reviews every provider conversion and shim exactly like any other third-party release input.
 
-The hydrated mirror remains excluded from package source and the npm tarball, but the exact candidate's release evidence **MUST** retain a content-addressed archive of that qualified closure together with its URL-to-digest, integrity, licence and conversion/shim manifest. Routine three-engine qualification uses the verified local archive; one separately identified networked proof confirms that the public provider URLs still supply the governed bytes. The evidence archive is reproducibility material, not a maintained second source tree or a provider availability guarantee. It may be reused only when the candidate, exports, direct and transitive dependency graph, generator/configuration, provider URLs and every recorded digest are identical.
+The exact candidate's release evidence **MUST** retain a content-addressed archive of the hydrated closure with its URL-to-digest, integrity, licence and conversion/shim manifest. Keep the mirror outside package source and the npm tarball. Run three-engine qualification against the verified local mirror and record the networked hydration that supplied its governed bytes. The evidence archive supports reproducibility for identical candidate, exports, dependency graph, generator configuration, provider URLs and recorded digests. Provider availability remains a separate observation.
 
 Each exact candidate **MUST** establish at least one successful generation or a mechanically proven reproduction from unchanged package exports, dependencies, provider configuration, generator version and integrity graph; hydrate and integrity-check the complete closure; and pass the local-mirror semantic suite.
 Inability to establish that proof is `EXTERNAL_BLOCKED` and prevents publication.
@@ -2218,7 +2219,7 @@ Provider module retrieval is application-directed code loading, not package tele
 
 No `es-module-shims`, import-map polyfill, CDN client or generated provider bundle enters the package runtime or tarball.
 A future change of generator or provider requires an exact configuration/dependency review, regenerated map, licence/security review, new evidence archive and the complete three-engine map suite.
-A provider byte or URL change for otherwise unchanged governed inputs is reported as drift and fails closed; it is never accepted by silently refreshing the checked map, integrity value or evidence archive.
+A provider byte or URL change for otherwise unchanged governed inputs fails routine preparation. An explicit refresh with a changed pin at an existing URL requires a one-to-one approval record bound to the starting map's SHA-256 and each exact old and new pin, supported by independently authenticated replacement bytes and a maintainer decision. Stage the evidence before atomically replacing the reviewed map and publish the success manifest last. Retain the approval and requalify the exact candidate in all three engines.
 
 ### 2.47 Decision: fix the SBOM and evidence-schema toolchain
 
@@ -7005,9 +7006,9 @@ Under §2.57, three separate `ubuntu-24.04` jobs each install only the selected 
 
 All three fixtures install the retained tarball as an ordinary dependency.
 They must not use a workspace, source alias, repository-relative package import or unexported path.
-The import-map fixture additionally uses `scripts/generate-reference-import-map.mjs` to trace the seven public roots and their static/literal-dynamic production closure with exact `@jspm/generator@2.16.3` and the §2.46 `jspm.io`/`production`+`browser`+`module`/integrity configuration. Link the six roots from the unpacked retained tarball and use the provider only for the browser-loadable external closure. Commit a human-reviewable version-pinned map example for the current package version, inject its JSON inline before the first dependent module, and make the generated-vs-reviewed comparison a package gate. Do not inject `es-module-shims`. Fail on an unpinned package URL, missing integrity metadata, an omitted public root, an unresolved lazy import, unresolved CommonJS/UMD semantics reaching browser execution, an unregistered provider conversion/shim, or a stale mapping.
+The import-map fixture uses `scripts/prepare-browser-consumers.mjs` to verify the retained tarball and trace the staged fixture and browser public roots with the locked §2.46 JSPM configuration. Commit a version-pinned reference map with the static and dynamic provider closure and its SHA-384 pins. Compare the generated projection with the reviewed map and inject the local mirror map inline before the first dependent module. Do not inject `es-module-shims`. Fail on an unclassified URL, inadequate provider pin coverage, an omitted public root, an unresolved lazy import, unresolved CommonJS/UMD semantics reaching browser execution, an unregistered provider conversion/shim, or a stale mapping.
 
-Before browser execution, hydrate every referenced provider module, validate its bytes against the generated integrity metadata and build the ephemeral local mirror/map required by §2.46 without an additional project-owned source transformation.
+Before browser execution, hydrate every traced provider module and verify its bytes against the reviewed integrity pins. Preserve the provider hashes at the mirror URLs in the injected map and retain the manifest, generated map, mirror inventory and browser receipts for the producing revision and tarball under §2.46.
 Run the native document test against that local mirror in every required engine.
 Establish one successful exact-candidate public-provider proof before publication; classify inability to establish it as `EXTERNAL_BLOCKED`.
 After that proof exists, report a later fresh public-URL health observation separately so a transient outage is neither a product failure nor a false availability guarantee.
@@ -7199,7 +7200,7 @@ Consumer verification **MUST** cover at least:
 - exact agreement among `engines`, the RC's date-pinned §2.20 browser query/ resolved-data record, the README's §2.22 environment statuses, CI matrix and recorded required/extended results;
 - regeneration of the version-pinned reference import map from the retained package with the exact §2.46 generator/provider/environment configuration, including closure/public-root agreement, complete integrity metadata, governed provider conversions/shims, the required exact-candidate provider proof, separately classified live-URL observation and mechanically equivalent local-mirror execution;
 - the §2.44 instrumented complete-closure import-purity and production tree- shaking proofs, plus no network request during package import, manager construction or representative local OWL-native, RDF/XML, Turtle and JSON-LD parsing under §2.42;
-- production-only dependency installation plus the blocking §2.34 audit, the retained full dependency-graph JSON audit and validated active exceptions;
+- production-only dependency installation plus the blocking §2.34 audit, the cleared full-graph audit decision and exact input binding and validated active exceptions;
 - the exact §2.47/§2.54 separate-workspace, reproducible, validated, unflattened/full-PURL CycloneDX 1.6 library SBOM whose dependency graph agrees with the installed production subject inventory, lockfile, packed inventory and licence/notices, plus Draft 2020-12 validation through exact `ajv@8.20.0`/`ajv-formats@3.0.1` of every release/governance record;
 - installed size plus initial and lazy browser bundle sizes against the approved budgets; and
 - absence of any undeclared file-system, Java, WebVOWL or network dependency;
@@ -10978,7 +10979,7 @@ The final architectural rules are:
 
 > **All six semantic runtime foundations are exact-pinned in the initial manifest and source lockfile: `@rdfjs/data-model@2.1.2`, `@rdfjs/dataset@2.0.3`, `@xmldom/xmldom@0.9.12`, `jsonld@9.0.0`, `n3@2.3.0` and `rdfxml-streaming-parser@3.3.0`. The three advances from the earlier staging pins were qualified together in WebVOWL on 24 August 2026 through one explicitly approved combined gate that retained dependency-specific evidence; Phase 19 carries that proven baseline forward. Dependabot supplies weekly and security proposals, not auto-merges: every later foundational runtime update is isolated and fully gated, compatible development tooling may be grouped, major tooling and full-SHA Action updates remain separately reviewable, and no parallel Renovate authority is introduced.**
 
-> **Every candidate retains a full dependency-graph audit and passes the high/critical production threshold; pull requests receive the exact §2.56 full-SHA dependency-review Action with runtime scope, high severity, read-only/no-comment policy and no Action-level licence gate. Reachable critical findings cannot be waived, false-positive/non-applicability exceptions are machine-readable and expire within 30 days, release-path development findings block, and no automatic audit fix mutates reviewed inputs.**
+> **Every candidate records its full-graph advisory decision under §2.34 and passes the high/critical production threshold; pull requests receive the exact §2.56 full-SHA dependency-review Action with runtime scope, high severity, read-only/no-comment policy and no Action-level licence gate. Reachable critical findings cannot be waived, false-positive/non-applicability exceptions are machine-readable and expire within 30 days, release-path development findings block, and no automatic audit fix mutates reviewed inputs.**
 
 > **The public repository enables CodeQL JavaScript default setup/default queries, requires complete high/critical code-scanning results on `main`, and separately retains dependency review. Secret scanning and push protection prevent supported credentials entering public history; a real exposure is rotated/revoked as an incident. Source-analysis exceptions are distinct, machine-readable and expire within 30 days, while reachable critical findings have no ordinary waiver.**
 
@@ -11174,13 +11175,11 @@ This architecture and delivery contract provides:
 
 Most importantly, it makes `owlapi` a genuine **OWL abstraction**, not merely a relocated collection of format converters.
 
-## Python development tooling effective policy (10 October 2026)
+## Python development tooling effective policy (26 November 2026)
 
-[The Python 3.15 migration plan](plans/python-3.15-development-tools.md) supersedes earlier interpreter and tool selections for current development execution.
-Both Python projects require `>=3.15.0`; exact qualification initially uses stable 3.15.0, uv 0.13.0 and Ruff 0.17.0.
-ScanCode 32.5.0 and its locked native dependencies are built without patches from a separate runtime/build graph with the owner's scoped Beartype 0.23.0rc2 exception.
-Reassess upon a compatible stable Beartype release.
-Native checkout-local bootstrap supplies CI's exact interpreter without PATH or registry changes.
+[The October migration plan](plans/python-3.15-development-tools.md) records the original Python 3.15 qualification.
+Python tooling now belongs to ScanCode. Its jobs select CPython from `.python-version` with GitHub's setup-python action and install the scanner and build dependencies from `util/scancode-runtime/uv.lock` into an isolated environment.
+Source checks use the npm toolchain. Reconsider Python linting when the repository adds Python source.
 
 Windows and Linux CI must execute the real scanner qualifier against independent historical observations; full acquisition remains governed by the existing release/extended lanes.
 Historical Python 3.14 evidence retains its original recorded identity.

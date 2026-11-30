@@ -55,11 +55,9 @@ The local executable and native properties have been observed on the selected JD
 Do not relax a strict environment validator to accept any Java 25 merely to make the new version run.
 Changed JDK inputs invalidate incompatible build-product or qualification reuse.
 
-Python follows the same ownership principle: [`.python-version`](../../.python-version) is its single editable selection.
-`scripts/development-tool-policy.mjs` derives the interpreter version, minor line and Ruff target; both native bootstraps consume that reader.
-After changing the Python pin, run `node scripts/sync-python-target.mjs --write` to project `requires-python` into both native projects and `target-version` into Ruff, then regenerate the two locks with uv.
-
-`npm run check:python-tools` and the projection tests reject drift; generated TOML constraints and historical scanner observations are not independent version declarations.
+GitHub's setup-python action reads [`.python-version`](../../.python-version) for ScanCode jobs.
+After changing the pin, run `node scripts/sync-python-target.mjs --write` to update the scanner's `requires-python`, then regenerate its lock with `uv lock --project util/scancode-runtime`.
+The scanner checks the supplied interpreter against the exact pin before installing packages.
 The file-based pattern follows the local Universal Ontology Java setup and JSON Quality/Markdown Quality Python readers; no runtime controller is imported from those repositories.
 
 ## Historical evidence and semantic authority
@@ -93,3 +91,23 @@ The new mode requires the same nonempty ordered artifact classpath and preserves
 
 The observations retain actual executable/release-file digests and runtime properties.
 They do not establish hosted Linux acquisition, a new source-build reconstruction, frozen-candidate acceptance or publication readiness.
+
+For a JDK patch comparison, capture both versions on the same operating system with the same ordered JARs and probe inputs.
+Java OWLAPI's Turtle banner writer calls `PrintWriter.println`, which uses the platform line separator.
+In the November replay, four CRLF endings accounted for the entire difference between a 986-byte Windows document and a 982-byte Linux document.
+Two other probes reported the corresponding character-count differences.
+Keep the platform-specific bytes in the evidence.
+The selected-API verifier recognizes platform separators in generated temporary filename arguments and still checks the filename and saved ontology bytes.
+[Java OWLAPI 5.5.1 Turtle renderer](https://github.com/owlcs/owlapi/blob/owlapi-parent-5.5.1/parsers/src/main/java/org/semanticweb/owlapi/rdf/turtle/renderer/TurtleRenderer.java) · [Java `PrintWriter` contract](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/PrintWriter.html) · [November comparison evidence](../compatibility/2026-11-25-corpus-qualification.json)
+
+The Linux x64 behavior reference binds the earlier Temurin executable, all 64 ordered JARs and each available probe to the original inventory.
+Both patches produced the same 27 behavior observations on Linux.
+Replacing a Linux Turtle document with its Windows output fails the same-release comparison.
+The remaining registered observation is held pending upstream investigation.
+[Linux reference capture](java-toolchain/temurin-25.0.5-linux-x64-behavior.json) · [Open native observation](https://github.com/owlcs/owlapi/issues/1187)
+
+One additional observation differed between the Windows and Linux captures.
+Five parser-factory entries exchanged positions within tied priority groups 9 and 16.
+The factory names, priorities and other behavioral rows matched.
+The same-release verifier preserves the observed order.
+[Java OWLAPI priority collection](https://github.com/owlcs/owlapi/blob/owlapi-parent-5.5.1/api/src/main/java/org/semanticweb/owlapi/util/PriorityCollection.java)

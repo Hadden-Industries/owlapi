@@ -12,10 +12,15 @@ import { tmpdir } from "node:os";
 import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import {
+  documentationArchive,
+  documentationSources,
+} from "./fixtures/documentation-candidate.mjs";
+import {
   projectPackageVersion,
   VERSION_PROJECTION_PATHS,
   synchronizePackageVersion,
 } from "./project-package-version.mjs";
+import { inspectReleaseDocumentation } from "./release-documentation.mjs";
 
 const manifest = JSON.parse(readFileSync("package.json", "utf8"));
 const sources = () =>
@@ -42,7 +47,11 @@ test("a future candidate propagates without transferring approval, first-release
   files["untouched-history.json"] =
     '{"version":"0.1.0-rc.2","approval":"retained"}';
   const input = structuredClone(files);
-  const future = { ...manifest, version: "0.1.0-rc.9" };
+  const future = {
+    ...manifest,
+    version: "0.1.0-rc.9",
+    publishConfig: { ...manifest.publishConfig, tag: "pilot" },
+  };
   const output = await projectPackageVersion(files, future);
   expect(files).toEqual(input);
   expect(output["untouched-history.json"]).toBe(
@@ -67,7 +76,9 @@ test("a future candidate propagates without transferring approval, first-release
     packageVersion: "0.1.0-rc.9",
   });
   expect(output["API.md"]).toContain("`@hadden-industries/owlapi` 0.1.0-rc.9.");
-  expect(output["API.md"]).toContain("first public release target 0.1.0-rc.3");
+  expect(output["API.md"]).toContain(
+    "First public release target: `0.1.0-rc.3`",
+  );
   expect(json(output, publicationPath)).toMatchObject({
     coordinate: "@hadden-industries/owlapi@0.1.0-rc.9",
     enabled: false,
@@ -86,6 +97,50 @@ test("a future candidate propagates without transferring approval, first-release
   expect(await projectPackageVersion(output, future)).toEqual(output);
 });
 
+test("README links follow the supplied manifest inline and current source must enable their projection", async () => {
+  const files = sources();
+  const moved = {
+    ...manifest,
+    version: "0.1.7",
+    repository: {
+      ...manifest.repository,
+      url: "git+https://github.com/example/moved.git",
+    },
+  };
+  const output = await projectPackageVersion(files, moved);
+  expect(output["README.md"].split("\n## Install\n")[0]).toContain(
+    "[Compare Java and JavaScript](#compare-java-and-javascript)",
+  );
+  expect(output["README.md"]).toContain(
+    "[Download the release report](https://github.com/example/moved/blob/v0.1.7/docs/performance/java-js-comparison/index.html?raw=true)",
+  );
+  expect(output["README.md"]).toContain(
+    "[Read the release study](https://github.com/example/moved/blob/v0.1.7/docs/performance/ontology-load-profiling/README.md)",
+  );
+  expect(output["README.md"]).toContain(
+    "[Open the checkout report](./docs/performance/java-js-comparison/index.html)",
+  );
+  expect(output["README.md"]).toContain(
+    "[Upgrade or migrate](#upgrade-or-migrate)",
+  );
+  expect(output["README.md"]).toContain(
+    "[read the release migration guide](https://github.com/example/moved/blob/v0.1.7/docs/migration/0.1.0-java-api-parity.md)",
+  );
+  expect(output["README.md"]).toContain(
+    "[Browse GitHub releases](https://github.com/example/moved/releases)",
+  );
+  expect(output["README.md"]).toContain(
+    "[runtime support policy](https://github.com/example/moved/blob/main/docs/release/runtime-policy.json)",
+  );
+  files["README.md"] = files["README.md"].replace(
+    "<!-- release-documentation:repository-links -->",
+    "",
+  );
+  await expect(projectPackageVersion(files, manifest)).rejects.toThrow(
+    /missing.*repository-links/u,
+  );
+});
+
 test("same-coordinate synchronization preserves the exact existing approval record", async () => {
   const files = sources();
   const output = await projectPackageVersion(files, manifest);
@@ -95,21 +150,47 @@ test("same-coordinate synchronization preserves the exact existing approval reco
   expect(await synchronizePackageVersion()).toEqual([]);
 });
 
-test("stable projection requires an explicit channel choice and retains closed historical channel rules", async () => {
+test("stable projection produces release-ready package docs and retains closed historical channel rules", async () => {
   const files = sources();
-  const stable = { ...manifest, version: "0.1.0" };
+  const stable = {
+    ...manifest,
+    version: "0.1.0",
+    publishConfig: { ...manifest.publishConfig, tag: "next" },
+  };
   await expect(projectPackageVersion(files, stable)).rejects.toThrow(
     /publishConfig.tag/,
   );
-  stable.publishConfig = { ...stable.publishConfig, tag: "latest" };
+  stable.publishConfig = { ...stable.publishConfig, tag: "pilot" };
   const output = await projectPackageVersion(files, stable);
+  const documents = documentationSources();
+  for (const path of Object.keys(documents)) {
+    if (Object.hasOwn(output, path)) documents[path] = output[path];
+  }
+  const result = inspectReleaseDocumentation(
+    documentationArchive(documents, [], stable),
+    stable,
+    documents,
+  );
+  expect(result.coordinate).toBe("@hadden-industries/owlapi@0.1.0");
+  expect(result.notes).toContain("OwlAPI's first stable release");
+  expect(documents["README.md"]).toContain(
+    'npm install --save-exact "owlapi@npm:@hadden-industries/owlapi@0.1.0"',
+  );
+  expect(documents["README.md"]).toContain("/vendor/owlapi/0.1.0/index.js");
+  expect(documents["README.md"]).not.toMatch(
+    /after it is published|0\.1\.0-rc/u,
+  );
+  expect(documents["API.md"]).not.toContain("Release status: PRERELEASE");
+  expect(documents["docs/compatibility/java-api-surface.md"]).not.toContain(
+    "COMPLETE / PRERELEASE",
+  );
   const ajv = new Ajv2020({ allErrors: true, strict: true });
   addFormats(ajv);
   const validate = ajv.compile(
     json(output, "docs/release/publication-control.schema.json"),
   );
   const control = json(output, "docs/release/publication-control.json");
-  expect(control.channel).toBe("latest");
+  expect(control.channel).toBe("pilot");
   expect(validate(control)).toBe(true);
   expect(validate({ ...control, channel: "next" })).toBe(false);
   const historical = JSON.parse(
@@ -134,11 +215,12 @@ test("manifest identity is loaded from the checkout, rejects other candidates an
   const directory = mkdtempSync(join(tmpdir(), "owlapi-version-identity-"));
   try {
     mkdirSync(join(directory, "scripts"));
-    copyFileSync(
-      "scripts/package-identity.mjs",
-      join(directory, "scripts", "package-identity.mjs"),
-    );
-    for (const name of ["npm-semver.mjs", "assert-workflow-runtime.mjs"])
+    for (const name of [
+      "package-identity.mjs",
+      "release-identity.mjs",
+      "npm-semver.mjs",
+      "assert-workflow-runtime.mjs",
+    ])
       copyFileSync(join("scripts", name), join(directory, "scripts", name));
     const run = () =>
       execFileSync(
@@ -152,7 +234,7 @@ test("manifest identity is loaded from the checkout, rejects other candidates an
       );
     writeFileSync(
       join(directory, "package.json"),
-      JSON.stringify({ name: manifest.name, version: "0.1.0-rc.9" }),
+      JSON.stringify({ ...manifest, version: "0.1.0-rc.9" }),
     );
     expect(run().trim()).toBe("0.1.0-rc.9");
     writeFileSync(join(directory, "package.json"), JSON.stringify(manifest));
@@ -164,6 +246,17 @@ test("manifest identity is loaded from the checkout, rejects other candidates an
       );
       expect(run).toThrow(/invalid package identity/);
     }
+    writeFileSync(
+      join(directory, "package.json"),
+      JSON.stringify({
+        ...manifest,
+        repository: {
+          ...manifest.repository,
+          url: "git+https://github.com/example/owlapi.git",
+        },
+      }),
+    );
+    expect(run).toThrow(/invalid package identity/);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

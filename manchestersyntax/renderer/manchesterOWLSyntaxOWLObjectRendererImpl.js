@@ -2,7 +2,7 @@ import { XSD_NAMESPACE as XSD } from "../../internal/rdfjs/vocabulary.js";
 import { ResourceLimitError } from "../../io/errors.js";
 import { ENTITY_KINDS, OWLObjectKind as K } from "../../model/kinds.js";
 import { sortedDisplayObjects } from "../../internal/model/structuralDisplayOrder.js";
-import { validateStructuralGraph } from "../../internal/model/structuralValidation.js";
+import { checkStructuralGraphLimits } from "../../internal/model/structuralValidation.js";
 import { SimpleShortFormProvider } from "../../util/simpleShortFormProvider.js";
 import { OntologyBehaviorContext } from "../../internal/behavior/ontologyBehaviorContext.js";
 
@@ -90,7 +90,7 @@ const renderers = Object.freeze({
           ? enclosed(render(operand))
           : render(operand),
       )
-      .join(context.axiom ? " and " : "\n and "),
+      .join(context.inlineIntersections ? " and " : "\n and "),
   [K.OBJECT_UNION_OF]: (value, render) =>
     sortedDisplayObjects(value.operands)
       .map((operand) =>
@@ -263,7 +263,7 @@ export class ManchesterOWLSyntaxOWLObjectRendererImpl {
       this.#behaviorContext.behaviorProfileDefinition.computationResourcePolicy
         .manchesterRenderingLimits;
     try {
-      validateStructuralGraph(
+      checkStructuralGraphLimits(
         object,
         supportedKinds,
         limits.maxDepth,
@@ -279,8 +279,11 @@ export class ManchesterOWLSyntaxOWLObjectRendererImpl {
     const labels = new Map();
     const usedLabels = new Set();
     let nextAnonymousLabel = 0;
+    const axiom = object.kind.endsWith("Axiom");
     const context = {
-      axiom: object.kind.endsWith("Axiom"),
+      axiom,
+      inlineIntersections:
+        axiom || this.getBehaviorProfileId() === "java-owlapi-5.5.1",
       anonymous(value) {
         const key = value.structuralKey();
         if (!labels.has(key)) {

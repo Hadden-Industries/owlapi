@@ -1,5 +1,9 @@
 import { setTimeout as delay } from "node:timers/promises";
 
+// Retirement reads the complete list of open PRs and rechecks the original PR by number.
+const retirementPullPath =
+  /^\/pulls(?:\/[1-9]\d*|\?state=open&per_page=100&page=[1-9]\d*)$/u;
+
 const transientReadCodes = new Set([
   "ECONNRESET",
   "ECONNREFUSED",
@@ -83,7 +87,12 @@ export const createRepositoryReader = ({
     Object.assign(new Error("GitHub evidence lookup budget exhausted."), {
       code: "LOOKUP_LIMIT_EXCEEDED",
     });
-  return async (path, { budgetMs: operationBudget } = {}) => {
+  return async (
+    path,
+    { budgetMs: operationBudget, retryArtifact404 = false } = {},
+  ) => {
+    if (retryArtifact404 && !/^\/actions\/artifacts\/[1-9]\d*$/u.test(path))
+      throw new Error("Visibility retries require an exact artifact ID.");
     if (
       operationBudget !== undefined &&
       (!Number.isFinite(operationBudget) ||
@@ -96,9 +105,10 @@ export const createRepositoryReader = ({
       now() + (operationBudget ?? Infinity),
     );
     if (
-      !/^(?:\/immutable-releases|\/(?:commits|actions|git|attestations|releases|deployments)(?:\/|\?)[A-Za-z0-9_./?=&%-]+)$/u.test(
-        path,
-      ) ||
+      (!retirementPullPath.test(path) &&
+        !/^(?:\/immutable-releases|\/(?:commits|actions|git|attestations|releases|deployments|code-scanning|rulesets|branches|check-runs)(?:\/|\?)[A-Za-z0-9_./?=&%-]+)$/u.test(
+          path,
+        )) ||
       path.includes("..")
     ) {
       throw new Error("Unexpected GitHub evidence path.");
@@ -127,6 +137,7 @@ export const createRepositoryReader = ({
         );
         if (!response.ok) {
           const retryable =
+            (retryArtifact404 && response.status === 404) ||
             [408, 500, 502, 503, 504].includes(response.status) ||
             rateLimitedRead(response);
           throw Object.assign(
@@ -175,3 +186,108 @@ export const createRepositoryReader = ({
     }
   };
 };
+
+/** Read a run's complete artifact inventory, including matrices larger than one page. */
+export async function readRunArtifacts(read, runId) {
+  if (!/^[1-9]\d*$/u.test(String(runId)))
+    throw new Error("Invalid artifact run ID");
+  return readArtifactInventory(read, "/actions/runs/" + runId + "/artifacts");
+}
+export async function readArtifactInventory(read, path = "/actions/artifacts") {
+  const artifacts = [];
+  let total;
+  for (let page = 1; page <= 20; page++) {
+    const data = await read(path + "?per_page=100&page=" + page);
+    total ??= data.total_count;
+    if (
+      !Number.isSafeInteger(total) ||
+      total !== data.total_count ||
+      !Array.isArray(data.artifacts)
+    )
+      throw new Error("Unstable artifact inventory");
+    artifacts.push(...data.artifacts);
+    if (
+      artifacts.length === total &&
+      new Set(artifacts.map((a) => a.id)).size === total
+    )
+      return artifacts;
+    if (data.artifacts.length !== 100) break;
+  }
+  throw new Error("Incomplete artifact inventory");
+}
+
+/** The run listing may lag an upload receipt. Retry absence only after the exact IDs resolve to this run. */
+export async function readAcknowledgedInventory(
+  read,
+  runId,
+  requiredIds,
+  sleep = delay,
+) {
+  let inventory = await readRunArtifacts(read, runId);
+  const missing = requiredIds.filter(
+    (id) => !inventory.some((a) => String(a.id) === id),
+  );
+  if (!missing.length) return inventory;
+  const acknowledged = [];
+  for (const id of missing) {
+    if (!/^[1-9]\d*$/u.test(id))
+      throw new Error("Invalid acknowledged artifact ID");
+    const record = await read("/actions/artifacts/" + id, {
+      retryArtifact404: true,
+    });
+    if (
+      String(record.id) !== id ||
+      String(record.workflow_run?.id) !== String(runId) ||
+      record.expired !== false
+    )
+      throw new Error("Unqualified acknowledged artifact");
+    acknowledged.push(record);
+  }
+  for (const wait of [1000, 2000]) {
+    await sleep(wait);
+    inventory = await readRunArtifacts(read, runId);
+    if (requiredIds.every((id) => inventory.some((a) => String(a.id) === id))) {
+      for (const record of acknowledged) {
+        const listed = inventory.find((a) => a.id === record.id);
+        if (
+          !listed ||
+          listed.name !== record.name ||
+          listed.digest !== record.digest ||
+          listed.size_in_bytes !== record.size_in_bytes ||
+          listed.expired !== false
+        )
+          throw new Error("Conflicting acknowledged artifact inventory");
+      }
+      return inventory;
+    }
+  }
+  throw new Error("Acknowledged artifacts missing from original run inventory");
+}
+
+export async function readWorkflowRuns(read, filename) {
+  const path =
+    filename === undefined
+      ? "/actions/runs"
+      : "/actions/workflows/" + filename + "/runs";
+  const runs = [];
+  const ids = new Set();
+  let expected;
+  for (let page = 1; ; page++) {
+    const data = await read(path + "?per_page=100&page=" + page);
+    expected ??= data.total_count;
+    if (
+      !Number.isSafeInteger(expected) ||
+      expected !== data.total_count ||
+      !Array.isArray(data.workflow_runs)
+    )
+      throw new Error("Workflow history changed during enumeration");
+    for (const run of data.workflow_runs) {
+      if (ids.has(run.id)) throw new Error("Duplicate workflow run");
+      ids.add(run.id);
+      runs.push(run);
+    }
+    if (runs.length === expected) return runs;
+    if (data.workflow_runs.length !== 100 || runs.length > expected)
+      throw new Error("Incomplete workflow history");
+  }
+}

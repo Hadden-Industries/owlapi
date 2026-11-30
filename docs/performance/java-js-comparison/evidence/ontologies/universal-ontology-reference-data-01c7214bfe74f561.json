@@ -1,0 +1,1548 @@
+{
+  "id": "universal-ontology/reference-data",
+  "javaSeries": {
+    "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+    "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96",
+    "cold": [
+      {
+        "axioms": 7579,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 38423616,
+            "peakRssBytes": 107536384,
+            "phase": "before",
+            "rssBytes": 107536384
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 69605568,
+            "peakRssBytes": 226045952,
+            "phase": "after",
+            "rssBytes": 202125312
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-0",
+        "status": "completed",
+        "wallNanos": [
+          396381600
+        ]
+      },
+      {
+        "axioms": 7579,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 37899328,
+            "peakRssBytes": 108212224,
+            "phase": "before",
+            "rssBytes": 108212224
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 69702944,
+            "peakRssBytes": 237404160,
+            "phase": "after",
+            "rssBytes": 205361152
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-1",
+        "status": "completed",
+        "wallNanos": [
+          398383300
+        ]
+      },
+      {
+        "axioms": 7579,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 37391440,
+            "peakRssBytes": 107798528,
+            "phase": "before",
+            "rssBytes": 107798528
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 69060800,
+            "peakRssBytes": 230268928,
+            "phase": "after",
+            "rssBytes": 202854400
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-2",
+        "status": "completed",
+        "wallNanos": [
+          399506800
+        ]
+      }
+    ],
+    "warm": {
+      "axioms": 7579,
+      "checkpoints": [],
+      "networkAttempts": 0,
+      "sampleId": "java-warm-0",
+      "status": "completed",
+      "wallNanos": [
+        132367900,
+        95222300,
+        69177200,
+        58101500,
+        57109300
+      ]
+    },
+    "basis": "c7dc8a349723eed927a09eeafb8dd1a6d7e957f9406cc8afeffa5647014370ea",
+    "load": {
+      "status": "completed",
+      "ontology": {
+        "identity": {
+          "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
+          "versionIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+        },
+        "counts": {
+          "axioms": 7579,
+          "directImports": 1,
+          "ontologyAnnotations": 20,
+          "anonymousIndividuals": 0
+        },
+        "imports": [
+          "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+        ],
+        "closure": [
+          {
+            "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+            "versionIRI": null
+          },
+          {
+            "ontologyIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/",
+            "versionIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+          },
+          {
+            "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
+            "versionIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+          }
+        ],
+        "unparsedRdf": []
+      }
+    }
+  },
+  "cases": [
+    {
+      "caseId": "0eb9be816a22796f1ac524fdca04bea3e4a7a17012221d60de3d83dfde589984",
+      "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96",
+      "subject": "fd706d6ba36ceef2575ddd68fb19dfe0a5f1254d85968c950a0ebaff6f25a9fd",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "jsLoaderOptions": {
+          "remoteImports": true,
+          "remoteJsonLdContexts": false
+        },
+        "parsingMode": "strict"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912",
+          "parsingMode": "strict",
+          "remoteImports": true,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 7579,
+          "closure": [
+            {
+              "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
+              "versionIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+            },
+            {
+              "ontologyIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/",
+              "versionIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+            },
+            {
+              "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+              "versionIRI": null
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [],
+              "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://www.w3.org/2004/02/skos/core"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
+            "versionIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+          },
+          "imports": [
+            "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+          ],
+          "ontologyAnnotations": 20,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912",
+            "ontologyIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+          },
+          {
+            "documentIRI": "http://www.w3.org/2004/02/skos/core",
+            "ontologyIRI": "http://www.w3.org/2004/02/skos/core"
+          }
+        ],
+        "networkRequests": [],
+        "documentStages": [
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://www.w3.org/2004/02/skos/core",
+            "status": "completed"
+          }
+        ]
+      },
+      "native": {
+        "effectiveSettings": {
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat",
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
+              "versionIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+            },
+            "counts": {
+              "axioms": 7579,
+              "directImports": 1,
+              "ontologyAnnotations": 20,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+                "versionIRI": null
+              },
+              {
+                "ontologyIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/",
+                "versionIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+              },
+              {
+                "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
+                "versionIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "documentComparisons": [
+          {
+            "documentIRI": "http://www.w3.org/2004/02/skos/core",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 4502600
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 21527900
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 32630800
+              }
+            },
+            "unparsedRdf": []
+          }
+        ],
+        "functionalReparse": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
+              "versionIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+            },
+            "counts": {
+              "axioms": 7579,
+              "directImports": 1,
+              "ontologyAnnotations": 20,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
+                "versionIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 27163800
+          }
+        },
+        "importRequests": {
+          "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912",
+          "http://www.w3.org/2004/02/skos/core": "http://www.w3.org/2004/02/skos/core"
+        },
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 7579,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5182199,
+                "heapTotalBytes": 30605312,
+                "heapUsedBytes": 20477528,
+                "peakRssBytes": 94101504,
+                "phase": "before",
+                "rssBytes": 93798400
+              },
+              {
+                "arrayBufferBytes": 1435541,
+                "externalBytes": 5994750,
+                "heapTotalBytes": 62398464,
+                "heapUsedBytes": 33552768,
+                "peakRssBytes": 138588160,
+                "phase": "after",
+                "rssBytes": 131457024
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              280887300
+            ]
+          },
+          {
+            "axioms": 7579,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5182199,
+                "heapTotalBytes": 30081024,
+                "heapUsedBytes": 20472232,
+                "peakRssBytes": 93356032,
+                "phase": "before",
+                "rssBytes": 92966912
+              },
+              {
+                "arrayBufferBytes": 1435541,
+                "externalBytes": 5994750,
+                "heapTotalBytes": 62922752,
+                "heapUsedBytes": 33618576,
+                "peakRssBytes": 135856128,
+                "phase": "after",
+                "rssBytes": 131014656
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              283826200
+            ]
+          },
+          {
+            "axioms": 7579,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5182199,
+                "heapTotalBytes": 31129600,
+                "heapUsedBytes": 20747040,
+                "peakRssBytes": 94371840,
+                "phase": "before",
+                "rssBytes": 93896704
+              },
+              {
+                "arrayBufferBytes": 1435541,
+                "externalBytes": 5994750,
+                "heapTotalBytes": 62660608,
+                "heapUsedBytes": 33562144,
+                "peakRssBytes": 135536640,
+                "phase": "after",
+                "rssBytes": 130752512
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              287608700
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 7579,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            172952300,
+            147269900,
+            149595400,
+            149335300,
+            155608500
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96"
+      }
+    },
+    {
+      "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+      "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96",
+      "subject": "fd706d6ba36ceef2575ddd68fb19dfe0a5f1254d85968c950a0ebaff6f25a9fd",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "compatible"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912",
+          "parsingMode": "compatible",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 7579,
+          "closure": [
+            {
+              "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
+              "versionIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+            },
+            {
+              "ontologyIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/",
+              "versionIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+            },
+            {
+              "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+              "versionIRI": null
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://www.w3.org/2004/02/skos/core"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
+            "versionIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+          },
+          "imports": [
+            "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+          ],
+          "ontologyAnnotations": 20,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912",
+            "ontologyIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+          },
+          {
+            "documentIRI": "http://www.w3.org/2004/02/skos/core",
+            "ontologyIRI": "http://www.w3.org/2004/02/skos/core"
+          }
+        ],
+        "networkRequests": [],
+        "documentStages": [
+          {
+            "documentIRI": "http://www.w3.org/2004/02/skos/core",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912",
+            "status": "completed"
+          }
+        ]
+      },
+      "native": {
+        "effectiveSettings": {
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat",
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912",
+          "loadAnnotationAxioms": true,
+          "strict": false
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
+              "versionIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+            },
+            "counts": {
+              "axioms": 7579,
+              "directImports": 1,
+              "ontologyAnnotations": 20,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+                "versionIRI": null
+              },
+              {
+                "ontologyIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/",
+                "versionIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+              },
+              {
+                "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
+                "versionIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "documentComparisons": [
+          {
+            "documentIRI": "http://www.w3.org/2004/02/skos/core",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 4065400
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 20840400
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 29921100
+              }
+            },
+            "unparsedRdf": []
+          }
+        ],
+        "functionalReparse": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
+              "versionIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+            },
+            "counts": {
+              "axioms": 7579,
+              "directImports": 1,
+              "ontologyAnnotations": 20,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
+                "versionIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 22586800
+          }
+        },
+        "importRequests": {
+          "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912",
+          "http://www.w3.org/2004/02/skos/core": "http://www.w3.org/2004/02/skos/core"
+        },
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 7579,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5182140,
+                "heapTotalBytes": 30867456,
+                "heapUsedBytes": 20724408,
+                "peakRssBytes": 94396416,
+                "phase": "before",
+                "rssBytes": 93773824
+              },
+              {
+                "arrayBufferBytes": 1480993,
+                "externalBytes": 6040202,
+                "heapTotalBytes": 63041536,
+                "heapUsedBytes": 39842552,
+                "peakRssBytes": 138964992,
+                "phase": "after",
+                "rssBytes": 131784704
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              292888400
+            ]
+          },
+          {
+            "axioms": 7579,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5182140,
+                "heapTotalBytes": 30343168,
+                "heapUsedBytes": 20705376,
+                "peakRssBytes": 94076928,
+                "phase": "before",
+                "rssBytes": 93605888
+              },
+              {
+                "arrayBufferBytes": 1427017,
+                "externalBytes": 5986226,
+                "heapTotalBytes": 63827968,
+                "heapUsedBytes": 30216312,
+                "peakRssBytes": 139390976,
+                "phase": "after",
+                "rssBytes": 132902912
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              283040000
+            ]
+          },
+          {
+            "axioms": 7579,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5182140,
+                "heapTotalBytes": 30343168,
+                "heapUsedBytes": 20460768,
+                "peakRssBytes": 93687808,
+                "phase": "before",
+                "rssBytes": 93347840
+              },
+              {
+                "arrayBufferBytes": 1480993,
+                "externalBytes": 6040202,
+                "heapTotalBytes": 63565824,
+                "heapUsedBytes": 39892576,
+                "peakRssBytes": 140967936,
+                "phase": "after",
+                "rssBytes": 131911680
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              281696400
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 7579,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            146310900,
+            154540800,
+            138296300,
+            145205600,
+            166872700
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96"
+      }
+    },
+    {
+      "caseId": "65542ec39c22c19bdfba6972b133d8272ad1c953d7358911db6bbd908a818ace",
+      "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96",
+      "subject": "fd706d6ba36ceef2575ddd68fb19dfe0a5f1254d85968c950a0ebaff6f25a9fd",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "strict"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912",
+          "parsingMode": "strict",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 7579,
+          "closure": [
+            {
+              "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
+              "versionIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+            },
+            {
+              "ontologyIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/",
+              "versionIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+            },
+            {
+              "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+              "versionIRI": null
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://www.w3.org/2004/02/skos/core"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
+            "versionIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+          },
+          "imports": [
+            "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+          ],
+          "ontologyAnnotations": 20,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912",
+            "ontologyIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+          },
+          {
+            "documentIRI": "http://www.w3.org/2004/02/skos/core",
+            "ontologyIRI": "http://www.w3.org/2004/02/skos/core"
+          }
+        ],
+        "networkRequests": [],
+        "documentStages": [
+          {
+            "documentIRI": "http://www.w3.org/2004/02/skos/core",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912",
+            "status": "completed"
+          }
+        ]
+      },
+      "native": {
+        "effectiveSettings": {
+          "format": "RDFXMLDocumentFormat",
+          "syntax": "rdfxml",
+          "strict": false,
+          "loadAnnotationAxioms": true,
+          "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912",
+          "missingImports": "THROW_EXCEPTION"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
+              "versionIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+            },
+            "counts": {
+              "axioms": 7579,
+              "directImports": 1,
+              "ontologyAnnotations": 20,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+                "versionIRI": null
+              },
+              {
+                "ontologyIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/",
+                "versionIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+              },
+              {
+                "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
+                "versionIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "documentComparisons": [
+          {
+            "documentIRI": "http://www.w3.org/2004/02/skos/core",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 4422600
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 22003900
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 26412100
+              }
+            },
+            "unparsedRdf": []
+          }
+        ],
+        "functionalReparse": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
+              "versionIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+            },
+            "counts": {
+              "axioms": 7579,
+              "directImports": 1,
+              "ontologyAnnotations": 20,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
+                "versionIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 28356800
+          }
+        },
+        "importRequests": {
+          "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912",
+          "http://www.w3.org/2004/02/skos/core": "http://www.w3.org/2004/02/skos/core"
+        },
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 7579,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5182136,
+                "heapTotalBytes": 30081024,
+                "heapUsedBytes": 20472032,
+                "peakRssBytes": 93822976,
+                "phase": "before",
+                "rssBytes": 93511680
+              },
+              {
+                "arrayBufferBytes": 1470525,
+                "externalBytes": 6029734,
+                "heapTotalBytes": 61198336,
+                "heapUsedBytes": 36596616,
+                "peakRssBytes": 134172672,
+                "phase": "after",
+                "rssBytes": 130859008
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              245019800
+            ]
+          },
+          {
+            "axioms": 7579,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5182136,
+                "heapTotalBytes": 30343168,
+                "heapUsedBytes": 20472048,
+                "peakRssBytes": 93896704,
+                "phase": "before",
+                "rssBytes": 93569024
+              },
+              {
+                "arrayBufferBytes": 1474109,
+                "externalBytes": 6033318,
+                "heapTotalBytes": 61722624,
+                "heapUsedBytes": 41123896,
+                "peakRssBytes": 134975488,
+                "phase": "after",
+                "rssBytes": 131051520
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              253480600
+            ]
+          },
+          {
+            "axioms": 7579,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5182136,
+                "heapTotalBytes": 30343168,
+                "heapUsedBytes": 20485144,
+                "peakRssBytes": 93982720,
+                "phase": "before",
+                "rssBytes": 93450240
+              },
+              {
+                "arrayBufferBytes": 1470525,
+                "externalBytes": 6029734,
+                "heapTotalBytes": 61460480,
+                "heapUsedBytes": 37169680,
+                "peakRssBytes": 135086080,
+                "phase": "after",
+                "rssBytes": 131084288
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              251107700
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 7579,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            130916300,
+            134180800,
+            127710400,
+            134874100,
+            135801400
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96"
+      }
+    },
+    {
+      "caseId": "a5c4d88be24478c97962c00545f30e0751bb876f5bd4ce2fe4554721ea7786b6",
+      "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96",
+      "subject": "fd706d6ba36ceef2575ddd68fb19dfe0a5f1254d85968c950a0ebaff6f25a9fd",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "jsLoaderOptions": {
+          "remoteImports": true,
+          "remoteJsonLdContexts": false
+        },
+        "parsingMode": "compatible"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912",
+          "parsingMode": "compatible",
+          "remoteImports": true,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 7579,
+          "closure": [
+            {
+              "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
+              "versionIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+            },
+            {
+              "ontologyIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/",
+              "versionIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+            },
+            {
+              "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+              "versionIRI": null
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [],
+              "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://www.w3.org/2004/02/skos/core"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
+            "versionIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+          },
+          "imports": [
+            "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+          ],
+          "ontologyAnnotations": 20,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912",
+            "ontologyIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+          },
+          {
+            "documentIRI": "http://www.w3.org/2004/02/skos/core",
+            "ontologyIRI": "http://www.w3.org/2004/02/skos/core"
+          }
+        ],
+        "networkRequests": [],
+        "documentStages": [
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://www.w3.org/2004/02/skos/core",
+            "status": "completed"
+          }
+        ]
+      },
+      "native": {
+        "effectiveSettings": {
+          "strict": false,
+          "loadAnnotationAxioms": true,
+          "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912",
+          "missingImports": "THROW_EXCEPTION",
+          "format": "RDFXMLDocumentFormat",
+          "syntax": "rdfxml"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
+              "versionIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+            },
+            "counts": {
+              "axioms": 7579,
+              "directImports": 1,
+              "ontologyAnnotations": 20,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+                "versionIRI": null
+              },
+              {
+                "ontologyIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/",
+                "versionIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+              },
+              {
+                "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
+                "versionIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "documentComparisons": [
+          {
+            "documentIRI": "http://www.w3.org/2004/02/skos/core",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 4371200
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 22223600
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 22187400
+              }
+            },
+            "unparsedRdf": []
+          }
+        ],
+        "functionalReparse": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
+              "versionIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+            },
+            "counts": {
+              "axioms": 7579,
+              "directImports": 1,
+              "ontologyAnnotations": 20,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
+                "versionIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 30479100
+          }
+        },
+        "importRequests": {
+          "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912",
+          "http://www.w3.org/2004/02/skos/core": "http://www.w3.org/2004/02/skos/core"
+        },
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 7579,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5182203,
+                "heapTotalBytes": 30343168,
+                "heapUsedBytes": 20706408,
+                "peakRssBytes": 94363648,
+                "phase": "before",
+                "rssBytes": 93937664
+              },
+              {
+                "arrayBufferBytes": 1415489,
+                "externalBytes": 5974698,
+                "heapTotalBytes": 63692800,
+                "heapUsedBytes": 30298352,
+                "peakRssBytes": 139362304,
+                "phase": "after",
+                "rssBytes": 132292608
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              312426400
+            ]
+          },
+          {
+            "axioms": 7579,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5182203,
+                "heapTotalBytes": 30343168,
+                "heapUsedBytes": 20725664,
+                "peakRssBytes": 94183424,
+                "phase": "before",
+                "rssBytes": 93646848
+              },
+              {
+                "arrayBufferBytes": 1431873,
+                "externalBytes": 5991082,
+                "heapTotalBytes": 63430656,
+                "heapUsedBytes": 30154008,
+                "peakRssBytes": 139161600,
+                "phase": "after",
+                "rssBytes": 132468736
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              322634800
+            ]
+          },
+          {
+            "axioms": 7579,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 5182203,
+                "heapTotalBytes": 30081024,
+                "heapUsedBytes": 20486864,
+                "peakRssBytes": 93794304,
+                "phase": "before",
+                "rssBytes": 93315072
+              },
+              {
+                "arrayBufferBytes": 1432321,
+                "externalBytes": 5991530,
+                "heapTotalBytes": 63295488,
+                "heapUsedBytes": 30767192,
+                "peakRssBytes": 138846208,
+                "phase": "after",
+                "rssBytes": 132349952
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              295282700
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 7579,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            167906100,
+            160791600,
+            165792100,
+            170138700,
+            182642200
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "executionId": "f28c59503a0a24bf516ce440b5865113d8636eec1eba6e2712ecb70e83b9aa96"
+      }
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "scenario": "direct-load",
+    "scenarioVersion": 1,
+    "input": {
+      "byteLength": 1139625,
+      "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912",
+      "id": "universal-ontology/reference-data",
+      "sha256": "1354d260a8bf33d0e67b6145b45438be719203f71e0280d61fc498b697860260",
+      "syntax": "rdfxml"
+    },
+    "imports": [
+      {
+        "byteLength": 29264,
+        "documentIRI": "http://www.w3.org/2004/02/skos/core",
+        "id": "universal-ontology/skos.rdf",
+        "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+        "sha256": "378fe72e82a529a3338e00c1fb157112d9941c94ac5c8bc7e88a8463ea879e96",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 602693,
+        "documentIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912",
+        "id": "universal-ontology/iso11179-3",
+        "ontologyIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912",
+        "sha256": "b621c3d545343cbfab9e8c41cf296046df32722204b8ff76251b7b5a6f3a2e74",
+        "syntax": "rdfxml"
+      }
+    ],
+    "importPolicy": "mapped",
+    "observationPoint": "public-direct-load"
+  }
+}

@@ -1,0 +1,1544 @@
+{
+  "id": "w3c-time-gregorian",
+  "javaSeries": {
+    "caseId": "27b1358c17a82abeb3fa9385051ce3cb72f09e86a3de21e35a6c4b8d590eeffd",
+    "executionId": "ab7430cc953c5642e706758814160293a4f79e3344819c7c44b0ebaa9ca896ad",
+    "cold": [
+      {
+        "axioms": 184,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 37375040,
+            "peakRssBytes": 107905024,
+            "phase": "before",
+            "rssBytes": 107905024
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 19680352,
+            "peakRssBytes": 145231872,
+            "phase": "after",
+            "rssBytes": 142983168
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-0",
+        "status": "completed",
+        "wallNanos": [
+          230262300
+        ]
+      },
+      {
+        "axioms": 184,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 37375040,
+            "peakRssBytes": 107687936,
+            "phase": "before",
+            "rssBytes": 107687936
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 19598400,
+            "peakRssBytes": 142901248,
+            "phase": "after",
+            "rssBytes": 140234752
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-1",
+        "status": "completed",
+        "wallNanos": [
+          228308000
+        ]
+      },
+      {
+        "axioms": 184,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 37899328,
+            "peakRssBytes": 107200512,
+            "phase": "before",
+            "rssBytes": 107200512
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 18549824,
+            "peakRssBytes": 142458880,
+            "phase": "after",
+            "rssBytes": 139800576
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-2",
+        "status": "completed",
+        "wallNanos": [
+          215387200
+        ]
+      }
+    ],
+    "warm": {
+      "axioms": 184,
+      "checkpoints": [],
+      "networkAttempts": 0,
+      "sampleId": "java-warm-0",
+      "status": "completed",
+      "wallNanos": [
+        32901500,
+        22995400,
+        22777100,
+        22428100,
+        28027500
+      ]
+    },
+    "basis": "9024fd4e198f64333b57c65b53d9b5d57b0f843905f4b56e110e7e0837a85f50",
+    "load": {
+      "status": "completed",
+      "ontology": {
+        "identity": {
+          "ontologyIRI": "http://www.w3.org/ns/time/gregorian",
+          "versionIRI": null
+        },
+        "counts": {
+          "axioms": 184,
+          "directImports": 1,
+          "ontologyAnnotations": 4,
+          "anonymousIndividuals": 0
+        },
+        "imports": [
+          "http://www.w3.org/2006/time"
+        ],
+        "closure": [
+          {
+            "ontologyIRI": "http://www.w3.org/2006/time",
+            "versionIRI": "http://www.w3.org/2006/time#2026"
+          },
+          {
+            "ontologyIRI": "http://www.w3.org/ns/time/gregorian",
+            "versionIRI": null
+          }
+        ],
+        "unparsedRdf": []
+      }
+    }
+  },
+  "cases": [
+    {
+      "caseId": "27b1358c17a82abeb3fa9385051ce3cb72f09e86a3de21e35a6c4b8d590eeffd",
+      "executionId": "ab7430cc953c5642e706758814160293a4f79e3344819c7c44b0ebaa9ca896ad",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "compatible"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://www.w3.org/ns/time/gregorian",
+          "parsingMode": "compatible",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "turtle"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 184,
+          "closure": [
+            {
+              "ontologyIRI": "http://www.w3.org/ns/time/gregorian",
+              "versionIRI": null
+            },
+            {
+              "ontologyIRI": "http://www.w3.org/2006/time",
+              "versionIRI": "http://www.w3.org/2006/time#2026"
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://www.w3.org/2004/02/skos/core#changeNote",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/terms/contributor",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/terms/isVersionOf",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/terms/created",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/terms/creator",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/terms/rights",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://www.w3.org/2004/02/skos/core#historyNote",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/terms/modified",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/terms/license",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://www.w3.org/2004/02/skos/core#definition",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://www.w3.org/2004/02/skos/core#note",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://www.w3.org/2004/02/skos/core#scopeNote",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://www.w3.org/2004/02/skos/core#prefLabel",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://www.w3.org/2004/02/skos/core#editorialNote",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://www.w3.org/2004/02/skos/core#example",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                }
+              ],
+              "documentIRI": "http://www.w3.org/2006/time"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/terms/created",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/terms/creator",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://www.w3.org/2004/02/skos/core#prefLabel",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://www.w3.org/2004/02/skos/core#historyNote",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                }
+              ],
+              "documentIRI": "http://www.w3.org/ns/time/gregorian"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://www.w3.org/ns/time/gregorian",
+            "versionIRI": null
+          },
+          "imports": [
+            "http://www.w3.org/2006/time"
+          ],
+          "ontologyAnnotations": 4,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [
+          {
+            "documentIRI": "http://www.w3.org/2006/time",
+            "ontologyIRI": "http://www.w3.org/2006/time"
+          }
+        ],
+        "networkRequests": [],
+        "documentStages": [
+          {
+            "documentIRI": "http://www.w3.org/2006/time",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://www.w3.org/ns/time/gregorian",
+            "status": "completed"
+          }
+        ]
+      },
+      "native": {
+        "effectiveSettings": {
+          "syntax": "turtle",
+          "format": "RioTurtleDocumentFormat",
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://www.w3.org/ns/time/gregorian",
+          "loadAnnotationAxioms": true,
+          "strict": false
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://www.w3.org/ns/time/gregorian",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 184,
+              "directImports": 1,
+              "ontologyAnnotations": 4,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://www.w3.org/2006/time"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://www.w3.org/2006/time",
+                "versionIRI": "http://www.w3.org/2006/time#2026"
+              },
+              {
+                "ontologyIRI": "http://www.w3.org/ns/time/gregorian",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "documentComparisons": [
+          {
+            "documentIRI": "http://www.w3.org/2006/time",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 14225400
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://www.w3.org/ns/time/gregorian",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 1733100
+              }
+            },
+            "unparsedRdf": []
+          }
+        ],
+        "functionalReparse": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://www.w3.org/ns/time/gregorian",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 184,
+              "directImports": 1,
+              "ontologyAnnotations": 4,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://www.w3.org/2006/time"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://www.w3.org/ns/time/gregorian",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 1126400
+          }
+        },
+        "importRequests": {
+          "http://www.w3.org/2006/time": "http://www.w3.org/2006/time"
+        },
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 184,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 4970775,
+                "heapTotalBytes": 31383552,
+                "heapUsedBytes": 20669312,
+                "peakRssBytes": 84566016,
+                "phase": "before",
+                "rssBytes": 84004864
+              },
+              {
+                "arrayBufferBytes": 413833,
+                "externalBytes": 5099454,
+                "heapTotalBytes": 60391424,
+                "heapUsedBytes": 29797616,
+                "peakRssBytes": 119943168,
+                "phase": "after",
+                "rssBytes": 115720192
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              142213600
+            ]
+          },
+          {
+            "axioms": 184,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 278271,
+                "externalBytes": 4903571,
+                "heapTotalBytes": 29466624,
+                "heapUsedBytes": 14833008,
+                "peakRssBytes": 84426752,
+                "phase": "before",
+                "rssBytes": 83804160
+              },
+              {
+                "arrayBufferBytes": 413832,
+                "externalBytes": 5099453,
+                "heapTotalBytes": 60653568,
+                "heapUsedBytes": 29824600,
+                "peakRssBytes": 120483840,
+                "phase": "after",
+                "rssBytes": 116527104
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              132534100
+            ]
+          },
+          {
+            "axioms": 184,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 4970775,
+                "heapTotalBytes": 31121408,
+                "heapUsedBytes": 20642096,
+                "peakRssBytes": 84566016,
+                "phase": "before",
+                "rssBytes": 84226048
+              },
+              {
+                "arrayBufferBytes": 413833,
+                "externalBytes": 5099454,
+                "heapTotalBytes": 60391424,
+                "heapUsedBytes": 29681952,
+                "peakRssBytes": 120320000,
+                "phase": "after",
+                "rssBytes": 116125696
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              145108800
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 184,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            31120500,
+            32671100,
+            29060300,
+            25980200,
+            25360900
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "27b1358c17a82abeb3fa9385051ce3cb72f09e86a3de21e35a6c4b8d590eeffd",
+        "executionId": "ab7430cc953c5642e706758814160293a4f79e3344819c7c44b0ebaa9ca896ad"
+      }
+    },
+    {
+      "caseId": "437463313100ee147586274ce60fdee298d5086ee7b4413287017c52a250994f",
+      "executionId": "ab7430cc953c5642e706758814160293a4f79e3344819c7c44b0ebaa9ca896ad",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "jsLoaderOptions": {
+          "remoteImports": true,
+          "remoteJsonLdContexts": false
+        },
+        "parsingMode": "compatible"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://www.w3.org/ns/time/gregorian",
+          "parsingMode": "compatible",
+          "remoteImports": true,
+          "remoteJsonLdContexts": false,
+          "syntax": "turtle"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 184,
+          "closure": [
+            {
+              "ontologyIRI": "http://www.w3.org/ns/time/gregorian",
+              "versionIRI": null
+            },
+            {
+              "ontologyIRI": "http://www.w3.org/2006/time",
+              "versionIRI": "http://www.w3.org/2006/time#2026"
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/terms/created",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/terms/creator",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://www.w3.org/2004/02/skos/core#prefLabel",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://www.w3.org/2004/02/skos/core#historyNote",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                }
+              ],
+              "documentIRI": "http://www.w3.org/ns/time/gregorian"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://www.w3.org/2004/02/skos/core#changeNote",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/terms/contributor",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/terms/isVersionOf",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/terms/created",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/terms/creator",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/terms/rights",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://www.w3.org/2004/02/skos/core#historyNote",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/terms/modified",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/terms/license",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://www.w3.org/2004/02/skos/core#definition",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://www.w3.org/2004/02/skos/core#note",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://www.w3.org/2004/02/skos/core#scopeNote",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://www.w3.org/2004/02/skos/core#prefLabel",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://www.w3.org/2004/02/skos/core#editorialNote",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://www.w3.org/2004/02/skos/core#example",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                }
+              ],
+              "documentIRI": "http://www.w3.org/2006/time"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://www.w3.org/ns/time/gregorian",
+            "versionIRI": null
+          },
+          "imports": [
+            "http://www.w3.org/2006/time"
+          ],
+          "ontologyAnnotations": 4,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [
+          {
+            "documentIRI": "http://www.w3.org/2006/time",
+            "ontologyIRI": "http://www.w3.org/2006/time"
+          }
+        ],
+        "networkRequests": [],
+        "documentStages": [
+          {
+            "documentIRI": "http://www.w3.org/ns/time/gregorian",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://www.w3.org/2006/time",
+            "status": "completed"
+          }
+        ]
+      },
+      "native": {
+        "effectiveSettings": {
+          "documentIRI": "http://www.w3.org/ns/time/gregorian",
+          "missingImports": "THROW_EXCEPTION",
+          "format": "RioTurtleDocumentFormat",
+          "syntax": "turtle",
+          "strict": false,
+          "loadAnnotationAxioms": true
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://www.w3.org/ns/time/gregorian",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 184,
+              "directImports": 1,
+              "ontologyAnnotations": 4,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://www.w3.org/2006/time"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://www.w3.org/2006/time",
+                "versionIRI": "http://www.w3.org/2006/time#2026"
+              },
+              {
+                "ontologyIRI": "http://www.w3.org/ns/time/gregorian",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "documentComparisons": [
+          {
+            "documentIRI": "http://www.w3.org/2006/time",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 15523500
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://www.w3.org/ns/time/gregorian",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 1516300
+              }
+            },
+            "unparsedRdf": []
+          }
+        ],
+        "functionalReparse": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://www.w3.org/ns/time/gregorian",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 184,
+              "directImports": 1,
+              "ontologyAnnotations": 4,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://www.w3.org/2006/time"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://www.w3.org/ns/time/gregorian",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 1205500
+          }
+        },
+        "importRequests": {
+          "http://www.w3.org/2006/time": "http://www.w3.org/2006/time"
+        },
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 184,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 4970838,
+                "heapTotalBytes": 31121408,
+                "heapUsedBytes": 20660392,
+                "peakRssBytes": 84537344,
+                "phase": "before",
+                "rssBytes": 84267008
+              },
+              {
+                "arrayBufferBytes": 413576,
+                "externalBytes": 5099197,
+                "heapTotalBytes": 60391424,
+                "heapUsedBytes": 34540288,
+                "peakRssBytes": 119107584,
+                "phase": "after",
+                "rssBytes": 116387840
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              133595100
+            ]
+          },
+          {
+            "axioms": 184,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 4970838,
+                "heapTotalBytes": 30859264,
+                "heapUsedBytes": 20663808,
+                "peakRssBytes": 85000192,
+                "phase": "before",
+                "rssBytes": 84226048
+              },
+              {
+                "arrayBufferBytes": 413576,
+                "externalBytes": 5099197,
+                "heapTotalBytes": 60653568,
+                "heapUsedBytes": 34713648,
+                "peakRssBytes": 119656448,
+                "phase": "after",
+                "rssBytes": 116641792
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              131054200
+            ]
+          },
+          {
+            "axioms": 184,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 278271,
+                "externalBytes": 4903571,
+                "heapTotalBytes": 29466624,
+                "heapUsedBytes": 14828344,
+                "peakRssBytes": 84078592,
+                "phase": "before",
+                "rssBytes": 83529728
+              },
+              {
+                "arrayBufferBytes": 413575,
+                "externalBytes": 5099196,
+                "heapTotalBytes": 60391424,
+                "heapUsedBytes": 34689168,
+                "peakRssBytes": 118812672,
+                "phase": "after",
+                "rssBytes": 115195904
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              136790700
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 184,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            33296000,
+            36068600,
+            30380700,
+            28815000,
+            27688100
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "27b1358c17a82abeb3fa9385051ce3cb72f09e86a3de21e35a6c4b8d590eeffd",
+        "executionId": "ab7430cc953c5642e706758814160293a4f79e3344819c7c44b0ebaa9ca896ad"
+      }
+    },
+    {
+      "caseId": "8d5e59253f750cecd3a996e1a7a8fc7abc7554b0dec94984e337a17a964f5095",
+      "executionId": "ab7430cc953c5642e706758814160293a4f79e3344819c7c44b0ebaa9ca896ad",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "jsLoaderOptions": {
+          "remoteImports": true,
+          "remoteJsonLdContexts": false
+        },
+        "parsingMode": "strict"
+      },
+      "status": "incomplete",
+      "measures": {
+        "behavior": "incomplete",
+        "performance": "diagnostic-only",
+        "structure": "blocked"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://www.w3.org/ns/time/gregorian",
+          "parsingMode": "strict",
+          "remoteImports": true,
+          "remoteJsonLdContexts": false,
+          "syntax": "turtle"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "category": "UNSUPPORTED_CONSTRUCT",
+          "details": {
+            "graph": "",
+            "object": "2017-01-20",
+            "predicate": "http://purl.org/dc/terms/created",
+            "subject": "http://www.w3.org/ns/time/gregorian"
+          },
+          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+          "phase": "load",
+          "status": "failed"
+        },
+        "importRequests": [
+          {
+            "documentIRI": "http://www.w3.org/2006/time",
+            "ontologyIRI": "http://www.w3.org/2006/time"
+          }
+        ],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "turtle",
+          "format": "RioTurtleDocumentFormat",
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://www.w3.org/ns/time/gregorian"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://www.w3.org/ns/time/gregorian",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 184,
+              "directImports": 1,
+              "ontologyAnnotations": 4,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://www.w3.org/2006/time"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://www.w3.org/2006/time",
+                "versionIRI": "http://www.w3.org/2006/time#2026"
+              },
+              {
+                "ontologyIRI": "http://www.w3.org/ns/time/gregorian",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "documentComparisons": [
+          {
+            "documentIRI": "http://www.w3.org/2006/time",
+            "comparison": {
+              "reason": "JS direct model is unavailable",
+              "status": "blocked"
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://www.w3.org/ns/time/gregorian",
+            "comparison": {
+              "reason": "JS direct model is unavailable",
+              "status": "blocked"
+            },
+            "unparsedRdf": []
+          }
+        ],
+        "structure": {
+          "reason": "JS Functional model is unavailable",
+          "status": "blocked"
+        },
+        "importRequests": {
+          "http://www.w3.org/2006/time": "http://www.w3.org/2006/time"
+        },
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 4970834,
+                "heapTotalBytes": 31121408,
+                "heapUsedBytes": 20665760,
+                "peakRssBytes": 84328448,
+                "phase": "before",
+                "rssBytes": 83943424
+              },
+              {
+                "arrayBufferBytes": 397729,
+                "externalBytes": 5083350,
+                "heapTotalBytes": 49643520,
+                "heapUsedBytes": 27394848,
+                "peakRssBytes": 104960000,
+                "phase": "after",
+                "rssBytes": 104882176
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "2017-01-20",
+              "predicate": "http://purl.org/dc/terms/created",
+              "subject": "http://www.w3.org/ns/time/gregorian"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              138237800
+            ],
+            "sampleId": "js-cold-0",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 4970834,
+                "heapTotalBytes": 30859264,
+                "heapUsedBytes": 20645272,
+                "peakRssBytes": 84238336,
+                "phase": "before",
+                "rssBytes": 83775488
+              },
+              {
+                "arrayBufferBytes": 397729,
+                "externalBytes": 5083350,
+                "heapTotalBytes": 49381376,
+                "heapUsedBytes": 27363848,
+                "peakRssBytes": 104742912,
+                "phase": "after",
+                "rssBytes": 104738816
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "2017-01-20",
+              "predicate": "http://purl.org/dc/terms/created",
+              "subject": "http://www.w3.org/ns/time/gregorian"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              122230400
+            ],
+            "sampleId": "js-cold-1",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 4970834,
+                "heapTotalBytes": 31383552,
+                "heapUsedBytes": 20646392,
+                "peakRssBytes": 84328448,
+                "phase": "before",
+                "rssBytes": 84299776
+              },
+              {
+                "arrayBufferBytes": 397729,
+                "externalBytes": 5083350,
+                "heapTotalBytes": 49643520,
+                "heapUsedBytes": 27439240,
+                "peakRssBytes": 104890368,
+                "phase": "after",
+                "rssBytes": 104701952
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "2017-01-20",
+              "predicate": "http://purl.org/dc/terms/created",
+              "subject": "http://www.w3.org/ns/time/gregorian"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              115697800
+            ],
+            "sampleId": "js-cold-2",
+            "status": "failed",
+            "wallNanos": []
+          }
+        ],
+        "warm": {
+          "category": "UNSUPPORTED_CONSTRUCT",
+          "checkpoints": [],
+          "details": {
+            "graph": "",
+            "object": "2017-01-20",
+            "predicate": "http://purl.org/dc/terms/created",
+            "subject": "http://www.w3.org/ns/time/gregorian"
+          },
+          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+          "networkAttempts": 0,
+          "phase": "public-load",
+          "refusalNanos": [
+            27239800,
+            22225800,
+            21819100,
+            28858300,
+            29264300
+          ],
+          "sampleId": "js-warm-0",
+          "status": "failed",
+          "wallNanos": []
+        }
+      },
+      "work": {
+        "status": "diagnostic-only",
+        "reason": "An independent untimed comparison has not established equivalent completed loads"
+      },
+      "javaSeries": {
+        "caseId": "27b1358c17a82abeb3fa9385051ce3cb72f09e86a3de21e35a6c4b8d590eeffd",
+        "executionId": "ab7430cc953c5642e706758814160293a4f79e3344819c7c44b0ebaa9ca896ad"
+      }
+    },
+    {
+      "caseId": "abb4e7e2c0af3ecb6183120bbe651be9aad0fedc3b32fa329b57bfb77e1ef1d8",
+      "executionId": "ab7430cc953c5642e706758814160293a4f79e3344819c7c44b0ebaa9ca896ad",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "strict"
+      },
+      "status": "incomplete",
+      "measures": {
+        "behavior": "incomplete",
+        "performance": "diagnostic-only",
+        "structure": "blocked"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://www.w3.org/ns/time/gregorian",
+          "parsingMode": "strict",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "turtle"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "category": "UNSUPPORTED_CONSTRUCT",
+          "details": {
+            "graph": "",
+            "object": "2024-02-29 - Fixed datatype on all cardinality restrictions",
+            "predicate": "http://www.w3.org/2004/02/skos/core#changeNote",
+            "subject": "http://www.w3.org/2006/time"
+          },
+          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+          "phase": "load",
+          "status": "failed"
+        },
+        "importRequests": [
+          {
+            "documentIRI": "http://www.w3.org/2006/time",
+            "ontologyIRI": "http://www.w3.org/2006/time"
+          }
+        ],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "format": "RioTurtleDocumentFormat",
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://www.w3.org/ns/time/gregorian",
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "turtle"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://www.w3.org/ns/time/gregorian",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 184,
+              "directImports": 1,
+              "ontologyAnnotations": 4,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://www.w3.org/2006/time"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://www.w3.org/2006/time",
+                "versionIRI": "http://www.w3.org/2006/time#2026"
+              },
+              {
+                "ontologyIRI": "http://www.w3.org/ns/time/gregorian",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "documentComparisons": [
+          {
+            "documentIRI": "http://www.w3.org/2006/time",
+            "comparison": {
+              "status": "blocked",
+              "reason": "JS direct model is unavailable"
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://www.w3.org/ns/time/gregorian",
+            "comparison": {
+              "status": "blocked",
+              "reason": "JS direct model is unavailable"
+            },
+            "unparsedRdf": []
+          }
+        ],
+        "structure": {
+          "status": "blocked",
+          "reason": "JS Functional model is unavailable"
+        },
+        "importRequests": {
+          "http://www.w3.org/2006/time": "http://www.w3.org/2006/time"
+        },
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 278271,
+                "externalBytes": 4903571,
+                "heapTotalBytes": 29466624,
+                "heapUsedBytes": 14832784,
+                "peakRssBytes": 84361216,
+                "phase": "before",
+                "rssBytes": 83877888
+              },
+              {
+                "arrayBufferBytes": 411343,
+                "externalBytes": 5096964,
+                "heapTotalBytes": 54624256,
+                "heapUsedBytes": 36378056,
+                "peakRssBytes": 110972928,
+                "phase": "after",
+                "rssBytes": 110706688
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "2024-02-29 - Fixed datatype on all cardinality restrictions",
+              "predicate": "http://www.w3.org/2004/02/skos/core#changeNote",
+              "subject": "http://www.w3.org/2006/time"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              130104800
+            ],
+            "sampleId": "js-cold-0",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 343907,
+                "externalBytes": 4970771,
+                "heapTotalBytes": 31121408,
+                "heapUsedBytes": 20671368,
+                "peakRssBytes": 84697088,
+                "phase": "before",
+                "rssBytes": 84414464
+              },
+              {
+                "arrayBufferBytes": 411344,
+                "externalBytes": 5096965,
+                "heapTotalBytes": 54099968,
+                "heapUsedBytes": 36465416,
+                "peakRssBytes": 111267840,
+                "phase": "after",
+                "rssBytes": 111202304
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "2024-02-29 - Fixed datatype on all cardinality restrictions",
+              "predicate": "http://www.w3.org/2004/02/skos/core#changeNote",
+              "subject": "http://www.w3.org/2006/time"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              131406500
+            ],
+            "sampleId": "js-cold-1",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 278271,
+                "externalBytes": 4903571,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14833232,
+                "peakRssBytes": 84107264,
+                "phase": "before",
+                "rssBytes": 83738624
+              },
+              {
+                "arrayBufferBytes": 411343,
+                "externalBytes": 5096964,
+                "heapTotalBytes": 54624256,
+                "heapUsedBytes": 36452200,
+                "peakRssBytes": 110985216,
+                "phase": "after",
+                "rssBytes": 110727168
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "2024-02-29 - Fixed datatype on all cardinality restrictions",
+              "predicate": "http://www.w3.org/2004/02/skos/core#changeNote",
+              "subject": "http://www.w3.org/2006/time"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              128103500
+            ],
+            "sampleId": "js-cold-2",
+            "status": "failed",
+            "wallNanos": []
+          }
+        ],
+        "warm": {
+          "category": "UNSUPPORTED_CONSTRUCT",
+          "checkpoints": [],
+          "details": {
+            "graph": "",
+            "object": "2024-02-29 - Fixed datatype on all cardinality restrictions",
+            "predicate": "http://www.w3.org/2004/02/skos/core#changeNote",
+            "subject": "http://www.w3.org/2006/time"
+          },
+          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+          "networkAttempts": 0,
+          "phase": "public-load",
+          "refusalNanos": [
+            42654500,
+            28478200,
+            23554700,
+            22639700,
+            21358700
+          ],
+          "sampleId": "js-warm-0",
+          "status": "failed",
+          "wallNanos": []
+        }
+      },
+      "work": {
+        "status": "diagnostic-only",
+        "reason": "An independent untimed comparison has not established equivalent completed loads"
+      },
+      "javaSeries": {
+        "caseId": "27b1358c17a82abeb3fa9385051ce3cb72f09e86a3de21e35a6c4b8d590eeffd",
+        "executionId": "ab7430cc953c5642e706758814160293a4f79e3344819c7c44b0ebaa9ca896ad"
+      }
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "scenario": "direct-load",
+    "scenarioVersion": 1,
+    "input": {
+      "byteLength": 7221,
+      "documentIRI": "http://www.w3.org/ns/time/gregorian",
+      "id": "w3c-time-gregorian",
+      "sha256": "90ba0b3298ed7dddc56f623c82e820c775a5a20c59e8bbd4af8b2bef62e54162",
+      "syntax": "turtle"
+    },
+    "imports": [
+      {
+        "byteLength": 125817,
+        "documentIRI": "http://www.w3.org/2006/time",
+        "id": "w3c-owl-time-rdfxml",
+        "ontologyIRI": "http://www.w3.org/2006/time",
+        "sha256": "df7f9f0b7bb6465fb91c5ac4ccc0d122447886cfd8b9e9a26b5c30b5af9c3927",
+        "syntax": "rdfxml"
+      }
+    ],
+    "importPolicy": "mapped",
+    "observationPoint": "public-direct-load"
+  }
+}

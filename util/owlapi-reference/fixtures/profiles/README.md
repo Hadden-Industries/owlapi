@@ -11,15 +11,19 @@ The source policy can qualify original constructor arity and unambiguous typed
 use only; it cannot waive datatype, category, simplicity or imported failures.
 
 The runner compiles only the project-owned Java probe in a temporary directory.
+It removes that directory after compilation and execution, including on failure.
+The receipt records the build directory path for provenance.
 It executes existing OWLAPI 5.5.1 JARs at the pinned source revision, captures both
 version-output streams, hashes every classpath JAR, records JVM class-load origins,
 and rechecks the candidate, tools, inputs and reference artifacts afterward.
 It does not rebuild the Java reference or establish the provenance of that build.
 
-Run from the repository root in PowerShell with `JAVA_HOME` selecting the JDK in [`.java-version`](../../../../.java-version) (no receipt is written by default):
+Use the main Java checkout at the source revision in [`pinned-version.json`](../../pinned-version.json).
+Run from the repository root in PowerShell with `JAVA_HOME` selecting the JDK in [`.java-version`](../../../../.java-version).
+The standalone probe writes a receipt when `--output` is supplied.
 
 ```powershell
-node util/owlapi-reference/run-profile-contract.mjs --java-root 'C:/Users/maksy/GitHub/owlcs/owlapi-worktrees/import-closure-reference-d7e997a5' --java "$env:JAVA_HOME/bin/java.exe" --javac "$env:JAVA_HOME/bin/javac.exe"
+node util/owlapi-reference/run-profile-contract.mjs --java-root 'C:/Users/maksy/GitHub/owlcs/owlapi' --java "$env:JAVA_HOME/bin/java.exe" --javac "$env:JAVA_HOME/bin/javac.exe"
 ```
 
 `--java-only` observes Java without loading the JavaScript public API.

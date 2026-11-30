@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { devices, expect, test } from "@playwright/test";
 
 const BASE_URL = process.env.OWLAPI_BROWSER_BASE_URL;
 if (!BASE_URL) {
@@ -55,6 +56,19 @@ const runConsumer = async (page, mode) => {
   });
 
   const result = await page.evaluate(() => globalThis.__OWLAPI_RESULT);
+  if (mode === "worker") {
+    const accepted = [{ status: "passed" }];
+    if (process.platform === "win32" && test.info().project.name === "webkit") {
+      // Windows Playwright WebKit's ephemeral context refuses native OPFS.
+      // Blob and File byte round trips are required on this engine as well.
+      accepted.push({
+        status: "unavailable",
+        operation: "getDirectory",
+        error: "UnknownError",
+      });
+    }
+    expect(accepted).toContainEqual(result.privateFile);
+  }
   expect(result.documentation).toEqual({ examples: 2 });
   expect(result.bindingIdentity).toEqual({
     apibinding: true,
@@ -99,6 +113,12 @@ const runConsumer = async (page, mode) => {
     expect(document.mergedImportCount).toBe(0);
   }
   expect(result.publicModelFields).toBe(60);
+  expect(result.scopedRule).toEqual({
+    equal: true,
+    variable: "urn:y",
+    label: "browser",
+    individuals: 0,
+  });
   expect(result.writerConfiguration).toEqual({
     modelOnly: true,
     indentSize: 2,
@@ -174,11 +194,47 @@ for (const mode of ["bundler", "import-map"]) {
     page,
   }) => {
     await runConsumer(page, mode);
+    if (mode === "import-map") {
+      const reviewed = JSON.parse(
+        readFileSync(
+          new URL("./import-map/reference-import-map.json", import.meta.url),
+          "utf8",
+        ),
+      );
+      const inlineMap = page.locator('script[type="importmap"]');
+      await expect(inlineMap).toHaveCount(1);
+      const { integrity } = JSON.parse(await inlineMap.textContent());
+      expect(Object.keys(reviewed.integrity).length).toBeGreaterThan(0);
+      const expected = Object.fromEntries(
+        Object.entries(reviewed.integrity).map(([url, pin]) => {
+          const provider = "https://ga.jspm.io/";
+          expect(url.startsWith(provider)).toBe(true);
+          return [`./provider/ga.jspm.io/${url.slice(provider.length)}`, pin];
+        }),
+      );
+      expect(integrity).toEqual(expected);
+    }
   });
 }
 
 test("bundled DedicatedWorker returns clone-safe parsing evidence", async ({
   page,
+  browserName,
+  playwright,
 }) => {
-  await runConsumer(page, "worker");
+  if (browserName !== "webkit" || process.platform !== "linux") {
+    await runConsumer(page, "worker");
+    return;
+  }
+  // WebKit's ephemeral data store has no OPFS. Use a fresh temporary profile
+  // for the Linux qualification so the worker must write and reload a real file.
+  const context = await playwright.webkit.launchPersistentContext("", {
+    ...devices["Desktop Safari"],
+    serviceWorkers: "block",
+  });
+  try {
+    await runConsumer(await context.newPage(), "worker");
+  } finally {
+    await context.close();
+  }
 });

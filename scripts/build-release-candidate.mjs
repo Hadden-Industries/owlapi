@@ -12,8 +12,29 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { flattenNpmGraph } from "./npm-production-graph.mjs";
+import {
+  assertNpmSbomInventory,
+  flattenNpmGraph,
+} from "./npm-production-graph.mjs";
 import { verifyDownloadedCandidateBundle } from "./candidate-bundle.mjs";
+import { assertHealthyNpmGraph } from "./npm-production-graph.mjs";
+import {
+  captureResolutionEvidence,
+  verifyTestedConsumerResolution,
+  prepareTarballConsumer,
+} from "./release-consumer-evidence.mjs";
+import { compareConsumerResolutions } from "./release-consumer-resolution.mjs";
+import { verifyCiConsumerEvidence } from "./ci-consumer-evidence-verification.mjs";
+import { recipientMaterialCaseDirectory } from "./recipient-material-case.mjs";
+import {
+  assertConsistentArchives,
+  packProducerResolutions,
+  producerResolutionFilename,
+} from "./release-resolution-proof.mjs";
+import { publicRegistryEnvironment } from "./public-registry-consumer.mjs";
+import { preflightFullReleaseAudit } from "./release-audit-evaluator.mjs";
+import { stableJson as canonicalOutput } from "./canonical-json.mjs";
+import { sha256Buffer } from "./release-file-utils.mjs";
 import {
   DOCUMENTATION_PATHS,
   inspectReleaseDocumentation,
@@ -25,6 +46,7 @@ import {
 } from "./package-identity.mjs";
 import {
   INSTALLED_TEST_SCRIPTS,
+  installedConsumerEnvironment,
   productionInstallScriptPolicy,
   writeInstalledConsumerFixtures,
 } from "./installed-consumer-fixtures.mjs";
@@ -79,7 +101,7 @@ const run = (executable, arguments_, options = {}) => {
   const result = spawnSync(executable, arguments_, {
     cwd: options.cwd ?? REPOSITORY_ROOT,
     encoding: "utf8",
-    env: options.env ?? process.env,
+    env: installedConsumerEnvironment(options.env),
     maxBuffer: 128 * 1024 * 1024,
   });
   if (result.status !== 0) {
@@ -96,20 +118,6 @@ const runNpm = (arguments_, options = {}) =>
     label: options.label ?? `npm ${arguments_.join(" ")}`,
   });
 
-const observeNpm = (arguments_, options = {}) => {
-  const result = spawnSync(process.execPath, [npmCli, ...arguments_], {
-    cwd: options.cwd ?? REPOSITORY_ROOT,
-    encoding: "utf8",
-    env: options.env ?? process.env,
-    maxBuffer: 128 * 1024 * 1024,
-  });
-  return {
-    status: result.status,
-    stdout: result.stdout,
-    stderr: result.stderr,
-  };
-};
-
 const npmJson = (arguments_, options) =>
   JSON.parse(runNpm(arguments_, options));
 
@@ -124,48 +132,14 @@ const sortedPackEntries = (entries) =>
 const writeJson = (fileName, value) =>
   writeFileSync(join(outputDirectory, fileName), stableJson(value), "utf8");
 
-const writeConsumerManifest = (
-  directory,
-  tarballPath,
-  dependencyName = "owlapi",
-) =>
-  writeFileSync(
-    join(directory, "package.json"),
-    stableJson({
-      name: "owlapi-release-consumer",
-      version: "0.0.0",
-      private: true,
-      type: "module",
-      allowScripts: productionInstallScriptPolicy(),
-      dependencies: {
-        [dependencyName]: `file:${tarballPath.replaceAll("\\", "/")}`,
-      },
-    }),
-    "utf8",
-  );
-
-const runInstalledConsumerScripts = (directory) => {
-  writeInstalledConsumerFixtures(directory);
-  for (const scriptName of TEST_SCRIPTS) {
-    run(process.execPath, [scriptName], {
+const runInstalledConsumerScripts = (directory, dependencyName, env) => {
+  writeInstalledConsumerFixtures(directory, dependencyName);
+  for (const script of TEST_SCRIPTS)
+    run(process.execPath, [script], {
       cwd: directory,
-      label: `installed consumer ${scriptName}`,
+      env,
+      label: "installed consumer " + script,
     });
-  }
-};
-
-const assertNoHighProductionVulnerabilities = (audit) => {
-  const vulnerabilities = audit.metadata?.vulnerabilities;
-  if (!vulnerabilities) {
-    throw new Error(
-      "npm production audit did not report vulnerability metadata.",
-    );
-  }
-  if ((vulnerabilities.high ?? 0) > 0 || (vulnerabilities.critical ?? 0) > 0) {
-    throw new Error(
-      `Production audit found high=${vulnerabilities.high ?? 0} critical=${vulnerabilities.critical ?? 0}.`,
-    );
-  }
 };
 
 const temporaryRoot = mkdtempSync(join(tmpdir(), "owlapi-release-candidate-"));
@@ -233,11 +207,33 @@ try {
     );
   }
   const subjectCache = join(temporaryRoot, "sbom-npm-cache");
-  runNpm(["ci", "--omit=dev", "--cache", subjectCache], {
-    cwd: subjectDirectory,
-    label: "production-only SBOM subject install",
-  });
-  const sbomFileName = `hadden-industries-owlapi-${VERSION}.cdx.json`;
+  runNpm(
+    [
+      "ci",
+      "--omit=dev",
+      "--ignore-scripts",
+      "--no-audit",
+      "--no-fund",
+      "--cache",
+      subjectCache,
+    ],
+    {
+      cwd: subjectDirectory,
+      label: "production-only SBOM subject install",
+    },
+  );
+  for (const file of ["package.json", "package-lock.json"]) {
+    if (
+      !readFileSync(join(subjectDirectory, file)).equals(
+        readFileSync(join(REPOSITORY_ROOT, file)),
+      )
+    ) {
+      throw new Error(
+        "Production inventory install changed its frozen " + file,
+      );
+    }
+  }
+  const sbomFileName = `${PACKAGE_FILE_STEM}-${VERSION}.cdx.json`;
   const sbomPath = join(outputDirectory, sbomFileName);
   runNpm(
     [
@@ -251,172 +247,123 @@ try {
     { label: "CycloneDX production-subject generation" },
   );
 
-  const lockedGraph = npmJson(["ls", "--omit=dev", "--all", "--json"], {
-    label: "locked production graph",
-  });
+  const tarball = readFileSync(tarballPath);
+  const decisionDirectory = join(temporaryRoot, "eligibility");
+  const observations = {};
+  async function measure(directory, mode, dependencyName) {
+    const evidence = await captureResolutionEvidence(directory, {
+      tarball,
+      npmCli,
+      dependencyName,
+    });
+    const eligibility = await verifyCiConsumerEvidence({
+      directory,
+      evidence,
+      role: "candidate-" + mode,
+      decisionDirectory,
+      npmCli,
+      caseDirectory: join(outputDirectory, recipientMaterialCaseDirectory),
+      caseContext: {
+        kind: "PRODUCER_CANDIDATE",
+        sbomSha256: sha256File(sbomPath),
+      },
+    });
+    observations[mode] = { evidence, eligibility };
+    return evidence.resolution;
+  }
+  const baseline = await measure(subjectDirectory, "producer", null);
+  const { manifest, lock } = observations.producer.evidence;
+  const full = await preflightFullReleaseAudit(
+    {
+      manifestBytes: Buffer.from(manifest),
+      lockBytes: Buffer.from(lock),
+      tarballSha256: baseline.tarballSha256,
+      graphSha256: sha256Buffer(
+        Buffer.from(canonicalOutput(JSON.parse(lock).packages)),
+      ),
+      role: "producer",
+      scope: "full",
+      platform: { ...baseline.platform, npm: baseline.npm },
+    },
+    { npmCli, npm: baseline.npm },
+  );
+  if (!full.eligible)
+    throw new Error("Full release dependency audit needs disposition");
   const subjectGraph = npmJson(["ls", "--omit=dev", "--all", "--json"], {
     cwd: subjectDirectory,
-    label: "SBOM subject production graph",
   });
-  const lockedIdentities = flattenNpmGraph(lockedGraph);
-  const subjectIdentities = flattenNpmGraph(subjectGraph);
-  if (stableJson(lockedIdentities) !== stableJson(subjectIdentities)) {
-    throw new Error(
-      "Production-only SBOM subject graph differs from the locked graph.",
-    );
-  }
-  writeJson("locked-production-graph.json", lockedGraph);
-  writeJson("sbom-subject-production-graph.json", subjectGraph);
-
-  const fullAuditObservation = observeNpm(["audit", "--json"]);
-  const fullAudit = JSON.parse(fullAuditObservation.stdout);
-  writeJson("npm-audit-full.json", {
-    commandExitStatus: fullAuditObservation.status,
-    report: fullAudit,
-  });
-  const productionAuditObservation = observeNpm([
-    "audit",
-    "--omit=dev",
-    "--audit-level=high",
-    "--json",
-  ]);
-  const productionAudit = JSON.parse(productionAuditObservation.stdout);
-  assertNoHighProductionVulnerabilities(productionAudit);
-  if (productionAuditObservation.status !== 0) {
-    throw new Error(
-      `Blocking production audit exited ${productionAuditObservation.status}: ${productionAuditObservation.stderr}`,
-    );
-  }
-  writeJson("npm-audit-production.json", {
-    commandExitStatus: productionAuditObservation.status,
-    report: productionAudit,
-  });
-
-  const consumerDirectory = join(temporaryRoot, "lockless-consumer");
-  mkdirSync(consumerDirectory);
-  writeConsumerManifest(consumerDirectory, tarballPath);
-  const consumerCache = join(temporaryRoot, "consumer-npm-cache");
-  runNpm(["install", "--ignore-scripts", "--cache", consumerCache], {
-    cwd: consumerDirectory,
-    label: "lockless inspection consumer install",
-  });
-  runInstalledConsumerScripts(consumerDirectory);
-  assertPackageIdentity(
-    JSON.parse(
-      readFileSync(
-        join(consumerDirectory, "node_modules", "owlapi", "package.json"),
-        "utf8",
-      ),
-    ),
+  assertHealthyNpmGraph(subjectGraph);
+  assertNpmSbomInventory(
+    JSON.parse(readFileSync(sbomPath, "utf8")),
+    flattenNpmGraph(subjectGraph),
+    { graph: baseline.graph, tarball },
   );
-  const inspectionGraph = npmJson(["ls", "--omit=dev", "--all", "--json"], {
-    cwd: consumerDirectory,
-    label: "lockless inspection consumer production graph",
-  });
-
-  const normalConsumerDirectory = join(temporaryRoot, "normal-consumer");
-  mkdirSync(normalConsumerDirectory);
-  writeConsumerManifest(normalConsumerDirectory, tarballPath);
-  const normalConsumerCache = join(temporaryRoot, "normal-consumer-npm-cache");
-  runNpm(["install", "--cache", normalConsumerCache], {
-    cwd: normalConsumerDirectory,
-    label: "normal lockless consumer install",
-  });
-  runInstalledConsumerScripts(normalConsumerDirectory);
-  assertPackageIdentity(
-    JSON.parse(
-      readFileSync(
-        join(normalConsumerDirectory, "node_modules", "owlapi", "package.json"),
-        "utf8",
-      ),
-    ),
-  );
-  const scopedConsumerDirectory = join(temporaryRoot, "scoped-consumer");
-  mkdirSync(scopedConsumerDirectory);
-  writeConsumerManifest(scopedConsumerDirectory, tarballPath, PACKAGE_NAME);
-  runNpm(
-    [
-      "install",
-      "--ignore-scripts",
-      "--cache",
-      join(temporaryRoot, "scoped-npm-cache"),
-    ],
-    {
-      cwd: scopedConsumerDirectory,
-      label: "direct scoped retained-tarball install",
-    },
-  );
-  assertPackageIdentity(
-    JSON.parse(
-      readFileSync(
-        join(
-          scopedConsumerDirectory,
-          "node_modules",
-          PACKAGE_NAME,
-          "package.json",
-        ),
-        "utf8",
-      ),
-    ),
-  );
-  writeInstalledConsumerFixtures(scopedConsumerDirectory, PACKAGE_NAME);
-  for (const script of INSTALLED_TEST_SCRIPTS)
-    run(process.execPath, [script], {
-      cwd: scopedConsumerDirectory,
-      label: `direct scoped ${script}`,
+  for (const [mode, dependencyName, normal] of [
+    ["inspection", "owlapi", false],
+    ["normal", "owlapi", true],
+    ["scoped", PACKAGE_NAME, false],
+  ]) {
+    const directory = join(temporaryRoot, mode);
+    mkdirSync(directory);
+    const scripts = productionInstallScriptPolicy();
+    // A newly authorised positive lifecycle decision needs exact-archive
+    // authentication before execution. Today's only production decision is deny.
+    if (normal && Object.values(scripts).some(Boolean))
+      throw new Error(
+        "Normal install requires pre-authentication for approved lifecycle archives",
+      );
+    prepareTarballConsumer(directory, tarballPath, dependencyName, {
+      name: "owlapi-release-consumer",
+      version: "0.0.0",
+      private: true,
+      type: "module",
+      ...(normal ? { allowScripts: scripts } : {}),
     });
-  writeJson(
-    "scoped-consumer-production-graph.json",
-    npmJson(["ls", "--omit=dev", "--all", "--json"], {
-      cwd: scopedConsumerDirectory,
-    }),
+    const env = publicRegistryEnvironment(directory);
+    runNpm(
+      [
+        "install",
+        normal ? "--strict-allow-scripts" : "--ignore-scripts",
+        "--no-audit",
+        "--no-fund",
+        "--cache",
+        join(temporaryRoot, mode + "-cache"),
+      ],
+      {
+        cwd: directory,
+        env,
+        label: "fresh " + mode + " install",
+      },
+    );
+    const graph = npmJson(["ls", "--omit=dev", "--all", "--json"], {
+      cwd: directory,
+      env,
+    });
+    assertHealthyNpmGraph(graph);
+    const observed = await measure(directory, mode, dependencyName);
+    const delta = compareConsumerResolutions(baseline, observed);
+    runInstalledConsumerScripts(directory, dependencyName, env);
+    await verifyTestedConsumerResolution(
+      directory,
+      { tarball, npmCli, dependencyName },
+      observed,
+    );
+    process.stdout.write(
+      mode +
+        ": " +
+        observed.graph.nodes.length +
+        " npm occurrences, " +
+        delta.occurrences.length +
+        " changed, " +
+        delta.edges.length +
+        " changed edges; installed checks passed.\n",
+    );
+  }
+  assertConsistentArchives(
+    Object.values(observations).map(({ evidence }) => evidence.resolution),
   );
-  const locklessGraph = npmJson(["ls", "--omit=dev", "--all", "--json"], {
-    cwd: normalConsumerDirectory,
-    label: "normal lockless consumer production graph",
-  });
-  const installedOwlapi = locklessGraph.dependencies?.owlapi;
-  if (!installedOwlapi) {
-    throw new Error("Lockless consumer graph does not contain owlapi.");
-  }
-  if (installedOwlapi.version !== VERSION) {
-    throw new Error(
-      `Lockless consumer installed owlapi@${installedOwlapi.version ?? "unknown"}, expected ${VERSION}.`,
-    );
-  }
-  const locklessIdentities = flattenNpmGraph(installedOwlapi, packageJson.name);
-  if (stableJson(lockedIdentities) !== stableJson(locklessIdentities)) {
-    const missing = lockedIdentities.filter(
-      (identity) => !locklessIdentities.includes(identity),
-    );
-    const unexpected = locklessIdentities.filter(
-      (identity) => !lockedIdentities.includes(identity),
-    );
-    throw new Error(
-      `Lockless retained-tarball graph differs from the locked graph: missing=${JSON.stringify(missing)} unexpected=${JSON.stringify(unexpected)}`,
-    );
-  }
-  writeJson("lockless-consumer-production-graph.json", locklessGraph);
-  writeJson("inspection-consumer-production-graph.json", inspectionGraph);
-  copyFileSync(
-    join(normalConsumerDirectory, "package-lock.json"),
-    join(outputDirectory, "lockless-consumer-package-lock.json"),
-  );
-  const consumerAuditObservation = observeNpm(
-    ["audit", "--omit=dev", "--audit-level=high", "--json"],
-    { cwd: normalConsumerDirectory },
-  );
-  const consumerAudit = JSON.parse(consumerAuditObservation.stdout);
-  assertNoHighProductionVulnerabilities(consumerAudit);
-  if (consumerAuditObservation.status !== 0) {
-    throw new Error(
-      `Normal consumer production audit exited ${consumerAuditObservation.status}: ${consumerAuditObservation.stderr}`,
-    );
-  }
-  writeJson("normal-consumer-npm-audit-production.json", {
-    commandExitStatus: consumerAuditObservation.status,
-    report: consumerAudit,
-  });
+  const proof = packProducerResolutions(observations, decisionDirectory);
+  writeJson(producerResolutionFilename, proof);
   const tarballFileName = basename(tarballPath);
   const checksumEntries = [
     { fileName: tarballFileName, sha256: sha256File(tarballPath) },
@@ -435,7 +382,7 @@ try {
     tarball: readFileSync(tarballPath),
   });
   writeJson("candidate-manifest.json", {
-    schemaVersion: 1,
+    schemaVersion: 2,
     package: { name: packageJson.name, version: VERSION },
     sourceState: "UNCOMMITTED_QUALIFICATION_SNAPSHOT",
     nodeVersion: process.version,
@@ -449,8 +396,15 @@ try {
       reproducible: true,
     },
     checksumFile: "SHA256SUMS",
-    lockedAndLocklessGraphsEquivalent: true,
-    productionAuditHighOrCriticalCount: 0,
+    fullGraphCheck: {
+      result: "PASS",
+      subject: full.subject,
+      observedAt: full.observedAt,
+    },
+    resolutionProof: {
+      fileName: producerResolutionFilename,
+      sha256: sha256File(join(outputDirectory, producerResolutionFilename)),
+    },
     installedConsumerScripts: [...TEST_SCRIPTS],
   });
 

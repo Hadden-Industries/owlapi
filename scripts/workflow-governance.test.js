@@ -1,4 +1,5 @@
 import { describe, expect, test } from "@jest/globals";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { isMap, isScalar, isSeq, parseDocument, visit } from "yaml";
 
@@ -35,6 +36,271 @@ const mutateWorkflow = (fileName, mutate) => {
 };
 
 describe("repository workflow governance", () => {
+  test.each([
+    [
+      "another CI workflow",
+      ["on", "workflow_run", "workflows"],
+      ["Maintenance"],
+      /reviewed triggers/u,
+    ],
+    [
+      "an incomplete CI event",
+      ["on", "workflow_run", "types"],
+      ["requested"],
+      /reviewed triggers/u,
+    ],
+    [
+      "a different source branch",
+      ["on", "workflow_run", "branches"],
+      ["release"],
+      /reviewed triggers/u,
+    ],
+    [
+      "a direct push trigger",
+      ["on", "push"],
+      { branches: ["main"] },
+      /reviewed triggers/u,
+    ],
+    [
+      "arbitrary manual inputs",
+      ["on", "workflow_dispatch", "inputs", "script"],
+      { type: "string" },
+      /reviewed triggers/u,
+    ],
+    [
+      "a separate writer group",
+      ["concurrency", "group"],
+      "owlapi-retention",
+      /shared serialized release group/u,
+    ],
+    [
+      "a cancelled running predecessor",
+      ["concurrency", "cancel-in-progress"],
+      true,
+      /shared serialized release group/u,
+    ],
+    [
+      "a bounded pending queue",
+      ["concurrency", "queue"],
+      "single",
+      /shared serialized release group/u,
+    ],
+    [
+      "extra write permissions",
+      ["jobs", "retire", "permissions", "contents"],
+      "write",
+      /exact retirement permissions/u,
+    ],
+    ["an extra job", ["jobs", "retire_again"], {}, /isolated retirement job/u],
+    [
+      "a deployment environment",
+      ["jobs", "retire", "environment"],
+      "release-manual",
+      /isolated retirement job/u,
+    ],
+    [
+      "an unpinned runner",
+      ["jobs", "retire", "runs-on"],
+      "ubuntu-latest",
+      /runtime projection drift/u,
+    ],
+    [
+      "the event's head checkout",
+      ["jobs", "retire", "steps", 0, "with", "ref"],
+      "${{ github.event.workflow_run.head_sha }}",
+      /exact protected checkout/u,
+    ],
+    [
+      "a shallow checkout",
+      ["jobs", "retire", "steps", 0, "with", "fetch-depth"],
+      1,
+      /exact protected checkout/u,
+    ],
+    [
+      "a checkout without tags",
+      ["jobs", "retire", "steps", 0, "with", "fetch-tags"],
+      false,
+      /exact protected checkout/u,
+    ],
+    [
+      "persisted checkout credentials",
+      ["jobs", "retire", "steps", 0, "with", "persist-credentials"],
+      true,
+      /exact protected checkout/u,
+    ],
+    [
+      "token access during freezing",
+      ["jobs", "retire", "steps", 1, "env", "GH_TOKEN"],
+      "${{ github.token }}",
+      /closed runtime freezer/u,
+    ],
+    [
+      "an untrusted token",
+      ["jobs", "retire", "steps", 2, "env", "GH_TOKEN"],
+      "${{ secrets.PUBLISH_TOKEN }}",
+      /scoped retirement controller/u,
+    ],
+    [
+      "direct input interpolation",
+      ["jobs", "retire", "steps", 2, "run"],
+      "node scripts/release-retention.mjs --apply ${{ inputs.retention_history_object }}",
+      /scoped retirement controller/u,
+    ],
+    [
+      "an additional command",
+      ["jobs", "retire", "steps", 3],
+      { run: "npm test" },
+      /scoped retirement controller/u,
+    ],
+  ])("candidate retirement rejects %s", (_name, path, value, expected) => {
+    expect(
+      mutateWorkflow("candidate-retention.yml", (doc) =>
+        doc.setIn(path, value),
+      ),
+    ).toEqual(expect.arrayContaining([expect.stringMatching(expected)]));
+  });
+
+  test.each([
+    "github.repository == 'Hadden-Industries/owlapi'",
+    "github.ref == 'refs/heads/main'",
+    "github.ref_protected",
+    "github.actor == 'maksymshostak'",
+    "github.triggering_actor == 'maksymshostak'",
+    "github.event.workflow_run.name == 'CI'",
+    "github.event.workflow_run.path == '.github/workflows/ci.yml'",
+    "github.event.workflow_run.event == 'push'",
+    "github.event.workflow_run.conclusion == 'success'",
+    "github.event.workflow_run.head_branch == 'main'",
+    "github.event.workflow_run.repository.full_name == github.repository",
+    "github.event.workflow_run.head_repository.full_name == github.repository",
+  ])("candidate retirement requires %s", (check) => {
+    expect(
+      mutateWorkflow("candidate-retention.yml", (doc) => {
+        const path = ["jobs", "retire", "if"];
+        doc.setIn(path, doc.getIn(path).replace(check, "true"));
+      }),
+    ).toContain(
+      "candidate-retention.yml: retirement requires protected main and either the owner or the exact successful main CI push",
+    );
+  });
+
+  test.each([
+    ["workflow_run"],
+    [["workflow_dispatch", "workflow_run"]],
+    [{ workflow_run: { workflows: ["CI"], types: ["completed"] } }],
+  ])(
+    "candidate retirement is the only workflow_run entry point (%j)",
+    (trigger) => {
+      expect(
+        mutateWorkflow("maintenance.yml", (doc) => doc.set("on", trigger)),
+      ).toContain("maintenance.yml: forbidden workflow construct workflow_run");
+    },
+  );
+
+  test("candidate retirement has the sole Actions write permission", () => {
+    expect(
+      mutateWorkflow("extended-tests.yml", (doc) => {
+        doc.setIn(
+          ["jobs", "third_party_evidence_shard", "permissions", "actions"],
+          "write",
+        );
+      }),
+    ).toContain(
+      "extended-tests.yml:third_party_evidence_shard has Actions write authority outside candidate retirement",
+    );
+  });
+
+  test("candidate retirement rejects token access via its runtime composites", () => {
+    const freeze = parseDocument(
+      readFileSync(".github/actions/freeze-runtime-matrix/action.yml", "utf8"),
+    );
+    freeze.setIn(
+      ["runs", "steps", 1, "env", "GH_TOKEN"],
+      "${{ github.token }}",
+    );
+    const setup = parseDocument(
+      readFileSync(".github/actions/setup-producer/action.yml", "utf8"),
+    );
+    setup.setIn(["runs", "steps", 2, "env", "GH_TOKEN"], "${{ github.token }}");
+    expect(
+      auditRepositoryControls({
+        consumerActionOverrides: { "freeze-runtime-matrix": freeze.toString() },
+        setupSourceOverride: setup.toString(),
+      }).violations,
+    ).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/closed runtime freezer/u),
+        expect.stringMatching(/Shared npm deadline/u),
+      ]),
+    );
+  });
+
+  test("maintenance transports the candidate for one day and never gains deletion authority", () => {
+    expect(
+      mutateWorkflow("maintenance.yml", (doc) => {
+        doc.setIn(["jobs", "retention", "permissions", "actions"], "write");
+        const candidate = doc
+          .getIn(["jobs", "health", "steps"])
+          .items.find((step) => step.get("id") === "runtime_candidate");
+        candidate.setIn(["with", "retention-days"], 90);
+        candidate.setIn(["with", "path"], ".release/");
+      }),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/protected retention observer/u),
+        expect.stringMatching(/candidate upload/u),
+        expect.stringMatching(/cannot upload workspace roots/u),
+      ]),
+    );
+  });
+
+  test("maintenance cannot retain installed evidence with release-capable lifetimes", () => {
+    expect(
+      mutateWorkflow("maintenance.yml", (doc) => {
+        doc.setIn(
+          ["jobs", "consumer_runtimes", "with", "release_evidence"],
+          true,
+        );
+      }),
+    ).toEqual(
+      expect.arrayContaining([expect.stringMatching(/installed caller/u)]),
+    );
+  });
+  test("requires the native dispatch validation step even on the legacy rc.3 route", () => {
+    expect(
+      mutateWorkflow("release.yml", (doc) => {
+        doc.getIn(["jobs", "release_dispatch", "steps"]).items.pop();
+      }),
+    ).toContain(
+      "release.yml: rc.3 recovery release dispatch validation must run before the ordinary and recovery routes",
+    );
+  });
+  test("rejects a literal false on required source admission", () => {
+    expect(
+      mutateWorkflow("ci.yml", (doc) => {
+        const step = doc
+          .getIn(["jobs", "metadata", "steps"])
+          .items.find(
+            (item) =>
+              item.get("name") ===
+              "Check source and workflow admission before the product fan-out",
+          );
+        step.set("if", false);
+      }),
+    ).toContain(
+      "ci.yml:metadata: explicitly disabled step Check source and workflow admission before the product fan-out",
+    );
+  });
+  test("checks permissions inherited by a callable workflow even on its skipped branches", () => {
+    expect(
+      mutateWorkflow("qualify-package.yml", (doc) => {
+        doc.setIn(["jobs", "produce", "permissions", "actions"], "write");
+        doc.setIn(["jobs", "produce", "if"], "${{ false }}");
+      }),
+    ).toContain(
+      "qualify-package.yml:produce: permissions exceed its reusable workflow caller",
+    );
+  });
   test.each(
     ["npm_release", "recovery_publish"].flatMap((job) =>
       [
@@ -267,9 +533,9 @@ describe("repository workflow governance", () => {
   test.each(["overwrite", "deadline", "hidden-files", "cross-run"])(
     "rejects caller transport-policy override: %s",
     (mutation) => {
-      const violations = mutateWorkflow("ci.yml", (document) => {
+      const violations = mutateWorkflow("qualify-package.yml", (document) => {
         const upload = document
-          .getIn(["jobs", "candidate", "steps"])
+          .getIn(["jobs", "produce", "steps"])
           .items.find(
             (step) => step.get("uses") === "./.github/actions/retain-artifact",
           );
@@ -306,9 +572,9 @@ describe("repository workflow governance", () => {
   );
   test("rejects a direct upload bypass of the shared implementation", () => {
     expect(
-      mutateWorkflow("ci.yml", (document) => {
+      mutateWorkflow("qualify-package.yml", (document) => {
         const upload = document
-          .getIn(["jobs", "candidate", "steps"])
+          .getIn(["jobs", "produce", "steps"])
           .items.find(
             (step) => step.get("uses") === "./.github/actions/retain-artifact",
           );
@@ -317,7 +583,33 @@ describe("repository workflow governance", () => {
           "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
         );
       }).join("\n"),
-    ).toMatch(/39-producer|unapproved Action/u);
+    ).toContain(
+      "Official artifact uploads are restricted to the reviewed diagnostic steps",
+    );
+  });
+  test.each([
+    "workspace path",
+    "unstaged upload",
+    "overwrite",
+    "unconditional staging",
+  ])("rejects unsafe diagnostic upload changes: %s", (mutation) => {
+    const violations = mutateWorkflow("ci.yml", (document) => {
+      const body = document.getIn(["jobs", "owl_contract", "steps"]).items;
+      const index = body.findIndex(
+        (step) => step.get("id") === "owl_failure_diagnostics",
+      );
+      const stage = body[index];
+      const upload = body[index + 1];
+      if (mutation === "workspace path")
+        stage.setIn(["env", "OWLAPI_DIAGNOSTIC_PATH"], ".");
+      if (mutation === "unstaged upload")
+        upload.setIn(["with", "path"], ".release/owl-contract/native.ndjson");
+      if (mutation === "overwrite") upload.setIn(["with", "overwrite"], true);
+      if (mutation === "unconditional staging") stage.delete("if");
+    });
+    expect(violations.join("\n")).toContain(
+      "ci.yml:owl_contract:owl_failure_diagnostics requires",
+    );
   });
   test.each(["cache", "skip", "command"])(
     "rejects consumer setup bypass: %s",
@@ -343,7 +635,7 @@ describe("repository workflow governance", () => {
   );
   test("rejects a consumer workflow selecting only one frozen lane", () => {
     expect(
-      mutateWorkflow("release.yml", (document) =>
+      mutateWorkflow("installed-qualification.yml", (document) =>
         document.setIn(
           ["jobs", "consumer_runtime", "strategy", "matrix", "include"],
           [],
@@ -647,7 +939,7 @@ describe("repository workflow governance", () => {
           const format = steps.items.findIndex(
             (step) =>
               step.get("run") ===
-              "npm run check:node && npm run check:version && npm run format:source-python:check && npm run format:json:check",
+              "npm run check:node && npm run check:version && npm run format:source:check && npm run format:json:check",
           );
           steps.items.splice(format, 0, probe);
         }
@@ -660,7 +952,7 @@ describe("repository workflow governance", () => {
     (fileName) => {
       for (const jobId of ["source_canonical", "quality_windows"])
         for (const command of [
-          "npm run check:node && npm run check:version && npm run format:source-python:check && npm run format:json:check",
+          "npm run check:node && npm run check:version && npm run format:source:check && npm run format:json:check",
           "npm run lint",
         ])
           for (const mutation of ["skip", "ignore", "selected", "late"]) {
@@ -686,17 +978,17 @@ describe("repository workflow governance", () => {
     },
   );
   test.each(["source_portable", "source_json"])(
-    "retains the %s source and Python floor",
+    "retains the %s JavaScript source checks",
     (jobId) => {
       expect(
         mutateWorkflow("ci.yml", (document) => {
           const steps = document.getIn(["jobs", jobId, "steps"]);
           const lint = steps.items.find(
-            (step) => step.get("run") === "npm run lint:source-python",
+            (step) => step.get("run") === "npm run lint:js",
           );
           lint.set("run", "npm run lint");
         }).join("\n"),
-      ).toMatch(/lint:source-python/u);
+      ).toMatch(/lint:js/u);
     },
   );
   test.each([
@@ -855,30 +1147,24 @@ describe("repository workflow governance", () => {
 
   test.each([
     ["ci.yml", "quality_windows"],
-    ["ci.yml", "source_portable"],
-    ["release.yml", "source_canonical"],
-    ["release.yml", "quality_windows"],
-    ["extended-tests.yml", "extended_evidence"],
-    ["maintenance.yml", "health"],
-  ])("requires locked quality setup before consumers in %s/%s", (file, job) => {
+    ["ci.yml", "source_canonical"],
+    ["release.yml", "third_party_evidence_shard"],
+    ["extended-tests.yml", "third_party_evidence_shard"],
+  ])("requires scanner setup before use in %s/%s", (file, job) => {
     for (const mutation of ["remove", "skip", "path", "late"]) {
       const violations = mutateWorkflow(file, (doc) => {
         const steps = doc.getIn(["jobs", job, "steps"]);
-        const index = steps.items.findIndex((step) =>
-          (step.get("run") ?? "").startsWith("npm run sync:python-tools"),
+        const index = steps.items.findIndex(
+          (step) => step.get("uses") === "./.github/actions/setup-scancode",
         );
         expect(index).toBeGreaterThan(-1);
         if (mutation === "remove") steps.items.splice(index, 1);
         if (mutation === "skip") steps.items[index].set("if", "false");
-        if (mutation === "path")
-          steps.items[index].set(
-            "run",
-            "npm run sync:python-tools -- --python python",
-          );
+        if (mutation === "path") steps.items[index].set("id", "unbound_python");
         if (mutation === "late")
           steps.items.push(...steps.items.splice(index, 1));
       });
-      expect(violations.join("\n")).toMatch(/quality tooling/u);
+      expect(violations.join("\n")).toMatch(/scanner setup/u);
     }
   });
 
@@ -964,15 +1250,497 @@ describe("repository workflow governance", () => {
     expect(violations.join("\n")).toMatch(/CI verification/u);
   });
 
+  test("rejects mixing GitHub write authority with a staged npm writer", () => {
+    const violations = mutateWorkflow("stage-release.yml", (doc) =>
+      doc.setIn(["jobs", "stage", "permissions", "contents"], "write"),
+    );
+    expect(violations.join("\n")).toContain("operation authority");
+  });
+  test.each([
+    [["jobs", "admit", "steps", 2, "if"], false],
+    [["jobs", "admit", "steps", 2, "continue-on-error"], true],
+    [["jobs", "admit", "steps", 1, "if"], false],
+    [["jobs", "admit", "steps", 0, "with", "ref"], "main"],
+  ])("rejects bypassing signed stage preflight at %j", (path, value) => {
+    const violations = mutateWorkflow("stage-release.yml", (doc) =>
+      doc.setIn(path, value),
+    );
+    expect(violations.join("\n")).toContain("pinned read-only stage preflight");
+  });
+  test("archive workflow success requires the selected writer and only that writer", () => {
+    const doc = parseDocument(workflowSource("github-release.yml"));
+    const gate = doc.toJS().jobs.writer_result;
+    const command = /^node --input-type=module -e '(.+)'$/u.exec(
+      gate.steps[0].run.trim(),
+    )[1];
+    for (const [operation, draft, seal, expected] of [
+      ["draft", "success", "skipped", 0],
+      ["seal", "skipped", "success", 0],
+      ["draft", "skipped", "skipped", 1],
+      ["seal", "skipped", "failure", 1],
+      ["seal", "skipped", "cancelled", 1],
+      ["draft", "success", "success", 1],
+    ]) {
+      const result = spawnSync(
+        process.execPath,
+        ["--input-type=module", "-e", command],
+        {
+          env: {
+            ...process.env,
+            ARCHIVE_OPERATION: operation,
+            NEEDS_JSON: JSON.stringify({
+              draft: { result: draft },
+              seal: { result: seal },
+            }),
+          },
+        },
+      );
+      expect(result.status).toBe(expected);
+    }
+    const violations = mutateWorkflow("github-release.yml", (source) =>
+      source.setIn(["jobs", "writer_result", "steps", 0, "if"], false),
+    );
+    expect(violations.join("\n")).toContain(
+      "require the selected archival writer",
+    );
+  });
+  test("binds the refusal signer checkout to the immutable dispatch SHA", () => {
+    const violations = mutateWorkflow("release-classification.yml", (doc) => {
+      doc.setIn(["jobs", "verify", "steps", 0, "with", "ref"], "main");
+    });
+    expect(violations.join("\n")).toContain(
+      "verify must sign from the exact dispatch checkout",
+    );
+  });
+  test("never grants audit OIDC to the source checks or broadens the evaluator permissions", () => {
+    expect(
+      mutateWorkflow("ci.yml", (doc) => {
+        doc.setIn(
+          ["jobs", "source_portable", "permissions", "id-token"],
+          "write",
+        );
+      }),
+    ).toContain(
+      "ci.yml: unexpected OIDC writer outside the closed publisher and evaluator inventory",
+    );
+    expect(
+      mutateWorkflow("release-audit-evaluator.yml", (doc) => {
+        doc.setIn(["jobs", "evaluate", "permissions", "contents"], "write");
+      }),
+    ).toContain(
+      "release-audit-evaluator.yml: only the protected GitHub-hosted evaluator may receive audit OIDC",
+    );
+  });
+
+  test.each([
+    [
+      "release.yml",
+      "${{ !inputs.rc3_recovery && needs.required.result != 'cancelled' }}",
+      "release.yml: rc.3 recovery advisory is not mutually exclusive with ordinary qualification",
+    ],
+    [
+      "release-registry.yml",
+      "${{ !cancelled() }}",
+      "release-registry.yml: the approved audit workload requires the exact successful prerequisites and scoped caller inputs",
+    ],
+  ])(
+    "does not let %s request a protected audit when original jobs failed or were skipped",
+    (file, condition, expected) => {
+      expect(
+        mutateWorkflow(file, (doc) => {
+          doc.setIn(["jobs", "advisory", "if"], condition);
+        }),
+      ).toContain(expected);
+    },
+  );
+
+  test("requires a protected immutable checkout before entering the advisory job", () => {
+    expect(
+      mutateWorkflow("release-audit-evaluator.yml", (doc) => {
+        doc.setIn(
+          ["jobs", "evaluate", "if"],
+          "github.ref == 'refs/heads/main'",
+        );
+        doc.setIn(["jobs", "evaluate", "steps", 0, "with", "ref"], "main");
+      }),
+    ).toEqual(
+      expect.arrayContaining([
+        "release-audit-evaluator.yml: only the protected GitHub-hosted evaluator may receive audit OIDC",
+        "release-audit-evaluator.yml: advisory capture must run only from the immutable checkout with scoped inputs",
+      ]),
+    );
+  });
+
+  test("prohibits inherited secrets or untrusted history selectors on a reusable advisory caller", () => {
+    expect(
+      mutateWorkflow("release-registry.yml", (doc) => {
+        doc.setIn(["jobs", "advisory", "secrets"], "inherit");
+        doc.setIn(
+          ["jobs", "advisory", "with", "history_object"],
+          "${{ github.event.head_commit.message }}",
+        );
+      }),
+    ).toContain(
+      "release-registry.yml: the approved audit workload requires the exact successful prerequisites and scoped caller inputs",
+    );
+  });
+
+  test.each([
+    "missing dependency",
+    "unbound digest",
+    "soft failure",
+    "authorization follows floor setup",
+  ])(
+    "requires protected advisory verification before public product tests: %s",
+    (fault) => {
+      expect(
+        mutateWorkflow("release-registry.yml", (doc) => {
+          const job = doc.getIn(["jobs", "public_recipient"]);
+          const steps = job.get("steps").items;
+          const admission = steps.find(
+            (step) => step.get("id") === "authorization",
+          );
+          const testStep = steps.find(
+            (step) =>
+              step.get("run") === "node scripts/public-recipient-lane.mjs test",
+          );
+          if (fault === "missing dependency")
+            job.set("needs", doc.createNode(["registry", "material"]));
+          if (fault === "unbound digest")
+            testStep.setIn(["env", "PUBLIC_REPLAY_PLAN_SHA256"], "untrusted");
+          if (fault === "soft failure")
+            admission.set("continue-on-error", true);
+          if (fault === "authorization follows floor setup") {
+            steps.splice(steps.indexOf(admission), 1);
+            steps.splice(steps.indexOf(testStep), 0, admission);
+          }
+        }),
+      ).toContain(
+        "release-registry.yml: public test lanes require the native observation, material proof, and protected advisory before exercising code",
+      );
+    },
+  );
+
+  test("installs locked public scanner tools only when verified observations require new material", () => {
+    expect(
+      mutateWorkflow("release-registry.yml", (doc) => {
+        const install = doc
+          .getIn(["jobs", "material", "steps"])
+          .items.find(
+            (step) =>
+              step.get("run") ===
+              "npm ci --ignore-scripts --no-audit --no-fund",
+          );
+        install.delete("if");
+      }),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(
+          /only prepares ScanCode after authenticated novel-archive discovery/u,
+        ),
+      ]),
+    );
+  });
+
+  test("only a successful protected audit can retain the exact receipt pair", () => {
+    expect(
+      mutateWorkflow("release-audit-evaluator.yml", (doc) => {
+        doc.setIn(
+          ["jobs", "evaluate", "steps", 3, "with", "path"],
+          ".release/advisory/\n.release/npm-audit.json",
+        );
+        doc.setIn(["jobs", "evaluate", "steps", 3, "if"], "${{ always() }}");
+      }),
+    ).toContain(
+      "release-audit-evaluator.yml: retain only the signed receipt after a successful advisory check",
+    );
+  });
+
+  test.each([
+    ["public_observation", "Retain original public observation", 14],
+    ["material", "Retain public material decisions", 14],
+    ["public_recipient", "Retain public recipient proof", 14],
+  ])(
+    "rejects the wrong retention window for public registry %s",
+    (job, name, days) => {
+      expect(
+        mutateWorkflow("release-registry.yml", (doc) => {
+          const upload = doc
+            .getIn(["jobs", job, "steps"])
+            .items.find((step) => step.get("name") === name);
+          upload.setIn(["with", "retention-days"], days);
+        }).join("\n"),
+      ).toContain(`release-registry.yml: ${name} must retain`);
+    },
+  );
+
+  test("requires the public registry controller receipt for 90 days", () => {
+    expect(
+      mutateWorkflow("release-registry.yml", (doc) => {
+        const upload = doc
+          .getIn(["jobs", "registry", "steps"])
+          .items.find(
+            (step) => step.get("name") === "Retain original operation evidence",
+          );
+        upload.setIn(["with", "retention-days"], 30);
+      }),
+    ).toContain(
+      "release-registry.yml: public registry controller receipt is missing retention-days: 90",
+    );
+  });
+
+  test.each([
+    "${{ inputs.purpose == 'public' && 14 || 90 }}",
+    "${{ inputs.purpose == 'public' && 30 || 30 }}",
+  ])(
+    "rejects advisory retention outside the 30/90-day policy: %s",
+    (retention) => {
+      expect(
+        mutateWorkflow("release-audit-evaluator.yml", (doc) => {
+          doc.setIn(
+            ["jobs", "evaluate", "steps", 3, "with", "retention-days"],
+            retention,
+          );
+        }),
+      ).toContain(
+        "release-audit-evaluator.yml: retain only the signed receipt after a successful advisory check",
+      );
+    },
+  );
+
+  test("requires the release-capable producer proof for 90 days", () => {
+    expect(
+      mutateWorkflow("qualify-package.yml", (doc) => {
+        const proof = doc
+          .getIn(["jobs", "produce", "steps"])
+          .items.find((step) => step.get("id") === "proof");
+        proof.setIn(["with", "retention-days"], 30);
+      }),
+    ).toContain(
+      "qualify-package.yml: package proof retention is missing retention-days: 90",
+    );
+  });
+
+  test.each([
+    [
+      "ci.yml",
+      "portability_macos_node_26",
+      "Retain the exceptional recipient material observation",
+      "pending observation",
+    ],
+    [
+      "qualify-package.yml",
+      "produce",
+      "Retain the unresolved recipient material case",
+      "retain only the bounded unresolved material case",
+    ],
+    [
+      "recipient-material-replay.yml",
+      "scan",
+      "Retain the scoped recipient scanner result",
+      "retain only the scoped material decision",
+    ],
+    [
+      "recipient-material-replay.yml",
+      "replay",
+      "Retain proof of the original recipient replay",
+      "replay must bind the scan receipt",
+    ],
+  ])(
+    "rejects a 14-day recipient recovery upload in %s:%s",
+    (file, job, name, violation) => {
+      expect(
+        mutateWorkflow(file, (doc) => {
+          const upload = doc
+            .getIn(["jobs", job, "steps"])
+            .items.find((step) => step.get("name") === name);
+          upload.setIn(["with", "retention-days"], 14);
+        }).join("\n"),
+      ).toContain(violation);
+    },
+  );
+
+  test("requires 30 days to recover an unresolved installed recipient case", () => {
+    const action = parseDocument(
+      readFileSync(".github/actions/qualify-consumer/action.yml", "utf8"),
+    );
+    const upload = action
+      .getIn(["runs", "steps"])
+      .items.find(
+        (step) =>
+          step.get("name") === "Retain the unresolved recipient material case",
+      );
+    upload.setIn(["with", "retention-days"], 14);
+    expect(
+      auditRepositoryControls({
+        consumerActionOverrides: { "qualify-consumer": action.toString() },
+      }).violations,
+    ).toContain(
+      "qualify-consumer: retain only the bounded unresolved material case after failure",
+    );
+  });
+
+  test("does not expand the release browser or public material artifact to raw reports", () => {
+    expect(
+      mutateWorkflow("release.yml", (doc) => {
+        const step = doc
+          .getIn(["jobs", "browser_chromium", "steps"])
+          .items.find(
+            (item) =>
+              item.get("name") ===
+              "Retain exact browser consumer qualification",
+          );
+        step.setIn(["with", "path"], ".release/browser/qualified");
+      }),
+    ).toContain(
+      "release.yml:browser_chromium must retain only its bound public-safe qualification",
+    );
+    expect(
+      mutateWorkflow("release-registry.yml", (doc) => {
+        const upload = doc
+          .getIn(["jobs", "material", "steps"])
+          .items.find((item) => item.get("id") === "upload");
+        upload.setIn(
+          ["with", "path"],
+          ".release/public-material\n.release/native-audit.json",
+        );
+      }),
+    ).toContain(
+      "release-registry.yml: Retain public material decisions must retain only the exact public proof after success",
+    );
+  });
+
+  test("retains the release OWL qualification in both bound formats without a raw audit", () => {
+    expect(
+      mutateWorkflow("release.yml", (doc) => {
+        const upload = doc
+          .getIn(["jobs", "owl_contract", "steps"])
+          .items.find((item) => item.get("id") === "upload");
+        upload.setIn(
+          ["with", "path"],
+          ".release/owl-contract/qualification.json\n.release/owl-contract/native.ndjson\n.release/npm-audit.json",
+        );
+      }),
+    ).toContain(
+      "release.yml: retain both raw assertions and bound qualification",
+    );
+  });
+
+  test("requires a closed standalone proof and a failure-only Mac observation", () => {
+    expect(
+      mutateWorkflow("release.yml", (doc) => {
+        const steps = doc.getIn(["jobs", "portability_macos_node_26", "steps"]);
+        const proof = steps.items.find(
+          (step) =>
+            step.get("name") === "Retain exact standalone portability proof",
+        );
+        const pending = steps.items.find(
+          (step) =>
+            step.get("name") ===
+            "Retain the exceptional recipient material observation",
+        );
+        proof.setIn(["with", "path"], ".release/download");
+        pending.set("if", "${{ always() }}");
+      }),
+    ).toEqual(
+      expect.arrayContaining([
+        "release.yml:portability_macos_node_26 requires exactly one standalone portability proof after native tests",
+        "release.yml:portability_macos_node_26 must retain a pending observation only after its original Mac install stops",
+      ]),
+    );
+  });
+
+  test.each([
+    ["group", "owlapi-recipient-material-replay"],
+    ["cancel-in-progress", true],
+    ["queue", "single"],
+  ])(
+    "material replay rejects changed release serialization (%s)",
+    (key, value) => {
+      expect(
+        mutateWorkflow("recipient-material-replay.yml", (doc) =>
+          doc.setIn(["concurrency", key], value),
+        ),
+      ).toContain(
+        "recipient-material-replay.yml: shared serialized release group required",
+      );
+    },
+  );
+
+  test("material replay requires its original successful scan and closed archive", () => {
+    expect(
+      mutateWorkflow("recipient-material-replay.yml", (doc) => {
+        doc.setIn(["jobs", "replay", "if"], "${{ always() }}");
+        doc.setIn(
+          ["jobs", "replay", "steps", 6, "with", "path"],
+          ".release/recipient-material-replay",
+        );
+      }),
+    ).toEqual(
+      expect.arrayContaining([
+        "recipient-material-replay.yml: scan from protected main and replay only after its successful read-only scanner",
+        "recipient-material-replay.yml: replay must bind the scan receipt and the exact original runtime and proof files",
+      ]),
+    );
+  });
+
+  test("does not publish private archive evidence or routine inputs in the recipient rights exception", () => {
+    expect(
+      mutateWorkflow("qualify-package.yml", (doc) => {
+        const upload = doc
+          .getIn(["jobs", "produce", "steps"])
+          .items.find(
+            (step) =>
+              step.get("name") ===
+              "Retain the unresolved recipient material case",
+          );
+        upload.delete("if");
+        upload.setIn(["with", "path"], ".release/");
+      }),
+    ).toContain(
+      "qualify-package.yml:produce: retain only the bounded unresolved material case after failure",
+    );
+  });
+
+  test("requires the verified rights checkpoint and actual original runtime in case replay", () => {
+    expect(
+      mutateWorkflow("recipient-material-replay.yml", (doc) => {
+        doc.setIn(["jobs", "rights_replay", "runs-on"], "ubuntu-26.04");
+        const replay = doc
+          .getIn(["jobs", "rights_replay", "steps"])
+          .items.find((step) =>
+            step
+              .get("run")
+              ?.endsWith("recipient-material-case-replay.mjs replay"),
+          );
+        replay.deleteIn(["env", "RECIPIENT_RIGHTS_CHECKPOINT"]);
+      }),
+    ).toContain(
+      "recipient-material-replay.yml: scoped rights replay requires the signed exact case and read-only original-runtime checks",
+    );
+  });
+
   test("the checked-in controls match the closed Phase 19 workflow policy", () => {
     const report = auditRepositoryControls();
 
     expect(report.workflowFiles).toEqual([
+      "candidate-retention.yml",
       "ci.yml",
       "extended-tests.yml",
+      "github-release.yml",
+      "installed-diagnostic.yml",
+      "installed-qualification.yml",
       "maintenance.yml",
+      "qualify-package.yml",
+      "recipient-material-replay.yml",
+      "release-audit-evaluator.yml",
+      "release-classification.yml",
+      "release-completion.yml",
+      "release-labels.yml",
       "release-reconciliation.yml",
+      "release-registry.yml",
       "release.yml",
+      "stage-release.yml",
     ]);
     expect(report.issueFormFiles).toEqual([
       "bug.yml",
@@ -986,6 +1754,7 @@ describe("repository workflow governance", () => {
   });
 
   test.each([
+    "candidate-retention.yml",
     "ci.yml",
     "release.yml",
     "release-reconciliation.yml",
@@ -1255,7 +2024,7 @@ describe("repository workflow governance", () => {
       mutateWorkflow("ci.yml", (document) => {
         const jobs = document.get("jobs");
         const download = jobs.items
-          .flatMap(({ value }) => value.get("steps").items)
+          .flatMap(({ value }) => value.get("steps")?.items ?? [])
           .find(
             (step) =>
               step.get("uses")?.startsWith("actions/download-artifact@") &&
@@ -1277,7 +2046,6 @@ describe("repository workflow governance", () => {
     ["release.yml", "source_portable"],
     ["release.yml", "source_canonical"],
     ["maintenance.yml", "health"],
-    ["extended-tests.yml", "extended_evidence"],
   ])(
     "rejects shallow history in the required %s:%s governance job",
     (fileName, jobId) => {

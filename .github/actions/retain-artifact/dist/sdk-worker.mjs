@@ -1,33 +1,40 @@
-import { C as require_tunnel, D as __require, E as __exportAll, O as __toCommonJS, S as require_undici, T as __esmMin, _ as setSecret, b as HttpClient, c as hashBytes, d as debug$3, f as error, k as __toESM, m as info, o as inspectArchive, t as classifyUploadError, u as artifact_transport_policy_default, v as warning, w as __commonJSMin, x as HttpCodes, y as BearerCredentialHandler } from "./transport-IzJs0naq.mjs";
-import os, { EOL } from "os";
+import { C as require_tunnel, E as __exportAll, O as __toCommonJS, S as require_undici, T as __esmMin, b as HttpClient, c as hashBytes, d as debug, f as error, k as __toESM, m as info, o as inspectArchive, t as classifyUploadError, u as artifact_transport_policy_default, v as warning, w as __commonJSMin, x as HttpCodes, y as BearerCredentialHandler } from "./transport.mjs";
+import os, { EOL as EOL$1 } from "os";
 import * as crypto from "crypto";
-import * as fs$2 from "fs";
-import { existsSync, readFileSync } from "fs";
 import * as path from "path";
 import { normalize, resolve } from "path";
-import * as http$1 from "http";
-import { Agent } from "https";
-import * as net from "net";
-import * as tls from "tls";
-import { EventEmitter, once } from "events";
-import assert from "assert";
-import http from "node:http";
-import Stream, { Readable, Transform, finished } from "node:stream";
-import buffer from "node:buffer";
-import util, { inspect, types } from "node:util";
-import zlib, { crc32 } from "node:zlib";
-import { createHmac } from "node:crypto";
-import { readFile, readdir, stat } from "node:fs/promises";
-import { resolve as resolve$1 } from "node:path";
-import os$1, { EOL as EOL$1 } from "node:os";
+import os$1, { EOL as EOL$2 } from "node:os";
+import util, { inspect, types as types$1 } from "node:util";
 import process$1 from "node:process";
-import https from "node:https";
-import { URL as URL$1 } from "url";
+import Stream, { Readable, Transform, finished } from "node:stream";
+import { Buffer as Buffer$1 } from "buffer";
+import { createHmac } from "node:crypto";
+import { EventEmitter } from "events";
+import buffer from "node:buffer";
 import * as stream from "stream";
 import { Readable as Readable$1 } from "stream";
-import { Buffer as Buffer$1 } from "buffer";
-import fs from "node:fs";
-import fs$1, { realpath as realpath$1 } from "fs/promises";
+import http from "node:http";
+import https from "node:https";
+import zlib, { crc32 } from "node:zlib";
+import fs$1 from "node:fs";
+import fs$2, { realpath } from "fs/promises";
+import * as fs from "fs";
+import { existsSync, readFileSync } from "fs";
+import { readFile, readdir, stat } from "node:fs/promises";
+import { resolve as resolve$1 } from "node:path";
+import { createRequire as __createRequire } from "node:module";
+function __require() {
+	const require = __createRequire(import.meta.url);
+	__require = () => require;
+	return require;
+}
+// tooling/artifact-transport/sdk-runner-signals.mjs
+function setSecret(value) {
+	process.send({
+		type: "register-mask",
+		value
+	});
+}
 // tooling/artifact-transport/node_modules/@actions/artifact/lib/internal/shared/config.js
 function getUploadChunkSize() {
 	return 8388608;
@@ -398,8 +405,8 @@ function int64fromString(dec) {
 */
 function int64toString(bitsLow, bitsHigh) {
 	if (bitsHigh >>> 0 <= 2097151) return "" + (TWO_PWR_32_DBL$1 * bitsHigh + (bitsLow >>> 0));
-	let low = bitsLow & 16777215;
-	let mid = (bitsLow >>> 24 | bitsHigh << 8) >>> 0 & 16777215;
+	let low = bitsLow & 0xffffff;
+	let mid = (bitsLow >>> 24 | bitsHigh << 8) >>> 0 & 0xffffff;
 	let high = bitsHigh >> 16 & 65535;
 	let digitA = low + mid * 6777216 + high * 6710656;
 	let digitB = mid + high * 8147497;
@@ -498,7 +505,7 @@ function assertBi(bi) {
 }
 var RE_DECIMAL_STR = /^-?[0-9]+$/;
 var TWO_PWR_32_DBL = 4294967296;
-var HALF_2_PWR_32 = 2147483648;
+var HALF_2_PWR_32 = 0x80000000;
 var SharedPbLong = class {
 	/**
 	* Create a new instance with the given bits.
@@ -832,14 +839,14 @@ var BinaryReader = class {
 /**
 * assert that condition is true or throw error (with message)
 */
-function assert$1(condition, msg) {
+function assert(condition, msg) {
 	if (!condition) throw new Error(msg);
 }
 var FLOAT32_MAX = 34028234663852886e22;
 var FLOAT32_MIN = -34028234663852886e22;
-var UINT32_MAX = 4294967295;
-var INT32_MAX = 2147483647;
-var INT32_MIN = -2147483648;
+var UINT32_MAX = 0xffffffff;
+var INT32_MAX = 0x7fffffff;
+var INT32_MIN = -0x80000000;
 function assertInt32(arg) {
 	if (typeof arg !== "number") throw new Error("invalid int 32: " + typeof arg);
 	if (!Number.isInteger(arg) || arg > INT32_MAX || arg < INT32_MIN) throw new Error("invalid int 32: " + arg);
@@ -1566,21 +1573,21 @@ var ReflectionJsonReader = class {
 	* google.protobuf.NullValue accepts only JSON `null` (or the old `"NULL_VALUE"`).
 	*/
 	enum(type, json, fieldName, ignoreUnknownFields) {
-		if (type[0] == "google.protobuf.NullValue") assert$1(json === null || json === "NULL_VALUE", `Unable to parse field ${this.info.typeName}#${fieldName}, enum ${type[0]} only accepts null.`);
+		if (type[0] == "google.protobuf.NullValue") assert(json === null || json === "NULL_VALUE", `Unable to parse field ${this.info.typeName}#${fieldName}, enum ${type[0]} only accepts null.`);
 		if (json === null) return 0;
 		switch (typeof json) {
 			case "number":
-				assert$1(Number.isInteger(json), `Unable to parse field ${this.info.typeName}#${fieldName}, enum can only be integral number, got ${json}.`);
+				assert(Number.isInteger(json), `Unable to parse field ${this.info.typeName}#${fieldName}, enum can only be integral number, got ${json}.`);
 				return json;
 			case "string":
 				let localEnumName = json;
 				if (type[2] && json.substring(0, type[2].length) === type[2]) localEnumName = json.substring(type[2].length);
 				let enumNumber = type[1][localEnumName];
 				if (typeof enumNumber === "undefined" && ignoreUnknownFields) return false;
-				assert$1(typeof enumNumber == "number", `Unable to parse field ${this.info.typeName}#${fieldName}, enum ${type[0]} has no value for "${json}".`);
+				assert(typeof enumNumber == "number", `Unable to parse field ${this.info.typeName}#${fieldName}, enum ${type[0]} has no value for "${json}".`);
 				return enumNumber;
 		}
-		assert$1(false, `Unable to parse field ${this.info.typeName}#${fieldName}, cannot parse enum value from ${typeof json}".`);
+		assert(false, `Unable to parse field ${this.info.typeName}#${fieldName}, cannot parse enum value from ${typeof json}".`);
 	}
 	scalar(json, type, longType, fieldName) {
 		let e;
@@ -1650,6 +1657,12 @@ var ReflectionJsonReader = class {
 						e = "extra whitespace";
 						break;
 					}
+					try {
+						encodeURIComponent(json);
+					} catch (e) {
+						e = "invalid UTF8";
+						break;
+					}
 					return json;
 				case ScalarType.BYTES:
 					if (json === null || json === "") return /* @__PURE__ */ new Uint8Array(0);
@@ -1689,7 +1702,7 @@ var ReflectionJsonWriter = class {
 			if (group.oneofKind !== field.localName) continue;
 			const opt = field.kind == "scalar" || field.kind == "enum" ? Object.assign(Object.assign({}, options), { emitDefaultValues: true }) : options;
 			let jsonValue = this.field(field, group[field.localName], opt);
-			assert$1(jsonValue !== void 0);
+			assert(jsonValue !== void 0);
 			json[options.useProtoFieldName ? field.name : field.jsonName] = jsonValue;
 		}
 		return json;
@@ -1697,13 +1710,13 @@ var ReflectionJsonWriter = class {
 	field(field, value, options) {
 		let jsonValue = void 0;
 		if (field.kind == "map") {
-			assert$1(typeof value == "object" && value !== null);
+			assert(typeof value == "object" && value !== null);
 			const jsonObj = {};
 			switch (field.V.kind) {
 				case "scalar":
 					for (const [entryKey, entryValue] of Object.entries(value)) {
 						const val = this.scalar(field.V.T, entryValue, field.name, false, true);
-						assert$1(val !== void 0);
+						assert(val !== void 0);
 						jsonObj[entryKey.toString()] = val;
 					}
 					break;
@@ -1711,37 +1724,37 @@ var ReflectionJsonWriter = class {
 					const messageType = field.V.T();
 					for (const [entryKey, entryValue] of Object.entries(value)) {
 						const val = this.message(messageType, entryValue, field.name, options);
-						assert$1(val !== void 0);
+						assert(val !== void 0);
 						jsonObj[entryKey.toString()] = val;
 					}
 					break;
 				case "enum":
 					const enumInfo = field.V.T();
 					for (const [entryKey, entryValue] of Object.entries(value)) {
-						assert$1(entryValue === void 0 || typeof entryValue == "number");
+						assert(entryValue === void 0 || typeof entryValue == "number");
 						const val = this.enum(enumInfo, entryValue, field.name, false, true, options.enumAsInteger);
-						assert$1(val !== void 0);
+						assert(val !== void 0);
 						jsonObj[entryKey.toString()] = val;
 					}
 			}
 			if (options.emitDefaultValues || Object.keys(jsonObj).length > 0) jsonValue = jsonObj;
 		} else if (field.repeat) {
-			assert$1(Array.isArray(value));
+			assert(Array.isArray(value));
 			const jsonArr = [];
 			switch (field.kind) {
 				case "scalar":
 					for (let i = 0; i < value.length; i++) {
 						const val = this.scalar(field.T, value[i], field.name, field.opt, true);
-						assert$1(val !== void 0);
+						assert(val !== void 0);
 						jsonArr.push(val);
 					}
 					break;
 				case "enum":
 					const enumInfo = field.T();
 					for (let i = 0; i < value.length; i++) {
-						assert$1(value[i] === void 0 || typeof value[i] == "number");
+						assert(value[i] === void 0 || typeof value[i] == "number");
 						const val = this.enum(enumInfo, value[i], field.name, field.opt, true, options.enumAsInteger);
-						assert$1(val !== void 0);
+						assert(val !== void 0);
 						jsonArr.push(val);
 					}
 					break;
@@ -1749,7 +1762,7 @@ var ReflectionJsonWriter = class {
 					const messageType = field.T();
 					for (let i = 0; i < value.length; i++) {
 						const val = this.message(messageType, value[i], field.name, options);
-						assert$1(val !== void 0);
+						assert(val !== void 0);
 						jsonArr.push(val);
 					}
 			}
@@ -1771,12 +1784,12 @@ var ReflectionJsonWriter = class {
 	enum(type, value, fieldName, optional, emitDefaultValues, enumAsInteger) {
 		if (type[0] == "google.protobuf.NullValue") return !emitDefaultValues && !optional ? void 0 : null;
 		if (value === void 0) {
-			assert$1(optional);
+			assert(optional);
 			return;
 		}
 		if (value === 0 && !emitDefaultValues && !optional) return void 0;
-		assert$1(typeof value == "number");
-		assert$1(Number.isInteger(value));
+		assert(typeof value == "number");
+		assert(Number.isInteger(value));
 		if (enumAsInteger || !type[1].hasOwnProperty(value)) return value;
 		if (type[2]) return type[2] + type[1][value];
 		return type[1][value];
@@ -1787,7 +1800,7 @@ var ReflectionJsonWriter = class {
 	}
 	scalar(type, value, fieldName, optional, emitDefaultValues) {
 		if (value === void 0) {
-			assert$1(optional);
+			assert(optional);
 			return;
 		}
 		const ed = emitDefaultValues || optional;
@@ -1806,34 +1819,34 @@ var ReflectionJsonWriter = class {
 			case ScalarType.FLOAT: assertFloat32(value);
 			case ScalarType.DOUBLE:
 				if (value === 0) return ed ? 0 : void 0;
-				assert$1(typeof value == "number");
+				assert(typeof value == "number");
 				if (Number.isNaN(value)) return "NaN";
 				if (value === Number.POSITIVE_INFINITY) return "Infinity";
 				if (value === Number.NEGATIVE_INFINITY) return "-Infinity";
 				return value;
 			case ScalarType.STRING:
 				if (value === "") return ed ? "" : void 0;
-				assert$1(typeof value == "string");
+				assert(typeof value == "string");
 				return value;
 			case ScalarType.BOOL:
 				if (value === false) return ed ? false : void 0;
-				assert$1(typeof value == "boolean");
+				assert(typeof value == "boolean");
 				return value;
 			case ScalarType.UINT64:
 			case ScalarType.FIXED64:
-				assert$1(typeof value == "number" || typeof value == "string" || typeof value == "bigint");
+				assert(typeof value == "number" || typeof value == "string" || typeof value == "bigint");
 				let ulong = PbULong.from(value);
 				if (ulong.isZero() && !ed) return void 0;
 				return ulong.toString();
 			case ScalarType.INT64:
 			case ScalarType.SFIXED64:
 			case ScalarType.SINT64:
-				assert$1(typeof value == "number" || typeof value == "string" || typeof value == "bigint");
+				assert(typeof value == "number" || typeof value == "string" || typeof value == "bigint");
 				let long = PbLong.from(value);
 				if (long.isZero() && !ed) return void 0;
 				return long.toString();
 			case ScalarType.BYTES:
-				assert$1(value instanceof Uint8Array);
+				assert(value instanceof Uint8Array);
 				if (!value.byteLength) return ed ? "" : void 0;
 				return base64encode$1(value);
 		}
@@ -2028,20 +2041,20 @@ var ReflectionBinaryWriter = class {
 				case "enum":
 					let T = field.kind == "enum" ? ScalarType.INT32 : field.T;
 					if (repeated) {
-						assert$1(Array.isArray(value));
+						assert(Array.isArray(value));
 						if (repeated == RepeatType.PACKED) this.packed(writer, T, field.no, value);
 						else for (const item of value) this.scalar(writer, T, field.no, item, true);
-					} else if (value === void 0) assert$1(field.opt);
+					} else if (value === void 0) assert(field.opt);
 					else this.scalar(writer, T, field.no, value, emitDefault || field.opt);
 					break;
 				case "message":
 					if (repeated) {
-						assert$1(Array.isArray(value));
+						assert(Array.isArray(value));
 						for (const item of value) this.message(writer, options, field.T(), field.no, item);
 					} else this.message(writer, options, field.T(), field.no, value);
 					break;
 				case "map":
-					assert$1(typeof value == "object" && value !== null);
+					assert(typeof value == "object" && value !== null);
 					for (const [key, val] of Object.entries(value)) this.mapEntry(writer, options, field, key, val);
 			}
 		}
@@ -2061,7 +2074,7 @@ var ReflectionBinaryWriter = class {
 				keyValue = Number.parseInt(key);
 				break;
 			case ScalarType.BOOL:
-				assert$1(key == "true" || key == "false");
+				assert(key == "true" || key == "false");
 				keyValue = key == "true";
 		}
 		this.scalar(writer, field.K, 1, keyValue, true);
@@ -2096,7 +2109,7 @@ var ReflectionBinaryWriter = class {
 	*/
 	packed(writer, type, fieldNo, value) {
 		if (!value.length) return;
-		assert$1(type !== ScalarType.BYTES && type !== ScalarType.STRING);
+		assert(type !== ScalarType.BYTES && type !== ScalarType.STRING);
 		writer.tag(fieldNo, WireType.LengthDelimited);
 		writer.fork();
 		let [, method] = this.scalarInfo(type);
@@ -4128,9 +4141,9 @@ var package_exports = /* @__PURE__ */ __exportAll({
 	repository: () => repository,
 	scripts: () => scripts,
 	type: () => type,
-	types: () => types$1,
+	types: () => types,
 	version: () => version$2
-}), name, version$2, description, keywords, homepage, type, main, types$1, exports$1, directories, files, publishConfig, repository, scripts, bugs, dependencies, devDependencies, overrides, package_default;
+}), name, version$2, description, keywords, homepage, type, main, types, exports$1, directories, files, publishConfig, repository, scripts, bugs, dependencies, devDependencies, overrides, package_default;
 var init_package = __esmMin((() => {
 	name = "@actions/artifact";
 	version$2 = "6.3.1";
@@ -4143,7 +4156,7 @@ var init_package = __esmMin((() => {
 	homepage = "https://github.com/actions/toolkit/tree/main/packages/artifact";
 	type = "module";
 	main = "lib/artifact.js";
-	types$1 = "lib/artifact.d.ts";
+	types = "lib/artifact.d.ts";
 	exports$1 = { ".": {
 		"types": "./lib/artifact.d.ts",
 		"import": "./lib/artifact.js"
@@ -4206,7 +4219,7 @@ var init_package = __esmMin((() => {
 		license: "MIT",
 		type,
 		main,
-		types: types$1,
+		types,
 		exports: exports$1,
 		directories,
 		files,
@@ -4346,8 +4359,8 @@ function getBackendIdsFromToken() {
 			workflowRunBackendId: scopeParts[1],
 			workflowJobRunBackendId: scopeParts[2]
 		};
-		debug$3(`Workflow Run Backend ID: ${ids.workflowRunBackendId}`);
-		debug$3(`Workflow Job Run Backend ID: ${ids.workflowJobRunBackendId}`);
+		debug(`Workflow Run Backend ID: ${ids.workflowRunBackendId}`);
+		debug(`Workflow Job Run Backend ID: ${ids.workflowJobRunBackendId}`);
 		return ids;
 	}
 	throw InvalidJwtError;
@@ -4378,7 +4391,7 @@ function maskSigUrl(url) {
 			setSecret(encodeURIComponent(signature));
 		}
 	} catch (error) {
-		debug$3(`Failed to parse URL: ${url} ${error instanceof Error ? error.message : String(error)}`);
+		debug(`Failed to parse URL: ${url} ${error instanceof Error ? error.message : String(error)}`);
 	}
 }
 /**
@@ -4404,7 +4417,7 @@ function maskSigUrl(url) {
 */
 function maskSecretUrls(body) {
 	if (typeof body !== "object" || body === null) {
-		debug$3("body is not an object or is null");
+		debug("body is not an object or is null");
 		return;
 	}
 	if ("signed_upload_url" in body && typeof body.signed_upload_url === "string") maskSigUrl(body.signed_upload_url);
@@ -4454,7 +4467,7 @@ var ArtifactHttpClient = class {
 	request(service, method, contentType, data) {
 		return __awaiter$10(this, void 0, void 0, function* () {
 			const url = new URL(`/twirp/${service}/${method}`, this.baseUrl).href;
-			debug$3(`[Request] ${method} ${url}`);
+			debug(`[Request] ${method} ${url}`);
 			const headers = { "Content-Type": contentType };
 			try {
 				const { body } = yield this.retryableRequest(() => __awaiter$10(this, void 0, void 0, function* () {
@@ -4480,11 +4493,11 @@ var ArtifactHttpClient = class {
 					const statusCode = response.message.statusCode;
 					if (statusCode === HttpCodes.TooManyRequests) retryAfterSeconds = this.getRetryAfterSeconds(response);
 					rawBody = yield response.readBody();
-					debug$3(`[Response] - ${response.message.statusCode}`);
-					debug$3(`Headers: ${JSON.stringify(response.message.headers, null, 2)}`);
+					debug(`[Response] - ${response.message.statusCode}`);
+					debug(`Headers: ${JSON.stringify(response.message.headers, null, 2)}`);
 					const body = JSON.parse(rawBody);
 					maskSecretUrls(body);
-					debug$3(`Body: ${JSON.stringify(body, null, 2)}`);
+					debug(`Body: ${JSON.stringify(body, null, 2)}`);
 					if (this.isSuccessStatusCode(statusCode)) return {
 						response,
 						body
@@ -4496,7 +4509,7 @@ var ArtifactHttpClient = class {
 						errorMessage = `${errorMessage}: ${body.msg}`;
 					}
 				} catch (error) {
-					if (error instanceof SyntaxError) debug$3(`Raw Body: ${rawBody}`);
+					if (error instanceof SyntaxError) debug(`Raw Body: ${rawBody}`);
 					if (error instanceof UsageError) throw error;
 					if (NetworkError.isNetworkErrorCode(error === null || error === void 0 ? void 0 : error.code)) throw new NetworkError(error === null || error === void 0 ? void 0 : error.code);
 					isRetryable = true;
@@ -4558,8 +4571,8 @@ function internalArtifactTwirpClient(options) {
 * @param rootDirectory an absolute root directory path common to all input files that that will be trimmed from the final zip structure
 */
 function validateRootDirectory(rootDirectory) {
-	if (!fs$2.existsSync(rootDirectory)) throw new Error(`The provided rootDirectory ${rootDirectory} does not exist`);
-	if (!fs$2.statSync(rootDirectory).isDirectory()) throw new Error(`The provided rootDirectory ${rootDirectory} is not a valid directory`);
+	if (!fs.existsSync(rootDirectory)) throw new Error(`The provided rootDirectory ${rootDirectory} does not exist`);
+	if (!fs.statSync(rootDirectory).isDirectory()) throw new Error(`The provided rootDirectory ${rootDirectory} is not a valid directory`);
 	info(`Root directory input is valid!`);
 }
 /**
@@ -4572,7 +4585,7 @@ function getUploadZipSpecification(filesToZip, rootDirectory) {
 	rootDirectory = normalize(rootDirectory);
 	rootDirectory = resolve(rootDirectory);
 	for (let file of filesToZip) {
-		const stats = fs$2.lstatSync(file, { throwIfNoEntry: false });
+		const stats = fs.lstatSync(file, { throwIfNoEntry: false });
 		if (!stats) throw new Error(`File ${file} does not exist`);
 		if (!stats.isDirectory()) {
 			file = normalize(file);
@@ -4635,7 +4648,7 @@ var AbortError$1 = class extends Error {
 };
 // tooling/artifact-transport/node_modules/@typespec/ts-http-runtime/dist/esm/logger/log.js
 function log$1(message, ...args) {
-	process$1.stderr.write(`${util.format(message, ...args)}${EOL$1}`);
+	process$1.stderr.write(`${util.format(message, ...args)}${EOL$2}`);
 }
 // tooling/artifact-transport/node_modules/@typespec/ts-http-runtime/dist/esm/env.js
 /**
@@ -4950,7 +4963,7 @@ function createHttpHeaders$1(rawHeaders) {
 *
 * @returns RFC4122 v4 UUID.
 */
-function randomUUID$2() {
+function randomUUID$1() {
 	return globalThis.crypto.randomUUID();
 }
 // tooling/artifact-transport/node_modules/@typespec/ts-http-runtime/dist/esm/pipelineRequest.js
@@ -4989,7 +5002,7 @@ var PipelineRequestImpl = class {
 		this.abortSignal = options.abortSignal;
 		this.onUploadProgress = options.onUploadProgress;
 		this.onDownloadProgress = options.onDownloadProgress;
-		this.requestId = options.requestId || randomUUID$2();
+		this.requestId = options.requestId || randomUUID$1();
 		this.allowInsecureConnection = options.allowInsecureConnection ?? false;
 		this.enableBrowserStreams = options.enableBrowserStreams ?? false;
 		this.requestOverrides = options.requestOverrides;
@@ -5811,7 +5824,7 @@ function isStreamComplete(stream) {
 	});
 }
 function isArrayBuffer(body) {
-	return types.isArrayBuffer(body) || ArrayBuffer.isView(body);
+	return types$1.isArrayBuffer(body) || ArrayBuffer.isView(body);
 }
 function arrayBufferToBuffer(body) {
 	if (Buffer.isBuffer(body)) return body;
@@ -7105,8 +7118,8 @@ var require_has_flag = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 }));
 // node_modules/supports-color/index.js
 var require_supports_color = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var os = __require("os");
-	var tty = __require("tty");
+	var os = (/* @__PURE__ */ __require())("os");
+	var tty = (/* @__PURE__ */ __require())("tty");
 	var hasFlag = require_has_flag();
 	var { env } = process;
 	var forceColor;
@@ -7177,8 +7190,8 @@ var require_node$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	/**
 	* Module dependencies.
 	*/
-	var tty = __require("tty");
-	var util = __require("util");
+	var tty = (/* @__PURE__ */ __require())("tty");
+	var util = (/* @__PURE__ */ __require())("util");
 	/**
 	* This is the Node.js implementation of `debug()`.
 	*/
@@ -7387,424 +7400,551 @@ var require_src = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	if (typeof process === "undefined" || process.type === "renderer" || process.browser === true || process.__nwjs) module.exports = require_browser();
 	else module.exports = require_node$1();
 }));
-// tooling/artifact-transport/node_modules/agent-base/dist/index.js
-var INTERNAL = Symbol("AgentBaseInternalState");
-var Agent$1 = class extends http$1.Agent {
-	constructor(opts) {
-		super(opts);
-		this[INTERNAL] = {};
-	}
-	/**
-	* Determine whether this is an `http` or `https` request.
-	*/
-	isSecureEndpoint(options) {
-		if (options) {
-			if (typeof options.secureEndpoint === "boolean") return options.secureEndpoint;
-			if (typeof options.protocol === "string") return options.protocol === "https:";
-		}
-		const { stack } = /* @__PURE__ */ new Error();
-		if (typeof stack !== "string") return false;
-		return stack.split("\n").some((l) => l.indexOf("(https.js:") !== -1 || l.indexOf("node:https:") !== -1);
-	}
-	incrementSockets(name) {
-		if (this.maxSockets === Infinity && this.maxTotalSockets === Infinity) return null;
-		if (!this.sockets[name]) this.sockets[name] = [];
-		const fakeSocket = new net.Socket({ writable: false });
-		this.sockets[name].push(fakeSocket);
-		this.totalSocketCount++;
-		return fakeSocket;
-	}
-	decrementSockets(name, socket) {
-		if (!this.sockets[name] || socket === null) return;
-		const sockets = this.sockets[name];
-		const index = sockets.indexOf(socket);
-		if (index !== -1) {
-			sockets.splice(index, 1);
-			this.totalSocketCount--;
-			if (sockets.length === 0) delete this.sockets[name];
-		}
-	}
-	getName(options) {
-		if (this.isSecureEndpoint(options)) return Agent.prototype.getName.call(this, options);
-		return super.getName(options);
-	}
-	createSocket(req, options, cb) {
-		const connectOpts = {
-			...options,
-			secureEndpoint: this.isSecureEndpoint(options)
+// tooling/artifact-transport/node_modules/agent-base/dist/helpers.js
+var require_helpers$1 = /* @__PURE__ */ __commonJSMin(((exports, module, this$7) => {
+	var __createBinding = this$7 && this$7.__createBinding || (Object.create ? (function(o, m, k, k2) {
+		if (k2 === void 0) k2 = k;
+		var desc = Object.getOwnPropertyDescriptor(m, k);
+		if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) desc = {
+			enumerable: true,
+			get: function() {
+				return m[k];
+			}
 		};
-		const name = this.getName(connectOpts);
-		const fakeSocket = this.incrementSockets(name);
-		Promise.resolve().then(() => this.connect(req, connectOpts)).then((socket) => {
-			this.decrementSockets(name, fakeSocket);
-			if (typeof socket.addRequest === "function") try {
-				return socket.addRequest(req, connectOpts);
-			} catch (err) {
-				return cb(err);
-			}
-			this[INTERNAL].currentSocket = socket;
-			super.createSocket(req, options, cb);
-		}, (err) => {
-			this.decrementSockets(name, fakeSocket);
-			cb(err);
+		Object.defineProperty(o, k2, desc);
+	}) : (function(o, m, k, k2) {
+		if (k2 === void 0) k2 = k;
+		o[k2] = m[k];
+	}));
+	var __setModuleDefault = this$7 && this$7.__setModuleDefault || (Object.create ? (function(o, v) {
+		Object.defineProperty(o, "default", {
+			enumerable: true,
+			value: v
 		});
-	}
-	createConnection() {
-		const socket = this[INTERNAL].currentSocket;
-		this[INTERNAL].currentSocket = void 0;
-		if (!socket) throw new Error("No socket was returned in the `connect()` function");
-		return socket;
-	}
-	get defaultPort() {
-		return this[INTERNAL].defaultPort ?? (this.protocol === "https:" ? 443 : 80);
-	}
-	set defaultPort(v) {
-		if (this[INTERNAL]) this[INTERNAL].defaultPort = v;
-	}
-	get protocol() {
-		return this[INTERNAL].protocol ?? (this.isSecureEndpoint() ? "https:" : "http:");
-	}
-	set protocol(v) {
-		if (this[INTERNAL]) this[INTERNAL].protocol = v;
-	}
-};
-// tooling/artifact-transport/node_modules/https-proxy-agent/dist/parse-proxy-response.js
-var import_src = /* @__PURE__ */ __toESM(require_src(), 1);
-var debug$2 = (0, import_src.default)("https-proxy-agent:parse-proxy-response");
-function parseProxyResponse(socket) {
-	return new Promise((resolve, reject) => {
-		let buffersLength = 0;
-		const buffers = [];
-		function read() {
-			const b = socket.read();
-			if (b) ondata(b);
-			else socket.once("readable", read);
-		}
-		function cleanup() {
-			socket.removeListener("end", onend);
-			socket.removeListener("error", onerror);
-			socket.removeListener("readable", read);
-		}
-		function onend() {
-			cleanup();
-			debug$2("onend");
-			reject(/* @__PURE__ */ new Error("Proxy connection ended before receiving CONNECT response"));
-		}
-		function onerror(err) {
-			cleanup();
-			debug$2("onerror %o", err);
-			reject(err);
-		}
-		function ondata(b) {
-			buffers.push(b);
-			buffersLength += b.length;
-			const buffered = Buffer.concat(buffers, buffersLength);
-			const endOfHeaders = buffered.indexOf("\r\n\r\n");
-			if (endOfHeaders === -1) {
-				debug$2("have not received end of HTTP headers yet...");
-				read();
-				return;
-			}
-			const headerParts = buffered.slice(0, endOfHeaders).toString("ascii").split("\r\n");
-			const firstLine = headerParts.shift();
-			if (!firstLine) {
-				socket.destroy();
-				return reject(/* @__PURE__ */ new Error("No header received from proxy CONNECT response"));
-			}
-			const firstLineParts = firstLine.split(" ");
-			const statusCode = +firstLineParts[1];
-			const statusText = firstLineParts.slice(2).join(" ");
-			const headers = {};
-			for (const header of headerParts) {
-				if (!header) continue;
-				const firstColon = header.indexOf(":");
-				if (firstColon === -1) {
-					socket.destroy();
-					return reject(/* @__PURE__ */ new Error(`Invalid header from proxy CONNECT response: "${header}"`));
-				}
-				const key = header.slice(0, firstColon).toLowerCase();
-				const value = header.slice(firstColon + 1).trimStart();
-				const current = headers[key];
-				if (typeof current === "string") headers[key] = [current, value];
-				else if (Array.isArray(current)) current.push(value);
-				else headers[key] = value;
-			}
-			debug$2("got proxy server response: %o %o", firstLine, headers);
-			cleanup();
-			resolve({
-				connect: {
-					statusCode,
-					statusText,
-					headers
-				},
-				buffered
-			});
-		}
-		socket.on("error", onerror);
-		socket.on("end", onend);
-		read();
+	}) : function(o, v) {
+		o["default"] = v;
 	});
-}
-// tooling/artifact-transport/node_modules/proxy-agent-negotiate/dist/index.js
-function createNegotiateAuth() {
-	return async ({ response, scheme }) => {
-		if (scheme.toLowerCase() !== "negotiate") throw new Error(`Expected Negotiate scheme but got "${scheme}"`);
-		let kerberos;
+	var __importStar = this$7 && this$7.__importStar || function(mod) {
+		if (mod && mod.__esModule) return mod;
+		var result = {};
+		if (mod != null) {
+			for (var k in mod) if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k)) __createBinding(result, mod, k);
+		}
+		__setModuleDefault(result, mod);
+		return result;
+	};
+	Object.defineProperty(exports, "__esModule", { value: true });
+	exports.req = exports.json = exports.toBuffer = void 0;
+	var http = __importStar((/* @__PURE__ */ __require())("http"));
+	var https = __importStar((/* @__PURE__ */ __require())("https"));
+	async function toBuffer(stream) {
+		let length = 0;
+		const chunks = [];
+		for await (const chunk of stream) {
+			length += chunk.length;
+			chunks.push(chunk);
+		}
+		return Buffer.concat(chunks, length);
+	}
+	exports.toBuffer = toBuffer;
+	async function json(stream) {
+		const str = (await toBuffer(stream)).toString("utf8");
 		try {
-			kerberos = await import("./__vite-optional-peer-dep_kerberos_proxy-agent-negotiate-eJ-BzrX2.mjs");
-		} catch {
-			throw new Error("The \"kerberos\" package is required for Negotiate proxy authentication. Install it with: npm install kerberos");
+			return JSON.parse(str);
+		} catch (_err) {
+			const err = _err;
+			err.message += ` (input: ${str})`;
+			throw err;
 		}
-		const proxyAuthenticate = response.headers["proxy-authenticate"] || "";
-		const challengeHeader = Array.isArray(proxyAuthenticate) ? proxyAuthenticate[0] : proxyAuthenticate;
-		const serverToken = typeof challengeHeader === "string" && challengeHeader.includes(" ") ? challengeHeader.split(" ").slice(1).join(" ") : void 0;
-		const token = await (await kerberos.initializeClient("HTTP@proxy", { mechOID: kerberos.GSS_MECH_OID_SPNEGO })).step(serverToken || "");
-		if (!token) throw new Error("Kerberos client.step() returned no token");
-		return { headers: { "Proxy-Authorization": `Negotiate ${token}` } };
-	};
-}
-// tooling/artifact-transport/node_modules/https-proxy-agent/dist/index.js
-var debug$1 = (0, import_src.default)("https-proxy-agent");
-var setServernameFromNonIpHost = (options) => {
-	if (options.servername === void 0 && options.host && !net.isIP(options.host)) return {
-		...options,
-		servername: options.host
-	};
-	return options;
-};
-/**
-* The `HttpsProxyAgent` implements an HTTP Agent subclass that connects to
-* the specified "HTTP(s) proxy server" in order to proxy HTTPS requests.
-*
-* Outgoing HTTP requests are first tunneled through the proxy server using the
-* `CONNECT` HTTP request method to establish a connection to the proxy server,
-* and then the proxy server connects to the destination target and issues the
-* HTTP request from the proxy server.
-*
-* `https:` requests have their socket connection upgraded to TLS once
-* the connection to the proxy server has been established.
-*/
-var HttpsProxyAgent = class extends Agent$1 {
-	constructor(proxy, opts) {
-		super(opts);
-		this.options = { path: void 0 };
-		this.proxy = typeof proxy === "string" ? new URL$1(proxy) : proxy;
-		this.proxyHeaders = opts?.headers ?? {};
-		debug$1("Creating new HttpsProxyAgent instance: %o", this.proxy.href);
-		if (opts?.negotiate) this.onProxyAuth = createNegotiateAuth();
-		else if (opts?.onProxyAuth) this.onProxyAuth = opts.onProxyAuth;
-		const host = (this.proxy.hostname || this.proxy.host).replace(/^\[|\]$/g, "");
-		const port = this.proxy.port ? parseInt(this.proxy.port, 10) : this.proxy.protocol === "https:" ? 443 : 80;
-		this.connectOpts = {
-			ALPNProtocols: ["http/1.1"],
-			...opts ? omit$2(opts, "headers", "onProxyAuth", "negotiate") : null,
-			host,
-			port
+	}
+	exports.json = json;
+	function req(url, opts = {}) {
+		const req = ((typeof url === "string" ? url : url.href).startsWith("https:") ? https : http).request(url, opts);
+		const promise = new Promise((resolve, reject) => {
+			req.once("response", resolve).once("error", reject).end();
+		});
+		req.then = promise.then.bind(promise);
+		return req;
+	}
+	exports.req = req;
+}));
+// tooling/artifact-transport/node_modules/agent-base/dist/index.js
+var require_dist$3 = /* @__PURE__ */ __commonJSMin(((exports, module, this$6) => {
+	var __createBinding = this$6 && this$6.__createBinding || (Object.create ? (function(o, m, k, k2) {
+		if (k2 === void 0) k2 = k;
+		var desc = Object.getOwnPropertyDescriptor(m, k);
+		if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) desc = {
+			enumerable: true,
+			get: function() {
+				return m[k];
+			}
 		};
-	}
-	/**
-	* Called when the node-core HTTP client library is creating a
-	* new HTTP request.
-	*/
-	async connect(req, opts) {
-		const { proxy } = this;
-		if (!opts.host) throw new TypeError("No \"host\" provided");
-		let socket;
-		if (proxy.protocol === "https:") {
-			debug$1("Creating `tls.Socket`: %o", this.connectOpts);
-			socket = tls.connect(setServernameFromNonIpHost(this.connectOpts));
-		} else {
-			debug$1("Creating `net.Socket`: %o", this.connectOpts);
-			socket = net.connect(this.connectOpts);
-		}
-		const headers = typeof this.proxyHeaders === "function" ? this.proxyHeaders() : { ...this.proxyHeaders };
-		const host = net.isIPv6(opts.host) ? `[${opts.host}]` : opts.host;
-		let payload = `CONNECT ${host}:${opts.port} HTTP/1.1\r\n`;
-		if (proxy.username || proxy.password) {
-			const auth = `${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`;
-			headers["Proxy-Authorization"] = `Basic ${Buffer.from(auth).toString("base64")}`;
-		}
-		headers.Host = `${host}:${opts.port}`;
-		if (!headers["Proxy-Connection"]) headers["Proxy-Connection"] = this.keepAlive ? "Keep-Alive" : "close";
-		for (const name of Object.keys(headers)) payload += `${name}: ${headers[name]}\r\n`;
-		const proxyResponsePromise = parseProxyResponse(socket);
-		socket.write(`${payload}\r\n`);
-		const { connect, buffered } = await proxyResponsePromise;
-		req.emit("proxyConnect", connect);
-		this.emit("proxyConnect", connect, req);
-		req.emit("proxy", {
-			proxy: this.proxy.href,
-			socket
+		Object.defineProperty(o, k2, desc);
+	}) : (function(o, m, k, k2) {
+		if (k2 === void 0) k2 = k;
+		o[k2] = m[k];
+	}));
+	var __setModuleDefault = this$6 && this$6.__setModuleDefault || (Object.create ? (function(o, v) {
+		Object.defineProperty(o, "default", {
+			enumerable: true,
+			value: v
 		});
-		if (connect.statusCode === 200) {
-			req.once("socket", resume);
-			if (opts.secureEndpoint) {
-				debug$1("Upgrading socket connection to TLS");
-				return tls.connect({
-					...omit$2(setServernameFromNonIpHost(opts), "host", "path", "port"),
-					socket
-				});
-			}
-			return socket;
-		}
-		if (connect.statusCode === 407 && this.onProxyAuth) {
-			debug$1("Got 407 response, invoking onProxyAuth callback");
-			socket.destroy();
-			const proxyAuthenticate = connect.headers["proxy-authenticate"] || "";
-			const scheme = Array.isArray(proxyAuthenticate) ? proxyAuthenticate[0].split(/\s/)[0] : proxyAuthenticate.split(/\s/)[0];
-			const authResponse = await this.onProxyAuth({
-				response: connect,
-				scheme
-			});
-			return this._connectWithAuth(req, opts, authResponse.headers);
-		}
-		socket.destroy();
-		const fakeSocket = new net.Socket({ writable: false });
-		fakeSocket.readable = true;
-		req.once("socket", (s) => {
-			debug$1("Replaying proxy buffer for failed request");
-			assert(s.listenerCount("data") > 0);
-			s.push(buffered);
-			s.push(null);
-		});
-		return fakeSocket;
-	}
-	/**
-	* Retry a CONNECT request with additional auth headers.
-	*/
-	async _connectWithAuth(req, opts, authHeaders) {
-		const { proxy } = this;
-		let socket;
-		if (proxy.protocol === "https:") socket = tls.connect(setServernameFromNonIpHost(this.connectOpts));
-		else socket = net.connect(this.connectOpts);
-		const headers = typeof this.proxyHeaders === "function" ? this.proxyHeaders() : { ...this.proxyHeaders };
-		const host = net.isIPv6(opts.host) ? `[${opts.host}]` : opts.host;
-		let payload = `CONNECT ${host}:${opts.port} HTTP/1.1\r\n`;
-		if (proxy.username || proxy.password) {
-			const auth = `${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`;
-			headers["Proxy-Authorization"] = `Basic ${Buffer.from(auth).toString("base64")}`;
-		}
-		Object.assign(headers, authHeaders);
-		headers.Host = `${host}:${opts.port}`;
-		if (!headers["Proxy-Connection"]) headers["Proxy-Connection"] = this.keepAlive ? "Keep-Alive" : "close";
-		for (const name of Object.keys(headers)) payload += `${name}: ${headers[name]}\r\n`;
-		const proxyResponsePromise = parseProxyResponse(socket);
-		socket.write(`${payload}\r\n`);
-		const { connect } = await proxyResponsePromise;
-		req.emit("proxyConnect", connect);
-		this.emit("proxyConnect", connect, req);
-		if (connect.statusCode === 200) {
-			req.once("socket", resume);
-			if (opts.secureEndpoint) {
-				debug$1("Upgrading socket connection to TLS");
-				return tls.connect({
-					...omit$2(setServernameFromNonIpHost(opts), "host", "path", "port"),
-					socket
-				});
-			}
-			return socket;
-		}
-		socket.destroy();
-		throw new Error(`Proxy authentication failed with status ${connect.statusCode} after retry`);
-	}
-};
-HttpsProxyAgent.protocols = ["http", "https"];
-function resume(socket) {
-	setImmediate(() => {
-		socket.resume();
+	}) : function(o, v) {
+		o["default"] = v;
 	});
-}
-function omit$2(obj, ...keys) {
-	const ret = {};
-	let key;
-	for (key in obj) if (!keys.includes(key)) ret[key] = obj[key];
-	return ret;
-}
-// tooling/artifact-transport/node_modules/http-proxy-agent/dist/index.js
-var debug = (0, import_src.default)("http-proxy-agent");
-/**
-* The `HttpProxyAgent` implements an HTTP Agent subclass that connects
-* to the specified "HTTP proxy server" in order to proxy HTTP requests.
-*/
-var HttpProxyAgent = class extends Agent$1 {
-	constructor(proxy, opts) {
-		super(opts);
-		this.proxy = typeof proxy === "string" ? new URL$1(proxy) : proxy;
-		this.proxyHeaders = opts?.headers ?? {};
-		debug("Creating new HttpProxyAgent instance: %o", this.proxy.href);
-		if (opts?.negotiate) this.onProxyAuth = createNegotiateAuth();
-		else if (opts?.onProxyAuth) this.onProxyAuth = opts.onProxyAuth;
-		const host = (this.proxy.hostname || this.proxy.host).replace(/^\[|\]$/g, "");
-		const port = this.proxy.port ? parseInt(this.proxy.port, 10) : this.proxy.protocol === "https:" ? 443 : 80;
-		this.connectOpts = {
-			...opts ? omit$1(opts, "headers", "onProxyAuth", "negotiate") : null,
-			host,
-			port
-		};
-	}
-	addRequest(req, opts) {
-		req._header = null;
-		this.setRequestProps(req, opts);
-		super.addRequest(req, opts);
-	}
-	setRequestProps(req, opts) {
-		const { proxy } = this;
-		const base = `${opts.secureEndpoint ? "https:" : "http:"}//${req.getHeader("host") || "localhost"}`;
-		const url = new URL$1(req.path, base);
-		if (opts.port !== 80) url.port = String(opts.port);
-		req.path = String(url);
-		const headers = typeof this.proxyHeaders === "function" ? this.proxyHeaders() : { ...this.proxyHeaders };
-		if (proxy.username || proxy.password) {
-			const auth = `${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`;
-			headers["Proxy-Authorization"] = `Basic ${Buffer.from(auth).toString("base64")}`;
+	var __importStar = this$6 && this$6.__importStar || function(mod) {
+		if (mod && mod.__esModule) return mod;
+		var result = {};
+		if (mod != null) {
+			for (var k in mod) if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k)) __createBinding(result, mod, k);
 		}
-		if (!headers["Proxy-Connection"]) headers["Proxy-Connection"] = this.keepAlive ? "Keep-Alive" : "close";
-		for (const name of Object.keys(headers)) {
-			const value = headers[name];
-			if (value) req.setHeader(name, value);
+		__setModuleDefault(result, mod);
+		return result;
+	};
+	var __exportStar = this$6 && this$6.__exportStar || function(m, exports) {
+		for (var p in m) if (p !== "default" && !Object.prototype.hasOwnProperty.call(exports, p)) __createBinding(exports, m, p);
+	};
+	Object.defineProperty(exports, "__esModule", { value: true });
+	exports.Agent = void 0;
+	var net = __importStar((/* @__PURE__ */ __require())("net"));
+	var http = __importStar((/* @__PURE__ */ __require())("http"));
+	var https_1 = (/* @__PURE__ */ __require())("https");
+	__exportStar(require_helpers$1(), exports);
+	var INTERNAL = Symbol("AgentBaseInternalState");
+	var Agent = class extends http.Agent {
+		constructor(opts) {
+			super(opts);
+			this[INTERNAL] = {};
 		}
-	}
-	async connect(req, opts) {
-		req._header = null;
-		if (!req.path.includes("://")) this.setRequestProps(req, opts);
-		let first;
-		let endOfHeaders;
-		debug("Regenerating stored HTTP header string for request");
-		req._implicitHeader();
-		if (req.outputData && req.outputData.length > 0) {
-			debug("Patching connection write() output buffer with updated header");
-			first = req.outputData[0].data;
-			endOfHeaders = first.indexOf("\r\n\r\n") + 4;
-			req.outputData[0].data = req._header + first.substring(endOfHeaders);
-			debug("Output buffer: %o", req.outputData[0].data);
+		/**
+		* Determine whether this is an `http` or `https` request.
+		*/
+		isSecureEndpoint(options) {
+			if (options) {
+				if (typeof options.secureEndpoint === "boolean") return options.secureEndpoint;
+				if (typeof options.protocol === "string") return options.protocol === "https:";
+			}
+			const { stack } = /* @__PURE__ */ new Error();
+			if (typeof stack !== "string") return false;
+			return stack.split("\n").some((l) => l.indexOf("(https.js:") !== -1 || l.indexOf("node:https:") !== -1);
 		}
-		let socket;
-		if (this.proxy.protocol === "https:") {
-			debug("Creating `tls.Socket`: %o", this.connectOpts);
-			socket = tls.connect(this.connectOpts);
-		} else {
-			debug("Creating `net.Socket`: %o", this.connectOpts);
-			socket = net.connect(this.connectOpts);
+		incrementSockets(name) {
+			if (this.maxSockets === 1e400 && this.maxTotalSockets === 1e400) return null;
+			if (!this.sockets[name]) this.sockets[name] = [];
+			const fakeSocket = new net.Socket({ writable: false });
+			this.sockets[name].push(fakeSocket);
+			this.totalSocketCount++;
+			return fakeSocket;
 		}
-		await once(socket, "connect");
-		const connect = { socket };
-		req.emit("proxyConnect", connect);
-		this.emit("proxyConnect", connect, req);
-		req.emit("proxy", {
-			proxy: this.proxy.href,
-			socket
+		decrementSockets(name, socket) {
+			if (!this.sockets[name] || socket === null) return;
+			const sockets = this.sockets[name];
+			const index = sockets.indexOf(socket);
+			if (index !== -1) {
+				sockets.splice(index, 1);
+				this.totalSocketCount--;
+				if (sockets.length === 0) delete this.sockets[name];
+			}
+		}
+		getName(options) {
+			if (this.isSecureEndpoint(options)) return https_1.Agent.prototype.getName.call(this, options);
+			return super.getName(options);
+		}
+		createSocket(req, options, cb) {
+			const connectOpts = {
+				...options,
+				secureEndpoint: this.isSecureEndpoint(options)
+			};
+			const name = this.getName(connectOpts);
+			const fakeSocket = this.incrementSockets(name);
+			Promise.resolve().then(() => this.connect(req, connectOpts)).then((socket) => {
+				this.decrementSockets(name, fakeSocket);
+				if (socket instanceof http.Agent) try {
+					return socket.addRequest(req, connectOpts);
+				} catch (err) {
+					return cb(err);
+				}
+				this[INTERNAL].currentSocket = socket;
+				super.createSocket(req, options, cb);
+			}, (err) => {
+				this.decrementSockets(name, fakeSocket);
+				cb(err);
+			});
+		}
+		createConnection() {
+			const socket = this[INTERNAL].currentSocket;
+			this[INTERNAL].currentSocket = void 0;
+			if (!socket) throw new Error("No socket was returned in the `connect()` function");
+			return socket;
+		}
+		get defaultPort() {
+			return this[INTERNAL].defaultPort ?? (this.protocol === "https:" ? 443 : 80);
+		}
+		set defaultPort(v) {
+			if (this[INTERNAL]) this[INTERNAL].defaultPort = v;
+		}
+		get protocol() {
+			return this[INTERNAL].protocol ?? (this.isSecureEndpoint() ? "https:" : "http:");
+		}
+		set protocol(v) {
+			if (this[INTERNAL]) this[INTERNAL].protocol = v;
+		}
+	};
+	exports.Agent = Agent;
+}));
+// tooling/artifact-transport/node_modules/https-proxy-agent/dist/parse-proxy-response.js
+var require_parse_proxy_response = /* @__PURE__ */ __commonJSMin(((exports, module, this$5) => {
+	var __importDefault = this$5 && this$5.__importDefault || function(mod) {
+		return mod && mod.__esModule ? mod : { "default": mod };
+	};
+	Object.defineProperty(exports, "__esModule", { value: true });
+	exports.parseProxyResponse = void 0;
+	var debug = (0, __importDefault(require_src()).default)("https-proxy-agent:parse-proxy-response");
+	function parseProxyResponse(socket) {
+		return new Promise((resolve, reject) => {
+			let buffersLength = 0;
+			const buffers = [];
+			function read() {
+				const b = socket.read();
+				if (b) ondata(b);
+				else socket.once("readable", read);
+			}
+			function cleanup() {
+				socket.removeListener("end", onend);
+				socket.removeListener("error", onerror);
+				socket.removeListener("readable", read);
+			}
+			function onend() {
+				cleanup();
+				debug("onend");
+				reject(/* @__PURE__ */ new Error("Proxy connection ended before receiving CONNECT response"));
+			}
+			function onerror(err) {
+				cleanup();
+				debug("onerror %o", err);
+				reject(err);
+			}
+			function ondata(b) {
+				buffers.push(b);
+				buffersLength += b.length;
+				const buffered = Buffer.concat(buffers, buffersLength);
+				const endOfHeaders = buffered.indexOf("\r\n\r\n");
+				if (endOfHeaders === -1) {
+					debug("have not received end of HTTP headers yet...");
+					read();
+					return;
+				}
+				const headerParts = buffered.slice(0, endOfHeaders).toString("ascii").split("\r\n");
+				const firstLine = headerParts.shift();
+				if (!firstLine) {
+					socket.destroy();
+					return reject(/* @__PURE__ */ new Error("No header received from proxy CONNECT response"));
+				}
+				const firstLineParts = firstLine.split(" ");
+				const statusCode = +firstLineParts[1];
+				const statusText = firstLineParts.slice(2).join(" ");
+				const headers = {};
+				for (const header of headerParts) {
+					if (!header) continue;
+					const firstColon = header.indexOf(":");
+					if (firstColon === -1) {
+						socket.destroy();
+						return reject(/* @__PURE__ */ new Error(`Invalid header from proxy CONNECT response: "${header}"`));
+					}
+					const key = header.slice(0, firstColon).toLowerCase();
+					const value = header.slice(firstColon + 1).trimStart();
+					const current = headers[key];
+					if (typeof current === "string") headers[key] = [current, value];
+					else if (Array.isArray(current)) current.push(value);
+					else headers[key] = value;
+				}
+				debug("got proxy server response: %o %o", firstLine, headers);
+				cleanup();
+				resolve({
+					connect: {
+						statusCode,
+						statusText,
+						headers
+					},
+					buffered
+				});
+			}
+			socket.on("error", onerror);
+			socket.on("end", onend);
+			read();
 		});
-		return socket;
 	}
-};
-HttpProxyAgent.protocols = ["http", "https"];
-function omit$1(obj, ...keys) {
-	const ret = {};
-	let key;
-	for (key in obj) if (!keys.includes(key)) ret[key] = obj[key];
-	return ret;
-}
+	exports.parseProxyResponse = parseProxyResponse;
+}));
+// tooling/artifact-transport/node_modules/https-proxy-agent/dist/index.js
+var require_dist$2 = /* @__PURE__ */ __commonJSMin(((exports, module, this$4) => {
+	var __createBinding = this$4 && this$4.__createBinding || (Object.create ? (function(o, m, k, k2) {
+		if (k2 === void 0) k2 = k;
+		var desc = Object.getOwnPropertyDescriptor(m, k);
+		if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) desc = {
+			enumerable: true,
+			get: function() {
+				return m[k];
+			}
+		};
+		Object.defineProperty(o, k2, desc);
+	}) : (function(o, m, k, k2) {
+		if (k2 === void 0) k2 = k;
+		o[k2] = m[k];
+	}));
+	var __setModuleDefault = this$4 && this$4.__setModuleDefault || (Object.create ? (function(o, v) {
+		Object.defineProperty(o, "default", {
+			enumerable: true,
+			value: v
+		});
+	}) : function(o, v) {
+		o["default"] = v;
+	});
+	var __importStar = this$4 && this$4.__importStar || function(mod) {
+		if (mod && mod.__esModule) return mod;
+		var result = {};
+		if (mod != null) {
+			for (var k in mod) if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k)) __createBinding(result, mod, k);
+		}
+		__setModuleDefault(result, mod);
+		return result;
+	};
+	var __importDefault = this$4 && this$4.__importDefault || function(mod) {
+		return mod && mod.__esModule ? mod : { "default": mod };
+	};
+	Object.defineProperty(exports, "__esModule", { value: true });
+	exports.HttpsProxyAgent = void 0;
+	var net = __importStar((/* @__PURE__ */ __require())("net"));
+	var tls = __importStar((/* @__PURE__ */ __require())("tls"));
+	var assert_1 = __importDefault((/* @__PURE__ */ __require())("assert"));
+	var debug_1 = __importDefault(require_src());
+	var agent_base_1 = require_dist$3();
+	var url_1 = (/* @__PURE__ */ __require())("url");
+	var parse_proxy_response_1 = require_parse_proxy_response();
+	var debug = (0, debug_1.default)("https-proxy-agent");
+	var setServernameFromNonIpHost = (options) => {
+		if (options.servername === void 0 && options.host && !net.isIP(options.host)) return {
+			...options,
+			servername: options.host
+		};
+		return options;
+	};
+	/**
+	* The `HttpsProxyAgent` implements an HTTP Agent subclass that connects to
+	* the specified "HTTP(s) proxy server" in order to proxy HTTPS requests.
+	*
+	* Outgoing HTTP requests are first tunneled through the proxy server using the
+	* `CONNECT` HTTP request method to establish a connection to the proxy server,
+	* and then the proxy server connects to the destination target and issues the
+	* HTTP request from the proxy server.
+	*
+	* `https:` requests have their socket connection upgraded to TLS once
+	* the connection to the proxy server has been established.
+	*/
+	var HttpsProxyAgent = class extends agent_base_1.Agent {
+		constructor(proxy, opts) {
+			super(opts);
+			this.options = { path: void 0 };
+			this.proxy = typeof proxy === "string" ? new url_1.URL(proxy) : proxy;
+			this.proxyHeaders = opts?.headers ?? {};
+			debug("Creating new HttpsProxyAgent instance: %o", this.proxy.href);
+			const host = (this.proxy.hostname || this.proxy.host).replace(/^\[|\]$/g, "");
+			const port = this.proxy.port ? parseInt(this.proxy.port, 10) : this.proxy.protocol === "https:" ? 443 : 80;
+			this.connectOpts = {
+				ALPNProtocols: ["http/1.1"],
+				...opts ? omit(opts, "headers") : null,
+				host,
+				port
+			};
+		}
+		/**
+		* Called when the node-core HTTP client library is creating a
+		* new HTTP request.
+		*/
+		async connect(req, opts) {
+			const { proxy } = this;
+			if (!opts.host) throw new TypeError("No \"host\" provided");
+			let socket;
+			if (proxy.protocol === "https:") {
+				debug("Creating `tls.Socket`: %o", this.connectOpts);
+				socket = tls.connect(setServernameFromNonIpHost(this.connectOpts));
+			} else {
+				debug("Creating `net.Socket`: %o", this.connectOpts);
+				socket = net.connect(this.connectOpts);
+			}
+			const headers = typeof this.proxyHeaders === "function" ? this.proxyHeaders() : { ...this.proxyHeaders };
+			const host = net.isIPv6(opts.host) ? `[${opts.host}]` : opts.host;
+			let payload = `CONNECT ${host}:${opts.port} HTTP/1.1\r\n`;
+			if (proxy.username || proxy.password) {
+				const auth = `${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`;
+				headers["Proxy-Authorization"] = `Basic ${Buffer.from(auth).toString("base64")}`;
+			}
+			headers.Host = `${host}:${opts.port}`;
+			if (!headers["Proxy-Connection"]) headers["Proxy-Connection"] = this.keepAlive ? "Keep-Alive" : "close";
+			for (const name of Object.keys(headers)) payload += `${name}: ${headers[name]}\r\n`;
+			const proxyResponsePromise = (0, parse_proxy_response_1.parseProxyResponse)(socket);
+			socket.write(`${payload}\r\n`);
+			const { connect, buffered } = await proxyResponsePromise;
+			req.emit("proxyConnect", connect);
+			this.emit("proxyConnect", connect, req);
+			if (connect.statusCode === 200) {
+				req.once("socket", resume);
+				if (opts.secureEndpoint) {
+					debug("Upgrading socket connection to TLS");
+					return tls.connect({
+						...omit(setServernameFromNonIpHost(opts), "host", "path", "port"),
+						socket
+					});
+				}
+				return socket;
+			}
+			socket.destroy();
+			const fakeSocket = new net.Socket({ writable: false });
+			fakeSocket.readable = true;
+			req.once("socket", (s) => {
+				debug("Replaying proxy buffer for failed request");
+				(0, assert_1.default)(s.listenerCount("data") > 0);
+				s.push(buffered);
+				s.push(null);
+			});
+			return fakeSocket;
+		}
+	};
+	HttpsProxyAgent.protocols = ["http", "https"];
+	exports.HttpsProxyAgent = HttpsProxyAgent;
+	function resume(socket) {
+		socket.resume();
+	}
+	function omit(obj, ...keys) {
+		const ret = {};
+		let key;
+		for (key in obj) if (!keys.includes(key)) ret[key] = obj[key];
+		return ret;
+	}
+}));
+// tooling/artifact-transport/node_modules/http-proxy-agent/dist/index.js
+var require_dist$1 = /* @__PURE__ */ __commonJSMin(((exports, module, this$3) => {
+	var __createBinding = this$3 && this$3.__createBinding || (Object.create ? (function(o, m, k, k2) {
+		if (k2 === void 0) k2 = k;
+		var desc = Object.getOwnPropertyDescriptor(m, k);
+		if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) desc = {
+			enumerable: true,
+			get: function() {
+				return m[k];
+			}
+		};
+		Object.defineProperty(o, k2, desc);
+	}) : (function(o, m, k, k2) {
+		if (k2 === void 0) k2 = k;
+		o[k2] = m[k];
+	}));
+	var __setModuleDefault = this$3 && this$3.__setModuleDefault || (Object.create ? (function(o, v) {
+		Object.defineProperty(o, "default", {
+			enumerable: true,
+			value: v
+		});
+	}) : function(o, v) {
+		o["default"] = v;
+	});
+	var __importStar = this$3 && this$3.__importStar || function(mod) {
+		if (mod && mod.__esModule) return mod;
+		var result = {};
+		if (mod != null) {
+			for (var k in mod) if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k)) __createBinding(result, mod, k);
+		}
+		__setModuleDefault(result, mod);
+		return result;
+	};
+	var __importDefault = this$3 && this$3.__importDefault || function(mod) {
+		return mod && mod.__esModule ? mod : { "default": mod };
+	};
+	Object.defineProperty(exports, "__esModule", { value: true });
+	exports.HttpProxyAgent = void 0;
+	var net = __importStar((/* @__PURE__ */ __require())("net"));
+	var tls = __importStar((/* @__PURE__ */ __require())("tls"));
+	var debug_1 = __importDefault(require_src());
+	var events_1 = (/* @__PURE__ */ __require())("events");
+	var agent_base_1 = require_dist$3();
+	var url_1 = (/* @__PURE__ */ __require())("url");
+	var debug = (0, debug_1.default)("http-proxy-agent");
+	/**
+	* The `HttpProxyAgent` implements an HTTP Agent subclass that connects
+	* to the specified "HTTP proxy server" in order to proxy HTTP requests.
+	*/
+	var HttpProxyAgent = class extends agent_base_1.Agent {
+		constructor(proxy, opts) {
+			super(opts);
+			this.proxy = typeof proxy === "string" ? new url_1.URL(proxy) : proxy;
+			this.proxyHeaders = opts?.headers ?? {};
+			debug("Creating new HttpProxyAgent instance: %o", this.proxy.href);
+			const host = (this.proxy.hostname || this.proxy.host).replace(/^\[|\]$/g, "");
+			const port = this.proxy.port ? parseInt(this.proxy.port, 10) : this.proxy.protocol === "https:" ? 443 : 80;
+			this.connectOpts = {
+				...opts ? omit(opts, "headers") : null,
+				host,
+				port
+			};
+		}
+		addRequest(req, opts) {
+			req._header = null;
+			this.setRequestProps(req, opts);
+			super.addRequest(req, opts);
+		}
+		setRequestProps(req, opts) {
+			const { proxy } = this;
+			const base = `${opts.secureEndpoint ? "https:" : "http:"}//${req.getHeader("host") || "localhost"}`;
+			const url = new url_1.URL(req.path, base);
+			if (opts.port !== 80) url.port = String(opts.port);
+			req.path = String(url);
+			const headers = typeof this.proxyHeaders === "function" ? this.proxyHeaders() : { ...this.proxyHeaders };
+			if (proxy.username || proxy.password) {
+				const auth = `${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`;
+				headers["Proxy-Authorization"] = `Basic ${Buffer.from(auth).toString("base64")}`;
+			}
+			if (!headers["Proxy-Connection"]) headers["Proxy-Connection"] = this.keepAlive ? "Keep-Alive" : "close";
+			for (const name of Object.keys(headers)) {
+				const value = headers[name];
+				if (value) req.setHeader(name, value);
+			}
+		}
+		async connect(req, opts) {
+			req._header = null;
+			if (!req.path.includes("://")) this.setRequestProps(req, opts);
+			let first;
+			let endOfHeaders;
+			debug("Regenerating stored HTTP header string for request");
+			req._implicitHeader();
+			if (req.outputData && req.outputData.length > 0) {
+				debug("Patching connection write() output buffer with updated header");
+				first = req.outputData[0].data;
+				endOfHeaders = first.indexOf("\r\n\r\n") + 4;
+				req.outputData[0].data = req._header + first.substring(endOfHeaders);
+				debug("Output buffer: %o", req.outputData[0].data);
+			}
+			let socket;
+			if (this.proxy.protocol === "https:") {
+				debug("Creating `tls.Socket`: %o", this.connectOpts);
+				socket = tls.connect(this.connectOpts);
+			} else {
+				debug("Creating `net.Socket`: %o", this.connectOpts);
+				socket = net.connect(this.connectOpts);
+			}
+			await (0, events_1.once)(socket, "connect");
+			return socket;
+		}
+	};
+	HttpProxyAgent.protocols = ["http", "https"];
+	exports.HttpProxyAgent = HttpProxyAgent;
+	function omit(obj, ...keys) {
+		const ret = {};
+		let key;
+		for (key in obj) if (!keys.includes(key)) ret[key] = obj[key];
+		return ret;
+	}
+}));
 // tooling/artifact-transport/node_modules/@typespec/ts-http-runtime/dist/esm/policies/proxyPolicy.js
+var import_dist = require_dist$2();
+var import_dist$1 = require_dist$1();
 var HTTPS_PROXY = "HTTPS_PROXY";
 var HTTP_PROXY = "HTTP_PROXY";
 var ALL_PROXY = "ALL_PROXY";
@@ -7900,10 +8040,10 @@ function setProxyAgentOnRequest(request, cachedAgents, proxyUrl) {
 	const isInsecure = new URL(request.url).protocol !== "https:";
 	if (request.tlsSettings) logger$4.warning("TLS settings are not supported in combination with custom Proxy, certificates provided to the client will be ignored.");
 	if (isInsecure) {
-		if (!cachedAgents.httpProxyAgent) cachedAgents.httpProxyAgent = new HttpProxyAgent(proxyUrl);
+		if (!cachedAgents.httpProxyAgent) cachedAgents.httpProxyAgent = new import_dist$1.HttpProxyAgent(proxyUrl);
 		request.agent = cachedAgents.httpProxyAgent;
 	} else {
-		if (!cachedAgents.httpsProxyAgent) cachedAgents.httpsProxyAgent = new HttpsProxyAgent(proxyUrl);
+		if (!cachedAgents.httpsProxyAgent) cachedAgents.httpsProxyAgent = new import_dist.HttpsProxyAgent(proxyUrl);
 		request.agent = cachedAgents.httpsProxyAgent;
 	}
 }
@@ -8048,7 +8188,7 @@ async function concat$2(sources) {
 }
 // tooling/artifact-transport/node_modules/@typespec/ts-http-runtime/dist/esm/policies/multipartPolicy.js
 function generateBoundary() {
-	return `----AzSDKFormBoundary${randomUUID$2()}`;
+	return `----AzSDKFormBoundary${randomUUID$1()}`;
 }
 function encodeHeaders(headers) {
 	let result = "";
@@ -8441,8 +8581,8 @@ function isError(e) {
 *
 * @returns RFC4122 v4 UUID.
 */
-function randomUUID$1() {
-	return randomUUID$2();
+function randomUUID() {
+	return randomUUID$1();
 }
 /**
 * A constant that indicates whether the environment the code is running is a Node.js compatible environment.
@@ -10013,10 +10153,9 @@ function getOperationArgumentValueFromParameter(operationArguments, parameter, f
 	} else {
 		if (parameterMapper.required) value = {};
 		for (const [propertyName, propertyPath] of Object.entries(parameterPath)) {
-			const propertyMapper = parameterMapper.type.modelProperties[propertyName];
 			const propertyValue = getOperationArgumentValueFromParameter(operationArguments, {
 				parameterPath: propertyPath,
-				mapper: propertyMapper
+				mapper: parameterMapper.type.modelProperties[propertyName]
 			}, fallbackObject);
 			if (propertyValue !== void 0) {
 				if (!value) value = {};
@@ -10088,8 +10227,7 @@ function deserializationPolicy(options = {}) {
 }
 function getOperationResponseMap(parsedResponse) {
 	let result;
-	const request = parsedResponse.request;
-	const operationInfo = getOperationRequestInfo(request);
+	const operationInfo = getOperationRequestInfo(parsedResponse.request);
 	const operationSpec = operationInfo?.operationSpec;
 	if (operationSpec) {
 		if (!operationInfo?.operationResponseGetter) result = operationSpec.responses[parsedResponse.status];
@@ -10098,8 +10236,7 @@ function getOperationResponseMap(parsedResponse) {
 	return result;
 }
 function shouldDeserializeResponse(parsedResponse) {
-	const request = parsedResponse.request;
-	const shouldDeserialize = getOperationRequestInfo(request)?.shouldDeserialize;
+	const shouldDeserialize = getOperationRequestInfo(parsedResponse.request)?.shouldDeserialize;
 	let result;
 	if (shouldDeserialize === void 0) result = true;
 	else if (typeof shouldDeserialize === "boolean") result = shouldDeserialize;
@@ -11291,9 +11428,9 @@ function readAttributeStr(xmlData, i) {
 * and moving to the next starting position — one full backtrack per
 * position, which is quadratic in the length of the run.
 *
-* A single forward-only scan can never backtrack, so it can't be made slow
-* this way no matter how much whitespace the input contains — it's always
-* proportional to the length of the string, once.
+* The scan is forward-only: the cursor never moves backwards, so each
+* character is visited a constant number of times and the cost is linear
+* in the length of the string.
 *
 * Each returned token mirrors the shape the old regex match array had, so
 * the validation logic below (which reads token[1]..token[6]) didn't need
@@ -11320,7 +11457,7 @@ function scanAttributeTokens(attrStr) {
 		while (i < len && isWhiteSpace(attrStr[i])) i++;
 		if (i >= len) break;
 		if (attrStr[i] === "=") {
-			i = tokenStart + 1;
+			i++;
 			continue;
 		}
 		const leadingWs = attrStr.slice(tokenStart, i);
@@ -12010,7 +12147,7 @@ function normalizeProcessEntities(value, htmlEntities) {
 		enabled: value,
 		maxEntitySize: 1e4,
 		maxExpansionDepth: 1e4,
-		maxTotalExpansions: Infinity,
+		maxTotalExpansions: 1e400,
 		maxExpandedLength: 1e5,
 		maxEntityCount: 1e3,
 		allowedTags: null,
@@ -12021,7 +12158,7 @@ function normalizeProcessEntities(value, htmlEntities) {
 		enabled: value.enabled !== false,
 		maxEntitySize: Math.max(1, value.maxEntitySize ?? 1e4),
 		maxExpansionDepth: Math.max(1, value.maxExpansionDepth ?? 1e4),
-		maxTotalExpansions: Math.max(1, value.maxTotalExpansions ?? Infinity),
+		maxTotalExpansions: Math.max(1, value.maxTotalExpansions ?? 1e400),
 		maxExpandedLength: Math.max(1, value.maxExpandedLength ?? 1e5),
 		maxEntityCount: Math.max(1, value.maxEntityCount ?? 1e3),
 		allowedTags: value.allowedTags ?? null,
@@ -12700,7 +12837,7 @@ function parse_int(numStr, base) {
 * @returns {string|number|null} based on infinity option
 */
 function handleInfinity(str, num, options) {
-	const isPositive = num === Infinity;
+	const isPositive = num === 1e400;
 	switch (options.infinity.toLowerCase()) {
 		case "null": return null;
 		case "infinity": return num;
@@ -14055,72 +14192,72 @@ var REDOS_PATTERNS = [
 	}
 ];
 // tooling/artifact-transport/node_modules/is-unsafe/src/contexts/nosql.js
-var sep$2 = "[\"'\\s]*:";
+var sep$1 = "[\"'\\s]*:";
 var NOSQL_PATTERNS = [
 	{
 		id: "nosql-where-operator",
 		description: "$where — executes arbitrary JavaScript server-side in MongoDB",
-		pattern: new RegExp(`\\$where${sep$2}`, "i")
+		pattern: new RegExp(`\\$where${sep$1}`, "i")
 	},
 	{
 		id: "nosql-ne-operator",
 		description: "$ne — \"not equal\" operator used to bypass equality checks",
-		pattern: new RegExp(`\\$ne${sep$2}`, "i")
+		pattern: new RegExp(`\\$ne${sep$1}`, "i")
 	},
 	{
 		id: "nosql-gt-operator",
 		description: "$gt — \"greater than\" used to bypass password/value checks",
-		pattern: new RegExp(`\\$gte?${sep$2}`, "i")
+		pattern: new RegExp(`\\$gte?${sep$1}`, "i")
 	},
 	{
 		id: "nosql-lt-operator",
 		description: "$lt / $lte — \"less than\" bypass variants",
-		pattern: new RegExp(`\\$lte?${sep$2}`, "i")
+		pattern: new RegExp(`\\$lte?${sep$1}`, "i")
 	},
 	{
 		id: "nosql-regex-operator",
 		description: "$regex — can be used to extract data character by character (blind injection)",
-		pattern: new RegExp(`\\$regex${sep$2}`, "i")
+		pattern: new RegExp(`\\$regex${sep$1}`, "i")
 	},
 	{
 		id: "nosql-or-operator",
 		description: "$or — logical OR; used to create always-true conditions",
-		pattern: new RegExp(`\\$or${sep$2}\\s*\\[`, "i")
+		pattern: new RegExp(`\\$or${sep$1}\\s*\\[`, "i")
 	},
 	{
 		id: "nosql-and-operator",
 		description: "$and — logical AND operator injection",
-		pattern: new RegExp(`\\$and${sep$2}\\s*\\[`, "i")
+		pattern: new RegExp(`\\$and${sep$1}\\s*\\[`, "i")
 	},
 	{
 		id: "nosql-nor-operator",
 		description: "$nor — logical NOR operator injection",
-		pattern: new RegExp(`\\$nor${sep$2}\\s*\\[`, "i")
+		pattern: new RegExp(`\\$nor${sep$1}\\s*\\[`, "i")
 	},
 	{
 		id: "nosql-exists-operator",
 		description: "$exists — can enumerate fields to determine schema",
-		pattern: new RegExp(`\\$exists${sep$2}`, "i")
+		pattern: new RegExp(`\\$exists${sep$1}`, "i")
 	},
 	{
 		id: "nosql-in-operator",
 		description: "$in — matches any value in a list; can enumerate values",
-		pattern: new RegExp(`\\$in${sep$2}\\s*\\[`, "i")
+		pattern: new RegExp(`\\$in${sep$1}\\s*\\[`, "i")
 	},
 	{
 		id: "nosql-expr-operator",
 		description: "$expr — allows aggregation expressions in queries (MongoDB 3.6+)",
-		pattern: new RegExp(`\\$expr${sep$2}`, "i")
+		pattern: new RegExp(`\\$expr${sep$1}`, "i")
 	},
 	{
 		id: "nosql-function-operator",
 		description: "$function — executes arbitrary JavaScript in MongoDB 4.4+",
-		pattern: new RegExp(`\\$function${sep$2}`, "i")
+		pattern: new RegExp(`\\$function${sep$1}`, "i")
 	},
 	{
 		id: "nosql-accumulator-operator",
 		description: "$accumulator — custom aggregation with arbitrary JS execution",
-		pattern: new RegExp(`\\$accumulator${sep$2}`, "i")
+		pattern: new RegExp(`\\$accumulator${sep$1}`, "i")
 	},
 	{
 		id: "nosql-proto-pollution",
@@ -14559,7 +14696,10 @@ function resolveNameSpace(tagname) {
 	}
 	return tagname;
 }
-var attrsRegx = /* @__PURE__ */ new RegExp("([^\\s=]+)\\s*(=\\s*(['\"])([\\s\\S]*?)\\3)?", "gm");
+var attrsRegx = /([^\s=]+)\s*(=\s*(?:"([^"]*)"|'([^']*)'))?/gm;
+function attrValue(match) {
+	return match[3] !== void 0 ? match[3] : match[4];
+}
 function buildAttributesMap(attrStr, jPath, tagName, force = false) {
 	const options = this.options;
 	if (force === true || options.ignoreAttributes !== true && typeof attrStr === "string") {
@@ -14571,7 +14711,7 @@ function buildAttributesMap(attrStr, jPath, tagName, force = false) {
 		const rawAttrsForMatcher = {};
 		for (let i = 0; i < len; i++) {
 			const attrName = this.resolveNameSpace(matches[i][1]);
-			const oldVal = matches[i][4];
+			const oldVal = attrValue(matches[i]);
 			if (attrName.length && oldVal !== void 0) {
 				let val = oldVal;
 				if (options.trimValues) val = val.trim();
@@ -14591,7 +14731,7 @@ function buildAttributesMap(attrStr, jPath, tagName, force = false) {
 			if (attrName.length) {
 				if (options.transformAttributeName) aName = options.transformAttributeName(aName);
 				aName = sanitizeName(aName, options);
-				if (matches[i][4] !== void 0) {
+				if (attrValue(matches[i]) !== void 0) {
 					const oldVal = processedVals[i];
 					const newVal = options.attributeValueProcessor(attrName, oldVal, jPathStr);
 					if (newVal === null || newVal === void 0) attrs[aName] = oldVal;
@@ -14846,7 +14986,6 @@ function isItStopNode() {
 * @returns 
 */
 function tagExpWithClosingIndex(xmlData, i, closingChar = ">") {
-	let attrBoundary = 0;
 	const len = xmlData.length;
 	const closeCode0 = closingChar.charCodeAt(0);
 	const closeCode1 = closingChar.length > 1 ? closingChar.charCodeAt(1) : -1;
@@ -14854,10 +14993,10 @@ function tagExpWithClosingIndex(xmlData, i, closingChar = ">") {
 	let segmentStart = i;
 	for (let index = i; index < len; index++) {
 		const code = xmlData.charCodeAt(index);
-		if (attrBoundary) {
-			if (code === attrBoundary) attrBoundary = 0;
-		} else if (code === 34 || code === 39) attrBoundary = code;
-		else if (code === closeCode0) {
+		if (code === 34 || code === 39) {
+			index = xmlData.indexOf(xmlData[index], index + 1);
+			if (index === -1) return;
+		} else if (code === closeCode0) {
 			if (closeCode1 !== -1) {
 				if (xmlData.charCodeAt(index + 1) === closeCode1) {
 					result += xmlData.substring(segmentStart, index);
@@ -14873,7 +15012,7 @@ function tagExpWithClosingIndex(xmlData, i, closingChar = ">") {
 					index
 				};
 			}
-		} else if (code === 9 && !attrBoundary) {
+		} else if (code === 9) {
 			result += xmlData.substring(segmentStart, index) + " ";
 			segmentStart = index + 1;
 		}
@@ -15158,8 +15297,32 @@ function safeCdata(val) {
 function escapeAttribute(val) {
 	return valToStr(val).replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 }
+/**
+* Resolve a tag or attribute name through sanitizeName if configured.
+* Validation via xml-naming's qName is performed first; the sanitizeName
+* callback is invoked only when the name is invalid. If sanitizeName is
+* false (default), no validation occurs and the name is used as-is.
+*
+* @param {string}  name        - raw name from the JS object
+* @param {boolean} isAttribute - true when resolving an attribute name
+* @param {object}  options
+* @param {Matcher} matcher     - current matcher state (readonly from callback perspective)
+* @param {function} qNameValidator - function to validate tag names
+*/
+function resolveName(name, isAttribute, options, matcher, validator) {
+	if (!options.sanitizeName) return name;
+	const isPI = !isAttribute && name[0] === "?";
+	const bare = isPI ? name.slice(1) : name;
+	if (validator(bare)) return name;
+	const result = options.sanitizeName(bare, {
+		isAttribute,
+		matcher: matcher.readOnly()
+	});
+	if (typeof result !== "string" || !validator(result)) throw new Error(`sanitizeName returned an invalid XML name for "${bare}"`);
+	return isPI ? "?" + result : result;
+}
 // tooling/artifact-transport/node_modules/fast-xml-builder/src/orderedJs2Xml.js
-var EOL$2 = "\n";
+var EOL = "\n";
 /**
 * Detect XML version from the first element of the ordered array input.
 * The first element must be a ?xml processing instruction with a version attribute.
@@ -15181,33 +15344,13 @@ function detectXmlVersionFromArray(jArray, options) {
 	return "1.0";
 }
 /**
-* Resolve a tag or attribute name through sanitizeName if configured.
-* Validation via xml-naming's qName is performed first; the sanitizeName
-* callback is invoked only when the name is invalid. If sanitizeName is
-* false (default), no validation occurs and the name is used as-is.
-*
-* @param {string}  name        - raw name from the JS object
-* @param {boolean} isAttribute - true when resolving an attribute name
-* @param {object}  options
-* @param {Matcher} matcher     - current matcher state (readonly from callback perspective)
-* @param {function} qNameValidator - function to validate tag names
-*/
-function resolveTagName$1(name, isAttribute, options, matcher, qNameValidator) {
-	if (!options.sanitizeName) return name;
-	if (qNameValidator(name)) return name;
-	return options.sanitizeName(name, {
-		isAttribute,
-		matcher: matcher.readOnly()
-	});
-}
-/**
 * @param {array} jArray
 * @param {any} options
 * @returns
 */
 function toXml(jArray, options) {
 	let indentation = "";
-	if (options.format) indentation = EOL$2;
+	if (options.format) indentation = EOL;
 	const stopNodeExpressions = [];
 	if (options.stopNodes && Array.isArray(options.stopNodes)) for (let i = 0; i < options.stopNodes.length; i++) {
 		const node = options.stopNodes[i];
@@ -15234,7 +15377,7 @@ function arrToStr(arr, options, indentation, matcher, stopNodeExpressions, qName
 		const tagObj = arr[i];
 		const rawTagName = propName(tagObj);
 		if (rawTagName === void 0) continue;
-		const tagName = rawTagName === options.textNodeName || rawTagName === options.cdataPropName || rawTagName === options.commentPropName || rawTagName[0] === "?" ? rawTagName : resolveTagName$1(rawTagName, false, options, matcher, qNameValidator);
+		const tagName = rawTagName === options.textNodeName || rawTagName === options.cdataPropName || rawTagName === options.commentPropName ? rawTagName : resolveName(rawTagName, false, options, matcher, qNameValidator);
 		const attrValues = extractAttributeValues(tagObj[":@"], options);
 		matcher.push(tagName, attrValues);
 		const isStopNode = checkStopNode(matcher, stopNodeExpressions);
@@ -15252,15 +15395,13 @@ function arrToStr(arr, options, indentation, matcher, stopNodeExpressions, qName
 			continue;
 		} else if (tagName === options.cdataPropName) {
 			if (isPreviousElementTag) xmlStr += indentation;
-			const val = tagObj[rawTagName][0][options.textNodeName];
-			const safeVal = safeCdata(val);
+			const safeVal = safeCdata(tagObj[rawTagName][0][options.textNodeName]);
 			xmlStr += `<![CDATA[${safeVal}]]>`;
 			isPreviousElementTag = false;
 			matcher.pop();
 			continue;
 		} else if (tagName === options.commentPropName) {
-			const val = tagObj[rawTagName][0][options.textNodeName];
-			const safeVal = safeComment(val);
+			const safeVal = safeComment(tagObj[rawTagName][0][options.textNodeName]);
 			xmlStr += indentation + `<!--${safeVal}-->`;
 			isPreviousElementTag = true;
 			matcher.pop();
@@ -15276,7 +15417,7 @@ function arrToStr(arr, options, indentation, matcher, stopNodeExpressions, qName
 		if (newIdentation !== "") newIdentation += options.indentBy;
 		const tagStart = indentation + `<${tagName}${attr_to_str(tagObj[":@"], options, isStopNode, matcher, qNameValidator)}`;
 		let tagValue;
-		if (isStopNode) tagValue = getRawContent(tagObj[rawTagName], options);
+		if (isStopNode) tagValue = getRawContent(tagObj[rawTagName], options, matcher.getDepth());
 		else tagValue = arrToStr(tagObj[rawTagName], options, newIdentation, matcher, stopNodeExpressions, qNameValidator);
 		if (options.unpairedTags.indexOf(tagName) !== -1) {
 			if (options.suppressUnpairedNode) xmlStr += tagStart + ">";
@@ -15314,7 +15455,8 @@ function extractAttributeValues(attrMap, options) {
 * Extract raw content from a stopNode without any processing
 * This preserves the content exactly as-is, including special characters
 */
-function getRawContent(arr, options) {
+function getRawContent(arr, options, depth = 0) {
+	if (options.maxNestedTags && depth > options.maxNestedTags) throw new Error("Maximum nested tags exceeded");
 	if (!Array.isArray(arr)) {
 		if (arr !== void 0 && arr !== null) return valToStr(arr);
 		return "";
@@ -15329,7 +15471,7 @@ function getRawContent(arr, options) {
 		else if (tagName && tagName[0] === "?") continue;
 		else if (tagName) {
 			const attStr = attr_to_str_raw(item[":@"], options);
-			const nestedContent = getRawContent(item[tagName], options);
+			const nestedContent = getRawContent(item[tagName], options, depth + 1);
 			if (!nestedContent || nestedContent.length === 0) content += `<${tagName}${attStr}/>`;
 			else content += `<${tagName}${attStr}>${nestedContent}</${tagName}>`;
 		}
@@ -15366,7 +15508,7 @@ function attr_to_str(attrMap, options, isStopNode, matcher, qNameValidator) {
 	if (attrMap && !options.ignoreAttributes) for (let attr in attrMap) {
 		if (!Object.prototype.hasOwnProperty.call(attrMap, attr)) continue;
 		const cleanAttrName = attr.substr(options.attributeNamePrefix.length);
-		const resolvedAttrName = isStopNode ? cleanAttrName : resolveTagName$1(cleanAttrName, true, options, matcher, qNameValidator);
+		const resolvedAttrName = isStopNode ? cleanAttrName : resolveName(cleanAttrName, true, options, matcher, qNameValidator);
 		let attrVal;
 		if (isStopNode) attrVal = attrMap[attr];
 		else {
@@ -15501,26 +15643,6 @@ function detectXmlVersionFromObj(jObj, options) {
 	}
 	return "1.0";
 }
-/**
-* Resolve a tag or attribute name through sanitizeName if configured.
-* Validation via xml-naming's qName is performed first; the sanitizeName
-* callback is invoked only when the name is invalid. If sanitizeName is
-* false (default), no validation occurs and the name is used as-is.
-*
-* @param {string}  name        - raw name from the JS object
-* @param {boolean} isAttribute - true when resolving an attribute name
-* @param {object}  options
-* @param {Matcher} matcher     - current matcher state (readonly from callback perspective)
-* @param {function} qNameValidator - function to validate tag names
-*/
-function resolveTagName(name, isAttribute, options, matcher, qNameValidator) {
-	if (!options.sanitizeName) return name;
-	if (qNameValidator(name)) return name;
-	return options.sanitizeName(name, {
-		isAttribute,
-		matcher: matcher.readOnly()
-	});
-}
 Builder.prototype.build = function(jObj) {
 	if (this.options.preserveOrder) return toXml(jObj, this.options);
 	else {
@@ -15538,7 +15660,7 @@ Builder.prototype.j2x = function(jObj, level, matcher, qNameValidator) {
 	const isCurrentStopNode = this.checkStopNode(matcher);
 	for (let key in jObj) {
 		if (!Object.prototype.hasOwnProperty.call(jObj, key)) continue;
-		const resolvedKey = key === this.options.textNodeName || key === this.options.cdataPropName || key === this.options.commentPropName || this.options.attributesGroupName && key === this.options.attributesGroupName || this.isAttribute(key) || key[0] === "?" ? key : resolveTagName(key, false, this.options, matcher, qNameValidator);
+		const resolvedKey = key === this.options.textNodeName || key === this.options.cdataPropName || key === this.options.commentPropName || this.options.attributesGroupName && key === this.options.attributesGroupName || this.isAttribute(key) ? key : resolveName(key, false, this.options, matcher, qNameValidator);
 		if (typeof jObj[key] === "undefined") {
 			if (this.isAttribute(key)) val += "";
 		} else if (jObj[key] === null) {
@@ -15550,7 +15672,7 @@ Builder.prototype.j2x = function(jObj, level, matcher, qNameValidator) {
 		else if (typeof jObj[key] !== "object") {
 			const attr = this.isAttribute(key);
 			if (attr && !this.ignoreAttributesFn(attr, jPath)) {
-				const resolvedAttr = resolveTagName(attr, true, this.options, matcher, qNameValidator);
+				const resolvedAttr = resolveName(attr, true, this.options, matcher, qNameValidator);
 				attrStr += this.buildAttrPairStr(resolvedAttr, valToStr(jObj[key]), isCurrentStopNode);
 			} else if (!attr) {
 				if (key === this.options.textNodeName) {
@@ -15606,7 +15728,7 @@ Builder.prototype.j2x = function(jObj, level, matcher, qNameValidator) {
 			const Ks = Object.keys(jObj[key]);
 			const L = Ks.length;
 			for (let j = 0; j < L; j++) {
-				const resolvedAttr = resolveTagName(Ks[j], true, this.options, matcher, qNameValidator);
+				const resolvedAttr = resolveName(Ks[j], true, this.options, matcher, qNameValidator);
 				attrStr += this.buildAttrPairStr(resolvedAttr, valToStr(jObj[key][Ks[j]]), isCurrentStopNode);
 			}
 		} else val += this.processTextOrObjNode(jObj[key], resolvedKey, level, matcher, qNameValidator);
@@ -15628,7 +15750,7 @@ function processTextOrObjNode(object, key, level, matcher, qNameValidator) {
 	const attrValues = this.extractAttributes(object);
 	matcher.push(key, attrValues);
 	if (this.checkStopNode(matcher)) {
-		const rawContent = this.buildRawContent(object);
+		const rawContent = this.buildRawContent(object, matcher.getDepth());
 		const attrStr = this.buildAttributesForStopNode(object);
 		matcher.pop();
 		return this.buildObjectNode(rawContent, key, attrStr, level);
@@ -15661,7 +15783,8 @@ Builder.prototype.extractAttributes = function(obj) {
 	}
 	return hasAttrs ? attrValues : null;
 };
-Builder.prototype.buildRawContent = function(obj) {
+Builder.prototype.buildRawContent = function(obj, depth = 0) {
+	if (this.options.maxNestedTags && depth >= this.options.maxNestedTags) throw new Error("Maximum nested tags exceeded");
 	if (typeof obj === "string") return obj;
 	if (typeof obj !== "object" || obj === null) return String(obj);
 	if (obj[this.options.textNodeName] !== void 0) return obj[this.options.textNodeName];
@@ -15675,13 +15798,13 @@ Builder.prototype.buildRawContent = function(obj) {
 		else if (Array.isArray(value)) {
 			for (let item of value) if (typeof item === "string" || typeof item === "number") content += `<${key}>${item}</${key}>`;
 			else if (typeof item === "object" && item !== null) {
-				const nestedContent = this.buildRawContent(item);
+				const nestedContent = this.buildRawContent(item, depth + 1);
 				const nestedAttrs = this.buildAttributesForStopNode(item);
 				if (nestedContent === "") content += `<${key}${nestedAttrs}/>`;
 				else content += `<${key}${nestedAttrs}>${nestedContent}</${key}>`;
 			}
 		} else if (typeof value === "object" && value !== null) {
-			const nestedContent = this.buildRawContent(value);
+			const nestedContent = this.buildRawContent(value, depth + 1);
 			const nestedAttrs = this.buildAttributesForStopNode(value);
 			if (nestedContent === "") content += `<${key}${nestedAttrs}/>`;
 			else content += `<${key}${nestedAttrs}>${nestedContent}</${key}>`;
@@ -16295,7 +16418,7 @@ var NativeCRC64 = (() => {
 				return "[Emscripten Module object]";
 			};
 		} else if (ENVIRONMENT_IS_SHELL) {
-			if (typeof process == "object" && typeof __require === "function" || typeof window == "object" || typeof importScripts == "function") throw new Error("not compiled for this environment (did you build to HTML and try to run it not on the web, or set ENVIRONMENT to something - like node - and run it someplace else - like on the web?)");
+			if (typeof process == "object" && typeof /* @__PURE__ */ __require() === "function" || typeof window == "object" || typeof importScripts == "function") throw new Error("not compiled for this environment (did you build to HTML and try to run it not on the web, or set ENVIRONMENT to something - like node - and run it someplace else - like on the web?)");
 			if (typeof scriptArgs != "undefined") arguments_ = scriptArgs;
 			else if (typeof arguments != "undefined") arguments_ = arguments;
 			if (typeof quit == "function") {}
@@ -16465,8 +16588,8 @@ var NativeCRC64 = (() => {
 			assert((max & 3) == 0);
 			if (max == 0) max += 4;
 			HEAPU32[max >> 2] = 34821223;
-			HEAPU32[max + 4 >> 2] = 2310721022;
-			HEAPU32[0] = 1668509029;
+			HEAPU32[max + 4 >> 2] = 0x89bacdfe;
+			HEAPU32[0] = 0x63736d65;
 		}
 		function checkStackCookie() {
 			if (ABORT) return;
@@ -16474,8 +16597,8 @@ var NativeCRC64 = (() => {
 			if (max == 0) max += 4;
 			var cookie1 = HEAPU32[max >> 2];
 			var cookie2 = HEAPU32[max + 4 >> 2];
-			if (cookie1 != 34821223 || cookie2 != 2310721022) abort("Stack overflow! Stack cookie has been overwritten at " + ptrToString(max) + ", expected hex dwords 0x89BACDFE and 0x2135467, but received " + ptrToString(cookie2) + " " + ptrToString(cookie1));
-			if (HEAPU32[0] !== 1668509029) abort("Runtime error: The application has corrupted its heap memory area (address zero)!");
+			if (cookie1 != 34821223 || cookie2 != 0x89bacdfe) abort("Stack overflow! Stack cookie has been overwritten at " + ptrToString(max) + ", expected hex dwords 0x89BACDFE and 0x2135467, but received " + ptrToString(cookie2) + " " + ptrToString(cookie1));
+			if (HEAPU32[0] !== 0x63736d65) abort("Runtime error: The application has corrupted its heap memory area (address zero)!");
 		}
 		(function() {
 			var h16 = /* @__PURE__ */ new Int16Array(1);
@@ -17344,7 +17467,7 @@ var NativeCRC64 = (() => {
 			abort("native code called abort()");
 		}
 		function getHeapMax() {
-			return 2147483648;
+			return 0x80000000;
 		}
 		function emscripten_realloc_buffer(size) {
 			try {
@@ -17367,7 +17490,7 @@ var NativeCRC64 = (() => {
 			let alignUp = (x, multiple) => x + (multiple - x % multiple) % multiple;
 			for (var cutDown = 1; cutDown <= 4; cutDown *= 2) {
 				var overGrownHeapSize = oldSize * (1 + .2 / cutDown);
-				overGrownHeapSize = Math.min(overGrownHeapSize, requestedSize + 100663296);
+				overGrownHeapSize = Math.min(overGrownHeapSize, requestedSize + 0x6000000);
 				var newSize = Math.min(maxHeapSize, alignUp(Math.max(requestedSize, overGrownHeapSize), 65536));
 				if (emscripten_realloc_buffer(newSize)) return true;
 			}
@@ -18025,8 +18148,7 @@ var NativeCRC64 = (() => {
 		VoidPtr.__cache__ = {};
 		Module["VoidPtr"] = VoidPtr;
 		VoidPtr.prototype["__destroy__"] = VoidPtr.prototype.__destroy__ = function() {
-			var self = this.ptr;
-			_emscripten_bind_VoidPtr___destroy___0(self);
+			_emscripten_bind_VoidPtr___destroy___0(this.ptr);
 		};
 		/** @suppress {undefinedVars, duplicate} @this{Object} */ function Crc64Hash() {
 			this.ptr = _emscripten_bind_Crc64Hash_Crc64Hash_0();
@@ -18051,8 +18173,7 @@ var NativeCRC64 = (() => {
 			_emscripten_bind_Crc64Hash_OnFinal_3(self, data, length, result);
 		};
 		Crc64Hash.prototype["__destroy__"] = Crc64Hash.prototype.__destroy__ = function() {
-			var self = this.ptr;
-			_emscripten_bind_Crc64Hash___destroy___0(self);
+			_emscripten_bind_Crc64Hash___destroy___0(this.ptr);
 		};
 		return NativeCRC64.ready;
 	});
@@ -34059,7 +34180,7 @@ var BlobLeaseClient = class {
 			this._isContainer = false;
 			this._containerOrBlobOperation = clientContext.blob;
 		}
-		if (!leaseId) leaseId = randomUUID$1();
+		if (!leaseId) leaseId = randomUUID();
 		this._leaseId = leaseId;
 	}
 	/**
@@ -36403,7 +36524,7 @@ async function streamToBuffer(stream, buffer, offset, end, encoding) {
 */
 async function readStreamToLocalFile(rs, file) {
 	return new Promise((resolve, reject) => {
-		const ws = fs.createWriteStream(file);
+		const ws = fs$1.createWriteStream(file);
 		rs.on("error", (err) => {
 			reject(err);
 		});
@@ -36419,8 +36540,8 @@ async function readStreamToLocalFile(rs, file) {
 *
 * Promisified version of fs.stat().
 */
-var fsStat = util.promisify(fs.stat);
-var fsCreateReadStream = fs.createReadStream;
+var fsStat = util.promisify(fs$1.stat);
+var fsCreateReadStream = fs$1.createReadStream;
 // tooling/artifact-transport/node_modules/@azure/storage-blob/dist/esm/Clients.js
 /**
 * A BlobClient represents a URL to an Azure Storage blob; the blob may be a block blob,
@@ -37159,15 +37280,14 @@ var BlobClient = class BlobClient extends StorageClient {
 			for (let off = offset; off < offset + count; off = off + blockSize) batch.addOperation(async () => {
 				let chunkEnd = offset + count;
 				if (off + blockSize < chunkEnd) chunkEnd = off + blockSize;
-				const stream = (await this.download(off, chunkEnd - off, {
+				await streamToBuffer((await this.download(off, chunkEnd - off, {
 					abortSignal: options.abortSignal,
 					conditions: options.conditions,
 					maxRetryRequests: options.maxRetryRequestsPerBlock,
 					customerProvidedKey: options.customerProvidedKey,
 					contentChecksumAlgorithm: options.contentChecksumAlgorithm,
 					tracingOptions: updatedOptions.tracingOptions
-				})).readableStreamBody;
-				await streamToBuffer(stream, buffer, off - offset, chunkEnd - offset);
+				})).readableStreamBody, buffer, off - offset, chunkEnd - offset);
 				transferProgress += chunkEnd - off;
 				if (options.onProgress) options.onProgress({ loadedBytes: transferProgress });
 			});
@@ -38140,7 +38260,7 @@ var BlockBlobClient = class BlockBlobClient extends BlobClient {
 		const maxSingleShotSize = options.maxSingleShotSize ?? 268435456;
 		if (maxSingleShotSize < 0 || maxSingleShotSize > 268435456) throw new RangeError(`maxSingleShotSize option must be >= 0 and <= ${BLOCK_BLOB_MAX_UPLOAD_BLOB_BYTES}`);
 		if (blockSize === 0) {
-			if (size > 4194304e3 * 5e4) throw new RangeError(`${size} is too larger to upload to a block blob.`);
+			if (size > 2097152e8) throw new RangeError(`${size} is too larger to upload to a block blob.`);
 			if (size > maxSingleShotSize) {
 				blockSize = Math.ceil(size / BLOCK_BLOB_MAX_BLOCKS);
 				if (blockSize < 4194304) blockSize = DEFAULT_BLOB_DOWNLOAD_BLOCK_BYTES;
@@ -38153,7 +38273,7 @@ var BlockBlobClient = class BlockBlobClient extends BlobClient {
 			const numBlocks = Math.floor((size - 1) / blockSize) + 1;
 			if (numBlocks > 5e4) throw new RangeError(`The buffer's size is too big or the BlockSize is too small;the number of blocks must be <= ${BLOCK_BLOB_MAX_BLOCKS}`);
 			const blockList = [];
-			const blockIDPrefix = randomUUID$1();
+			const blockIDPrefix = randomUUID();
 			let transferProgress = 0;
 			const batch = new Batch(options.concurrency);
 			for (let i = 0; i < numBlocks; i++) batch.addOperation(async () => {
@@ -38194,7 +38314,7 @@ var BlockBlobClient = class BlockBlobClient extends BlobClient {
 			return this.uploadSeekableInternal((offset, count) => {
 				return () => fsCreateReadStream(filePath, {
 					autoClose: true,
-					end: count ? offset + count - 1 : Infinity,
+					end: count ? offset + count - 1 : 1e400,
 					start: offset
 				});
 			}, size, {
@@ -38224,7 +38344,7 @@ var BlockBlobClient = class BlockBlobClient extends BlobClient {
 		if (!options.conditions) options.conditions = {};
 		return tracingClient.withSpan("BlockBlobClient-uploadStream", options, async (updatedOptions) => {
 			let blockNum = 0;
-			const blockIDPrefix = randomUUID$1();
+			const blockIDPrefix = randomUUID();
 			let transferProgress = 0;
 			const blockList = [];
 			await new BufferScheduler(stream, bufferSize, maxConcurrency, async (body, length) => {
@@ -39033,7 +39153,7 @@ function uploadToBlobStorage(authenticatedUploadURL, uploadStream, contentType) 
 		const maxConcurrency = getConcurrency();
 		const bufferSize = getUploadChunkSize();
 		const blockBlobClient = new BlobClient(authenticatedUploadURL).getBlockBlobClient();
-		debug$3(`Uploading artifact to blob storage with maxConcurrency: ${maxConcurrency}, bufferSize: ${bufferSize}, contentType: ${contentType}`);
+		debug(`Uploading artifact to blob storage with maxConcurrency: ${maxConcurrency}, bufferSize: ${bufferSize}, contentType: ${contentType}`);
 		const uploadCallback = (progress) => {
 			info(`Uploaded bytes ${progress.loadedBytes}`);
 			uploadByteCount = progress.loadedBytes;
@@ -39126,15 +39246,17 @@ var require_balanced_match = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 var require_brace_expansion = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var balanced = require_balanced_match();
 	module.exports = expandTop;
-	var escSlash = "\0SLASH" + Math.random() + "\0";
-	var escOpen = "\0OPEN" + Math.random() + "\0";
-	var escClose = "\0CLOSE" + Math.random() + "\0";
-	var escComma = "\0COMMA" + Math.random() + "\0";
-	var escPeriod = "\0PERIOD" + Math.random() + "\0";
+	var escSlash = "\0SLASH" + Math.random().toFixed(16) + "\0";
+	var escOpen = "\0OPEN" + Math.random().toFixed(16) + "\0";
+	var escClose = "\0CLOSE" + Math.random().toFixed(16) + "\0";
+	var escComma = "\0COMMA" + Math.random().toFixed(16) + "\0";
+	var escPeriod = "\0PERIOD" + Math.random().toFixed(16) + "\0";
 	var EXPANSION_MAX = 1e5;
 	var EXPANSION_MAX_LENGTH = 4e6;
 	var EXPANSION_MAX_DEPTH = 1e3;
 	var EXPANSION_MAX_REWRITES = 1e3;
+	var EXPANSION_MAX_STEPS = 2e7;
+	var CALL_STEPS = 16;
 	function numeric(str) {
 		return parseInt(str, 10) == str ? parseInt(str, 10) : str.charCodeAt(0);
 	}
@@ -39147,11 +39269,54 @@ var require_brace_expansion = /* @__PURE__ */ __commonJSMin(((exports, module) =
 	function pushAll(target, items) {
 		for (var i = 0; i < items.length; i++) target.push(items[i]);
 	}
-	function parseCommaParts(str) {
+	function balancedWithBudget(str, masked, budget) {
+		if (budget.remaining < 0) return;
+		var r = balanced.range("{", "}", masked);
+		var unmatched = r !== void 0 && masked.indexOf("{") < r[0];
+		budget.remaining -= r && !unmatched ? r[1] + 1 : str.length;
+		if (!r || budget.remaining < 0) return;
+		return {
+			end: r[1],
+			pre: str.slice(0, r[0]),
+			body: str.slice(r[0] + 1, r[1]),
+			post: str.slice(r[1] + 1),
+			unmatched
+		};
+	}
+	function maskUnmatchedOpens(masked, budget) {
+		budget.remaining -= masked.length;
+		var open = [];
+		for (var i = 0; i < masked.length; i++) {
+			var c = masked.charCodeAt(i);
+			if (c === 123) open.push(i);
+			else if (c === 125 && open.length) open.pop();
+		}
+		var out = "";
+		var last = 0;
+		for (var j = 0; j < open.length; j++) {
+			out += masked.slice(last, open[j]) + "\0";
+			last = open[j] + 1;
+		}
+		return out + masked.slice(last);
+	}
+	function commaSetFollows(str, budget) {
+		budget.remaining -= str.length;
+		if (budget.remaining < 0) return false;
+		var close = false;
+		for (var i = str.length - 1; i >= 0; i--) {
+			var c = str.charCodeAt(i);
+			if (c === 125) close = true;
+			else if (c === 10 || c === 13 || c === 8232 || c === 8233) close = false;
+			else if (c === 44 && close && str.charCodeAt(i + 1) !== 44) return true;
+		}
+		return false;
+	}
+	function parseCommaParts(str, budget) {
 		var parts = [];
 		var carry = "";
 		for (;;) {
-			var m = balanced("{", "}", str);
+			var m = balancedWithBudget(str, str, budget);
+			if (budget.remaining < 0) return;
 			if (!m) {
 				var tail = str.split(",");
 				tail[0] = carry + tail[0];
@@ -39173,15 +39338,19 @@ var require_brace_expansion = /* @__PURE__ */ __commonJSMin(((exports, module) =
 			str = post;
 		}
 	}
+	function bound(value, fallback) {
+		return value == null || isNaN(value) ? fallback : value;
+	}
 	function expandTop(str, options) {
 		if (!str) return [];
 		options = options || {};
-		var max = options.max == null ? EXPANSION_MAX : options.max;
-		var maxLength = options.maxLength == null ? EXPANSION_MAX_LENGTH : options.maxLength;
-		var maxDepth = options.maxDepth == null ? EXPANSION_MAX_DEPTH : options.maxDepth;
-		var maxRewrites = options.maxRewrites == null ? EXPANSION_MAX_REWRITES : options.maxRewrites;
+		var max = bound(options.max, EXPANSION_MAX);
+		var maxLength = bound(options.maxLength, EXPANSION_MAX_LENGTH);
+		var maxDepth = bound(options.maxDepth, EXPANSION_MAX_DEPTH);
+		var maxRewrites = bound(options.maxRewrites, EXPANSION_MAX_REWRITES);
+		var maxSteps = bound(options.maxSteps, EXPANSION_MAX_STEPS);
 		if (str.substr(0, 2) === "{}") str = "\\{\\}" + str.substr(2);
-		return expand(escapeBraces(str), max, maxLength, maxDepth, 0, maxRewrites, true).map(unescapeBraces);
+		return expand(escapeBraces(str), max, maxLength, maxDepth, 0, maxRewrites, { remaining: maxSteps }, true).map(unescapeBraces);
 	}
 	function embrace(str) {
 		return "{" + str + "}";
@@ -39195,20 +39364,29 @@ var require_brace_expansion = /* @__PURE__ */ __commonJSMin(((exports, module) =
 	function gte(i, y) {
 		return i >= y;
 	}
-	function combine(acc, pre, values, max, maxLength, dropEmpties) {
+	function combine(acc, pre, values, max, maxLength, dropEmpties, budget) {
 		var out = [];
 		var length = 0;
-		for (var a = 0; a < acc.length; a++) for (var v = 0; v < values.length; v++) {
-			if (out.length >= max) return out;
-			var expansion = acc[a] + pre + values[v];
-			if (dropEmpties && !expansion) continue;
-			if (length + expansion.length > maxLength) return out;
-			out.push(expansion);
-			length += expansion.length;
+		var nonEmpty;
+		outer: for (var a = 0; a < acc.length; a++) {
+			var prefix = acc[a] + pre;
+			var vs = values;
+			if (dropEmpties && !prefix) {
+				if (!nonEmpty) nonEmpty = values.filter(Boolean);
+				vs = nonEmpty;
+			}
+			for (var v = 0; v < vs.length; v++) {
+				if (out.length >= max) break outer;
+				var expansion = prefix + vs[v];
+				if (length + expansion.length > maxLength) break outer;
+				out.push(expansion);
+				length += expansion.length;
+			}
 		}
+		budget.remaining -= out.length;
 		return out;
 	}
-	function expandSequence(body, isAlphaSequence, max, maxLength) {
+	function expandSequence(body, isAlphaSequence, max, maxLength, budget) {
 		var n = body.split(/\.\./);
 		var N = [];
 		/* c8 ignore start */
@@ -39224,8 +39402,11 @@ var require_brace_expansion = /* @__PURE__ */ __commonJSMin(((exports, module) =
 			test = gte;
 		}
 		var pad = n.some(isPadded);
+		var cost = pad ? width : 1;
 		var length = 0;
 		for (var i = x; test(i, y) && N.length < max; i += incr) {
+			budget.remaining -= cost;
+			if (budget.remaining < 0) return;
 			var c;
 			if (isAlphaSequence) {
 				c = String.fromCharCode(i);
@@ -39247,21 +39428,28 @@ var require_brace_expansion = /* @__PURE__ */ __commonJSMin(((exports, module) =
 		}
 		return N;
 	}
-	function expand(str, max, maxLength, maxDepth, depth, maxRewrites, isTop) {
+	function expand(str, max, maxLength, maxDepth, depth, maxRewrites, budget, isTop) {
+		budget.remaining -= CALL_STEPS;
 		if (depth > maxDepth) return [str];
 		var acc = [""];
 		var rewrites = 0;
 		var dropEmpties = false;
 		var firstGroup = true;
+		var masked = str;
 		for (;;) {
-			const m = balanced("{", "}", str);
-			if (!m) return combine(acc, str, [""], max, maxLength, dropEmpties);
+			const m = balancedWithBudget(str, masked, budget);
+			if (!m) return combine(acc, str, [""], max, maxLength, dropEmpties, budget);
+			if (m.unmatched) masked = maskUnmatchedOpens(masked, budget);
 			const pre = m.pre;
+			var literal = function() {
+				return combine(acc, pre + "{" + m.body + "}" + m.post, [""], max, maxLength, dropEmpties, budget);
+			};
 			if (/\$$/.test(pre)) {
-				acc = combine(acc, pre + "{" + m.body + "}", [""], max, maxLength, dropEmpties && !m.post.length);
+				acc = combine(acc, pre + "{" + m.body + "}", [""], max, maxLength, dropEmpties && !m.post.length, budget);
 				firstGroup = false;
 				if (!m.post.length) break;
 				str = m.post;
+				masked = masked.slice(m.end + 1);
 				continue;
 			}
 			var isNumericSequence = /^-?\d+\.\.-?\d+(?:\.\.-?\d+)?$/.test(m.body);
@@ -39269,29 +39457,37 @@ var require_brace_expansion = /* @__PURE__ */ __commonJSMin(((exports, module) =
 			var isSequence = isNumericSequence || isAlphaSequence;
 			var isOptions = m.body.indexOf(",") >= 0;
 			if (!isSequence && !isOptions) {
-				if (rewrites < maxRewrites && m.post.match(/,(?!,).*\}/)) {
+				if (rewrites < maxRewrites && commaSetFollows(m.post, budget)) {
 					rewrites++;
 					str = m.pre + "{" + m.body + escClose + m.post;
+					masked = masked.slice(0, m.end) + escClose + masked.slice(m.end + 1);
 					isTop = true;
 					continue;
 				}
-				return combine(acc, pre + "{" + m.body + "}" + m.post, [""], max, maxLength, dropEmpties);
+				return literal();
 			}
 			if (firstGroup) {
 				dropEmpties = isTop && !isSequence;
 				firstGroup = false;
 			}
 			var values;
-			if (isSequence) values = expandSequence(m.body, isAlphaSequence, max, maxLength);
-			else {
-				var n = parseCommaParts(m.body);
+			if (isSequence) {
+				values = expandSequence(m.body, isAlphaSequence, max, maxLength, budget);
+				if (!values) return literal();
+			} else {
+				var n = parseCommaParts(m.body, budget);
+				if (!n) return literal();
 				if (n.length === 1 && n[0] !== void 0) {
-					n = expand(n[0], max, maxLength, maxDepth, depth + 1, maxRewrites, false).map(embrace);
+					n = expand(n[0], max, maxLength, maxDepth, depth + 1, maxRewrites, budget, false).map(embrace);
+					if (budget.remaining < 0) return literal();
 					/* c8 ignore start */
 					if (n.length === 1) {
-						acc = combine(acc, pre + n[0], [""], max, maxLength, dropEmpties && !m.post.length);
+						var single = combine(acc, pre + n[0], [""], max, maxLength, dropEmpties && !m.post.length, budget);
+						if (budget.remaining < 0) return literal();
+						acc = single;
 						if (!m.post.length) break;
 						str = m.post;
+						masked = masked.slice(m.end + 1);
 						continue;
 					}
 				}
@@ -39300,7 +39496,8 @@ var require_brace_expansion = /* @__PURE__ */ __commonJSMin(((exports, module) =
 				values = [];
 				var valuesLength = 0;
 				outer: for (var j = 0; j < n.length; j++) {
-					var expanded = expand(n[j], max, maxLength, maxDepth, depth + 1, maxRewrites, false);
+					var expanded = expand(n[j], max, maxLength, maxDepth, depth + 1, maxRewrites, budget, false);
+					if (budget.remaining < 0) return literal();
 					for (var k = 0; k < expanded.length; k++) {
 						var v = expanded[k];
 						if (dropsEmpties && !v) continue;
@@ -39310,9 +39507,12 @@ var require_brace_expansion = /* @__PURE__ */ __commonJSMin(((exports, module) =
 					}
 				}
 			}
-			acc = combine(acc, pre, values, max, maxLength, dropEmpties && !m.post.length);
+			var next = combine(acc, pre, values, max, maxLength, dropEmpties && !m.post.length, budget);
+			if (budget.remaining < 0) return literal();
+			acc = next;
 			if (!m.post.length) break;
 			str = m.post;
+			masked = masked.slice(m.end + 1);
 		}
 		return acc;
 	}
@@ -39866,10 +40066,10 @@ var require_minimatch = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 // tooling/artifact-transport/node_modules/readdir-glob/index.js
 var require_readdir_glob = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	module.exports = readdirGlob;
-	var fs = __require("fs");
-	var { EventEmitter } = __require("events");
+	var fs = (/* @__PURE__ */ __require())("fs");
+	var { EventEmitter } = (/* @__PURE__ */ __require())("events");
 	var { Minimatch } = require_minimatch();
-	var { resolve } = __require("path");
+	var { resolve } = (/* @__PURE__ */ __require())("path");
 	function readdir(dir, strict) {
 		return new Promise((resolve, reject) => {
 			fs.readdir(dir, { withFileTypes: true }, (err, files) => {
@@ -40363,7 +40563,7 @@ function _asyncMap(eachfn, arr, iteratee, callback) {
 function isArrayLike(value) {
 	return value && typeof value.length === "number" && value.length >= 0 && value.length % 1 === 0;
 }
-function once$1(fn) {
+function once(fn) {
 	function wrapper(...args) {
 		if (fn === null) return;
 		var callFn = fn;
@@ -40495,7 +40695,7 @@ function eachOfLimit(coll, limit, iteratee, callback) {
 	return eachOfLimit$2(limit)(coll, wrapAsync(iteratee), callback);
 }
 function eachOfArrayLike(coll, iteratee, callback) {
-	callback = once$1(callback);
+	callback = once(callback);
 	var index = 0, completed = 0, { length } = coll, canceled = false;
 	if (length === 0) callback(null);
 	function iteratorCallback(err, value) {
@@ -40507,7 +40707,7 @@ function eachOfArrayLike(coll, iteratee, callback) {
 	for (; index < length; index++) iteratee(coll[index], index, onlyOnce(iteratorCallback));
 }
 function eachOfGeneric(coll, iteratee, callback) {
-	return eachOfLimit$1(coll, Infinity, iteratee, callback);
+	return eachOfLimit$1(coll, 1e400, iteratee, callback);
 }
 /**
 * Like [`each`]{@link module:Collections.each}, except that it passes the key (or index) as the second argument
@@ -40945,7 +41145,7 @@ function auto(tasks, concurrency, callback) {
 		callback = concurrency;
 		concurrency = null;
 	}
-	callback = once$1(callback || promiseCallback());
+	callback = once(callback || promiseCallback());
 	var numTasks = Object.keys(tasks).length;
 	if (!numTasks) return callback(null);
 	if (!concurrency) concurrency = numTasks;
@@ -41623,7 +41823,7 @@ function cargo(worker, concurrency, payload) {
 *
 */
 function reduce(coll, memo, iteratee, callback) {
-	callback = once$1(callback);
+	callback = once(callback);
 	var _iteratee = wrapAsync(iteratee);
 	return eachOfSeries$1(coll, (x, i, iterCb) => {
 		_iteratee(memo, x, (err, v) => {
@@ -41877,7 +42077,7 @@ function concatLimit(coll, limit, iteratee, callback) {
 *
 */
 function concat(coll, iteratee, callback) {
-	return concatLimit$1(coll, Infinity, iteratee, callback);
+	return concatLimit$1(coll, 1e400, iteratee, callback);
 }
 /**
 * The same as [`concat`]{@link module:Collections.concat} but runs only a single async operation at a time.
@@ -42846,7 +43046,7 @@ function groupByLimit(coll, limit, iteratee, callback) {
 *
 */
 function groupBy(coll, iteratee, callback) {
-	return groupByLimit$1(coll, Infinity, iteratee, callback);
+	return groupByLimit$1(coll, 1e400, iteratee, callback);
 }
 /**
 * The same as [`groupBy`]{@link module:Collections.groupBy} but runs only a single async operation at a time.
@@ -42893,7 +43093,7 @@ function groupBySeries(coll, iteratee, callback) {
 * @returns {Promise} a promise, if no callback is passed
 */
 function mapValuesLimit(obj, limit, iteratee, callback) {
-	callback = once$1(callback);
+	callback = once(callback);
 	var newObj = {};
 	var _iteratee = wrapAsync(iteratee);
 	return eachOfLimit$2(limit)(obj, (val, key, next) => {
@@ -43040,7 +43240,7 @@ function mapValuesLimit(obj, limit, iteratee, callback) {
 *
 */
 function mapValues(obj, iteratee, callback) {
-	return mapValuesLimit$1(obj, Infinity, iteratee, callback);
+	return mapValuesLimit$1(obj, 1e400, iteratee, callback);
 }
 /**
 * The same as [`mapValues`]{@link module:Collections.mapValues} but runs only a single async operation at a time.
@@ -43565,7 +43765,7 @@ function priorityQueue(worker, concurrency) {
 * });
 */
 function race(tasks, callback) {
-	callback = once$1(callback);
+	callback = once(callback);
 	if (!Array.isArray(tasks)) return callback(/* @__PURE__ */ new TypeError("First argument to race must be an array of functions"));
 	if (!tasks.length) return callback();
 	for (var i = 0, l = tasks.length; i < l; i++) wrapAsync(tasks[i])(callback);
@@ -44544,7 +44744,7 @@ function timesLimit(count, limit, iteratee, callback) {
 * });
 */
 function times(n, iteratee, callback) {
-	return timesLimit(n, Infinity, iteratee, callback);
+	return timesLimit(n, 1e400, iteratee, callback);
 }
 /**
 * The same as [times]{@link module:ControlFlow.times} but runs only a single async operation at a time.
@@ -44705,7 +44905,7 @@ function transform(coll, accumulator, iteratee, callback) {
 		iteratee = accumulator;
 		accumulator = Array.isArray(coll) ? [] : {};
 	}
-	callback = once$1(callback || promiseCallback());
+	callback = once(callback || promiseCallback());
 	var _iteratee = wrapAsync(iteratee);
 	eachOf$1(coll, (v, k, cb) => {
 		_iteratee(accumulator, v, k, cb);
@@ -44935,7 +45135,7 @@ function until(test, iteratee, callback) {
 * }
 */
 function waterfall(tasks, callback) {
-	callback = once$1(callback);
+	callback = once(callback);
 	if (!Array.isArray(tasks)) return callback(/* @__PURE__ */ new Error("First argument to waterfall must be an array of functions"));
 	if (!tasks.length) return callback();
 	var taskIndex = 0;
@@ -44962,7 +45162,7 @@ var init_async = __esmMin((() => {
 	breakLoop = {};
 	eachOfLimit$2 = (limit) => {
 		return (obj, iteratee, callback) => {
-			callback = once$1(callback);
+			callback = once(callback);
 			if (limit <= 0) throw new RangeError("concurrency limit cannot be less than 1");
 			if (!obj) return callback(null);
 			if (isAsyncGenerator(obj)) return asyncEachOfLimit(obj, limit, iteratee, callback);
@@ -45305,7 +45505,7 @@ var init_async = __esmMin((() => {
 }));
 // tooling/artifact-transport/node_modules/graceful-fs/polyfills.js
 var require_polyfills = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var constants = __require("constants");
+	var constants = (/* @__PURE__ */ __require())("constants");
 	var origCwd = process.cwd;
 	var cwd = null;
 	var platform = process.env.GRACEFUL_FS_PLATFORM || process.platform;
@@ -45556,7 +45756,7 @@ var require_polyfills = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 }));
 // tooling/artifact-transport/node_modules/graceful-fs/legacy-streams.js
 var require_legacy_streams = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var Stream = __require("stream").Stream;
+	var Stream = (/* @__PURE__ */ __require())("stream").Stream;
 	module.exports = legacy;
 	function legacy(fs) {
 		return {
@@ -45583,7 +45783,7 @@ var require_legacy_streams = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 			if (this.encoding) this.setEncoding(this.encoding);
 			if (this.start !== void 0) {
 				if ("number" !== typeof this.start) throw TypeError("start must be a Number");
-				if (this.end === void 0) this.end = Infinity;
+				if (this.end === void 0) this.end = 1e400;
 				else if ("number" !== typeof this.end) throw TypeError("end must be a Number");
 				if (this.start > this.end) throw new Error("start must be <= end");
 				this.pos = this.start;
@@ -45660,11 +45860,11 @@ var require_clone = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 }));
 // tooling/artifact-transport/node_modules/graceful-fs/graceful-fs.js
 var require_graceful_fs = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var fs = __require("fs");
+	var fs = (/* @__PURE__ */ __require())("fs");
 	var polyfills = require_polyfills();
 	var legacy = require_legacy_streams();
 	var clone = require_clone();
-	var util = __require("util");
+	var util = (/* @__PURE__ */ __require())("util");
 	/* istanbul ignore next - node 0.x polyfill */
 	var gracefulQueue;
 	var previousSymbol;
@@ -45711,7 +45911,7 @@ var require_graceful_fs = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		})(fs.closeSync);
 		if (/\bgfs4\b/i.test(process.env.NODE_DEBUG || "")) process.on("exit", function() {
 			debug(fs[gracefulQueue]);
-			__require("assert").equal(fs[gracefulQueue].length, 0);
+			(/* @__PURE__ */ __require())("assert").equal(fs[gracefulQueue].length, 0);
 		});
 	}
 	if (!global[gracefulQueue]) publishQueue(global, fs[gracefulQueue]);
@@ -46061,11 +46261,11 @@ var require_isarray$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 }));
 // tooling/artifact-transport/node_modules/lazystream/node_modules/readable-stream/lib/internal/streams/stream.js
 var require_stream$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	module.exports = __require("stream");
+	module.exports = (/* @__PURE__ */ __require())("stream");
 }));
 // tooling/artifact-transport/node_modules/lazystream/node_modules/safe-buffer/index.js
 var require_safe_buffer$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var buffer = __require("buffer");
+	var buffer = (/* @__PURE__ */ __require())("buffer");
 	var Buffer = buffer.Buffer;
 	function copyProps(src, dst) {
 		for (var key in src) dst[key] = src[key];
@@ -46160,7 +46360,7 @@ var require_util$3 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return arg === null || typeof arg === "boolean" || typeof arg === "number" || typeof arg === "string" || typeof arg === "symbol" || typeof arg === "undefined";
 	}
 	exports.isPrimitive = isPrimitive;
-	exports.isBuffer = __require("buffer").Buffer.isBuffer;
+	exports.isBuffer = (/* @__PURE__ */ __require())("buffer").Buffer.isBuffer;
 	function objectToString(o) {
 		return Object.prototype.toString.call(o);
 	}
@@ -46191,7 +46391,7 @@ var require_inherits_browser = /* @__PURE__ */ __commonJSMin(((exports, module) 
 // tooling/artifact-transport/node_modules/inherits/inherits.js
 var require_inherits = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	try {
-		var util = __require("util");
+		var util = (/* @__PURE__ */ __require())("util");
 		/* istanbul ignore next */
 		if (typeof util.inherits !== "function") throw "";
 		module.exports = util.inherits;
@@ -46206,7 +46406,7 @@ var require_BufferList = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		if (!(instance instanceof Constructor)) throw new TypeError("Cannot call a class as a function");
 	}
 	var Buffer = require_safe_buffer$1().Buffer;
-	var util = __require("util");
+	var util = (/* @__PURE__ */ __require())("util");
 	function copyBuffer(src, target, offset) {
 		src.copy(target, offset);
 	}
@@ -46335,7 +46535,7 @@ var require_node = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	/**
 	* For Node.js, simply re-export the core `util.deprecate` function.
 	*/
-	module.exports = __require("util").deprecate;
+	module.exports = (/* @__PURE__ */ __require())("util").deprecate;
 }));
 // tooling/artifact-transport/node_modules/lazystream/node_modules/readable-stream/lib/_stream_writable.js
 var require__stream_writable = /* @__PURE__ */ __commonJSMin(((exports, module) => {
@@ -47030,7 +47230,7 @@ var require__stream_readable = /* @__PURE__ */ __commonJSMin(((exports, module) 
 	var isArray = require_isarray$1();
 	var Duplex;
 	Readable.ReadableState = ReadableState;
-	__require("events").EventEmitter;
+	(/* @__PURE__ */ __require())("events").EventEmitter;
 	var EElistenerCount = function(emitter, type) {
 		return emitter.listeners(type).length;
 	};
@@ -47045,7 +47245,7 @@ var require__stream_readable = /* @__PURE__ */ __commonJSMin(((exports, module) 
 	}
 	var util = Object.create(require_util$3());
 	util.inherits = require_inherits();
-	var debugUtil = __require("util");
+	var debugUtil = (/* @__PURE__ */ __require())("util");
 	var debug = void 0;
 	if (debugUtil && debugUtil.debuglog) debug = debugUtil.debuglog("stream");
 	else debug = function() {};
@@ -47761,7 +47961,7 @@ var require__stream_passthrough = /* @__PURE__ */ __commonJSMin(((exports, modul
 }));
 // tooling/artifact-transport/node_modules/lazystream/node_modules/readable-stream/readable.js
 var require_readable$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var Stream = __require("stream");
+	var Stream = (/* @__PURE__ */ __require())("stream");
 	if (process.env.READABLE_STREAM === "disable" && Stream) {
 		module.exports = Stream;
 		exports = module.exports = Stream.Readable;
@@ -47787,7 +47987,7 @@ var require_passthrough$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => 
 }));
 // tooling/artifact-transport/node_modules/lazystream/lib/lazystream.js
 var require_lazystream = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var util = __require("util");
+	var util = (/* @__PURE__ */ __require())("util");
 	var PassThrough = require_passthrough$1();
 	module.exports = {
 		Readable,
@@ -48348,7 +48548,7 @@ var require_eq = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 // tooling/artifact-transport/node_modules/lodash/isLength.js
 var require_isLength = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	/** Used as references for various `Number` constants. */
-	var MAX_SAFE_INTEGER = 9007199254740991;
+	var MAX_SAFE_INTEGER = 0x1fffffffffffff;
 	/**
 	* Checks if `value` is a valid array-like length.
 	*
@@ -48417,7 +48617,7 @@ var require_isArrayLike = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 // tooling/artifact-transport/node_modules/lodash/_isIndex.js
 var require__isIndex = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	/** Used as references for various `Number` constants. */
-	var MAX_SAFE_INTEGER = 9007199254740991;
+	var MAX_SAFE_INTEGER = 0x1fffffffffffff;
 	/** Used to detect unsigned integer values. */
 	var reIsUint = /^(?:0|[1-9]\d*)$/;
 	/**
@@ -49870,7 +50070,7 @@ var init_abort_controller = __esmMin((() => {
 }));
 // tooling/artifact-transport/node_modules/readable-stream/lib/ours/util.js
 var require_util$2 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var bufferModule = __require("buffer");
+	var bufferModule = (/* @__PURE__ */ __require())("buffer");
 	var { format, inspect } = require_inspect();
 	var { codes: { ERR_INVALID_ARG_TYPE } } = require_errors$1();
 	var { kResistStopPropagation, AggregateError, SymbolDispose } = require_primordials();
@@ -49937,7 +50137,7 @@ var require_util$2 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		deprecate(fn, message) {
 			return fn;
 		},
-		addAbortListener: __require("events").addAbortListener || function addAbortListener(signal, listener) {
+		addAbortListener: (/* @__PURE__ */ __require())("events").addAbortListener || function addAbortListener(signal, listener) {
 			if (signal === void 0) throw new ERR_INVALID_ARG_TYPE("signal", "AbortSignal", signal);
 			validateAbortSignal(signal, "signal");
 			validateFunction(listener, "listener");
@@ -50043,7 +50243,7 @@ var require_validators = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @returns {asserts value is number}
 	*/
 	/** @type {validateInt32} */
-	var validateInt32 = hideStackFrames((value, name, min = -2147483648, max = 2147483647) => {
+	var validateInt32 = hideStackFrames((value, name, min = -0x80000000, max = 0x7fffffff) => {
 		if (typeof value !== "number") throw new ERR_INVALID_ARG_TYPE(name, "number", value);
 		if (!NumberIsInteger(value)) throw new ERR_OUT_OF_RANGE(name, "an integer", value);
 		if (value < min || value > max) throw new ERR_OUT_OF_RANGE(name, `>= ${min} && <= ${max}`, value);
@@ -50060,7 +50260,7 @@ var require_validators = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		if (typeof value !== "number") throw new ERR_INVALID_ARG_TYPE(name, "number", value);
 		if (!NumberIsInteger(value)) throw new ERR_OUT_OF_RANGE(name, "an integer", value);
 		const min = positive ? 1 : 0;
-		const max = 4294967295;
+		const max = 0xffffffff;
 		if (value < min || value > max) throw new ERR_OUT_OF_RANGE(name, `>= ${min} && <= ${max}`, value);
 	});
 	/**
@@ -50907,7 +51107,7 @@ var require_destroy = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 // tooling/artifact-transport/node_modules/readable-stream/lib/internal/streams/legacy.js
 var require_legacy = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var { ArrayIsArray, ObjectSetPrototypeOf } = require_primordials();
-	var { EventEmitter: EE } = __require("events");
+	var { EventEmitter: EE } = (/* @__PURE__ */ __require())("events");
 	function Stream(opts) {
 		EE.call(this, opts);
 	}
@@ -51011,7 +51211,7 @@ var require_add_abort_signal = /* @__PURE__ */ __commonJSMin(((exports, module) 
 // tooling/artifact-transport/node_modules/readable-stream/lib/internal/streams/buffer_list.js
 var require_buffer_list = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var { StringPrototypeSlice, SymbolIterator, TypedArrayPrototypeSet, Uint8Array } = require_primordials();
-	var { Buffer } = __require("buffer");
+	var { Buffer } = (/* @__PURE__ */ __require())("buffer");
 	var { inspect } = require_util$2();
 	module.exports = class BufferList {
 		constructor() {
@@ -51184,7 +51384,7 @@ var require_state = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 // tooling/artifact-transport/node_modules/safe-buffer/index.js
 var require_safe_buffer = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	/*! safe-buffer. MIT License. Feross Aboukhadijeh <https://feross.org/opensource> */
-	var buffer = __require("buffer");
+	var buffer = (/* @__PURE__ */ __require())("buffer");
 	var Buffer = buffer.Buffer;
 	function copyProps(src, dst) {
 		for (var key in src) dst[key] = src[key];
@@ -51448,7 +51648,7 @@ var require_string_decoder = /* @__PURE__ */ __commonJSMin(((exports) => {
 var require_from = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var process = require_process();
 	var { PromisePrototypeThen, SymbolAsyncIterator, SymbolIterator } = require_primordials();
-	var { Buffer } = __require("buffer");
+	var { Buffer } = (/* @__PURE__ */ __require())("buffer");
 	var { ERR_INVALID_ARG_TYPE, ERR_STREAM_NULL_VALUES } = require_errors$1().codes;
 	function from(Readable, iterable, opts) {
 		let iterator;
@@ -51525,9 +51725,9 @@ var require_readable = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var { ArrayPrototypeIndexOf, NumberIsInteger, NumberIsNaN, NumberParseInt, ObjectDefineProperties, ObjectKeys, ObjectSetPrototypeOf, Promise, SafeSet, SymbolAsyncDispose, SymbolAsyncIterator, Symbol } = require_primordials();
 	module.exports = Readable;
 	Readable.ReadableState = ReadableState;
-	var { EventEmitter: EE } = __require("events");
+	var { EventEmitter: EE } = (/* @__PURE__ */ __require())("events");
 	var { Stream, prependListener } = require_legacy();
-	var { Buffer } = __require("buffer");
+	var { Buffer } = (/* @__PURE__ */ __require())("buffer");
 	var { addAbortSignal } = require_add_abort_signal();
 	var eos = require_end_of_stream();
 	var debug = require_util$2().debuglog("stream", (fn) => {
@@ -51736,7 +51936,7 @@ var require_readable = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		this._readableState.length = content.length;
 		return this;
 	};
-	var MAX_HWM = 1073741824;
+	var MAX_HWM = 0x40000000;
 	function computeNewHighWaterMark(n) {
 		if (n > MAX_HWM) throw new ERR_OUT_OF_RANGE("size", "<= 1GiB", n);
 		else {
@@ -52356,9 +52556,9 @@ var require_writable = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var { ArrayPrototypeSlice, Error, FunctionPrototypeSymbolHasInstance, ObjectDefineProperty, ObjectDefineProperties, ObjectSetPrototypeOf, StringPrototypeToLowerCase, Symbol, SymbolHasInstance } = require_primordials();
 	module.exports = Writable;
 	Writable.WritableState = WritableState;
-	var { EventEmitter: EE } = __require("events");
+	var { EventEmitter: EE } = (/* @__PURE__ */ __require())("events");
 	var Stream = require_legacy().Stream;
-	var { Buffer } = __require("buffer");
+	var { Buffer } = (/* @__PURE__ */ __require())("buffer");
 	var destroyImpl = require_destroy();
 	var { addAbortSignal } = require_add_abort_signal();
 	var { getHighWaterMark, getDefaultHighWaterMark } = require_state();
@@ -52870,7 +53070,7 @@ var require_writable = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 // tooling/artifact-transport/node_modules/readable-stream/lib/internal/streams/duplexify.js
 var require_duplexify = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var process = require_process();
-	var bufferModule = __require("buffer");
+	var bufferModule = (/* @__PURE__ */ __require())("buffer");
 	var { isReadable, isWritable, isIterable, isNodeStream, isReadableNodeStream, isWritableNodeStream, isDuplexNodeStream, isReadableStream, isWritableStream } = require_utils();
 	var eos = require_end_of_stream();
 	var { AbortError, codes: { ERR_INVALID_ARG_TYPE, ERR_INVALID_RETURN_VALUE } } = require_errors$1();
@@ -54038,7 +54238,7 @@ var require_promises = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 }));
 // tooling/artifact-transport/node_modules/readable-stream/lib/stream.js
 var require_stream = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var { Buffer } = __require("buffer");
+	var { Buffer } = (/* @__PURE__ */ __require())("buffer");
 	var { ObjectDefineProperty, ObjectKeys, ReflectApply } = require_primordials();
 	var { promisify: { custom: customPromisify } } = require_util$2();
 	var { streamReturningOperators, promiseReturningOperators } = require_operators();
@@ -54145,7 +54345,7 @@ var require_stream = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 }));
 // tooling/artifact-transport/node_modules/readable-stream/lib/ours/index.js
 var require_ours = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var Stream = __require("stream");
+	var Stream = (/* @__PURE__ */ __require())("stream");
 	if (Stream && process.env.READABLE_STREAM === "disable") {
 		const promises = Stream.promises;
 		module.exports._uint8ArrayToBuffer = Stream._uint8ArrayToBuffer;
@@ -55201,5968 +55401,3947 @@ var require_isPlainObject = /* @__PURE__ */ __commonJSMin(((exports, module) => 
 	}
 	module.exports = isPlainObject;
 }));
-// tooling/artifact-transport/node_modules/minimatch/dist/commonjs/assert-valid-pattern.js
-var require_assert_valid_pattern = /* @__PURE__ */ __commonJSMin(((exports) => {
-	Object.defineProperty(exports, "__esModule", { value: true });
-	exports.assertValidPattern = void 0;
-	var MAX_PATTERN_LENGTH = 65536;
-	var assertValidPattern = (pattern) => {
-		if (typeof pattern !== "string") throw new TypeError("invalid pattern");
-		if (pattern.length > MAX_PATTERN_LENGTH) throw new TypeError("pattern is too long");
+// tooling/artifact-transport/node_modules/glob/dist/commonjs/index.min.js
+var require_index_min = /* @__PURE__ */ __commonJSMin(((exports) => {
+	var C = (r, t) => () => {
+		try {
+			return t || r((t = { exports: {} }).exports, t), t.exports;
+		} catch (e) {
+			throw t = 0, e;
+		}
 	};
-	exports.assertValidPattern = assertValidPattern;
-}));
-// tooling/artifact-transport/node_modules/minimatch/dist/commonjs/brace-expressions.js
-var require_brace_expressions = /* @__PURE__ */ __commonJSMin(((exports) => {
-	Object.defineProperty(exports, "__esModule", { value: true });
-	exports.parseClass = void 0;
-	var posixClasses = {
-		"[:alnum:]": ["\\p{L}\\p{Nl}\\p{Nd}", true],
-		"[:alpha:]": ["\\p{L}\\p{Nl}", true],
-		"[:ascii:]": ["\\x00-\\x7f", false],
-		"[:blank:]": ["\\p{Zs}\\t", true],
-		"[:cntrl:]": ["\\p{Cc}", true],
-		"[:digit:]": ["\\p{Nd}", true],
-		"[:graph:]": [
-			"\\p{Z}\\p{C}",
-			true,
-			true
-		],
-		"[:lower:]": ["\\p{Ll}", true],
-		"[:print:]": ["\\p{C}", true],
-		"[:punct:]": ["\\p{P}", true],
-		"[:space:]": ["\\p{Z}\\t\\r\\n\\v\\f", true],
-		"[:upper:]": ["\\p{Lu}", true],
-		"[:word:]": ["\\p{L}\\p{Nl}\\p{Nd}\\p{Pc}", true],
-		"[:xdigit:]": ["A-Fa-f0-9", false]
-	};
-	var braceEscape = (s) => s.replace(/[[\]\\-]/g, "\\$&");
-	var regexpEscape = (s) => s.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, "\\$&");
-	var rangesToString = (ranges) => ranges.join("");
-	var parseClass = (glob, position) => {
-		const pos = position;
-		/* c8 ignore start */
-		if (glob.charAt(pos) !== "[") throw new Error("not in a brace expression");
-		/* c8 ignore stop */
-		const ranges = [];
-		const negs = [];
-		let i = pos + 1;
-		let sawStart = false;
-		let uflag = false;
-		let escaping = false;
-		let negate = false;
-		let endPos = pos;
-		let rangeStart = "";
-		WHILE: while (i < glob.length) {
-			const c = glob.charAt(i);
-			if ((c === "!" || c === "^") && i === pos + 1) {
-				negate = true;
-				i++;
-				continue;
+	var ms = C((tt) => {
+		"use strict";
+		Object.defineProperty(tt, "__esModule", { value: !0 });
+		tt.range = tt.balanced = void 0;
+		var Ei = (r, t, e) => {
+			let s = r instanceof RegExp ? ps(r, e) : r, i = t instanceof RegExp ? ps(t, e) : t, n = s !== null && i != null && (0, tt.range)(s, i, e);
+			return n && {
+				start: n[0],
+				end: n[1],
+				pre: e.slice(0, n[0]),
+				body: e.slice(n[0] + s.length, n[1]),
+				post: e.slice(n[1] + i.length)
+			};
+		};
+		tt.balanced = Ei;
+		var ps = (r, t) => {
+			let e = t.match(r);
+			return e ? e[0] : null;
+		}, Oi = (r, t, e) => {
+			let s, i, n, o, h, a = e.indexOf(r), l = e.indexOf(t, a + 1), c = a;
+			if (a >= 0 && l > 0) {
+				if (r === t) return [a, l];
+				for (s = [], n = e.length; c >= 0 && !h;) {
+					if (c === a) s.push(c), a = e.indexOf(r, c + 1);
+					else if (s.length === 1) {
+						let u = s.pop();
+						u !== void 0 && (h = [u, l]);
+					} else i = s.pop(), i !== void 0 && i < n && (n = i, o = l), l = e.indexOf(t, c + 1);
+					c = a < l && a >= 0 ? a : l;
+				}
+				s.length && o !== void 0 && (h = [n, o]);
 			}
-			if (c === "]" && sawStart && !escaping) {
-				endPos = i + 1;
-				break;
+			return h;
+		};
+		tt.range = Oi;
+	});
+	var vs = C((T) => {
+		"use strict";
+		Object.defineProperty(T, "__esModule", { value: !0 });
+		T.EXPANSION_MAX_REWRITES = T.EXPANSION_MAX_DEPTH = T.EXPANSION_MAX_LENGTH = T.EXPANSION_MAX = void 0;
+		T.expand = Wi;
+		var gs = ms(), ws = "\0SLASH" + Math.random() + "\0", bs = "\0OPEN" + Math.random() + "\0", xe = "\0CLOSE" + Math.random() + "\0", ys = "\0COMMA" + Math.random() + "\0", Ss = "\0PERIOD" + Math.random() + "\0", xi = new RegExp(ws, "g"), Ci = new RegExp(bs, "g"), Mi = new RegExp(xe, "g"), ki = new RegExp(ys, "g"), Ai = new RegExp(Ss, "g"), Ri = /\\\\/g, Pi = /\\{/g, Ti = /\\}/g, Fi = /\\,/g, ji = /\\\./g;
+		T.EXPANSION_MAX = 1e5;
+		T.EXPANSION_MAX_LENGTH = 4e6;
+		T.EXPANSION_MAX_DEPTH = 1e3;
+		T.EXPANSION_MAX_REWRITES = 1e3;
+		function _e(r) {
+			return isNaN(r) ? r.charCodeAt(0) : parseInt(r, 10);
+		}
+		function Ni(r) {
+			return r.replace(Ri, ws).replace(Pi, bs).replace(Ti, xe).replace(Fi, ys).replace(ji, Ss);
+		}
+		function Di(r) {
+			return r.replace(xi, "\\").replace(Ci, "{").replace(Mi, "}").replace(ki, ",").replace(Ai, ".");
+		}
+		function Ee(r, t) {
+			for (let e = 0; e < t.length; e++) r.push(t[e]);
+		}
+		function Li(r) {
+			let t = [], e = "";
+			for (;;) {
+				let s = (0, gs.balanced)("{", "}", r);
+				if (!s) {
+					let a = r.split(",");
+					return a[0] = e + a[0], Ee(t, a), t;
+				}
+				let { pre: i, body: n, post: o } = s, h = i.split(",");
+				if (h[0] = e + h[0], h[h.length - 1] += "{" + n + "}", !o.length) return Ee(t, h), t;
+				e = h.pop(), Ee(t, h), r = o;
 			}
-			sawStart = true;
-			if (c === "\\") {
-				if (!escaping) {
-					escaping = true;
-					i++;
+		}
+		function Wi(r, t = {}) {
+			if (!r) return [];
+			let { max: e = T.EXPANSION_MAX, maxLength: s = T.EXPANSION_MAX_LENGTH, maxDepth: i = T.EXPANSION_MAX_DEPTH, maxRewrites: n = T.EXPANSION_MAX_REWRITES } = t;
+			return r.slice(0, 2) === "{}" && (r = "\\{\\}" + r.slice(2)), Oe(Ni(r), e, s, i, 0, n, !0).map(Di);
+		}
+		function zi(r) {
+			return "{" + r + "}";
+		}
+		function Bi(r) {
+			return /^-?0\d/.test(r);
+		}
+		function Gi(r, t) {
+			return r <= t;
+		}
+		function Ii(r, t) {
+			return r >= t;
+		}
+		function ct(r, t, e, s, i, n) {
+			let o = [], h = 0;
+			for (let a = 0; a < r.length; a++) for (let l = 0; l < e.length; l++) {
+				if (o.length >= s) return o;
+				let c = r[a] + t + e[l];
+				if (!(n && !c)) {
+					if (h + c.length > i) return o;
+					o.push(c), h += c.length;
+				}
+			}
+			return o;
+		}
+		function $i(r, t, e, s) {
+			let i = r.split(/\.\./), n = [];
+			if (i[0] === void 0 || i[1] === void 0) return n;
+			let o = _e(i[0]), h = _e(i[1]), a = Math.max(i[0].length, i[1].length), l = i.length === 3 && i[2] !== void 0 ? Math.max(Math.abs(_e(i[2])), 1) : 1, c = Gi;
+			h < o && (l *= -1, c = Ii);
+			let f = i.some(Bi), p = 0;
+			for (let g = o; c(g, h) && n.length < e; g += l) {
+				let d;
+				if (t) d = String.fromCharCode(g), d === "\\" && (d = "");
+				else if (d = String(g), f) {
+					let b = a - d.length;
+					if (b > 0) {
+						let m = new Array(b + 1).join("0");
+						g < 0 ? d = "-" + m + d.slice(1) : d = m + d;
+					}
+				}
+				if (p + d.length > s) break;
+				n.push(d), p += d.length;
+			}
+			return n;
+		}
+		function Oe(r, t, e, s, i, n, o) {
+			if (i > s) return [r];
+			let h = [""], a = 0, l = !1, c = !0;
+			for (;;) {
+				let u = (0, gs.balanced)("{", "}", r);
+				if (!u) return ct(h, r, [""], t, e, l);
+				let f = u.pre;
+				if (/\$$/.test(f)) {
+					if (h = ct(h, f + "{" + u.body + "}", [""], t, e, l && !u.post.length), c = !1, !u.post.length) break;
+					r = u.post;
 					continue;
 				}
-			}
-			if (c === "[" && !escaping) {
-				for (const [cls, [unip, u, neg]] of Object.entries(posixClasses)) if (glob.startsWith(cls, i)) {
-					if (rangeStart) return [
-						"$.",
-						false,
-						glob.length - pos,
-						true
-					];
-					i += cls.length;
-					if (neg) negs.push(unip);
-					else ranges.push(unip);
-					uflag = uflag || u;
-					continue WHILE;
-				}
-			}
-			escaping = false;
-			if (rangeStart) {
-				if (c > rangeStart) ranges.push(braceEscape(rangeStart) + "-" + braceEscape(c));
-				else if (c === rangeStart) ranges.push(braceEscape(c));
-				rangeStart = "";
-				i++;
-				continue;
-			}
-			if (glob.startsWith("-]", i + 1)) {
-				ranges.push(braceEscape(c + "-"));
-				i += 2;
-				continue;
-			}
-			if (glob.startsWith("-", i + 1)) {
-				rangeStart = c;
-				i += 2;
-				continue;
-			}
-			ranges.push(braceEscape(c));
-			i++;
-		}
-		if (endPos < i) return [
-			"",
-			false,
-			0,
-			false
-		];
-		if (!ranges.length && !negs.length) return [
-			"$.",
-			false,
-			glob.length - pos,
-			true
-		];
-		if (negs.length === 0 && ranges.length === 1 && /^\\?.$/.test(ranges[0]) && !negate) return [
-			regexpEscape(ranges[0].length === 2 ? ranges[0].slice(-1) : ranges[0]),
-			false,
-			endPos - pos,
-			false
-		];
-		const sranges = "[" + (negate ? "^" : "") + rangesToString(ranges) + "]";
-		const snegs = "[" + (negate ? "" : "^") + rangesToString(negs) + "]";
-		return [
-			ranges.length && negs.length ? "(" + sranges + "|" + snegs + ")" : ranges.length ? sranges : snegs,
-			uflag,
-			endPos - pos,
-			true
-		];
-	};
-	exports.parseClass = parseClass;
-}));
-// tooling/artifact-transport/node_modules/minimatch/dist/commonjs/unescape.js
-var require_unescape = /* @__PURE__ */ __commonJSMin(((exports) => {
-	Object.defineProperty(exports, "__esModule", { value: true });
-	exports.unescape = void 0;
-	/**
-	* Un-escape a string that has been escaped with {@link escape}.
-	*
-	* If the {@link windowsPathsNoEscape} option is used, then square-brace
-	* escapes are removed, but not backslash escapes.  For example, it will turn
-	* the string `'[*]'` into `*`, but it will not turn `'\\*'` into `'*'`,
-	* becuase `\` is a path separator in `windowsPathsNoEscape` mode.
-	*
-	* When `windowsPathsNoEscape` is not set, then both brace escapes and
-	* backslash escapes are removed.
-	*
-	* Slashes (and backslashes in `windowsPathsNoEscape` mode) cannot be escaped
-	* or unescaped.
-	*/
-	var unescape = (s, { windowsPathsNoEscape = false } = {}) => {
-		return windowsPathsNoEscape ? s.replace(/\[([^\/\\])\]/g, "$1") : s.replace(/((?!\\).|^)\[([^\/\\])\]/g, "$1$2").replace(/\\([^\/])/g, "$1");
-	};
-	exports.unescape = unescape;
-}));
-// tooling/artifact-transport/node_modules/minimatch/dist/commonjs/ast.js
-var require_ast = /* @__PURE__ */ __commonJSMin(((exports) => {
-	var _a;
-	Object.defineProperty(exports, "__esModule", { value: true });
-	exports.AST = void 0;
-	var brace_expressions_js_1 = require_brace_expressions();
-	var unescape_js_1 = require_unescape();
-	var types = /* @__PURE__ */ new Set([
-		"!",
-		"?",
-		"+",
-		"*",
-		"@"
-	]);
-	var isExtglobType = (c) => types.has(c);
-	var isExtglobAST = (c) => isExtglobType(c.type);
-	var adoptionMap = /* @__PURE__ */ new Map([
-		["!", ["@"]],
-		["?", ["?", "@"]],
-		["@", ["@"]],
-		["*", [
-			"*",
-			"+",
-			"?",
-			"@"
-		]],
-		["+", ["+", "@"]]
-	]);
-	var adoptionWithSpaceMap = /* @__PURE__ */ new Map([
-		["!", ["?"]],
-		["@", ["?"]],
-		["+", ["?", "*"]]
-	]);
-	var adoptionAnyMap = /* @__PURE__ */ new Map([
-		["!", ["?", "@"]],
-		["?", ["?", "@"]],
-		["@", ["?", "@"]],
-		["*", [
-			"*",
-			"+",
-			"?",
-			"@"
-		]],
-		["+", [
-			"+",
-			"@",
-			"?",
-			"*"
-		]]
-	]);
-	var usurpMap = /* @__PURE__ */ new Map([
-		["!", /* @__PURE__ */ new Map([["!", "@"]])],
-		["?", /* @__PURE__ */ new Map([["*", "*"], ["+", "*"]])],
-		["@", /* @__PURE__ */ new Map([
-			["!", "!"],
-			["?", "?"],
-			["@", "@"],
-			["*", "*"],
-			["+", "+"]
-		])],
-		["+", /* @__PURE__ */ new Map([["?", "*"], ["*", "*"]])]
-	]);
-	var startNoTraversal = "(?!(?:^|/)\\.\\.?(?:$|/))";
-	var startNoDot = "(?!\\.)";
-	var addPatternStart = /* @__PURE__ */ new Set(["[", "."]);
-	var justDots = /* @__PURE__ */ new Set(["..", "."]);
-	var reSpecials = /* @__PURE__ */ new Set("().*{}+?[]^$\\!");
-	var regExpEscape = (s) => s.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, "\\$&");
-	var qmark = "[^/]";
-	var star = "[^/]*?";
-	var starNoEmpty = "[^/]+?";
-	var AST = class {
-		type;
-		#root;
-		#hasMagic;
-		#uflag = false;
-		#parts = [];
-		#parent;
-		#parentIndex;
-		#negs;
-		#filledNegs = false;
-		#options;
-		#toString;
-		#emptyExt = false;
-		constructor(type, parent, options = {}) {
-			this.type = type;
-			if (type) this.#hasMagic = true;
-			this.#parent = parent;
-			this.#root = this.#parent ? this.#parent.#root : this;
-			this.#options = this.#root === this ? options : this.#root.#options;
-			this.#negs = this.#root === this ? [] : this.#root.#negs;
-			if (type === "!" && !this.#root.#filledNegs) this.#negs.push(this);
-			this.#parentIndex = this.#parent ? this.#parent.#parts.length : 0;
-		}
-		get hasMagic() {
-			/* c8 ignore start */
-			if (this.#hasMagic !== void 0) return this.#hasMagic;
-			/* c8 ignore stop */
-			for (const p of this.#parts) {
-				if (typeof p === "string") continue;
-				if (p.type || p.hasMagic) return this.#hasMagic = true;
-			}
-			return this.#hasMagic;
-		}
-		toString() {
-			if (this.#toString !== void 0) return this.#toString;
-			if (!this.type) return this.#toString = this.#parts.map((p) => String(p)).join("");
-			else return this.#toString = this.type + "(" + this.#parts.map((p) => String(p)).join("|") + ")";
-		}
-		#fillNegs() {
-			/* c8 ignore start */
-			if (this !== this.#root) throw new Error("should only call on root");
-			if (this.#filledNegs) return this;
-			/* c8 ignore stop */
-			this.toString();
-			this.#filledNegs = true;
-			let n;
-			while (n = this.#negs.pop()) {
-				if (n.type !== "!") continue;
-				let p = n;
-				let pp = p.#parent;
-				while (pp) {
-					for (let i = p.#parentIndex + 1; !pp.type && i < pp.#parts.length; i++) for (const part of n.#parts) {
-						/* c8 ignore start */
-						if (typeof part === "string") throw new Error("string part in extglob AST??");
-						/* c8 ignore stop */
-						part.copyIn(pp.#parts[i]);
-					}
-					p = pp;
-					pp = p.#parent;
-				}
-			}
-			return this;
-		}
-		push(...parts) {
-			for (const p of parts) {
-				if (p === "") continue;
-				/* c8 ignore start */
-				if (typeof p !== "string" && !(p instanceof _a && p.#parent === this)) throw new Error("invalid part: " + p);
-				/* c8 ignore stop */
-				this.#parts.push(p);
-			}
-		}
-		toJSON() {
-			const ret = this.type === null ? this.#parts.slice().map((p) => typeof p === "string" ? p : p.toJSON()) : [this.type, ...this.#parts.map((p) => p.toJSON())];
-			if (this.isStart() && !this.type) ret.unshift([]);
-			if (this.isEnd() && (this === this.#root || this.#root.#filledNegs && this.#parent?.type === "!")) ret.push({});
-			return ret;
-		}
-		isStart() {
-			if (this.#root === this) return true;
-			if (!this.#parent?.isStart()) return false;
-			if (this.#parentIndex === 0) return true;
-			const p = this.#parent;
-			for (let i = 0; i < this.#parentIndex; i++) {
-				const pp = p.#parts[i];
-				if (!(pp instanceof _a && pp.type === "!")) return false;
-			}
-			return true;
-		}
-		isEnd() {
-			if (this.#root === this) return true;
-			if (this.#parent?.type === "!") return true;
-			if (!this.#parent?.isEnd()) return false;
-			if (!this.type) return this.#parent?.isEnd();
-			/* c8 ignore start */
-			const pl = this.#parent ? this.#parent.#parts.length : 0;
-			/* c8 ignore stop */
-			return this.#parentIndex === pl - 1;
-		}
-		copyIn(part) {
-			if (typeof part === "string") this.push(part);
-			else this.push(part.clone(this));
-		}
-		clone(parent) {
-			const c = new _a(this.type, parent);
-			for (const p of this.#parts) c.copyIn(p);
-			return c;
-		}
-		static #parseAST(str, ast, pos, opt, extDepth) {
-			const maxDepth = opt.maxExtglobRecursion ?? 2;
-			let escaping = false;
-			let inBrace = false;
-			let braceStart = -1;
-			let braceNeg = false;
-			if (ast.type === null) {
-				let i = pos;
-				let acc = "";
-				while (i < str.length) {
-					const c = str.charAt(i++);
-					if (escaping || c === "\\") {
-						escaping = !escaping;
-						acc += c;
+				let p = /^-?\d+\.\.-?\d+(?:\.\.-?\d+)?$/.test(u.body), g = /^[a-zA-Z]\.\.[a-zA-Z](?:\.\.-?\d+)?$/.test(u.body), d = p || g, b = u.body.indexOf(",") >= 0;
+				if (!d && !b) {
+					if (a < n && u.post.match(/,(?!,).*\}/)) {
+						a++, r = u.pre + "{" + u.body + xe + u.post, o = !0;
 						continue;
 					}
-					if (inBrace) {
-						if (i === braceStart + 1) {
-							if (c === "^" || c === "!") braceNeg = true;
-						} else if (c === "]" && !(i === braceStart + 2 && braceNeg)) inBrace = false;
-						acc += c;
-						continue;
-					} else if (c === "[") {
-						inBrace = true;
-						braceStart = i;
-						braceNeg = false;
-						acc += c;
-						continue;
-					}
-					if (!opt.noext && isExtglobType(c) && str.charAt(i) === "(" && extDepth <= maxDepth) {
-						ast.push(acc);
-						acc = "";
-						const ext = new _a(c, ast);
-						i = _a.#parseAST(str, ext, i, opt, extDepth + 1);
-						ast.push(ext);
+					return ct(h, f + "{" + u.body + "}" + u.post, [""], t, e, l);
+				}
+				c && (l = o && !d, c = !1);
+				let m;
+				if (d) m = $i(u.body, g, t, e);
+				else {
+					let y = Li(u.body);
+					if (y.length === 1 && y[0] !== void 0 && (y = Oe(y[0], t, e, s, i + 1, n, !1).map(zi), y.length === 1)) {
+						if (h = ct(h, f + y[0], [""], t, e, l && !u.post.length), !u.post.length) break;
+						r = u.post;
 						continue;
 					}
-					acc += c;
-				}
-				ast.push(acc);
-				return i;
-			}
-			let i = pos + 1;
-			let part = new _a(null, ast);
-			const parts = [];
-			let acc = "";
-			while (i < str.length) {
-				const c = str.charAt(i++);
-				if (escaping || c === "\\") {
-					escaping = !escaping;
-					acc += c;
-					continue;
-				}
-				if (inBrace) {
-					if (i === braceStart + 1) {
-						if (c === "^" || c === "!") braceNeg = true;
-					} else if (c === "]" && !(i === braceStart + 2 && braceNeg)) inBrace = false;
-					acc += c;
-					continue;
-				} else if (c === "[") {
-					inBrace = true;
-					braceStart = i;
-					braceNeg = false;
-					acc += c;
-					continue;
-				}
-				/* c8 ignore stop */
-				if (isExtglobType(c) && str.charAt(i) === "(" && (extDepth <= maxDepth || ast && ast.#canAdoptType(c))) {
-					const depthAdd = ast && ast.#canAdoptType(c) ? 0 : 1;
-					part.push(acc);
-					acc = "";
-					const ext = new _a(c, part);
-					part.push(ext);
-					i = _a.#parseAST(str, ext, i, opt, extDepth + depthAdd);
-					continue;
-				}
-				if (c === "|") {
-					part.push(acc);
-					acc = "";
-					parts.push(part);
-					part = new _a(null, ast);
-					continue;
-				}
-				if (c === ")") {
-					if (acc === "" && ast.#parts.length === 0) ast.#emptyExt = true;
-					part.push(acc);
-					acc = "";
-					ast.push(...parts, part);
-					return i;
-				}
-				acc += c;
-			}
-			ast.type = null;
-			ast.#hasMagic = void 0;
-			ast.#parts = [str.substring(pos - 1)];
-			return i;
-		}
-		#canAdoptWithSpace(child) {
-			return this.#canAdopt(child, adoptionWithSpaceMap);
-		}
-		#canAdopt(child, map = adoptionMap) {
-			if (!child || typeof child !== "object" || child.type !== null || child.#parts.length !== 1 || this.type === null) return false;
-			const gc = child.#parts[0];
-			if (!gc || typeof gc !== "object" || gc.type === null) return false;
-			return this.#canAdoptType(gc.type, map);
-		}
-		#canAdoptType(c, map = adoptionAnyMap) {
-			return !!map.get(this.type)?.includes(c);
-		}
-		#adoptWithSpace(child, index) {
-			const gc = child.#parts[0];
-			const blank = new _a(null, gc, this.options);
-			blank.#parts.push("");
-			gc.push(blank);
-			this.#adopt(child, index);
-		}
-		#adopt(child, index) {
-			const gc = child.#parts[0];
-			this.#parts.splice(index, 1, ...gc.#parts);
-			for (const p of gc.#parts) if (typeof p === "object") p.#parent = this;
-			this.#toString = void 0;
-		}
-		#canUsurpType(c) {
-			return !!usurpMap.get(this.type)?.has(c);
-		}
-		#canUsurp(child) {
-			if (!child || typeof child !== "object" || child.type !== null || child.#parts.length !== 1 || this.type === null || this.#parts.length !== 1) return false;
-			const gc = child.#parts[0];
-			if (!gc || typeof gc !== "object" || gc.type === null) return false;
-			return this.#canUsurpType(gc.type);
-		}
-		#usurp(child) {
-			const m = usurpMap.get(this.type);
-			const gc = child.#parts[0];
-			const nt = m?.get(gc.type);
-			/* c8 ignore start - impossible */
-			if (!nt) return false;
-			/* c8 ignore stop */
-			this.#parts = gc.#parts;
-			for (const p of this.#parts) if (typeof p === "object") p.#parent = this;
-			this.type = nt;
-			this.#toString = void 0;
-			this.#emptyExt = false;
-		}
-		#flatten() {
-			if (!isExtglobAST(this)) {
-				for (const p of this.#parts) if (typeof p === "object") p.#flatten();
-			} else {
-				let iterations = 0;
-				let done = false;
-				do {
-					done = true;
-					for (let i = 0; i < this.#parts.length; i++) {
-						const c = this.#parts[i];
-						if (typeof c === "object") {
-							c.#flatten();
-							if (this.#canAdopt(c)) {
-								done = false;
-								this.#adopt(c, i);
-							} else if (this.#canAdoptWithSpace(c)) {
-								done = false;
-								this.#adoptWithSpace(c, i);
-							} else if (this.#canUsurp(c)) {
-								done = false;
-								this.#usurp(c);
+					let _ = l && !u.post.length && !f;
+					for (let S = 0; _ && S < h.length; S++) h[S] && (_ = !1);
+					m = [];
+					let v = 0;
+					t: for (let S = 0; S < y.length; S++) {
+						let K = Oe(y[S], t, e, s, i + 1, n, !1);
+						for (let B = 0; B < K.length; B++) {
+							let U = K[B];
+							if (!(_ && !U)) {
+								if (m.length >= t || v + U.length > e) break t;
+								m.push(U), v += U.length;
 							}
 						}
 					}
-				} while (!done && ++iterations < 10);
-			}
-			this.#toString = void 0;
-		}
-		static fromGlob(pattern, options = {}) {
-			const ast = new _a(null, void 0, options);
-			_a.#parseAST(pattern, ast, 0, options, 0);
-			return ast;
-		}
-		toMMPattern() {
-			/* c8 ignore start */
-			if (this !== this.#root) return this.#root.toMMPattern();
-			/* c8 ignore stop */
-			const glob = this.toString();
-			const [re, body, hasMagic, uflag] = this.toRegExpSource();
-			if (!(hasMagic || this.#hasMagic || this.#options.nocase && !this.#options.nocaseMagicOnly && glob.toUpperCase() !== glob.toLowerCase())) return body;
-			const flags = (this.#options.nocase ? "i" : "") + (uflag ? "u" : "");
-			return Object.assign(new RegExp(`^${re}$`, flags), {
-				_src: re,
-				_glob: glob
-			});
-		}
-		get options() {
-			return this.#options;
-		}
-		toRegExpSource(allowDot) {
-			const dot = allowDot ?? !!this.#options.dot;
-			if (this.#root === this) {
-				this.#flatten();
-				this.#fillNegs();
-			}
-			if (!isExtglobAST(this)) {
-				const noEmpty = this.isStart() && this.isEnd();
-				const src = this.#parts.map((p) => {
-					const [re, _, hasMagic, uflag] = typeof p === "string" ? _a.#parseGlob(p, this.#hasMagic, noEmpty) : p.toRegExpSource(allowDot);
-					this.#hasMagic = this.#hasMagic || hasMagic;
-					this.#uflag = this.#uflag || uflag;
-					return re;
-				}).join("");
-				let start = "";
-				if (this.isStart()) {
-					if (typeof this.#parts[0] === "string") {
-						if (!(this.#parts.length === 1 && justDots.has(this.#parts[0]))) {
-							const aps = addPatternStart;
-							const needNoTrav = dot && aps.has(src.charAt(0)) || src.startsWith("\\.") && aps.has(src.charAt(2)) || src.startsWith("\\.\\.") && aps.has(src.charAt(4));
-							const needNoDot = !dot && !allowDot && aps.has(src.charAt(0));
-							start = needNoTrav ? startNoTraversal : needNoDot ? startNoDot : "";
-						}
-					}
 				}
-				let end = "";
-				if (this.isEnd() && this.#root.#filledNegs && this.#parent?.type === "!") end = "(?:$|\\/)";
-				return [
-					start + src + end,
-					(0, unescape_js_1.unescape)(src),
-					this.#hasMagic = !!this.#hasMagic,
-					this.#uflag
-				];
+				if (h = ct(h, f, m, t, e, l && !u.post.length), !u.post.length) break;
+				r = u.post;
 			}
-			const repeated = this.type === "*" || this.type === "+";
-			const start = this.type === "!" ? "(?:(?!(?:" : "(?:";
-			let body = this.#partsToRegExp(dot);
-			if (this.isStart() && this.isEnd() && !body && this.type !== "!") {
-				const s = this.toString();
-				const me = this;
-				me.#parts = [s];
-				me.type = null;
-				me.#hasMagic = void 0;
-				return [
-					s,
-					(0, unescape_js_1.unescape)(this.toString()),
-					false,
-					false
-				];
-			}
-			let bodyDotAllowed = !repeated || allowDot || dot || false ? "" : this.#partsToRegExp(true);
-			if (bodyDotAllowed === body) bodyDotAllowed = "";
-			if (bodyDotAllowed) body = `(?:${body})(?:${bodyDotAllowed})*?`;
-			let final = "";
-			if (this.type === "!" && this.#emptyExt) final = (this.isStart() && !dot ? startNoDot : "") + starNoEmpty;
-			else {
-				const close = this.type === "!" ? "))" + (this.isStart() && !dot && !allowDot ? startNoDot : "") + "[^/]*?)" : this.type === "@" ? ")" : this.type === "?" ? ")?" : this.type === "+" && bodyDotAllowed ? ")" : this.type === "*" && bodyDotAllowed ? `)?` : `)${this.type}`;
-				final = start + body + close;
-			}
-			return [
-				final,
-				(0, unescape_js_1.unescape)(body),
-				this.#hasMagic = !!this.#hasMagic,
-				this.#uflag
-			];
+			return h;
 		}
-		#partsToRegExp(dot) {
-			return this.#parts.map((p) => {
-				/* c8 ignore start */
-				if (typeof p === "string") throw new Error("string type in extglob ast??");
-				/* c8 ignore stop */
-				const [re, _, _hasMagic, uflag] = p.toRegExpSource(dot);
-				this.#uflag = this.#uflag || uflag;
-				return re;
-			}).filter((p) => !(this.isStart() && this.isEnd()) || !!p).join("|");
-		}
-		static #parseGlob(glob, hasMagic, noEmpty = false) {
-			let escaping = false;
-			let re = "";
-			let uflag = false;
-			let inStar = false;
-			for (let i = 0; i < glob.length; i++) {
-				const c = glob.charAt(i);
-				if (escaping) {
-					escaping = false;
-					re += (reSpecials.has(c) ? "\\" : "") + c;
-					inStar = false;
+	});
+	var Es = C((jt) => {
+		"use strict";
+		Object.defineProperty(jt, "__esModule", { value: !0 });
+		jt.numericRange = void 0;
+		var Me = (r, t) => r === t ? {
+			t: "lit",
+			ch: String(r)
+		} : {
+			t: "class",
+			re: new RegExp(`^[${r}-${t}]$`)
+		}, Ce = (r, t) => t.map((e) => [Me(r, r), ...e]), ut = (r, t) => {
+			if (!r) return [[]];
+			let e = +r[0], s = +t[0], i = r.slice(1), n = t.slice(1);
+			if (e === s) return Ce(e, ut(i, n));
+			let o = "0".repeat(i.length), h = "9".repeat(i.length), a = [];
+			i !== o && a.push(...Ce(e++, ut(i, h)));
+			let l = n === h ? [] : Ce(s--, ut(o, n));
+			return e <= s && a.push([Me(e, s), ...Array.from(i, () => Me(0, 9))]), a.push(...l), a;
+		}, _s = (r, t, e) => {
+			if (e) return ut(String(r).padStart(e, "0"), String(t).padStart(e, "0"));
+			let s = [];
+			for (let i = String(r).length; i <= String(t).length; i++) {
+				let n = Math.max(r, i === 1 ? 0 : 10 ** (i - 1)), o = Math.min(t, 10 ** i - 1);
+				s.push(...ut(String(n), String(o)));
+			}
+			return s;
+		}, Ui = (r, t) => {
+			let e = Number(r), s = Number(t);
+			if (!Number.isSafeInteger(e) || !Number.isSafeInteger(s)) return;
+			e > s && ([e, s] = [s, e]);
+			let n = /^-?0\d/.test(r) || /^-?0\d/.test(t) ? Math.max(r.length, t.length) : 0, o = [];
+			if (e < 0) {
+				let h = _s(Math.max(-s, 1), -e, n && n - 1);
+				o.push(...h.map((a) => [{
+					t: "lit",
+					ch: "-"
+				}, ...a]));
+			}
+			return s >= 0 && o.push(..._s(Math.max(e, 0), s, n)), o;
+		};
+		jt.numericRange = Ui;
+	});
+	var Os = C((Nt) => {
+		"use strict";
+		Object.defineProperty(Nt, "__esModule", { value: !0 });
+		Nt.parseClass = void 0;
+		var qi = {
+			"[:alnum:]": ["\\p{L}\\p{Nl}\\p{Nd}"],
+			"[:alpha:]": ["\\p{L}\\p{Nl}"],
+			"[:ascii:]": ["\\x00-\\x7f"],
+			"[:blank:]": ["\\p{Zs}\\t"],
+			"[:cntrl:]": ["\\p{Cc}"],
+			"[:digit:]": ["\\p{Nd}"],
+			"[:graph:]": ["\\p{Z}\\p{C}", !0],
+			"[:lower:]": ["\\p{Ll}"],
+			"[:print:]": ["\\p{C}", !0],
+			"[:punct:]": ["\\p{P}\\p{S}"],
+			"[:space:]": ["\\p{Z}\\t\\r\\n\\v\\f"],
+			"[:upper:]": ["\\p{Lu}"],
+			"[:word:]": ["\\p{L}\\p{Nl}\\p{Nd}\\p{Pc}"],
+			"[:xdigit:]": ["A-Fa-f0-9"]
+		}, ft = (r) => r.replace(/[[\]\\-]/g, "\\$&"), ke = /$./, Hi = (r, t, e = !1, s) => {
+			let i = (m) => {
+				let y = s ? m.normalize(s) : m;
+				return [...y].length === 1 ? y : m;
+			}, n = t;
+			if (r.charAt(n) !== "[") throw new Error("not in a brace expression");
+			let o = [], h = [], a = n + 1, l = !1, c = !1, u = !1, f = n, p = "";
+			t: for (; a < r.length;) {
+				let m = String.fromCodePoint(r.codePointAt(a));
+				if ((m === "!" || m === "^") && a === n + 1) {
+					u = !0, a++;
 					continue;
 				}
-				if (c === "\\") {
-					if (i === glob.length - 1) re += "\\\\";
-					else escaping = true;
-					continue;
-				}
-				if (c === "[") {
-					const [src, needUflag, consumed, magic] = (0, brace_expressions_js_1.parseClass)(glob, i);
-					if (consumed) {
-						re += src;
-						uflag = uflag || needUflag;
-						i += consumed - 1;
-						hasMagic = hasMagic || magic;
-						inStar = false;
-						continue;
-					}
-				}
-				if (c === "*") {
-					if (inStar) continue;
-					inStar = true;
-					re += noEmpty && /^[*]+$/.test(glob) ? starNoEmpty : star;
-					hasMagic = true;
-					continue;
-				} else inStar = false;
-				if (c === "?") {
-					re += qmark;
-					hasMagic = true;
-					continue;
-				}
-				re += regExpEscape(c);
-			}
-			return [
-				re,
-				(0, unescape_js_1.unescape)(glob),
-				!!hasMagic,
-				uflag
-			];
-		}
-	};
-	exports.AST = AST;
-	_a = AST;
-}));
-// tooling/artifact-transport/node_modules/minimatch/dist/commonjs/escape.js
-var require_escape = /* @__PURE__ */ __commonJSMin(((exports) => {
-	Object.defineProperty(exports, "__esModule", { value: true });
-	exports.escape = void 0;
-	/**
-	* Escape all magic characters in a glob pattern.
-	*
-	* If the {@link windowsPathsNoEscape | GlobOptions.windowsPathsNoEscape}
-	* option is used, then characters are escaped by wrapping in `[]`, because
-	* a magic character wrapped in a character class can only be satisfied by
-	* that exact character.  In this mode, `\` is _not_ escaped, because it is
-	* not interpreted as a magic character, but instead as a path separator.
-	*/
-	var escape = (s, { windowsPathsNoEscape = false } = {}) => {
-		return windowsPathsNoEscape ? s.replace(/[?*()[\]]/g, "[$&]") : s.replace(/[?*()[\]\\]/g, "\\$&");
-	};
-	exports.escape = escape;
-}));
-// tooling/artifact-transport/node_modules/minimatch/dist/commonjs/index.js
-var require_commonjs$4 = /* @__PURE__ */ __commonJSMin(((exports, module, this$5) => {
-	var __importDefault = this$5 && this$5.__importDefault || function(mod) {
-		return mod && mod.__esModule ? mod : { "default": mod };
-	};
-	Object.defineProperty(exports, "__esModule", { value: true });
-	exports.unescape = exports.escape = exports.AST = exports.Minimatch = exports.match = exports.makeRe = exports.braceExpand = exports.defaults = exports.filter = exports.GLOBSTAR = exports.sep = exports.minimatch = void 0;
-	var brace_expansion_1 = __importDefault(require_brace_expansion());
-	var assert_valid_pattern_js_1 = require_assert_valid_pattern();
-	var ast_js_1 = require_ast();
-	var escape_js_1 = require_escape();
-	var unescape_js_1 = require_unescape();
-	var minimatch = (p, pattern, options = {}) => {
-		(0, assert_valid_pattern_js_1.assertValidPattern)(pattern);
-		if (!options.nocomment && pattern.charAt(0) === "#") return false;
-		return new Minimatch(pattern, options).match(p);
-	};
-	exports.minimatch = minimatch;
-	var starDotExtRE = /^\*+([^+@!?\*\[\(]*)$/;
-	var starDotExtTest = (ext) => (f) => !f.startsWith(".") && f.endsWith(ext);
-	var starDotExtTestDot = (ext) => (f) => f.endsWith(ext);
-	var starDotExtTestNocase = (ext) => {
-		ext = ext.toLowerCase();
-		return (f) => !f.startsWith(".") && f.toLowerCase().endsWith(ext);
-	};
-	var starDotExtTestNocaseDot = (ext) => {
-		ext = ext.toLowerCase();
-		return (f) => f.toLowerCase().endsWith(ext);
-	};
-	var starDotStarRE = /^\*+\.\*+$/;
-	var starDotStarTest = (f) => !f.startsWith(".") && f.includes(".");
-	var starDotStarTestDot = (f) => f !== "." && f !== ".." && f.includes(".");
-	var dotStarRE = /^\.\*+$/;
-	var dotStarTest = (f) => f !== "." && f !== ".." && f.startsWith(".");
-	var starRE = /^\*+$/;
-	var starTest = (f) => f.length !== 0 && !f.startsWith(".");
-	var starTestDot = (f) => f.length !== 0 && f !== "." && f !== "..";
-	var qmarksRE = /^\?+([^+@!?\*\[\(]*)?$/;
-	var qmarksTestNocase = ([$0, ext = ""]) => {
-		const noext = qmarksTestNoExt([$0]);
-		if (!ext) return noext;
-		ext = ext.toLowerCase();
-		return (f) => noext(f) && f.toLowerCase().endsWith(ext);
-	};
-	var qmarksTestNocaseDot = ([$0, ext = ""]) => {
-		const noext = qmarksTestNoExtDot([$0]);
-		if (!ext) return noext;
-		ext = ext.toLowerCase();
-		return (f) => noext(f) && f.toLowerCase().endsWith(ext);
-	};
-	var qmarksTestDot = ([$0, ext = ""]) => {
-		const noext = qmarksTestNoExtDot([$0]);
-		return !ext ? noext : (f) => noext(f) && f.endsWith(ext);
-	};
-	var qmarksTest = ([$0, ext = ""]) => {
-		const noext = qmarksTestNoExt([$0]);
-		return !ext ? noext : (f) => noext(f) && f.endsWith(ext);
-	};
-	var qmarksTestNoExt = ([$0]) => {
-		const len = $0.length;
-		return (f) => f.length === len && !f.startsWith(".");
-	};
-	var qmarksTestNoExtDot = ([$0]) => {
-		const len = $0.length;
-		return (f) => f.length === len && f !== "." && f !== "..";
-	};
-	/* c8 ignore start */
-	var defaultPlatform = typeof process === "object" && process ? typeof process.env === "object" && process.env && process.env.__MINIMATCH_TESTING_PLATFORM__ || process.platform : "posix";
-	var path = {
-		win32: { sep: "\\" },
-		posix: { sep: "/" }
-	};
-	/* c8 ignore stop */
-	exports.sep = defaultPlatform === "win32" ? path.win32.sep : path.posix.sep;
-	exports.minimatch.sep = exports.sep;
-	exports.GLOBSTAR = Symbol("globstar **");
-	exports.minimatch.GLOBSTAR = exports.GLOBSTAR;
-	var star = "[^/]*?";
-	var twoStarDot = "(?:(?!(?:\\/|^)(?:\\.{1,2})($|\\/)).)*?";
-	var twoStarNoDot = "(?:(?!(?:\\/|^)\\.).)*?";
-	var filter = (pattern, options = {}) => (p) => (0, exports.minimatch)(p, pattern, options);
-	exports.filter = filter;
-	exports.minimatch.filter = exports.filter;
-	var ext = (a, b = {}) => Object.assign({}, a, b);
-	var defaults = (def) => {
-		if (!def || typeof def !== "object" || !Object.keys(def).length) return exports.minimatch;
-		const orig = exports.minimatch;
-		const m = (p, pattern, options = {}) => orig(p, pattern, ext(def, options));
-		return Object.assign(m, {
-			Minimatch: class Minimatch extends orig.Minimatch {
-				constructor(pattern, options = {}) {
-					super(pattern, ext(def, options));
-				}
-				static defaults(options) {
-					return orig.defaults(ext(def, options)).Minimatch;
-				}
-			},
-			AST: class AST extends orig.AST {
-				/* c8 ignore start */
-				constructor(type, parent, options = {}) {
-					super(type, parent, ext(def, options));
-				}
-				/* c8 ignore stop */
-				static fromGlob(pattern, options = {}) {
-					return orig.AST.fromGlob(pattern, ext(def, options));
-				}
-			},
-			unescape: (s, options = {}) => orig.unescape(s, ext(def, options)),
-			escape: (s, options = {}) => orig.escape(s, ext(def, options)),
-			filter: (pattern, options = {}) => orig.filter(pattern, ext(def, options)),
-			defaults: (options) => orig.defaults(ext(def, options)),
-			makeRe: (pattern, options = {}) => orig.makeRe(pattern, ext(def, options)),
-			braceExpand: (pattern, options = {}) => orig.braceExpand(pattern, ext(def, options)),
-			match: (list, pattern, options = {}) => orig.match(list, pattern, ext(def, options)),
-			sep: orig.sep,
-			GLOBSTAR: exports.GLOBSTAR
-		});
-	};
-	exports.defaults = defaults;
-	exports.minimatch.defaults = exports.defaults;
-	var braceExpand = (pattern, options = {}) => {
-		(0, assert_valid_pattern_js_1.assertValidPattern)(pattern);
-		if (options.nobrace || !/\{(?:(?!\{).)*\}/.test(pattern)) return [pattern];
-		return (0, brace_expansion_1.default)(pattern);
-	};
-	exports.braceExpand = braceExpand;
-	exports.minimatch.braceExpand = exports.braceExpand;
-	var makeRe = (pattern, options = {}) => new Minimatch(pattern, options).makeRe();
-	exports.makeRe = makeRe;
-	exports.minimatch.makeRe = exports.makeRe;
-	var match = (list, pattern, options = {}) => {
-		const mm = new Minimatch(pattern, options);
-		list = list.filter((f) => mm.match(f));
-		if (mm.options.nonull && !list.length) list.push(pattern);
-		return list;
-	};
-	exports.match = match;
-	exports.minimatch.match = exports.match;
-	var globMagic = /[?*]|[+@!]\(.*?\)|\[|\]/;
-	var regExpEscape = (s) => s.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, "\\$&");
-	var Minimatch = class {
-		options;
-		set;
-		pattern;
-		windowsPathsNoEscape;
-		nonegate;
-		negate;
-		comment;
-		empty;
-		preserveMultipleSlashes;
-		partial;
-		globSet;
-		globParts;
-		nocase;
-		isWindows;
-		platform;
-		windowsNoMagicRoot;
-		maxGlobstarRecursion;
-		regexp;
-		constructor(pattern, options = {}) {
-			(0, assert_valid_pattern_js_1.assertValidPattern)(pattern);
-			options = options || {};
-			this.options = options;
-			this.maxGlobstarRecursion = options.maxGlobstarRecursion ?? 200;
-			this.pattern = pattern;
-			this.platform = options.platform || defaultPlatform;
-			this.isWindows = this.platform === "win32";
-			this.windowsPathsNoEscape = !!options.windowsPathsNoEscape || options.allowWindowsEscape === false;
-			if (this.windowsPathsNoEscape) this.pattern = this.pattern.replace(/\\/g, "/");
-			this.preserveMultipleSlashes = !!options.preserveMultipleSlashes;
-			this.regexp = null;
-			this.negate = false;
-			this.nonegate = !!options.nonegate;
-			this.comment = false;
-			this.empty = false;
-			this.partial = !!options.partial;
-			this.nocase = !!this.options.nocase;
-			this.windowsNoMagicRoot = options.windowsNoMagicRoot !== void 0 ? options.windowsNoMagicRoot : !!(this.isWindows && this.nocase);
-			this.globSet = [];
-			this.globParts = [];
-			this.set = [];
-			this.make();
-		}
-		hasMagic() {
-			if (this.options.magicalBraces && this.set.length > 1) return true;
-			for (const pattern of this.set) for (const part of pattern) if (typeof part !== "string") return true;
-			return false;
-		}
-		debug(..._) {}
-		make() {
-			const pattern = this.pattern;
-			const options = this.options;
-			if (!options.nocomment && pattern.charAt(0) === "#") {
-				this.comment = true;
-				return;
-			}
-			if (!pattern) {
-				this.empty = true;
-				return;
-			}
-			this.parseNegate();
-			this.globSet = [...new Set(this.braceExpand())];
-			if (options.debug) this.debug = (...args) => console.error(...args);
-			this.debug(this.pattern, this.globSet);
-			const rawGlobParts = this.globSet.map((s) => this.slashSplit(s));
-			this.globParts = this.preprocess(rawGlobParts);
-			this.debug(this.pattern, this.globParts);
-			let set = this.globParts.map((s, _, __) => {
-				if (this.isWindows && this.windowsNoMagicRoot) {
-					const isUNC = s[0] === "" && s[1] === "" && (s[2] === "?" || !globMagic.test(s[2])) && !globMagic.test(s[3]);
-					const isDrive = /^[a-z]:/i.test(s[0]);
-					if (isUNC) return [...s.slice(0, 4), ...s.slice(4).map((ss) => this.parse(ss))];
-					else if (isDrive) return [s[0], ...s.slice(1).map((ss) => this.parse(ss))];
-				}
-				return s.map((ss) => this.parse(ss));
-			});
-			this.debug(this.pattern, set);
-			this.set = set.filter((s) => s.indexOf(false) === -1);
-			if (this.isWindows) for (let i = 0; i < this.set.length; i++) {
-				const p = this.set[i];
-				if (p[0] === "" && p[1] === "" && this.globParts[i][2] === "?" && typeof p[3] === "string" && /^[a-z]:$/i.test(p[3])) p[2] = "?";
-			}
-			this.debug(this.pattern, this.set);
-		}
-		preprocess(globParts) {
-			if (this.options.noglobstar) {
-				for (let i = 0; i < globParts.length; i++) for (let j = 0; j < globParts[i].length; j++) if (globParts[i][j] === "**") globParts[i][j] = "*";
-			}
-			const { optimizationLevel = 1 } = this.options;
-			if (optimizationLevel >= 2) {
-				globParts = this.firstPhasePreProcess(globParts);
-				globParts = this.secondPhasePreProcess(globParts);
-			} else if (optimizationLevel >= 1) globParts = this.levelOneOptimize(globParts);
-			else globParts = this.adjascentGlobstarOptimize(globParts);
-			return globParts;
-		}
-		adjascentGlobstarOptimize(globParts) {
-			return globParts.map((parts) => {
-				let gs = -1;
-				while (-1 !== (gs = parts.indexOf("**", gs + 1))) {
-					let i = gs;
-					while (parts[i + 1] === "**") i++;
-					if (i !== gs) parts.splice(gs, i - gs);
-				}
-				return parts;
-			});
-		}
-		levelOneOptimize(globParts) {
-			return globParts.map((parts) => {
-				parts = parts.reduce((set, part) => {
-					const prev = set[set.length - 1];
-					if (part === "**" && prev === "**") return set;
-					if (part === "..") {
-						if (prev && prev !== ".." && prev !== "." && prev !== "**") {
-							set.pop();
-							return set;
-						}
-					}
-					set.push(part);
-					return set;
-				}, []);
-				return parts.length === 0 ? [""] : parts;
-			});
-		}
-		levelTwoFileOptimize(parts) {
-			if (!Array.isArray(parts)) parts = this.slashSplit(parts);
-			let didSomething = false;
-			do {
-				didSomething = false;
-				if (!this.preserveMultipleSlashes) {
-					for (let i = 1; i < parts.length - 1; i++) {
-						const p = parts[i];
-						if (i === 1 && p === "" && parts[0] === "") continue;
-						if (p === "." || p === "") {
-							didSomething = true;
-							parts.splice(i, 1);
-							i--;
-						}
-					}
-					if (parts[0] === "." && parts.length === 2 && (parts[1] === "." || parts[1] === "")) {
-						didSomething = true;
-						parts.pop();
-					}
-				}
-				let dd = 0;
-				while (-1 !== (dd = parts.indexOf("..", dd + 1))) {
-					const p = parts[dd - 1];
-					if (p && p !== "." && p !== ".." && p !== "**") {
-						didSomething = true;
-						parts.splice(dd - 1, 2);
-						dd -= 2;
-					}
-				}
-			} while (didSomething);
-			return parts.length === 0 ? [""] : parts;
-		}
-		firstPhasePreProcess(globParts) {
-			let didSomething = false;
-			do {
-				didSomething = false;
-				for (let parts of globParts) {
-					let gs = -1;
-					while (-1 !== (gs = parts.indexOf("**", gs + 1))) {
-						let gss = gs;
-						while (parts[gss + 1] === "**") gss++;
-						if (gss > gs) parts.splice(gs + 1, gss - gs);
-						let next = parts[gs + 1];
-						const p = parts[gs + 2];
-						const p2 = parts[gs + 3];
-						if (next !== "..") continue;
-						if (!p || p === "." || p === ".." || !p2 || p2 === "." || p2 === "..") continue;
-						didSomething = true;
-						parts.splice(gs, 1);
-						const other = parts.slice(0);
-						other[gs] = "**";
-						globParts.push(other);
-						gs--;
-					}
-					if (!this.preserveMultipleSlashes) {
-						for (let i = 1; i < parts.length - 1; i++) {
-							const p = parts[i];
-							if (i === 1 && p === "" && parts[0] === "") continue;
-							if (p === "." || p === "") {
-								didSomething = true;
-								parts.splice(i, 1);
-								i--;
-							}
-						}
-						if (parts[0] === "." && parts.length === 2 && (parts[1] === "." || parts[1] === "")) {
-							didSomething = true;
-							parts.pop();
-						}
-					}
-					let dd = 0;
-					while (-1 !== (dd = parts.indexOf("..", dd + 1))) {
-						const p = parts[dd - 1];
-						if (p && p !== "." && p !== ".." && p !== "**") {
-							didSomething = true;
-							const splin = dd === 1 && parts[dd + 1] === "**" ? ["."] : [];
-							parts.splice(dd - 1, 2, ...splin);
-							if (parts.length === 0) parts.push("");
-							dd -= 2;
-						}
-					}
-				}
-			} while (didSomething);
-			return globParts;
-		}
-		secondPhasePreProcess(globParts) {
-			for (let i = 0; i < globParts.length - 1; i++) for (let j = i + 1; j < globParts.length; j++) {
-				const matched = this.partsMatch(globParts[i], globParts[j], !this.preserveMultipleSlashes);
-				if (matched) {
-					globParts[i] = [];
-					globParts[j] = matched;
+				if (m === "]" && l && !c) {
+					f = a + 1;
 					break;
 				}
-			}
-			return globParts.filter((gs) => gs.length);
-		}
-		partsMatch(a, b, emptyGSMatch = false) {
-			let ai = 0;
-			let bi = 0;
-			let result = [];
-			let which = "";
-			while (ai < a.length && bi < b.length) if (a[ai] === b[bi]) {
-				result.push(which === "b" ? b[bi] : a[ai]);
-				ai++;
-				bi++;
-			} else if (emptyGSMatch && a[ai] === "**" && b[bi] === a[ai + 1]) {
-				result.push(a[ai]);
-				ai++;
-			} else if (emptyGSMatch && b[bi] === "**" && a[ai] === b[bi + 1]) {
-				result.push(b[bi]);
-				bi++;
-			} else if (a[ai] === "*" && b[bi] && (this.options.dot || !b[bi].startsWith(".")) && b[bi] !== "**") {
-				if (which === "b") return false;
-				which = "a";
-				result.push(a[ai]);
-				ai++;
-				bi++;
-			} else if (b[bi] === "*" && a[ai] && (this.options.dot || !a[ai].startsWith(".")) && a[ai] !== "**") {
-				if (which === "a") return false;
-				which = "b";
-				result.push(b[bi]);
-				ai++;
-				bi++;
-			} else return false;
-			return a.length === b.length && result;
-		}
-		parseNegate() {
-			if (this.nonegate) return;
-			const pattern = this.pattern;
-			let negate = false;
-			let negateOffset = 0;
-			for (let i = 0; i < pattern.length && pattern.charAt(i) === "!"; i++) {
-				negate = !negate;
-				negateOffset++;
-			}
-			if (negateOffset) this.pattern = pattern.slice(negateOffset);
-			this.negate = negate;
-		}
-		matchOne(file, pattern, partial = false) {
-			let fileStartIndex = 0;
-			let patternStartIndex = 0;
-			if (this.isWindows) {
-				const fileDrive = typeof file[0] === "string" && /^[a-z]:$/i.test(file[0]);
-				const fileUNC = !fileDrive && file[0] === "" && file[1] === "" && file[2] === "?" && /^[a-z]:$/i.test(file[3]);
-				const patternDrive = typeof pattern[0] === "string" && /^[a-z]:$/i.test(pattern[0]);
-				const patternUNC = !patternDrive && pattern[0] === "" && pattern[1] === "" && pattern[2] === "?" && typeof pattern[3] === "string" && /^[a-z]:$/i.test(pattern[3]);
-				const fdi = fileUNC ? 3 : fileDrive ? 0 : void 0;
-				const pdi = patternUNC ? 3 : patternDrive ? 0 : void 0;
-				if (typeof fdi === "number" && typeof pdi === "number") {
-					const [fd, pd] = [file[fdi], pattern[pdi]];
-					if (fd.toLowerCase() === pd.toLowerCase()) {
-						pattern[pdi] = fd;
-						patternStartIndex = pdi;
-						fileStartIndex = fdi;
+				if (l = !0, m === "\\" && !c) {
+					c = !0, a++;
+					continue;
+				}
+				if (m === "[" && !c) {
+					for (let [_, [v, S]] of Object.entries(qi)) if (r.startsWith(_, a)) {
+						if (p) return [ke, r.length - n];
+						a += _.length, S ? h.push(v) : o.push(v);
+						continue t;
 					}
 				}
-			}
-			const { optimizationLevel = 1 } = this.options;
-			if (optimizationLevel >= 2) file = this.levelTwoFileOptimize(file);
-			if (pattern.includes(exports.GLOBSTAR)) return this.#matchGlobstar(file, pattern, partial, fileStartIndex, patternStartIndex);
-			return this.#matchOne(file, pattern, partial, fileStartIndex, patternStartIndex);
-		}
-		#matchGlobstar(file, pattern, partial, fileIndex, patternIndex) {
-			const firstgs = pattern.indexOf(exports.GLOBSTAR, patternIndex);
-			const lastgs = pattern.lastIndexOf(exports.GLOBSTAR);
-			const [head, body, tail] = partial ? [
-				pattern.slice(patternIndex, firstgs),
-				pattern.slice(firstgs + 1),
-				[]
-			] : [
-				pattern.slice(patternIndex, firstgs),
-				pattern.slice(firstgs + 1, lastgs),
-				pattern.slice(lastgs + 1)
-			];
-			if (head.length) {
-				const fileHead = file.slice(fileIndex, fileIndex + head.length);
-				if (!this.#matchOne(fileHead, head, partial, 0, 0)) return false;
-				fileIndex += head.length;
-			}
-			let fileTailMatch = 0;
-			if (tail.length) {
-				if (tail.length + fileIndex > file.length) return false;
-				let tailStart = file.length - tail.length;
-				if (this.#matchOne(file, tail, partial, tailStart, 0)) fileTailMatch = tail.length;
-				else {
-					if (file[file.length - 1] !== "" || fileIndex + tail.length === file.length) return false;
-					tailStart--;
-					if (!this.#matchOne(file, tail, partial, tailStart, 0)) return false;
-					fileTailMatch = tail.length + 1;
+				c = !1;
+				let y = i(m);
+				if (p) {
+					y.codePointAt(0) > p.codePointAt(0) ? o.push(ft(p) + "-" + ft(y)) : y === p && o.push(ft(y)), p = "", a += m.length;
+					continue;
 				}
-			}
-			if (!body.length) {
-				let sawSome = !!fileTailMatch;
-				for (let i = fileIndex; i < file.length - fileTailMatch; i++) {
-					const f = String(file[i]);
-					sawSome = true;
-					if (f === "." || f === ".." || !this.options.dot && f.startsWith(".")) return false;
+				if (r.startsWith("-]", a + m.length)) {
+					o.push(ft(y + "-")), a += m.length + 1;
+					continue;
 				}
-				return partial || sawSome;
-			}
-			const bodySegments = [[[], 0]];
-			let currentBody = bodySegments[0];
-			let nonGsParts = 0;
-			const nonGsPartsSums = [0];
-			for (const b of body) if (b === exports.GLOBSTAR) {
-				nonGsPartsSums.push(nonGsParts);
-				currentBody = [[], 0];
-				bodySegments.push(currentBody);
-			} else {
-				currentBody[0].push(b);
-				nonGsParts++;
-			}
-			let i = bodySegments.length - 1;
-			const fileLength = file.length - fileTailMatch;
-			for (const b of bodySegments) b[1] = fileLength - (nonGsPartsSums[i--] + b[0].length);
-			return !!this.#matchGlobStarBodySections(file, bodySegments, fileIndex, 0, partial, 0, !!fileTailMatch);
-		}
-		#matchGlobStarBodySections(file, bodySegments, fileIndex, bodyIndex, partial, globStarDepth, sawTail) {
-			const bs = bodySegments[bodyIndex];
-			if (!bs) {
-				for (let i = fileIndex; i < file.length; i++) {
-					sawTail = true;
-					const f = file[i];
-					if (f === "." || f === ".." || !this.options.dot && f.startsWith(".")) return false;
+				if (r.startsWith("-", a + m.length)) {
+					p = y, a += m.length + 1;
+					continue;
 				}
-				return sawTail;
+				o.push(ft(y)), a += m.length;
 			}
-			const [body, after] = bs;
-			while (fileIndex <= after) {
-				if (this.#matchOne(file.slice(0, fileIndex + body.length), body, partial, fileIndex, 0) && globStarDepth < this.maxGlobstarRecursion) {
-					const sub = this.#matchGlobStarBodySections(file, bodySegments, fileIndex + body.length, bodyIndex + 1, partial, globStarDepth + 1, sawTail);
-					if (sub !== false) return sub;
-				}
-				const f = file[fileIndex];
-				if (f === "." || f === ".." || !this.options.dot && f.startsWith(".")) return false;
-				fileIndex++;
-			}
-			return partial || null;
-		}
-		#matchOne(file, pattern, partial, fileIndex, patternIndex) {
-			let fi;
-			let pi;
-			let pl;
-			let fl;
-			for (fi = fileIndex, pi = patternIndex, fl = file.length, pl = pattern.length; fi < fl && pi < pl; fi++, pi++) {
-				this.debug("matchOne loop");
-				let p = pattern[pi];
-				let f = file[fi];
-				this.debug(pattern, p, f);
-				/* c8 ignore start */
-				if (p === false || p === exports.GLOBSTAR) return false;
-				/* c8 ignore stop */
-				let hit;
-				if (typeof p === "string") {
-					hit = f === p;
-					this.debug("string match", p, f, hit);
-				} else {
-					hit = p.test(f);
-					this.debug("pattern match", p, f, hit);
-				}
-				if (!hit) return false;
-			}
-			if (fi === fl && pi === pl) return true;
-			else if (fi === fl) return partial;
-			else if (pi === pl) return fi === fl - 1 && file[fi] === "";
-			else throw new Error("wtf?");
-			/* c8 ignore stop */
-		}
-		braceExpand() {
-			return (0, exports.braceExpand)(this.pattern, this.options);
-		}
-		parse(pattern) {
-			(0, assert_valid_pattern_js_1.assertValidPattern)(pattern);
-			const options = this.options;
-			if (pattern === "**") return exports.GLOBSTAR;
-			if (pattern === "") return "";
-			let m;
-			let fastTest = null;
-			if (m = pattern.match(starRE)) fastTest = options.dot ? starTestDot : starTest;
-			else if (m = pattern.match(starDotExtRE)) fastTest = (options.nocase ? options.dot ? starDotExtTestNocaseDot : starDotExtTestNocase : options.dot ? starDotExtTestDot : starDotExtTest)(m[1]);
-			else if (m = pattern.match(qmarksRE)) fastTest = (options.nocase ? options.dot ? qmarksTestNocaseDot : qmarksTestNocase : options.dot ? qmarksTestDot : qmarksTest)(m);
-			else if (m = pattern.match(starDotStarRE)) fastTest = options.dot ? starDotStarTestDot : starDotStarTest;
-			else if (m = pattern.match(dotStarRE)) fastTest = dotStarTest;
-			const re = ast_js_1.AST.fromGlob(pattern, this.options).toMMPattern();
-			if (fastTest && typeof re === "object") Reflect.defineProperty(re, "test", { value: fastTest });
-			return re;
-		}
-		makeRe() {
-			if (this.regexp || this.regexp === false) return this.regexp;
-			const set = this.set;
-			if (!set.length) {
-				this.regexp = false;
-				return this.regexp;
-			}
-			const options = this.options;
-			const twoStar = options.noglobstar ? star : options.dot ? twoStarDot : twoStarNoDot;
-			const flags = new Set(options.nocase ? ["i"] : []);
-			let re = set.map((pattern) => {
-				const pp = pattern.map((p) => {
-					if (p instanceof RegExp) for (const f of p.flags.split("")) flags.add(f);
-					return typeof p === "string" ? regExpEscape(p) : p === exports.GLOBSTAR ? exports.GLOBSTAR : p._src;
-				});
-				pp.forEach((p, i) => {
-					const next = pp[i + 1];
-					const prev = pp[i - 1];
-					if (p !== exports.GLOBSTAR || prev === exports.GLOBSTAR) return;
-					if (prev === void 0) {
-						if (next !== void 0 && next !== exports.GLOBSTAR) pp[i + 1] = "(?:\\/|" + twoStar + "\\/)?" + next;
-						else pp[i] = twoStar;
-					} else if (next === void 0) pp[i - 1] = prev + "(?:\\/|" + twoStar + ")?";
-					else if (next !== exports.GLOBSTAR) {
-						pp[i - 1] = prev + "(?:\\/|\\/" + twoStar + "\\/)" + next;
-						pp[i + 1] = exports.GLOBSTAR;
-					}
-				});
-				return pp.filter((p) => p !== exports.GLOBSTAR).join("/");
-			}).join("|");
-			const [open, close] = set.length > 1 ? ["(?:", ")"] : ["", ""];
-			re = "^" + open + re + close + "$";
-			if (this.negate) re = "^(?!" + re + ").+$";
-			try {
-				this.regexp = new RegExp(re, [...flags].join(""));
-			} catch (ex) {
-				this.regexp = false;
-			}
-			/* c8 ignore stop */
-			return this.regexp;
-		}
-		slashSplit(p) {
-			if (this.preserveMultipleSlashes) return p.split("/");
-			else if (this.isWindows && /^\/\/[^\/]+/.test(p)) return ["", ...p.split(/\/+/)];
-			else return p.split(/\/+/);
-		}
-		match(f, partial = this.partial) {
-			this.debug("match", f, this.pattern);
-			if (this.comment) return false;
-			if (this.empty) return f === "";
-			if (f === "/" && partial) return true;
-			const options = this.options;
-			if (this.isWindows) f = f.split("\\").join("/");
-			const ff = this.slashSplit(f);
-			this.debug(this.pattern, "split", ff);
-			const set = this.set;
-			this.debug(this.pattern, "set", set);
-			let filename = ff[ff.length - 1];
-			if (!filename) for (let i = ff.length - 2; !filename && i >= 0; i--) filename = ff[i];
-			for (let i = 0; i < set.length; i++) {
-				const pattern = set[i];
-				let file = ff;
-				if (options.matchBase && pattern.length === 1) file = [filename];
-				if (this.matchOne(file, pattern, partial)) {
-					if (options.flipNegate) return true;
-					return !this.negate;
-				}
-			}
-			if (options.flipNegate) return false;
-			return this.negate;
-		}
-		static defaults(def) {
-			return exports.minimatch.defaults(def).Minimatch;
-		}
-	};
-	exports.Minimatch = Minimatch;
-	/* c8 ignore start */
-	var ast_js_2 = require_ast();
-	Object.defineProperty(exports, "AST", {
-		enumerable: true,
-		get: function() {
-			return ast_js_2.AST;
-		}
+			if (f < a) return [ke, 0];
+			if (!o.length && !h.length) return [ke, r.length - n];
+			let g = "[" + (u ? "^" : "") + o.join("") + "]", d = "[" + (u ? "" : "^") + h.join("") + "]", b = "^" + (o.length && h.length ? "(" + g + "|" + d + ")" : o.length ? g : d);
+			return [new RegExp(b, e ? "iu" : "u"), f - n];
+		};
+		Nt.parseClass = Hi;
 	});
-	var escape_js_2 = require_escape();
-	Object.defineProperty(exports, "escape", {
-		enumerable: true,
-		get: function() {
-			return escape_js_2.escape;
-		}
-	});
-	var unescape_js_2 = require_unescape();
-	Object.defineProperty(exports, "unescape", {
-		enumerable: true,
-		get: function() {
-			return unescape_js_2.unescape;
-		}
-	});
-	/* c8 ignore stop */
-	exports.minimatch.AST = ast_js_1.AST;
-	exports.minimatch.Minimatch = Minimatch;
-	exports.minimatch.escape = escape_js_1.escape;
-	exports.minimatch.unescape = unescape_js_1.unescape;
-}));
-// tooling/artifact-transport/node_modules/lru-cache/dist/commonjs/index.js
-var require_commonjs$3 = /* @__PURE__ */ __commonJSMin(((exports) => {
-	/**
-	* @module LRUCache
-	*/
-	Object.defineProperty(exports, "__esModule", { value: true });
-	exports.LRUCache = void 0;
-	var perf = typeof performance === "object" && performance && typeof performance.now === "function" ? performance : Date;
-	var warned = /* @__PURE__ */ new Set();
-	/* c8 ignore start */
-	var PROCESS = typeof process === "object" && !!process ? process : {};
-	/* c8 ignore start */
-	var emitWarning = (msg, type, code, fn) => {
-		typeof PROCESS.emitWarning === "function" ? PROCESS.emitWarning(msg, type, code, fn) : console.error(`[${code}] ${type}: ${msg}`);
-	};
-	var AC = globalThis.AbortController;
-	var AS = globalThis.AbortSignal;
-	/* c8 ignore start */
-	if (typeof AC === "undefined") {
-		AS = class AbortSignal {
-			onabort;
-			_onabort = [];
-			reason;
-			aborted = false;
-			addEventListener(_, fn) {
-				this._onabort.push(fn);
-			}
-		};
-		AC = class AbortController {
-			constructor() {
-				warnACPolyfill();
-			}
-			signal = new AS();
-			abort(reason) {
-				if (this.signal.aborted) return;
-				this.signal.reason = reason;
-				this.signal.aborted = true;
-				for (const fn of this.signal._onabort) fn(reason);
-				this.signal.onabort?.(reason);
-			}
-		};
-		let printACPolyfillWarning = PROCESS.env?.LRU_CACHE_IGNORE_AC_WARNING !== "1";
-		const warnACPolyfill = () => {
-			if (!printACPolyfillWarning) return;
-			printACPolyfillWarning = false;
-			emitWarning("AbortController is not defined. If using lru-cache in node 14, load an AbortController polyfill from the `node-abort-controller` package. A minimal polyfill is provided for use by LRUCache.fetch(), but it should not be relied upon in other contexts (eg, passing it to other APIs that use AbortController/AbortSignal might have undesirable effects). You may disable this with LRU_CACHE_IGNORE_AC_WARNING=1 in the env.", "NO_ABORT_CONTROLLER", "ENOTSUP", warnACPolyfill);
-		};
-	}
-	/* c8 ignore stop */
-	var shouldWarn = (code) => !warned.has(code);
-	var isPosInt = (n) => n && n === Math.floor(n) && n > 0 && isFinite(n);
-	/* c8 ignore start */
-	var getUintArray = (max) => !isPosInt(max) ? null : max <= Math.pow(2, 8) ? Uint8Array : max <= Math.pow(2, 16) ? Uint16Array : max <= Math.pow(2, 32) ? Uint32Array : max <= Number.MAX_SAFE_INTEGER ? ZeroArray : null;
-	/* c8 ignore stop */
-	var ZeroArray = class extends Array {
-		constructor(size) {
-			super(size);
-			this.fill(0);
-		}
-	};
-	var Stack = class Stack {
-		heap;
-		length;
-		static #constructing = false;
-		static create(max) {
-			const HeapCls = getUintArray(max);
-			if (!HeapCls) return [];
-			Stack.#constructing = true;
-			const s = new Stack(max, HeapCls);
-			Stack.#constructing = false;
-			return s;
-		}
-		constructor(max, HeapCls) {
-			/* c8 ignore start */
-			if (!Stack.#constructing) throw new TypeError("instantiate Stack using Stack.create(n)");
-			/* c8 ignore stop */
-			this.heap = new HeapCls(max);
-			this.length = 0;
-		}
-		push(n) {
-			this.heap[this.length++] = n;
-		}
-		pop() {
-			return this.heap[--this.length];
-		}
-	};
-	exports.LRUCache = class LRUCache {
-		#max;
-		#maxSize;
-		#dispose;
-		#disposeAfter;
-		#fetchMethod;
-		#memoMethod;
-		/**
-		* {@link LRUCache.OptionsBase.ttl}
-		*/
-		ttl;
-		/**
-		* {@link LRUCache.OptionsBase.ttlResolution}
-		*/
-		ttlResolution;
-		/**
-		* {@link LRUCache.OptionsBase.ttlAutopurge}
-		*/
-		ttlAutopurge;
-		/**
-		* {@link LRUCache.OptionsBase.updateAgeOnGet}
-		*/
-		updateAgeOnGet;
-		/**
-		* {@link LRUCache.OptionsBase.updateAgeOnHas}
-		*/
-		updateAgeOnHas;
-		/**
-		* {@link LRUCache.OptionsBase.allowStale}
-		*/
-		allowStale;
-		/**
-		* {@link LRUCache.OptionsBase.noDisposeOnSet}
-		*/
-		noDisposeOnSet;
-		/**
-		* {@link LRUCache.OptionsBase.noUpdateTTL}
-		*/
-		noUpdateTTL;
-		/**
-		* {@link LRUCache.OptionsBase.maxEntrySize}
-		*/
-		maxEntrySize;
-		/**
-		* {@link LRUCache.OptionsBase.sizeCalculation}
-		*/
-		sizeCalculation;
-		/**
-		* {@link LRUCache.OptionsBase.noDeleteOnFetchRejection}
-		*/
-		noDeleteOnFetchRejection;
-		/**
-		* {@link LRUCache.OptionsBase.noDeleteOnStaleGet}
-		*/
-		noDeleteOnStaleGet;
-		/**
-		* {@link LRUCache.OptionsBase.allowStaleOnFetchAbort}
-		*/
-		allowStaleOnFetchAbort;
-		/**
-		* {@link LRUCache.OptionsBase.allowStaleOnFetchRejection}
-		*/
-		allowStaleOnFetchRejection;
-		/**
-		* {@link LRUCache.OptionsBase.ignoreFetchAbort}
-		*/
-		ignoreFetchAbort;
-		#size;
-		#calculatedSize;
-		#keyMap;
-		#keyList;
-		#valList;
-		#next;
-		#prev;
-		#head;
-		#tail;
-		#free;
-		#disposed;
-		#sizes;
-		#starts;
-		#ttls;
-		#hasDispose;
-		#hasFetchMethod;
-		#hasDisposeAfter;
-		/**
-		* Do not call this method unless you need to inspect the
-		* inner workings of the cache.  If anything returned by this
-		* object is modified in any way, strange breakage may occur.
-		*
-		* These fields are private for a reason!
-		*
-		* @internal
-		*/
-		static unsafeExposeInternals(c) {
-			return {
-				starts: c.#starts,
-				ttls: c.#ttls,
-				sizes: c.#sizes,
-				keyMap: c.#keyMap,
-				keyList: c.#keyList,
-				valList: c.#valList,
-				next: c.#next,
-				prev: c.#prev,
-				get head() {
-					return c.#head;
-				},
-				get tail() {
-					return c.#tail;
-				},
-				free: c.#free,
-				isBackgroundFetch: (p) => c.#isBackgroundFetch(p),
-				backgroundFetch: (k, index, options, context) => c.#backgroundFetch(k, index, options, context),
-				moveToTail: (index) => c.#moveToTail(index),
-				indexes: (options) => c.#indexes(options),
-				rindexes: (options) => c.#rindexes(options),
-				isStale: (index) => c.#isStale(index)
-			};
-		}
-		/**
-		* {@link LRUCache.OptionsBase.max} (read-only)
-		*/
-		get max() {
-			return this.#max;
-		}
-		/**
-		* {@link LRUCache.OptionsBase.maxSize} (read-only)
-		*/
-		get maxSize() {
-			return this.#maxSize;
-		}
-		/**
-		* The total computed size of items in the cache (read-only)
-		*/
-		get calculatedSize() {
-			return this.#calculatedSize;
-		}
-		/**
-		* The number of items stored in the cache (read-only)
-		*/
-		get size() {
-			return this.#size;
-		}
-		/**
-		* {@link LRUCache.OptionsBase.fetchMethod} (read-only)
-		*/
-		get fetchMethod() {
-			return this.#fetchMethod;
-		}
-		get memoMethod() {
-			return this.#memoMethod;
-		}
-		/**
-		* {@link LRUCache.OptionsBase.dispose} (read-only)
-		*/
-		get dispose() {
-			return this.#dispose;
-		}
-		/**
-		* {@link LRUCache.OptionsBase.disposeAfter} (read-only)
-		*/
-		get disposeAfter() {
-			return this.#disposeAfter;
-		}
-		constructor(options) {
-			const { max = 0, ttl, ttlResolution = 1, ttlAutopurge, updateAgeOnGet, updateAgeOnHas, allowStale, dispose, disposeAfter, noDisposeOnSet, noUpdateTTL, maxSize = 0, maxEntrySize = 0, sizeCalculation, fetchMethod, memoMethod, noDeleteOnFetchRejection, noDeleteOnStaleGet, allowStaleOnFetchRejection, allowStaleOnFetchAbort, ignoreFetchAbort } = options;
-			if (max !== 0 && !isPosInt(max)) throw new TypeError("max option must be a nonnegative integer");
-			const UintArray = max ? getUintArray(max) : Array;
-			if (!UintArray) throw new Error("invalid max value: " + max);
-			this.#max = max;
-			this.#maxSize = maxSize;
-			this.maxEntrySize = maxEntrySize || this.#maxSize;
-			this.sizeCalculation = sizeCalculation;
-			if (this.sizeCalculation) {
-				if (!this.#maxSize && !this.maxEntrySize) throw new TypeError("cannot set sizeCalculation without setting maxSize or maxEntrySize");
-				if (typeof this.sizeCalculation !== "function") throw new TypeError("sizeCalculation set to non-function");
-			}
-			if (memoMethod !== void 0 && typeof memoMethod !== "function") throw new TypeError("memoMethod must be a function if defined");
-			this.#memoMethod = memoMethod;
-			if (fetchMethod !== void 0 && typeof fetchMethod !== "function") throw new TypeError("fetchMethod must be a function if specified");
-			this.#fetchMethod = fetchMethod;
-			this.#hasFetchMethod = !!fetchMethod;
-			this.#keyMap = /* @__PURE__ */ new Map();
-			this.#keyList = new Array(max).fill(void 0);
-			this.#valList = new Array(max).fill(void 0);
-			this.#next = new UintArray(max);
-			this.#prev = new UintArray(max);
-			this.#head = 0;
-			this.#tail = 0;
-			this.#free = Stack.create(max);
-			this.#size = 0;
-			this.#calculatedSize = 0;
-			if (typeof dispose === "function") this.#dispose = dispose;
-			if (typeof disposeAfter === "function") {
-				this.#disposeAfter = disposeAfter;
-				this.#disposed = [];
-			} else {
-				this.#disposeAfter = void 0;
-				this.#disposed = void 0;
-			}
-			this.#hasDispose = !!this.#dispose;
-			this.#hasDisposeAfter = !!this.#disposeAfter;
-			this.noDisposeOnSet = !!noDisposeOnSet;
-			this.noUpdateTTL = !!noUpdateTTL;
-			this.noDeleteOnFetchRejection = !!noDeleteOnFetchRejection;
-			this.allowStaleOnFetchRejection = !!allowStaleOnFetchRejection;
-			this.allowStaleOnFetchAbort = !!allowStaleOnFetchAbort;
-			this.ignoreFetchAbort = !!ignoreFetchAbort;
-			if (this.maxEntrySize !== 0) {
-				if (this.#maxSize !== 0) {
-					if (!isPosInt(this.#maxSize)) throw new TypeError("maxSize must be a positive integer if specified");
-				}
-				if (!isPosInt(this.maxEntrySize)) throw new TypeError("maxEntrySize must be a positive integer if specified");
-				this.#initializeSizeTracking();
-			}
-			this.allowStale = !!allowStale;
-			this.noDeleteOnStaleGet = !!noDeleteOnStaleGet;
-			this.updateAgeOnGet = !!updateAgeOnGet;
-			this.updateAgeOnHas = !!updateAgeOnHas;
-			this.ttlResolution = isPosInt(ttlResolution) || ttlResolution === 0 ? ttlResolution : 1;
-			this.ttlAutopurge = !!ttlAutopurge;
-			this.ttl = ttl || 0;
-			if (this.ttl) {
-				if (!isPosInt(this.ttl)) throw new TypeError("ttl must be a positive integer if specified");
-				this.#initializeTTLTracking();
-			}
-			if (this.#max === 0 && this.ttl === 0 && this.#maxSize === 0) throw new TypeError("At least one of max, maxSize, or ttl is required");
-			if (!this.ttlAutopurge && !this.#max && !this.#maxSize) {
-				const code = "LRU_CACHE_UNBOUNDED";
-				if (shouldWarn(code)) {
-					warned.add(code);
-					emitWarning("TTL caching without ttlAutopurge, max, or maxSize can result in unbounded memory consumption.", "UnboundedCacheWarning", code, LRUCache);
-				}
-			}
-		}
-		/**
-		* Return the number of ms left in the item's TTL. If item is not in cache,
-		* returns `0`. Returns `Infinity` if item is in cache without a defined TTL.
-		*/
-		getRemainingTTL(key) {
-			return this.#keyMap.has(key) ? Infinity : 0;
-		}
-		#initializeTTLTracking() {
-			const ttls = new ZeroArray(this.#max);
-			const starts = new ZeroArray(this.#max);
-			this.#ttls = ttls;
-			this.#starts = starts;
-			this.#setItemTTL = (index, ttl, start = perf.now()) => {
-				starts[index] = ttl !== 0 ? start : 0;
-				ttls[index] = ttl;
-				if (ttl !== 0 && this.ttlAutopurge) {
-					const t = setTimeout(() => {
-						if (this.#isStale(index)) this.#delete(this.#keyList[index], "expire");
-					}, ttl + 1);
-					/* c8 ignore start */
-					if (t.unref) t.unref();
-				}
-			};
-			this.#updateItemAge = (index) => {
-				starts[index] = ttls[index] !== 0 ? perf.now() : 0;
-			};
-			this.#statusTTL = (status, index) => {
-				if (ttls[index]) {
-					const ttl = ttls[index];
-					const start = starts[index];
-					/* c8 ignore next */
-					if (!ttl || !start) return;
-					status.ttl = ttl;
-					status.start = start;
-					status.now = cachedNow || getNow();
-					status.remainingTTL = ttl - (status.now - start);
-				}
-			};
-			let cachedNow = 0;
-			const getNow = () => {
-				const n = perf.now();
-				if (this.ttlResolution > 0) {
-					cachedNow = n;
-					const t = setTimeout(() => cachedNow = 0, this.ttlResolution);
-					/* c8 ignore start */
-					if (t.unref) t.unref();
-				}
-				return n;
-			};
-			this.getRemainingTTL = (key) => {
-				const index = this.#keyMap.get(key);
-				if (index === void 0) return 0;
-				const ttl = ttls[index];
-				const start = starts[index];
-				if (!ttl || !start) return Infinity;
-				return ttl - ((cachedNow || getNow()) - start);
-			};
-			this.#isStale = (index) => {
-				const s = starts[index];
-				const t = ttls[index];
-				return !!t && !!s && (cachedNow || getNow()) - s > t;
-			};
-		}
-		#updateItemAge = () => {};
-		#statusTTL = () => {};
-		#setItemTTL = () => {};
-		/* c8 ignore stop */
-		#isStale = () => false;
-		#initializeSizeTracking() {
-			const sizes = new ZeroArray(this.#max);
-			this.#calculatedSize = 0;
-			this.#sizes = sizes;
-			this.#removeItemSize = (index) => {
-				this.#calculatedSize -= sizes[index];
-				sizes[index] = 0;
-			};
-			this.#requireSize = (k, v, size, sizeCalculation) => {
-				if (this.#isBackgroundFetch(v)) return 0;
-				if (!isPosInt(size)) {
-					if (sizeCalculation) {
-						if (typeof sizeCalculation !== "function") throw new TypeError("sizeCalculation must be a function");
-						size = sizeCalculation(v, k);
-						if (!isPosInt(size)) throw new TypeError("sizeCalculation return invalid (expect positive integer)");
-					} else throw new TypeError("invalid size value (must be positive integer). When maxSize or maxEntrySize is used, sizeCalculation or size must be set.");
-				}
-				return size;
-			};
-			this.#addItemSize = (index, size, status) => {
-				sizes[index] = size;
-				if (this.#maxSize) {
-					const maxSize = this.#maxSize - sizes[index];
-					while (this.#calculatedSize > maxSize) this.#evict(true);
-				}
-				this.#calculatedSize += sizes[index];
-				if (status) {
-					status.entrySize = size;
-					status.totalCalculatedSize = this.#calculatedSize;
-				}
-			};
-		}
-		#removeItemSize = (_i) => {};
-		#addItemSize = (_i, _s, _st) => {};
-		#requireSize = (_k, _v, size, sizeCalculation) => {
-			if (size || sizeCalculation) throw new TypeError("cannot set size without setting maxSize or maxEntrySize on cache");
-			return 0;
-		};
-		*#indexes({ allowStale = this.allowStale } = {}) {
-			if (this.#size) for (let i = this.#tail;;) {
-				if (!this.#isValidIndex(i)) break;
-				if (allowStale || !this.#isStale(i)) yield i;
-				if (i === this.#head) break;
-				else i = this.#prev[i];
-			}
-		}
-		*#rindexes({ allowStale = this.allowStale } = {}) {
-			if (this.#size) for (let i = this.#head;;) {
-				if (!this.#isValidIndex(i)) break;
-				if (allowStale || !this.#isStale(i)) yield i;
-				if (i === this.#tail) break;
-				else i = this.#next[i];
-			}
-		}
-		#isValidIndex(index) {
-			return index !== void 0 && this.#keyMap.get(this.#keyList[index]) === index;
-		}
-		/**
-		* Return a generator yielding `[key, value]` pairs,
-		* in order from most recently used to least recently used.
-		*/
-		*entries() {
-			for (const i of this.#indexes()) if (this.#valList[i] !== void 0 && this.#keyList[i] !== void 0 && !this.#isBackgroundFetch(this.#valList[i])) yield [this.#keyList[i], this.#valList[i]];
-		}
-		/**
-		* Inverse order version of {@link LRUCache.entries}
-		*
-		* Return a generator yielding `[key, value]` pairs,
-		* in order from least recently used to most recently used.
-		*/
-		*rentries() {
-			for (const i of this.#rindexes()) if (this.#valList[i] !== void 0 && this.#keyList[i] !== void 0 && !this.#isBackgroundFetch(this.#valList[i])) yield [this.#keyList[i], this.#valList[i]];
-		}
-		/**
-		* Return a generator yielding the keys in the cache,
-		* in order from most recently used to least recently used.
-		*/
-		*keys() {
-			for (const i of this.#indexes()) {
-				const k = this.#keyList[i];
-				if (k !== void 0 && !this.#isBackgroundFetch(this.#valList[i])) yield k;
-			}
-		}
-		/**
-		* Inverse order version of {@link LRUCache.keys}
-		*
-		* Return a generator yielding the keys in the cache,
-		* in order from least recently used to most recently used.
-		*/
-		*rkeys() {
-			for (const i of this.#rindexes()) {
-				const k = this.#keyList[i];
-				if (k !== void 0 && !this.#isBackgroundFetch(this.#valList[i])) yield k;
-			}
-		}
-		/**
-		* Return a generator yielding the values in the cache,
-		* in order from most recently used to least recently used.
-		*/
-		*values() {
-			for (const i of this.#indexes()) if (this.#valList[i] !== void 0 && !this.#isBackgroundFetch(this.#valList[i])) yield this.#valList[i];
-		}
-		/**
-		* Inverse order version of {@link LRUCache.values}
-		*
-		* Return a generator yielding the values in the cache,
-		* in order from least recently used to most recently used.
-		*/
-		*rvalues() {
-			for (const i of this.#rindexes()) if (this.#valList[i] !== void 0 && !this.#isBackgroundFetch(this.#valList[i])) yield this.#valList[i];
-		}
-		/**
-		* Iterating over the cache itself yields the same results as
-		* {@link LRUCache.entries}
-		*/
-		[Symbol.iterator]() {
-			return this.entries();
-		}
-		/**
-		* A String value that is used in the creation of the default string
-		* description of an object. Called by the built-in method
-		* `Object.prototype.toString`.
-		*/
-		[Symbol.toStringTag] = "LRUCache";
-		/**
-		* Find a value for which the supplied fn method returns a truthy value,
-		* similar to `Array.find()`. fn is called as `fn(value, key, cache)`.
-		*/
-		find(fn, getOptions = {}) {
-			for (const i of this.#indexes()) {
-				const v = this.#valList[i];
-				const value = this.#isBackgroundFetch(v) ? v.__staleWhileFetching : v;
-				if (value === void 0) continue;
-				if (fn(value, this.#keyList[i], this)) return this.get(this.#keyList[i], getOptions);
-			}
-		}
-		/**
-		* Call the supplied function on each item in the cache, in order from most
-		* recently used to least recently used.
-		*
-		* `fn` is called as `fn(value, key, cache)`.
-		*
-		* If `thisp` is provided, function will be called in the `this`-context of
-		* the provided object, or the cache if no `thisp` object is provided.
-		*
-		* Does not update age or recenty of use, or iterate over stale values.
-		*/
-		forEach(fn, thisp = this) {
-			for (const i of this.#indexes()) {
-				const v = this.#valList[i];
-				const value = this.#isBackgroundFetch(v) ? v.__staleWhileFetching : v;
-				if (value === void 0) continue;
-				fn.call(thisp, value, this.#keyList[i], this);
-			}
-		}
-		/**
-		* The same as {@link LRUCache.forEach} but items are iterated over in
-		* reverse order.  (ie, less recently used items are iterated over first.)
-		*/
-		rforEach(fn, thisp = this) {
-			for (const i of this.#rindexes()) {
-				const v = this.#valList[i];
-				const value = this.#isBackgroundFetch(v) ? v.__staleWhileFetching : v;
-				if (value === void 0) continue;
-				fn.call(thisp, value, this.#keyList[i], this);
-			}
-		}
-		/**
-		* Delete any stale entries. Returns true if anything was removed,
-		* false otherwise.
-		*/
-		purgeStale() {
-			let deleted = false;
-			for (const i of this.#rindexes({ allowStale: true })) if (this.#isStale(i)) {
-				this.#delete(this.#keyList[i], "expire");
-				deleted = true;
-			}
-			return deleted;
-		}
-		/**
-		* Get the extended info about a given entry, to get its value, size, and
-		* TTL info simultaneously. Returns `undefined` if the key is not present.
-		*
-		* Unlike {@link LRUCache#dump}, which is designed to be portable and survive
-		* serialization, the `start` value is always the current timestamp, and the
-		* `ttl` is a calculated remaining time to live (negative if expired).
-		*
-		* Always returns stale values, if their info is found in the cache, so be
-		* sure to check for expirations (ie, a negative {@link LRUCache.Entry#ttl})
-		* if relevant.
-		*/
-		info(key) {
-			const i = this.#keyMap.get(key);
-			if (i === void 0) return void 0;
-			const v = this.#valList[i];
-			const value = this.#isBackgroundFetch(v) ? v.__staleWhileFetching : v;
-			if (value === void 0) return void 0;
-			const entry = { value };
-			if (this.#ttls && this.#starts) {
-				const ttl = this.#ttls[i];
-				const start = this.#starts[i];
-				if (ttl && start) {
-					entry.ttl = ttl - (perf.now() - start);
-					entry.start = Date.now();
-				}
-			}
-			if (this.#sizes) entry.size = this.#sizes[i];
-			return entry;
-		}
-		/**
-		* Return an array of [key, {@link LRUCache.Entry}] tuples which can be
-		* passed to {@link LRLUCache#load}.
-		*
-		* The `start` fields are calculated relative to a portable `Date.now()`
-		* timestamp, even if `performance.now()` is available.
-		*
-		* Stale entries are always included in the `dump`, even if
-		* {@link LRUCache.OptionsBase.allowStale} is false.
-		*
-		* Note: this returns an actual array, not a generator, so it can be more
-		* easily passed around.
-		*/
-		dump() {
-			const arr = [];
-			for (const i of this.#indexes({ allowStale: true })) {
-				const key = this.#keyList[i];
-				const v = this.#valList[i];
-				const value = this.#isBackgroundFetch(v) ? v.__staleWhileFetching : v;
-				if (value === void 0 || key === void 0) continue;
-				const entry = { value };
-				if (this.#ttls && this.#starts) {
-					entry.ttl = this.#ttls[i];
-					const age = perf.now() - this.#starts[i];
-					entry.start = Math.floor(Date.now() - age);
-				}
-				if (this.#sizes) entry.size = this.#sizes[i];
-				arr.unshift([key, entry]);
-			}
-			return arr;
-		}
-		/**
-		* Reset the cache and load in the items in entries in the order listed.
-		*
-		* The shape of the resulting cache may be different if the same options are
-		* not used in both caches.
-		*
-		* The `start` fields are assumed to be calculated relative to a portable
-		* `Date.now()` timestamp, even if `performance.now()` is available.
-		*/
-		load(arr) {
-			this.clear();
-			for (const [key, entry] of arr) {
-				if (entry.start) {
-					const age = Date.now() - entry.start;
-					entry.start = perf.now() - age;
-				}
-				this.set(key, entry.value, entry);
-			}
-		}
-		/**
-		* Add a value to the cache.
-		*
-		* Note: if `undefined` is specified as a value, this is an alias for
-		* {@link LRUCache#delete}
-		*
-		* Fields on the {@link LRUCache.SetOptions} options param will override
-		* their corresponding values in the constructor options for the scope
-		* of this single `set()` operation.
-		*
-		* If `start` is provided, then that will set the effective start
-		* time for the TTL calculation. Note that this must be a previous
-		* value of `performance.now()` if supported, or a previous value of
-		* `Date.now()` if not.
-		*
-		* Options object may also include `size`, which will prevent
-		* calling the `sizeCalculation` function and just use the specified
-		* number if it is a positive integer, and `noDisposeOnSet` which
-		* will prevent calling a `dispose` function in the case of
-		* overwrites.
-		*
-		* If the `size` (or return value of `sizeCalculation`) for a given
-		* entry is greater than `maxEntrySize`, then the item will not be
-		* added to the cache.
-		*
-		* Will update the recency of the entry.
-		*
-		* If the value is `undefined`, then this is an alias for
-		* `cache.delete(key)`. `undefined` is never stored in the cache.
-		*/
-		set(k, v, setOptions = {}) {
-			if (v === void 0) {
-				this.delete(k);
-				return this;
-			}
-			const { ttl = this.ttl, start, noDisposeOnSet = this.noDisposeOnSet, sizeCalculation = this.sizeCalculation, status } = setOptions;
-			let { noUpdateTTL = this.noUpdateTTL } = setOptions;
-			const size = this.#requireSize(k, v, setOptions.size || 0, sizeCalculation);
-			if (this.maxEntrySize && size > this.maxEntrySize) {
-				if (status) {
-					status.set = "miss";
-					status.maxEntrySizeExceeded = true;
-				}
-				this.#delete(k, "set");
-				return this;
-			}
-			let index = this.#size === 0 ? void 0 : this.#keyMap.get(k);
-			if (index === void 0) {
-				index = this.#size === 0 ? this.#tail : this.#free.length !== 0 ? this.#free.pop() : this.#size === this.#max ? this.#evict(false) : this.#size;
-				this.#keyList[index] = k;
-				this.#valList[index] = v;
-				this.#keyMap.set(k, index);
-				this.#next[this.#tail] = index;
-				this.#prev[index] = this.#tail;
-				this.#tail = index;
-				this.#size++;
-				this.#addItemSize(index, size, status);
-				if (status) status.set = "add";
-				noUpdateTTL = false;
-			} else {
-				this.#moveToTail(index);
-				const oldVal = this.#valList[index];
-				if (v !== oldVal) {
-					if (this.#hasFetchMethod && this.#isBackgroundFetch(oldVal)) {
-						oldVal.__abortController.abort(/* @__PURE__ */ new Error("replaced"));
-						const { __staleWhileFetching: s } = oldVal;
-						if (s !== void 0 && !noDisposeOnSet) {
-							if (this.#hasDispose) this.#dispose?.(s, k, "set");
-							if (this.#hasDisposeAfter) this.#disposed?.push([
-								s,
-								k,
-								"set"
-							]);
+	var Ns = C((Wt) => {
+		"use strict";
+		Object.defineProperty(Wt, "__esModule", { value: !0 });
+		Wt.Matcher = void 0;
+		var Xi = Es(), Ki = Os(), Ae = {
+			t: "match",
+			id: 0
+		}, Vi = "!?+*@", et = (r) => ({
+			t: "lit",
+			ch: r
+		}), Yi = (r) => r.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&"), ks = (r) => new RegExp(`^${Yi(r)}$`, "iu"), Dt = /* @__PURE__ */ new Map(), As = (r) => {
+			let t = Dt.get(r);
+			return t || (t = ks(r), Dt.size >= 1e3 && Dt.clear(), Dt.set(r, t)), t;
+		}, Fe = (r, t) => {
+			if (t === r.ch) return !0;
+			if (!r.re) return !1;
+			let e = t.charCodeAt(0);
+			if (e >= 128) return r.re.test(t);
+			let s = r.ascii ??= /* @__PURE__ */ new Uint8Array(128);
+			return s[e] ||= r.re.test(t) ? 1 : 2, s[e] === 1;
+		}, Ji = (r, t, e, s, i) => {
+			let n = [];
+			for (let o = 0; o < r.length;) {
+				let h = String.fromCodePoint(r.codePointAt(o));
+				if (i) {
+					let a = h === "\\" && r.startsWith(i, o + 1) ? 1 : 0;
+					if (a || h === i) {
+						let l = o + a + i.length, c = r.indexOf(i, l), u = /^(-?\d+)\.\.(-?\d+)$/.exec(r.slice(l, c)), f = c !== -1 && u && (0, Xi.numericRange)(u[1], u[2]);
+						if (f) {
+							n.push({
+								t: "ext",
+								type: "@",
+								alts: f
+							}), o = c + i.length;
+							continue;
 						}
-					} else if (!noDisposeOnSet) {
-						if (this.#hasDispose) this.#dispose?.(oldVal, k, "set");
-						if (this.#hasDisposeAfter) this.#disposed?.push([
-							oldVal,
-							k,
-							"set"
-						]);
-					}
-					this.#removeItemSize(index);
-					this.#addItemSize(index, size, status);
-					this.#valList[index] = v;
-					if (status) {
-						status.set = "replace";
-						const oldValue = oldVal && this.#isBackgroundFetch(oldVal) ? oldVal.__staleWhileFetching : oldVal;
-						if (oldValue !== void 0) status.oldValue = oldValue;
-					}
-				} else if (status) status.set = "update";
-			}
-			if (ttl !== 0 && !this.#ttls) this.#initializeTTLTracking();
-			if (this.#ttls) {
-				if (!noUpdateTTL) this.#setItemTTL(index, ttl, start);
-				if (status) this.#statusTTL(status, index);
-			}
-			if (!noDisposeOnSet && this.#hasDisposeAfter && this.#disposed) {
-				const dt = this.#disposed;
-				let task;
-				while (task = dt?.shift()) this.#disposeAfter?.(...task);
-			}
-			return this;
-		}
-		/**
-		* Evict the least recently used item, returning its value or
-		* `undefined` if cache is empty.
-		*/
-		pop() {
-			try {
-				while (this.#size) {
-					const val = this.#valList[this.#head];
-					this.#evict(true);
-					if (this.#isBackgroundFetch(val)) {
-						if (val.__staleWhileFetching) return val.__staleWhileFetching;
-					} else if (val !== void 0) return val;
-				}
-			} finally {
-				if (this.#hasDisposeAfter && this.#disposed) {
-					const dt = this.#disposed;
-					let task;
-					while (task = dt?.shift()) this.#disposeAfter?.(...task);
-				}
-			}
-		}
-		#evict(free) {
-			const head = this.#head;
-			const k = this.#keyList[head];
-			const v = this.#valList[head];
-			if (this.#hasFetchMethod && this.#isBackgroundFetch(v)) v.__abortController.abort(/* @__PURE__ */ new Error("evicted"));
-			else if (this.#hasDispose || this.#hasDisposeAfter) {
-				if (this.#hasDispose) this.#dispose?.(v, k, "evict");
-				if (this.#hasDisposeAfter) this.#disposed?.push([
-					v,
-					k,
-					"evict"
-				]);
-			}
-			this.#removeItemSize(head);
-			if (free) {
-				this.#keyList[head] = void 0;
-				this.#valList[head] = void 0;
-				this.#free.push(head);
-			}
-			if (this.#size === 1) {
-				this.#head = this.#tail = 0;
-				this.#free.length = 0;
-			} else this.#head = this.#next[head];
-			this.#keyMap.delete(k);
-			this.#size--;
-			return head;
-		}
-		/**
-		* Check if a key is in the cache, without updating the recency of use.
-		* Will return false if the item is stale, even though it is technically
-		* in the cache.
-		*
-		* Check if a key is in the cache, without updating the recency of
-		* use. Age is updated if {@link LRUCache.OptionsBase.updateAgeOnHas} is set
-		* to `true` in either the options or the constructor.
-		*
-		* Will return `false` if the item is stale, even though it is technically in
-		* the cache. The difference can be determined (if it matters) by using a
-		* `status` argument, and inspecting the `has` field.
-		*
-		* Will not update item age unless
-		* {@link LRUCache.OptionsBase.updateAgeOnHas} is set.
-		*/
-		has(k, hasOptions = {}) {
-			const { updateAgeOnHas = this.updateAgeOnHas, status } = hasOptions;
-			const index = this.#keyMap.get(k);
-			if (index !== void 0) {
-				const v = this.#valList[index];
-				if (this.#isBackgroundFetch(v) && v.__staleWhileFetching === void 0) return false;
-				if (!this.#isStale(index)) {
-					if (updateAgeOnHas) this.#updateItemAge(index);
-					if (status) {
-						status.has = "hit";
-						this.#statusTTL(status, index);
-					}
-					return true;
-				} else if (status) {
-					status.has = "stale";
-					this.#statusTTL(status, index);
-				}
-			} else if (status) status.has = "miss";
-			return false;
-		}
-		/**
-		* Like {@link LRUCache#get} but doesn't update recency or delete stale
-		* items.
-		*
-		* Returns `undefined` if the item is stale, unless
-		* {@link LRUCache.OptionsBase.allowStale} is set.
-		*/
-		peek(k, peekOptions = {}) {
-			const { allowStale = this.allowStale } = peekOptions;
-			const index = this.#keyMap.get(k);
-			if (index === void 0 || !allowStale && this.#isStale(index)) return;
-			const v = this.#valList[index];
-			return this.#isBackgroundFetch(v) ? v.__staleWhileFetching : v;
-		}
-		#backgroundFetch(k, index, options, context) {
-			const v = index === void 0 ? void 0 : this.#valList[index];
-			if (this.#isBackgroundFetch(v)) return v;
-			const ac = new AC();
-			const { signal } = options;
-			signal?.addEventListener("abort", () => ac.abort(signal.reason), { signal: ac.signal });
-			const fetchOpts = {
-				signal: ac.signal,
-				options,
-				context
-			};
-			const cb = (v, updateCache = false) => {
-				const { aborted } = ac.signal;
-				const ignoreAbort = options.ignoreFetchAbort && v !== void 0;
-				if (options.status) {
-					if (aborted && !updateCache) {
-						options.status.fetchAborted = true;
-						options.status.fetchError = ac.signal.reason;
-						if (ignoreAbort) options.status.fetchAbortIgnored = true;
-					} else options.status.fetchResolved = true;
-				}
-				if (aborted && !ignoreAbort && !updateCache) return fetchFail(ac.signal.reason);
-				const bf = p;
-				if (this.#valList[index] === p) {
-					if (v === void 0) {
-						if (bf.__staleWhileFetching) this.#valList[index] = bf.__staleWhileFetching;
-						else this.#delete(k, "fetch");
-					} else {
-						if (options.status) options.status.fetchUpdated = true;
-						this.set(k, v, fetchOpts.options);
 					}
 				}
-				return v;
-			};
-			const eb = (er) => {
-				if (options.status) {
-					options.status.fetchRejected = true;
-					options.status.fetchError = er;
+				if (h === "\\") {
+					let a = r.codePointAt(o + 1), l = a === void 0 ? h : String.fromCodePoint(a);
+					n.push(et(l)), o += 1 + l.length;
+					continue;
 				}
-				return fetchFail(er);
-			};
-			const fetchFail = (er) => {
-				const { aborted } = ac.signal;
-				const allowStaleAborted = aborted && options.allowStaleOnFetchAbort;
-				const allowStale = allowStaleAborted || options.allowStaleOnFetchRejection;
-				const noDelete = allowStale || options.noDeleteOnFetchRejection;
-				const bf = p;
-				if (this.#valList[index] === p) {
-					if (!noDelete || bf.__staleWhileFetching === void 0) this.#delete(k, "fetch");
-					else if (!allowStaleAborted) this.#valList[index] = bf.__staleWhileFetching;
-				}
-				if (allowStale) {
-					if (options.status && bf.__staleWhileFetching !== void 0) options.status.returnedStale = true;
-					return bf.__staleWhileFetching;
-				} else if (bf.__returned === bf) throw er;
-			};
-			const pcall = (res, rej) => {
-				const fmp = this.#fetchMethod?.(k, v, fetchOpts);
-				if (fmp && fmp instanceof Promise) fmp.then((v) => res(v === void 0 ? void 0 : v), rej);
-				ac.signal.addEventListener("abort", () => {
-					if (!options.ignoreFetchAbort || options.allowStaleOnFetchAbort) {
-						res(void 0);
-						if (options.allowStaleOnFetchAbort) res = (v) => cb(v, true);
-					}
-				});
-			};
-			if (options.status) options.status.fetchDispatched = true;
-			const p = new Promise(pcall).then(cb, eb);
-			const bf = Object.assign(p, {
-				__abortController: ac,
-				__staleWhileFetching: v,
-				__returned: void 0
-			});
-			if (index === void 0) {
-				this.set(k, bf, {
-					...fetchOpts.options,
-					status: void 0
-				});
-				index = this.#keyMap.get(k);
-			} else this.#valList[index] = bf;
-			return bf;
-		}
-		#isBackgroundFetch(p) {
-			if (!this.#hasFetchMethod) return false;
-			const b = p;
-			return !!b && b instanceof Promise && b.hasOwnProperty("__staleWhileFetching") && b.__abortController instanceof AC;
-		}
-		async fetch(k, fetchOptions = {}) {
-			const { allowStale = this.allowStale, updateAgeOnGet = this.updateAgeOnGet, noDeleteOnStaleGet = this.noDeleteOnStaleGet, ttl = this.ttl, noDisposeOnSet = this.noDisposeOnSet, size = 0, sizeCalculation = this.sizeCalculation, noUpdateTTL = this.noUpdateTTL, noDeleteOnFetchRejection = this.noDeleteOnFetchRejection, allowStaleOnFetchRejection = this.allowStaleOnFetchRejection, ignoreFetchAbort = this.ignoreFetchAbort, allowStaleOnFetchAbort = this.allowStaleOnFetchAbort, context, forceRefresh = false, status, signal } = fetchOptions;
-			if (!this.#hasFetchMethod) {
-				if (status) status.fetch = "get";
-				return this.get(k, {
-					allowStale,
-					updateAgeOnGet,
-					noDeleteOnStaleGet,
-					status
-				});
-			}
-			const options = {
-				allowStale,
-				updateAgeOnGet,
-				noDeleteOnStaleGet,
-				ttl,
-				noDisposeOnSet,
-				size,
-				sizeCalculation,
-				noUpdateTTL,
-				noDeleteOnFetchRejection,
-				allowStaleOnFetchRejection,
-				allowStaleOnFetchAbort,
-				ignoreFetchAbort,
-				status,
-				signal
-			};
-			let index = this.#keyMap.get(k);
-			if (index === void 0) {
-				if (status) status.fetch = "miss";
-				const p = this.#backgroundFetch(k, index, options, context);
-				return p.__returned = p;
-			} else {
-				const v = this.#valList[index];
-				if (this.#isBackgroundFetch(v)) {
-					const stale = allowStale && v.__staleWhileFetching !== void 0;
-					if (status) {
-						status.fetch = "inflight";
-						if (stale) status.returnedStale = true;
-					}
-					return stale ? v.__staleWhileFetching : v.__returned = v;
-				}
-				const isStale = this.#isStale(index);
-				if (!forceRefresh && !isStale) {
-					if (status) status.fetch = "hit";
-					this.#moveToTail(index);
-					if (updateAgeOnGet) this.#updateItemAge(index);
-					if (status) this.#statusTTL(status, index);
-					return v;
-				}
-				const p = this.#backgroundFetch(k, index, options, context);
-				const staleVal = p.__staleWhileFetching !== void 0 && allowStale;
-				if (status) {
-					status.fetch = isStale ? "stale" : "refresh";
-					if (staleVal && isStale) status.returnedStale = true;
-				}
-				return staleVal ? p.__staleWhileFetching : p.__returned = p;
-			}
-		}
-		async forceFetch(k, fetchOptions = {}) {
-			const v = await this.fetch(k, fetchOptions);
-			if (v === void 0) throw new Error("fetch() returned undefined");
-			return v;
-		}
-		memo(k, memoOptions = {}) {
-			const memoMethod = this.#memoMethod;
-			if (!memoMethod) throw new Error("no memoMethod provided to constructor");
-			const { context, forceRefresh, ...options } = memoOptions;
-			const v = this.get(k, options);
-			if (!forceRefresh && v !== void 0) return v;
-			const vv = memoMethod(k, v, {
-				options,
-				context
-			});
-			this.set(k, vv, options);
-			return vv;
-		}
-		/**
-		* Return a value from the cache. Will update the recency of the cache
-		* entry found.
-		*
-		* If the key is not found, get() will return `undefined`.
-		*/
-		get(k, getOptions = {}) {
-			const { allowStale = this.allowStale, updateAgeOnGet = this.updateAgeOnGet, noDeleteOnStaleGet = this.noDeleteOnStaleGet, status } = getOptions;
-			const index = this.#keyMap.get(k);
-			if (index !== void 0) {
-				const value = this.#valList[index];
-				const fetching = this.#isBackgroundFetch(value);
-				if (status) this.#statusTTL(status, index);
-				if (this.#isStale(index)) {
-					if (status) status.get = "stale";
-					if (!fetching) {
-						if (!noDeleteOnStaleGet) this.#delete(k, "expire");
-						if (status && allowStale) status.returnedStale = true;
-						return allowStale ? value : void 0;
-					} else {
-						if (status && allowStale && value.__staleWhileFetching !== void 0) status.returnedStale = true;
-						return allowStale ? value.__staleWhileFetching : void 0;
-					}
-				} else {
-					if (status) status.get = "hit";
-					if (fetching) return value.__staleWhileFetching;
-					this.#moveToTail(index);
-					if (updateAgeOnGet) this.#updateItemAge(index);
-					return value;
-				}
-			} else if (status) status.get = "miss";
-		}
-		#connect(p, n) {
-			this.#prev[n] = p;
-			this.#next[p] = n;
-		}
-		#moveToTail(index) {
-			if (index !== this.#tail) {
-				if (index === this.#head) this.#head = this.#next[index];
-				else this.#connect(this.#prev[index], this.#next[index]);
-				this.#connect(this.#tail, index);
-				this.#tail = index;
-			}
-		}
-		/**
-		* Deletes a key out of the cache.
-		*
-		* Returns true if the key was deleted, false otherwise.
-		*/
-		delete(k) {
-			return this.#delete(k, "delete");
-		}
-		#delete(k, reason) {
-			let deleted = false;
-			if (this.#size !== 0) {
-				const index = this.#keyMap.get(k);
-				if (index !== void 0) {
-					deleted = true;
-					if (this.#size === 1) this.#clear(reason);
-					else {
-						this.#removeItemSize(index);
-						const v = this.#valList[index];
-						if (this.#isBackgroundFetch(v)) v.__abortController.abort(/* @__PURE__ */ new Error("deleted"));
-						else if (this.#hasDispose || this.#hasDisposeAfter) {
-							if (this.#hasDispose) this.#dispose?.(v, k, reason);
-							if (this.#hasDisposeAfter) this.#disposed?.push([
-								v,
-								k,
-								reason
-							]);
-						}
-						this.#keyMap.delete(k);
-						this.#keyList[index] = void 0;
-						this.#valList[index] = void 0;
-						if (index === this.#tail) this.#tail = this.#prev[index];
-						else if (index === this.#head) this.#head = this.#next[index];
-						else {
-							const pi = this.#prev[index];
-							this.#next[pi] = this.#next[index];
-							const ni = this.#next[index];
-							this.#prev[ni] = this.#prev[index];
-						}
-						this.#size--;
-						this.#free.push(index);
+				if (h === "[") {
+					let [a, l] = (0, Ki.parseClass)(r, o, t, s);
+					if (l) {
+						n.push({
+							t: "class",
+							re: a
+						}), o += l;
+						continue;
 					}
 				}
-			}
-			if (this.#hasDisposeAfter && this.#disposed?.length) {
-				const dt = this.#disposed;
-				let task;
-				while (task = dt?.shift()) this.#disposeAfter?.(...task);
-			}
-			return deleted;
-		}
-		/**
-		* Clear the cache entirely, throwing away all values.
-		*/
-		clear() {
-			return this.#clear("delete");
-		}
-		#clear(reason) {
-			for (const index of this.#rindexes({ allowStale: true })) {
-				const v = this.#valList[index];
-				if (this.#isBackgroundFetch(v)) v.__abortController.abort(/* @__PURE__ */ new Error("deleted"));
-				else {
-					const k = this.#keyList[index];
-					if (this.#hasDispose) this.#dispose?.(v, k, reason);
-					if (this.#hasDisposeAfter) this.#disposed?.push([
-						v,
-						k,
-						reason
-					]);
+				if (!e && Vi.includes(h) && r[o + 1] === "(") {
+					n.push({
+						t: "open",
+						type: h
+					}), o += 2;
+					continue;
 				}
+				n.push(!e && h === "|" ? { t: "bar" } : !e && h === ")" ? { t: "close" } : h === "*" ? { t: "star" } : h === "?" ? { t: "any" } : et(h)), o += h.length;
 			}
-			this.#keyMap.clear();
-			this.#valList.fill(void 0);
-			this.#keyList.fill(void 0);
-			if (this.#ttls && this.#starts) {
-				this.#ttls.fill(0);
-				this.#starts.fill(0);
+			return n;
+		}, Zi = (r) => {
+			let t = /* @__PURE__ */ new Map(), e = [];
+			return r.forEach((s, i) => {
+				s.t === "open" ? e.push(i) : s.t === "close" && e.length && t.set(e.pop(), i);
+			}), t;
+		}, Rs = (r, t, e, s, i) => {
+			let n = [], o = [n];
+			for (let h = e; h < s; h++) {
+				let a = r[h], l = t.get(h);
+				if (a.t === "open" && l !== void 0) {
+					let c = Rs(r, t, h + 1, l, !1);
+					n.push({
+						t: "ext",
+						type: a.type,
+						alts: c
+					}), h = l;
+				} else a.t === "bar" && !i ? o.push(n = []) : a.t === "open" ? n.push(et(a.type), et("(")) : a.t === "bar" ? n.push(et("|")) : a.t === "close" ? n.push(et(")")) : n.push(a);
 			}
-			if (this.#sizes) this.#sizes.fill(0);
-			this.#head = 0;
-			this.#tail = 0;
-			this.#free.length = 0;
-			this.#calculatedSize = 0;
-			this.#size = 0;
-			if (this.#hasDisposeAfter && this.#disposed) {
-				const dt = this.#disposed;
-				let task;
-				while (task = dt?.shift()) this.#disposeAfter?.(...task);
-			}
-		}
-	};
-}));
-// tooling/artifact-transport/node_modules/minipass/dist/commonjs/index.js
-var require_commonjs$2 = /* @__PURE__ */ __commonJSMin(((exports, module, this$4) => {
-	var __importDefault = this$4 && this$4.__importDefault || function(mod) {
-		return mod && mod.__esModule ? mod : { "default": mod };
-	};
-	Object.defineProperty(exports, "__esModule", { value: true });
-	exports.Minipass = exports.isWritable = exports.isReadable = exports.isStream = void 0;
-	var proc = typeof process === "object" && process ? process : {
-		stdout: null,
-		stderr: null
-	};
-	var node_events_1 = __require("node:events");
-	var node_stream_1 = __importDefault(__require("node:stream"));
-	var node_string_decoder_1 = __require("node:string_decoder");
-	/**
-	* Return true if the argument is a Minipass stream, Node stream, or something
-	* else that Minipass can interact with.
-	*/
-	var isStream = (s) => !!s && typeof s === "object" && (s instanceof Minipass || s instanceof node_stream_1.default || (0, exports.isReadable)(s) || (0, exports.isWritable)(s));
-	exports.isStream = isStream;
-	/**
-	* Return true if the argument is a valid {@link Minipass.Readable}
-	*/
-	var isReadable = (s) => !!s && typeof s === "object" && s instanceof node_events_1.EventEmitter && typeof s.pipe === "function" && s.pipe !== node_stream_1.default.Writable.prototype.pipe;
-	exports.isReadable = isReadable;
-	/**
-	* Return true if the argument is a valid {@link Minipass.Writable}
-	*/
-	var isWritable = (s) => !!s && typeof s === "object" && s instanceof node_events_1.EventEmitter && typeof s.write === "function" && typeof s.end === "function";
-	exports.isWritable = isWritable;
-	var EOF = Symbol("EOF");
-	var MAYBE_EMIT_END = Symbol("maybeEmitEnd");
-	var EMITTED_END = Symbol("emittedEnd");
-	var EMITTING_END = Symbol("emittingEnd");
-	var EMITTED_ERROR = Symbol("emittedError");
-	var CLOSED = Symbol("closed");
-	var READ = Symbol("read");
-	var FLUSH = Symbol("flush");
-	var FLUSHCHUNK = Symbol("flushChunk");
-	var ENCODING = Symbol("encoding");
-	var DECODER = Symbol("decoder");
-	var FLOWING = Symbol("flowing");
-	var PAUSED = Symbol("paused");
-	var RESUME = Symbol("resume");
-	var BUFFER = Symbol("buffer");
-	var PIPES = Symbol("pipes");
-	var BUFFERLENGTH = Symbol("bufferLength");
-	var BUFFERPUSH = Symbol("bufferPush");
-	var BUFFERSHIFT = Symbol("bufferShift");
-	var OBJECTMODE = Symbol("objectMode");
-	var DESTROYED = Symbol("destroyed");
-	var ERROR = Symbol("error");
-	var EMITDATA = Symbol("emitData");
-	var EMITEND = Symbol("emitEnd");
-	var EMITEND2 = Symbol("emitEnd2");
-	var ASYNC = Symbol("async");
-	var ABORT = Symbol("abort");
-	var ABORTED = Symbol("aborted");
-	var SIGNAL = Symbol("signal");
-	var DATALISTENERS = Symbol("dataListeners");
-	var DISCARDED = Symbol("discarded");
-	var defer = (fn) => Promise.resolve().then(fn);
-	var nodefer = (fn) => fn();
-	var isEndish = (ev) => ev === "end" || ev === "finish" || ev === "prefinish";
-	var isArrayBufferLike = (b) => b instanceof ArrayBuffer || !!b && typeof b === "object" && b.constructor && b.constructor.name === "ArrayBuffer" && b.byteLength >= 0;
-	var isArrayBufferView = (b) => !Buffer.isBuffer(b) && ArrayBuffer.isView(b);
-	/**
-	* Internal class representing a pipe to a destination stream.
-	*
-	* @internal
-	*/
-	var Pipe = class {
-		src;
-		dest;
-		opts;
-		ondrain;
-		constructor(src, dest, opts) {
-			this.src = src;
-			this.dest = dest;
-			this.opts = opts;
-			this.ondrain = () => src[RESUME]();
-			this.dest.on("drain", this.ondrain);
-		}
-		unpipe() {
-			this.dest.removeListener("drain", this.ondrain);
-		}
-		/* c8 ignore start */
-		proxyErrors(_er) {}
-		/* c8 ignore stop */
-		end() {
-			this.unpipe();
-			if (this.opts.end) this.dest.end();
-		}
-	};
-	/**
-	* Internal class representing a pipe to a destination stream where
-	* errors are proxied.
-	*
-	* @internal
-	*/
-	var PipeProxyErrors = class extends Pipe {
-		unpipe() {
-			this.src.removeListener("error", this.proxyErrors);
-			super.unpipe();
-		}
-		constructor(src, dest, opts) {
-			super(src, dest, opts);
-			this.proxyErrors = (er) => this.dest.emit("error", er);
-			src.on("error", this.proxyErrors);
-		}
-	};
-	var isObjectModeOptions = (o) => !!o.objectMode;
-	var isEncodingOptions = (o) => !o.objectMode && !!o.encoding && o.encoding !== "buffer";
-	/**
-	* Main export, the Minipass class
-	*
-	* `RType` is the type of data emitted, defaults to Buffer
-	*
-	* `WType` is the type of data to be written, if RType is buffer or string,
-	* then any {@link Minipass.ContiguousData} is allowed.
-	*
-	* `Events` is the set of event handler signatures that this object
-	* will emit, see {@link Minipass.Events}
-	*/
-	var Minipass = class extends node_events_1.EventEmitter {
-		[FLOWING] = false;
-		[PAUSED] = false;
-		[PIPES] = [];
-		[BUFFER] = [];
-		[OBJECTMODE];
-		[ENCODING];
-		[ASYNC];
-		[DECODER];
-		[EOF] = false;
-		[EMITTED_END] = false;
-		[EMITTING_END] = false;
-		[CLOSED] = false;
-		[EMITTED_ERROR] = null;
-		[BUFFERLENGTH] = 0;
-		[DESTROYED] = false;
-		[SIGNAL];
-		[ABORTED] = false;
-		[DATALISTENERS] = 0;
-		[DISCARDED] = false;
-		/**
-		* true if the stream can be written
-		*/
-		writable = true;
-		/**
-		* true if the stream can be read
-		*/
-		readable = true;
-		/**
-		* If `RType` is Buffer, then options do not need to be provided.
-		* Otherwise, an options object must be provided to specify either
-		* {@link Minipass.SharedOptions.objectMode} or
-		* {@link Minipass.SharedOptions.encoding}, as appropriate.
-		*/
-		constructor(...args) {
-			const options = args[0] || {};
-			super();
-			if (options.objectMode && typeof options.encoding === "string") throw new TypeError("Encoding and objectMode may not be used together");
-			if (isObjectModeOptions(options)) {
-				this[OBJECTMODE] = true;
-				this[ENCODING] = null;
-			} else if (isEncodingOptions(options)) {
-				this[ENCODING] = options.encoding;
-				this[OBJECTMODE] = false;
-			} else {
-				this[OBJECTMODE] = false;
-				this[ENCODING] = null;
-			}
-			this[ASYNC] = !!options.async;
-			this[DECODER] = this[ENCODING] ? new node_string_decoder_1.StringDecoder(this[ENCODING]) : null;
-			if (options && options.debugExposeBuffer === true) Object.defineProperty(this, "buffer", { get: () => this[BUFFER] });
-			if (options && options.debugExposePipes === true) Object.defineProperty(this, "pipes", { get: () => this[PIPES] });
-			const { signal } = options;
-			if (signal) {
-				this[SIGNAL] = signal;
-				if (signal.aborted) this[ABORT]();
-				else signal.addEventListener("abort", () => this[ABORT]());
-			}
-		}
-		/**
-		* The amount of data stored in the buffer waiting to be read.
-		*
-		* For Buffer strings, this will be the total byte length.
-		* For string encoding streams, this will be the string character length,
-		* according to JavaScript's `string.length` logic.
-		* For objectMode streams, this is a count of the items waiting to be
-		* emitted.
-		*/
-		get bufferLength() {
-			return this[BUFFERLENGTH];
-		}
-		/**
-		* The `BufferEncoding` currently in use, or `null`
-		*/
-		get encoding() {
-			return this[ENCODING];
-		}
-		/**
-		* @deprecated - This is a read only property
-		*/
-		set encoding(_enc) {
-			throw new Error("Encoding must be set at instantiation time");
-		}
-		/**
-		* @deprecated - Encoding may only be set at instantiation time
-		*/
-		setEncoding(_enc) {
-			throw new Error("Encoding must be set at instantiation time");
-		}
-		/**
-		* True if this is an objectMode stream
-		*/
-		get objectMode() {
-			return this[OBJECTMODE];
-		}
-		/**
-		* @deprecated - This is a read-only property
-		*/
-		set objectMode(_om) {
-			throw new Error("objectMode must be set at instantiation time");
-		}
-		/**
-		* true if this is an async stream
-		*/
-		get ["async"]() {
-			return this[ASYNC];
-		}
-		/**
-		* Set to true to make this stream async.
-		*
-		* Once set, it cannot be unset, as this would potentially cause incorrect
-		* behavior.  Ie, a sync stream can be made async, but an async stream
-		* cannot be safely made sync.
-		*/
-		set ["async"](a) {
-			this[ASYNC] = this[ASYNC] || !!a;
-		}
-		[ABORT]() {
-			this[ABORTED] = true;
-			this.emit("abort", this[SIGNAL]?.reason);
-			this.destroy(this[SIGNAL]?.reason);
-		}
-		/**
-		* True if the stream has been aborted.
-		*/
-		get aborted() {
-			return this[ABORTED];
-		}
-		/**
-		* No-op setter. Stream aborted status is set via the AbortSignal provided
-		* in the constructor options.
-		*/
-		set aborted(_) {}
-		write(chunk, encoding, cb) {
-			if (this[ABORTED]) return false;
-			if (this[EOF]) throw new Error("write after end");
-			if (this[DESTROYED]) {
-				this.emit("error", Object.assign(/* @__PURE__ */ new Error("Cannot call write after a stream was destroyed"), { code: "ERR_STREAM_DESTROYED" }));
-				return true;
-			}
-			if (typeof encoding === "function") {
-				cb = encoding;
-				encoding = "utf8";
-			}
-			if (!encoding) encoding = "utf8";
-			const fn = this[ASYNC] ? defer : nodefer;
-			if (!this[OBJECTMODE] && !Buffer.isBuffer(chunk)) {
-				if (isArrayBufferView(chunk)) chunk = Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
-				else if (isArrayBufferLike(chunk)) chunk = Buffer.from(chunk);
-				else if (typeof chunk !== "string") throw new Error("Non-contiguous data written to non-objectMode stream");
-			}
-			if (this[OBJECTMODE]) {
-				/* c8 ignore start */
-				if (this[FLOWING] && this[BUFFERLENGTH] !== 0) this[FLUSH](true);
-				/* c8 ignore stop */
-				if (this[FLOWING]) this.emit("data", chunk);
-				else this[BUFFERPUSH](chunk);
-				if (this[BUFFERLENGTH] !== 0) this.emit("readable");
-				if (cb) fn(cb);
-				return this[FLOWING];
-			}
-			if (!chunk.length) {
-				if (this[BUFFERLENGTH] !== 0) this.emit("readable");
-				if (cb) fn(cb);
-				return this[FLOWING];
-			}
-			if (typeof chunk === "string" && !(encoding === this[ENCODING] && !this[DECODER]?.lastNeed)) chunk = Buffer.from(chunk, encoding);
-			if (Buffer.isBuffer(chunk) && this[ENCODING]) chunk = this[DECODER].write(chunk);
-			if (this[FLOWING] && this[BUFFERLENGTH] !== 0) this[FLUSH](true);
-			if (this[FLOWING]) this.emit("data", chunk);
-			else this[BUFFERPUSH](chunk);
-			if (this[BUFFERLENGTH] !== 0) this.emit("readable");
-			if (cb) fn(cb);
-			return this[FLOWING];
-		}
-		/**
-		* Low-level explicit read method.
-		*
-		* In objectMode, the argument is ignored, and one item is returned if
-		* available.
-		*
-		* `n` is the number of bytes (or in the case of encoding streams,
-		* characters) to consume. If `n` is not provided, then the entire buffer
-		* is returned, or `null` is returned if no data is available.
-		*
-		* If `n` is greater that the amount of data in the internal buffer,
-		* then `null` is returned.
-		*/
-		read(n) {
-			if (this[DESTROYED]) return null;
-			this[DISCARDED] = false;
-			if (this[BUFFERLENGTH] === 0 || n === 0 || n && n > this[BUFFERLENGTH]) {
-				this[MAYBE_EMIT_END]();
-				return null;
-			}
-			if (this[OBJECTMODE]) n = null;
-			if (this[BUFFER].length > 1 && !this[OBJECTMODE]) this[BUFFER] = [this[ENCODING] ? this[BUFFER].join("") : Buffer.concat(this[BUFFER], this[BUFFERLENGTH])];
-			const ret = this[READ](n || null, this[BUFFER][0]);
-			this[MAYBE_EMIT_END]();
-			return ret;
-		}
-		[READ](n, chunk) {
-			if (this[OBJECTMODE]) this[BUFFERSHIFT]();
-			else {
-				const c = chunk;
-				if (n === c.length || n === null) this[BUFFERSHIFT]();
-				else if (typeof c === "string") {
-					this[BUFFER][0] = c.slice(n);
-					chunk = c.slice(0, n);
-					this[BUFFERLENGTH] -= n;
-				} else {
-					this[BUFFER][0] = c.subarray(n);
-					chunk = c.subarray(0, n);
-					this[BUFFERLENGTH] -= n;
+			return o;
+		}, Ps = (r, t) => {
+			let e = [], s = "", i = () => {
+				for (let n of s.normalize(t)) e.push(et(n));
+				s = "";
+			};
+			for (let n of r) {
+				if (n.t === "lit") {
+					s += n.ch;
+					continue;
 				}
+				i(), e.push(n.t === "ext" ? {
+					...n,
+					alts: n.alts.map((o) => Ps(o, t))
+				} : n);
 			}
-			this.emit("data", chunk);
-			if (!this[BUFFER].length && !this[EOF]) this.emit("drain");
-			return chunk;
-		}
-		end(chunk, encoding, cb) {
-			if (typeof chunk === "function") {
-				cb = chunk;
-				chunk = void 0;
-			}
-			if (typeof encoding === "function") {
-				cb = encoding;
-				encoding = "utf8";
-			}
-			if (chunk !== void 0) this.write(chunk, encoding);
-			if (cb) this.once("end", cb);
-			this[EOF] = true;
-			this.writable = false;
-			if (this[FLOWING] || !this[PAUSED]) this[MAYBE_EMIT_END]();
-			return this;
-		}
-		[RESUME]() {
-			if (this[DESTROYED]) return;
-			if (!this[DATALISTENERS] && !this[PIPES].length) this[DISCARDED] = true;
-			this[PAUSED] = false;
-			this[FLOWING] = true;
-			this.emit("resume");
-			if (this[BUFFER].length) this[FLUSH]();
-			else if (this[EOF]) this[MAYBE_EMIT_END]();
-			else this.emit("drain");
-		}
-		/**
-		* Resume the stream if it is currently in a paused state
-		*
-		* If called when there are no pipe destinations or `data` event listeners,
-		* this will place the stream in a "discarded" state, where all data will
-		* be thrown away. The discarded state is removed if a pipe destination or
-		* data handler is added, if pause() is called, or if any synchronous or
-		* asynchronous iteration is started.
-		*/
-		resume() {
-			return this[RESUME]();
-		}
-		/**
-		* Pause the stream
-		*/
-		pause() {
-			this[FLOWING] = false;
-			this[PAUSED] = true;
-			this[DISCARDED] = false;
-		}
-		/**
-		* true if the stream has been forcibly destroyed
-		*/
-		get destroyed() {
-			return this[DESTROYED];
-		}
-		/**
-		* true if the stream is currently in a flowing state, meaning that
-		* any writes will be immediately emitted.
-		*/
-		get flowing() {
-			return this[FLOWING];
-		}
-		/**
-		* true if the stream is currently in a paused state
-		*/
-		get paused() {
-			return this[PAUSED];
-		}
-		[BUFFERPUSH](chunk) {
-			if (this[OBJECTMODE]) this[BUFFERLENGTH] += 1;
-			else this[BUFFERLENGTH] += chunk.length;
-			this[BUFFER].push(chunk);
-		}
-		[BUFFERSHIFT]() {
-			if (this[OBJECTMODE]) this[BUFFERLENGTH] -= 1;
-			else this[BUFFERLENGTH] -= this[BUFFER][0].length;
-			return this[BUFFER].shift();
-		}
-		[FLUSH](noDrain = false) {
-			do;
-			while (this[FLUSHCHUNK](this[BUFFERSHIFT]()) && this[BUFFER].length);
-			if (!noDrain && !this[BUFFER].length && !this[EOF]) this.emit("drain");
-		}
-		[FLUSHCHUNK](chunk) {
-			this.emit("data", chunk);
-			return this[FLOWING];
-		}
-		/**
-		* Pipe all data emitted by this stream into the destination provided.
-		*
-		* Triggers the flow of data.
-		*/
-		pipe(dest, opts) {
-			if (this[DESTROYED]) return dest;
-			this[DISCARDED] = false;
-			const ended = this[EMITTED_END];
-			opts = opts || {};
-			if (dest === proc.stdout || dest === proc.stderr) opts.end = false;
-			else opts.end = opts.end !== false;
-			opts.proxyErrors = !!opts.proxyErrors;
-			if (ended) {
-				if (opts.end) dest.end();
-			} else {
-				this[PIPES].push(!opts.proxyErrors ? new Pipe(this, dest, opts) : new PipeProxyErrors(this, dest, opts));
-				if (this[ASYNC]) defer(() => this[RESUME]());
-				else this[RESUME]();
-			}
-			return dest;
-		}
-		/**
-		* Fully unhook a piped destination stream.
-		*
-		* If the destination stream was the only consumer of this stream (ie,
-		* there are no other piped destinations or `'data'` event listeners)
-		* then the flow of data will stop until there is another consumer or
-		* {@link Minipass#resume} is explicitly called.
-		*/
-		unpipe(dest) {
-			const p = this[PIPES].find((p) => p.dest === dest);
-			if (p) {
-				if (this[PIPES].length === 1) {
-					if (this[FLOWING] && this[DATALISTENERS] === 0) this[FLOWING] = false;
-					this[PIPES] = [];
-				} else this[PIPES].splice(this[PIPES].indexOf(p), 1);
-				p.unpipe();
-			}
-		}
-		/**
-		* Alias for {@link Minipass#on}
-		*/
-		addListener(ev, handler) {
-			return this.on(ev, handler);
-		}
-		/**
-		* Mostly identical to `EventEmitter.on`, with the following
-		* behavior differences to prevent data loss and unnecessary hangs:
-		*
-		* - Adding a 'data' event handler will trigger the flow of data
-		*
-		* - Adding a 'readable' event handler when there is data waiting to be read
-		*   will cause 'readable' to be emitted immediately.
-		*
-		* - Adding an 'endish' event handler ('end', 'finish', etc.) which has
-		*   already passed will cause the event to be emitted immediately and all
-		*   handlers removed.
-		*
-		* - Adding an 'error' event handler after an error has been emitted will
-		*   cause the event to be re-emitted immediately with the error previously
-		*   raised.
-		*/
-		on(ev, handler) {
-			const ret = super.on(ev, handler);
-			if (ev === "data") {
-				this[DISCARDED] = false;
-				this[DATALISTENERS]++;
-				if (!this[PIPES].length && !this[FLOWING]) this[RESUME]();
-			} else if (ev === "readable" && this[BUFFERLENGTH] !== 0) super.emit("readable");
-			else if (isEndish(ev) && this[EMITTED_END]) {
-				super.emit(ev);
-				this.removeAllListeners(ev);
-			} else if (ev === "error" && this[EMITTED_ERROR]) {
-				const h = handler;
-				if (this[ASYNC]) defer(() => h.call(this, this[EMITTED_ERROR]));
-				else h.call(this, this[EMITTED_ERROR]);
-			}
-			return ret;
-		}
-		/**
-		* Alias for {@link Minipass#off}
-		*/
-		removeListener(ev, handler) {
-			return this.off(ev, handler);
-		}
-		/**
-		* Mostly identical to `EventEmitter.off`
-		*
-		* If a 'data' event handler is removed, and it was the last consumer
-		* (ie, there are no pipe destinations or other 'data' event listeners),
-		* then the flow of data will stop until there is another consumer or
-		* {@link Minipass#resume} is explicitly called.
-		*/
-		off(ev, handler) {
-			const ret = super.off(ev, handler);
-			if (ev === "data") {
-				this[DATALISTENERS] = this.listeners("data").length;
-				if (this[DATALISTENERS] === 0 && !this[DISCARDED] && !this[PIPES].length) this[FLOWING] = false;
-			}
-			return ret;
-		}
-		/**
-		* Mostly identical to `EventEmitter.removeAllListeners`
-		*
-		* If all 'data' event handlers are removed, and they were the last consumer
-		* (ie, there are no pipe destinations), then the flow of data will stop
-		* until there is another consumer or {@link Minipass#resume} is explicitly
-		* called.
-		*/
-		removeAllListeners(ev) {
-			const ret = super.removeAllListeners(ev);
-			if (ev === "data" || ev === void 0) {
-				this[DATALISTENERS] = 0;
-				if (!this[DISCARDED] && !this[PIPES].length) this[FLOWING] = false;
-			}
-			return ret;
-		}
-		/**
-		* true if the 'end' event has been emitted
-		*/
-		get emittedEnd() {
-			return this[EMITTED_END];
-		}
-		[MAYBE_EMIT_END]() {
-			if (!this[EMITTING_END] && !this[EMITTED_END] && !this[DESTROYED] && this[BUFFER].length === 0 && this[EOF]) {
-				this[EMITTING_END] = true;
-				this.emit("end");
-				this.emit("prefinish");
-				this.emit("finish");
-				if (this[CLOSED]) this.emit("close");
-				this[EMITTING_END] = false;
-			}
-		}
-		/**
-		* Mostly identical to `EventEmitter.emit`, with the following
-		* behavior differences to prevent data loss and unnecessary hangs:
-		*
-		* If the stream has been destroyed, and the event is something other
-		* than 'close' or 'error', then `false` is returned and no handlers
-		* are called.
-		*
-		* If the event is 'end', and has already been emitted, then the event
-		* is ignored. If the stream is in a paused or non-flowing state, then
-		* the event will be deferred until data flow resumes. If the stream is
-		* async, then handlers will be called on the next tick rather than
-		* immediately.
-		*
-		* If the event is 'close', and 'end' has not yet been emitted, then
-		* the event will be deferred until after 'end' is emitted.
-		*
-		* If the event is 'error', and an AbortSignal was provided for the stream,
-		* and there are no listeners, then the event is ignored, matching the
-		* behavior of node core streams in the presense of an AbortSignal.
-		*
-		* If the event is 'finish' or 'prefinish', then all listeners will be
-		* removed after emitting the event, to prevent double-firing.
-		*/
-		emit(ev, ...args) {
-			const data = args[0];
-			if (ev !== "error" && ev !== "close" && ev !== DESTROYED && this[DESTROYED]) return false;
-			else if (ev === "data") return !this[OBJECTMODE] && !data ? false : this[ASYNC] ? (defer(() => this[EMITDATA](data)), true) : this[EMITDATA](data);
-			else if (ev === "end") return this[EMITEND]();
-			else if (ev === "close") {
-				this[CLOSED] = true;
-				if (!this[EMITTED_END] && !this[DESTROYED]) return false;
-				const ret = super.emit("close");
-				this.removeAllListeners("close");
-				return ret;
-			} else if (ev === "error") {
-				this[EMITTED_ERROR] = data;
-				super.emit(ERROR, data);
-				const ret = !this[SIGNAL] || this.listeners("error").length ? super.emit("error", data) : false;
-				this[MAYBE_EMIT_END]();
-				return ret;
-			} else if (ev === "resume") {
-				const ret = super.emit("resume");
-				this[MAYBE_EMIT_END]();
-				return ret;
-			} else if (ev === "finish" || ev === "prefinish") {
-				const ret = super.emit(ev);
-				this.removeAllListeners(ev);
-				return ret;
-			}
-			const ret = super.emit(ev, ...args);
-			this[MAYBE_EMIT_END]();
-			return ret;
-		}
-		[EMITDATA](data) {
-			for (const p of this[PIPES]) if (p.dest.write(data) === false) this.pause();
-			const ret = this[DISCARDED] ? false : super.emit("data", data);
-			this[MAYBE_EMIT_END]();
-			return ret;
-		}
-		[EMITEND]() {
-			if (this[EMITTED_END]) return false;
-			this[EMITTED_END] = true;
-			this.readable = false;
-			return this[ASYNC] ? (defer(() => this[EMITEND2]()), true) : this[EMITEND2]();
-		}
-		[EMITEND2]() {
-			if (this[DECODER]) {
-				const data = this[DECODER].end();
-				if (data) {
-					for (const p of this[PIPES]) p.dest.write(data);
-					if (!this[DISCARDED]) super.emit("data", data);
-				}
-			}
-			for (const p of this[PIPES]) p.end();
-			const ret = super.emit("end");
-			this.removeAllListeners("end");
-			return ret;
-		}
-		/**
-		* Return a Promise that resolves to an array of all emitted data once
-		* the stream ends.
-		*/
-		async collect() {
-			const buf = Object.assign([], { dataLength: 0 });
-			if (!this[OBJECTMODE]) buf.dataLength = 0;
-			const p = this.promise();
-			this.on("data", (c) => {
-				buf.push(c);
-				if (!this[OBJECTMODE]) buf.dataLength += c.length;
-			});
-			await p;
-			return buf;
-		}
-		/**
-		* Return a Promise that resolves to the concatenation of all emitted data
-		* once the stream ends.
-		*
-		* Not allowed on objectMode streams.
-		*/
-		async concat() {
-			if (this[OBJECTMODE]) throw new Error("cannot concat in objectMode");
-			const buf = await this.collect();
-			return this[ENCODING] ? buf.join("") : Buffer.concat(buf, buf.dataLength);
-		}
-		/**
-		* Return a void Promise that resolves once the stream ends.
-		*/
-		async promise() {
-			return new Promise((resolve, reject) => {
-				this.on(DESTROYED, () => reject(/* @__PURE__ */ new Error("stream destroyed")));
-				this.on("error", (er) => reject(er));
-				this.on("end", () => resolve());
-			});
-		}
-		/**
-		* Asynchronous `for await of` iteration.
-		*
-		* This will continue emitting all chunks until the stream terminates.
-		*/
-		[Symbol.asyncIterator]() {
-			this[DISCARDED] = false;
-			let stopped = false;
-			const stop = async () => {
-				this.pause();
-				stopped = true;
-				return {
-					value: void 0,
-					done: true
-				};
-			};
-			const next = () => {
-				if (stopped) return stop();
-				const res = this.read();
-				if (res !== null) return Promise.resolve({
-					done: false,
-					value: res
-				});
-				if (this[EOF]) return stop();
-				let resolve;
-				let reject;
-				const onerr = (er) => {
-					this.off("data", ondata);
-					this.off("end", onend);
-					this.off(DESTROYED, ondestroy);
-					stop();
-					reject(er);
-				};
-				const ondata = (value) => {
-					this.off("error", onerr);
-					this.off("end", onend);
-					this.off(DESTROYED, ondestroy);
-					this.pause();
-					resolve({
-						value,
-						done: !!this[EOF]
-					});
-				};
-				const onend = () => {
-					this.off("error", onerr);
-					this.off("data", ondata);
-					this.off(DESTROYED, ondestroy);
-					stop();
-					resolve({
-						done: true,
-						value: void 0
-					});
-				};
-				const ondestroy = () => onerr(/* @__PURE__ */ new Error("stream destroyed"));
-				return new Promise((res, rej) => {
-					reject = rej;
-					resolve = res;
-					this.once(DESTROYED, ondestroy);
-					this.once("error", onerr);
-					this.once("end", onend);
-					this.once("data", ondata);
-				});
-			};
-			return {
-				next,
-				throw: stop,
-				return: stop,
-				[Symbol.asyncIterator]() {
-					return this;
-				},
-				[Symbol.asyncDispose]: async () => {}
-			};
-		}
-		/**
-		* Synchronous `for of` iteration.
-		*
-		* The iteration will terminate when the internal buffer runs out, even
-		* if the stream has not yet terminated.
-		*/
-		[Symbol.iterator]() {
-			this[DISCARDED] = false;
-			let stopped = false;
-			const stop = () => {
-				this.pause();
-				this.off(ERROR, stop);
-				this.off(DESTROYED, stop);
-				this.off("end", stop);
-				stopped = true;
-				return {
-					done: true,
-					value: void 0
-				};
-			};
-			const next = () => {
-				if (stopped) return stop();
-				const value = this.read();
-				return value === null ? stop() : {
-					done: false,
-					value
-				};
-			};
-			this.once("end", stop);
-			this.once(ERROR, stop);
-			this.once(DESTROYED, stop);
-			return {
-				next,
-				throw: stop,
-				return: stop,
-				[Symbol.iterator]() {
-					return this;
-				},
-				[Symbol.dispose]: () => {}
-			};
-		}
-		/**
-		* Destroy a stream, preventing it from being used for any further purpose.
-		*
-		* If the stream has a `close()` method, then it will be called on
-		* destruction.
-		*
-		* After destruction, any attempt to write data, read data, or emit most
-		* events will be ignored.
-		*
-		* If an error argument is provided, then it will be emitted in an
-		* 'error' event.
-		*/
-		destroy(er) {
-			if (this[DESTROYED]) {
-				if (er) this.emit("error", er);
-				else this.emit(DESTROYED);
-				return this;
-			}
-			this[DESTROYED] = true;
-			this[DISCARDED] = true;
-			this[BUFFER].length = 0;
-			this[BUFFERLENGTH] = 0;
-			const wc = this;
-			if (typeof wc.close === "function" && !this[CLOSED]) wc.close();
-			if (er) this.emit("error", er);
-			else this.emit(DESTROYED);
-			return this;
-		}
-		/**
-		* Alias for {@link isStream}
-		*
-		* Former export location, maintained for backwards compatibility.
-		*
-		* @deprecated
-		*/
-		static get isStream() {
-			return exports.isStream;
-		}
-	};
-	exports.Minipass = Minipass;
-}));
-// tooling/artifact-transport/node_modules/path-scurry/dist/commonjs/index.js
-var require_commonjs$1 = /* @__PURE__ */ __commonJSMin(((exports, module, this$3) => {
-	var __createBinding = this$3 && this$3.__createBinding || (Object.create ? (function(o, m, k, k2) {
-		if (k2 === void 0) k2 = k;
-		var desc = Object.getOwnPropertyDescriptor(m, k);
-		if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) desc = {
-			enumerable: true,
-			get: function() {
-				return m[k];
-			}
-		};
-		Object.defineProperty(o, k2, desc);
-	}) : (function(o, m, k, k2) {
-		if (k2 === void 0) k2 = k;
-		o[k2] = m[k];
-	}));
-	var __setModuleDefault = this$3 && this$3.__setModuleDefault || (Object.create ? (function(o, v) {
-		Object.defineProperty(o, "default", {
-			enumerable: true,
-			value: v
-		});
-	}) : function(o, v) {
-		o["default"] = v;
-	});
-	var __importStar = this$3 && this$3.__importStar || function(mod) {
-		if (mod && mod.__esModule) return mod;
-		var result = {};
-		if (mod != null) {
-			for (var k in mod) if (k !== "default" && Object.prototype.hasOwnProperty.call(mod, k)) __createBinding(result, mod, k);
-		}
-		__setModuleDefault(result, mod);
-		return result;
-	};
-	Object.defineProperty(exports, "__esModule", { value: true });
-	exports.PathScurry = exports.Path = exports.PathScurryDarwin = exports.PathScurryPosix = exports.PathScurryWin32 = exports.PathScurryBase = exports.PathPosix = exports.PathWin32 = exports.PathBase = exports.ChildrenCache = exports.ResolveCache = void 0;
-	var lru_cache_1 = require_commonjs$3();
-	var node_path_1 = __require("node:path");
-	var node_url_1 = __require("node:url");
-	var fs_1 = __require("fs");
-	var actualFS = __importStar(__require("node:fs"));
-	var realpathSync = fs_1.realpathSync.native;
-	var promises_1 = __require("node:fs/promises");
-	var minipass_1 = require_commonjs$2();
-	var defaultFS = {
-		lstatSync: fs_1.lstatSync,
-		readdir: fs_1.readdir,
-		readdirSync: fs_1.readdirSync,
-		readlinkSync: fs_1.readlinkSync,
-		realpathSync,
-		promises: {
-			lstat: promises_1.lstat,
-			readdir: promises_1.readdir,
-			readlink: promises_1.readlink,
-			realpath: promises_1.realpath
-		}
-	};
-	var fsFromOption = (fsOption) => !fsOption || fsOption === defaultFS || fsOption === actualFS ? defaultFS : {
-		...defaultFS,
-		...fsOption,
-		promises: {
-			...defaultFS.promises,
-			...fsOption.promises || {}
-		}
-	};
-	var uncDriveRegexp = /^\\\\\?\\([a-z]:)\\?$/i;
-	var uncToDrive = (rootPath) => rootPath.replace(/\//g, "\\").replace(uncDriveRegexp, "$1\\");
-	var eitherSep = /[\\\/]/;
-	var UNKNOWN = 0;
-	var IFIFO = 1;
-	var IFCHR = 2;
-	var IFDIR = 4;
-	var IFBLK = 6;
-	var IFREG = 8;
-	var IFLNK = 10;
-	var IFSOCK = 12;
-	var IFMT = 15;
-	var IFMT_UNKNOWN = -16;
-	var READDIR_CALLED = 16;
-	var LSTAT_CALLED = 32;
-	var ENOTDIR = 64;
-	var ENOENT = 128;
-	var ENOREADLINK = 256;
-	var ENOREALPATH = 512;
-	var ENOCHILD = 704;
-	var TYPEMASK = 1023;
-	var entToType = (s) => s.isFile() ? IFREG : s.isDirectory() ? IFDIR : s.isSymbolicLink() ? IFLNK : s.isCharacterDevice() ? IFCHR : s.isBlockDevice() ? IFBLK : s.isSocket() ? IFSOCK : s.isFIFO() ? IFIFO : UNKNOWN;
-	var normalizeCache = /* @__PURE__ */ new Map();
-	var normalize = (s) => {
-		const c = normalizeCache.get(s);
-		if (c) return c;
-		const n = s.normalize("NFKD");
-		normalizeCache.set(s, n);
-		return n;
-	};
-	var normalizeNocaseCache = /* @__PURE__ */ new Map();
-	var normalizeNocase = (s) => {
-		const c = normalizeNocaseCache.get(s);
-		if (c) return c;
-		const n = normalize(s.toLowerCase());
-		normalizeNocaseCache.set(s, n);
-		return n;
-	};
-	/**
-	* An LRUCache for storing resolved path strings or Path objects.
-	* @internal
-	*/
-	var ResolveCache = class extends lru_cache_1.LRUCache {
-		constructor() {
-			super({ max: 256 });
-		}
-	};
-	exports.ResolveCache = ResolveCache;
-	/**
-	* an LRUCache for storing child entries.
-	* @internal
-	*/
-	var ChildrenCache = class extends lru_cache_1.LRUCache {
-		constructor(maxSize = 16384) {
-			super({
-				maxSize,
-				sizeCalculation: (a) => a.length + 1
-			});
-		}
-	};
-	exports.ChildrenCache = ChildrenCache;
-	var setAsCwd = Symbol("PathScurry setAsCwd");
-	/**
-	* Path objects are sort of like a super-powered
-	* {@link https://nodejs.org/docs/latest/api/fs.html#class-fsdirent fs.Dirent}
-	*
-	* Each one represents a single filesystem entry on disk, which may or may not
-	* exist. It includes methods for reading various types of information via
-	* lstat, readlink, and readdir, and caches all information to the greatest
-	* degree possible.
-	*
-	* Note that fs operations that would normally throw will instead return an
-	* "empty" value. This is in order to prevent excessive overhead from error
-	* stack traces.
-	*/
-	var PathBase = class {
-		/**
-		* the basename of this path
-		*
-		* **Important**: *always* test the path name against any test string
-		* usingthe {@link isNamed} method, and not by directly comparing this
-		* string. Otherwise, unicode path strings that the system sees as identical
-		* will not be properly treated as the same path, leading to incorrect
-		* behavior and possible security issues.
-		*/
-		name;
-		/**
-		* the Path entry corresponding to the path root.
-		*
-		* @internal
-		*/
-		root;
-		/**
-		* All roots found within the current PathScurry family
-		*
-		* @internal
-		*/
-		roots;
-		/**
-		* a reference to the parent path, or undefined in the case of root entries
-		*
-		* @internal
-		*/
-		parent;
-		/**
-		* boolean indicating whether paths are compared case-insensitively
-		* @internal
-		*/
-		nocase;
-		/**
-		* boolean indicating that this path is the current working directory
-		* of the PathScurry collection that contains it.
-		*/
-		isCWD = false;
-		#fs;
-		#dev;
-		get dev() {
-			return this.#dev;
-		}
-		#mode;
-		get mode() {
-			return this.#mode;
-		}
-		#nlink;
-		get nlink() {
-			return this.#nlink;
-		}
-		#uid;
-		get uid() {
-			return this.#uid;
-		}
-		#gid;
-		get gid() {
-			return this.#gid;
-		}
-		#rdev;
-		get rdev() {
-			return this.#rdev;
-		}
-		#blksize;
-		get blksize() {
-			return this.#blksize;
-		}
-		#ino;
-		get ino() {
-			return this.#ino;
-		}
-		#size;
-		get size() {
-			return this.#size;
-		}
-		#blocks;
-		get blocks() {
-			return this.#blocks;
-		}
-		#atimeMs;
-		get atimeMs() {
-			return this.#atimeMs;
-		}
-		#mtimeMs;
-		get mtimeMs() {
-			return this.#mtimeMs;
-		}
-		#ctimeMs;
-		get ctimeMs() {
-			return this.#ctimeMs;
-		}
-		#birthtimeMs;
-		get birthtimeMs() {
-			return this.#birthtimeMs;
-		}
-		#atime;
-		get atime() {
-			return this.#atime;
-		}
-		#mtime;
-		get mtime() {
-			return this.#mtime;
-		}
-		#ctime;
-		get ctime() {
-			return this.#ctime;
-		}
-		#birthtime;
-		get birthtime() {
-			return this.#birthtime;
-		}
-		#matchName;
-		#depth;
-		#fullpath;
-		#fullpathPosix;
-		#relative;
-		#relativePosix;
-		#type;
-		#children;
-		#linkTarget;
-		#realpath;
-		/**
-		* This property is for compatibility with the Dirent class as of
-		* Node v20, where Dirent['parentPath'] refers to the path of the
-		* directory that was passed to readdir. For root entries, it's the path
-		* to the entry itself.
-		*/
-		get parentPath() {
-			return (this.parent || this).fullpath();
-		}
-		/**
-		* Deprecated alias for Dirent['parentPath'] Somewhat counterintuitively,
-		* this property refers to the *parent* path, not the path object itself.
-		*/
-		get path() {
-			return this.parentPath;
-		}
-		/**
-		* Do not create new Path objects directly.  They should always be accessed
-		* via the PathScurry class or other methods on the Path class.
-		*
-		* @internal
-		*/
-		constructor(name, type = UNKNOWN, root, roots, nocase, children, opts) {
-			this.name = name;
-			this.#matchName = nocase ? normalizeNocase(name) : normalize(name);
-			this.#type = type & TYPEMASK;
-			this.nocase = nocase;
-			this.roots = roots;
-			this.root = root || this;
-			this.#children = children;
-			this.#fullpath = opts.fullpath;
-			this.#relative = opts.relative;
-			this.#relativePosix = opts.relativePosix;
-			this.parent = opts.parent;
-			if (this.parent) this.#fs = this.parent.#fs;
-			else this.#fs = fsFromOption(opts.fs);
-		}
-		/**
-		* Returns the depth of the Path object from its root.
-		*
-		* For example, a path at `/foo/bar` would have a depth of 2.
-		*/
-		depth() {
-			if (this.#depth !== void 0) return this.#depth;
-			if (!this.parent) return this.#depth = 0;
-			return this.#depth = this.parent.depth() + 1;
-		}
-		/**
-		* @internal
-		*/
-		childrenCache() {
-			return this.#children;
-		}
-		/**
-		* Get the Path object referenced by the string path, resolved from this Path
-		*/
-		resolve(path) {
-			if (!path) return this;
-			const rootPath = this.getRootString(path);
-			const dirParts = path.substring(rootPath.length).split(this.splitSep);
-			return rootPath ? this.getRoot(rootPath).#resolveParts(dirParts) : this.#resolveParts(dirParts);
-		}
-		#resolveParts(dirParts) {
-			let p = this;
-			for (const part of dirParts) p = p.child(part);
-			return p;
-		}
-		/**
-		* Returns the cached children Path objects, if still available.  If they
-		* have fallen out of the cache, then returns an empty array, and resets the
-		* READDIR_CALLED bit, so that future calls to readdir() will require an fs
-		* lookup.
-		*
-		* @internal
-		*/
-		children() {
-			const cached = this.#children.get(this);
-			if (cached) return cached;
-			const children = Object.assign([], { provisional: 0 });
-			this.#children.set(this, children);
-			this.#type &= -17;
-			return children;
-		}
-		/**
-		* Resolves a path portion and returns or creates the child Path.
-		*
-		* Returns `this` if pathPart is `''` or `'.'`, or `parent` if pathPart is
-		* `'..'`.
-		*
-		* This should not be called directly.  If `pathPart` contains any path
-		* separators, it will lead to unsafe undefined behavior.
-		*
-		* Use `Path.resolve()` instead.
-		*
-		* @internal
-		*/
-		child(pathPart, opts) {
-			if (pathPart === "" || pathPart === ".") return this;
-			if (pathPart === "..") return this.parent || this;
-			const children = this.children();
-			const name = this.nocase ? normalizeNocase(pathPart) : normalize(pathPart);
-			for (const p of children) if (p.#matchName === name) return p;
-			const s = this.parent ? this.sep : "";
-			const fullpath = this.#fullpath ? this.#fullpath + s + pathPart : void 0;
-			const pchild = this.newChild(pathPart, UNKNOWN, {
-				...opts,
-				parent: this,
-				fullpath
-			});
-			if (!this.canReaddir()) pchild.#type |= ENOENT;
-			children.push(pchild);
-			return pchild;
-		}
-		/**
-		* The relative path from the cwd. If it does not share an ancestor with
-		* the cwd, then this ends up being equivalent to the fullpath()
-		*/
-		relative() {
-			if (this.isCWD) return "";
-			if (this.#relative !== void 0) return this.#relative;
-			const name = this.name;
-			const p = this.parent;
-			if (!p) return this.#relative = this.name;
-			const pv = p.relative();
-			return pv + (!pv || !p.parent ? "" : this.sep) + name;
-		}
-		/**
-		* The relative path from the cwd, using / as the path separator.
-		* If it does not share an ancestor with
-		* the cwd, then this ends up being equivalent to the fullpathPosix()
-		* On posix systems, this is identical to relative().
-		*/
-		relativePosix() {
-			if (this.sep === "/") return this.relative();
-			if (this.isCWD) return "";
-			if (this.#relativePosix !== void 0) return this.#relativePosix;
-			const name = this.name;
-			const p = this.parent;
-			if (!p) return this.#relativePosix = this.fullpathPosix();
-			const pv = p.relativePosix();
-			return pv + (!pv || !p.parent ? "" : "/") + name;
-		}
-		/**
-		* The fully resolved path string for this Path entry
-		*/
-		fullpath() {
-			if (this.#fullpath !== void 0) return this.#fullpath;
-			const name = this.name;
-			const p = this.parent;
-			if (!p) return this.#fullpath = this.name;
-			const fp = p.fullpath() + (!p.parent ? "" : this.sep) + name;
-			return this.#fullpath = fp;
-		}
-		/**
-		* On platforms other than windows, this is identical to fullpath.
-		*
-		* On windows, this is overridden to return the forward-slash form of the
-		* full UNC path.
-		*/
-		fullpathPosix() {
-			if (this.#fullpathPosix !== void 0) return this.#fullpathPosix;
-			if (this.sep === "/") return this.#fullpathPosix = this.fullpath();
-			if (!this.parent) {
-				const p = this.fullpath().replace(/\\/g, "/");
-				if (/^[a-z]:\//i.test(p)) return this.#fullpathPosix = `//?/${p}`;
-				else return this.#fullpathPosix = p;
-			}
-			const p = this.parent;
-			const pfpp = p.fullpathPosix();
-			const fpp = pfpp + (!pfpp || !p.parent ? "" : "/") + this.name;
-			return this.#fullpathPosix = fpp;
-		}
-		/**
-		* Is the Path of an unknown type?
-		*
-		* Note that we might know *something* about it if there has been a previous
-		* filesystem operation, for example that it does not exist, or is not a
-		* link, or whether it has child entries.
-		*/
-		isUnknown() {
-			return (this.#type & IFMT) === UNKNOWN;
-		}
-		isType(type) {
-			return this[`is${type}`]();
-		}
-		getType() {
-			return this.isUnknown() ? "Unknown" : this.isDirectory() ? "Directory" : this.isFile() ? "File" : this.isSymbolicLink() ? "SymbolicLink" : this.isFIFO() ? "FIFO" : this.isCharacterDevice() ? "CharacterDevice" : this.isBlockDevice() ? "BlockDevice" : /* c8 ignore start */ this.isSocket() ? "Socket" : "Unknown";
-			/* c8 ignore stop */
-		}
-		/**
-		* Is the Path a regular file?
-		*/
-		isFile() {
-			return (this.#type & IFMT) === IFREG;
-		}
-		/**
-		* Is the Path a directory?
-		*/
-		isDirectory() {
-			return (this.#type & IFMT) === IFDIR;
-		}
-		/**
-		* Is the path a character device?
-		*/
-		isCharacterDevice() {
-			return (this.#type & IFMT) === IFCHR;
-		}
-		/**
-		* Is the path a block device?
-		*/
-		isBlockDevice() {
-			return (this.#type & IFMT) === IFBLK;
-		}
-		/**
-		* Is the path a FIFO pipe?
-		*/
-		isFIFO() {
-			return (this.#type & IFMT) === IFIFO;
-		}
-		/**
-		* Is the path a socket?
-		*/
-		isSocket() {
-			return (this.#type & IFMT) === IFSOCK;
-		}
-		/**
-		* Is the path a symbolic link?
-		*/
-		isSymbolicLink() {
-			return (this.#type & IFLNK) === IFLNK;
-		}
-		/**
-		* Return the entry if it has been subject of a successful lstat, or
-		* undefined otherwise.
-		*
-		* Does not read the filesystem, so an undefined result *could* simply
-		* mean that we haven't called lstat on it.
-		*/
-		lstatCached() {
-			return this.#type & LSTAT_CALLED ? this : void 0;
-		}
-		/**
-		* Return the cached link target if the entry has been the subject of a
-		* successful readlink, or undefined otherwise.
-		*
-		* Does not read the filesystem, so an undefined result *could* just mean we
-		* don't have any cached data. Only use it if you are very sure that a
-		* readlink() has been called at some point.
-		*/
-		readlinkCached() {
-			return this.#linkTarget;
-		}
-		/**
-		* Returns the cached realpath target if the entry has been the subject
-		* of a successful realpath, or undefined otherwise.
-		*
-		* Does not read the filesystem, so an undefined result *could* just mean we
-		* don't have any cached data. Only use it if you are very sure that a
-		* realpath() has been called at some point.
-		*/
-		realpathCached() {
-			return this.#realpath;
-		}
-		/**
-		* Returns the cached child Path entries array if the entry has been the
-		* subject of a successful readdir(), or [] otherwise.
-		*
-		* Does not read the filesystem, so an empty array *could* just mean we
-		* don't have any cached data. Only use it if you are very sure that a
-		* readdir() has been called recently enough to still be valid.
-		*/
-		readdirCached() {
-			const children = this.children();
-			return children.slice(0, children.provisional);
-		}
-		/**
-		* Return true if it's worth trying to readlink.  Ie, we don't (yet) have
-		* any indication that readlink will definitely fail.
-		*
-		* Returns false if the path is known to not be a symlink, if a previous
-		* readlink failed, or if the entry does not exist.
-		*/
-		canReadlink() {
-			if (this.#linkTarget) return true;
-			if (!this.parent) return false;
-			const ifmt = this.#type & IFMT;
-			return !(ifmt !== UNKNOWN && ifmt !== IFLNK || this.#type & ENOREADLINK || this.#type & ENOENT);
-		}
-		/**
-		* Return true if readdir has previously been successfully called on this
-		* path, indicating that cachedReaddir() is likely valid.
-		*/
-		calledReaddir() {
-			return !!(this.#type & READDIR_CALLED);
-		}
-		/**
-		* Returns true if the path is known to not exist. That is, a previous lstat
-		* or readdir failed to verify its existence when that would have been
-		* expected, or a parent entry was marked either enoent or enotdir.
-		*/
-		isENOENT() {
-			return !!(this.#type & ENOENT);
-		}
-		/**
-		* Return true if the path is a match for the given path name.  This handles
-		* case sensitivity and unicode normalization.
-		*
-		* Note: even on case-sensitive systems, it is **not** safe to test the
-		* equality of the `.name` property to determine whether a given pathname
-		* matches, due to unicode normalization mismatches.
-		*
-		* Always use this method instead of testing the `path.name` property
-		* directly.
-		*/
-		isNamed(n) {
-			return !this.nocase ? this.#matchName === normalize(n) : this.#matchName === normalizeNocase(n);
-		}
-		/**
-		* Return the Path object corresponding to the target of a symbolic link.
-		*
-		* If the Path is not a symbolic link, or if the readlink call fails for any
-		* reason, `undefined` is returned.
-		*
-		* Result is cached, and thus may be outdated if the filesystem is mutated.
-		*/
-		async readlink() {
-			const target = this.#linkTarget;
-			if (target) return target;
-			if (!this.canReadlink()) return;
-			/* c8 ignore start */
-			if (!this.parent) return;
-			/* c8 ignore stop */
-			try {
-				const read = await this.#fs.promises.readlink(this.fullpath());
-				const linkTarget = (await this.parent.realpath())?.resolve(read);
-				if (linkTarget) return this.#linkTarget = linkTarget;
-			} catch (er) {
-				this.#readlinkFail(er.code);
-				return;
-			}
-		}
-		/**
-		* Synchronous {@link PathBase.readlink}
-		*/
-		readlinkSync() {
-			const target = this.#linkTarget;
-			if (target) return target;
-			if (!this.canReadlink()) return;
-			/* c8 ignore start */
-			if (!this.parent) return;
-			/* c8 ignore stop */
-			try {
-				const read = this.#fs.readlinkSync(this.fullpath());
-				const linkTarget = this.parent.realpathSync()?.resolve(read);
-				if (linkTarget) return this.#linkTarget = linkTarget;
-			} catch (er) {
-				this.#readlinkFail(er.code);
-				return;
-			}
-		}
-		#readdirSuccess(children) {
-			this.#type |= READDIR_CALLED;
-			for (let p = children.provisional; p < children.length; p++) {
-				const c = children[p];
-				if (c) c.#markENOENT();
-			}
-		}
-		#markENOENT() {
-			if (this.#type & ENOENT) return;
-			this.#type = (this.#type | ENOENT) & IFMT_UNKNOWN;
-			this.#markChildrenENOENT();
-		}
-		#markChildrenENOENT() {
-			const children = this.children();
-			children.provisional = 0;
-			for (const p of children) p.#markENOENT();
-		}
-		#markENOREALPATH() {
-			this.#type |= ENOREALPATH;
-			this.#markENOTDIR();
-		}
-		#markENOTDIR() {
-			/* c8 ignore start */
-			if (this.#type & ENOTDIR) return;
-			/* c8 ignore stop */
-			let t = this.#type;
-			if ((t & IFMT) === IFDIR) t &= IFMT_UNKNOWN;
-			this.#type = t | ENOTDIR;
-			this.#markChildrenENOENT();
-		}
-		#readdirFail(code = "") {
-			if (code === "ENOTDIR" || code === "EPERM") this.#markENOTDIR();
-			else if (code === "ENOENT") this.#markENOENT();
-			else this.children().provisional = 0;
-		}
-		#lstatFail(code = "") {
-			/* c8 ignore start */
-			if (code === "ENOTDIR") this.parent.#markENOTDIR();
-			else if (code === "ENOENT")
- /* c8 ignore stop */
-			this.#markENOENT();
-		}
-		#readlinkFail(code = "") {
-			let ter = this.#type;
-			ter |= ENOREADLINK;
-			if (code === "ENOENT") ter |= ENOENT;
-			if (code === "EINVAL" || code === "UNKNOWN") ter &= IFMT_UNKNOWN;
-			this.#type = ter;
-			/* c8 ignore start */
-			if (code === "ENOTDIR" && this.parent) this.parent.#markENOTDIR();
-			/* c8 ignore stop */
-		}
-		#readdirAddChild(e, c) {
-			return this.#readdirMaybePromoteChild(e, c) || this.#readdirAddNewChild(e, c);
-		}
-		#readdirAddNewChild(e, c) {
-			const type = entToType(e);
-			const child = this.newChild(e.name, type, { parent: this });
-			const ifmt = child.#type & IFMT;
-			if (ifmt !== IFDIR && ifmt !== IFLNK && ifmt !== UNKNOWN) child.#type |= ENOTDIR;
-			c.unshift(child);
-			c.provisional++;
-			return child;
-		}
-		#readdirMaybePromoteChild(e, c) {
-			for (let p = c.provisional; p < c.length; p++) {
-				const pchild = c[p];
-				if ((this.nocase ? normalizeNocase(e.name) : normalize(e.name)) !== pchild.#matchName) continue;
-				return this.#readdirPromoteChild(e, pchild, p, c);
-			}
-		}
-		#readdirPromoteChild(e, p, index, c) {
-			const v = p.name;
-			p.#type = p.#type & IFMT_UNKNOWN | entToType(e);
-			if (v !== e.name) p.name = e.name;
-			if (index !== c.provisional) {
-				if (index === c.length - 1) c.pop();
-				else c.splice(index, 1);
-				c.unshift(p);
-			}
-			c.provisional++;
-			return p;
-		}
-		/**
-		* Call lstat() on this Path, and update all known information that can be
-		* determined.
-		*
-		* Note that unlike `fs.lstat()`, the returned value does not contain some
-		* information, such as `mode`, `dev`, `nlink`, and `ino`.  If that
-		* information is required, you will need to call `fs.lstat` yourself.
-		*
-		* If the Path refers to a nonexistent file, or if the lstat call fails for
-		* any reason, `undefined` is returned.  Otherwise the updated Path object is
-		* returned.
-		*
-		* Results are cached, and thus may be out of date if the filesystem is
-		* mutated.
-		*/
-		async lstat() {
-			if ((this.#type & ENOENT) === 0) try {
-				this.#applyStat(await this.#fs.promises.lstat(this.fullpath()));
-				return this;
-			} catch (er) {
-				this.#lstatFail(er.code);
-			}
-		}
-		/**
-		* synchronous {@link PathBase.lstat}
-		*/
-		lstatSync() {
-			if ((this.#type & ENOENT) === 0) try {
-				this.#applyStat(this.#fs.lstatSync(this.fullpath()));
-				return this;
-			} catch (er) {
-				this.#lstatFail(er.code);
-			}
-		}
-		#applyStat(st) {
-			const { atime, atimeMs, birthtime, birthtimeMs, blksize, blocks, ctime, ctimeMs, dev, gid, ino, mode, mtime, mtimeMs, nlink, rdev, size, uid } = st;
-			this.#atime = atime;
-			this.#atimeMs = atimeMs;
-			this.#birthtime = birthtime;
-			this.#birthtimeMs = birthtimeMs;
-			this.#blksize = blksize;
-			this.#blocks = blocks;
-			this.#ctime = ctime;
-			this.#ctimeMs = ctimeMs;
-			this.#dev = dev;
-			this.#gid = gid;
-			this.#ino = ino;
-			this.#mode = mode;
-			this.#mtime = mtime;
-			this.#mtimeMs = mtimeMs;
-			this.#nlink = nlink;
-			this.#rdev = rdev;
-			this.#size = size;
-			this.#uid = uid;
-			const ifmt = entToType(st);
-			this.#type = this.#type & IFMT_UNKNOWN | ifmt | LSTAT_CALLED;
-			if (ifmt !== UNKNOWN && ifmt !== IFDIR && ifmt !== IFLNK) this.#type |= ENOTDIR;
-		}
-		#onReaddirCB = [];
-		#readdirCBInFlight = false;
-		#callOnReaddirCB(children) {
-			this.#readdirCBInFlight = false;
-			const cbs = this.#onReaddirCB.slice();
-			this.#onReaddirCB.length = 0;
-			cbs.forEach((cb) => cb(null, children));
-		}
-		/**
-		* Standard node-style callback interface to get list of directory entries.
-		*
-		* If the Path cannot or does not contain any children, then an empty array
-		* is returned.
-		*
-		* Results are cached, and thus may be out of date if the filesystem is
-		* mutated.
-		*
-		* @param cb The callback called with (er, entries).  Note that the `er`
-		* param is somewhat extraneous, as all readdir() errors are handled and
-		* simply result in an empty set of entries being returned.
-		* @param allowZalgo Boolean indicating that immediately known results should
-		* *not* be deferred with `queueMicrotask`. Defaults to `false`. Release
-		* zalgo at your peril, the dark pony lord is devious and unforgiving.
-		*/
-		readdirCB(cb, allowZalgo = false) {
-			if (!this.canReaddir()) {
-				if (allowZalgo) cb(null, []);
-				else queueMicrotask(() => cb(null, []));
-				return;
-			}
-			const children = this.children();
-			if (this.calledReaddir()) {
-				const c = children.slice(0, children.provisional);
-				if (allowZalgo) cb(null, c);
-				else queueMicrotask(() => cb(null, c));
-				return;
-			}
-			this.#onReaddirCB.push(cb);
-			if (this.#readdirCBInFlight) return;
-			this.#readdirCBInFlight = true;
-			const fullpath = this.fullpath();
-			this.#fs.readdir(fullpath, { withFileTypes: true }, (er, entries) => {
-				if (er) {
-					this.#readdirFail(er.code);
-					children.provisional = 0;
-				} else {
-					for (const e of entries) this.#readdirAddChild(e, children);
-					this.#readdirSuccess(children);
-				}
-				this.#callOnReaddirCB(children.slice(0, children.provisional));
-			});
-		}
-		#asyncReaddirInFlight;
-		/**
-		* Return an array of known child entries.
-		*
-		* If the Path cannot or does not contain any children, then an empty array
-		* is returned.
-		*
-		* Results are cached, and thus may be out of date if the filesystem is
-		* mutated.
-		*/
-		async readdir() {
-			if (!this.canReaddir()) return [];
-			const children = this.children();
-			if (this.calledReaddir()) return children.slice(0, children.provisional);
-			const fullpath = this.fullpath();
-			if (this.#asyncReaddirInFlight) await this.#asyncReaddirInFlight;
-			else {
-				/* c8 ignore start */
-				let resolve = () => {};
-				/* c8 ignore stop */
-				this.#asyncReaddirInFlight = new Promise((res) => resolve = res);
-				try {
-					for (const e of await this.#fs.promises.readdir(fullpath, { withFileTypes: true })) this.#readdirAddChild(e, children);
-					this.#readdirSuccess(children);
-				} catch (er) {
-					this.#readdirFail(er.code);
-					children.provisional = 0;
-				}
-				this.#asyncReaddirInFlight = void 0;
-				resolve();
-			}
-			return children.slice(0, children.provisional);
-		}
-		/**
-		* synchronous {@link PathBase.readdir}
-		*/
-		readdirSync() {
-			if (!this.canReaddir()) return [];
-			const children = this.children();
-			if (this.calledReaddir()) return children.slice(0, children.provisional);
-			const fullpath = this.fullpath();
-			try {
-				for (const e of this.#fs.readdirSync(fullpath, { withFileTypes: true })) this.#readdirAddChild(e, children);
-				this.#readdirSuccess(children);
-			} catch (er) {
-				this.#readdirFail(er.code);
-				children.provisional = 0;
-			}
-			return children.slice(0, children.provisional);
-		}
-		canReaddir() {
-			if (this.#type & ENOCHILD) return false;
-			const ifmt = IFMT & this.#type;
-			/* c8 ignore start */
-			if (!(ifmt === UNKNOWN || ifmt === IFDIR || ifmt === IFLNK)) return false;
-			/* c8 ignore stop */
-			return true;
-		}
-		shouldWalk(dirs, walkFilter) {
-			return (this.#type & IFDIR) === IFDIR && !(this.#type & ENOCHILD) && !dirs.has(this) && (!walkFilter || walkFilter(this));
-		}
-		/**
-		* Return the Path object corresponding to path as resolved
-		* by realpath(3).
-		*
-		* If the realpath call fails for any reason, `undefined` is returned.
-		*
-		* Result is cached, and thus may be outdated if the filesystem is mutated.
-		* On success, returns a Path object.
-		*/
-		async realpath() {
-			if (this.#realpath) return this.#realpath;
-			if (896 & this.#type) return void 0;
-			try {
-				const rp = await this.#fs.promises.realpath(this.fullpath());
-				return this.#realpath = this.resolve(rp);
-			} catch (_) {
-				this.#markENOREALPATH();
-			}
-		}
-		/**
-		* Synchronous {@link realpath}
-		*/
-		realpathSync() {
-			if (this.#realpath) return this.#realpath;
-			if (896 & this.#type) return void 0;
-			try {
-				const rp = this.#fs.realpathSync(this.fullpath());
-				return this.#realpath = this.resolve(rp);
-			} catch (_) {
-				this.#markENOREALPATH();
-			}
-		}
-		/**
-		* Internal method to mark this Path object as the scurry cwd,
-		* called by {@link PathScurry#chdir}
-		*
-		* @internal
-		*/
-		[setAsCwd](oldCwd) {
-			if (oldCwd === this) return;
-			oldCwd.isCWD = false;
-			this.isCWD = true;
-			const changed = /* @__PURE__ */ new Set([]);
-			let rp = [];
-			let p = this;
-			while (p && p.parent) {
-				changed.add(p);
-				p.#relative = rp.join(this.sep);
-				p.#relativePosix = rp.join("/");
-				p = p.parent;
-				rp.push("..");
-			}
-			p = oldCwd;
-			while (p && p.parent && !changed.has(p)) {
-				p.#relative = void 0;
-				p.#relativePosix = void 0;
-				p = p.parent;
-			}
-		}
-	};
-	exports.PathBase = PathBase;
-	/**
-	* Path class used on win32 systems
-	*
-	* Uses `'\\'` as the path separator for returned paths, either `'\\'` or `'/'`
-	* as the path separator for parsing paths.
-	*/
-	var PathWin32 = class PathWin32 extends PathBase {
-		/**
-		* Separator for generating path strings.
-		*/
-		sep = "\\";
-		/**
-		* Separator for parsing path strings.
-		*/
-		splitSep = eitherSep;
-		/**
-		* Do not create new Path objects directly.  They should always be accessed
-		* via the PathScurry class or other methods on the Path class.
-		*
-		* @internal
-		*/
-		constructor(name, type = UNKNOWN, root, roots, nocase, children, opts) {
-			super(name, type, root, roots, nocase, children, opts);
-		}
-		/**
-		* @internal
-		*/
-		newChild(name, type = UNKNOWN, opts = {}) {
-			return new PathWin32(name, type, this.root, this.roots, this.nocase, this.childrenCache(), opts);
-		}
-		/**
-		* @internal
-		*/
-		getRootString(path) {
-			return node_path_1.win32.parse(path).root;
-		}
-		/**
-		* @internal
-		*/
-		getRoot(rootPath) {
-			rootPath = uncToDrive(rootPath.toUpperCase());
-			if (rootPath === this.root.name) return this.root;
-			for (const [compare, root] of Object.entries(this.roots)) if (this.sameRoot(rootPath, compare)) return this.roots[rootPath] = root;
-			return this.roots[rootPath] = new PathScurryWin32(rootPath, this).root;
-		}
-		/**
-		* @internal
-		*/
-		sameRoot(rootPath, compare = this.root.name) {
-			rootPath = rootPath.toUpperCase().replace(/\//g, "\\").replace(uncDriveRegexp, "$1\\");
-			return rootPath === compare;
-		}
-	};
-	exports.PathWin32 = PathWin32;
-	/**
-	* Path class used on all posix systems.
-	*
-	* Uses `'/'` as the path separator.
-	*/
-	var PathPosix = class PathPosix extends PathBase {
-		/**
-		* separator for parsing path strings
-		*/
-		splitSep = "/";
-		/**
-		* separator for generating path strings
-		*/
-		sep = "/";
-		/**
-		* Do not create new Path objects directly.  They should always be accessed
-		* via the PathScurry class or other methods on the Path class.
-		*
-		* @internal
-		*/
-		constructor(name, type = UNKNOWN, root, roots, nocase, children, opts) {
-			super(name, type, root, roots, nocase, children, opts);
-		}
-		/**
-		* @internal
-		*/
-		getRootString(path) {
-			return path.startsWith("/") ? "/" : "";
-		}
-		/**
-		* @internal
-		*/
-		getRoot(_rootPath) {
-			return this.root;
-		}
-		/**
-		* @internal
-		*/
-		newChild(name, type = UNKNOWN, opts = {}) {
-			return new PathPosix(name, type, this.root, this.roots, this.nocase, this.childrenCache(), opts);
-		}
-	};
-	exports.PathPosix = PathPosix;
-	/**
-	* The base class for all PathScurry classes, providing the interface for path
-	* resolution and filesystem operations.
-	*
-	* Typically, you should *not* instantiate this class directly, but rather one
-	* of the platform-specific classes, or the exported {@link PathScurry} which
-	* defaults to the current platform.
-	*/
-	var PathScurryBase = class {
-		/**
-		* The root Path entry for the current working directory of this Scurry
-		*/
-		root;
-		/**
-		* The string path for the root of this Scurry's current working directory
-		*/
-		rootPath;
-		/**
-		* A collection of all roots encountered, referenced by rootPath
-		*/
-		roots;
-		/**
-		* The Path entry corresponding to this PathScurry's current working directory.
-		*/
-		cwd;
-		#resolveCache;
-		#resolvePosixCache;
-		#children;
-		/**
-		* Perform path comparisons case-insensitively.
-		*
-		* Defaults true on Darwin and Windows systems, false elsewhere.
-		*/
-		nocase;
-		#fs;
-		/**
-		* This class should not be instantiated directly.
-		*
-		* Use PathScurryWin32, PathScurryDarwin, PathScurryPosix, or PathScurry
-		*
-		* @internal
-		*/
-		constructor(cwd = process.cwd(), pathImpl, sep, { nocase, childrenCacheSize = 16384, fs = defaultFS } = {}) {
-			this.#fs = fsFromOption(fs);
-			if (cwd instanceof URL || cwd.startsWith("file://")) cwd = (0, node_url_1.fileURLToPath)(cwd);
-			const cwdPath = pathImpl.resolve(cwd);
-			this.roots = Object.create(null);
-			this.rootPath = this.parseRootPath(cwdPath);
-			this.#resolveCache = new ResolveCache();
-			this.#resolvePosixCache = new ResolveCache();
-			this.#children = new ChildrenCache(childrenCacheSize);
-			const split = cwdPath.substring(this.rootPath.length).split(sep);
-			if (split.length === 1 && !split[0]) split.pop();
-			/* c8 ignore start */
-			if (nocase === void 0) throw new TypeError("must provide nocase setting to PathScurryBase ctor");
-			/* c8 ignore stop */
-			this.nocase = nocase;
-			this.root = this.newRoot(this.#fs);
-			this.roots[this.rootPath] = this.root;
-			let prev = this.root;
-			let len = split.length - 1;
-			const joinSep = pathImpl.sep;
-			let abs = this.rootPath;
-			let sawFirst = false;
-			for (const part of split) {
-				const l = len--;
-				prev = prev.child(part, {
-					relative: new Array(l).fill("..").join(joinSep),
-					relativePosix: new Array(l).fill("..").join("/"),
-					fullpath: abs += (sawFirst ? "" : joinSep) + part
-				});
-				sawFirst = true;
-			}
-			this.cwd = prev;
-		}
-		/**
-		* Get the depth of a provided path, string, or the cwd
-		*/
-		depth(path = this.cwd) {
-			if (typeof path === "string") path = this.cwd.resolve(path);
-			return path.depth();
-		}
-		/**
-		* Return the cache of child entries.  Exposed so subclasses can create
-		* child Path objects in a platform-specific way.
-		*
-		* @internal
-		*/
-		childrenCache() {
-			return this.#children;
-		}
-		/**
-		* Resolve one or more path strings to a resolved string
-		*
-		* Same interface as require('path').resolve.
-		*
-		* Much faster than path.resolve() when called multiple times for the same
-		* path, because the resolved Path objects are cached.  Much slower
-		* otherwise.
-		*/
-		resolve(...paths) {
-			let r = "";
-			for (let i = paths.length - 1; i >= 0; i--) {
-				const p = paths[i];
-				if (!p || p === ".") continue;
-				r = r ? `${p}/${r}` : p;
-				if (this.isAbsolute(p)) break;
-			}
-			const cached = this.#resolveCache.get(r);
-			if (cached !== void 0) return cached;
-			const result = this.cwd.resolve(r).fullpath();
-			this.#resolveCache.set(r, result);
-			return result;
-		}
-		/**
-		* Resolve one or more path strings to a resolved string, returning
-		* the posix path.  Identical to .resolve() on posix systems, but on
-		* windows will return a forward-slash separated UNC path.
-		*
-		* Same interface as require('path').resolve.
-		*
-		* Much faster than path.resolve() when called multiple times for the same
-		* path, because the resolved Path objects are cached.  Much slower
-		* otherwise.
-		*/
-		resolvePosix(...paths) {
-			let r = "";
-			for (let i = paths.length - 1; i >= 0; i--) {
-				const p = paths[i];
-				if (!p || p === ".") continue;
-				r = r ? `${p}/${r}` : p;
-				if (this.isAbsolute(p)) break;
-			}
-			const cached = this.#resolvePosixCache.get(r);
-			if (cached !== void 0) return cached;
-			const result = this.cwd.resolve(r).fullpathPosix();
-			this.#resolvePosixCache.set(r, result);
-			return result;
-		}
-		/**
-		* find the relative path from the cwd to the supplied path string or entry
-		*/
-		relative(entry = this.cwd) {
-			if (typeof entry === "string") entry = this.cwd.resolve(entry);
-			return entry.relative();
-		}
-		/**
-		* find the relative path from the cwd to the supplied path string or
-		* entry, using / as the path delimiter, even on Windows.
-		*/
-		relativePosix(entry = this.cwd) {
-			if (typeof entry === "string") entry = this.cwd.resolve(entry);
-			return entry.relativePosix();
-		}
-		/**
-		* Return the basename for the provided string or Path object
-		*/
-		basename(entry = this.cwd) {
-			if (typeof entry === "string") entry = this.cwd.resolve(entry);
-			return entry.name;
-		}
-		/**
-		* Return the dirname for the provided string or Path object
-		*/
-		dirname(entry = this.cwd) {
-			if (typeof entry === "string") entry = this.cwd.resolve(entry);
-			return (entry.parent || entry).fullpath();
-		}
-		async readdir(entry = this.cwd, opts = { withFileTypes: true }) {
-			if (typeof entry === "string") entry = this.cwd.resolve(entry);
-			else if (!(entry instanceof PathBase)) {
-				opts = entry;
-				entry = this.cwd;
-			}
-			const { withFileTypes } = opts;
-			if (!entry.canReaddir()) return [];
-			else {
-				const p = await entry.readdir();
-				return withFileTypes ? p : p.map((e) => e.name);
-			}
-		}
-		readdirSync(entry = this.cwd, opts = { withFileTypes: true }) {
-			if (typeof entry === "string") entry = this.cwd.resolve(entry);
-			else if (!(entry instanceof PathBase)) {
-				opts = entry;
-				entry = this.cwd;
-			}
-			const { withFileTypes = true } = opts;
-			if (!entry.canReaddir()) return [];
-			else if (withFileTypes) return entry.readdirSync();
-			else return entry.readdirSync().map((e) => e.name);
-		}
-		/**
-		* Call lstat() on the string or Path object, and update all known
-		* information that can be determined.
-		*
-		* Note that unlike `fs.lstat()`, the returned value does not contain some
-		* information, such as `mode`, `dev`, `nlink`, and `ino`.  If that
-		* information is required, you will need to call `fs.lstat` yourself.
-		*
-		* If the Path refers to a nonexistent file, or if the lstat call fails for
-		* any reason, `undefined` is returned.  Otherwise the updated Path object is
-		* returned.
-		*
-		* Results are cached, and thus may be out of date if the filesystem is
-		* mutated.
-		*/
-		async lstat(entry = this.cwd) {
-			if (typeof entry === "string") entry = this.cwd.resolve(entry);
-			return entry.lstat();
-		}
-		/**
-		* synchronous {@link PathScurryBase.lstat}
-		*/
-		lstatSync(entry = this.cwd) {
-			if (typeof entry === "string") entry = this.cwd.resolve(entry);
-			return entry.lstatSync();
-		}
-		async readlink(entry = this.cwd, { withFileTypes } = { withFileTypes: false }) {
-			if (typeof entry === "string") entry = this.cwd.resolve(entry);
-			else if (!(entry instanceof PathBase)) {
-				withFileTypes = entry.withFileTypes;
-				entry = this.cwd;
-			}
-			const e = await entry.readlink();
-			return withFileTypes ? e : e?.fullpath();
-		}
-		readlinkSync(entry = this.cwd, { withFileTypes } = { withFileTypes: false }) {
-			if (typeof entry === "string") entry = this.cwd.resolve(entry);
-			else if (!(entry instanceof PathBase)) {
-				withFileTypes = entry.withFileTypes;
-				entry = this.cwd;
-			}
-			const e = entry.readlinkSync();
-			return withFileTypes ? e : e?.fullpath();
-		}
-		async realpath(entry = this.cwd, { withFileTypes } = { withFileTypes: false }) {
-			if (typeof entry === "string") entry = this.cwd.resolve(entry);
-			else if (!(entry instanceof PathBase)) {
-				withFileTypes = entry.withFileTypes;
-				entry = this.cwd;
-			}
-			const e = await entry.realpath();
-			return withFileTypes ? e : e?.fullpath();
-		}
-		realpathSync(entry = this.cwd, { withFileTypes } = { withFileTypes: false }) {
-			if (typeof entry === "string") entry = this.cwd.resolve(entry);
-			else if (!(entry instanceof PathBase)) {
-				withFileTypes = entry.withFileTypes;
-				entry = this.cwd;
-			}
-			const e = entry.realpathSync();
-			return withFileTypes ? e : e?.fullpath();
-		}
-		async walk(entry = this.cwd, opts = {}) {
-			if (typeof entry === "string") entry = this.cwd.resolve(entry);
-			else if (!(entry instanceof PathBase)) {
-				opts = entry;
-				entry = this.cwd;
-			}
-			const { withFileTypes = true, follow = false, filter, walkFilter } = opts;
-			const results = [];
-			if (!filter || filter(entry)) results.push(withFileTypes ? entry : entry.fullpath());
-			const dirs = /* @__PURE__ */ new Set();
-			const walk = (dir, cb) => {
-				dirs.add(dir);
-				dir.readdirCB((er, entries) => {
-					/* c8 ignore start */
-					if (er) return cb(er);
-					/* c8 ignore stop */
-					let len = entries.length;
-					if (!len) return cb();
-					const next = () => {
-						if (--len === 0) cb();
+			return i(), e;
+		}, Qi = (r, t) => {
+			let e = 1, s = (h) => ({
+				t: "split",
+				id: e++,
+				out: h
+			}), i = (h, a) => h.reduceRight((l, c) => n(c, l), a), n = (h, a) => {
+				switch (h.t) {
+					case "lit":
+						let f = t ? As(h.ch) : void 0;
+						return {
+							t: "lit",
+							id: e++,
+							ch: h.ch,
+							re: f,
+							next: a
+						};
+					case "any":
+					case "star": return {
+						t: h.t,
+						id: e++,
+						next: a
 					};
-					for (const e of entries) {
-						if (!filter || filter(e)) results.push(withFileTypes ? e : e.fullpath());
-						if (follow && e.isSymbolicLink()) e.realpath().then((r) => r?.isUnknown() ? r.lstat() : r).then((r) => r?.shouldWalk(dirs, walkFilter) ? walk(r, next) : next());
-						else if (e.shouldWalk(dirs, walkFilter)) walk(e, next);
-						else next();
-					}
-				}, true);
+					case "class": return {
+						t: "class",
+						id: e++,
+						re: h.re,
+						next: a
+					};
+				}
+				let l = (f) => h.alts.map((p) => i(p, f));
+				switch (h.type) {
+					case "@": return s(l(a));
+					case "?": return s([a, ...l(a)]);
+					case "!": return {
+						t: "neg",
+						id: e++,
+						sub: s(l(Ae)),
+						next: a
+					};
+				}
+				let c = s([]), u = s(l(c));
+				return c.out.push(a, u), h.type === "*" ? c : u;
 			};
-			const start = entry;
-			return new Promise((res, rej) => {
-				walk(start, (er) => {
-					/* c8 ignore start */
-					if (er) return rej(er);
-					/* c8 ignore stop */
-					res(results);
-				});
-			});
-		}
-		walkSync(entry = this.cwd, opts = {}) {
-			if (typeof entry === "string") entry = this.cwd.resolve(entry);
-			else if (!(entry instanceof PathBase)) {
-				opts = entry;
-				entry = this.cwd;
-			}
-			const { withFileTypes = true, follow = false, filter, walkFilter } = opts;
-			const results = [];
-			if (!filter || filter(entry)) results.push(withFileTypes ? entry : entry.fullpath());
-			const dirs = /* @__PURE__ */ new Set([entry]);
-			for (const dir of dirs) {
-				const entries = dir.readdirSync();
-				for (const e of entries) {
-					if (!filter || filter(e)) results.push(withFileTypes ? e : e.fullpath());
-					let r = e;
-					if (e.isSymbolicLink()) {
-						if (!(follow && (r = e.realpathSync()))) continue;
-						if (r.isUnknown()) r.lstatSync();
-					}
-					if (r.shouldWalk(dirs, walkFilter)) dirs.add(r);
-				}
-			}
-			return results;
-		}
-		/**
-		* Support for `for await`
-		*
-		* Alias for {@link PathScurryBase.iterate}
-		*
-		* Note: As of Node 19, this is very slow, compared to other methods of
-		* walking.  Consider using {@link PathScurryBase.stream} if memory overhead
-		* and backpressure are concerns, or {@link PathScurryBase.walk} if not.
-		*/
-		[Symbol.asyncIterator]() {
-			return this.iterate();
-		}
-		iterate(entry = this.cwd, options = {}) {
-			if (typeof entry === "string") entry = this.cwd.resolve(entry);
-			else if (!(entry instanceof PathBase)) {
-				options = entry;
-				entry = this.cwd;
-			}
-			return this.stream(entry, options)[Symbol.asyncIterator]();
-		}
-		/**
-		* Iterating over a PathScurry performs a synchronous walk.
-		*
-		* Alias for {@link PathScurryBase.iterateSync}
-		*/
-		[Symbol.iterator]() {
-			return this.iterateSync();
-		}
-		*iterateSync(entry = this.cwd, opts = {}) {
-			if (typeof entry === "string") entry = this.cwd.resolve(entry);
-			else if (!(entry instanceof PathBase)) {
-				opts = entry;
-				entry = this.cwd;
-			}
-			const { withFileTypes = true, follow = false, filter, walkFilter } = opts;
-			if (!filter || filter(entry)) yield withFileTypes ? entry : entry.fullpath();
-			const dirs = /* @__PURE__ */ new Set([entry]);
-			for (const dir of dirs) {
-				const entries = dir.readdirSync();
-				for (const e of entries) {
-					if (!filter || filter(e)) yield withFileTypes ? e : e.fullpath();
-					let r = e;
-					if (e.isSymbolicLink()) {
-						if (!(follow && (r = e.realpathSync()))) continue;
-						if (r.isUnknown()) r.lstatSync();
-					}
-					if (r.shouldWalk(dirs, walkFilter)) dirs.add(r);
-				}
-			}
-		}
-		stream(entry = this.cwd, opts = {}) {
-			if (typeof entry === "string") entry = this.cwd.resolve(entry);
-			else if (!(entry instanceof PathBase)) {
-				opts = entry;
-				entry = this.cwd;
-			}
-			const { withFileTypes = true, follow = false, filter, walkFilter } = opts;
-			const results = new minipass_1.Minipass({ objectMode: true });
-			if (!filter || filter(entry)) results.write(withFileTypes ? entry : entry.fullpath());
-			const dirs = /* @__PURE__ */ new Set();
-			const queue = [entry];
-			let processing = 0;
-			const process = () => {
-				let paused = false;
-				while (!paused) {
-					const dir = queue.shift();
-					if (!dir) {
-						if (processing === 0) results.end();
+			return [i(r, Ae), e];
+		}, tn = (r) => {
+			let t = [], e = /* @__PURE__ */ new Set(), s = (n) => n.t === "match" ? "match" : String(n.id), i = (n, o) => {
+				if (n.t === "match" || e.has(n)) return;
+				e.add(n);
+				let h = (a) => t.push(`${o}${n.id}: ${a}`);
+				switch (n.t) {
+					case "split":
+						h(`split -> ${n.out.map(s).join(", ")}`);
+						for (let a of n.out) i(a, o);
 						return;
+					case "neg": return h(`!(${s(n.sub)}) -> ${s(n.next)}`), i(n.sub, o + "  "), i(n.next, o);
+					case "lit":
+						h(`${JSON.stringify(n.ch)} -> ${s(n.next)}`);
+						break;
+					case "class":
+						h(`${n.re} -> ${s(n.next)}`);
+						break;
+					default: h(`${n.t === "any" ? "?" : "*"} -> ${s(n.next)}`);
+				}
+				i(n.next, o);
+			};
+			return i(r, ""), [`start -> ${s(r)}`, ...t].join(`
+`);
+		}, Re = class {
+			gen;
+			threads = [];
+			match = !1;
+			runs = [];
+			ids = [];
+			constructor(t) {
+				this.gen = t;
+			}
+			get dead() {
+				return !this.threads.length && !this.match && !this.runs.length;
+			}
+		}, Ts = (r, t) => r.ids.length !== t.ids.length || r.runs.length !== t.runs.length || r.ids.some((e, s) => e !== t.ids[s]) ? !1 : r.runs.every((e) => t.runs.some((s) => s.neg === e.neg && Ts(s.state, e.state))), xs = (r) => ({
+			has: new Float64Array(r),
+			seen: new Float64Array(r),
+			gen: 0
+		}), dt = class {
+			dots;
+			dotStart;
+			#t;
+			constructor(t, e, s) {
+				this.dots = t, this.dotStart = e, this.#t = s;
+			}
+			state() {
+				return new Re(++this.#t.gen);
+			}
+			done(t) {
+				return t.ids = t.threads.map((e) => e.id).sort((e, s) => e - s), t.match && t.ids.unshift(Ae.id), t;
+			}
+			#n(t, e) {
+				let { seen: s } = this.#t;
+				return s[e.id] === t.gen ? !1 : (s[e.id] = t.gen, !0);
+			}
+			#i(t, e) {
+				let { has: s } = this.#t;
+				return s[e.id] === t.gen ? !1 : (s[e.id] = t.gen, t.threads.push(e), !0);
+			}
+			restricted(t, e) {
+				return e && (this.dots || this.dotStart && t === 0);
+			}
+			add(t, e, s, i) {
+				switch (e.t) {
+					case "split":
+						if (!this.#n(t, e)) return;
+						for (let o of e.out) this.add(t, o, s, i);
+						return;
+					case "neg":
+						if (!this.#n(t, e)) return;
+						let n = this.state();
+						return this.add(n, e.sub, s, !1), this.done(n), this.addRun(t, {
+							t: "run",
+							neg: e,
+							state: n
+						}, s, i);
+					case "star":
+						if (this.restricted(s, i)) return;
+						this.#i(t, e) && this.add(t, e.next, s, i);
+						return;
+					case "match":
+						t.match = !0;
+						return;
+					default: this.#i(t, e);
+				}
+			}
+			addRun(t, e, s, i) {
+				for (let n of t.runs) if (n.neg === e.neg && Ts(n.state, e.state)) return;
+				t.runs.push(e), e.state.match || this.add(t, e.neg.next, s, i);
+			}
+			step(t, e, s, i) {
+				let n = this.state();
+				for (let o of t.threads) switch (o.t) {
+					case "lit":
+						Fe(o, e) && this.add(n, o.next, s + 1, i);
+						break;
+					case "any":
+						this.restricted(s, i) || this.add(n, o.next, s + 1, i);
+						break;
+					case "class":
+						!this.restricted(s, i) && o.re.test(e) && this.add(n, o.next, s + 1, i);
+						break;
+					case "star": this.restricted(s, i) || this.add(n, o, s + 1, i);
+				}
+				if (!this.restricted(s, i)) for (let o of t.runs) {
+					if (o.state.dead) {
+						this.addRun(n, o, s + 1, i);
+						continue;
 					}
-					processing++;
-					dirs.add(dir);
-					const onReaddir = (er, entries, didRealpaths = false) => {
-						/* c8 ignore start */
-						if (er) return results.emit("error", er);
-						/* c8 ignore stop */
-						if (follow && !didRealpaths) {
-							const promises = [];
-							for (const e of entries) if (e.isSymbolicLink()) promises.push(e.realpath().then((r) => r?.isUnknown() ? r.lstat() : r));
-							if (promises.length) {
-								Promise.all(promises).then(() => onReaddir(null, entries, true));
-								return;
+					let h = this.step(o.state, e, s, !1);
+					this.addRun(n, {
+						t: "run",
+						neg: o.neg,
+						state: h
+					}, s + 1, i);
+				}
+				return this.done(n);
+			}
+		}, Fs = (r) => {
+			let t = r.ids.join();
+			if (!r.runs.length) return t;
+			return `${t}|${r.runs.map((s) => `${s.neg.id}(${Fs(s.state)})`).sort().join("|")}`;
+		}, en = 1 << 18, Pe = class {
+			#t;
+			#n = /* @__PURE__ */ new Map();
+			#i = 0;
+			#o;
+			#r;
+			#d;
+			#f;
+			constructor(t, e) {
+				this.#t = t, this.#d = new dt(!1, !1, e), this.#f = new dt(!1, !0, e);
+			}
+			#u(t) {
+				return {
+					state: t,
+					match: t.match,
+					dead: t.dead,
+					next: /* @__PURE__ */ new Map()
+				};
+			}
+			#h(t) {
+				let e = Fs(t), s = this.#n.get(e);
+				if (s) return s;
+				this.#i > en && this.#m();
+				let i = this.#u(t);
+				return this.#n.set(e, i), this.#i += e.length + 1, i;
+			}
+			#m() {
+				this.#n.clear(), this.#i = 0, this.#o = void 0, this.#r = void 0;
+			}
+			start(t) {
+				if (t) {
+					if (this.#r) return this.#r;
+					let s = this.#f.state();
+					return this.#f.add(s, this.#t, 0, !0), this.#r = this.#u(this.#f.done(s));
+				}
+				if (this.#o) return this.#o;
+				let e = this.#d.state();
+				return this.#d.add(e, this.#t, 0, !0), this.#o = this.#h(this.#d.done(e));
+			}
+			next(t, e) {
+				let s = e.charCodeAt(0), i = s < 128 ? void 0 : t.next.get(e);
+				if (i) return i;
+				let n = t === this.#r ? this.#h(this.#f.step(t.state, e, 0, !0)) : this.#h(this.#d.step(t.state, e, 1, !0));
+				return s < 128 ? (t.ascii || (t.ascii = new Array(128), this.#i += 128), t.ascii[s] = n) : t.next.set(e, n), this.#i++, n;
+			}
+		}, sn = (r) => {
+			let t = [];
+			for (let e = r; e.t !== "match"; e = e.next) {
+				if (e.t === "split" || e.t === "neg") return;
+				t.push(e);
+			}
+			return t;
+		}, nn = (r, t, e, s) => {
+			let i = 0, n = e, o = -1, h = 0;
+			for (; n < s;) {
+				let a = r[i];
+				if (a?.t === "star") {
+					o = i++, h = n;
+					continue;
+				}
+				let l = t[n];
+				if (a && (a.t === "any" || a.t === "lit" && Fe(a, l) || a.t === "class" && a.re.test(l))) {
+					i++, n++;
+					continue;
+				}
+				if (o === -1) return !1;
+				i = o + 1, n = ++h;
+			}
+			for (; r[i]?.t === "star";) i++;
+			return i === r.length;
+		}, js = (r) => {
+			let t = 0, e = 0;
+			for (let s of r) {
+				let [i, n] = rn(s);
+				t += i, e += n;
+			}
+			return [t, e];
+		}, rn = (r) => {
+			if (r.t === "star") return [0, 1 / 0];
+			if (r.t !== "ext") return [1, 1];
+			if (r.type === "!") return [0, 1 / 0];
+			let t = r.alts.map(js), e = Math.min(...t.map((n) => n[0])), s = Math.max(...t.map((n) => n[1])), i = s === 0 ? 0 : 1 / 0;
+			return r.type === "@" ? [e, s] : r.type === "?" ? [0, s] : r.type === "*" ? [0, i] : [e, i];
+		}, Cs = (r, t, e) => {
+			for (let s = 0; s < r.length; s++) if (!Fe(r[s], t[e + s])) return !1;
+			return !0;
+		}, on = /[/\ud800-\udfff]/, hn = /[\ud800-\udfff]/, Lt = (r) => hn.test(r) ? [...r] : r, Ms = (r) => {
+			if (r.includes("/")) throw new Error("can only match a single path portion, got: " + r);
+		}, Te = class {
+			pattern;
+			options;
+			#t;
+			#n;
+			#i;
+			#o;
+			#r;
+			#d = !1;
+			#f;
+			#u;
+			#h = !1;
+			#m = 0;
+			#l = 1 / 0;
+			#a = [];
+			#s = [];
+			#b;
+			#E;
+			#y = !1;
+			#g;
+			#w;
+			constructor(t, e = {}) {
+				if (t.includes("/")) throw new Error("can only match a single path portion, got pattern: " + t);
+				this.pattern = t, this.options = e;
+				let { nocase: s = !1, noext: i = !1, normalize: n } = e;
+				this.#w = n === !0 ? "NFC" : n || void 0;
+				let o = /^[?*+@]\(\)$/.test(t), h = Ji(t, s, i || o, this.#w, e.rangeMark), [a] = Rs(h, Zi(h), 0, h.length, !0);
+				this.#w && (a = Ps(a, this.#w));
+				let [l, c] = Qi(a, s);
+				if (this.#t = l, this.#n = c, a.every((u) => u.t === "lit")) this.#r = a.map((u) => u.ch).join(""), this.#d = s;
+				else {
+					let u = (g) => g.t !== "lit" ? void 0 : s ? {
+						ch: g.ch,
+						re: As(g.ch)
+					} : { ch: g.ch };
+					for (let g of a) {
+						let d = u(g);
+						if (!d) break;
+						this.#a.push(d);
+					}
+					for (let g = a.length - 1; g >= 0; g--) {
+						let d = u(a[g]);
+						if (!d) break;
+						this.#s.unshift(d);
+					}
+					this.#y = !!(this.#a.length || this.#s.length), s || (this.#b = this.#a.map((g) => g.ch).join(""), this.#E = this.#s.map((g) => g.ch).join("")), this.#u = sn(this.#t)?.slice(this.#a.length, -this.#s.length || void 0), this.#h = !!this.#u?.every((g) => g.t === "star" || g.t === "any");
+					let [f, p] = js(a);
+					this.#m = f, this.#l = p;
+				}
+			}
+			test(t) {
+				return this.#w ? (Ms(t), this.#p(t.normalize(this.#w))) : on.test(t) ? (Ms(t), this.#p(t, [...t])) : this.#p(t, t);
+			}
+			testUnchecked(t) {
+				return this.#p(this.#w ? t.normalize(this.#w) : t);
+			}
+			#p(t, e) {
+				if (this.#r !== void 0) return this.#d ? (this.#f ??= ks(this.#r)).test(t) : t === this.#r;
+				let s = this.#m, i = this.#l;
+				if (e === void 0) {
+					let c = t.length, u = c + 1 >> 1;
+					if (c < s || u > i) return !1;
+					(u < s || c > i) && (e = Lt(t));
+				}
+				if (e !== void 0 && (e.length < s || e.length > i)) return !1;
+				let n = this.#a.length;
+				if (this.#y) if (this.#b !== void 0 && this.#E !== void 0) {
+					if (!t.startsWith(this.#b) || !t.endsWith(this.#E)) return !1;
+				} else {
+					e ??= Lt(t);
+					let c = e.length - this.#s.length;
+					if (!Cs(this.#a, e, 0) || !Cs(this.#s, e, c)) return !1;
+				}
+				let o = !this.options.dot && t.startsWith(".");
+				if (this.#u) {
+					if (t === "." || t === ".." || o && !n) return !1;
+					if (this.#h) return !0;
+					e ??= Lt(t);
+					let c = e.length - this.#s.length;
+					return nn(this.#u, e, n, c);
+				}
+				if (e ??= Lt(t), t === "." || t === "..") {
+					this.#i ??= xs(this.#n);
+					let c = this.#o ??= new dt(!0, !1, this.#i), u = c.state();
+					c.add(u, this.#t, 0, !0);
+					let f = c.done(u);
+					for (let p = 0; p < e.length; p++) f = c.step(f, e[p], p, !0);
+					return f.match;
+				}
+				this.#i ??= xs(this.#n);
+				let h = this.#g ??= new Pe(this.#t, this.#i), a = h.start(o), l = e === t;
+				for (let c = 0; c < e.length; c++) {
+					if (a.dead) return !1;
+					let u = l ? t.charCodeAt(c) : e[c].charCodeAt(0);
+					a = a.ascii?.[u] ?? h.next(a, e[c]);
+				}
+				return a.match;
+			}
+			toString() {
+				return tn(this.#t);
+			}
+		};
+		Wt.Matcher = Te;
+	});
+	var Ds = C((zt) => {
+		"use strict";
+		Object.defineProperty(zt, "__esModule", { value: !0 });
+		zt.assertValidPattern = void 0;
+		var an = 65536, ln = (r) => {
+			if (typeof r != "string") throw new TypeError("invalid pattern");
+			if (r.length > an) throw new TypeError("pattern is too long");
+		};
+		zt.assertValidPattern = ln;
+	});
+	var je = C((Bt) => {
+		"use strict";
+		Object.defineProperty(Bt, "__esModule", { value: !0 });
+		Bt.escape = void 0;
+		var cn = (r, { windowsPathsNoEscape: t = !1, magicalBraces: e = !1 } = {}) => e ? t ? r.replace(/[?*()[\]{}]/g, "[$&]") : r.replace(/[?*()[\]\\{}]/g, "\\$&") : t ? r.replace(/[?*()[\]]/g, "[$&]") : r.replace(/[?*()[\]\\]/g, "\\$&");
+		Bt.escape = cn;
+	});
+	var Ne = C((Gt) => {
+		"use strict";
+		Object.defineProperty(Gt, "__esModule", { value: !0 });
+		Gt.unescape = void 0;
+		var un = (r, { windowsPathsNoEscape: t = !1, magicalBraces: e = !0 } = {}) => e ? t ? r.replace(/\[([^/\\])\]/g, "$1") : r.replace(/((?!\\).|^)\[([^/\\])\]/g, "$1$2").replace(/\\([^/])/g, "$1") : t ? r.replace(/\[([^/\\{}])\]/g, "$1") : r.replace(/((?!\\).|^)\[([^/\\{}])\]/g, "$1$2").replace(/\\([^/{}])/g, "$1");
+		Gt.unescape = un;
+	});
+	var Y = C((w) => {
+		"use strict";
+		Object.defineProperty(w, "__esModule", { value: !0 });
+		w.unescape = w.escape = w.Minimatch = w.match = w.braceExpand = w.defaults = w.filter = w.GLOBSTAR = w.sep = w.minimatch = void 0;
+		var fn = vs(), Ls = Ns(), Ut = Ds(), dn = je(), pn = Ne(), mn = (r, t, e = {}) => ((0, Ut.assertValidPattern)(t), !e.nocomment && t.charAt(0) === "#" ? !1 : wn(t, e).match(r));
+		w.minimatch = mn;
+		var ot = /* @__PURE__ */ new Map(), gn = 256, wn = (r, t) => {
+			let e = r + "\0" + JSON.stringify(t), s = ot.get(e);
+			return s ? ot.delete(e) : (s = new ht(r, { ...t }), ot.size >= gn && ot.delete(ot.keys().next().value)), ot.set(e, s), s;
+		}, $s = typeof process == "object" && process ? process.env?.__MINIMATCH_TESTING_PLATFORM__ || process.platform : "posix", Ws = {
+			win32: { sep: "\\" },
+			posix: { sep: "/" }
+		};
+		w.sep = $s === "win32" ? Ws.win32.sep : Ws.posix.sep;
+		w.minimatch.sep = w.sep;
+		w.GLOBSTAR = Symbol("globstar **");
+		w.minimatch.GLOBSTAR = w.GLOBSTAR;
+		var bn = (r, t = {}) => (e) => (0, w.minimatch)(e, r, t);
+		w.filter = bn;
+		w.minimatch.filter = w.filter;
+		var q = (r, t = {}) => Object.assign({}, r, t), yn = (r) => {
+			if (!r || typeof r != "object" || !Object.keys(r).length) return w.minimatch;
+			let t = w.minimatch;
+			return Object.assign((s, i, n = {}) => t(s, i, q(r, n)), {
+				Minimatch: class extends t.Minimatch {
+					constructor(i, n = {}) {
+						super(i, q(r, n));
+					}
+					static defaults(i) {
+						return t.defaults(q(r, i)).Minimatch;
+					}
+				},
+				unescape: (s, i = {}) => t.unescape(s, q(r, i)),
+				escape: (s, i = {}) => t.escape(s, q(r, i)),
+				filter: (s, i = {}) => t.filter(s, q(r, i)),
+				defaults: (s) => t.defaults(q(r, s)),
+				braceExpand: (s, i = {}) => t.braceExpand(s, q(r, i)),
+				match: (s, i, n = {}) => t.match(s, i, q(r, n)),
+				sep: t.sep,
+				GLOBSTAR: w.GLOBSTAR
+			});
+		};
+		w.defaults = yn;
+		w.minimatch.defaults = w.defaults;
+		var Sn = (r, t = {}) => ((0, Ut.assertValidPattern)(r), t.nobrace || !/\{(?:(?!\{).)*\}/.test(r) ? [r] : (0, fn.expand)(r, { max: t.braceExpandMax }));
+		w.braceExpand = Sn;
+		w.minimatch.braceExpand = w.braceExpand;
+		var vn = 100, _n = /(?<![\\$])\{(-?\d+)\.\.(-?\d+)\}/g, En = (r, t, e = {}) => {
+			let s = new ht(t, e);
+			return r = r.filter((i) => s.match(i)), s.options.nonull && !r.length && r.push(t), r;
+		};
+		w.match = En;
+		w.minimatch.match = w.match;
+		var zs = /[?*]|[+@!]\(.*?\)|\[|\]/, Us = (r, t) => {
+			let e = t + 1;
+			(r.charAt(e) === "!" || r.charAt(e) === "^") && e++;
+			let s = !1;
+			for (; e < r.length; e++) {
+				let i = r.charAt(e);
+				if (i === "]" && s) return e;
+				s = !0, i === "\\" && e++;
+			}
+			return -1;
+		}, On = (r, t) => {
+			if (!t && (r === "+()" || r === "@()")) return r;
+			let e = "";
+			for (let s = 0; s < r.length; s++) {
+				let i = r.charAt(s);
+				if (i === "\\") e += r.charAt(++s) || i;
+				else {
+					if (i === "*" || i === "?") return;
+					if (i === "[") {
+						let n = Us(r, s);
+						if (n === -1) {
+							e += i;
+							continue;
+						}
+						let o = r.slice(s + 1, n);
+						if (o.startsWith("\\") && (o = o.slice(1)), [...o].length !== 1 || "!^".includes(r.charAt(s + 1))) return;
+						e += o, s = n;
+					} else {
+						if (!t && "+@!".includes(i) && r.charAt(s + 1) === "(" && r.includes(")", s + 2)) return;
+						e += i;
+					}
+				}
+			}
+			return e;
+		}, xn = (r) => {
+			if (/^[?*+@]\(\)$/.test(r) || r.includes("[:")) return !1;
+			let t = 0;
+			for (let e = 0; e < r.length; e++) {
+				let s = r.charAt(e);
+				if (s === "\\") {
+					if (++e === r.length) return !1;
+				} else if (s === "[") {
+					let i = Us(r, e);
+					i !== -1 && (e = i);
+				} else if ("+@!?*".includes(s) && r.charAt(e + 1) === "(") t++, e++;
+				else if (s === ")") {
+					if (!t--) return !1;
+				} else if (s === "|" && !t) return !1;
+			}
+			return !t;
+		}, De, Bs, V = (r, t) => typeof r == "string" ? t === r : t !== "" && r.testUnchecked(t), Gs = (r, t, e, s, i) => V(r, t) ? e : s !== void 0 && V(r, s) ? i : -1, Be = (r) => r === "." || r === "..", Le = (r) => typeof r == "string" && /^[a-z]:$/i.test(r), $t = (r) => typeof r == "string" && /^unc$/i.test(r), We = (r) => {
+			if (r[0] !== "" || r[1] !== "") return -1;
+			let t = r[2] !== "?" ? 2 : $t(r[3]) ? 4 : -1, e = r[t], s = r[t + 1];
+			return t !== -1 && e !== void 0 && e !== "" && e !== w.GLOBSTAR && s !== void 0 && s !== "" && s !== w.GLOBSTAR ? t : -1;
+		}, It = (r, t) => !Be(r) && (t || !r.startsWith(".")), pt = (r, t, e, s, i) => {
+			for (let n = t; n < e;) {
+				if (r.charCodeAt(n) === 46) {
+					if (!s) return !0;
+					let h = r.charCodeAt(n + 1) === 46 ? n + 2 : n + 1;
+					if (h >= e || qt(r.charCodeAt(h), i)) return !0;
+				}
+				let o = Ge(r, n, i);
+				if (o === -1) return !1;
+				for (n = o + 1; n < e && qt(r.charCodeAt(n), i);) n++;
+			}
+			return !1;
+		}, qt = (r, t) => t === "/" ? r === 47 : t === "\\" ? r === 92 : r === 47 || r === 92, Ge = (r, t, e) => {
+			if (e !== "both") return r.indexOf(e, t);
+			let s = r.indexOf("/", t), i = r.indexOf("\\", t);
+			return s === -1 ? i : i === -1 ? s : Math.min(s, i);
+		}, Is = (r, t, e) => e !== "both" ? r.lastIndexOf(e, t) : Math.max(r.lastIndexOf("/", t), r.lastIndexOf("\\", t)), ze = {}, ht = class {
+			options;
+			set;
+			pattern;
+			windowsPathsNoEscape;
+			nonegate;
+			negate;
+			comment;
+			empty;
+			preserveMultipleSlashes;
+			partial;
+			globSet;
+			globParts;
+			nocase;
+			isWindows;
+			platform;
+			windowsNoMagicRoot;
+			maxGlobstarRecursion;
+			#t;
+			#n;
+			#i;
+			#o;
+			#r = [];
+			#d = [];
+			#f = [];
+			#u = /* @__PURE__ */ new Map();
+			#h = !1;
+			#m;
+			#l = /* @__PURE__ */ new WeakMap();
+			constructor(t, e = {}) {
+				(0, Ut.assertValidPattern)(t), e = e || {}, this.options = e, this.maxGlobstarRecursion = e.maxGlobstarRecursion ?? 200, this.pattern = t, this.platform = e.platform || $s, this.isWindows = this.platform === "win32";
+				let s = "allowWindowsEscape";
+				this.windowsPathsNoEscape = !!e.windowsPathsNoEscape || e[s] === !1, this.windowsPathsNoEscape && (this.pattern = this.pattern.replace(/\\/g, "/")), this.preserveMultipleSlashes = !!e.preserveMultipleSlashes, this.negate = !1, this.nonegate = !!e.nonegate, this.comment = !1, this.empty = !1, this.partial = !!e.partial, this.nocase = !!this.options.nocase, this.windowsNoMagicRoot = e.windowsNoMagicRoot !== void 0 ? e.windowsNoMagicRoot : !!(this.isWindows && this.nocase), this.globSet = [], this.globParts = [], this.set = [], this.#t = !this.preserveMultipleSlashes, this.#i = (e.optimizationLevel ?? 1) >= 2;
+				let i = e.normalize;
+				this.#o = i === !0 ? "NFC" : i || void 0, this.make();
+				let n = this.set.map((o) => this.#s(o));
+				this.#f = this.set.map((o, h) => this.#t && o.length - 1 > n[h]), this.#r = this.set.map((o, h) => {
+					let a = this.#f[h] ? o.length - 1 : o.length, l = o.slice(n[h] + 1, a).filter((c) => typeof c == "string" && !!c);
+					return [...new Set(l)];
+				}), this.#n = this.#r.some((o) => o.length), this.#d = this.set.map((o, h) => {
+					let [a, l, c] = o;
+					if (this.#f[h] && o.length === 2 && a === w.GLOBSTAR && l !== w.GLOBSTAR) return "tail";
+					if (this.#f[h] && e.matchBase && o.length === 1 && a !== w.GLOBSTAR && a !== "") return "base";
+					if (!(!this.#t || n[h] !== -1)) {
+						if (o.length === 3 && a === w.GLOBSTAR && c === w.GLOBSTAR && l !== w.GLOBSTAR && l !== "" && this.maxGlobstarRecursion > 0) return "mid";
+						if (o.length === 2 && l === w.GLOBSTAR && a !== w.GLOBSTAR && a !== "") return "head";
+					}
+				});
+			}
+			#a(t) {
+				return this.#o ? t.normalize(this.#o) : t;
+			}
+			#s(t) {
+				if (!this.isWindows) return -1;
+				if (Le(t[0])) return 0;
+				if (t[0] === "" && t[1] === "" && t[2] === "?" && Le(t[3])) return 3;
+				let s = We(t);
+				return s === -1 ? -1 : s + 1;
+			}
+			hasMagic() {
+				if (this.options.magicalBraces && this.set.length > 1) return !0;
+				for (let t of this.set) for (let e of t) if (typeof e != "string") return !0;
+				return !1;
+			}
+			make() {
+				let t = this.pattern, e = this.options;
+				if (!e.nocomment && t.charAt(0) === "#") {
+					this.comment = !0;
+					return;
+				}
+				if (!t) {
+					this.empty = !0;
+					return;
+				}
+				this.parseNegate(), this.globSet = [...new Set(this.#M())];
+				let s = this.globSet.map((n) => this.#e(n));
+				this.globParts = this.preprocess(s), this.#h = !0;
+				let i = this.globParts.map((n, o, h) => {
+					if (this.isWindows && this.windowsNoMagicRoot) {
+						let a = n[2] === "?" && $t(n[3]) ? 6 : 4, l = n[0] === "" && n[1] === "" && (n[2] === "?" || !zs.test(n[2])) && n.slice(3, a).every((u) => !zs.test(u)), c = /^[a-z]:/i.test(n[0]);
+						if (l) return [...n.slice(0, a).map((u) => this.#a(u)), ...n.slice(a).map((u) => this.parse(u))];
+						if (c) return [this.#a(n[0]), ...n.slice(1).map((u) => this.parse(u))];
+					}
+					return n.map((a) => this.parse(a));
+				});
+				if (this.set = i.filter((n) => n.indexOf(!1) === -1), this.isWindows) for (let n = 0; n < this.set.length; n++) {
+					let o = this.set[n];
+					o[0] === "" && o[1] === "" && this.globParts[n][2] === "?" && (Le(o[3]) || $t(this.globParts[n][3])) && ($t(this.globParts[n][3]) && (o[3] = "UNC"), o[2] = "?");
+				}
+				e.noext || this.mergeRows(), this.#h = !1, this.set.forEach((n, o) => {
+					for (let h = 0; h < n.length; h++) n[h] === ze && (n[h] = this.parse(this.globParts[o][h]));
+				});
+			}
+			mergeRows() {
+				let t = !0;
+				for (; t;) {
+					t = !1;
+					let e = Math.max(0, ...this.set.map((s) => s.length));
+					for (let s = 0; s < e; s++) {
+						let i = /* @__PURE__ */ new Map();
+						this.set.forEach((o, h) => {
+							if (!(o[s] instanceof Ls.Matcher || o[s] === ze) || !xn(this.globParts[h][s])) return;
+							let a = [...this.globParts[h]];
+							a[s] = "";
+							let l = `${o.length}/${a.join("/")}`, c = i.get(l);
+							c ? c.push(h) : i.set(l, [h]);
+						});
+						let n = /* @__PURE__ */ new Set();
+						for (let o of i.values()) {
+							if (o.length < 2) continue;
+							let [h, ...a] = o, c = `@(${o.map((u) => this.globParts[u][s]).join("|")})`;
+							this.globParts[h][s] = c, this.set[h][s] = this.parse(c);
+							for (let u of a) n.add(u);
+						}
+						n.size && (t = !0, this.set = this.set.filter((o, h) => !n.has(h)), this.globParts = this.globParts.filter((o, h) => !n.has(h)));
+					}
+				}
+			}
+			preprocess(t) {
+				if (this.options.noglobstar) for (let s of t) for (let i = 0; i < s.length; i++) s[i] === "**" && (s[i] = "*");
+				let { optimizationLevel: e = 1 } = this.options;
+				return e >= 2 ? (t = this.firstPhasePreProcess(t), t = this.secondPhasePreProcess(t)) : e >= 1 ? t = this.levelOneOptimize(t) : t = this.adjascentGlobstarOptimize(t), t;
+			}
+			adjascentGlobstarOptimize(t) {
+				return t.map((e) => {
+					let s = -1;
+					for (; (s = e.indexOf("**", s + 1)) !== -1;) {
+						let i = s;
+						for (; e[i + 1] === "**";) i++;
+						i !== s && e.splice(s, i - s);
+					}
+					return e;
+				});
+			}
+			levelOneOptimize(t) {
+				return t.map((e) => {
+					let s = this.#s(e) + 1;
+					return e = e.reduce((i, n) => {
+						let o = i[i.length - 1];
+						return n === "**" && o === "**" ? i : n === ".." && i.length > s && o && o !== ".." && o !== "." && o !== "**" ? (i.pop(), i) : (i.push(n), i);
+					}, []), e.length === 0 ? [""] : e;
+				});
+			}
+			#b(t) {
+				let e = !this.isWindows || !t.includes("\\") ? "/" : t.includes("/") ? "both" : "\\", s = this.#t ? 0 : -1, i = "", n = 0, o, h = 0, a = !!this.options.dot;
+				t: for (let l = 0; l < this.set.length; l++) {
+					let c = this.set[l], u = c[c.length - 1], f = s !== -1 && this.#f[l] && u !== w.GLOBSTAR;
+					if (f && s === 0) {
+						let d = Is(t, t.length, e);
+						if (n = d + 1, i = t.slice(n), i === "" && d >= 0) {
+							let m = d;
+							for (; m > 0 && qt(t.charCodeAt(m - 1), e);) m--;
+							h = m === 0 ? 0 : Is(t, m - 1, e) + 1, o = t.slice(h, m);
+						}
+						let b = this.#i && (Be(i) || i === "" && o !== void 0 && Be(o));
+						s = b ? -1 : 1, f = !b;
+					}
+					let p = -1;
+					if (f && typeof u == "string" && (p = Gs(u, i, n, o, h), p === -1)) continue;
+					if (this.#n) {
+						for (let d of this.#r[l]) if (!t.includes(d)) continue t;
+					}
+					if (f && typeof u == "object" && (p = Gs(u, i, n, o, h), p === -1)) continue;
+					let g = this.#d[l];
+					if (g === "base" && f) return "yes";
+					if (g === "tail" && f) {
+						if (this.#i && pt(t, 0, p, !0, e)) return "maybe";
+						if (!pt(t, 0, p, a, e)) return "yes";
+						continue;
+					}
+					if (g === "mid" || g === "head") {
+						let d = this.#y(t, c, g === "head", a, e);
+						if (d !== "no") return d;
+						continue;
+					}
+					return "maybe";
+				}
+				return "no";
+			}
+			#E(t, e, s) {
+				let i = !!this.options.dot, n = t.length;
+				if (s === "head") {
+					if (n < 2 || !V(e[0], t[0])) return !1;
+					for (let h = 1; h < n; h++) if (!It(t[h], i)) return !1;
+					return !0;
+				}
+				let o = e[1];
+				if (s === "tail") {
+					let h = n - 1;
+					if (!V(o, t[h]) && (t[h] !== "" || n === 1 || !V(o, t[--h]))) return !1;
+					for (let a = 0; a < h; a++) if (!It(t[a], i)) return !1;
+					return !0;
+				}
+				for (let h = 0; h < n; h++) {
+					if (V(o, t[h]) && h + 1 < n) {
+						let a = h + 1;
+						for (; a < n && It(t[a], i);) a++;
+						if (a === n) return !0;
+					}
+					if (!It(t[h], i)) return !1;
+				}
+				return !1;
+			}
+			#y(t, e, s, i, n) {
+				if (this.#i && pt(t, 0, t.length, !0, n)) return "maybe";
+				let o = e[s ? 0 : 1], h = 0;
+				for (let a = Ge(t, h, n); a !== -1; a = Ge(t, h, n)) {
+					let l = a + 1;
+					for (; l < t.length && qt(t.charCodeAt(l), n);) l++;
+					if ((typeof o == "string" ? a - h === o.length && t.startsWith(o, h) : a > h && o.testUnchecked(t.slice(h, a))) && !pt(t, l, t.length, i, n)) return "yes";
+					if (s || pt(t, h, l, i, n)) return "no";
+					h = l;
+				}
+				return "no";
+			}
+			#g(t) {
+				let e = De;
+				return e?.f === t && e.isWindows === this.isWindows && e.preserveMultipleSlashes === this.preserveMultipleSlashes && e.normalize === this.#o ? e : void 0;
+			}
+			#w(t) {
+				let { isWindows: e, preserveMultipleSlashes: s } = this, i = this.#e(e ? t.split("\\").join("/") : t), n = this.#o;
+				return n && (i = i.map((o) => o.normalize(n))), De = {
+					f: t,
+					isWindows: e,
+					preserveMultipleSlashes: s,
+					normalize: n,
+					parts: i
+				}, De;
+			}
+			#p(t) {
+				let e = [...t], s = !1;
+				do {
+					if (s = !1, !this.preserveMultipleSlashes) {
+						for (let o = 1; o < e.length - 1; o++) {
+							let h = e[o];
+							o === 1 && h === "" && e[0] === "" || (h === "." || h === "") && (s = !0, e.splice(o, 1), o--);
+						}
+						e[0] === "." && e.length === 2 && (e[1] === "." || e[1] === "") && (s = !0, e.pop());
+					}
+					let i = this.#s(e) + 1, n = i;
+					for (; (n = e.indexOf("..", n + 1)) !== -1;) {
+						let o = e[n - 1];
+						o && o !== "." && o !== ".." && o !== "**" && (s = !0, e.splice(n - 1, 2), n = Math.max(n - 2, i));
+					}
+				} while (s);
+				return e.length === 0 ? [""] : e;
+			}
+			firstPhasePreProcess(t) {
+				let { braceExpandMax: e = 1e5 } = this.options, s = 0, i = 1e6, n = !1;
+				do {
+					n = !1;
+					for (let o of t) {
+						let h = -1;
+						for (; (h = o.indexOf("**", h + 1)) !== -1;) {
+							let c = h;
+							for (; o[c + 1] === "**";) c++;
+							c > h && o.splice(h + 1, c - h);
+							let u = o[h + 1], f = o[h + 2], p = o[h + 3];
+							if (u !== ".." || !f || f === "." || f === ".." || !p || p === "." || p === "..") continue;
+							let g = o.length - 1;
+							if (t.length >= e || s + g > i) throw new RangeError("optimizationLevel 2: too many patterns from '**/..'");
+							n = !0, o.splice(h, 1);
+							let d = o.slice(0);
+							d[h] = "**", s += g, t.push(d), h--;
+						}
+						if (!this.preserveMultipleSlashes) {
+							for (let c = 1; c < o.length - 1; c++) {
+								let u = o[c];
+								c === 1 && u === "" && o[0] === "" || (u === "." || u === "") && (n = !0, o.splice(c, 1), c--);
+							}
+							o[0] === "." && o.length === 2 && (o[1] === "." || o[1] === "") && (n = !0, o.pop());
+						}
+						let a = this.#s(o) + 1, l = a;
+						for (; (l = o.indexOf("..", l + 1)) !== -1;) {
+							let c = o[l - 1];
+							if (c && c !== "." && c !== ".." && c !== "**") {
+								n = !0;
+								let f = l === 1 && o[l + 1] === "**" ? ["."] : [];
+								o.splice(l - 1, 2, ...f), o.length === 0 && o.push(""), l = Math.max(l - 2, a);
 							}
 						}
-						for (const e of entries) if (e && (!filter || filter(e))) {
-							if (!results.write(withFileTypes ? e : e.fullpath())) paused = true;
+					}
+				} while (n);
+				return t;
+			}
+			secondPhasePreProcess(t) {
+				let e = /* @__PURE__ */ new Set(), s = t.filter((o) => {
+					let h = o.join("/");
+					return e.has(h) ? !1 : (e.add(h), !0);
+				}), i = /* @__PURE__ */ new Map();
+				for (let o of s) {
+					let h = [];
+					for (let a = 0; a < o.length; a++) o[a] === "*" && h.push(a);
+					h.length && i.set(h.join(","), h);
+				}
+				if (!i.size || s.length * i.size > 1e5) return s;
+				let { dot: n } = this.options;
+				return s.filter((o) => {
+					for (let h of i.values()) {
+						if (h[h.length - 1] >= o.length) continue;
+						let a = [...o], l = !0, c = !1;
+						for (let u of h) {
+							let f = o[u];
+							if (f !== "*") {
+								if (!f || f === "**" || !n && f.startsWith(".")) {
+									l = !1;
+									break;
+								}
+								a[u] = "*", c = !0;
+							}
 						}
-						processing--;
-						for (const e of entries) {
-							const r = e.realpathCached() || e;
-							if (r.shouldWalk(dirs, walkFilter)) queue.push(r);
+						if (l && c && e.has(a.join("/"))) return !1;
+					}
+					return !0;
+				});
+			}
+			parseNegate() {
+				if (this.nonegate) return;
+				let t = this.pattern, e = !1, s = 0;
+				for (let i = 0; i < t.length && t.charAt(i) === "!"; i++) e = !e, s++;
+				s && (this.pattern = t.slice(s)), this.negate = e;
+			}
+			#O(t, e, s, i) {
+				let n = 0, o = 0, h = this.isWindows ? We(e) : -1, a = h === -1 ? -1 : We(s);
+				if (a !== -1) {
+					let l = s[a], c = s[a + 1];
+					typeof l != "string" || typeof c != "string" ? (n = h, o = a) : e[h].toLowerCase() === l.toLowerCase() && e[h + 1].toLowerCase() === c.toLowerCase() && (n = h + 2, o = a + 2);
+				} else if (this.isWindows) {
+					let l = typeof t[0] == "string" && /^[a-z]:$/i.test(t[0]), c = !l && t[0] === "" && t[1] === "" && t[2] === "?" && /^[a-z]:$/i.test(t[3]), u = typeof s[0] == "string" && /^[a-z]:$/i.test(s[0]), f = !u && s[0] === "" && s[1] === "" && s[2] === "?" && typeof s[3] == "string" && /^[a-z]:$/i.test(s[3]), p = c ? 3 : l ? 0 : void 0, g = f ? 3 : u ? 0 : void 0;
+					if (typeof p == "number" && typeof g == "number") {
+						let [d, b] = [t[p], s[g]];
+						d.toLowerCase() === b.toLowerCase() && (o = g + 1, n = p + 1);
+					}
+				}
+				return t = e, s.includes(w.GLOBSTAR) ? this.#x(t, s, i, n, o) : this.#S(t, s, i, n, o);
+			}
+			#x(t, e, s, i, n) {
+				let { head: o, body: h, tail: a, segments: l } = this.#v(e, s, n);
+				if (o.length) {
+					let u = i + o.length;
+					if (!this.#S(t, o, s, i, 0, u)) return !1;
+					i += o.length, n += o.length;
+				}
+				let c = 0;
+				if (a.length) {
+					if (a.length + i > t.length) return !1;
+					let u = t.length - a.length;
+					if (this.#S(t, a, s, u, 0)) c = a.length;
+					else {
+						if (t[t.length - 1] !== "" || i + a.length === t.length || (u--, !this.#S(t, a, s, u, 0))) return !1;
+						c = a.length + 1;
+					}
+				}
+				if (!h.length) {
+					let u = !!c;
+					for (let f = i; f < t.length - c; f++) {
+						let p = String(t[f]);
+						if (u = !0, p === "." || p === ".." || !this.options.dot && p.startsWith(".")) return !1;
+					}
+					return s || u;
+				}
+				return !!this.#_(t, l, t.length - c, i, 0, s, 0, !!c, /* @__PURE__ */ new Set());
+			}
+			#v(t, e, s) {
+				let i = this.#l.get(t);
+				i || (i = [], this.#l.set(t, i));
+				let n = s * 2 + (e ? 1 : 0), o = i[n];
+				if (o) return o;
+				let h = t.indexOf(w.GLOBSTAR, s), a = t.lastIndexOf(w.GLOBSTAR), l = t.slice(s, h), c = t.slice(h + 1, e ? void 0 : a), u = e ? [] : t.slice(a + 1), f = [[[], 0]], p = f[0], g = 0, d = [0];
+				for (let m of c) m === w.GLOBSTAR ? (d.push(g), p = [[], 0], f.push(p)) : (p[0].push(m), g++);
+				f.forEach((m, y) => {
+					m[1] = g - d[y];
+				});
+				let b = {
+					head: l,
+					body: c,
+					tail: u,
+					segments: f
+				};
+				return i[n] = b, b;
+			}
+			#_(t, e, s, i, n, o, h, a, l) {
+				let c = e[n];
+				if (!c) {
+					if (o) return i >= s || i === s - 1 && t[i] === "";
+					for (let g = i; g < s; g++) {
+						a = !0;
+						let d = t[g];
+						if (d === "." || d === ".." || !this.options.dot && d.startsWith(".")) return !1;
+					}
+					return a;
+				}
+				let [u, f] = c, p = o ? s : s - f;
+				for (; i <= p;) {
+					let g = n * (t.length + 1) + i;
+					if (l.has(g)) return !1;
+					if (l.add(g), this.#S(t, u, o, i, 0, i + u.length) && h < this.maxGlobstarRecursion) {
+						let m = this.#_(t, e, s, i + u.length, n + 1, o, h + 1, a, l);
+						if (m !== !1) return m;
+					}
+					if (i === p) break;
+					let b = t[i];
+					if (b === "." || b === ".." || !this.options.dot && b.startsWith(".")) return !1;
+					i++;
+				}
+				return o || null;
+			}
+			#S(t, e, s, i, n, o = t.length) {
+				let h, a, l, c;
+				for (h = i, a = n, c = Math.min(o, t.length), l = e.length; h < c && a < l; h++, a++) {
+					let u = e[a], f = t[h];
+					if (u === !1 || u === w.GLOBSTAR || !V(u, f)) return !1;
+				}
+				if (h === c && a === l) return !0;
+				if (h === c) return s;
+				if (a === l) return h === c - 1 && t[h] === "";
+				throw new Error("wtf?");
+			}
+			braceExpand() {
+				return (0, w.braceExpand)(this.pattern, this.options);
+			}
+			#M() {
+				let { pattern: t } = this;
+				if (this.options.nobrace) return this.braceExpand();
+				let e = 57344;
+				for (; t.includes(String.fromCharCode(e));) if (++e > 63743) return this.braceExpand();
+				let s = String.fromCharCode(e), i = !1, n = t.replace(_n, (h, a, l) => {
+					let c = Number(a), u = Number(l);
+					return !Number.isSafeInteger(c) || !Number.isSafeInteger(u) || Math.abs(c - u) + 1 < vn ? h : (i = !0, `${s}${a}..${l}${s}`);
+				});
+				if (!i) return this.braceExpand();
+				let o = (0, w.braceExpand)(n, this.options);
+				for (let h of o) for (let a of h.split("/")) {
+					let l = a.indexOf("[");
+					if (l !== -1 && l < a.lastIndexOf(s)) return this.braceExpand();
+				}
+				return this.#m = s, o;
+			}
+			parse(t) {
+				(0, Ut.assertValidPattern)(t);
+				let e = this.options;
+				if (t === "**") return w.GLOBSTAR;
+				if (t === "") return "";
+				let { nocase: s, nocaseMagicOnly: i, noext: n = !1, dot: o, normalize: h } = e, a = this.#m, l = a && t.includes(a) ? void 0 : On(t, n);
+				if (l !== void 0 && !(s && !i && t.toUpperCase() !== t.toLowerCase())) return this.#a(l);
+				if (this.#h) return ze;
+				let c = this.#u.get(t);
+				return c || (c = new Ls.Matcher(t, {
+					nocase: s,
+					noext: n,
+					dot: o,
+					normalize: h,
+					...a && { rangeMark: a }
+				}), this.#u.set(t, c)), c;
+			}
+			#e(t) {
+				return this.preserveMultipleSlashes ? t.split("/") : this.isWindows && /^\/\/[^/]+/.test(t) ? ["", ...t.split(/\/+/)] : t.split(/\/+/);
+			}
+			match(t, e = this.partial) {
+				if (this.comment) return !1;
+				if (this.empty) return t === "";
+				if (t === "/" && e) return !0;
+				let s = this.options, i = this.#g(t);
+				if (!i) {
+					if (!e && !this.#o && (this.#t || this.#n) && Bs !== t) {
+						Bs = t;
+						let l = this.#b(t);
+						if (l === "no") return s.flipNegate ? !1 : this.negate;
+						if (l === "yes") return s.flipNegate ? !0 : !this.negate;
+					}
+					i = this.#w(t);
+				}
+				let n = i.parts, o = this.#i ? i.resolved ??= this.#p(n) : n, h = this.set, a = n[n.length - 1];
+				if (!a) for (let l = n.length - 2; !a && l >= 0; l--) a = n[l];
+				for (let l = 0; l < h.length; l++) {
+					let c = h[l], u = e ? void 0 : this.#d[l];
+					if (u === "base" ? V(c[0], a) : u ? this.#E(o, c, u) : s.matchBase && c.length === 1 ? this.#O([a], [a], c, e) : this.#O(n, o, c, e)) return s.flipNegate ? !0 : !this.negate;
+				}
+				return s.flipNegate ? !1 : this.negate;
+			}
+			static defaults(t) {
+				return w.minimatch.defaults(t).Minimatch;
+			}
+		};
+		w.Minimatch = ht;
+		var Cn = je();
+		Object.defineProperty(w, "escape", {
+			enumerable: !0,
+			get: function() {
+				return Cn.escape;
+			}
+		});
+		var Mn = Ne();
+		Object.defineProperty(w, "unescape", {
+			enumerable: !0,
+			get: function() {
+				return Mn.unescape;
+			}
+		});
+		w.minimatch.Minimatch = ht;
+		w.minimatch.escape = dn.escape;
+		w.minimatch.unescape = pn.unescape;
+	});
+	var Ys = C((Xt) => {
+		"use strict";
+		var Hs = (r, t) => () => (t || r((t = { exports: {} }).exports, t), t.exports), kn = Hs((r) => {
+			"use strict";
+			Object.defineProperty(r, "__esModule", { value: !0 }), r.tracing = r.metrics = void 0;
+			var t = (/* @__PURE__ */ __require())("node:diagnostics_channel");
+			r.metrics = (0, t.channel)("lru-cache:metrics"), r.tracing = (0, t.tracingChannel)("lru-cache");
+		}), An = Hs((r) => {
+			"use strict";
+			Object.defineProperty(r, "__esModule", { value: !0 }), r.defaultPerf = void 0, r.defaultPerf = typeof performance == "object" && performance && typeof performance.now == "function" ? performance : Date;
+		});
+		Object.defineProperty(Xt, "__esModule", { value: !0 });
+		Xt.LRUCache = void 0;
+		var O = kn(), Rn = An(), Ie = () => O.metrics.hasSubscribers || O.tracing.hasSubscribers, Xs = /* @__PURE__ */ new Set(), qs = typeof process == "object" && process ? process : {}, Pn = (r, t, e, s) => {
+			typeof qs.emitWarning == "function" ? qs.emitWarning(r, t, e, s) : console.error(`[${e}] ${t}: ${r}`);
+		}, Tn = (r) => !Xs.has(r), J = (r) => !!r && r === Math.floor(r) && r > 0 && isFinite(r), Ks = (r) => J(r) ? r <= Math.pow(2, 8) ? Uint8Array : r <= Math.pow(2, 16) ? Uint16Array : r <= Math.pow(2, 32) ? Uint32Array : r <= Number.MAX_SAFE_INTEGER ? Ht : null : null, Ht = class extends Array {
+			constructor(r) {
+				super(r), this.fill(0);
+			}
+		}, Fn = class mt {
+			heap;
+			length;
+			static #t = !1;
+			static create(t) {
+				let e = Ks(t);
+				if (!e) return [];
+				mt.#t = !0;
+				let s = new mt(t, e);
+				return mt.#t = !1, s;
+			}
+			constructor(t, e) {
+				if (!mt.#t) throw new TypeError("instantiate Stack using Stack.create(n)");
+				this.heap = new e(t), this.length = 0;
+			}
+			push(t) {
+				this.heap[this.length++] = t;
+			}
+			pop() {
+				return this.heap[--this.length];
+			}
+		};
+		Xt.LRUCache = class Vs {
+			#t;
+			#n;
+			#i;
+			#o;
+			#r;
+			#d;
+			#f;
+			#u;
+			get perf() {
+				return this.#u;
+			}
+			ttl;
+			ttlResolution;
+			ttlAutopurge;
+			updateAgeOnGet;
+			updateAgeOnHas;
+			allowStale;
+			noDisposeOnSet;
+			noUpdateTTL;
+			maxEntrySize;
+			sizeCalculation;
+			noDeleteOnFetchRejection;
+			noDeleteOnStaleGet;
+			allowStaleOnFetchAbort;
+			allowStaleOnFetchRejection;
+			ignoreFetchAbort;
+			backgroundFetchSize;
+			#h;
+			#m;
+			#l;
+			#a;
+			#s;
+			#b;
+			#E;
+			#y;
+			#g;
+			#w;
+			#p;
+			#O;
+			#x;
+			#v;
+			#_;
+			#S;
+			#M;
+			#e;
+			#P;
+			static unsafeExposeInternals(t) {
+				return {
+					starts: t.#x,
+					ttls: t.#v,
+					autopurgeTimers: t.#_,
+					sizes: t.#O,
+					keyMap: t.#l,
+					keyList: t.#a,
+					valList: t.#s,
+					next: t.#b,
+					prev: t.#E,
+					get head() {
+						return t.#y;
+					},
+					get tail() {
+						return t.#g;
+					},
+					free: t.#w,
+					isBackgroundFetch: (e) => t.#c(e),
+					backgroundFetch: (e, s, i, n) => t.#L(e, s, i, n),
+					moveToTail: (e) => t.#K(e),
+					indexes: (e) => t.#A(e),
+					rindexes: (e) => t.#R(e),
+					isStale: (e) => t.#C(e)
+				};
+			}
+			get max() {
+				return this.#t;
+			}
+			get maxSize() {
+				return this.#n;
+			}
+			get calculatedSize() {
+				return this.#m;
+			}
+			get size() {
+				return this.#h;
+			}
+			get fetchMethod() {
+				return this.#d;
+			}
+			get memoMethod() {
+				return this.#f;
+			}
+			get dispose() {
+				return this.#i;
+			}
+			get onInsert() {
+				return this.#o;
+			}
+			get disposeAfter() {
+				return this.#r;
+			}
+			constructor(t) {
+				let { max: e = 0, ttl: s, ttlResolution: i = 1, ttlAutopurge: n, updateAgeOnGet: o, updateAgeOnHas: h, allowStale: a, dispose: l, onInsert: c, disposeAfter: u, noDisposeOnSet: f, noUpdateTTL: p, maxSize: g = 0, maxEntrySize: d = 0, sizeCalculation: b, fetchMethod: m, memoMethod: y, noDeleteOnFetchRejection: _, noDeleteOnStaleGet: v, allowStaleOnFetchRejection: S, allowStaleOnFetchAbort: K, ignoreFetchAbort: B, backgroundFetchSize: U = 1, perf: rt } = t;
+				if (this.backgroundFetchSize = U, rt !== void 0 && typeof rt?.now != "function") throw new TypeError("perf option must have a now() method if specified");
+				if (this.#u = rt ?? Rn.defaultPerf, e !== 0 && !J(e)) throw new TypeError("max option must be a nonnegative integer");
+				let Se = e ? Ks(e) : Array;
+				if (!Se) throw new Error("invalid max value: " + e);
+				if (this.#t = e, this.#n = g, this.maxEntrySize = d || this.#n, this.sizeCalculation = b, this.sizeCalculation) {
+					if (!this.#n && !this.maxEntrySize) throw new TypeError("cannot set sizeCalculation without setting maxSize or maxEntrySize");
+					if (typeof this.sizeCalculation != "function") throw new TypeError("sizeCalculation set to non-function");
+				}
+				if (y !== void 0 && typeof y != "function") throw new TypeError("memoMethod must be a function if defined");
+				if (this.#f = y, m !== void 0 && typeof m != "function") throw new TypeError("fetchMethod must be a function if specified");
+				if (this.#d = m, this.#M = !!m, this.#l = /* @__PURE__ */ new Map(), this.#a = Array.from({ length: e }).fill(void 0), this.#s = Array.from({ length: e }).fill(void 0), this.#b = new Se(e), this.#E = new Se(e), this.#y = 0, this.#g = 0, this.#w = Fn.create(e), this.#h = 0, this.#m = 0, typeof l == "function" && (this.#i = l), typeof c == "function" && (this.#o = c), typeof u == "function" ? (this.#r = u, this.#p = []) : (this.#r = void 0, this.#p = void 0), this.#S = !!this.#i, this.#P = !!this.#o, this.#e = !!this.#r, this.noDisposeOnSet = !!f, this.noUpdateTTL = !!p, this.noDeleteOnFetchRejection = !!_, this.allowStaleOnFetchRejection = !!S, this.allowStaleOnFetchAbort = !!K, this.ignoreFetchAbort = !!B, this.maxEntrySize !== 0) {
+					if (this.#n !== 0 && !J(this.#n)) throw new TypeError("maxSize must be a positive integer if specified");
+					if (!J(this.maxEntrySize)) throw new TypeError("maxEntrySize must be a positive integer if specified");
+					this.#U();
+				}
+				if (this.allowStale = !!a, this.noDeleteOnStaleGet = !!v, this.updateAgeOnGet = !!o, this.updateAgeOnHas = !!h, this.ttlResolution = J(i) || i === 0 ? i : 1, this.ttlAutopurge = !!n, this.ttl = s || 0, this.ttl) {
+					if (!J(this.ttl)) throw new TypeError("ttl must be a positive integer if specified");
+					this.#T();
+				}
+				if (this.#t === 0 && this.ttl === 0 && this.#n === 0) throw new TypeError("At least one of max, maxSize, or ttl is required");
+				if (!this.ttlAutopurge && !this.#t && !this.#n) {
+					let ve = "LRU_CACHE_UNBOUNDED";
+					Tn(ve) && (Xs.add(ve), Pn("TTL caching without ttlAutopurge, max, or maxSize can result in unbounded memory consumption.", "UnboundedCacheWarning", ve, Vs));
+				}
+			}
+			getRemainingTTL(t) {
+				return this.#l.has(t) ? 1 / 0 : 0;
+			}
+			#T() {
+				let t = new Ht(this.#t), e = new Ht(this.#t);
+				this.#v = t, this.#x = e;
+				let s = this.ttlAutopurge ? Array.from({ length: this.#t }) : void 0;
+				this.#_ = s, this.#z = (a, l, c = this.#u.now()) => {
+					e[a] = l !== 0 ? c : 0, t[a] = l, i(a, l);
+				}, this.#k = (a) => {
+					e[a] = t[a] !== 0 ? this.#u.now() : 0, i(a, t[a]);
+				};
+				let i = this.ttlAutopurge ? (a, l) => {
+					if (s?.[a] && (clearTimeout(s[a]), s[a] = void 0), l && l !== 0 && s) {
+						let c = setTimeout(() => {
+							this.#C(a) ? (this.#W(this.#a[a], "expire"), s[a] = void 0) : i(a, h(a));
+						}, l + 1);
+						c.unref && c.unref(), s[a] = c;
+					}
+				} : () => {};
+				this.#F = (a, l) => {
+					if (t[l]) {
+						let c = t[l], u = e[l];
+						if (!c || !u) return;
+						a.ttl = c, a.start = u, a.now = n || o();
+						a.remainingTTL = c - (a.now - u);
+					}
+				};
+				let n = 0, o = () => {
+					let a = this.#u.now();
+					if (this.ttlResolution > 0) {
+						n = a;
+						let l = setTimeout(() => n = 0, this.ttlResolution);
+						l.unref && l.unref();
+					}
+					return a;
+				};
+				this.getRemainingTTL = (a) => {
+					let l = this.#l.get(a);
+					return l === void 0 ? 0 : h(l);
+				};
+				let h = (a) => {
+					let l = t[a], c = e[a];
+					if (!l || !c) return 1 / 0;
+					return l - ((n || o()) - c);
+				};
+				this.#C = (a) => {
+					let l = e[a], c = t[a];
+					return !!c && !!l && (n || o()) - l > c;
+				};
+			}
+			#k = () => {};
+			#F = () => {};
+			#z = () => {};
+			#C = () => !1;
+			#U() {
+				let t = new Ht(this.#t);
+				this.#m = 0, this.#O = t, this.#N = (e) => {
+					this.#m -= t[e], t[e] = 0;
+				}, this.#B = (e, s, i, n) => {
+					if (!J(i)) {
+						if (this.#c(s)) return this.backgroundFetchSize;
+						if (n) {
+							if (typeof n != "function") throw new TypeError("sizeCalculation must be a function");
+							if (i = n(s, e), !J(i)) throw new TypeError("sizeCalculation return invalid (expect positive integer)");
+						} else throw new TypeError("invalid size value (must be positive integer). When maxSize or maxEntrySize is used, sizeCalculation or size must be set.");
+					}
+					return i;
+				}, this.#j = (e, s, i) => {
+					if (t[e] = s, this.#n) {
+						let n = this.#n - t[e];
+						for (; this.#m > n;) this.#$(!0);
+					}
+					this.#m += t[e], i && (i.entrySize = s, i.totalCalculatedSize = this.#m);
+				};
+			}
+			#N = (t) => {};
+			#j = (t, e, s) => {};
+			#B = (t, e, s, i) => {
+				if (s || i) throw new TypeError("cannot set size without setting maxSize or maxEntrySize on cache");
+				return 0;
+			};
+			*#A({ allowStale: t = this.allowStale } = {}) {
+				if (this.#h) for (let e = this.#g; this.#G(e) && ((t || !this.#C(e)) && (yield e), e !== this.#y);) e = this.#E[e];
+			}
+			*#R({ allowStale: t = this.allowStale } = {}) {
+				if (this.#h) for (let e = this.#y; this.#G(e) && ((t || !this.#C(e)) && (yield e), e !== this.#g);) e = this.#b[e];
+			}
+			#G(t) {
+				return t !== void 0 && this.#l.get(this.#a[t]) === t;
+			}
+			*entries() {
+				for (let t of this.#A()) this.#s[t] !== void 0 && this.#a[t] !== void 0 && !this.#c(this.#s[t]) && (yield [this.#a[t], this.#s[t]]);
+			}
+			*rentries() {
+				for (let t of this.#R()) this.#s[t] !== void 0 && this.#a[t] !== void 0 && !this.#c(this.#s[t]) && (yield [this.#a[t], this.#s[t]]);
+			}
+			*keys() {
+				for (let t of this.#A()) {
+					let e = this.#a[t];
+					e !== void 0 && !this.#c(this.#s[t]) && (yield e);
+				}
+			}
+			*rkeys() {
+				for (let t of this.#R()) {
+					let e = this.#a[t];
+					e !== void 0 && !this.#c(this.#s[t]) && (yield e);
+				}
+			}
+			*values() {
+				for (let t of this.#A()) this.#s[t] !== void 0 && !this.#c(this.#s[t]) && (yield this.#s[t]);
+			}
+			*rvalues() {
+				for (let t of this.#R()) this.#s[t] !== void 0 && !this.#c(this.#s[t]) && (yield this.#s[t]);
+			}
+			[Symbol.iterator]() {
+				return this.entries();
+			}
+			[Symbol.toStringTag] = "LRUCache";
+			find(t, e = {}) {
+				for (let s of this.#A()) {
+					let i = this.#s[s], n = this.#c(i) ? i.__staleWhileFetching : i;
+					if (n !== void 0 && t(n, this.#a[s], this)) return this.#X(this.#a[s], e);
+				}
+			}
+			forEach(t, e = this) {
+				for (let s of this.#A()) {
+					let i = this.#s[s], n = this.#c(i) ? i.__staleWhileFetching : i;
+					n !== void 0 && t.call(e, n, this.#a[s], this);
+				}
+			}
+			rforEach(t, e = this) {
+				for (let s of this.#R()) {
+					let i = this.#s[s], n = this.#c(i) ? i.__staleWhileFetching : i;
+					n !== void 0 && t.call(e, n, this.#a[s], this);
+				}
+			}
+			purgeStale() {
+				let t = !1;
+				for (let e of this.#R({ allowStale: !0 })) this.#C(e) && (this.#W(this.#a[e], "expire"), t = !0);
+				return t;
+			}
+			info(t) {
+				let e = this.#l.get(t);
+				if (e === void 0) return;
+				let s = this.#s[e], i = this.#c(s) ? s.__staleWhileFetching : s;
+				if (i === void 0) return;
+				let n = { value: i };
+				if (this.#v && this.#x) {
+					let o = this.#v[e], h = this.#x[e];
+					if (o && h) n.ttl = o - (this.#u.now() - h), n.start = Date.now();
+				}
+				return this.#O && (n.size = this.#O[e]), n;
+			}
+			dump() {
+				let t = [];
+				for (let e of this.#A({ allowStale: !0 })) {
+					let s = this.#a[e], i = this.#s[e], n = this.#c(i) ? i.__staleWhileFetching : i;
+					if (n === void 0 || s === void 0) continue;
+					let o = { value: n };
+					if (this.#v && this.#x) {
+						o.ttl = this.#v[e];
+						let h = this.#u.now() - this.#x[e];
+						o.start = Math.floor(Date.now() - h);
+					}
+					this.#O && (o.size = this.#O[e]), t.unshift([s, o]);
+				}
+				return t;
+			}
+			load(t) {
+				this.clear();
+				for (let [e, s] of t) {
+					if (s.start) {
+						let i = Date.now() - s.start;
+						s.start = this.#u.now() - i;
+					}
+					this.#D(e, s.value, s);
+				}
+			}
+			set(t, e, s = {}) {
+				let { status: i = O.metrics.hasSubscribers ? {} : void 0 } = s;
+				s.status = i, i && (i.op = "set", i.key = t, e !== void 0 && (i.value = e), i.cache = this);
+				let n = this.#D(t, e, s);
+				return i && O.metrics.hasSubscribers && O.metrics.publish(i), n;
+			}
+			#D(t, e, s, i) {
+				let { ttl: n = this.ttl, start: o, noDisposeOnSet: h = this.noDisposeOnSet, sizeCalculation: a = this.sizeCalculation, status: l } = s, c = this.#c(e);
+				if (e === void 0) return l && (l.set = "deleted"), this.delete(t), this;
+				let { noUpdateTTL: u = this.noUpdateTTL } = s;
+				l && !c && (l.value = e);
+				let f = this.#B(t, e, s.size || 0, a, l);
+				if (this.maxEntrySize && f > this.maxEntrySize) return this.#W(t, "set"), l && (l.set = "miss", l.maxEntrySizeExceeded = !0), this;
+				let p = this.#h === 0 ? void 0 : this.#l.get(t);
+				if (p === void 0) p = this.#h === 0 ? this.#g : this.#w.length !== 0 ? this.#w.pop() : this.#h === this.#t ? this.#$(!1) : this.#h, this.#a[p] = t, this.#s[p] = e, this.#l.set(t, p), this.#b[this.#g] = p, this.#E[p] = this.#g, this.#g = p, this.#h++, this.#j(p, f, l), l && (l.set = "add"), u = !1, this.#P && !c && this.#o?.(e, t, "add");
+				else {
+					this.#K(p);
+					let g = this.#s[p];
+					if (e !== g) {
+						if (!h) if (this.#c(g)) {
+							g !== i && g.__abortController.abort(/* @__PURE__ */ new Error("replaced"));
+							let { __staleWhileFetching: d } = g;
+							d !== void 0 && d !== e && (this.#S && this.#i?.(d, t, "set"), this.#e && this.#p?.push([
+								d,
+								t,
+								"set"
+							]));
+						} else this.#S && this.#i?.(g, t, "set"), this.#e && this.#p?.push([
+							g,
+							t,
+							"set"
+						]);
+						if (this.#N(p), this.#j(p, f, l), this.#s[p] = e, !c) {
+							let d = g && this.#c(g) ? g.__staleWhileFetching : g, b = d === void 0 ? "add" : e !== d ? "replace" : "update";
+							l && (l.set = b, d !== void 0 && (l.oldValue = d)), this.#P && this.onInsert?.(e, t, b);
 						}
-						if (paused && !results.flowing) results.once("drain", process);
-						else if (!sync) process();
+					} else c || (l && (l.set = "update"), this.#P && this.onInsert?.(e, t, "update"));
+				}
+				if (n !== 0 && !this.#v && this.#T(), this.#v && (u || this.#z(p, n, o), l && this.#F(l, p)), !h && this.#e && this.#p) {
+					let g = this.#p, d;
+					for (; d = g?.shift();) this.#r?.(...d);
+				}
+				return this;
+			}
+			pop() {
+				try {
+					for (; this.#h;) {
+						let t = this.#s[this.#y];
+						if (this.#$(!0), this.#c(t)) {
+							if (t.__staleWhileFetching) return t.__staleWhileFetching;
+						} else if (t !== void 0) return t;
+					}
+				} finally {
+					if (this.#e && this.#p) {
+						let t = this.#p, e;
+						for (; e = t?.shift();) this.#r?.(...e);
+					}
+				}
+			}
+			#$(t) {
+				let e = this.#y, s = this.#a[e], i = this.#s[e], n = this.#c(i);
+				n && i.__abortController.abort(/* @__PURE__ */ new Error("evicted"));
+				let o = n ? i.__staleWhileFetching : i;
+				return (this.#S || this.#e) && o !== void 0 && (this.#S && this.#i?.(o, s, "evict"), this.#e && this.#p?.push([
+					o,
+					s,
+					"evict"
+				])), this.#N(e), this.#_?.[e] && (clearTimeout(this.#_[e]), this.#_[e] = void 0), t && (this.#a[e] = void 0, this.#s[e] = void 0, this.#w.push(e)), this.#h === 1 ? (this.#y = this.#g = 0, this.#w.length = 0) : this.#y = this.#b[e], this.#l.delete(s), this.#h--, e;
+			}
+			has(t, e = {}) {
+				let { status: s = O.metrics.hasSubscribers ? {} : void 0 } = e;
+				e.status = s, s && (s.op = "has", s.key = t, s.cache = this);
+				let i = this.#V(t, e);
+				return O.metrics.hasSubscribers && O.metrics.publish(s), i;
+			}
+			#V(t, e = {}) {
+				let { updateAgeOnHas: s = this.updateAgeOnHas, status: i } = e, n = this.#l.get(t);
+				if (n !== void 0) {
+					let o = this.#s[n];
+					if (this.#c(o) && o.__staleWhileFetching === void 0) return !1;
+					if (this.#C(n)) i && (i.has = "stale", this.#F(i, n));
+					else return s && this.#k(n), i && (i.has = "hit", this.#F(i, n)), !0;
+				} else i && (i.has = "miss");
+				return !1;
+			}
+			peek(t, e = {}) {
+				let { status: s = Ie() ? {} : void 0 } = e;
+				s && (s.op = "peek", s.key = t, s.cache = this), e.status = s;
+				let i = this.#q(t, e);
+				return O.metrics.hasSubscribers && O.metrics.publish(s), i;
+			}
+			#q(t, e) {
+				let { status: s, allowStale: i = this.allowStale } = e, n = this.#l.get(t);
+				if (n === void 0 || !i && this.#C(n)) {
+					s && (s.peek = n === void 0 ? "miss" : "stale");
+					return;
+				}
+				let o = this.#s[n], h = this.#c(o) ? o.__staleWhileFetching : o;
+				return s && (h !== void 0 ? (s.peek = "hit", s.value = h) : s.peek = "miss"), h;
+			}
+			#L(t, e, s, i) {
+				let n = e === void 0 ? void 0 : this.#s[e];
+				if (this.#c(n)) return n;
+				let o = new AbortController(), { signal: h } = s;
+				h?.addEventListener("abort", () => o.abort(h.reason), { signal: o.signal });
+				let a = {
+					signal: o.signal,
+					options: s,
+					context: i
+				}, l = (d, b = !1) => {
+					let { aborted: m } = o.signal, y = s.ignoreFetchAbort && d !== void 0, _ = s.ignoreFetchAbort || !!(s.allowStaleOnFetchAbort && d !== void 0);
+					if (s.status && (m && !b ? (s.status.fetchAborted = !0, s.status.fetchError = o.signal.reason, y && (s.status.fetchAbortIgnored = !0)) : s.status.fetchResolved = !0), m && !y && !b) return u(o.signal.reason, _);
+					let v = p, S = this.#s[e];
+					return (S === p || S === void 0 && y && b) && (d === void 0 ? v.__staleWhileFetching !== void 0 ? this.#s[e] = v.__staleWhileFetching : this.#W(t, "fetch") : (s.status && (s.status.fetchUpdated = !0), this.#D(t, d, a.options, v))), d;
+				}, c = (d) => (s.status && (s.status.fetchRejected = !0, s.status.fetchError = d), u(d, !1)), u = (d, b) => {
+					let { aborted: m } = o.signal, y = m && s.allowStaleOnFetchAbort, _ = y || s.allowStaleOnFetchRejection, v = _ || s.noDeleteOnFetchRejection, S = p;
+					if (this.#s[e] === p && (!v || !b && S.__staleWhileFetching === void 0 ? this.#W(t, "fetch") : y || (this.#s[e] = S.__staleWhileFetching)), _) return s.status && S.__staleWhileFetching !== void 0 && (s.status.returnedStale = !0), S.__staleWhileFetching;
+					if (S.__returned === S) throw d;
+				}, f = (d, b) => {
+					let m = this.#d?.(t, n, a);
+					o.signal.addEventListener("abort", () => {
+						(!s.ignoreFetchAbort || s.allowStaleOnFetchAbort) && (d(void 0), s.allowStaleOnFetchAbort && (d = (y) => l(y, !0)));
+					}), m && m instanceof Promise ? m.then((y) => d(y === void 0 ? void 0 : y), b) : m !== void 0 && d(m);
+				};
+				s.status && (s.status.fetchDispatched = !0);
+				let p = new Promise(f).then(l, c), g = Object.assign(p, {
+					__abortController: o,
+					__staleWhileFetching: n,
+					__returned: void 0
+				});
+				return e === void 0 ? (this.#D(t, g, {
+					...a.options,
+					status: void 0
+				}), e = this.#l.get(t)) : this.#s[e] = g, g;
+			}
+			#c(t) {
+				if (!this.#M) return !1;
+				let e = t;
+				return !!e && e instanceof Promise && e.hasOwnProperty("__staleWhileFetching") && e.__abortController instanceof AbortController;
+			}
+			fetch(t, e = {}) {
+				let s = O.tracing.hasSubscribers, { status: i = Ie() ? {} : void 0 } = e;
+				e.status = i, i && e.context && (i.context = e.context);
+				let n = this.#H(t, e);
+				return i && s && (i.trace = !0, O.tracing.tracePromise(() => n, i).catch(() => {})), n;
+			}
+			async #H(t, e = {}) {
+				let { allowStale: s = this.allowStale, updateAgeOnGet: i = this.updateAgeOnGet, noDeleteOnStaleGet: n = this.noDeleteOnStaleGet, ttl: o = this.ttl, noDisposeOnSet: h = this.noDisposeOnSet, size: a = 0, sizeCalculation: l = this.sizeCalculation, noUpdateTTL: c = this.noUpdateTTL, noDeleteOnFetchRejection: u = this.noDeleteOnFetchRejection, allowStaleOnFetchRejection: f = this.allowStaleOnFetchRejection, ignoreFetchAbort: p = this.ignoreFetchAbort, allowStaleOnFetchAbort: g = this.allowStaleOnFetchAbort, context: d, forceRefresh: b = !1, status: m, signal: y } = e;
+				if (m && (m.op = "fetch", m.key = t, b && (m.forceRefresh = !0), m.cache = this), !this.#M) return m && (m.fetch = "get"), this.#X(t, {
+					allowStale: s,
+					updateAgeOnGet: i,
+					noDeleteOnStaleGet: n,
+					status: m
+				});
+				let _ = {
+					allowStale: s,
+					updateAgeOnGet: i,
+					noDeleteOnStaleGet: n,
+					ttl: o,
+					noDisposeOnSet: h,
+					size: a,
+					sizeCalculation: l,
+					noUpdateTTL: c,
+					noDeleteOnFetchRejection: u,
+					allowStaleOnFetchRejection: f,
+					allowStaleOnFetchAbort: g,
+					ignoreFetchAbort: p,
+					status: m,
+					signal: y
+				}, v = this.#l.get(t);
+				if (v === void 0) {
+					m && (m.fetch = "miss");
+					let S = this.#L(t, v, _, d);
+					return S.__returned = S;
+				} else {
+					let S = this.#s[v];
+					if (this.#c(S)) {
+						let rt = s && S.__staleWhileFetching !== void 0;
+						return m && (m.fetch = "inflight", rt && (m.returnedStale = !0)), rt ? S.__staleWhileFetching : S.__returned = S;
+					}
+					let K = this.#C(v);
+					if (!b && !K) return m && (m.fetch = "hit"), this.#K(v), i && this.#k(v), m && this.#F(m, v), S;
+					let B = this.#L(t, v, _, d), U = B.__staleWhileFetching !== void 0 && s;
+					return m && (m.fetch = K ? "stale" : "refresh", U && K && (m.returnedStale = !0)), U ? B.__staleWhileFetching : B.__returned = B;
+				}
+			}
+			forceFetch(t, e = {}) {
+				let s = O.tracing.hasSubscribers, { status: i = Ie() ? {} : void 0 } = e;
+				e.status = i, i && e.context && (i.context = e.context);
+				let n = this.#I(t, e);
+				return i && s && (i.trace = !0, O.tracing.tracePromise(() => n, i).catch(() => {})), n;
+			}
+			async #I(t, e = {}) {
+				let s = await this.#H(t, e);
+				if (s === void 0) throw new Error("fetch() returned undefined");
+				return s;
+			}
+			memo(t, e = {}) {
+				let { status: s = O.metrics.hasSubscribers ? {} : void 0 } = e;
+				e.status = s, s && (s.op = "memo", s.key = t, e.context && (s.context = e.context), s.cache = this);
+				let i = this.#Z(t, e);
+				return s && (s.value = i), O.metrics.hasSubscribers && O.metrics.publish(s), i;
+			}
+			#Z(t, e = {}) {
+				let s = this.#f;
+				if (!s) throw new Error("no memoMethod provided to constructor");
+				let { context: i, status: n, forceRefresh: o, ...h } = e;
+				n && o && (n.forceRefresh = !0);
+				let a = this.#X(t, h), l = o || a === void 0;
+				if (n && (n.memo = l ? "miss" : "hit", l || (n.value = a)), !l) return a;
+				let c = s(t, a, {
+					options: h,
+					context: i
+				});
+				return n && (n.value = c), this.#D(t, c, h), c;
+			}
+			get(t, e = {}) {
+				let { status: s = O.metrics.hasSubscribers ? {} : void 0 } = e;
+				e.status = s, s && (s.op = "get", s.key = t, s.cache = this);
+				let i = this.#X(t, e);
+				return s && (i !== void 0 && (s.value = i), O.metrics.hasSubscribers && O.metrics.publish(s)), i;
+			}
+			#X(t, e = {}) {
+				let { allowStale: s = this.allowStale, updateAgeOnGet: i = this.updateAgeOnGet, noDeleteOnStaleGet: n = this.noDeleteOnStaleGet, status: o } = e, h = this.#l.get(t);
+				if (h === void 0) {
+					o && (o.get = "miss");
+					return;
+				}
+				let a = this.#s[h], l = this.#c(a);
+				return o && this.#F(o, h), this.#C(h) ? l ? (o && (o.get = "stale-fetching"), s && a.__staleWhileFetching !== void 0 ? (o && (o.returnedStale = !0), a.__staleWhileFetching) : void 0) : (n || this.#W(t, "expire"), o && (o.get = "stale"), s ? (o && (o.returnedStale = !0), a) : void 0) : (o && (o.get = l ? "fetching" : "hit"), this.#K(h), i && this.#k(h), l ? a.__staleWhileFetching : a);
+			}
+			#Y(t, e) {
+				this.#E[e] = t, this.#b[t] = e;
+			}
+			#K(t) {
+				t !== this.#g && (t === this.#y ? this.#y = this.#b[t] : this.#Y(this.#E[t], this.#b[t]), this.#Y(this.#g, t), this.#g = t);
+			}
+			delete(t) {
+				return this.#W(t, "delete");
+			}
+			#W(t, e) {
+				O.metrics.hasSubscribers && O.metrics.publish({
+					op: "delete",
+					delete: e,
+					key: t,
+					cache: this
+				});
+				let s = !1;
+				if (this.#h !== 0) {
+					let i = this.#l.get(t);
+					if (i !== void 0) if (this.#_?.[i] && (clearTimeout(this.#_[i]), this.#_[i] = void 0), s = !0, this.#h === 1) this.#J(e);
+					else {
+						this.#N(i);
+						let n = this.#s[i];
+						if (this.#c(n) ? n.__abortController.abort(/* @__PURE__ */ new Error("deleted")) : (this.#S || this.#e) && (this.#S && this.#i?.(n, t, e), this.#e && this.#p?.push([
+							n,
+							t,
+							e
+						])), this.#l.delete(t), this.#a[i] = void 0, this.#s[i] = void 0, i === this.#g) this.#g = this.#E[i];
+						else if (i === this.#y) this.#y = this.#b[i];
+						else {
+							let o = this.#E[i];
+							this.#b[o] = this.#b[i];
+							let h = this.#b[i];
+							this.#E[h] = this.#E[i];
+						}
+						this.#h--, this.#w.push(i);
+					}
+				}
+				if (this.#e && this.#p?.length) {
+					let i = this.#p, n;
+					for (; n = i?.shift();) this.#r?.(...n);
+				}
+				return s;
+			}
+			clear() {
+				return this.#J("delete");
+			}
+			#J(t) {
+				for (let e of this.#R({ allowStale: !0 })) {
+					let s = this.#s[e];
+					if (this.#c(s)) s.__abortController.abort(/* @__PURE__ */ new Error("deleted"));
+					else {
+						let i = this.#a[e];
+						this.#S && this.#i?.(s, i, t), this.#e && this.#p?.push([
+							s,
+							i,
+							t
+						]);
+					}
+				}
+				if (this.#l.clear(), this.#s.fill(void 0), this.#a.fill(void 0), this.#v && this.#x) {
+					this.#v.fill(0), this.#x.fill(0);
+					for (let e of this.#_ ?? []) e !== void 0 && clearTimeout(e);
+					this.#_?.fill(void 0);
+				}
+				if (this.#O && this.#O.fill(0), this.#y = 0, this.#g = 0, this.#w.length = 0, this.#m = 0, this.#h = 0, this.#e && this.#p) {
+					let e = this.#p, s;
+					for (; s = e?.shift();) this.#r?.(...s);
+				}
+			}
+		};
+	});
+	var Ye = C((j) => {
+		"use strict";
+		var Nn = j && j.__importDefault || function(r) {
+			return r && r.__esModule ? r : { default: r };
+		};
+		Object.defineProperty(j, "__esModule", { value: !0 });
+		j.Minipass = j.isWritable = j.isReadable = j.isStream = void 0;
+		var Js = typeof process == "object" && process ? process : {
+			stdout: null,
+			stderr: null
+		}, Ve = (/* @__PURE__ */ __require())("node:events"), ei = Nn((/* @__PURE__ */ __require())("node:stream")), Dn = (/* @__PURE__ */ __require())("node:string_decoder"), Ln = (r) => !!r && typeof r == "object" && (r instanceof te || r instanceof ei.default || (0, j.isReadable)(r) || (0, j.isWritable)(r));
+		j.isStream = Ln;
+		var Wn = (r) => !!r && typeof r == "object" && r instanceof Ve.EventEmitter && typeof r.pipe == "function" && r.pipe !== ei.default.Writable.prototype.pipe;
+		j.isReadable = Wn;
+		var zn = (r) => !!r && typeof r == "object" && r instanceof Ve.EventEmitter && typeof r.write == "function" && typeof r.end == "function";
+		j.isWritable = zn;
+		var H = Symbol("EOF"), X = Symbol("maybeEmitEnd"), Z = Symbol("emittedEnd"), Kt = Symbol("emittingEnd"), gt = Symbol("emittedError"), Vt = Symbol("closed"), Zs = Symbol("read"), Yt = Symbol("flush"), Qs = Symbol("flushChunk"), W = Symbol("encoding"), at = Symbol("decoder"), M = Symbol("flowing"), wt = Symbol("paused"), lt = Symbol("resume"), k = Symbol("buffer"), F = Symbol("pipes"), A = Symbol("bufferLength"), $e = Symbol("bufferPush"), Jt = Symbol("bufferShift"), P = Symbol("objectMode"), x = Symbol("destroyed"), Ue = Symbol("error"), qe = Symbol("emitData"), ti = Symbol("emitEnd"), He = Symbol("emitEnd2"), G = Symbol("async"), Xe = Symbol("abort"), Zt = Symbol("aborted"), bt = Symbol("signal"), st = Symbol("dataListeners"), N = Symbol("discarded"), yt = (r) => Promise.resolve().then(r), Bn = (r) => r(), Gn = (r) => r === "end" || r === "finish" || r === "prefinish", In = (r) => r instanceof ArrayBuffer || !!r && typeof r == "object" && r.constructor && r.constructor.name === "ArrayBuffer" && r.byteLength >= 0, $n = (r) => !Buffer.isBuffer(r) && ArrayBuffer.isView(r), Qt = class {
+			src;
+			dest;
+			opts;
+			ondrain;
+			constructor(t, e, s) {
+				this.src = t, this.dest = e, this.opts = s, this.ondrain = () => t[lt](), this.dest.on("drain", this.ondrain);
+			}
+			unpipe() {
+				this.dest.removeListener("drain", this.ondrain);
+			}
+			proxyErrors(t) {}
+			end() {
+				this.unpipe(), this.opts.end && this.dest.end();
+			}
+		}, Ke = class extends Qt {
+			unpipe() {
+				this.src.removeListener("error", this.proxyErrors), super.unpipe();
+			}
+			constructor(t, e, s) {
+				super(t, e, s), this.proxyErrors = (i) => this.dest.emit("error", i), t.on("error", this.proxyErrors);
+			}
+		}, Un = (r) => !!r.objectMode, qn = (r) => !r.objectMode && !!r.encoding && r.encoding !== "buffer", te = class extends Ve.EventEmitter {
+			[M] = !1;
+			[wt] = !1;
+			[F] = [];
+			[k] = [];
+			[P];
+			[W];
+			[G];
+			[at];
+			[H] = !1;
+			[Z] = !1;
+			[Kt] = !1;
+			[Vt] = !1;
+			[gt] = null;
+			[A] = 0;
+			[x] = !1;
+			[bt];
+			[Zt] = !1;
+			[st] = 0;
+			[N] = !1;
+			writable = !0;
+			readable = !0;
+			constructor(...t) {
+				let e = t[0] || {};
+				if (super(), e.objectMode && typeof e.encoding == "string") throw new TypeError("Encoding and objectMode may not be used together");
+				Un(e) ? (this[P] = !0, this[W] = null) : qn(e) ? (this[W] = e.encoding, this[P] = !1) : (this[P] = !1, this[W] = null), this[G] = !!e.async, this[at] = this[W] ? new Dn.StringDecoder(this[W]) : null, e && e.debugExposeBuffer === !0 && Object.defineProperty(this, "buffer", { get: () => this[k] }), e && e.debugExposePipes === !0 && Object.defineProperty(this, "pipes", { get: () => this[F] });
+				let { signal: s } = e;
+				s && (this[bt] = s, s.aborted ? this[Xe]() : s.addEventListener("abort", () => this[Xe]()));
+			}
+			get bufferLength() {
+				return this[A];
+			}
+			get encoding() {
+				return this[W];
+			}
+			set encoding(t) {
+				throw new Error("Encoding must be set at instantiation time");
+			}
+			setEncoding(t) {
+				throw new Error("Encoding must be set at instantiation time");
+			}
+			get objectMode() {
+				return this[P];
+			}
+			set objectMode(t) {
+				throw new Error("objectMode must be set at instantiation time");
+			}
+			get async() {
+				return this[G];
+			}
+			set async(t) {
+				this[G] = this[G] || !!t;
+			}
+			[Xe]() {
+				this[Zt] = !0, this.emit("abort", this[bt]?.reason), this.destroy(this[bt]?.reason);
+			}
+			get aborted() {
+				return this[Zt];
+			}
+			set aborted(t) {}
+			write(t, e, s) {
+				if (this[Zt]) return !1;
+				if (this[H]) throw new Error("write after end");
+				if (this[x]) return this.emit("error", Object.assign(/* @__PURE__ */ new Error("Cannot call write after a stream was destroyed"), { code: "ERR_STREAM_DESTROYED" })), !0;
+				typeof e == "function" && (s = e, e = "utf8"), e || (e = "utf8");
+				let i = this[G] ? yt : Bn;
+				if (!this[P] && !Buffer.isBuffer(t)) {
+					if ($n(t)) t = Buffer.from(t.buffer, t.byteOffset, t.byteLength);
+					else if (In(t)) t = Buffer.from(t);
+					else if (typeof t != "string") throw new Error("Non-contiguous data written to non-objectMode stream");
+				}
+				return this[P] ? (this[M] && this[A] !== 0 && this[Yt](!0), this[M] ? this.emit("data", t) : this[$e](t), this[A] !== 0 && this.emit("readable"), s && i(s), this[M]) : t.length ? (typeof t == "string" && (e !== this[W] || this[at]?.lastNeed) && (t = Buffer.from(t, e)), Buffer.isBuffer(t) && this[W] && (t = this[at].write(t)), this[M] && this[A] !== 0 && this[Yt](!0), this[M] ? this.emit("data", t) : this[$e](t), this[A] !== 0 && this.emit("readable"), s && i(s), this[M]) : (this[A] !== 0 && this.emit("readable"), s && i(s), this[M]);
+			}
+			read(t) {
+				if (this[x]) return null;
+				if (this[N] = !1, this[A] === 0 || t === 0 || t && t > this[A]) return this[X](), null;
+				this[P] && (t = null), this[k].length > 1 && !this[P] && (this[k] = [this[W] ? this[k].join("") : Buffer.concat(this[k], this[A])]);
+				let e = this[Zs](t || null, this[k][0]);
+				return this[X](), e;
+			}
+			[Zs](t, e) {
+				if (this[P]) this[Jt]();
+				else {
+					let s = e;
+					t === s.length || t === null ? this[Jt]() : typeof s == "string" ? (this[k][0] = s.slice(t), e = s.slice(0, t), this[A] -= t) : (this[k][0] = s.subarray(t), e = s.subarray(0, t), this[A] -= t);
+				}
+				return this.emit("data", e), !this[k].length && !this[H] && this.emit("drain"), e;
+			}
+			end(t, e, s) {
+				return typeof t == "function" && (s = t, t = void 0), typeof e == "function" && (s = e, e = "utf8"), t !== void 0 && this.write(t, e), s && this.once("end", s), this[H] = !0, this.writable = !1, (this[M] || !this[wt]) && this[X](), this;
+			}
+			[lt]() {
+				this[x] || (!this[st] && !this[F].length && (this[N] = !0), this[wt] = !1, this[M] = !0, this.emit("resume"), this[k].length ? this[Yt]() : this[H] ? this[X]() : this.emit("drain"));
+			}
+			resume() {
+				return this[lt]();
+			}
+			pause() {
+				this[M] = !1, this[wt] = !0, this[N] = !1;
+			}
+			get destroyed() {
+				return this[x];
+			}
+			get flowing() {
+				return this[M];
+			}
+			get paused() {
+				return this[wt];
+			}
+			[$e](t) {
+				this[P] ? this[A] += 1 : this[A] += t.length, this[k].push(t);
+			}
+			[Jt]() {
+				return this[P] ? this[A] -= 1 : this[A] -= this[k][0].length, this[k].shift();
+			}
+			[Yt](t = !1) {
+				do;
+				while (this[Qs](this[Jt]()) && this[k].length);
+				!t && !this[k].length && !this[H] && this.emit("drain");
+			}
+			[Qs](t) {
+				return this.emit("data", t), this[M];
+			}
+			pipe(t, e) {
+				if (this[x]) return t;
+				this[N] = !1;
+				let s = this[Z];
+				return e = e || {}, t === Js.stdout || t === Js.stderr ? e.end = !1 : e.end = e.end !== !1, e.proxyErrors = !!e.proxyErrors, s ? e.end && t.end() : (this[F].push(e.proxyErrors ? new Ke(this, t, e) : new Qt(this, t, e)), this[G] ? yt(() => this[lt]()) : this[lt]()), t;
+			}
+			unpipe(t) {
+				let e = this[F].find((s) => s.dest === t);
+				e && (this[F].length === 1 ? (this[M] && this[st] === 0 && (this[M] = !1), this[F] = []) : this[F].splice(this[F].indexOf(e), 1), e.unpipe());
+			}
+			addListener(t, e) {
+				return this.on(t, e);
+			}
+			on(t, e) {
+				let s = super.on(t, e);
+				if (t === "data") this[N] = !1, this[st]++, !this[F].length && !this[M] && this[lt]();
+				else if (t === "readable" && this[A] !== 0) super.emit("readable");
+				else if (Gn(t) && this[Z]) super.emit(t), this.removeAllListeners(t);
+				else if (t === "error" && this[gt]) {
+					let i = e;
+					this[G] ? yt(() => i.call(this, this[gt])) : i.call(this, this[gt]);
+				}
+				return s;
+			}
+			removeListener(t, e) {
+				return this.off(t, e);
+			}
+			off(t, e) {
+				let s = super.off(t, e);
+				return t === "data" && (this[st] = this.listeners("data").length, this[st] === 0 && !this[N] && !this[F].length && (this[M] = !1)), s;
+			}
+			removeAllListeners(t) {
+				let e = super.removeAllListeners(t);
+				return (t === "data" || t === void 0) && (this[st] = 0, !this[N] && !this[F].length && (this[M] = !1)), e;
+			}
+			get emittedEnd() {
+				return this[Z];
+			}
+			[X]() {
+				!this[Kt] && !this[Z] && !this[x] && this[k].length === 0 && this[H] && (this[Kt] = !0, this.emit("end"), this.emit("prefinish"), this.emit("finish"), this[Vt] && this.emit("close"), this[Kt] = !1);
+			}
+			emit(t, ...e) {
+				let s = e[0];
+				if (t !== "error" && t !== "close" && t !== x && this[x]) return !1;
+				if (t === "data") return !this[P] && !s ? !1 : this[G] ? (yt(() => this[qe](s)), !0) : this[qe](s);
+				if (t === "end") return this[ti]();
+				if (t === "close") {
+					if (this[Vt] = !0, !this[Z] && !this[x]) return !1;
+					let n = super.emit("close");
+					return this.removeAllListeners("close"), n;
+				} else if (t === "error") {
+					this[gt] = s, super.emit(Ue, s);
+					let n = !this[bt] || this.listeners("error").length ? super.emit("error", s) : !1;
+					return this[X](), n;
+				} else if (t === "resume") {
+					let n = super.emit("resume");
+					return this[X](), n;
+				} else if (t === "finish" || t === "prefinish") {
+					let n = super.emit(t);
+					return this.removeAllListeners(t), n;
+				}
+				let i = super.emit(t, ...e);
+				return this[X](), i;
+			}
+			[qe](t) {
+				for (let s of this[F]) s.dest.write(t) === !1 && this.pause();
+				let e = this[N] ? !1 : super.emit("data", t);
+				return this[X](), e;
+			}
+			[ti]() {
+				return this[Z] ? !1 : (this[Z] = !0, this.readable = !1, this[G] ? (yt(() => this[He]()), !0) : this[He]());
+			}
+			[He]() {
+				if (this[at]) {
+					let e = this[at].end();
+					if (e) {
+						for (let s of this[F]) s.dest.write(e);
+						this[N] || super.emit("data", e);
+					}
+				}
+				for (let e of this[F]) e.end();
+				let t = super.emit("end");
+				return this.removeAllListeners("end"), t;
+			}
+			async collect() {
+				let t = Object.assign([], { dataLength: 0 });
+				this[P] || (t.dataLength = 0);
+				let e = this.promise();
+				return this.on("data", (s) => {
+					t.push(s), this[P] || (t.dataLength += s.length);
+				}), await e, t;
+			}
+			async concat() {
+				if (this[P]) throw new Error("cannot concat in objectMode");
+				let t = await this.collect();
+				return this[W] ? t.join("") : Buffer.concat(t, t.dataLength);
+			}
+			async promise() {
+				return new Promise((t, e) => {
+					this.on(x, () => e(/* @__PURE__ */ new Error("stream destroyed"))), this.on("error", (s) => e(s)), this.on("end", () => t());
+				});
+			}
+			[Symbol.asyncIterator]() {
+				this[N] = !1;
+				let t = !1, e = async () => (this.pause(), t = !0, {
+					value: void 0,
+					done: !0
+				});
+				return {
+					next: () => {
+						if (t) return e();
+						let i = this.read();
+						if (i !== null) return Promise.resolve({
+							done: !1,
+							value: i
+						});
+						if (this[H]) return e();
+						let n, o, h = (u) => {
+							this.off("data", a), this.off("end", l), this.off(x, c), e(), o(u);
+						}, a = (u) => {
+							this.off("error", h), this.off("end", l), this.off(x, c), this.pause(), n({
+								value: u,
+								done: !!this[H]
+							});
+						}, l = () => {
+							this.off("error", h), this.off("data", a), this.off(x, c), e(), n({
+								done: !0,
+								value: void 0
+							});
+						}, c = () => h(/* @__PURE__ */ new Error("stream destroyed"));
+						return new Promise((u, f) => {
+							o = f, n = u, this.once(x, c), this.once("error", h), this.once("end", l), this.once("data", a);
+						});
+					},
+					throw: e,
+					return: e,
+					[Symbol.asyncIterator]() {
+						return this;
+					},
+					[Symbol.asyncDispose]: async () => {}
+				};
+			}
+			[Symbol.iterator]() {
+				this[N] = !1;
+				let t = !1, e = () => (this.pause(), this.off(Ue, e), this.off(x, e), this.off("end", e), t = !0, {
+					done: !0,
+					value: void 0
+				}), s = () => {
+					if (t) return e();
+					let i = this.read();
+					return i === null ? e() : {
+						done: !1,
+						value: i
 					};
-					let sync = true;
-					dir.readdirCB(onReaddir, true);
-					sync = false;
-				}
-			};
-			process();
-			return results;
-		}
-		streamSync(entry = this.cwd, opts = {}) {
-			if (typeof entry === "string") entry = this.cwd.resolve(entry);
-			else if (!(entry instanceof PathBase)) {
-				opts = entry;
-				entry = this.cwd;
+				};
+				return this.once("end", e), this.once(Ue, e), this.once(x, e), {
+					next: s,
+					throw: e,
+					return: e,
+					[Symbol.iterator]() {
+						return this;
+					},
+					[Symbol.dispose]: () => {}
+				};
 			}
-			const { withFileTypes = true, follow = false, filter, walkFilter } = opts;
-			const results = new minipass_1.Minipass({ objectMode: true });
-			const dirs = /* @__PURE__ */ new Set();
-			if (!filter || filter(entry)) results.write(withFileTypes ? entry : entry.fullpath());
-			const queue = [entry];
-			let processing = 0;
-			const process = () => {
-				let paused = false;
-				while (!paused) {
-					const dir = queue.shift();
-					if (!dir) {
-						if (processing === 0) results.end();
-						return;
+			destroy(t) {
+				if (this[x]) return t ? this.emit("error", t) : this.emit(x), this;
+				this[x] = !0, this[N] = !0, this[k].length = 0, this[A] = 0;
+				let e = this;
+				return typeof e.close == "function" && !this[Vt] && e.close(), t ? this.emit("error", t) : this.emit(x), this;
+			}
+			static get isStream() {
+				return j.isStream;
+			}
+		};
+		j.Minipass = te;
+	});
+	var mi = C((E) => {
+		"use strict";
+		var Hn = E && E.__createBinding || (Object.create ? (function(r, t, e, s) {
+			s === void 0 && (s = e);
+			var i = Object.getOwnPropertyDescriptor(t, e);
+			(!i || ("get" in i ? !t.__esModule : i.writable || i.configurable)) && (i = {
+				enumerable: !0,
+				get: function() {
+					return t[e];
+				}
+			}), Object.defineProperty(r, s, i);
+		}) : (function(r, t, e, s) {
+			s === void 0 && (s = e), r[s] = t[e];
+		})), Xn = E && E.__setModuleDefault || (Object.create ? (function(r, t) {
+			Object.defineProperty(r, "default", {
+				enumerable: !0,
+				value: t
+			});
+		}) : function(r, t) {
+			r.default = t;
+		}), Kn = E && E.__importStar || (function() {
+			var r = function(t) {
+				return r = Object.getOwnPropertyNames || function(e) {
+					var s = [];
+					for (var i in e) Object.prototype.hasOwnProperty.call(e, i) && (s[s.length] = i);
+					return s;
+				}, r(t);
+			};
+			return function(t) {
+				if (t && t.__esModule) return t;
+				var e = {};
+				if (t != null) for (var s = r(t), i = 0; i < s.length; i++) s[i] !== "default" && Hn(e, t, s[i]);
+				return Xn(e, t), e;
+			};
+		})();
+		Object.defineProperty(E, "__esModule", { value: !0 });
+		E.PathScurry = E.Path = E.PathScurryDarwin = E.PathScurryPosix = E.PathScurryWin32 = E.PathScurryBase = E.PathPosix = E.PathWin32 = E.PathBase = E.ChildrenCache = E.ResolveCache = void 0;
+		var ae = Ys(), re = (/* @__PURE__ */ __require())("node:path"), Vn = (/* @__PURE__ */ __require())("node:url"), vt = (/* @__PURE__ */ __require())("fs"), Yn = Kn((/* @__PURE__ */ __require())("node:fs")), Jn = vt.realpathSync.native, ee = (/* @__PURE__ */ __require())("node:fs/promises"), si = Ye(), _t = {
+			lstatSync: vt.lstatSync,
+			readdir: vt.readdir,
+			readdirSync: vt.readdirSync,
+			readlinkSync: vt.readlinkSync,
+			realpathSync: Jn,
+			promises: {
+				lstat: ee.lstat,
+				readdir: ee.readdir,
+				readlink: ee.readlink,
+				realpath: ee.realpath
+			}
+		}, ai = (r) => !r || r === _t || r === Yn ? _t : {
+			..._t,
+			...r,
+			promises: {
+				..._t.promises,
+				...r.promises
+			}
+		}, Zn = /^\\\\\?\\([a-z]:)\\?$/i, Qn = /^\\\\\?\\UNC\\([^\\]+\\[^\\]+)\\?$/i, tr = /^\\\\[^\\?]+\\[^\\]+$/, ii = (r) => r.replace(/\//g, "\\").replace(Zn, "$1\\").replace(Qn, "\\\\$1\\").replace(tr, "$&\\"), er = /^[\\/]{2}\?[\\/]unc[\\/][^\\/]+[\\/][^\\/]+(?:[\\/]|$)/i, sr = /^[\\/]{2}\?[\\/](?=[a-z]:)/i, ir = /^[\\/]{2}\?[\\/]unc(?=[\\/][^\\/]+[\\/][^\\/])/i, nr = /[\\/]/, L = 0, li = 1, ci = 2, I = 4, ui = 6, fi = 8, it = 10, di = 12, D = 15, St = ~D, Je = 16, ni = 32, Et = 64, z = 128, se = 256, ne = 512, ri = Et | z | ne, rr = 1023, Ze = (r) => r.isFile() ? fi : r.isDirectory() ? I : r.isSymbolicLink() ? it : r.isCharacterDevice() ? ci : r.isBlockDevice() ? ui : r.isSocket() ? di : r.isFIFO() ? li : L, oi = new ae.LRUCache({ max: 4096 }), Ot = (r) => {
+			let t = oi.get(r);
+			if (t) return t;
+			let e = r.normalize("NFKD");
+			return oi.set(r, e), e;
+		}, hi = new ae.LRUCache({ max: 4096 }), ie = (r) => {
+			let t = hi.get(r);
+			if (t) return t;
+			let e = Ot(r.toLowerCase());
+			return hi.set(r, e), e;
+		}, xt = class extends ae.LRUCache {
+			constructor() {
+				super({ max: 256 });
+			}
+		};
+		E.ResolveCache = xt;
+		var oe = class extends ae.LRUCache {
+			constructor(t = 16384) {
+				super({
+					maxSize: t,
+					sizeCalculation: (e) => e.length + 1
+				});
+			}
+		};
+		E.ChildrenCache = oe;
+		var pi = Symbol("PathScurry setAsCwd"), R = class {
+			name;
+			root;
+			roots;
+			parent;
+			nocase;
+			isCWD = !1;
+			#t;
+			#n;
+			get dev() {
+				return this.#n;
+			}
+			#i;
+			get mode() {
+				return this.#i;
+			}
+			#o;
+			get nlink() {
+				return this.#o;
+			}
+			#r;
+			get uid() {
+				return this.#r;
+			}
+			#d;
+			get gid() {
+				return this.#d;
+			}
+			#f;
+			get rdev() {
+				return this.#f;
+			}
+			#u;
+			get blksize() {
+				return this.#u;
+			}
+			#h;
+			get ino() {
+				return this.#h;
+			}
+			#m;
+			get size() {
+				return this.#m;
+			}
+			#l;
+			get blocks() {
+				return this.#l;
+			}
+			#a;
+			get atimeMs() {
+				return this.#a;
+			}
+			#s;
+			get mtimeMs() {
+				return this.#s;
+			}
+			#b;
+			get ctimeMs() {
+				return this.#b;
+			}
+			#E;
+			get birthtimeMs() {
+				return this.#E;
+			}
+			#y;
+			get atime() {
+				return this.#y;
+			}
+			#g;
+			get mtime() {
+				return this.#g;
+			}
+			#w;
+			get ctime() {
+				return this.#w;
+			}
+			#p;
+			get birthtime() {
+				return this.#p;
+			}
+			#O;
+			#x;
+			#v;
+			#_;
+			#S;
+			#M;
+			#e;
+			#P;
+			#T;
+			#k;
+			get parentPath() {
+				return (this.parent || this).fullpath();
+			}
+			get path() {
+				return this.parentPath;
+			}
+			constructor(t, e = L, s, i, n, o, h) {
+				this.name = t, this.#O = n ? ie(t) : Ot(t), this.#e = e & rr, this.nocase = n, this.roots = i, this.root = s || this, this.#P = o, this.#v = h.fullpath, this.#S = h.relative, this.#M = h.relativePosix, this.parent = h.parent, this.parent ? this.#t = this.parent.#t : this.#t = ai(h.fs);
+			}
+			get fs() {
+				return this.#t;
+			}
+			depth() {
+				return this.#x !== void 0 ? this.#x : this.parent ? this.#x = this.parent.depth() + 1 : this.#x = 0;
+			}
+			childrenCache() {
+				return this.#P;
+			}
+			resolve(t) {
+				if (!t) return this;
+				let e = this.getRootString(t), i = t.substring(e.length).split(this.splitSep);
+				return e ? this.getRoot(e).#F(i) : this.#F(i);
+			}
+			#F(t) {
+				let e = this;
+				for (let s of t) e = e.child(s);
+				return e;
+			}
+			children() {
+				let t = this.#P.get(this);
+				if (t) return t;
+				let e = Object.assign([], { provisional: 0 });
+				return this.#P.set(this, e), this.#e &= ~Je, e;
+			}
+			child(t, e) {
+				if (t === "" || t === ".") return this;
+				if (t === "..") return this.parent || this;
+				let s = this.children(), i = this.nocase ? ie(t) : Ot(t);
+				for (let a of s) if (a.#O === i) return a;
+				let n = this.parent ? this.sep : "", o = this.#v ? this.#v + n + t : void 0, h = this.newChild(t, L, {
+					...e,
+					parent: this,
+					fullpath: o
+				});
+				return this.canReaddir() || (h.#e |= z), s.push(h), h;
+			}
+			relative() {
+				if (this.isCWD) return "";
+				if (this.#S !== void 0) return this.#S;
+				let t = this.name, e = this.parent;
+				if (!e) return this.#S = this.name;
+				let s = e.relative();
+				return s + (!s || !e.parent ? "" : this.sep) + t;
+			}
+			relativePosix() {
+				if (this.sep === "/") return this.relative();
+				if (this.isCWD) return "";
+				if (this.#M !== void 0) return this.#M;
+				let t = this.name, e = this.parent;
+				if (!e) return this.#M = this.fullpathPosix();
+				let s = e.relativePosix();
+				return s + (!s || !e.parent ? "" : "/") + t;
+			}
+			fullpath() {
+				if (this.#v !== void 0) return this.#v;
+				let t = this.name, e = this.parent;
+				if (!e) return this.#v = this.name;
+				let i = e.fullpath() + (e.parent ? this.sep : "") + t;
+				return this.#v = i;
+			}
+			fullpathPosix() {
+				if (this.#_ !== void 0) return this.#_;
+				if (this.sep === "/") return this.#_ = this.fullpath();
+				if (!this.parent) {
+					let i = this.fullpath().replace(/\\/g, "/");
+					return /^[a-z]:\//i.test(i) ? this.#_ = `//?/${i}` : this.#_ = i;
+				}
+				let t = this.parent, e = t.fullpathPosix(), s = e + (!e || !t.parent ? "" : "/") + this.name;
+				return this.#_ = s;
+			}
+			isUnknown() {
+				return (this.#e & D) === L;
+			}
+			isType(t) {
+				return this[`is${t}`]();
+			}
+			getType() {
+				return this.isUnknown() ? "Unknown" : this.isDirectory() ? "Directory" : this.isFile() ? "File" : this.isSymbolicLink() ? "SymbolicLink" : this.isFIFO() ? "FIFO" : this.isCharacterDevice() ? "CharacterDevice" : this.isBlockDevice() ? "BlockDevice" : this.isSocket() ? "Socket" : "Unknown";
+			}
+			isFile() {
+				return (this.#e & D) === fi;
+			}
+			isDirectory() {
+				return (this.#e & D) === I;
+			}
+			isCharacterDevice() {
+				return (this.#e & D) === ci;
+			}
+			isBlockDevice() {
+				return (this.#e & D) === ui;
+			}
+			isFIFO() {
+				return (this.#e & D) === li;
+			}
+			isSocket() {
+				return (this.#e & D) === di;
+			}
+			isSymbolicLink() {
+				return (this.#e & it) === it;
+			}
+			lstatCached() {
+				return this.#e & ni ? this : void 0;
+			}
+			readlinkCached() {
+				return this.#T;
+			}
+			realpathCached() {
+				return this.#k;
+			}
+			readdirCached() {
+				let t = this.children();
+				return t.slice(0, t.provisional);
+			}
+			canReadlink() {
+				if (this.#T) return !0;
+				if (!this.parent) return !1;
+				let t = this.#e & D;
+				return !(t !== L && t !== it || this.#e & se || this.#e & z);
+			}
+			calledReaddir() {
+				return !!(this.#e & Je);
+			}
+			isENOENT() {
+				return !!(this.#e & z);
+			}
+			isNamed(t) {
+				return this.nocase ? this.#O === ie(t) : this.#O === Ot(t);
+			}
+			async readlink() {
+				let t = this.#T;
+				if (t) return t;
+				if (this.canReadlink() && this.parent) try {
+					let e = await this.#t.promises.readlink(this.fullpath()), s = (await this.parent.realpath())?.resolve(e);
+					if (s) return this.#T = s;
+				} catch (e) {
+					this.#R(e.code);
+					return;
+				}
+			}
+			readlinkSync() {
+				let t = this.#T;
+				if (t) return t;
+				if (this.canReadlink() && this.parent) try {
+					let e = this.#t.readlinkSync(this.fullpath()), s = this.parent.realpathSync()?.resolve(e);
+					if (s) return this.#T = s;
+				} catch (e) {
+					this.#R(e.code);
+					return;
+				}
+			}
+			#z(t) {
+				this.#e |= Je;
+				for (let e = t.provisional; e < t.length; e++) {
+					let s = t[e];
+					s && s.#C();
+				}
+			}
+			#C() {
+				this.#e & z || (this.#e = (this.#e | z) & St, this.#U());
+			}
+			#U() {
+				let t = this.children();
+				t.provisional = 0;
+				for (let e of t) e.#C();
+			}
+			#N() {
+				this.#e |= ne, this.#j();
+			}
+			#j() {
+				if (this.#e & Et) return;
+				let t = this.#e;
+				(t & D) === I && (t &= St), this.#e = t | Et, this.#U();
+			}
+			#B(t = "") {
+				t === "ENOTDIR" || t === "EPERM" ? this.#j() : t === "ENOENT" ? this.#C() : this.children().provisional = 0;
+			}
+			#A(t = "") {
+				t === "ENOTDIR" ? this.parent.#j() : t === "ENOENT" && this.#C();
+			}
+			#R(t = "") {
+				let e = this.#e;
+				e |= se, t === "ENOENT" && (e |= z), (t === "EINVAL" || t === "UNKNOWN") && (e &= St), this.#e = e, t === "ENOTDIR" && this.parent && this.parent.#j();
+			}
+			#G(t, e) {
+				return this.#$(t, e) || this.#D(t, e);
+			}
+			#D(t, e) {
+				let s = Ze(t), i = this.newChild(t.name, s, { parent: this }), n = i.#e & D;
+				return n !== I && n !== it && n !== L && (i.#e |= Et), e.unshift(i), e.provisional++, i;
+			}
+			#$(t, e) {
+				for (let s = e.provisional; s < e.length; s++) {
+					let i = e[s];
+					if ((this.nocase ? ie(t.name) : Ot(t.name)) === i.#O) return this.#V(t, i, s, e);
+				}
+			}
+			#V(t, e, s, i) {
+				let n = e.name;
+				return e.#e = e.#e & St | Ze(t), n !== t.name && (e.name = t.name), s !== i.provisional && (s === i.length - 1 ? i.pop() : i.splice(s, 1), i.unshift(e)), i.provisional++, e;
+			}
+			async lstat() {
+				if ((this.#e & z) === 0) try {
+					return this.#q(await this.#t.promises.lstat(this.fullpath())), this;
+				} catch (t) {
+					this.#A(t.code);
+				}
+			}
+			lstatSync() {
+				if ((this.#e & z) === 0) try {
+					return this.#q(this.#t.lstatSync(this.fullpath())), this;
+				} catch (t) {
+					this.#A(t.code);
+				}
+			}
+			#q(t) {
+				let { atime: e, atimeMs: s, birthtime: i, birthtimeMs: n, blksize: o, blocks: h, ctime: a, ctimeMs: l, dev: c, gid: u, ino: f, mode: p, mtime: g, mtimeMs: d, nlink: b, rdev: m, size: y, uid: _ } = t;
+				this.#y = e, this.#a = s, this.#p = i, this.#E = n, this.#u = o, this.#l = h, this.#w = a, this.#b = l, this.#n = c, this.#d = u, this.#h = f, this.#i = p, this.#g = g, this.#s = d, this.#o = b, this.#f = m, this.#m = y, this.#r = _;
+				let v = Ze(t);
+				this.#e = this.#e & St | v | ni, v !== L && v !== I && v !== it && (this.#e |= Et);
+			}
+			#L = [];
+			#c = !1;
+			#H(t) {
+				this.#c = !1;
+				let e = this.#L.slice();
+				this.#L.length = 0, e.forEach((s) => s(null, t));
+			}
+			readdirCB(t, e = !1) {
+				if (!this.canReaddir()) {
+					e ? t(null, []) : queueMicrotask(() => t(null, []));
+					return;
+				}
+				let s = this.children();
+				if (this.calledReaddir()) {
+					let n = s.slice(0, s.provisional);
+					e ? t(null, n) : queueMicrotask(() => t(null, n));
+					return;
+				}
+				if (this.#L.push(t), this.#c) return;
+				this.#c = !0;
+				let i = this.fullpath();
+				this.#t.readdir(i, { withFileTypes: !0 }, (n, o) => {
+					if (n) this.#B(n.code), s.provisional = 0;
+					else {
+						for (let h of o) this.#G(h, s);
+						this.#z(s);
 					}
-					processing++;
-					dirs.add(dir);
-					const entries = dir.readdirSync();
-					for (const e of entries) if (!filter || filter(e)) {
-						if (!results.write(withFileTypes ? e : e.fullpath())) paused = true;
+					this.#H(s.slice(0, s.provisional));
+				});
+			}
+			#I;
+			async readdir() {
+				if (!this.canReaddir()) return [];
+				let t = this.children();
+				if (this.calledReaddir()) return t.slice(0, t.provisional);
+				let e = this.fullpath();
+				if (this.#I) await this.#I;
+				else {
+					let s = () => {};
+					this.#I = new Promise((i) => s = i);
+					try {
+						for (let i of await this.#t.promises.readdir(e, { withFileTypes: !0 })) this.#G(i, t);
+						this.#z(t);
+					} catch (i) {
+						this.#B(i.code), t.provisional = 0;
 					}
-					processing--;
-					for (const e of entries) {
-						let r = e;
-						if (e.isSymbolicLink()) {
-							if (!(follow && (r = e.realpathSync()))) continue;
-							if (r.isUnknown()) r.lstatSync();
+					this.#I = void 0, s();
+				}
+				return t.slice(0, t.provisional);
+			}
+			readdirSync() {
+				if (!this.canReaddir()) return [];
+				let t = this.children();
+				if (this.calledReaddir()) return t.slice(0, t.provisional);
+				let e = this.fullpath();
+				try {
+					for (let s of this.#t.readdirSync(e, { withFileTypes: !0 })) this.#G(s, t);
+					this.#z(t);
+				} catch (s) {
+					this.#B(s.code), t.provisional = 0;
+				}
+				return t.slice(0, t.provisional);
+			}
+			canReaddir() {
+				if (this.#e & ri) return !1;
+				let t = D & this.#e;
+				return t === L || t === I || t === it;
+			}
+			shouldWalk(t, e) {
+				return (this.#e & I) === I && !(this.#e & ri) && !t.has(this) && (!e || e(this));
+			}
+			async realpath() {
+				if (this.#k) return this.#k;
+				if (!((ne | se | z) & this.#e)) try {
+					let t = await this.#t.promises.realpath(this.fullpath());
+					return this.#k = this.resolve(t);
+				} catch {
+					this.#N();
+				}
+			}
+			realpathSync() {
+				if (this.#k) return this.#k;
+				if (!((ne | se | z) & this.#e)) try {
+					let t = this.#t.realpathSync(this.fullpath());
+					return this.#k = this.resolve(t);
+				} catch {
+					this.#N();
+				}
+			}
+			[pi](t) {
+				if (t === this) return;
+				t.isCWD = !1, this.isCWD = !0;
+				let e = /* @__PURE__ */ new Set([]), s = [], i = this;
+				for (; i && i.parent;) e.add(i), i.#S = s.join(this.sep), i.#M = s.join("/"), i = i.parent, s.push("..");
+				for (i = t; i && i.parent && !e.has(i);) i.#S = void 0, i.#M = void 0, i = i.parent;
+			}
+		};
+		E.PathBase = R;
+		var Ct = class r extends R {
+			sep = "\\";
+			splitSep = nr;
+			constructor(t, e = L, s, i, n, o, h) {
+				super(t, e, s, i, n, o, h);
+			}
+			newChild(t, e = L, s = {}) {
+				return new r(t, e, this.root, this.roots, this.nocase, this.childrenCache(), s);
+			}
+			getRootString(t) {
+				return er.exec(t)?.[0] ?? re.win32.parse(t).root;
+			}
+			getRoot(t) {
+				if (t = ii(t.toUpperCase()), t === this.root.name || /^[\\/]$/.test(t)) return this.root;
+				for (let [e, s] of Object.entries(this.roots)) if (this.sameRoot(t, e)) return this.roots[t] = s;
+				return this.roots[t] = new At(t, {
+					nocase: this.nocase,
+					fs: this.fs
+				}).root;
+			}
+			sameRoot(t, e = this.root.name) {
+				return ii(t.toUpperCase()) === e;
+			}
+		};
+		E.PathWin32 = Ct;
+		var Mt = class r extends R {
+			splitSep = "/";
+			sep = "/";
+			constructor(t, e = L, s, i, n, o, h) {
+				super(t, e, s, i, n, o, h);
+			}
+			getRootString(t) {
+				return t.startsWith("/") ? "/" : "";
+			}
+			getRoot(t) {
+				return this.root;
+			}
+			newChild(t, e = L, s = {}) {
+				return new r(t, e, this.root, this.roots, this.nocase, this.childrenCache(), s);
+			}
+		};
+		E.PathPosix = Mt;
+		var kt = class {
+			root;
+			rootPath;
+			roots;
+			cwd;
+			#t;
+			#n;
+			#i;
+			nocase;
+			#o;
+			constructor(t = process.cwd(), e, s, { nocase: i, childrenCacheSize: n = 16384, fs: o = _t } = {}) {
+				this.#o = ai(o), (t instanceof URL || t.startsWith("file://")) && (t = (0, Vn.fileURLToPath)(t));
+				let h = e.resolve(t);
+				this.roots = Object.create(null), this.rootPath = this.parseRootPath(h), this.#t = new xt(), this.#n = new xt(), this.#i = new oe(n);
+				let a = h.substring(this.rootPath.length).split(s);
+				if (a.length === 1 && !a[0] && a.pop(), i === void 0) throw new TypeError("must provide nocase setting to PathScurryBase ctor");
+				this.nocase = i, this.root = this.newRoot(this.#o), this.roots[this.rootPath] = this.root;
+				let l = this.root, c = a.length - 1, u = e.sep, f = this.rootPath, p = !1;
+				for (let g of a) {
+					let d = c--;
+					l = l.child(g, {
+						relative: new Array(d).fill("..").join(u),
+						relativePosix: new Array(d).fill("..").join("/"),
+						fullpath: f += (p ? "" : u) + g
+					}), p = !0;
+				}
+				this.cwd = l;
+			}
+			depth(t = this.cwd) {
+				return typeof t == "string" && (t = this.cwd.resolve(t)), t.depth();
+			}
+			childrenCache() {
+				return this.#i;
+			}
+			resolve(...t) {
+				let e = "";
+				for (let n = t.length - 1; n >= 0; n--) {
+					let o = t[n];
+					if (!(!o || o === ".") && (e = e ? `${o}/${e}` : o, this.isAbsolute(o))) break;
+				}
+				let s = this.#t.get(e);
+				if (s !== void 0) return s;
+				let i = this.cwd.resolve(e).fullpath();
+				return this.#t.set(e, i), i;
+			}
+			resolvePosix(...t) {
+				let e = "";
+				for (let n = t.length - 1; n >= 0; n--) {
+					let o = t[n];
+					if (!(!o || o === ".") && (e = e ? `${o}/${e}` : o, this.isAbsolute(o))) break;
+				}
+				let s = this.#n.get(e);
+				if (s !== void 0) return s;
+				let i = this.cwd.resolve(e).fullpathPosix();
+				return this.#n.set(e, i), i;
+			}
+			relative(t = this.cwd) {
+				return typeof t == "string" && (t = this.cwd.resolve(t)), t.relative();
+			}
+			relativePosix(t = this.cwd) {
+				return typeof t == "string" && (t = this.cwd.resolve(t)), t.relativePosix();
+			}
+			basename(t = this.cwd) {
+				return typeof t == "string" && (t = this.cwd.resolve(t)), t.name;
+			}
+			dirname(t = this.cwd) {
+				return typeof t == "string" && (t = this.cwd.resolve(t)), (t.parent || t).fullpath();
+			}
+			async readdir(t = this.cwd, e = { withFileTypes: !0 }) {
+				typeof t == "string" ? t = this.cwd.resolve(t) : t instanceof R || (e = t, t = this.cwd);
+				let { withFileTypes: s } = e;
+				if (t.canReaddir()) {
+					let i = await t.readdir();
+					return s ? i : i.map((n) => n.name);
+				} else return [];
+			}
+			readdirSync(t = this.cwd, e = { withFileTypes: !0 }) {
+				typeof t == "string" ? t = this.cwd.resolve(t) : t instanceof R || (e = t, t = this.cwd);
+				let { withFileTypes: s = !0 } = e;
+				return t.canReaddir() ? s ? t.readdirSync() : t.readdirSync().map((i) => i.name) : [];
+			}
+			async lstat(t = this.cwd) {
+				return typeof t == "string" && (t = this.cwd.resolve(t)), t.lstat();
+			}
+			lstatSync(t = this.cwd) {
+				return typeof t == "string" && (t = this.cwd.resolve(t)), t.lstatSync();
+			}
+			async readlink(t = this.cwd, { withFileTypes: e } = { withFileTypes: !1 }) {
+				typeof t == "string" ? t = this.cwd.resolve(t) : t instanceof R || (e = t.withFileTypes, t = this.cwd);
+				let s = await t.readlink();
+				return e ? s : s?.fullpath();
+			}
+			readlinkSync(t = this.cwd, { withFileTypes: e } = { withFileTypes: !1 }) {
+				typeof t == "string" ? t = this.cwd.resolve(t) : t instanceof R || (e = t.withFileTypes, t = this.cwd);
+				let s = t.readlinkSync();
+				return e ? s : s?.fullpath();
+			}
+			async realpath(t = this.cwd, { withFileTypes: e } = { withFileTypes: !1 }) {
+				typeof t == "string" ? t = this.cwd.resolve(t) : t instanceof R || (e = t.withFileTypes, t = this.cwd);
+				let s = await t.realpath();
+				return e ? s : s?.fullpath();
+			}
+			realpathSync(t = this.cwd, { withFileTypes: e } = { withFileTypes: !1 }) {
+				typeof t == "string" ? t = this.cwd.resolve(t) : t instanceof R || (e = t.withFileTypes, t = this.cwd);
+				let s = t.realpathSync();
+				return e ? s : s?.fullpath();
+			}
+			async walk(t = this.cwd, e = {}) {
+				typeof t == "string" ? t = this.cwd.resolve(t) : t instanceof R || (e = t, t = this.cwd);
+				let { withFileTypes: s = !0, follow: i = !1, filter: n, walkFilter: o } = e, h = [];
+				(!n || n(t)) && h.push(s ? t : t.fullpath());
+				let a = /* @__PURE__ */ new Set(), l = (u, f) => {
+					a.add(u), u.readdirCB((p, g) => {
+						if (p) return f(p);
+						let d = g.length;
+						if (!d) return f();
+						let b = () => {
+							--d === 0 && f();
+						};
+						for (let m of g) (!n || n(m)) && h.push(s ? m : m.fullpath()), i && m.isSymbolicLink() ? m.realpath().then((y) => y?.isUnknown() ? y.lstat() : y).then((y) => y?.shouldWalk(a, o) ? l(y, b) : b()) : m.shouldWalk(a, o) ? l(m, b) : b();
+					}, !0);
+				}, c = t;
+				return new Promise((u, f) => {
+					l(c, (p) => {
+						if (p) return f(p);
+						u(h);
+					});
+				});
+			}
+			walkSync(t = this.cwd, e = {}) {
+				typeof t == "string" ? t = this.cwd.resolve(t) : t instanceof R || (e = t, t = this.cwd);
+				let { withFileTypes: s = !0, follow: i = !1, filter: n, walkFilter: o } = e, h = [];
+				(!n || n(t)) && h.push(s ? t : t.fullpath());
+				let a = /* @__PURE__ */ new Set([t]);
+				for (let l of a) {
+					let c = l.readdirSync();
+					for (let u of c) {
+						(!n || n(u)) && h.push(s ? u : u.fullpath());
+						let f = u;
+						if (u.isSymbolicLink()) {
+							if (!(i && (f = u.realpathSync()))) continue;
+							f.isUnknown() && f.lstatSync();
 						}
-						if (r.shouldWalk(dirs, walkFilter)) queue.push(r);
+						f.shouldWalk(a, o) && a.add(f);
 					}
 				}
-				if (paused && !results.flowing) results.once("drain", process);
-			};
-			process();
-			return results;
-		}
-		chdir(path = this.cwd) {
-			const oldCwd = this.cwd;
-			this.cwd = typeof path === "string" ? this.cwd.resolve(path) : path;
-			this.cwd[setAsCwd](oldCwd);
-		}
-	};
-	exports.PathScurryBase = PathScurryBase;
-	/**
-	* Windows implementation of {@link PathScurryBase}
-	*
-	* Defaults to case insensitve, uses `'\\'` to generate path strings.  Uses
-	* {@link PathWin32} for Path objects.
-	*/
-	var PathScurryWin32 = class extends PathScurryBase {
-		/**
-		* separator for generating path strings
-		*/
-		sep = "\\";
-		constructor(cwd = process.cwd(), opts = {}) {
-			const { nocase = true } = opts;
-			super(cwd, node_path_1.win32, "\\", {
-				...opts,
-				nocase
-			});
-			this.nocase = nocase;
-			for (let p = this.cwd; p; p = p.parent) p.nocase = this.nocase;
-		}
-		/**
-		* @internal
-		*/
-		parseRootPath(dir) {
-			return node_path_1.win32.parse(dir).root.toUpperCase();
-		}
-		/**
-		* @internal
-		*/
-		newRoot(fs) {
-			return new PathWin32(this.rootPath, IFDIR, void 0, this.roots, this.nocase, this.childrenCache(), { fs });
-		}
-		/**
-		* Return true if the provided path string is an absolute path
-		*/
-		isAbsolute(p) {
-			return p.startsWith("/") || p.startsWith("\\") || /^[a-z]:(\/|\\)/i.test(p);
-		}
-	};
-	exports.PathScurryWin32 = PathScurryWin32;
-	/**
-	* {@link PathScurryBase} implementation for all posix systems other than Darwin.
-	*
-	* Defaults to case-sensitive matching, uses `'/'` to generate path strings.
-	*
-	* Uses {@link PathPosix} for Path objects.
-	*/
-	var PathScurryPosix = class extends PathScurryBase {
-		/**
-		* separator for generating path strings
-		*/
-		sep = "/";
-		constructor(cwd = process.cwd(), opts = {}) {
-			const { nocase = false } = opts;
-			super(cwd, node_path_1.posix, "/", {
-				...opts,
-				nocase
-			});
-			this.nocase = nocase;
-		}
-		/**
-		* @internal
-		*/
-		parseRootPath(_dir) {
-			return "/";
-		}
-		/**
-		* @internal
-		*/
-		newRoot(fs) {
-			return new PathPosix(this.rootPath, IFDIR, void 0, this.roots, this.nocase, this.childrenCache(), { fs });
-		}
-		/**
-		* Return true if the provided path string is an absolute path
-		*/
-		isAbsolute(p) {
-			return p.startsWith("/");
-		}
-	};
-	exports.PathScurryPosix = PathScurryPosix;
-	/**
-	* {@link PathScurryBase} implementation for Darwin (macOS) systems.
-	*
-	* Defaults to case-insensitive matching, uses `'/'` for generating path
-	* strings.
-	*
-	* Uses {@link PathPosix} for Path objects.
-	*/
-	var PathScurryDarwin = class extends PathScurryPosix {
-		constructor(cwd = process.cwd(), opts = {}) {
-			const { nocase = true } = opts;
-			super(cwd, {
-				...opts,
-				nocase
-			});
-		}
-	};
-	exports.PathScurryDarwin = PathScurryDarwin;
-	/**
-	* Default {@link PathBase} implementation for the current platform.
-	*
-	* {@link PathWin32} on Windows systems, {@link PathPosix} on all others.
-	*/
-	exports.Path = process.platform === "win32" ? PathWin32 : PathPosix;
-	/**
-	* Default {@link PathScurryBase} implementation for the current platform.
-	*
-	* {@link PathScurryWin32} on Windows systems, {@link PathScurryDarwin} on
-	* Darwin (macOS) systems, {@link PathScurryPosix} on all others.
-	*/
-	exports.PathScurry = process.platform === "win32" ? PathScurryWin32 : process.platform === "darwin" ? PathScurryDarwin : PathScurryPosix;
-}));
-// tooling/artifact-transport/node_modules/glob/dist/commonjs/pattern.js
-var require_pattern = /* @__PURE__ */ __commonJSMin(((exports) => {
-	Object.defineProperty(exports, "__esModule", { value: true });
-	exports.Pattern = void 0;
-	var minimatch_1 = require_commonjs$4();
-	var isPatternList = (pl) => pl.length >= 1;
-	var isGlobList = (gl) => gl.length >= 1;
-	exports.Pattern = class Pattern {
-		#patternList;
-		#globList;
-		#index;
-		length;
-		#platform;
-		#rest;
-		#globString;
-		#isDrive;
-		#isUNC;
-		#isAbsolute;
-		#followGlobstar = true;
-		constructor(patternList, globList, index, platform) {
-			if (!isPatternList(patternList)) throw new TypeError("empty pattern list");
-			if (!isGlobList(globList)) throw new TypeError("empty glob list");
-			if (globList.length !== patternList.length) throw new TypeError("mismatched pattern list and glob list lengths");
-			this.length = patternList.length;
-			if (index < 0 || index >= this.length) throw new TypeError("index out of range");
-			this.#patternList = patternList;
-			this.#globList = globList;
-			this.#index = index;
-			this.#platform = platform;
-			if (this.#index === 0) {
-				if (this.isUNC()) {
-					const [p0, p1, p2, p3, ...prest] = this.#patternList;
-					const [g0, g1, g2, g3, ...grest] = this.#globList;
-					if (prest[0] === "") {
-						prest.shift();
-						grest.shift();
+				return h;
+			}
+			[Symbol.asyncIterator]() {
+				return this.iterate();
+			}
+			iterate(t = this.cwd, e = {}) {
+				return typeof t == "string" ? t = this.cwd.resolve(t) : t instanceof R || (e = t, t = this.cwd), this.stream(t, e)[Symbol.asyncIterator]();
+			}
+			[Symbol.iterator]() {
+				return this.iterateSync();
+			}
+			*iterateSync(t = this.cwd, e = {}) {
+				typeof t == "string" ? t = this.cwd.resolve(t) : t instanceof R || (e = t, t = this.cwd);
+				let { withFileTypes: s = !0, follow: i = !1, filter: n, walkFilter: o } = e;
+				(!n || n(t)) && (yield s ? t : t.fullpath());
+				let h = /* @__PURE__ */ new Set([t]);
+				for (let a of h) {
+					let l = a.readdirSync();
+					for (let c of l) {
+						(!n || n(c)) && (yield s ? c : c.fullpath());
+						let u = c;
+						if (c.isSymbolicLink()) {
+							if (!(i && (u = c.realpathSync()))) continue;
+							u.isUnknown() && u.lstatSync();
+						}
+						u.shouldWalk(h, o) && h.add(u);
 					}
-					const p = [
-						p0,
-						p1,
-						p2,
-						p3,
-						""
-					].join("/");
-					const g = [
-						g0,
-						g1,
-						g2,
-						g3,
-						""
-					].join("/");
-					this.#patternList = [p, ...prest];
-					this.#globList = [g, ...grest];
-					this.length = this.#patternList.length;
-				} else if (this.isDrive() || this.isAbsolute()) {
-					const [p1, ...prest] = this.#patternList;
-					const [g1, ...grest] = this.#globList;
-					if (prest[0] === "") {
-						prest.shift();
-						grest.shift();
-					}
-					const p = p1 + "/";
-					const g = g1 + "/";
-					this.#patternList = [p, ...prest];
-					this.#globList = [g, ...grest];
-					this.length = this.#patternList.length;
 				}
 			}
-		}
-		/**
-		* The first entry in the parsed list of patterns
-		*/
-		pattern() {
-			return this.#patternList[this.#index];
-		}
-		/**
-		* true of if pattern() returns a string
-		*/
-		isString() {
-			return typeof this.#patternList[this.#index] === "string";
-		}
-		/**
-		* true of if pattern() returns GLOBSTAR
-		*/
-		isGlobstar() {
-			return this.#patternList[this.#index] === minimatch_1.GLOBSTAR;
-		}
-		/**
-		* true if pattern() returns a regexp
-		*/
-		isRegExp() {
-			return this.#patternList[this.#index] instanceof RegExp;
-		}
-		/**
-		* The /-joined set of glob parts that make up this pattern
-		*/
-		globString() {
-			return this.#globString = this.#globString || (this.#index === 0 ? this.isAbsolute() ? this.#globList[0] + this.#globList.slice(1).join("/") : this.#globList.join("/") : this.#globList.slice(this.#index).join("/"));
-		}
-		/**
-		* true if there are more pattern parts after this one
-		*/
-		hasMore() {
-			return this.length > this.#index + 1;
-		}
-		/**
-		* The rest of the pattern after this part, or null if this is the end
-		*/
-		rest() {
-			if (this.#rest !== void 0) return this.#rest;
-			if (!this.hasMore()) return this.#rest = null;
-			this.#rest = new Pattern(this.#patternList, this.#globList, this.#index + 1, this.#platform);
-			this.#rest.#isAbsolute = this.#isAbsolute;
-			this.#rest.#isUNC = this.#isUNC;
-			this.#rest.#isDrive = this.#isDrive;
-			return this.#rest;
-		}
-		/**
-		* true if the pattern represents a //unc/path/ on windows
-		*/
-		isUNC() {
-			const pl = this.#patternList;
-			return this.#isUNC !== void 0 ? this.#isUNC : this.#isUNC = this.#platform === "win32" && this.#index === 0 && pl[0] === "" && pl[1] === "" && typeof pl[2] === "string" && !!pl[2] && typeof pl[3] === "string" && !!pl[3];
-		}
-		/**
-		* True if the pattern starts with a drive letter on Windows
-		*/
-		isDrive() {
-			const pl = this.#patternList;
-			return this.#isDrive !== void 0 ? this.#isDrive : this.#isDrive = this.#platform === "win32" && this.#index === 0 && this.length > 1 && typeof pl[0] === "string" && /^[a-z]:$/i.test(pl[0]);
-		}
-		/**
-		* True if the pattern is rooted on an absolute path
-		*/
-		isAbsolute() {
-			const pl = this.#patternList;
-			return this.#isAbsolute !== void 0 ? this.#isAbsolute : this.#isAbsolute = pl[0] === "" && pl.length > 1 || this.isDrive() || this.isUNC();
-		}
-		/**
-		* consume the root of the pattern, and return it
-		*/
-		root() {
-			const p = this.#patternList[0];
-			return typeof p === "string" && this.isAbsolute() && this.#index === 0 ? p : "";
-		}
-		/**
-		* Check to see if the current globstar pattern is allowed to follow
-		* a symbolic link.
-		*/
-		checkFollowGlobstar() {
-			return !(this.#index === 0 || !this.isGlobstar() || !this.#followGlobstar);
-		}
-		/**
-		* Mark that the current globstar pattern is following a symbolic link
-		*/
-		markFollowGlobstar() {
-			if (this.#index === 0 || !this.isGlobstar() || !this.#followGlobstar) return false;
-			this.#followGlobstar = false;
-			return true;
-		}
-	};
-}));
-// tooling/artifact-transport/node_modules/glob/dist/commonjs/ignore.js
-var require_ignore = /* @__PURE__ */ __commonJSMin(((exports) => {
-	Object.defineProperty(exports, "__esModule", { value: true });
-	exports.Ignore = void 0;
-	var minimatch_1 = require_commonjs$4();
-	var pattern_js_1 = require_pattern();
-	var defaultPlatform = typeof process === "object" && process && typeof process.platform === "string" ? process.platform : "linux";
-	/**
-	* Class used to process ignored patterns
-	*/
-	var Ignore = class {
-		relative;
-		relativeChildren;
-		absolute;
-		absoluteChildren;
-		platform;
-		mmopts;
-		constructor(ignored, { nobrace, nocase, noext, noglobstar, platform = defaultPlatform }) {
-			this.relative = [];
-			this.absolute = [];
-			this.relativeChildren = [];
-			this.absoluteChildren = [];
-			this.platform = platform;
-			this.mmopts = {
-				dot: true,
-				nobrace,
-				nocase,
-				noext,
-				noglobstar,
-				optimizationLevel: 2,
-				platform,
-				nocomment: true,
-				nonegate: true
-			};
-			for (const ign of ignored) this.add(ign);
-		}
-		add(ign) {
-			const mm = new minimatch_1.Minimatch(ign, this.mmopts);
-			for (let i = 0; i < mm.set.length; i++) {
-				const parsed = mm.set[i];
-				const globParts = mm.globParts[i];
-				/* c8 ignore start */
-				if (!parsed || !globParts) throw new Error("invalid pattern object");
-				while (parsed[0] === "." && globParts[0] === ".") {
-					parsed.shift();
-					globParts.shift();
-				}
-				/* c8 ignore stop */
-				const p = new pattern_js_1.Pattern(parsed, globParts, 0, this.platform);
-				const m = new minimatch_1.Minimatch(p.globString(), this.mmopts);
-				const children = globParts[globParts.length - 1] === "**";
-				const absolute = p.isAbsolute();
-				if (absolute) this.absolute.push(m);
-				else this.relative.push(m);
-				if (children) {
-					if (absolute) this.absoluteChildren.push(m);
-					else this.relativeChildren.push(m);
+			stream(t = this.cwd, e = {}) {
+				typeof t == "string" ? t = this.cwd.resolve(t) : t instanceof R || (e = t, t = this.cwd);
+				let { withFileTypes: s = !0, follow: i = !1, filter: n, walkFilter: o } = e, h = new si.Minipass({ objectMode: !0 });
+				(!n || n(t)) && h.write(s ? t : t.fullpath());
+				let a = /* @__PURE__ */ new Set(), l = [t], c = 0, u = () => {
+					let f = !1;
+					for (; !f;) {
+						let p = l.shift();
+						if (!p) {
+							c === 0 && h.end();
+							return;
+						}
+						c++, a.add(p);
+						let g = (b, m, y = !1) => {
+							if (b) return h.emit("error", b);
+							if (i && !y) {
+								let _ = [];
+								for (let v of m) v.isSymbolicLink() && _.push(v.realpath().then((S) => S?.isUnknown() ? S.lstat() : S));
+								if (_.length) {
+									Promise.all(_).then(() => g(null, m, !0));
+									return;
+								}
+							}
+							for (let _ of m) _ && (!n || n(_)) && (h.write(s ? _ : _.fullpath()) || (f = !0));
+							c--;
+							for (let _ of m) {
+								let v = _.realpathCached() || _;
+								v.shouldWalk(a, o) && l.push(v);
+							}
+							f && !h.flowing ? h.once("drain", u) : d || u();
+						}, d = !0;
+						p.readdirCB(g, !0), d = !1;
+					}
+				};
+				return u(), h;
+			}
+			streamSync(t = this.cwd, e = {}) {
+				typeof t == "string" ? t = this.cwd.resolve(t) : t instanceof R || (e = t, t = this.cwd);
+				let { withFileTypes: s = !0, follow: i = !1, filter: n, walkFilter: o } = e, h = new si.Minipass({ objectMode: !0 }), a = /* @__PURE__ */ new Set();
+				(!n || n(t)) && h.write(s ? t : t.fullpath());
+				let l = [t], c = 0, u = () => {
+					let f = !1;
+					for (; !f;) {
+						let p = l.shift();
+						if (!p) {
+							c === 0 && h.end();
+							return;
+						}
+						c++, a.add(p);
+						let g = p.readdirSync();
+						for (let d of g) (!n || n(d)) && (h.write(s ? d : d.fullpath()) || (f = !0));
+						c--;
+						for (let d of g) {
+							let b = d;
+							if (d.isSymbolicLink()) {
+								if (!(i && (b = d.realpathSync()))) continue;
+								b.isUnknown() && b.lstatSync();
+							}
+							b.shouldWalk(a, o) && l.push(b);
+						}
+					}
+					f && !h.flowing && h.once("drain", u);
+				};
+				return u(), h;
+			}
+			chdir(t = this.cwd) {
+				let e = this.cwd;
+				this.cwd = typeof t == "string" ? this.cwd.resolve(t) : t, this.cwd[pi](e);
+			}
+		};
+		E.PathScurryBase = kt;
+		var At = class extends kt {
+			sep = "\\";
+			constructor(t = process.cwd(), e = {}) {
+				let { nocase: s = !0 } = e;
+				typeof t == "string" && !t.startsWith("file://") && (t = t.replace(sr, "").replace(ir, "\\")), super(t, re.win32, "\\", {
+					...e,
+					nocase: s
+				}), this.nocase = s;
+				for (let i = this.cwd; i; i = i.parent) i.nocase = this.nocase;
+			}
+			parseRootPath(t) {
+				return re.win32.parse(t).root.toUpperCase();
+			}
+			newRoot(t) {
+				return new Ct(this.rootPath, I, void 0, this.roots, this.nocase, this.childrenCache(), { fs: t });
+			}
+			isAbsolute(t) {
+				return t.startsWith("/") || t.startsWith("\\") || /^[a-z]:(\/|\\)/i.test(t);
+			}
+		};
+		E.PathScurryWin32 = At;
+		var Rt = class extends kt {
+			sep = "/";
+			constructor(t = process.cwd(), e = {}) {
+				let { nocase: s = !1 } = e;
+				super(t, re.posix, "/", {
+					...e,
+					nocase: s
+				}), this.nocase = s;
+			}
+			parseRootPath(t) {
+				return "/";
+			}
+			newRoot(t) {
+				return new Mt(this.rootPath, I, void 0, this.roots, this.nocase, this.childrenCache(), { fs: t });
+			}
+			isAbsolute(t) {
+				return t.startsWith("/");
+			}
+		};
+		E.PathScurryPosix = Rt;
+		var he = class extends Rt {
+			constructor(t = process.cwd(), e = {}) {
+				let { nocase: s = !0 } = e;
+				super(t, {
+					...e,
+					nocase: s
+				});
+			}
+		};
+		E.PathScurryDarwin = he;
+		E.Path = process.platform === "win32" ? Ct : Mt;
+		E.PathScurry = process.platform === "win32" ? At : process.platform === "darwin" ? he : Rt;
+	});
+	var ts = C((le) => {
+		"use strict";
+		Object.defineProperty(le, "__esModule", { value: !0 });
+		le.Pattern = void 0;
+		var or = Y(), hr = (r) => r.length >= 1, ar = (r) => r.length >= 1, lr = Symbol.for("nodejs.util.inspect.custom");
+		le.Pattern = class r {
+			#t;
+			#n;
+			#i;
+			length;
+			#o;
+			#r;
+			#d;
+			#f;
+			#u;
+			#h;
+			#m = !0;
+			constructor(t, e, s, i) {
+				if (!hr(t)) throw new TypeError("empty pattern list");
+				if (!ar(e)) throw new TypeError("empty glob list");
+				if (e.length !== t.length) throw new TypeError("mismatched pattern list and glob list lengths");
+				if (this.length = t.length, s < 0 || s >= this.length) throw new TypeError("index out of range");
+				if (this.#t = t, this.#n = e, this.#i = s, this.#o = i, this.#i === 0) {
+					if (this.isUNC()) {
+						let n = this.#l() ? 6 : 4, o = this.#t.slice(0, n), h = this.#n.slice(0, n), a = this.#t.slice(n), l = this.#n.slice(n);
+						a[0] === "" && (a.shift(), l.shift());
+						let c = [...o, ""].join("/"), u = [...h, ""].join("/");
+						this.#t = [c, ...a], this.#n = [u, ...l], this.length = this.#t.length;
+					} else if (this.isDrive() || this.isAbsolute()) {
+						let [n, ...o] = this.#t, [h, ...a] = this.#n;
+						o[0] === "" && (o.shift(), a.shift());
+						let l = `${n}/`, c = `${h}/`;
+						this.#t = [l, ...o], this.#n = [c, ...a], this.length = this.#t.length;
+					}
 				}
 			}
-		}
-		ignored(p) {
-			const fullpath = p.fullpath();
-			const fullpaths = `${fullpath}/`;
-			const relative = p.relative() || ".";
-			const relatives = `${relative}/`;
-			for (const m of this.relative) if (m.match(relative) || m.match(relatives)) return true;
-			for (const m of this.absolute) if (m.match(fullpath) || m.match(fullpaths)) return true;
-			return false;
-		}
-		childrenIgnored(p) {
-			const fullpath = p.fullpath() + "/";
-			const relative = (p.relative() || ".") + "/";
-			for (const m of this.relativeChildren) if (m.match(relative)) return true;
-			for (const m of this.absoluteChildren) if (m.match(fullpath)) return true;
-			return false;
-		}
-	};
-	exports.Ignore = Ignore;
-}));
-// tooling/artifact-transport/node_modules/glob/dist/commonjs/processor.js
-var require_processor = /* @__PURE__ */ __commonJSMin(((exports) => {
-	Object.defineProperty(exports, "__esModule", { value: true });
-	exports.Processor = exports.SubWalks = exports.MatchRecord = exports.HasWalkedCache = void 0;
-	var minimatch_1 = require_commonjs$4();
-	/**
-	* A cache of which patterns have been processed for a given Path
-	*/
-	var HasWalkedCache = class HasWalkedCache {
-		store;
-		constructor(store = /* @__PURE__ */ new Map()) {
-			this.store = store;
-		}
-		copy() {
-			return new HasWalkedCache(new Map(this.store));
-		}
-		hasWalked(target, pattern) {
-			return this.store.get(target.fullpath())?.has(pattern.globString());
-		}
-		storeWalked(target, pattern) {
-			const fullpath = target.fullpath();
-			const cached = this.store.get(fullpath);
-			if (cached) cached.add(pattern.globString());
-			else this.store.set(fullpath, /* @__PURE__ */ new Set([pattern.globString()]));
-		}
-	};
-	exports.HasWalkedCache = HasWalkedCache;
-	/**
-	* A record of which paths have been matched in a given walk step,
-	* and whether they only are considered a match if they are a directory,
-	* and whether their absolute or relative path should be returned.
-	*/
-	var MatchRecord = class {
-		store = /* @__PURE__ */ new Map();
-		add(target, absolute, ifDir) {
-			const n = (absolute ? 2 : 0) | (ifDir ? 1 : 0);
-			const current = this.store.get(target);
-			this.store.set(target, current === void 0 ? n : n & current);
-		}
-		entries() {
-			return [...this.store.entries()].map(([path, n]) => [
-				path,
-				!!(n & 2),
-				!!(n & 1)
-			]);
-		}
-	};
-	exports.MatchRecord = MatchRecord;
-	/**
-	* A collection of patterns that must be processed in a subsequent step
-	* for a given path.
-	*/
-	var SubWalks = class {
-		store = /* @__PURE__ */ new Map();
-		add(target, pattern) {
-			if (!target.canReaddir()) return;
-			const subs = this.store.get(target);
-			if (subs) {
-				if (!subs.find((p) => p.globString() === pattern.globString())) subs.push(pattern);
-			} else this.store.set(target, [pattern]);
-		}
-		get(target) {
-			const subs = this.store.get(target);
-			/* c8 ignore start */
-			if (!subs) throw new Error("attempting to walk unknown path");
-			/* c8 ignore stop */
-			return subs;
-		}
-		entries() {
-			return this.keys().map((k) => [k, this.store.get(k)]);
-		}
-		keys() {
-			return [...this.store.keys()].filter((t) => t.canReaddir());
-		}
-	};
-	exports.SubWalks = SubWalks;
-	exports.Processor = class Processor {
-		hasWalkedCache;
-		matches = new MatchRecord();
-		subwalks = new SubWalks();
-		patterns;
-		follow;
-		dot;
-		opts;
-		constructor(opts, hasWalkedCache) {
-			this.opts = opts;
-			this.follow = !!opts.follow;
-			this.dot = !!opts.dot;
-			this.hasWalkedCache = hasWalkedCache ? hasWalkedCache.copy() : new HasWalkedCache();
-		}
-		processPatterns(target, patterns) {
-			this.patterns = patterns;
-			const processingSet = patterns.map((p) => [target, p]);
-			for (let [t, pattern] of processingSet) {
-				this.hasWalkedCache.storeWalked(t, pattern);
-				const root = pattern.root();
-				const absolute = pattern.isAbsolute() && this.opts.absolute !== false;
-				if (root) {
-					t = t.resolve(root === "/" && this.opts.root !== void 0 ? this.opts.root : root);
-					const rest = pattern.rest();
-					if (!rest) {
-						this.matches.add(t, true, false);
+			[lr]() {
+				return `Pattern <${this.#n.slice(this.#i).join("/")}>`;
+			}
+			pattern() {
+				return this.#t[this.#i];
+			}
+			isString() {
+				return typeof this.#t[this.#i] == "string";
+			}
+			isGlobstar() {
+				return this.#t[this.#i] === or.GLOBSTAR;
+			}
+			isMatcher() {
+				return typeof this.#t[this.#i] == "object";
+			}
+			globString() {
+				return this.#d = this.#d || (this.#i === 0 ? this.isAbsolute() ? this.#n[0] + this.#n.slice(1).join("/") : this.#n.join("/") : this.#n.slice(this.#i).join("/"));
+			}
+			hasMore() {
+				return this.length > this.#i + 1;
+			}
+			rest() {
+				return this.#r !== void 0 ? this.#r : this.hasMore() ? (this.#r = new r(this.#t, this.#n, this.#i + 1, this.#o), this.#r.#h = this.#h, this.#r.#u = this.#u, this.#r.#f = this.#f, this.#r) : this.#r = null;
+			}
+			#l() {
+				let t = this.#t;
+				return t[2] === "?" && typeof t[3] == "string" && /^unc$/i.test(t[3]);
+			}
+			isUNC() {
+				let t = this.#t, e = this.#l() ? 4 : 2;
+				return this.#u !== void 0 ? this.#u : this.#u = this.#o === "win32" && this.#i === 0 && t[0] === "" && t[1] === "" && typeof t[e] == "string" && !!t[e] && typeof t[e + 1] == "string" && !!t[e + 1];
+			}
+			isDrive() {
+				let t = this.#t;
+				return this.#f !== void 0 ? this.#f : this.#f = this.#o === "win32" && this.#i === 0 && this.length > 1 && typeof t[0] == "string" && /^[a-z]:$/i.test(t[0]);
+			}
+			isAbsolute() {
+				let t = this.#t;
+				return this.#h !== void 0 ? this.#h : this.#h = t[0] === "" && t.length > 1 || this.isDrive() || this.isUNC();
+			}
+			root() {
+				let t = this.#t[0];
+				return typeof t == "string" && this.isAbsolute() && this.#i === 0 ? t : "";
+			}
+			checkFollowGlobstar() {
+				return !(this.#i === 0 || !this.isGlobstar() || !this.#m);
+			}
+			markFollowGlobstar() {
+				return this.#i === 0 || !this.isGlobstar() || !this.#m ? !1 : (this.#m = !1, !0);
+			}
+		};
+	});
+	var is = C((ce) => {
+		"use strict";
+		Object.defineProperty(ce, "__esModule", { value: !0 });
+		ce.Ignore = void 0;
+		var es = Y(), cr = ts(), ur = typeof process == "object" && process && typeof process.platform == "string" ? process.platform : "linux", ss = class {
+			relative;
+			relativeChildren;
+			absolute;
+			absoluteChildren;
+			platform;
+			mmopts;
+			slashRoot;
+			constructor(t, { nobrace: e, nocase: s, noext: i, noglobstar: n, normalize: o, platform: h = ur, root: a, windowsPathsNoEscape: l, allowWindowsEscape: c }, u) {
+				this.relative = [], this.absolute = [], this.relativeChildren = [], this.absoluteChildren = [], this.platform = h, l = !!l || c === !1, this.mmopts = {
+					dot: !0,
+					nobrace: e,
+					nocase: s,
+					noext: i,
+					noglobstar: n,
+					normalize: o,
+					optimizationLevel: 2,
+					platform: h,
+					nocomment: !0,
+					nonegate: !0,
+					windowsPathsNoEscape: l
+				};
+				let f = u?.resolve(a ?? "/").fullpath() ?? "/";
+				this.slashRoot = (0, es.escape)(f.replace(/\\/g, "/").replace(/\/$/, ""), { windowsPathsNoEscape: l });
+				for (let p of t) this.add(p);
+			}
+			add(t) {
+				let e = new es.Minimatch(t, this.mmopts);
+				for (let s = 0; s < e.set.length; s++) {
+					let i = e.set[s], n = e.globParts[s];
+					if (!i || !n) throw new Error("invalid pattern object");
+					for (; i[0] === "." && n[0] === ".";) i.shift(), n.shift();
+					let o = new cr.Pattern(i, n, 0, this.platform), h = o.root() === "/" ? `${this.slashRoot}/${o.rest()?.globString() ?? ""}` : o.globString(), a = new es.Minimatch(h, this.mmopts), l = n[n.length - 1] === "**", c = o.isAbsolute();
+					c ? this.absolute.push(a) : this.relative.push(a), l && (c ? this.absoluteChildren.push(a) : this.relativeChildren.push(a));
+				}
+			}
+			ignored(t) {
+				let e = t.fullpath(), s = `${e}/`, i = t.relative() || ".", n = `${i}/`;
+				for (let o of this.relative) if (o.match(i) || o.match(n)) return !0;
+				for (let o of this.absolute) if (o.match(e) || o.match(s)) return !0;
+				return !1;
+			}
+			childrenIgnored(t) {
+				let e = `${t.fullpath()}/`, s = `${t.relative() || "."}/`;
+				for (let i of this.relativeChildren) if (i.match(s)) return !0;
+				for (let i of this.absoluteChildren) if (i.match(e)) return !0;
+				return !1;
+			}
+		};
+		ce.Ignore = ss;
+	});
+	var wi = C(($) => {
+		"use strict";
+		Object.defineProperty($, "__esModule", { value: !0 });
+		$.Processor = $.SubWalks = $.MatchRecord = $.HasWalkedCache = void 0;
+		var gi = Y(), ue = class r {
+			parent;
+			store;
+			constructor(t) {
+				this.parent = t;
+			}
+			copy() {
+				return new r(this);
+			}
+			#t(t) {
+				let e = this.store?.get(t);
+				return e || !this.parent ? e : this.parent.#t(t);
+			}
+			hasWalked(t, e) {
+				return !!this.#t(t.fullpath())?.has(e.globString());
+			}
+			storeWalked(t, e) {
+				let s = t.fullpath(), i = this.#t(s);
+				i ? i.add(e.globString()) : (this.store ??= /* @__PURE__ */ new Map()).set(s, /* @__PURE__ */ new Set([e.globString()]));
+			}
+		};
+		$.HasWalkedCache = ue;
+		var fe = class r {
+			static ABSOLUTE = 2;
+			static IF_DIR = 1;
+			store = /* @__PURE__ */ new Map();
+			add(t, e, s) {
+				let i = (e ? r.ABSOLUTE : 0) | (s ? r.IF_DIR : 0), n = this.store.get(t);
+				this.store.set(t, n === void 0 ? i : i & n);
+			}
+		};
+		$.MatchRecord = fe;
+		var de = class {
+			store = /* @__PURE__ */ new Map();
+			add(t, e) {
+				if (!t.canReaddir()) return;
+				let s = this.store.get(t);
+				s ? s.find((i) => i.globString() === e.globString()) || s.push(e) : this.store.set(t, [e]);
+			}
+			get(t) {
+				let e = this.store.get(t);
+				if (!e) throw new Error("attempting to walk unknown path");
+				return e;
+			}
+			entries() {
+				return this.keys().map((t) => [t, this.store.get(t)]);
+			}
+			keys() {
+				return [...this.store.keys()].filter((t) => t.canReaddir());
+			}
+		};
+		$.SubWalks = de;
+		$.Processor = class r {
+			hasWalkedCache;
+			matches = new fe();
+			subwalks = new de();
+			patterns;
+			follow;
+			dot;
+			opts;
+			constructor(t, e) {
+				this.opts = t, this.follow = !!t.follow, this.dot = !!t.dot, this.hasWalkedCache = e ? e.copy() : new ue();
+			}
+			processPatterns(t, e) {
+				this.patterns = e;
+				let s = e.map((i) => [t, i]);
+				for (let [i, n] of s) {
+					this.hasWalkedCache.storeWalked(i, n);
+					let o = n.root(), h = n.isAbsolute() && this.opts.absolute !== !1;
+					if (o) {
+						i = i.resolve(o === "/" && this.opts.root !== void 0 ? this.opts.root : o);
+						let u = n.rest();
+						if (u) n = u;
+						else {
+							this.matches.add(i, !0, !1);
+							continue;
+						}
+					}
+					if (i.isENOENT()) continue;
+					let a, l, c = !1;
+					for (; typeof (a = n.pattern()) == "string" && (l = n.rest());) i = i.resolve(a), n = l, c = !0;
+					if (a = n.pattern(), l = n.rest(), c) {
+						if (this.hasWalkedCache.hasWalked(i, n)) continue;
+						this.hasWalkedCache.storeWalked(i, n);
+					}
+					if (typeof a == "string") {
+						let u = a === ".." || a === "" || a === ".";
+						this.matches.add(i.resolve(a), h, u);
 						continue;
-					} else pattern = rest;
+					} else if (a === gi.GLOBSTAR) {
+						(!i.isSymbolicLink() || this.follow || n.checkFollowGlobstar()) && this.subwalks.add(i, n);
+						let u = l?.pattern(), f = l?.rest();
+						if (!l || (u === "" || u === ".") && !f) this.matches.add(i, h, u === "" || u === ".");
+						else if (u === "..") {
+							let p = i.parent || i;
+							f ? this.hasWalkedCache.hasWalked(p, f) || this.subwalks.add(p, f) : this.matches.add(p, h, !0);
+						}
+					} else typeof a == "object" && this.subwalks.add(i, n);
 				}
-				if (t.isENOENT()) continue;
-				let p;
-				let rest;
-				let changed = false;
-				while (typeof (p = pattern.pattern()) === "string" && (rest = pattern.rest())) {
-					t = t.resolve(p);
-					pattern = rest;
-					changed = true;
-				}
-				p = pattern.pattern();
-				rest = pattern.rest();
-				if (changed) {
-					if (this.hasWalkedCache.hasWalked(t, pattern)) continue;
-					this.hasWalkedCache.storeWalked(t, pattern);
-				}
-				if (typeof p === "string") {
-					const ifDir = p === ".." || p === "" || p === ".";
-					this.matches.add(t.resolve(p), absolute, ifDir);
-					continue;
-				} else if (p === minimatch_1.GLOBSTAR) {
-					if (!t.isSymbolicLink() || this.follow || pattern.checkFollowGlobstar()) this.subwalks.add(t, pattern);
-					const rp = rest?.pattern();
-					const rrest = rest?.rest();
-					if (!rest || (rp === "" || rp === ".") && !rrest) this.matches.add(t, absolute, rp === "" || rp === ".");
-					else if (rp === "..") {
-						/* c8 ignore start */
-						const tp = t.parent || t;
-						/* c8 ignore stop */
-						if (!rrest) this.matches.add(tp, absolute, true);
-						else if (!this.hasWalkedCache.hasWalked(tp, rrest)) this.subwalks.add(tp, rrest);
-					}
-				} else if (p instanceof RegExp) this.subwalks.add(t, pattern);
+				return this;
 			}
-			return this;
-		}
-		subwalkTargets() {
-			return this.subwalks.keys();
-		}
-		child() {
-			return new Processor(this.opts, this.hasWalkedCache);
-		}
-		filterEntries(parent, entries) {
-			const patterns = this.subwalks.get(parent);
-			const results = this.child();
-			for (const e of entries) for (const pattern of patterns) {
-				const absolute = pattern.isAbsolute();
-				const p = pattern.pattern();
-				const rest = pattern.rest();
-				if (p === minimatch_1.GLOBSTAR) results.testGlobstar(e, pattern, rest, absolute);
-				else if (p instanceof RegExp) results.testRegExp(e, p, rest, absolute);
-				else results.testString(e, p, rest, absolute);
+			subwalkTargets() {
+				return this.subwalks.keys();
 			}
-			return results;
-		}
-		testGlobstar(e, pattern, rest, absolute) {
-			if (this.dot || !e.name.startsWith(".")) {
-				if (!pattern.hasMore()) this.matches.add(e, absolute, false);
-				if (e.canReaddir()) {
-					if (this.follow || !e.isSymbolicLink()) this.subwalks.add(e, pattern);
-					else if (e.isSymbolicLink()) {
-						if (rest && pattern.checkFollowGlobstar()) this.subwalks.add(e, rest);
-						else if (pattern.markFollowGlobstar()) this.subwalks.add(e, pattern);
-					}
+			child() {
+				return new r(this.opts, this.hasWalkedCache);
+			}
+			filterEntries(t, e) {
+				let s = this.subwalks.get(t), i = this.child();
+				for (let n of e) for (let o of s) {
+					let h = o.isAbsolute(), a = o.pattern(), l = o.rest();
+					a === gi.GLOBSTAR ? i.testGlobstar(n, o, l, h) : typeof a == "object" ? i.testMatcher(n, a, l, h) : i.testString(n, a, l, h);
+				}
+				return i;
+			}
+			testGlobstar(t, e, s, i) {
+				if ((this.dot || !t.name.startsWith(".")) && (e.hasMore() || this.matches.add(t, i, !1), t.canReaddir() && (this.follow || !t.isSymbolicLink() ? this.subwalks.add(t, e) : t.isSymbolicLink() && (s && e.checkFollowGlobstar() ? this.subwalks.add(t, s) : e.markFollowGlobstar() && this.subwalks.add(t, e)))), s) {
+					let n = s.pattern();
+					if (typeof n == "string" && n !== ".." && n !== "" && n !== ".") this.testString(t, n, s.rest(), i);
+					else if (n === "..") {
+						let o = t.parent || t;
+						this.subwalks.add(o, s);
+					} else typeof n == "object" && this.testMatcher(t, n, s.rest(), i);
 				}
 			}
-			if (rest) {
-				const rp = rest.pattern();
-				if (typeof rp === "string" && rp !== ".." && rp !== "" && rp !== ".") this.testString(e, rp, rest.rest(), absolute);
-				else if (rp === "..") {
-					/* c8 ignore start */
-					const ep = e.parent || e;
-					/* c8 ignore stop */
-					this.subwalks.add(ep, rest);
-				} else if (rp instanceof RegExp) this.testRegExp(e, rp, rest.rest(), absolute);
+			testMatcher(t, e, s, i) {
+				e.testUnchecked(t.name) && (s ? this.subwalks.add(t, s) : this.matches.add(t, i, !1));
 			}
-		}
-		testRegExp(e, p, rest, absolute) {
-			if (!p.test(e.name)) return;
-			if (!rest) this.matches.add(e, absolute, false);
-			else this.subwalks.add(e, rest);
-		}
-		testString(e, p, rest, absolute) {
-			if (!e.isNamed(p)) return;
-			if (!rest) this.matches.add(e, absolute, false);
-			else this.subwalks.add(e, rest);
-		}
-	};
-}));
-// tooling/artifact-transport/node_modules/glob/dist/commonjs/walker.js
-var require_walker = /* @__PURE__ */ __commonJSMin(((exports) => {
-	Object.defineProperty(exports, "__esModule", { value: true });
-	exports.GlobStream = exports.GlobWalker = exports.GlobUtil = void 0;
-	/**
-	* Single-use utility classes to provide functionality to the {@link Glob}
-	* methods.
-	*
-	* @module
-	*/
-	var minipass_1 = require_commonjs$2();
-	var ignore_js_1 = require_ignore();
-	var processor_js_1 = require_processor();
-	var makeIgnore = (ignore, opts) => typeof ignore === "string" ? new ignore_js_1.Ignore([ignore], opts) : Array.isArray(ignore) ? new ignore_js_1.Ignore(ignore, opts) : ignore;
-	/**
-	* basic walking utilities that all the glob walker types use
-	*/
-	var GlobUtil = class {
-		path;
-		patterns;
-		opts;
-		seen = /* @__PURE__ */ new Set();
-		paused = false;
-		aborted = false;
-		#onResume = [];
-		#ignore;
-		#sep;
-		signal;
-		maxDepth;
-		includeChildMatches;
-		constructor(patterns, path, opts) {
-			this.patterns = patterns;
-			this.path = path;
-			this.opts = opts;
-			this.#sep = !opts.posix && opts.platform === "win32" ? "\\" : "/";
-			this.includeChildMatches = opts.includeChildMatches !== false;
-			if (opts.ignore || !this.includeChildMatches) {
-				this.#ignore = makeIgnore(opts.ignore ?? [], opts);
-				if (!this.includeChildMatches && typeof this.#ignore.add !== "function") throw new Error("cannot ignore child matches, ignore lacks add() method.");
+			testString(t, e, s, i) {
+				t.isNamed(e) && (s ? this.subwalks.add(t, s) : this.matches.add(t, i, !1));
 			}
-			/* c8 ignore start */
-			this.maxDepth = opts.maxDepth || Infinity;
-			/* c8 ignore stop */
-			if (opts.signal) {
-				this.signal = opts.signal;
-				this.signal.addEventListener("abort", () => {
-					this.#onResume.length = 0;
-				});
+		};
+	});
+	var yi = C((Q) => {
+		"use strict";
+		Object.defineProperty(Q, "__esModule", { value: !0 });
+		Q.GlobStream = Q.GlobWalker = Q.GlobUtil = void 0;
+		var fr = Ye(), bi = is(), rs = wi(), { ABSOLUTE: pe, IF_DIR: me } = rs.MatchRecord, dr = (r, t, e) => typeof r == "string" ? new bi.Ignore([r], t, e) : Array.isArray(r) ? new bi.Ignore(r, t, e) : r, Pt = class {
+			path;
+			patterns;
+			opts;
+			seen = /* @__PURE__ */ new Set();
+			paused = !1;
+			aborted = !1;
+			#t = [];
+			#n;
+			#i;
+			signal;
+			maxDepth;
+			includeChildMatches;
+			constructor(t, e, s) {
+				if (this.patterns = t, this.path = e, this.opts = s, this.#i = !s.posix && s.platform === "win32" ? "\\" : "/", this.includeChildMatches = s.includeChildMatches !== !1, (s.ignore || !this.includeChildMatches) && (this.#n = dr(s.ignore ?? [], s, e), !this.includeChildMatches && typeof this.#n.add != "function")) throw new Error("cannot ignore child matches, ignore lacks add() method.");
+				this.maxDepth = s.maxDepth || 1 / 0, s.signal && (this.signal = s.signal, this.signal.addEventListener("abort", () => {
+					this.#t.length = 0;
+				}));
 			}
-		}
-		#ignored(path) {
-			return this.seen.has(path) || !!this.#ignore?.ignored?.(path);
-		}
-		#childrenIgnored(path) {
-			return !!this.#ignore?.childrenIgnored?.(path);
-		}
-		pause() {
-			this.paused = true;
-		}
-		resume() {
-			/* c8 ignore start */
-			if (this.signal?.aborted) return;
-			/* c8 ignore stop */
-			this.paused = false;
-			let fn = void 0;
-			while (!this.paused && (fn = this.#onResume.shift())) fn();
-		}
-		onResume(fn) {
-			if (this.signal?.aborted) return;
-			/* c8 ignore start */
-			if (!this.paused) fn();
-			else
- /* c8 ignore stop */
-			this.#onResume.push(fn);
-		}
-		async matchCheck(e, ifDir) {
-			if (ifDir && this.opts.nodir) return void 0;
-			let rpc;
-			if (this.opts.realpath) {
-				rpc = e.realpathCached() || await e.realpath();
-				if (!rpc) return void 0;
-				e = rpc;
+			#o(t) {
+				return this.seen.has(t) || !!this.#n?.ignored?.(t);
 			}
-			const s = e.isUnknown() || this.opts.stat ? await e.lstat() : e;
-			if (this.opts.follow && this.opts.nodir && s?.isSymbolicLink()) {
-				const target = await s.realpath();
-				/* c8 ignore start */
-				if (target && (target.isUnknown() || this.opts.stat)) await target.lstat();
+			#r(t) {
+				return !!this.#n?.childrenIgnored?.(t);
 			}
-			return this.matchCheckTest(s, ifDir);
-		}
-		matchCheckTest(e, ifDir) {
-			return e && (this.maxDepth === Infinity || e.depth() <= this.maxDepth) && (!ifDir || e.canReaddir()) && (!this.opts.nodir || !e.isDirectory()) && (!this.opts.nodir || !this.opts.follow || !e.isSymbolicLink() || !e.realpathCached()?.isDirectory()) && !this.#ignored(e) ? e : void 0;
-		}
-		matchCheckSync(e, ifDir) {
-			if (ifDir && this.opts.nodir) return void 0;
-			let rpc;
-			if (this.opts.realpath) {
-				rpc = e.realpathCached() || e.realpathSync();
-				if (!rpc) return void 0;
-				e = rpc;
+			pause() {
+				this.paused = !0;
 			}
-			const s = e.isUnknown() || this.opts.stat ? e.lstatSync() : e;
-			if (this.opts.follow && this.opts.nodir && s?.isSymbolicLink()) {
-				const target = s.realpathSync();
-				if (target && (target?.isUnknown() || this.opts.stat)) target.lstatSync();
+			resume() {
+				if (this.signal?.aborted) return;
+				this.paused = !1;
+				let t;
+				for (; !this.paused && (t = this.#t.shift());) t();
 			}
-			return this.matchCheckTest(s, ifDir);
-		}
-		matchFinish(e, absolute) {
-			if (this.#ignored(e)) return;
-			if (!this.includeChildMatches && this.#ignore?.add) {
-				const ign = `${e.relativePosix()}/**`;
-				this.#ignore.add(ign);
+			onResume(t) {
+				this.paused ? this.#t.push(t) : t();
 			}
-			const abs = this.opts.absolute === void 0 ? absolute : this.opts.absolute;
-			this.seen.add(e);
-			const mark = this.opts.mark && e.isDirectory() ? this.#sep : "";
-			if (this.opts.withFileTypes) this.matchEmit(e);
-			else if (abs) {
-				const abs = this.opts.posix ? e.fullpathPosix() : e.fullpath();
-				this.matchEmit(abs + mark);
-			} else {
-				const rel = this.opts.posix ? e.relativePosix() : e.relative();
-				const pre = this.opts.dotRelative && !rel.startsWith(".." + this.#sep) ? "." + this.#sep : "";
-				this.matchEmit(!rel ? "." + mark : pre + rel + mark);
+			async matchCheck(t, e) {
+				if (e && this.opts.nodir) return;
+				let s, i;
+				if (this.opts.realpath) {
+					if (s = t.realpathCached() || await t.realpath(), !s) return;
+					i = s;
+				} else i = t;
+				let o = i.isUnknown() || this.opts.stat ? await i.lstat() : i;
+				if (this.opts.follow && this.opts.nodir && o?.isSymbolicLink()) {
+					let h = await o.realpath();
+					h && (h.isUnknown() || this.opts.stat) && await h.lstat();
+				}
+				return this.matchCheckTest(o, e);
 			}
-		}
-		async match(e, absolute, ifDir) {
-			const p = await this.matchCheck(e, ifDir);
-			if (p) this.matchFinish(p, absolute);
-		}
-		matchSync(e, absolute, ifDir) {
-			const p = this.matchCheckSync(e, ifDir);
-			if (p) this.matchFinish(p, absolute);
-		}
-		walkCB(target, patterns, cb) {
-			/* c8 ignore start */
-			if (this.signal?.aborted) cb();
-			/* c8 ignore stop */
-			this.walkCB2(target, patterns, new processor_js_1.Processor(this.opts), cb);
-		}
-		walkCB2(target, patterns, processor, cb) {
-			if (this.#childrenIgnored(target)) return cb();
-			if (this.signal?.aborted) cb();
-			if (this.paused) {
-				this.onResume(() => this.walkCB2(target, patterns, processor, cb));
-				return;
+			matchCheckTest(t, e) {
+				return t && (this.maxDepth === 1 / 0 || t.depth() <= this.maxDepth) && (!e || t.canReaddir()) && (!this.opts.nodir || !t.isDirectory()) && (!this.opts.nodir || !this.opts.follow || !t.isSymbolicLink() || !t.realpathCached()?.isDirectory()) && !this.#o(t) ? t : void 0;
 			}
-			processor.processPatterns(target, patterns);
-			let tasks = 1;
-			const next = () => {
-				if (--tasks === 0) cb();
-			};
-			for (const [m, absolute, ifDir] of processor.matches.entries()) {
-				if (this.#ignored(m)) continue;
-				tasks++;
-				this.match(m, absolute, ifDir).then(() => next());
+			matchCheckSync(t, e) {
+				if (e && this.opts.nodir) return;
+				let s, i;
+				if (this.opts.realpath) {
+					if (s = t.realpathCached() || t.realpathSync(), !s) return;
+					i = s;
+				} else i = t;
+				let o = i.isUnknown() || this.opts.stat ? i.lstatSync() : i;
+				if (this.opts.follow && this.opts.nodir && o?.isSymbolicLink()) {
+					let h = o.realpathSync();
+					h && (h?.isUnknown() || this.opts.stat) && h.lstatSync();
+				}
+				return this.matchCheckTest(o, e);
 			}
-			for (const t of processor.subwalkTargets()) {
-				if (this.maxDepth !== Infinity && t.depth() >= this.maxDepth) continue;
-				tasks++;
-				const childrenCached = t.readdirCached();
-				if (t.calledReaddir()) this.walkCB3(t, childrenCached, processor, next);
-				else t.readdirCB((_, entries) => this.walkCB3(t, entries, processor, next), true);
+			matchFinish(t, e) {
+				this.#o(t) || this.#d(t, e);
 			}
-			next();
-		}
-		walkCB3(target, entries, processor, cb) {
-			processor = processor.filterEntries(target, entries);
-			let tasks = 1;
-			const next = () => {
-				if (--tasks === 0) cb();
-			};
-			for (const [m, absolute, ifDir] of processor.matches.entries()) {
-				if (this.#ignored(m)) continue;
-				tasks++;
-				this.match(m, absolute, ifDir).then(() => next());
+			#d(t, e) {
+				if (!this.includeChildMatches && this.#n?.add) {
+					let n = `${t.relativePosix()}/**`;
+					this.#n.add(n);
+				}
+				let s = this.opts.absolute === void 0 ? e : this.opts.absolute;
+				this.seen.add(t);
+				let i = this.opts.mark && t.isDirectory() ? this.#i : "";
+				if (this.opts.withFileTypes) this.matchEmit(t);
+				else if (s) {
+					let n = this.opts.posix ? t.fullpathPosix() : t.fullpath();
+					this.matchEmit(n + i);
+				} else {
+					let n = this.opts.posix ? t.relativePosix() : t.relative(), o = this.opts.dotRelative && !n.startsWith(`..${this.#i}`) ? `.${this.#i}` : "";
+					this.matchEmit(n ? o + n + i : `.${i}`);
+				}
 			}
-			for (const [target, patterns] of processor.subwalks.entries()) {
-				tasks++;
-				this.walkCB2(target, patterns, processor.child(), next);
+			async match(t, e, s) {
+				let i = await this.matchCheck(t, s);
+				i && this.matchFinish(i, e);
 			}
-			next();
-		}
-		walkCBSync(target, patterns, cb) {
-			/* c8 ignore start */
-			if (this.signal?.aborted) cb();
-			/* c8 ignore stop */
-			this.walkCB2Sync(target, patterns, new processor_js_1.Processor(this.opts), cb);
-		}
-		walkCB2Sync(target, patterns, processor, cb) {
-			if (this.#childrenIgnored(target)) return cb();
-			if (this.signal?.aborted) cb();
-			if (this.paused) {
-				this.onResume(() => this.walkCB2Sync(target, patterns, processor, cb));
-				return;
+			matchSync(t, e, s) {
+				let i = this.matchCheckSync(t, s);
+				i && this.#d(i, e);
 			}
-			processor.processPatterns(target, patterns);
-			let tasks = 1;
-			const next = () => {
-				if (--tasks === 0) cb();
-			};
-			for (const [m, absolute, ifDir] of processor.matches.entries()) {
-				if (this.#ignored(m)) continue;
-				this.matchSync(m, absolute, ifDir);
+			walkCB(t, e, s) {
+				if (this.signal?.aborted) return s();
+				this.walkCB2(t, e, new rs.Processor(this.opts), s);
 			}
-			for (const t of processor.subwalkTargets()) {
-				if (this.maxDepth !== Infinity && t.depth() >= this.maxDepth) continue;
-				tasks++;
-				const children = t.readdirSync();
-				this.walkCB3Sync(t, children, processor, next);
+			walkCB2(t, e, s, i) {
+				if (this.#r(t) || this.signal?.aborted) return i();
+				if (this.paused) {
+					this.onResume(() => this.walkCB2(t, e, s, i));
+					return;
+				}
+				s.processPatterns(t, e);
+				let n = 1, o = () => {
+					--n === 0 && i();
+				};
+				for (let [h, a] of s.matches.store) this.#o(h) || (n++, this.match(h, !!(a & pe), !!(a & me)).then(() => o()));
+				for (let h of s.subwalkTargets()) {
+					if (this.maxDepth !== 1 / 0 && h.depth() >= this.maxDepth) continue;
+					n++;
+					let a = h.readdirCached();
+					h.calledReaddir() ? this.walkCB3(h, a, s, o) : h.readdirCB((l, c) => this.walkCB3(h, c, s, o), !0);
+				}
+				o();
 			}
-			next();
-		}
-		walkCB3Sync(target, entries, processor, cb) {
-			processor = processor.filterEntries(target, entries);
-			let tasks = 1;
-			const next = () => {
-				if (--tasks === 0) cb();
-			};
-			for (const [m, absolute, ifDir] of processor.matches.entries()) {
-				if (this.#ignored(m)) continue;
-				this.matchSync(m, absolute, ifDir);
+			walkCB3(t, e, s, i) {
+				let n = s.filterEntries(t, e), o = 1, h = () => {
+					--o === 0 && i();
+				};
+				for (let [a, l] of n.matches.store) this.#o(a) || (o++, this.match(a, !!(l & pe), !!(l & me)).then(() => h()));
+				for (let [a, l] of n.subwalks.entries()) o++, this.walkCB2(a, l, n.child(), h);
+				h();
 			}
-			for (const [target, patterns] of processor.subwalks.entries()) {
-				tasks++;
-				this.walkCB2Sync(target, patterns, processor.child(), next);
+			walkCBSync(t, e, s) {
+				if (this.signal?.aborted) return s();
+				this.walkCB2Sync(t, e, new rs.Processor(this.opts), s);
 			}
-			next();
-		}
-	};
-	exports.GlobUtil = GlobUtil;
-	var GlobWalker = class extends GlobUtil {
-		matches = /* @__PURE__ */ new Set();
-		constructor(patterns, path, opts) {
-			super(patterns, path, opts);
-		}
-		matchEmit(e) {
-			this.matches.add(e);
-		}
-		async walk() {
-			if (this.signal?.aborted) throw this.signal.reason;
-			if (this.path.isUnknown()) await this.path.lstat();
-			await new Promise((res, rej) => {
-				this.walkCB(this.path, this.patterns, () => {
-					if (this.signal?.aborted) rej(this.signal.reason);
-					else res(this.matches);
-				});
-			});
-			return this.matches;
-		}
-		walkSync() {
-			if (this.signal?.aborted) throw this.signal.reason;
-			if (this.path.isUnknown()) this.path.lstatSync();
-			this.walkCBSync(this.path, this.patterns, () => {
+			walkCB2Sync(t, e, s, i) {
+				if (this.#r(t) || this.signal?.aborted) return i();
+				if (this.paused) {
+					this.onResume(() => this.walkCB2Sync(t, e, s, i));
+					return;
+				}
+				s.processPatterns(t, e);
+				let n = 1, o = () => {
+					--n === 0 && i();
+				};
+				for (let [h, a] of s.matches.store) this.#o(h) || this.matchSync(h, !!(a & pe), !!(a & me));
+				for (let h of s.subwalkTargets()) {
+					if (this.maxDepth !== 1 / 0 && h.depth() >= this.maxDepth) continue;
+					n++;
+					let a = h.readdirSync();
+					this.walkCB3Sync(h, a, s, o);
+				}
+				o();
+			}
+			walkCB3Sync(t, e, s, i) {
+				let n = s.filterEntries(t, e), o = 1, h = () => {
+					--o === 0 && i();
+				};
+				for (let [a, l] of n.matches.store) this.#o(a) || this.matchSync(a, !!(l & pe), !!(l & me));
+				for (let [a, l] of n.subwalks.entries()) o++, this.walkCB2Sync(a, l, n.child(), h);
+				h();
+			}
+		};
+		Q.GlobUtil = Pt;
+		var os = class extends Pt {
+			matches = [];
+			constructor(t, e, s) {
+				super(t, e, s);
+			}
+			matchEmit(t) {
+				this.matches.push(t);
+			}
+			async walk() {
 				if (this.signal?.aborted) throw this.signal.reason;
-			});
-			return this.matches;
-		}
-	};
-	exports.GlobWalker = GlobWalker;
-	var GlobStream = class extends GlobUtil {
-		results;
-		constructor(patterns, path, opts) {
-			super(patterns, path, opts);
-			this.results = new minipass_1.Minipass({
-				signal: this.signal,
-				objectMode: true
-			});
-			this.results.on("drain", () => this.resume());
-			this.results.on("resume", () => this.resume());
-		}
-		matchEmit(e) {
-			this.results.write(e);
-			if (!this.results.flowing) this.pause();
-		}
-		stream() {
-			const target = this.path;
-			if (target.isUnknown()) target.lstat().then(() => {
-				this.walkCB(target, this.patterns, () => this.results.end());
-			});
-			else this.walkCB(target, this.patterns, () => this.results.end());
-			return this.results;
-		}
-		streamSync() {
-			if (this.path.isUnknown()) this.path.lstatSync();
-			this.walkCBSync(this.path, this.patterns, () => this.results.end());
-			return this.results;
-		}
-	};
-	exports.GlobStream = GlobStream;
-}));
-// tooling/artifact-transport/node_modules/glob/dist/commonjs/glob.js
-var require_glob = /* @__PURE__ */ __commonJSMin(((exports) => {
-	Object.defineProperty(exports, "__esModule", { value: true });
-	exports.Glob = void 0;
-	var minimatch_1 = require_commonjs$4();
-	var node_url_1 = __require("node:url");
-	var path_scurry_1 = require_commonjs$1();
-	var pattern_js_1 = require_pattern();
-	var walker_js_1 = require_walker();
-	var defaultPlatform = typeof process === "object" && process && typeof process.platform === "string" ? process.platform : "linux";
-	/**
-	* An object that can perform glob pattern traversals.
-	*/
-	var Glob = class {
-		absolute;
-		cwd;
-		root;
-		dot;
-		dotRelative;
-		follow;
-		ignore;
-		magicalBraces;
-		mark;
-		matchBase;
-		maxDepth;
-		nobrace;
-		nocase;
-		nodir;
-		noext;
-		noglobstar;
-		pattern;
-		platform;
-		realpath;
-		scurry;
-		stat;
-		signal;
-		windowsPathsNoEscape;
-		withFileTypes;
-		includeChildMatches;
-		/**
-		* The options provided to the constructor.
-		*/
-		opts;
-		/**
-		* An array of parsed immutable {@link Pattern} objects.
-		*/
-		patterns;
-		/**
-		* All options are stored as properties on the `Glob` object.
-		*
-		* See {@link GlobOptions} for full options descriptions.
-		*
-		* Note that a previous `Glob` object can be passed as the
-		* `GlobOptions` to another `Glob` instantiation to re-use settings
-		* and caches with a new pattern.
-		*
-		* Traversal functions can be called multiple times to run the walk
-		* again.
-		*/
-		constructor(pattern, opts) {
-			/* c8 ignore start */
-			if (!opts) throw new TypeError("glob options required");
-			/* c8 ignore stop */
-			this.withFileTypes = !!opts.withFileTypes;
-			this.signal = opts.signal;
-			this.follow = !!opts.follow;
-			this.dot = !!opts.dot;
-			this.dotRelative = !!opts.dotRelative;
-			this.nodir = !!opts.nodir;
-			this.mark = !!opts.mark;
-			if (!opts.cwd) this.cwd = "";
-			else if (opts.cwd instanceof URL || opts.cwd.startsWith("file://")) opts.cwd = (0, node_url_1.fileURLToPath)(opts.cwd);
-			this.cwd = opts.cwd || "";
-			this.root = opts.root;
-			this.magicalBraces = !!opts.magicalBraces;
-			this.nobrace = !!opts.nobrace;
-			this.noext = !!opts.noext;
-			this.realpath = !!opts.realpath;
-			this.absolute = opts.absolute;
-			this.includeChildMatches = opts.includeChildMatches !== false;
-			this.noglobstar = !!opts.noglobstar;
-			this.matchBase = !!opts.matchBase;
-			this.maxDepth = typeof opts.maxDepth === "number" ? opts.maxDepth : Infinity;
-			this.stat = !!opts.stat;
-			this.ignore = opts.ignore;
-			if (this.withFileTypes && this.absolute !== void 0) throw new Error("cannot set absolute and withFileTypes:true");
-			if (typeof pattern === "string") pattern = [pattern];
-			this.windowsPathsNoEscape = !!opts.windowsPathsNoEscape || opts.allowWindowsEscape === false;
-			if (this.windowsPathsNoEscape) pattern = pattern.map((p) => p.replace(/\\/g, "/"));
-			if (this.matchBase) {
-				if (opts.noglobstar) throw new TypeError("base matching requires globstar");
-				pattern = pattern.map((p) => p.includes("/") ? p : `./**/${p}`);
+				return this.path.isUnknown() && await this.path.lstat(), await new Promise((t, e) => {
+					this.walkCB(this.path, this.patterns, () => {
+						this.signal?.aborted ? e(this.signal.reason) : t(this.matches);
+					});
+				}), this.matches;
 			}
-			this.pattern = pattern;
-			this.platform = opts.platform || defaultPlatform;
-			this.opts = {
-				...opts,
-				platform: this.platform
-			};
-			if (opts.scurry) {
-				this.scurry = opts.scurry;
-				if (opts.nocase !== void 0 && opts.nocase !== opts.scurry.nocase) throw new Error("nocase option contradicts provided scurry option");
-			} else {
-				const Scurry = opts.platform === "win32" ? path_scurry_1.PathScurryWin32 : opts.platform === "darwin" ? path_scurry_1.PathScurryDarwin : opts.platform ? path_scurry_1.PathScurryPosix : path_scurry_1.PathScurry;
-				this.scurry = new Scurry(this.cwd, {
-					nocase: opts.nocase,
-					fs: opts.fs
+			walkSync() {
+				if (this.signal?.aborted) throw this.signal.reason;
+				return this.path.isUnknown() && this.path.lstatSync(), this.walkCBSync(this.path, this.patterns, () => {
+					if (this.signal?.aborted) throw this.signal.reason;
+				}), this.matches;
+			}
+		};
+		Q.GlobWalker = os;
+		var hs = class extends Pt {
+			results;
+			constructor(t, e, s) {
+				super(t, e, s), this.results = new fr.Minipass({
+					signal: this.signal,
+					objectMode: !0
+				}), this.results.on("drain", () => this.resume()), this.results.on("resume", () => this.resume());
+			}
+			matchEmit(t) {
+				this.results.write(t), this.results.flowing || this.pause();
+			}
+			stream() {
+				let t = this.path;
+				return t.isUnknown() ? t.lstat().then(() => {
+					this.walkCB(t, this.patterns, () => this.results.end());
+				}) : this.walkCB(t, this.patterns, () => this.results.end()), this.results;
+			}
+			streamSync() {
+				return this.path.isUnknown() && this.path.lstatSync(), this.walkCBSync(this.path, this.patterns, () => this.results.end()), this.results;
+			}
+		};
+		Q.GlobStream = hs;
+	});
+	var ls = C((be) => {
+		"use strict";
+		Object.defineProperty(be, "__esModule", { value: !0 });
+		be.Glob = void 0;
+		var pr = Y(), mr = (/* @__PURE__ */ __require())("node:url"), ge = mi(), gr = ts(), we = yi(), wr = typeof process == "object" && process && typeof process.platform == "string" ? process.platform : "linux", as = class {
+			absolute;
+			cwd;
+			root;
+			dot;
+			dotRelative;
+			follow;
+			ignore;
+			magicalBraces;
+			mark;
+			matchBase;
+			maxDepth;
+			nobrace;
+			nocase;
+			nodir;
+			noext;
+			noglobstar;
+			pattern;
+			platform;
+			realpath;
+			scurry;
+			stat;
+			signal;
+			windowsPathsNoEscape;
+			withFileTypes;
+			includeChildMatches;
+			opts;
+			patterns;
+			constructor(t, e) {
+				if (!e) throw new TypeError("glob options required");
+				if (this.withFileTypes = !!e.withFileTypes, this.signal = e.signal, this.follow = !!e.follow, this.dot = !!e.dot, this.dotRelative = !!e.dotRelative, this.nodir = !!e.nodir, this.mark = !!e.mark, e.cwd ? (e.cwd instanceof URL || e.cwd.startsWith("file://")) && (e.cwd = (0, mr.fileURLToPath)(e.cwd)) : this.cwd = "", this.cwd = e.cwd || "", this.root = e.root, this.magicalBraces = !!e.magicalBraces, this.nobrace = !!e.nobrace, this.noext = !!e.noext, this.realpath = !!e.realpath, this.absolute = e.absolute, this.includeChildMatches = e.includeChildMatches !== !1, this.noglobstar = !!e.noglobstar, this.matchBase = !!e.matchBase, this.maxDepth = typeof e.maxDepth == "number" ? e.maxDepth : 1 / 0, this.stat = !!e.stat, this.ignore = e.ignore, this.withFileTypes && this.absolute !== void 0) throw new Error("cannot set absolute and withFileTypes:true");
+				let s = typeof t == "string" ? [t] : t;
+				if (this.windowsPathsNoEscape = !!e.windowsPathsNoEscape || e.allowWindowsEscape === !1, this.windowsPathsNoEscape && (s = s.map((l) => l.replace(/\\/g, "/"))), this.matchBase) {
+					if (e.noglobstar) throw new TypeError("base matching requires globstar");
+					s = s.map((l) => l.includes("/") ? l : `./**/${l}`);
+				}
+				if (this.pattern = s, this.platform = e.platform || wr, this.opts = {
+					...e,
+					platform: this.platform
+				}, e.scurry) {
+					if (this.scurry = e.scurry, e.nocase !== void 0 && e.nocase !== e.scurry.nocase) throw new Error("nocase option contradicts provided scurry option");
+				} else {
+					let l = e.platform === "win32" ? ge.PathScurryWin32 : e.platform === "darwin" ? ge.PathScurryDarwin : e.platform ? ge.PathScurryPosix : ge.PathScurry;
+					this.scurry = new l(this.cwd, {
+						nocase: e.nocase,
+						fs: e.fs
+					});
+				}
+				this.nocase = this.scurry.nocase;
+				let i = this.platform === "darwin" || this.platform === "win32", n = {
+					braceExpandMax: 1e4,
+					...e,
+					dot: this.dot,
+					matchBase: this.matchBase,
+					nobrace: this.nobrace,
+					nocase: this.nocase,
+					nocaseMagicOnly: i,
+					nocomment: !0,
+					noext: this.noext,
+					nonegate: !0,
+					optimizationLevel: 2,
+					platform: this.platform,
+					windowsPathsNoEscape: this.windowsPathsNoEscape
+				}, [h, a] = this.pattern.map((l) => new pr.Minimatch(l, n)).reduce((l, c) => (l[0].push(...c.set), l[1].push(...c.globParts), l), [[], []]);
+				this.patterns = h.map((l, c) => {
+					let u = a[c];
+					if (!u) throw new Error("invalid pattern object");
+					return new gr.Pattern(l, u, 0, this.platform);
 				});
 			}
-			this.nocase = this.scurry.nocase;
-			const nocaseMagicOnly = this.platform === "darwin" || this.platform === "win32";
-			const mmo = {
-				...opts,
-				dot: this.dot,
-				matchBase: this.matchBase,
-				nobrace: this.nobrace,
-				nocase: this.nocase,
-				nocaseMagicOnly,
-				nocomment: true,
-				noext: this.noext,
-				nonegate: true,
-				optimizationLevel: 2,
-				platform: this.platform,
-				windowsPathsNoEscape: this.windowsPathsNoEscape,
-				debug: !!this.opts.debug
-			};
-			const [matchSet, globParts] = this.pattern.map((p) => new minimatch_1.Minimatch(p, mmo)).reduce((set, m) => {
-				set[0].push(...m.set);
-				set[1].push(...m.globParts);
-				return set;
-			}, [[], []]);
-			this.patterns = matchSet.map((set, i) => {
-				const g = globParts[i];
-				/* c8 ignore start */
-				if (!g) throw new Error("invalid pattern object");
-				/* c8 ignore stop */
-				return new pattern_js_1.Pattern(set, g, 0, this.platform);
-			});
-		}
-		async walk() {
-			return [...await new walker_js_1.GlobWalker(this.patterns, this.scurry.cwd, {
-				...this.opts,
-				maxDepth: this.maxDepth !== Infinity ? this.maxDepth + this.scurry.cwd.depth() : Infinity,
-				platform: this.platform,
-				nocase: this.nocase,
-				includeChildMatches: this.includeChildMatches
-			}).walk()];
-		}
-		walkSync() {
-			return [...new walker_js_1.GlobWalker(this.patterns, this.scurry.cwd, {
-				...this.opts,
-				maxDepth: this.maxDepth !== Infinity ? this.maxDepth + this.scurry.cwd.depth() : Infinity,
-				platform: this.platform,
-				nocase: this.nocase,
-				includeChildMatches: this.includeChildMatches
-			}).walkSync()];
-		}
-		stream() {
-			return new walker_js_1.GlobStream(this.patterns, this.scurry.cwd, {
-				...this.opts,
-				maxDepth: this.maxDepth !== Infinity ? this.maxDepth + this.scurry.cwd.depth() : Infinity,
-				platform: this.platform,
-				nocase: this.nocase,
-				includeChildMatches: this.includeChildMatches
-			}).stream();
-		}
-		streamSync() {
-			return new walker_js_1.GlobStream(this.patterns, this.scurry.cwd, {
-				...this.opts,
-				maxDepth: this.maxDepth !== Infinity ? this.maxDepth + this.scurry.cwd.depth() : Infinity,
-				platform: this.platform,
-				nocase: this.nocase,
-				includeChildMatches: this.includeChildMatches
-			}).streamSync();
-		}
-		/**
-		* Default sync iteration function. Returns a Generator that
-		* iterates over the results.
-		*/
-		iterateSync() {
-			return this.streamSync()[Symbol.iterator]();
-		}
-		[Symbol.iterator]() {
-			return this.iterateSync();
-		}
-		/**
-		* Default async iteration function. Returns an AsyncGenerator that
-		* iterates over the results.
-		*/
-		iterate() {
-			return this.stream()[Symbol.asyncIterator]();
-		}
-		[Symbol.asyncIterator]() {
-			return this.iterate();
-		}
-	};
-	exports.Glob = Glob;
-}));
-// tooling/artifact-transport/node_modules/glob/dist/commonjs/has-magic.js
-var require_has_magic = /* @__PURE__ */ __commonJSMin(((exports) => {
-	Object.defineProperty(exports, "__esModule", { value: true });
-	exports.hasMagic = void 0;
-	var minimatch_1 = require_commonjs$4();
-	/**
-	* Return true if the patterns provided contain any magic glob characters,
-	* given the options provided.
-	*
-	* Brace expansion is not considered "magic" unless the `magicalBraces` option
-	* is set, as brace expansion just turns one string into an array of strings.
-	* So a pattern like `'x{a,b}y'` would return `false`, because `'xay'` and
-	* `'xby'` both do not contain any magic glob characters, and it's treated the
-	* same as if you had called it on `['xay', 'xby']`. When `magicalBraces:true`
-	* is in the options, brace expansion _is_ treated as a pattern having magic.
-	*/
-	var hasMagic = (pattern, options = {}) => {
-		if (!Array.isArray(pattern)) pattern = [pattern];
-		for (const p of pattern) if (new minimatch_1.Minimatch(p, options).hasMagic()) return true;
-		return false;
-	};
-	exports.hasMagic = hasMagic;
-}));
-// tooling/artifact-transport/node_modules/glob/dist/commonjs/index.js
-var require_commonjs = /* @__PURE__ */ __commonJSMin(((exports) => {
-	Object.defineProperty(exports, "__esModule", { value: true });
+			async walk() {
+				return await new we.GlobWalker(this.patterns, this.scurry.cwd, {
+					...this.opts,
+					maxDepth: this.maxDepth !== 1 / 0 ? this.maxDepth + this.scurry.cwd.depth() : 1 / 0,
+					platform: this.platform,
+					nocase: this.nocase,
+					includeChildMatches: this.includeChildMatches
+				}).walk();
+			}
+			walkSync() {
+				return new we.GlobWalker(this.patterns, this.scurry.cwd, {
+					...this.opts,
+					maxDepth: this.maxDepth !== 1 / 0 ? this.maxDepth + this.scurry.cwd.depth() : 1 / 0,
+					platform: this.platform,
+					nocase: this.nocase,
+					includeChildMatches: this.includeChildMatches
+				}).walkSync();
+			}
+			stream() {
+				return new we.GlobStream(this.patterns, this.scurry.cwd, {
+					...this.opts,
+					maxDepth: this.maxDepth !== 1 / 0 ? this.maxDepth + this.scurry.cwd.depth() : 1 / 0,
+					platform: this.platform,
+					nocase: this.nocase,
+					includeChildMatches: this.includeChildMatches
+				}).stream();
+			}
+			streamSync() {
+				return new we.GlobStream(this.patterns, this.scurry.cwd, {
+					...this.opts,
+					maxDepth: this.maxDepth !== 1 / 0 ? this.maxDepth + this.scurry.cwd.depth() : 1 / 0,
+					platform: this.platform,
+					nocase: this.nocase,
+					includeChildMatches: this.includeChildMatches
+				}).streamSync();
+			}
+			iterateSync() {
+				return this.streamSync()[Symbol.iterator]();
+			}
+			[Symbol.iterator]() {
+				return this.iterateSync();
+			}
+			iterate() {
+				return this.stream()[Symbol.asyncIterator]();
+			}
+			[Symbol.asyncIterator]() {
+				return this.iterate();
+			}
+		};
+		be.Glob = as;
+	});
+	var cs = C((ye) => {
+		"use strict";
+		Object.defineProperty(ye, "__esModule", { value: !0 });
+		ye.hasMagic = void 0;
+		var br = Y(), yr = (r, t = {}) => {
+			for (let e of Array.isArray(r) ? r : [r]) if (new br.Minimatch(e, t).hasMagic()) return !0;
+			return !1;
+		};
+		ye.hasMagic = yr;
+	});
+	Object.defineProperty(exports, "__esModule", { value: !0 });
 	exports.glob = exports.sync = exports.iterate = exports.iterateSync = exports.stream = exports.streamSync = exports.Ignore = exports.hasMagic = exports.Glob = exports.unescape = exports.escape = void 0;
-	exports.globStreamSync = globStreamSync;
-	exports.globStream = globStream;
-	exports.globSync = globSync;
-	exports.globIterateSync = globIterateSync;
-	exports.globIterate = globIterate;
-	var minimatch_1 = require_commonjs$4();
-	var glob_js_1 = require_glob();
-	var has_magic_js_1 = require_has_magic();
-	var minimatch_2 = require_commonjs$4();
+	exports.globStreamSync = Tt;
+	exports.globStream = us;
+	exports.globSync = fs;
+	exports.globIterateSync = Ft;
+	exports.globIterate = ds;
+	var Si = Y();
+	var nt = ls();
+	var Sr = cs();
+	var _i = Y();
 	Object.defineProperty(exports, "escape", {
-		enumerable: true,
+		enumerable: !0,
 		get: function() {
-			return minimatch_2.escape;
+			return _i.escape;
 		}
 	});
 	Object.defineProperty(exports, "unescape", {
-		enumerable: true,
+		enumerable: !0,
 		get: function() {
-			return minimatch_2.unescape;
+			return _i.unescape;
 		}
 	});
-	var glob_js_2 = require_glob();
+	var vr = ls();
 	Object.defineProperty(exports, "Glob", {
-		enumerable: true,
+		enumerable: !0,
 		get: function() {
-			return glob_js_2.Glob;
+			return vr.Glob;
 		}
 	});
-	var has_magic_js_2 = require_has_magic();
+	var _r = cs();
 	Object.defineProperty(exports, "hasMagic", {
-		enumerable: true,
+		enumerable: !0,
 		get: function() {
-			return has_magic_js_2.hasMagic;
+			return _r.hasMagic;
 		}
 	});
-	var ignore_js_1 = require_ignore();
+	var Er = is();
 	Object.defineProperty(exports, "Ignore", {
-		enumerable: true,
+		enumerable: !0,
 		get: function() {
-			return ignore_js_1.Ignore;
+			return Er.Ignore;
 		}
 	});
-	function globStreamSync(pattern, options = {}) {
-		return new glob_js_1.Glob(pattern, options).streamSync();
+	function Tt(r, t = {}) {
+		return new nt.Glob(r, t).streamSync();
 	}
-	function globStream(pattern, options = {}) {
-		return new glob_js_1.Glob(pattern, options).stream();
+	function us(r, t = {}) {
+		return new nt.Glob(r, t).stream();
 	}
-	function globSync(pattern, options = {}) {
-		return new glob_js_1.Glob(pattern, options).walkSync();
+	function fs(r, t = {}) {
+		return new nt.Glob(r, t).walkSync();
 	}
-	async function glob_(pattern, options = {}) {
-		return new glob_js_1.Glob(pattern, options).walk();
+	async function vi(r, t = {}) {
+		return new nt.Glob(r, t).walk();
 	}
-	function globIterateSync(pattern, options = {}) {
-		return new glob_js_1.Glob(pattern, options).iterateSync();
+	function Ft(r, t = {}) {
+		return new nt.Glob(r, t).iterateSync();
 	}
-	function globIterate(pattern, options = {}) {
-		return new glob_js_1.Glob(pattern, options).iterate();
+	function ds(r, t = {}) {
+		return new nt.Glob(r, t).iterate();
 	}
-	exports.streamSync = globStreamSync;
-	exports.stream = Object.assign(globStream, { sync: globStreamSync });
-	exports.iterateSync = globIterateSync;
-	exports.iterate = Object.assign(globIterate, { sync: globIterateSync });
-	exports.sync = Object.assign(globSync, {
-		stream: globStreamSync,
-		iterate: globIterateSync
+	exports.streamSync = Tt;
+	exports.stream = Object.assign(us, { sync: Tt });
+	exports.iterateSync = Ft;
+	exports.iterate = Object.assign(ds, { sync: Ft });
+	exports.sync = Object.assign(fs, {
+		stream: Tt,
+		iterate: Ft
 	});
-	exports.glob = Object.assign(glob_, {
-		glob: glob_,
-		globSync,
+	exports.glob = Object.assign(vi, {
+		glob: vi,
+		globSync: fs,
 		sync: exports.sync,
-		globStream,
+		globStream: us,
 		stream: exports.stream,
-		globStreamSync,
+		globStreamSync: Tt,
 		streamSync: exports.streamSync,
-		globIterate,
+		globIterate: ds,
 		iterate: exports.iterate,
-		globIterateSync,
+		globIterateSync: Ft,
 		iterateSync: exports.iterateSync,
-		Glob: glob_js_1.Glob,
-		hasMagic: has_magic_js_1.hasMagic,
-		escape: minimatch_1.escape,
-		unescape: minimatch_1.unescape
+		Glob: nt.Glob,
+		hasMagic: Sr.hasMagic,
+		escape: Si.escape,
+		unescape: Si.unescape
 	});
 	exports.glob.glob = exports.glob;
 }));
@@ -61176,12 +59355,12 @@ var require_file = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* https://github.com/archiverjs/node-archiver/blob/master/LICENSE-MIT
 	*/
 	var fs = require_graceful_fs();
-	var path = __require("path");
+	var path = (/* @__PURE__ */ __require())("path");
 	var flatten = require_flatten();
 	var difference = require_difference();
 	var union = require_union();
 	var isPlainObject = require_isPlainObject();
-	var glob = require_commonjs();
+	var glob = require_index_min();
 	var file = module.exports = {};
 	var pathSeparatorRe = /[\/\\]/g;
 	var processPatterns = function(patterns, fn) {
@@ -61302,12 +59481,12 @@ var require_archiver_utils = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 	* https://github.com/archiverjs/archiver-utils/blob/master/LICENSE
 	*/
 	var fs = require_graceful_fs();
-	var path = __require("path");
+	var path = (/* @__PURE__ */ __require())("path");
 	var isStream = require_is_stream();
 	var lazystream = require_lazystream();
 	var normalizePath = require_normalize_path();
 	var defaults = require_defaults();
-	__require("stream").Stream;
+	(/* @__PURE__ */ __require())("stream").Stream;
 	var PassThrough = require_ours().PassThrough;
 	var utils = module.exports = {};
 	utils.file = require_file();
@@ -61407,7 +59586,7 @@ var require_error = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @license [MIT]{@link https://github.com/archiverjs/node-archiver/blob/master/LICENSE}
 	* @copyright (c) 2012-2014 Chris Talkington, contributors.
 	*/
-	var util = __require("util");
+	var util = (/* @__PURE__ */ __require())("util");
 	var ERROR_CODES = {
 		"ABORTED": "archive was aborted",
 		"DIRECTORYDIRPATHREQUIRED": "diretory dirpath argument must be a non-empty string value",
@@ -61444,12 +59623,12 @@ var require_core = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @license [MIT]{@link https://github.com/archiverjs/node-archiver/blob/master/LICENSE}
 	* @copyright (c) 2012-2014 Chris Talkington, contributors.
 	*/
-	var fs = __require("fs");
+	var fs = (/* @__PURE__ */ __require())("fs");
 	var glob = require_readdir_glob();
 	var async = (init_async(), __toCommonJS(async_exports));
-	var path = __require("path");
+	var path = (/* @__PURE__ */ __require())("path");
 	var util = require_archiver_utils();
-	var inherits = __require("util").inherits;
+	var inherits = (/* @__PURE__ */ __require())("util").inherits;
 	var ArchiverError = require_error();
 	var Transform = require_ours().Transform;
 	var win32 = process.platform === "win32";
@@ -62226,7 +60405,7 @@ var require_util$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		forceLocalTime = forceLocalTime || false;
 		var year = forceLocalTime ? d.getFullYear() : d.getUTCFullYear();
 		if (year < 1980) return 2162688;
-		else if (year >= 2044) return 2141175677;
+		else if (year >= 2044) return 0x7f9fbf7d;
 		var val = {
 			year,
 			month: forceLocalTime ? d.getMonth() : d.getUTCMonth(),
@@ -62259,7 +60438,7 @@ var require_util$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	};
 	util.getLongBytes = function(v) {
 		var buf = Buffer.alloc(4);
-		buf.writeUInt32LE((v & 4294967295) >>> 0, 0);
+		buf.writeUInt32LE((v & 0xffffffff) >>> 0, 0);
 		return buf;
 	};
 	util.getLongBytesValue = function(buf, offset) {
@@ -62418,13 +60597,13 @@ var require_constants$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		PLATFORM_UNIX: 3,
 		PLATFORM_FAT: 0,
 		SIG_LFH: 67324752,
-		SIG_DD: 134695760,
+		SIG_DD: 0x8074b50,
 		SIG_CFH: 33639248,
-		SIG_EOCD: 101010256,
-		SIG_ZIP64_EOCD: 101075792,
-		SIG_ZIP64_EOCD_LOC: 117853008,
+		SIG_EOCD: 0x6054b50,
+		SIG_ZIP64_EOCD: 0x6064b50,
+		SIG_ZIP64_EOCD_LOC: 0x7064b50,
 		ZIP64_MAGIC_SHORT: 65535,
-		ZIP64_MAGIC: 4294967295,
+		ZIP64_MAGIC: 0xffffffff,
 		ZIP64_EXTRA_ID: 1,
 		ZLIB_NO_COMPRESSION: 0,
 		ZLIB_BEST_SPEED: 1,
@@ -62433,8 +60612,8 @@ var require_constants$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		MODE_MASK: 4095,
 		DEFAULT_FILE_MODE: 33188,
 		DEFAULT_DIR_MODE: 16877,
-		EXT_FILE_ATTR_DIR: 1106051088,
-		EXT_FILE_ATTR_FILE: 2175008800,
+		EXT_FILE_ATTR_DIR: 0x41ed0010,
+		EXT_FILE_ATTR_FILE: 0x81a40020,
 		S_IFMT: 61440,
 		S_IFIFO: 4096,
 		S_IFCHR: 8192,
@@ -62460,7 +60639,7 @@ var require_zip_archive_entry = /* @__PURE__ */ __commonJSMin(((exports, module)
 	* Licensed under the MIT license.
 	* https://github.com/archiverjs/node-compress-commons/blob/master/LICENSE-MIT
 	*/
-	var inherits = __require("util").inherits;
+	var inherits = (/* @__PURE__ */ __require())("util").inherits;
 	var normalizePath = require_normalize_path();
 	var ArchiveEntry = require_archive_entry();
 	var GeneralPurposeBit = require_general_purpose_bit();
@@ -62789,7 +60968,7 @@ var require_zip_archive_entry = /* @__PURE__ */ __commonJSMin(((exports, module)
 }));
 // tooling/artifact-transport/node_modules/compress-commons/lib/util/index.js
 var require_util = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	__require("stream").Stream;
+	(/* @__PURE__ */ __require())("stream").Stream;
 	var PassThrough = require_ours().PassThrough;
 	var isStream = require_is_stream();
 	var util = module.exports = {};
@@ -62813,7 +60992,7 @@ var require_archive_output_stream = /* @__PURE__ */ __commonJSMin(((exports, mod
 	* Licensed under the MIT license.
 	* https://github.com/archiverjs/node-compress-commons/blob/master/LICENSE-MIT
 	*/
-	var inherits = __require("util").inherits;
+	var inherits = (/* @__PURE__ */ __require())("util").inherits;
 	var isStream = require_is_stream();
 	var Transform = require_ours().Transform;
 	var ArchiveEntry = require_archive_entry();
@@ -62884,6 +61063,7 @@ var require_archive_output_stream = /* @__PURE__ */ __commonJSMin(((exports, mod
 }));
 // tooling/artifact-transport/node_modules/crc-32/crc32.js
 var require_crc32 = /* @__PURE__ */ __commonJSMin(((exports) => {
+	var define;
 	/*! crc32.js (C) 2014-present SheetJS -- http://sheetjs.com */
 	(function(factory) {
 		if (typeof DO_NOT_EXPORT_CRC === "undefined") {
@@ -63018,7 +61198,7 @@ var require_crc32_stream = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 * https://github.com/archiverjs/node-crc32-stream/blob/master/LICENSE-MIT
 */
 var require_deflate_crc32_stream = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var { DeflateRaw } = __require("zlib");
+	var { DeflateRaw } = (/* @__PURE__ */ __require())("zlib");
 	var crc32 = require_crc32();
 	var DeflateCRC32Stream = class extends DeflateRaw {
 		constructor(options) {
@@ -63077,7 +61257,7 @@ var require_zip_archive_output_stream = /* @__PURE__ */ __commonJSMin(((exports,
 	* Licensed under the MIT license.
 	* https://github.com/archiverjs/node-compress-commons/blob/master/LICENSE-MIT
 	*/
-	var inherits = __require("util").inherits;
+	var inherits = (/* @__PURE__ */ __require())("util").inherits;
 	var crc32 = require_crc32();
 	var { CRC32Stream } = require_lib$1();
 	var { DeflateCRC32Stream } = require_lib$1();
@@ -63359,7 +61539,7 @@ var require_zip_stream = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @license [MIT]{@link https://github.com/archiverjs/node-zip-stream/blob/master/LICENSE}
 	* @copyright (c) 2014 Chris Talkington, contributors.
 	*/
-	var inherits = __require("util").inherits;
+	var inherits = (/* @__PURE__ */ __require())("util").inherits;
 	var ZipArchiveOutputStream = require_compress_commons().ZipArchiveOutputStream;
 	var ZipArchiveEntry = require_compress_commons().ZipArchiveEntry;
 	var util = require_archiver_utils();
@@ -63592,7 +61772,7 @@ var require_zip = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 */
 // tooling/artifact-transport/node_modules/events-universal/default.js
 var require_default = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	module.exports = __require("events");
+	module.exports = (/* @__PURE__ */ __require())("events");
 }));
 // tooling/artifact-transport/node_modules/fast-fifo/fixed-size.js
 var require_fixed_size = /* @__PURE__ */ __commonJSMin(((exports, module) => {
@@ -64145,7 +62325,7 @@ var require_streamx = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var WRITE_NOT_QUEUED = 534773759;
 	var WRITE_NOT_NEXT_TICK = 503316479;
 	var WRITE_NOT_UPDATING = 536346623;
-	var WRITE_NOT_CORKED = 268435455;
+	var WRITE_NOT_CORKED = 0xfffffff;
 	var ACTIVE = 262160;
 	var NOT_ACTIVE = 536608751;
 	var DONE = 8404992;
@@ -64163,17 +62343,17 @@ var require_streamx = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var READ_BACKPRESSURE_STATUS = 17422;
 	var READ_UPDATE_SYNC_STATUS = 32879;
 	var READ_NEXT_TICK_OR_OPENING = 32769;
-	var WRITE_PRIMARY_STATUS = 142606351;
+	var WRITE_PRIMARY_STATUS = 0x880000f;
 	var WRITE_QUEUED_AND_UNDRAINED = 6291456;
 	var WRITE_QUEUED_AND_ACTIVE = 2359296;
 	var WRITE_DRAIN_STATUS = 6553615;
 	var WRITE_STATUS = 270794767;
 	var WRITE_PRIMARY_AND_ACTIVE = 1310720;
 	var WRITE_ACTIVE_AND_WRITING = 67371008;
-	var WRITE_FINISHING_STATUS = 144965647;
-	var WRITE_BACKPRESSURE_STATUS = 146800654;
+	var WRITE_FINISHING_STATUS = 0x8a4000f;
+	var WRITE_BACKPRESSURE_STATUS = 0x8c0000e;
 	var WRITE_UPDATE_SYNC_STATUS = 35127311;
-	var WRITE_DROP_DATA = 142606350;
+	var WRITE_DROP_DATA = 0x880000e;
 	var asyncIterator = Symbol.asyncIterator || Symbol("asyncIterator");
 	var WritableState = class {
 		constructor(stream, { highWaterMark = 16384, map = null, mapWritable, byteLength, byteLengthWritable } = {}) {
@@ -65109,7 +63289,7 @@ var require_headers = /* @__PURE__ */ __commonJSMin(((exports) => {
 		b4a.write(buf, encodeOct(opts.uid, 6), 108);
 		b4a.write(buf, encodeOct(opts.gid, 6), 116);
 		encodeSize(opts.size, buf, 124);
-		b4a.write(buf, encodeOct(opts.mtime.getTime() / 1e3 | 0, 11), 136);
+		encodeSize(Math.floor(opts.mtime.getTime() / 1e3) || 0, buf, 136);
 		buf[156] = ZERO_OFFSET + toTypeflag(opts.type);
 		if (opts.linkname) b4a.write(buf, opts.linkname, 157);
 		b4a.copy(USTAR_MAGIC, buf, MAGIC_OFFSET);
@@ -65223,14 +63403,14 @@ var require_headers = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return ZEROS.slice(0, n - val.length) + val + " ";
 	}
 	function encodeSizeBin(num, buf, off) {
-		buf[off] = 128;
+		buf[off] = num < 0 ? 255 : 128;
 		for (let i = 11; i > 0; i--) {
 			buf[off + i] = num & 255;
 			num = Math.floor(num / 256);
 		}
 	}
 	function encodeSize(num, buf, off) {
-		if (num.toString(8).length > 11) encodeSizeBin(num, buf, off);
+		if (num < 0 || num.toString(8).length > 11) encodeSizeBin(num, buf, off);
 		else b4a.write(buf, encodeOct(num, 11), off);
 	}
 	function parse256(buf) {
@@ -65248,7 +63428,7 @@ var require_headers = /* @__PURE__ */ __commonJSMin(((exports) => {
 		let sum = 0;
 		const l = tuple.length;
 		for (i = 0; i < l; i++) sum += tuple[i] * Math.pow(256, i);
-		return positive ? sum : -1 * sum;
+		return positive ? sum : -(sum + 1);
 	}
 	function decodeOct(val, offset, length) {
 		val = val.subarray(offset, offset + length);
@@ -65328,6 +63508,7 @@ var require_extract$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			this.header = header;
 			this.offset = offset;
 			this._parent = self;
+			this.on("error", noop);
 		}
 		_read(cb) {
 			if (this.header.size === 0) this.push(null);
@@ -65361,6 +63542,7 @@ var require_extract$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			this._longHeader = false;
 			this._callback = noop;
 			this._locked = false;
+			this._updating = false;
 			this._finished = false;
 			this._pax = null;
 			this._paxGlobal = null;
@@ -65444,9 +63626,9 @@ var require_extract$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 					this._gnuLongLinkPath = headers.decodeLongPath(buf, this._filenameEncoding);
 					break;
 				case "pax-global-header":
-					this._paxGlobal = headers.decodePax(buf);
+					this._paxGlobal = validatePax(headers.decodePax(buf));
 					break;
-				case "pax-header": this._pax = this._paxGlobal === null ? headers.decodePax(buf) : Object.assign({}, this._paxGlobal, headers.decodePax(buf));
+				case "pax-header": this._pax = this._paxGlobal === null ? validatePax(headers.decodePax(buf)) : Object.assign({}, this._paxGlobal, validatePax(headers.decodePax(buf)));
 			}
 		}
 		_consumeLongHeader() {
@@ -65477,10 +63659,17 @@ var require_extract$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			return new Source(this, this._header, this._offset);
 		}
 		_update() {
+			if (this._updating) return;
+			this._updating = true;
+			const done = this._consume();
+			this._updating = false;
+			if (done) this._continueWrite(null);
+		}
+		_consume() {
 			while (this._buffer.buffered > 0 && !this.destroying) {
 				if (this._missing > 0) {
 					if (this._stream !== null) {
-						if (this._consumeStream() === false) return;
+						if (this._consumeStream() === false) return false;
 						continue;
 					}
 					if (this._longHeader === true) {
@@ -65493,9 +63682,9 @@ var require_extract$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 					continue;
 				}
 				if (this._buffer.buffered < 512) break;
-				if (this._stream !== null || this._consumeHeader() === false) return;
+				if (this._stream !== null || this._consumeHeader() === false) return false;
 			}
-			this._continueWrite(null);
+			return true;
 		}
 		_continueWrite(err) {
 			const cb = this._callback;
@@ -65615,6 +63804,13 @@ var require_extract$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		return new Extract(opts);
 	};
 	function noop() {}
+	function validatePax(pax) {
+		if (hasNull(pax.path) || hasNull(pax.linkpath)) throw new Error("Invalid tar header: pax path contains a null byte.");
+		return pax;
+	}
+	function hasNull(str) {
+		return typeof str === "string" && str.indexOf("\0") !== -1;
+	}
 	function overflow(size) {
 		size &= 511;
 		return size && 512 - size;
@@ -65631,7 +63827,7 @@ var require_constants = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		S_IFLNK: 40960
 	};
 	try {
-		module.exports = __require("fs").constants || constants;
+		module.exports = (/* @__PURE__ */ __require())("fs").constants || constants;
 	} catch {
 		module.exports = constants;
 	}
@@ -65682,7 +63878,7 @@ var require_pack = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			if (this._pack._finalized) return cb(/* @__PURE__ */ new Error("pack stream is already finalized"));
 			this._pack._stream = this;
 			if (!this._isLinkname) this._pack._encode(this.header);
-			if (this._isVoid) {
+			if (this._isVoid && !this._isLinkname) {
 				this._finish();
 				this._continuePack(null);
 			}
@@ -65870,7 +64066,7 @@ var require_tar = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @license [MIT]{@link https://github.com/archiverjs/node-archiver/blob/master/LICENSE}
 	* @copyright (c) 2012-2014 Chris Talkington, contributors.
 	*/
-	var zlib = __require("zlib");
+	var zlib = (/* @__PURE__ */ __require())("zlib");
 	var engine = require_tar_stream();
 	var util = require_archiver_utils();
 	/**
@@ -66000,260 +64196,260 @@ var require_dist = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	}
 	var CRC_TABLE = new Int32Array([
 		0,
-		1996959894,
-		3993919788,
-		2567524794,
-		124634137,
-		1886057615,
-		3915621685,
-		2657392035,
-		249268274,
-		2044508324,
-		3772115230,
-		2547177864,
-		162941995,
-		2125561021,
-		3887607047,
-		2428444049,
+		0x77073096,
+		0xee0e612c,
+		0x990951ba,
+		0x76dc419,
+		0x706af48f,
+		0xe963a535,
+		0x9e6495a3,
+		0xedb8832,
+		0x79dcb8a4,
+		0xe0d5e91e,
+		0x97d2d988,
+		0x9b64c2b,
+		0x7eb17cbd,
+		0xe7b82d07,
+		0x90bf1d91,
 		498536548,
-		1789927666,
-		4089016648,
-		2227061214,
+		0x6ab020f2,
+		0xf3b97148,
+		0x84be41de,
 		450548861,
-		1843258603,
-		4107580753,
-		2211677639,
+		0x6ddde4eb,
+		0xf4d4b551,
+		0x83d385c7,
 		325883990,
-		1684777152,
-		4251122042,
-		2321926636,
+		0x646ba8c0,
+		0xfd62f97a,
+		0x8a65c9ec,
 		335633487,
-		1661365465,
-		4195302755,
-		2366115317,
+		0x63066cd9,
+		0xfa0f3d63,
+		0x8d080df5,
 		997073096,
-		1281953886,
-		3579855332,
-		2724688242,
-		1006888145,
-		1258607687,
-		3524101629,
-		2768942443,
+		0x4c69105e,
+		0xd56041e4,
+		0xa2677172,
+		0x3c03e4d1,
+		0x4b04d447,
+		0xd20d85fd,
+		0xa50ab56b,
 		901097722,
-		1119000684,
-		3686517206,
-		2898065728,
+		0x42b2986c,
+		0xdbbbc9d6,
+		0xacbcf940,
 		853044451,
-		1172266101,
-		3705015759,
-		2882616665,
+		0x45df5c75,
+		0xdcd60dcf,
+		0xabd13d59,
 		651767980,
-		1373503546,
-		3369554304,
-		3218104598,
+		0x51de003a,
+		0xc8d75180,
+		0xbfd06116,
 		565507253,
-		1454621731,
-		3485111705,
-		3099436303,
+		0x56b3c423,
+		0xcfba9599,
+		0xb8bda50f,
 		671266974,
-		1594198024,
-		3322730930,
-		2970347812,
+		0x5f058808,
+		0xc60cd9b2,
+		0xb10be924,
 		795835527,
-		1483230225,
-		3244367275,
-		3060149565,
-		1994146192,
+		0x58684c11,
+		0xc1611dab,
+		0xb6662d3d,
+		0x76dc4190,
 		31158534,
-		2563907772,
-		4023717930,
-		1907459465,
-		112637215,
-		2680153253,
-		3904427059,
-		2013776290,
-		251722036,
-		2517215374,
-		3775830040,
-		2137656763,
-		141376813,
-		2439277719,
-		3865271297,
-		1802195444,
+		0x98d220bc,
+		0xefd5102a,
+		0x71b18589,
+		0x6b6b51f,
+		0x9fbfe4a5,
+		0xe8b8d433,
+		0x7807c9a2,
+		0xf00f934,
+		0x9609a88e,
+		0xe10e9818,
+		0x7f6a0dbb,
+		0x86d3d2d,
+		0x91646c97,
+		0xe6635c01,
+		0x6b6b51f4,
 		476864866,
-		2238001368,
-		4066508878,
-		1812370925,
+		0x856530d8,
+		0xf262004e,
+		0x6c0695ed,
 		453092731,
-		2181625025,
-		4111451223,
-		1706088902,
+		0x8208f4c1,
+		0xf50fc457,
+		0x65b0d9c6,
 		314042704,
-		2344532202,
-		4240017532,
-		1658658271,
+		0x8bbeb8ea,
+		0xfcb9887c,
+		0x62dd1ddf,
 		366619977,
-		2362670323,
-		4224994405,
-		1303535960,
+		0x8cd37cf3,
+		0xfbd44c65,
+		0x4db26158,
 		984961486,
-		2747007092,
-		3569037538,
-		1256170817,
-		1037604311,
-		2765210733,
-		3554079995,
-		1131014506,
+		0xa3bc0074,
+		0xd4bb30e2,
+		0x4adfa541,
+		0x3dd895d7,
+		0xa4d1c46d,
+		0xd3d6f4fb,
+		0x4369e96a,
 		879679996,
-		2909243462,
-		3663771856,
-		1141124467,
+		0xad678846,
+		0xda60b8d0,
+		0x44042d73,
 		855842277,
-		2852801631,
-		3708648649,
-		1342533948,
+		0xaa0a4c5f,
+		0xdd0d7cc9,
+		0x5005713c,
 		654459306,
-		3188396048,
-		3373015174,
-		1466479909,
+		0xbe0b1010,
+		0xc90c2086,
+		0x5768b525,
 		544179635,
-		3110523913,
-		3462522015,
-		1591671054,
+		0xb966d409,
+		0xce61e49f,
+		0x5edef90e,
 		702138776,
-		2966460450,
-		3352799412,
-		1504918807,
+		0xb0d09822,
+		0xc7d7a8b4,
+		0x59b33d17,
 		783551873,
-		3082640443,
-		3233442989,
-		3988292384,
-		2596254646,
+		0xb7bd5c3b,
+		0xc0ba6cad,
+		0xedb88320,
+		0x9abfb3b6,
 		62317068,
-		1957810842,
-		3939845945,
-		2647816111,
+		0x74b1d29a,
+		0xead54739,
+		0x9dd277af,
 		81470997,
-		1943803523,
-		3814918930,
-		2489596804,
-		225274430,
-		2053790376,
-		3826175755,
-		2466906013,
-		167816743,
-		2097651377,
-		4027552580,
-		2265490386,
+		0x73dc1683,
+		0xe3630b12,
+		0x94643b84,
+		0xd6d6a3e,
+		0x7a6a5aa8,
+		0xe40ecf0b,
+		0x9309ff9d,
+		0xa00ae27,
+		0x7d079eb1,
+		0xf00f9344,
+		0x8708a3d2,
 		503444072,
-		1762050814,
-		4150417245,
-		2154129355,
+		0x6906c2fe,
+		0xf762575d,
+		0x806567cb,
 		426522225,
-		1852507879,
-		4275313526,
-		2312317920,
+		0x6e6b06e7,
+		0xfed41b76,
+		0x89d32be0,
 		282753626,
-		1742555852,
-		4189708143,
-		2394877945,
+		0x67dd4acc,
+		0xf9b9df6f,
+		0x8ebeeff9,
 		397917763,
-		1622183637,
-		3604390888,
-		2714866558,
+		0x60b08ed5,
+		0xd6d6a3e8,
+		0xa1d1937e,
 		953729732,
-		1340076626,
-		3518719985,
-		2797360999,
-		1068828381,
-		1219638859,
-		3624741850,
-		2936675148,
+		0x4fdff252,
+		0xd1bb67f1,
+		0xa6bc5767,
+		0x3fb506dd,
+		0x48b2364b,
+		0xd80d2bda,
+		0xaf0a1b4c,
 		906185462,
-		1090812512,
-		3747672003,
-		2825379669,
+		0x41047a60,
+		0xdf60efc3,
+		0xa867df55,
 		829329135,
-		1181335161,
-		3412177804,
-		3160834842,
+		0x4669be79,
+		0xcb61b38c,
+		0xbc66831a,
 		628085408,
-		1382605366,
-		3423369109,
-		3138078467,
+		0x5268e236,
+		0xcc0c7795,
+		0xbb0b4703,
 		570562233,
-		1426400815,
-		3317316542,
-		2998733608,
+		0x5505262f,
+		0xc5ba3bbe,
+		0xb2bd0b28,
 		733239954,
-		1555261956,
-		3268935591,
-		3050360625,
+		0x5cb36a04,
+		0xc2d7ffa7,
+		0xb5d0cf31,
 		752459403,
-		1541320221,
-		2607071920,
-		3965973030,
-		1969922972,
+		0x5bdeae1d,
+		0x9b64c2b0,
+		0xec63f226,
+		0x756aa39c,
 		40735498,
-		2617837225,
-		3943577151,
-		1913087877,
+		0x9c0906a9,
+		0xeb0e363f,
+		0x72076785,
 		83908371,
-		2512341634,
-		3803740692,
-		2075208622,
-		213261112,
-		2463272603,
-		3855990285,
-		2094854071,
-		198958881,
-		2262029012,
-		4057260610,
-		1759359992,
+		0x95bf4a82,
+		0xe2b87a14,
+		0x7bb12bae,
+		0xcb61b38,
+		0x92d28e9b,
+		0xe5d5be0d,
+		0x7cdcefb7,
+		0xbdbdf21,
+		0x86d3d2d4,
+		0xf1d4e242,
+		0x68ddb3f8,
 		534414190,
-		2176718541,
-		4139329115,
-		1873836001,
+		0x81be16cd,
+		0xf6b9265b,
+		0x6fb077e1,
 		414664567,
-		2282248934,
-		4279200368,
-		1711684554,
+		0x88085ae6,
+		0xff0f6a70,
+		0x66063bca,
 		285281116,
-		2405801727,
-		4167216745,
-		1634467795,
+		0x8f659eff,
+		0xf862ae69,
+		0x616bffd3,
 		376229701,
-		2685067896,
-		3608007406,
-		1308918612,
+		0xa00ae278,
+		0xd70dd2ee,
+		0x4e048354,
 		956543938,
-		2808555105,
-		3495958263,
-		1231636301,
-		1047427035,
-		2932959818,
-		3654703836,
-		1088359270,
+		0xa7672661,
+		0xd06016f7,
+		0x4969474d,
+		0x3e6e77db,
+		0xaed16a4a,
+		0xd9d65adc,
+		0x40df0b66,
 		936918e3,
-		2847714899,
-		3736837829,
-		1202900863,
+		0xa9bcae53,
+		0xdebb9ec5,
+		0x47b2cf7f,
 		817233897,
-		3183342108,
-		3401237130,
-		1404277552,
+		0xbdbdf21c,
+		0xcabac28a,
+		0x53b39330,
 		615818150,
-		3134207493,
-		3453421203,
-		1423857449,
+		0xbad03605,
+		0xcdd70693,
+		0x54de5729,
 		601450431,
-		3009837614,
-		3294710456,
-		1567103746,
+		0xb3667a2e,
+		0xc4614ab8,
+		0x5d681b02,
 		711928724,
-		3020668471,
-		3272380065,
-		1510334235,
+		0xb40bbe37,
+		0xc30c8ea1,
+		0x5a05df1b,
 		755167117
 	]);
 	function ensureBuffer(input) {
@@ -66294,7 +64490,7 @@ var require_json = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @license [MIT]{@link https://github.com/archiverjs/node-archiver/blob/master/LICENSE}
 	* @copyright (c) 2012-2014 Chris Talkington, contributors.
 	*/
-	var inherits = __require("util").inherits;
+	var inherits = (/* @__PURE__ */ __require())("util").inherits;
 	var Transform = require_ours().Transform;
 	var crc32 = require_dist();
 	var util = require_archiver_utils();
@@ -66472,12 +64668,12 @@ var WaterMarkedUploadStream = class extends stream.Transform {
 };
 function createRawFileUploadStream(filePath) {
 	return __awaiter$8(this, void 0, void 0, function* () {
-		debug$3(`Creating raw file upload stream for: ${filePath}`);
+		debug(`Creating raw file upload stream for: ${filePath}`);
 		const bufferSize = getUploadChunkSize();
 		const uploadStream = new WaterMarkedUploadStream(bufferSize);
 		let sourcePath = filePath;
-		if ((yield fs$2.promises.lstat(filePath)).isSymbolicLink()) sourcePath = yield realpath$1(filePath);
-		const fileStream = fs$2.createReadStream(sourcePath, { highWaterMark: bufferSize });
+		if ((yield fs.promises.lstat(filePath)).isSymbolicLink()) sourcePath = yield realpath(filePath);
+		const fileStream = fs.createReadStream(sourcePath, { highWaterMark: bufferSize });
 		fileStream.on("error", (error$2) => {
 			error("An error has occurred while reading the file for upload");
 			error(String(error$2));
@@ -66517,7 +64713,7 @@ var __awaiter$7 = function(thisArg, _arguments, P, generator) {
 };
 function createZipUploadStream(uploadSpecification_1) {
 	return __awaiter$7(this, arguments, void 0, function* (uploadSpecification, compressionLevel = 6) {
-		debug$3(`Creating Artifact archive with compressionLevel: ${compressionLevel}`);
+		debug(`Creating Artifact archive with compressionLevel: ${compressionLevel}`);
 		const zip = import_archiver.default.create("zip", {
 			highWaterMark: getUploadChunkSize(),
 			zlib: { level: compressionLevel }
@@ -66528,12 +64724,12 @@ function createZipUploadStream(uploadSpecification_1) {
 		zip.on("end", zipEndCallback);
 		for (const file of uploadSpecification) if (file.sourcePath !== null) {
 			let sourcePath = file.sourcePath;
-			if (file.stats.isSymbolicLink()) sourcePath = yield realpath$1(file.sourcePath);
+			if (file.stats.isSymbolicLink()) sourcePath = yield realpath(file.sourcePath);
 			zip.file(sourcePath, { name: file.destinationPath });
 		} else zip.append("", { name: file.destinationPath });
 		const zipUploadStream = new WaterMarkedUploadStream(getUploadChunkSize());
-		debug$3(`Zip write high watermark value ${zipUploadStream.writableHighWaterMark}`);
-		debug$3(`Zip read high watermark value ${zipUploadStream.readableHighWaterMark}`);
+		debug(`Zip write high watermark value ${zipUploadStream.writableHighWaterMark}`);
+		debug(`Zip read high watermark value ${zipUploadStream.readableHighWaterMark}`);
 		zip.pipe(zipUploadStream);
 		zip.finalize();
 		return zipUploadStream;
@@ -66554,10 +64750,10 @@ var zipWarningCallback = (error) => {
 	}
 };
 var zipFinishCallback = () => {
-	debug$3("Zip stream for upload has finished.");
+	debug("Zip stream for upload has finished.");
 };
 var zipEndCallback = () => {
-	debug$3("Zip stream for upload has ended.");
+	debug("Zip stream for upload has ended.");
 };
 // tooling/artifact-transport/node_modules/@actions/artifact/lib/internal/upload/types.js
 /**
@@ -66653,7 +64849,7 @@ function uploadArtifact(name, files, rootDirectory, options) {
 		if (options === null || options === void 0 ? void 0 : options.skipArchive) {
 			if (files.length === 0) throw new FilesNotFoundError([]);
 			if (files.length > 1) throw new Error("skipArchive option is only supported when uploading a single file");
-			if (!fs$2.existsSync(files[0])) throw new FilesNotFoundError(files);
+			if (!fs.existsSync(files[0])) throw new FilesNotFoundError(files);
 			artifactFileName = path.basename(files[0]);
 			name = artifactFileName;
 		}
@@ -66714,7 +64910,7 @@ var Context = class {
 			if (existsSync(process.env.GITHUB_EVENT_PATH)) this.payload = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, { encoding: "utf8" }));
 			else {
 				const path = process.env.GITHUB_EVENT_PATH;
-				process.stdout.write(`GITHUB_EVENT_PATH ${path} does not exist${EOL}`);
+				process.stdout.write(`GITHUB_EVENT_PATH ${path} does not exist${EOL$1}`);
 			}
 		}
 		this.eventName = process.env.GITHUB_EVENT_NAME;
@@ -66771,8 +64967,7 @@ var require_proxy = /* @__PURE__ */ __commonJSMin(((exports) => {
 	}
 	function checkBypass(reqUrl) {
 		if (!reqUrl.hostname) return false;
-		const reqHost = reqUrl.hostname;
-		if (isLoopbackAddress(reqHost)) return true;
+		if (isLoopbackAddress(reqUrl.hostname)) return true;
 		const noProxy = process.env["no_proxy"] || process.env["NO_PROXY"] || "";
 		if (!noProxy) return false;
 		let reqPort;
@@ -66876,8 +65071,8 @@ var import_lib = /* @__PURE__ */ __toESM((/* @__PURE__ */ __commonJSMin(((export
 	exports.HttpClient = exports.HttpClientResponse = exports.HttpClientError = exports.MediaTypes = exports.Headers = exports.HttpCodes = void 0;
 	exports.getProxyUrl = getProxyUrl;
 	exports.isHttps = isHttps;
-	var http = __importStar(__require("http"));
-	var https = __importStar(__require("https"));
+	var http = __importStar((/* @__PURE__ */ __require())("http"));
+	var https = __importStar((/* @__PURE__ */ __require())("https"));
 	var pm = __importStar(require_proxy());
 	var tunnel = __importStar(require_tunnel());
 	var undici_1 = require_undici();
@@ -67704,7 +65899,7 @@ function expand(template, context) {
 			}
 			expression.split(/,/g).forEach(function(variable) {
 				var tmp = /([^:\*]*)(?::(\d+)|(\*))?/.exec(variable);
-				values.push(getValues(context, operator, tmp[1], tmp[2] || tmp[3]));
+				values.push(...getValues(context, operator, tmp[1], tmp[2] || tmp[3]));
 			});
 			if (operator && operator !== "+") {
 				var separator = ",";
@@ -68556,8 +66751,8 @@ function withCustomRequest(customRequest) {
 /* v8 ignore if -- @preserve */
 // tooling/artifact-transport/node_modules/@octokit/auth-token/dist-bundle/index.js
 var b64url = "(?:[a-zA-Z0-9_-]+)";
-var sep$1 = "\\.";
-var jwtRE = new RegExp(`^${b64url}${sep$1}${b64url}${sep$1}${b64url}$`);
+var sep = "\\.";
+var jwtRE = new RegExp(`^${b64url}${sep}${b64url}${sep}${b64url}$`);
 var isJWT = jwtRE.test.bind(jwtRE);
 async function auth(token) {
 	const isApp = isJWT(token);
@@ -71012,7 +69207,7 @@ var require_set_function_length = /* @__PURE__ */ __commonJSMin(((exports, modul
 	/** @type {import('.')} */
 	module.exports = function setFunctionLength(fn, length) {
 		if (typeof fn !== "function") throw new $TypeError("`fn` is not a function");
-		if (typeof length !== "number" || length < 0 || length > 4294967295 || $floor(length) !== length) throw new $TypeError("`length` must be a positive 32-bit integer");
+		if (typeof length !== "number" || length < 0 || length > 0xffffffff || $floor(length) !== length) throw new $TypeError("`length` must be a positive 32-bit integer");
 		var loose = arguments.length > 2 && !!arguments[2];
 		var functionLengthIsConfigurable = true;
 		var functionLengthIsWritable = true;
@@ -71315,7 +69510,101 @@ var require_define_properties = /* @__PURE__ */ __commonJSMin(((exports, module)
 }));
 // tooling/artifact-transport/node_modules/object-inspect/util.inspect.js
 var require_util_inspect = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	module.exports = __require("util").inspect;
+	module.exports = (/* @__PURE__ */ __require())("util").inspect;
+}));
+// tooling/artifact-transport/node_modules/object-inspect/stringWidthRanges.js
+var require_stringWidthRanges = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	module.exports = Array.prototype.join.call([
+		"00.v,02n.w,0gw.33,07n.6,07b.18,01.0,01.1,01.1,01.0,01k.5,0a.a,01.0,01a.k,0g.0,02t.7,01.5,02.1,01.3,",
+		"0x.0,01.0,0u.q,02j.a,01m.8,09.0,0o.3,01.8,01.2,01.4,017.2,01g.1,05.8,016.1k,01j.0,01.0,04.7,04.0,",
+		"03.6,0a.1,0t.0,01m.0,04.3,08.0,0k.1,0q.0,02.1,01l.0,04.1,04.1,02.2,03.0,0u.1,03.0,0b.1,01l.0,04.4,",
+		"01.1,04.0,0k.1,0m.5,01.0,01m.0,02.0,01.3,08.0,07.1,0b.1,0u.0,01p.0,0c.0,01e.0,03.0,01j.0,01.2,05.2,",
+		"01.3,07.1,0b.1,0t.0,01m.0,02.0,06.0,05.1,0k.1,0s.1,01l.1,04.3,08.0,0k.1,0t.0,020.0,07.2,01.0,02i.0,",
+		"02.6,0c.7,02q.0,02.8,0b.6,021.1,0r.0,01.0,01.0,01j.d,01.4,01.1,05.a,01.z,09.0,02u.3,01.5,01.1,02.1,",
+		"0p.1,04.2,0g.3,0d.0,02.1,06.0,0f.0,22q.2n,0e5.2,0qa.2,0t.1,0u.1,0u.1,01s.1,01.6,08.0,02.a,09.0,",
+		"019.4,039.1,0y.0,03a.2,04.1,09.0,06.2,063.1,02.0,01m.0,01.6,01.0,01.0,02.7,06.9,02.0,01c.19,02.b,",
+		"0k.3,01c.0,01.4,01.0,05.0,014.8,0c.1,0w.3,02.1,01.2,01k.0,01.1,03.0,01.2,01m.7,02.1,048.2,01.c,01.6,",
+		"04.0,06.0,03.1,05i.1r,0ej.4,0q.4,01d.4,01.9,02o.w,2fd.1,2d.1,25a.3,23.0,22.0,2eh.1,2l.1,2q.7,2g.b,",
+		"217.0,2a.5,23.0,2d.0,28.1,2h.1,25.1,28.0,25.0,2l.0,27.1,21.0,24.0,22.0,27.0,24.1,2s.0,2z.0,21.0,",
+		"24.2,21.0,21p.2,2o.0,2e.0,2nv.1,21f.0,24.0,0bd.2,03x.0,02o.v,23k.p,21.2g,2c.5x,2q.26,22.2d,22.2u,",
+		"25.16,21.2l,21.2d,29.1b,21.13,28.mkc,23.1i,0bs.3,01.9,0w.1,028.1,07k.0,03.0,04.0,0p.1,05.0,047.1,",
+		"0q.h,0d.0,012.7,0p.a,2e.s,03.2,01c.0,02.3,02.1,013.0,01v.5,02.1,02.1,0c.0,08.0,01b.0,01f.0,01.2,",
+		"02.1,05.1,01.0,016.1,08.0,06m.0,02.0,04.0,2i.8mb,26l8.e7,0u.0,0kh.f,20.9,06.f,20.y,21.i,21.3,043.0,",
+		"21.2n,23j.6,0i.2,0e9.0,06a.0,045.4,01ae.2,01.1,05.3,014.2,04.0,04l.1,0fx.3,01t.4,08t.1,025.5,01y.a,",
+		"01d.3,03f.0,01i.e,015.0,02.1,0a.2,01d.3,02.1,02.0,04.0,0a.0,01e.2,010.4,01.7,01q.0,0c.1,01g.8,0a.3,",
+		"02.0,02n.2,02.0,01.1,06.0,02.0,04d.0,03.7,0l.1,01l.1,03.0,011.6,03.4,01y.5,0d.0,01.0,01.0,0e.1,",
+		"02d.7,02.2,01.0,0n.0,02c.5,01.0,04.1,01.1,06m.3,06.1,01.1,0r.1,02d.7,02.0,01.1,02y.0,01.0,02.5,01.0,",
+		"02t.0,01.0,02.3,01.4,077.8,01.1,074.1,01.0,04.0,040.3,02.1,04.0,0w.9,014.5,02.3,08.0,09.5,02.2,",
+		"01a.c,01.1,05i.0,01.2,01.0,05l.6,01.5,01.0,02a.l,02.6,01.1,01.1,03e.5,03.0,01.1,01.6,01.0,020.1,",
+		"03.0,01.0,09n.1,0b.1,01g.4,05.0,01.0,0n.0,0445.g,06.e,08ug.b,03.2,01xc.4,01n.6,0t4.0,01r.3,225.4,",
+		"2b.6,29.5p1,215.v,22p.36,26pp.3,21.6,21.1,21.82,2f.0,2t.2,22.0,2e.3,28.az,01wh.1,01.3,03mk.19,02.m,",
+		"2ev.1,30.4,02.2,09.f,02.6,0u.3,2d.1,30.3,03l.2,257.2e,29.m,01ah.1i,04.1d,08.0,0e.0,0m.4,01.e,011s.6,",
+		"01.g,02.6,01.1,01.4,02s.0,04g.6,0af.0,01p.3,0e4.3,072.1,06r.0,02.0,07.1,05.0,0d6.6,031.6,21bt.0,",
+		"25m.0,25a.0,22.9,223.s,2d.17,24.8,27.1,2e.5,24a.w,2c.8,21.1x,21.l,2c.16,24.4,2c.g,23.0,23.1y,21.0,",
+		"21.56,22.1q,2d.3,21.n,2i.0,2q.1,2d.0,22e.2c,21c.1x,26.0,23.2,22.3,23.3,2b.1,27.8,26b.b,24.0,27v.1a,",
+		"21.9,21.54,234.c,23.a,23.1k,21.0,24.f,22.b,24.9,2zr.1ekd,22.1ekd,0e1oj.0,0u.2n,03k.6n"
+	], "");
+}));
+// tooling/artifact-transport/node_modules/object-inspect/stringWidth.js
+var require_stringWidth = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	var $charCodeAt = String.prototype.charCodeAt;
+	var $indexOf = String.prototype.indexOf;
+	var $normalize = String.prototype.normalize;
+	var $slice = String.prototype.slice;
+	var $split = String.prototype.split;
+	var $floor = Math.floor;
+	var $parseInt = parseInt;
+	var ranges = require_stringWidthRanges();
+	var starts = [];
+	var ends = [];
+	var widths = [];
+	var tokens = $split.call(ranges, ",");
+	var previousEnd = -1;
+	for (var t = 0; t < tokens.length; t++) {
+		var dot = $indexOf.call(tokens[t], ".");
+		starts[t] = previousEnd + 1 + $parseInt($slice.call(tokens[t], 1, dot), 36);
+		previousEnd = starts[t] + $parseInt($slice.call(tokens[t], dot + 1), 36);
+		ends[t] = previousEnd;
+		widths[t] = Number($slice.call(tokens[t], 0, 1));
+	}
+	function codePointWidth(code) {
+		var low = 0;
+		var high = starts.length - 1;
+		while (low <= high) {
+			var mid = $floor((low + high) / 2);
+			if (code < starts[mid]) high = mid - 1;
+			else if (code > ends[mid]) low = mid + 1;
+			else return widths[mid];
+		}
+		return 1;
+	}
+	function unicodeWidth(str) {
+		var width = 0;
+		for (var i = 0; i < str.length; i++) {
+			var code = $charCodeAt.call(str, i);
+			if (code >= 55296 && code <= 56319 && i + 1 < str.length) {
+				var next = $charCodeAt.call(str, i + 1);
+				if (next >= 56320 && next <= 57343) {
+					code = (code - 55296) * 1024 + (next - 56320) + 65536;
+					i += 1;
+				}
+			}
+			width += codePointWidth(code);
+		}
+		return width;
+	}
+	module.exports = function getStringWidth(str) {
+		var width = 0;
+		for (var i = 0; i < str.length; i++) {
+			var code = $charCodeAt.call(str, i);
+			if (code >= 127) {
+				var rest = $slice.call(str, i);
+				return width + unicodeWidth($normalize ? $normalize.call(rest, "NFC") : rest);
+			}
+			width += code >= 32 ? 1 : 0;
+		}
+		return width;
+	};
 }));
 // tooling/artifact-transport/node_modules/object-inspect/index.js
 var require_object_inspect = /* @__PURE__ */ __commonJSMin(((exports, module) => {
@@ -71323,10 +69612,12 @@ var require_object_inspect = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 	var mapSizeDescriptor = Object.getOwnPropertyDescriptor && hasMap ? Object.getOwnPropertyDescriptor(Map.prototype, "size") : null;
 	var mapSize = hasMap && mapSizeDescriptor && typeof mapSizeDescriptor.get === "function" ? mapSizeDescriptor.get : null;
 	var mapForEach = hasMap && Map.prototype.forEach;
+	var mapEntries = hasMap && Map.prototype.entries;
 	var hasSet = typeof Set === "function" && Set.prototype;
 	var setSizeDescriptor = Object.getOwnPropertyDescriptor && hasSet ? Object.getOwnPropertyDescriptor(Set.prototype, "size") : null;
 	var setSize = hasSet && setSizeDescriptor && typeof setSizeDescriptor.get === "function" ? setSizeDescriptor.get : null;
 	var setForEach = hasSet && Set.prototype.forEach;
+	var setValues = hasSet && Set.prototype.values;
 	var weakMapHas = typeof WeakMap === "function" && WeakMap.prototype ? WeakMap.prototype.has : null;
 	var weakSetHas = typeof WeakSet === "function" && WeakSet.prototype ? WeakSet.prototype.has : null;
 	var weakRefDeref = typeof WeakRef === "function" && WeakRef.prototype ? WeakRef.prototype.deref : null;
@@ -71343,17 +69634,46 @@ var require_object_inspect = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 	var $join = Array.prototype.join;
 	var $arrSlice = Array.prototype.slice;
 	var $floor = Math.floor;
+	var $max = Math.max;
+	var $min = Math.min;
+	var $round = Math.round;
+	var $sqrt = Math.sqrt;
 	var bigIntValueOf = typeof BigInt === "function" ? BigInt.prototype.valueOf : null;
 	var gOPS = Object.getOwnPropertySymbols;
 	var symToString = typeof Symbol === "function" && typeof Symbol.iterator === "symbol" ? Symbol.prototype.toString : null;
 	var hasShammedSymbols = typeof Symbol === "function" && typeof Symbol.iterator === "object";
-	var toStringTag = typeof Symbol === "function" && Symbol.toStringTag && (typeof Symbol.toStringTag === hasShammedSymbols ? "object" : "symbol") ? Symbol.toStringTag : null;
+	var toStringTag = typeof Symbol === "function" && Symbol.toStringTag && (hasShammedSymbols ? typeof Symbol.toStringTag === "object" : typeof Symbol.toStringTag === "symbol") ? Symbol.toStringTag : null;
 	var isEnumerable = Object.prototype.propertyIsEnumerable;
 	var gPO = (typeof Reflect === "function" ? Reflect.getPrototypeOf : Object.getPrototypeOf) || ([].__proto__ === Array.prototype ? function(O) {
 		return O.__proto__;
 	} : null);
+	var mapIteratorNext = mapEntries && gPO ? gPO(mapEntries.call(/* @__PURE__ */ new Map())).next : null;
+	var setIteratorNext = setValues && gPO ? gPO(setValues.call(/* @__PURE__ */ new Set())).next : null;
+	var typedArrayProto = typeof Uint8Array === "function" && gPO ? gPO(Uint8Array.prototype) : null;
+	var typedArrayTag = typedArrayProto && toStringTag ? getterOf(typedArrayProto, toStringTag) : null;
+	var typedArrayLength = typedArrayProto ? getterOf(typedArrayProto, "length") : null;
+	var typedArrayToString = /^\[object (?:Int8|Uint8|Uint8Clamped|Int16|Uint16|Int32|Uint32|Float16|Float32|Float64|BigInt64|BigUint64)Array\]$/;
+	var typedArrayLengths = { __proto__: null };
+	if (!typedArrayLength) {
+		var TypedArrays = [
+			typeof Int8Array === "function" && Int8Array,
+			typeof Uint8Array === "function" && Uint8Array,
+			typeof Uint8ClampedArray === "function" && Uint8ClampedArray,
+			typeof Int16Array === "function" && Int16Array,
+			typeof Uint16Array === "function" && Uint16Array,
+			typeof Int32Array === "function" && Int32Array,
+			typeof Uint32Array === "function" && Uint32Array,
+			typeof Float32Array === "function" && Float32Array,
+			typeof Float64Array === "function" && Float64Array
+		];
+		for (var ta = 0; ta < TypedArrays.length; ta++) {
+			var TypedArray = TypedArrays[ta];
+			var lengthGetter = TypedArray && getterOf(TypedArray.prototype, "length");
+			if (lengthGetter) typedArrayLengths[toStr(new TypedArray(0))] = lengthGetter;
+		}
+	}
 	function addNumericSeparator(num, str) {
-		if (num === Infinity || num === -Infinity || num !== num || num && num > -1e3 && num < 1e3 || $test.call(/e/, str)) return str;
+		if (num === 1e400 || num === -1e400 || num !== num || num && num > -1e3 && num < 1e3 || $test.call(/e/, str)) return str;
 		var sepRegex = /[0-9](?=(?:[0-9]{3})+(?![0-9]))/g;
 		if (typeof num === "number") {
 			var int = num < 0 ? -$floor(-num) : $floor(num);
@@ -71366,6 +69686,7 @@ var require_object_inspect = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 		return $replace.call(str, sepRegex, "$&_");
 	}
 	var utilInspect = require_util_inspect();
+	var getStringWidth = require_stringWidth();
 	var inspectCustom = utilInspect.custom;
 	var inspectSymbol = isSymbol(inspectCustom) ? inspectCustom : null;
 	var quotes = {
@@ -71378,21 +69699,26 @@ var require_object_inspect = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 		"double": /(["\\])/g,
 		single: /(['\\])/g
 	};
-	module.exports = function inspect_(obj, options, depth, seen) {
+	module.exports = function inspect_(obj, options, depth, seen, breakState) {
 		var opts = options || {};
 		if (has(opts, "quoteStyle") && !has(quotes, opts.quoteStyle)) throw new TypeError("option \"quoteStyle\" must be \"single\" or \"double\"");
-		if (has(opts, "maxStringLength") && (typeof opts.maxStringLength === "number" ? opts.maxStringLength < 0 && opts.maxStringLength !== Infinity : opts.maxStringLength !== null)) throw new TypeError("option \"maxStringLength\", if provided, must be a positive integer, Infinity, or `null`");
+		if (has(opts, "maxStringLength") && (typeof opts.maxStringLength === "number" ? opts.maxStringLength < 0 && opts.maxStringLength !== 1e400 : opts.maxStringLength !== null)) throw new TypeError("option \"maxStringLength\", if provided, must be a non-negative integer, Infinity, or `null`");
+		if (has(opts, "maxCollectionLength") && opts.maxCollectionLength !== null && opts.maxCollectionLength !== 1e400 && !(typeof opts.maxCollectionLength === "number" && opts.maxCollectionLength >= 0 && $floor(opts.maxCollectionLength) === opts.maxCollectionLength)) throw new TypeError("option \"maxCollectionLength\", if provided, must be a non-negative integer, Infinity, or `null`");
+		var maxCollectionLength = typeof opts.maxCollectionLength === "number" ? opts.maxCollectionLength : 1e400;
 		var customInspect = has(opts, "customInspect") ? opts.customInspect : true;
 		if (typeof customInspect !== "boolean" && customInspect !== "symbol") throw new TypeError("option \"customInspect\", if provided, must be `true`, `false`, or `'symbol'`");
 		if (has(opts, "indent") && opts.indent !== null && opts.indent !== "	" && !(parseInt(opts.indent, 10) === opts.indent && opts.indent > 0)) throw new TypeError("option \"indent\" must be \"\\t\", an integer > 0, or `null`");
 		if (has(opts, "numericSeparator") && typeof opts.numericSeparator !== "boolean") throw new TypeError("option \"numericSeparator\", if provided, must be `true` or `false`");
 		var numericSeparator = opts.numericSeparator;
+		if (has(opts, "multilineStrings") && typeof opts.multilineStrings !== "boolean") throw new TypeError("option \"multilineStrings\", if provided, must be `true` or `false`");
+		var hasBreakLength = has(opts, "breakLength");
+		if (hasBreakLength && opts.breakLength !== 1e400 && (typeof opts.breakLength !== "number" || opts.breakLength < 0 || parseInt(opts.breakLength, 10) !== opts.breakLength)) throw new TypeError("option \"breakLength\", if provided, must be a non-negative integer or `Infinity`");
 		if (typeof obj === "undefined") return "undefined";
 		if (obj === null) return "null";
 		if (typeof obj === "boolean") return obj ? "true" : "false";
 		if (typeof obj === "string") return inspectString(obj, opts);
 		if (typeof obj === "number") {
-			if (obj === 0) return Infinity / obj > 0 ? "0" : "-0";
+			if (obj === 0) return 1e400 / obj > 0 ? "0" : "-0";
 			var str = String(obj);
 			return numericSeparator ? addNumericSeparator(obj, str) : str;
 		}
@@ -71403,24 +69729,47 @@ var require_object_inspect = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 		var maxDepth = typeof opts.depth === "undefined" ? 5 : opts.depth;
 		if (typeof depth === "undefined") depth = 0;
 		if (depth >= maxDepth && maxDepth > 0 && typeof obj === "object") return isArray(obj) ? "[Array]" : "[Object]";
-		var indent = getIndent(opts, depth);
+		var indent = getIndent(hasBreakLength && (typeof opts.indent === "undefined" || opts.indent === null) ? { indent: 2 } : opts, depth);
+		var layout = hasBreakLength ? {
+			breakLength: opts.breakLength,
+			depth,
+			indent,
+			maxCollectionLength,
+			state: breakState || { currentDepth: depth }
+		} : null;
 		if (typeof seen === "undefined") seen = [];
 		else if (indexOf(seen, obj) >= 0) return "[Circular]";
 		function inspect(value, from, noIndent) {
+			var nextSeen = seen;
 			if (from) {
-				seen = $arrSlice.call(seen);
-				seen.push(from);
+				nextSeen = $arrSlice.call(seen);
+				nextSeen.push(from);
 			}
-			if (noIndent) {
+			if (noIndent && !layout) {
 				var newOpts = { depth: opts.depth };
 				if (has(opts, "quoteStyle")) newOpts.quoteStyle = opts.quoteStyle;
-				return inspect_(value, newOpts, depth + 1, seen);
+				if (has(opts, "maxCollectionLength")) newOpts.maxCollectionLength = opts.maxCollectionLength;
+				return inspect_(value, newOpts, depth + 1, nextSeen);
 			}
-			return inspect_(value, opts, depth + 1, seen);
+			return inspect_(value, opts, depth + 1, nextSeen, layout ? layout.state : breakState);
+		}
+		function enter() {
+			if (layout) {
+				var previousDepth = layout.state.currentDepth;
+				layout.state.currentDepth = depth;
+				return previousDepth;
+			}
+			return null;
+		}
+		function leaveIfEmpty(entries, previousDepth) {
+			if (layout && entries.length === 0) layout.state.currentDepth = previousDepth;
 		}
 		if (typeof obj === "function" && !isRegExp(obj)) {
 			var name = nameOf(obj);
+			var fnDepth = enter();
 			var keys = arrObjKeys(obj, inspect);
+			leaveIfEmpty(keys, fnDepth);
+			if (layout && keys.length > 0) return breakLines(keys, bracesOf("{", "}", "[Function" + (name ? ": " + name : " (anonymous)") + "]", " "), layout);
 			return "[Function" + (name ? ": " + name : " (anonymous)") + "]" + (keys.length > 0 ? " { " + $join.call(keys, ", ") + " }" : "");
 		}
 		if (isSymbol(obj)) {
@@ -71438,14 +69787,19 @@ var require_object_inspect = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 		}
 		if (isArray(obj)) {
 			if (obj.length === 0) return "[]";
-			var xs = arrObjKeys(obj, inspect);
+			enter();
+			var xs = arrObjKeys(obj, inspect, maxCollectionLength);
+			if (layout) return breakLines(xs, bracesOf("[", "]", "", " "), layout, obj);
 			if (indent && !singleLineValues(xs)) return "[" + indentedJoin(xs, indent) + "]";
 			return "[ " + $join.call(xs, ", ") + " ]";
 		}
 		if (isError(obj)) {
+			var errorDepth = enter();
 			var parts = arrObjKeys(obj, inspect);
-			if (!("cause" in Error.prototype) && "cause" in obj && !isEnumerable.call(obj, "cause")) return "{ [" + String(obj) + "] " + $join.call($concat.call("[cause]: " + inspect(obj.cause), parts), ", ") + " }";
+			if (!("cause" in Error.prototype) && "cause" in obj && !isEnumerable.call(obj, "cause")) parts = $concat.call(["[cause]: " + inspect(obj.cause)], parts);
+			leaveIfEmpty(parts, errorDepth);
 			if (parts.length === 0) return "[" + String(obj) + "]";
+			if (layout) return breakLines(parts, bracesOf("{ [" + String(obj) + "]", "}", "", " "), layout);
 			return "{ [" + String(obj) + "] " + $join.call(parts, ", ") + " }";
 		}
 		if (typeof obj === "object" && customInspect) {
@@ -71454,17 +69808,35 @@ var require_object_inspect = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 		}
 		if (isMap(obj)) {
 			var mapParts = [];
-			if (mapForEach) mapForEach.call(obj, function(value, key) {
-				mapParts.push(inspect(key, obj, true) + " => " + inspect(value, obj));
+			var mapDepth = enter();
+			if (mapIteratorNext && maxCollectionLength < mapSize.call(obj)) {
+				var mapIterator = mapEntries.call(obj);
+				var mapStep;
+				while (mapParts.length < maxCollectionLength && !(mapStep = mapIteratorNext.call(mapIterator)).done) mapParts.push(inspect(mapStep.value[0], obj, true) + " => " + inspect(mapStep.value[1], obj));
+			} else if (mapForEach) mapForEach.call(obj, function(value, key) {
+				if (mapParts.length < maxCollectionLength) mapParts.push(inspect(key, obj, true) + " => " + inspect(value, obj));
 			});
-			return collectionOf("Map", mapSize.call(obj), mapParts, indent);
+			var mapLength = mapSize.call(obj);
+			if (maxCollectionLength !== 1e400 && mapLength > mapParts.length) mapParts.push(moreItems(mapLength - mapParts.length));
+			leaveIfEmpty(mapParts, mapDepth);
+			if (layout) return breakLines(mapParts, bracesOf("Map (" + mapLength + ") {", "}", "", ""), layout);
+			return collectionOf("Map", mapLength, mapParts, indent);
 		}
 		if (isSet(obj)) {
 			var setParts = [];
-			if (setForEach) setForEach.call(obj, function(value) {
-				setParts.push(inspect(value, obj));
+			var setDepth = enter();
+			if (setIteratorNext && maxCollectionLength < setSize.call(obj)) {
+				var setIterator = setValues.call(obj);
+				var setStep;
+				while (setParts.length < maxCollectionLength && !(setStep = setIteratorNext.call(setIterator)).done) setParts.push(inspect(setStep.value, obj));
+			} else if (setForEach) setForEach.call(obj, function(value) {
+				if (setParts.length < maxCollectionLength) setParts.push(inspect(value, obj));
 			});
-			return collectionOf("Set", setSize.call(obj), setParts, indent);
+			var setLength = setSize.call(obj);
+			if (maxCollectionLength !== 1e400 && setLength > setParts.length) setParts.push(moreItems(setLength - setParts.length));
+			leaveIfEmpty(setParts, setDepth);
+			if (layout) return breakLines(setParts, bracesOf("Set (" + setLength + ") {", "}", "", ""), layout);
+			return collectionOf("Set", setLength, setParts, indent);
 		}
 		if (isWeakMap(obj)) return weakCollectionOf("WeakMap");
 		if (isWeakSet(obj)) return weakCollectionOf("WeakSet");
@@ -71476,12 +69848,15 @@ var require_object_inspect = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 		if (typeof window !== "undefined" && obj === window) return "{ [object Window] }";
 		if (typeof globalThis !== "undefined" && obj === globalThis || typeof global !== "undefined" && obj === global) return "{ [object globalThis] }";
 		if (!isDate(obj) && !isRegExp(obj)) {
-			var ys = arrObjKeys(obj, inspect);
+			var objectDepth = enter();
+			var ys = arrObjKeys(obj, inspect, maxCollectionLength);
+			leaveIfEmpty(ys, objectDepth);
 			var isPlainObject = gPO ? gPO(obj) === Object.prototype : obj instanceof Object || obj.constructor === Object;
-			var protoTag = obj instanceof Object ? "" : "null prototype";
+			var protoTag = (gPO ? gPO(obj) === null : !(obj instanceof Object)) ? "null prototype" : "";
 			var stringTag = !isPlainObject && toStringTag && Object(obj) === obj && toStringTag in obj ? $slice.call(toStr(obj), 8, -1) : protoTag ? "Object" : "";
 			var tag = (isPlainObject || typeof obj.constructor !== "function" ? "" : obj.constructor.name ? obj.constructor.name + " " : "") + (stringTag || protoTag ? "[" + $join.call($concat.call([], stringTag || [], protoTag || []), ": ") + "] " : "");
 			if (ys.length === 0) return tag + "{}";
+			if (layout) return breakLines(ys, bracesOf(tag + "{", "}", "", " "), layout);
 			if (indent) return tag + "{" + indentedJoin(ys, indent) + "}";
 			return tag + "{ " + $join.call(ys, ", ") + " }";
 		}
@@ -71544,6 +69919,22 @@ var require_object_inspect = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 	}
 	function toStr(obj) {
 		return objectToString.call(obj);
+	}
+	function isTypedArray(obj) {
+		if (typedArrayTag) return !!typedArrayTag.call(obj);
+		return !toStringTag && $test.call(typedArrayToString, toStr(obj));
+	}
+	function getTypedArrayLength(obj) {
+		if (typedArrayLength) return typedArrayLength.call(obj);
+		var getter = typedArrayLengths[toStr(obj)];
+		return getter ? getter.call(obj) : obj.length;
+	}
+	function getterOf(obj, key) {
+		var descriptor = Object.getOwnPropertyDescriptor ? Object.getOwnPropertyDescriptor(obj, key) : null;
+		return descriptor && typeof descriptor.get === "function" ? descriptor.get : null;
+	}
+	function moreItems(count) {
+		return "... " + count + " more item" + (count > 1 ? "s" : "");
 	}
 	function nameOf(f) {
 		if (f.name) return f.name;
@@ -71629,7 +70020,7 @@ var require_object_inspect = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 		}
 		var quoteRE = quoteREs[opts.quoteStyle || "single"];
 		quoteRE.lastIndex = 0;
-		return wrapQuotes($replace.call($replace.call(str, quoteRE, "\\$1"), /[\x00-\x1f]/g, lowbyte), "single", opts);
+		return wrapQuotes($replace.call($replace.call(str, quoteRE, "\\$1"), opts.multilineStrings ? /[\x00-\x09\x0b-\x1f]/g : /[\x00-\x1f]/g, lowbyte), "single", opts);
 	}
 	function lowbyte(c) {
 		var n = c.charCodeAt(0);
@@ -71653,6 +70044,79 @@ var require_object_inspect = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 		var joinedEntries = indent ? indentedJoin(entries, indent) : $join.call(entries, ", ");
 		return type + " (" + size + ") {" + joinedEntries + "}";
 	}
+	function isBelowBreakLength(entries, start, breakLength) {
+		if (breakLength === 1e400) return singleLineValues(entries);
+		var totalLength = entries.length + start;
+		if (totalLength + entries.length > breakLength) return false;
+		for (var i = 0; i < entries.length; i++) {
+			totalLength += entries[i].length;
+			if (totalLength > breakLength) return false;
+		}
+		return true;
+	}
+	function padTo(str, width, atStart) {
+		var fill = width > str.length ? $join.call(Array(width - str.length + 1), " ") : "";
+		return atStart ? fill + str : str + fill;
+	}
+	function groupArrayElements(entries, layout, value) {
+		var separatorSpace = 2;
+		var totalLength = 0;
+		var maxLength = 0;
+		var outputLength = entries.length;
+		if (layout.maxCollectionLength < entries.length) outputLength -= 1;
+		var dataLen = [];
+		for (var i = 0; i < outputLength; i++) {
+			dataLen[i] = getStringWidth(entries[i]);
+			totalLength += dataLen[i] + separatorSpace;
+			if (maxLength < dataLen[i]) maxLength = dataLen[i];
+		}
+		var actualMax = maxLength + separatorSpace;
+		var indentationLvl = layout.indent.prev.length;
+		if (actualMax * 3 + indentationLvl >= layout.breakLength || totalLength / actualMax <= 5 && maxLength > 6) return entries;
+		var averageBias = $sqrt(actualMax - totalLength / entries.length);
+		var biasedMax = $max(actualMax - 3 - averageBias, 1);
+		var columns = $min($round($sqrt(2.5 * biasedMax * outputLength) / biasedMax), $floor((layout.breakLength - indentationLvl) / actualMax), 12, 15);
+		if (columns <= 1) return entries;
+		var maxLineLength = [];
+		for (var c = 0; c < columns; c++) {
+			var lineMaxLength = 0;
+			for (var j = c; j < entries.length; j += columns) if (dataLen[j] > lineMaxLength) lineMaxLength = dataLen[j];
+			maxLineLength[c] = lineMaxLength + separatorSpace;
+		}
+		var numeric = true;
+		for (var k = 0; k < entries.length && numeric; k++) numeric = typeof value[k] === "number" || typeof value[k] === "bigint";
+		var grouped = [];
+		for (var row = 0; row < outputLength; row += columns) {
+			var max = $min(row + columns, outputLength);
+			var str = "";
+			var col = row;
+			for (; col < max - 1; col++) str += padTo(entries[col] + ", ", maxLineLength[col - row] + (entries[col].length - dataLen[col]), numeric);
+			var lastPadding = maxLineLength[col - row] + (entries[col].length - dataLen[col]) - separatorSpace;
+			str += numeric ? padTo(entries[col], lastPadding, true) : entries[col];
+			grouped.push(str);
+		}
+		if (outputLength < entries.length) grouped.push(entries[outputLength]);
+		return grouped;
+	}
+	function bracesOf(opening, closing, base, padding) {
+		return [
+			opening,
+			closing,
+			base,
+			padding
+		];
+	}
+	function breakLines(entries, braces, layout, arrayValue) {
+		var output = arrayValue && entries.length > 6 ? groupArrayElements(entries, layout, arrayValue) : entries;
+		var base = braces[2] ? braces[2] + " " : "";
+		if (layout.state.currentDepth - layout.depth < 3 && output.length === entries.length) {
+			if (isBelowBreakLength(output, output.length + layout.indent.prev.length + braces[0].length + braces[2].length + 10, layout.breakLength)) {
+				var joined = $join.call(output, ", ");
+				if (indexOf(joined, "\n") < 0) return base + braces[0] + braces[3] + joined + braces[3] + braces[1];
+			}
+		}
+		return base + braces[0] + indentedJoin(output, layout.indent) + braces[1];
+	}
 	function singleLineValues(xs) {
 		for (var i = 0; i < xs.length; i++) if (indexOf(xs[i], "\n") >= 0) return false;
 		return true;
@@ -71672,12 +70136,19 @@ var require_object_inspect = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 		var lineJoiner = "\n" + indent.prev + indent.base;
 		return lineJoiner + $join.call(xs, "," + lineJoiner) + "\n" + indent.prev;
 	}
-	function arrObjKeys(obj, inspect) {
+	function arrObjKeys(obj, inspect, maxLength) {
 		var isArr = isArray(obj);
+		var limit = typeof maxLength === "number" ? maxLength : 1e400;
+		var typedLength = !isArr && limit !== 1e400 && isTypedArray(obj) ? getTypedArrayLength(obj) : null;
+		if (typeof typedLength !== "number" || typedLength <= limit) typedLength = null;
 		var xs = [];
 		if (isArr) {
-			xs.length = obj.length;
-			for (var i = 0; i < obj.length; i++) xs[i] = has(obj, i) ? inspect(obj[i], obj) : "";
+			xs.length = obj.length < limit ? obj.length : limit;
+			for (var i = 0; i < obj.length && i < limit; i++) xs[i] = has(obj, i) ? inspect(obj[i], obj) : "";
+			if (obj.length > limit) xs.push(moreItems(obj.length - limit));
+		} else if (typedLength !== null) {
+			for (var t = 0; t < limit; t++) xs.push(t + ": " + inspect(obj[t], obj));
+			xs.push(moreItems(typedLength - limit));
 		}
 		var syms = typeof gOPS === "function" ? gOPS(obj) : [];
 		var symMap;
@@ -71688,6 +70159,7 @@ var require_object_inspect = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 		for (var key in obj) {
 			if (!has(obj, key)) continue;
 			if (isArr && String(Number(key)) === key && key < obj.length) continue;
+			if (typedLength !== null && String(Number(key)) === key && key < typedLength) continue;
 			if (hasShammedSymbols && symMap["$" + key] instanceof Symbol) continue;
 			else if ($test.call(/[^\w$]/, key)) xs.push(inspect(key, obj) + ": " + inspect(obj[key], obj));
 			else xs.push(key + ": " + inspect(obj[key], obj));
@@ -71728,7 +70200,7 @@ var require_isFinite = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var $isNaN = require_isNaN$1();
 	/** @type {import('./isFinite')} */
 	module.exports = function isFinite(x) {
-		return (typeof x === "number" || typeof x === "bigint") && !$isNaN(x) && x !== Infinity && x !== -Infinity;
+		return (typeof x === "number" || typeof x === "bigint") && !$isNaN(x) && x !== 1e400 && x !== -1e400;
 	};
 }));
 // tooling/artifact-transport/node_modules/math-intrinsics/isInteger.js
@@ -71862,7 +70334,7 @@ var require_bytesAsFloat16 = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 		var exponent = (bits & 31744) >> 10;
 		var mantissa = bits & 1023;
 		if (exponent === 0 && mantissa === 0) return sign === 1 ? 0 : -0;
-		if (exponent === 31 && mantissa === 0) return sign === 1 ? Infinity : -Infinity;
+		if (exponent === 31 && mantissa === 0) return sign === 1 ? 1e400 : -1e400;
 		if (exponent === 31 && mantissa !== 0) return NaN;
 		exponent -= 15;
 		if (exponent === -15) return sign * mantissa * $pow(2, -24);
@@ -71877,7 +70349,7 @@ var require_bytesAsFloat32 = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 		var exponent = (rawBytes[3] & 127) << 1 | rawBytes[2] >> 7;
 		var mantissa = (rawBytes[2] & 127) << 16 | rawBytes[1] << 8 | rawBytes[0];
 		if (exponent === 0 && mantissa === 0) return sign === 1 ? 0 : -0;
-		if (exponent === 255 && mantissa === 0) return sign === 1 ? Infinity : -Infinity;
+		if (exponent === 255 && mantissa === 0) return sign === 1 ? 1e400 : -1e400;
 		if (exponent === 255 && mantissa !== 0) return NaN;
 		exponent -= 127;
 		if (exponent === -127) return sign * mantissa * $pow(2, -149);
@@ -71890,13 +70362,13 @@ var require_bytesAsFloat64 = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 	module.exports = function bytesAsFloat64(rawBytes) {
 		var sign = rawBytes[7] & 128 ? -1 : 1;
 		var exponent = (rawBytes[7] & 127) << 4 | (rawBytes[6] & 240) >> 4;
-		var mantissa = (rawBytes[6] & 15) * 281474976710656 + rawBytes[5] * 1099511627776 + rawBytes[4] * 4294967296 + rawBytes[3] * 16777216 + rawBytes[2] * 65536 + rawBytes[1] * 256 + rawBytes[0];
+		var mantissa = (rawBytes[6] & 15) * 0x1000000000000 + rawBytes[5] * 0x10000000000 + rawBytes[4] * 4294967296 + rawBytes[3] * 16777216 + rawBytes[2] * 65536 + rawBytes[1] * 256 + rawBytes[0];
 		if (exponent === 0 && mantissa === 0) return sign * 0;
 		if (exponent === 2047 && mantissa !== 0) return NaN;
-		if (exponent === 2047 && mantissa === 0) return sign * Infinity;
+		if (exponent === 2047 && mantissa === 0) return sign * 1e400;
 		exponent -= 1023;
 		if (exponent === -1023) return sign * mantissa * 5e-324;
-		return sign * (1 + mantissa / 4503599627370496) * $pow(2, exponent);
+		return sign * (1 + mantissa / 0x10000000000000) * $pow(2, exponent);
 	};
 }));
 // tooling/artifact-transport/node_modules/es-abstract/helpers/bytesAsInteger.js
@@ -72646,7 +71118,7 @@ var require_ToInt32 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var ToNumber = require_ToNumber();
 	var truncate = require_truncate();
 	var isFinite = require_isFinite();
-	var two31 = 2147483648;
+	var two31 = 0x80000000;
 	var two32 = 4294967296;
 	module.exports = function ToInt32(argument) {
 		var number = ToNumber(argument);
@@ -72739,7 +71211,7 @@ var require_ToUint8Clamp = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 var require_isNegativeZero = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	/** @type {import('./isNegativeZero')} */
 	module.exports = function isNegativeZero(x) {
-		return x === 0 && 1 / x === -Infinity;
+		return x === 0 && 1 / x === -1e400;
 	};
 }));
 // tooling/artifact-transport/node_modules/es-abstract/helpers/valueToFloat16Bytes.js
@@ -73031,8 +71503,7 @@ var require_NumericToRawBytes = /* @__PURE__ */ __commonJSMin(((exports, module)
 		else if (type === "FLOAT32") return valueToFloat32Bytes(value, isLittleEndian);
 		else if (type === "FLOAT64") return valueToFloat64Bytes(value, isLittleEndian);
 		var n = tableTAO.size["$" + type];
-		var convOp = TypeToAO["$" + type];
-		return integerToNBytes(convOp(value), n, isLittleEndian);
+		return integerToNBytes((0, TypeToAO["$" + type])(value), n, isLittleEndian);
 	};
 }));
 // tooling/artifact-transport/node_modules/es-abstract/helpers/forEach.js
@@ -73678,8 +72149,7 @@ var require_is_document_all = /* @__PURE__ */ __commonJSMin(((exports, module) =
 		return false;
 	};
 	if (typeof document === "object") {
-		var all = document.all;
-		if (toStr(all) === toStr(document.all)) isDDA = (function isDocumentDotAll(value) {
+		if (toStr(document.all) === toStr(document.all)) isDDA = (function isDocumentDotAll(value) {
 			if ((isIE68 || !value) && (typeof value === "undefined" || typeof value === "object")) try {
 				var str = toStr(value);
 				return (str === ddaClass || str === objectClass) && value("") == null;
@@ -74216,12 +72686,12 @@ var require_implementation = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 		var len = O.length;
 		var relativeStart = ToIntegerOrInfinity(start);
 		var k;
-		if (relativeStart === -Infinity) k = 0;
+		if (relativeStart === -1e400) k = 0;
 		else if (relativeStart < 0) k = max(len + relativeStart, 0);
 		else k = min(relativeStart, len);
 		var relativeEnd = typeof end === "undefined" ? len : ToIntegerOrInfinity(end);
 		var final;
-		if (relativeEnd === -Infinity) final = 0;
+		if (relativeEnd === -1e400) final = 0;
 		else if (relativeEnd < 0) final = max(len + relativeEnd, 0);
 		else final = min(relativeEnd, len);
 		var count = max(final - k, 0);
@@ -74363,7 +72833,7 @@ var require_traverse = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		var desc = gopd(object, key);
 		return !desc || !desc.writable;
 	}
-	var maxArrayLength = 4294967295;
+	var maxArrayLength = 0xffffffff;
 	function isIndex(key) {
 		if (typeof key === "symbol") return false;
 		var index = Number(key);
@@ -74737,7 +73207,7 @@ var require_traverse = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 // tooling/artifact-transport/node_modules/chainsaw/index.js
 var require_chainsaw = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var Traverse = require_traverse();
-	var EventEmitter = __require("events").EventEmitter;
+	var EventEmitter = (/* @__PURE__ */ __require())("events").EventEmitter;
 	module.exports = Chainsaw;
 	function Chainsaw(builder) {
 		var saw = Chainsaw.saw(builder, {});
@@ -75047,10 +73517,10 @@ var require_vars = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 // tooling/artifact-transport/node_modules/binary/index.js
 var require_binary = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var Chainsaw = require_chainsaw();
-	var EventEmitter = __require("events").EventEmitter;
+	var EventEmitter = (/* @__PURE__ */ __require())("events").EventEmitter;
 	var Buffers = require_buffers();
 	var Vars = require_vars();
-	var Stream = __require("stream").Stream;
+	var Stream = (/* @__PURE__ */ __require())("stream").Stream;
 	exports = module.exports = function(bufOrEm, eventName) {
 		if (Buffer.isBuffer(bufOrEm)) return exports.parse(bufOrEm);
 		var s = exports.stream();
@@ -75325,8 +73795,8 @@ var require_binary = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 }));
 // tooling/artifact-transport/node_modules/unzip-stream/lib/matcher-stream.js
 var require_matcher_stream = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var Transform = __require("stream").Transform;
-	var util = __require("util");
+	var Transform = (/* @__PURE__ */ __require())("stream").Transform;
+	var util = (/* @__PURE__ */ __require())("util");
 	function MatcherStream(patternDesc, matchFn) {
 		if (!(this instanceof MatcherStream)) return new MatcherStream();
 		Transform.call(this);
@@ -75392,8 +73862,8 @@ var require_matcher_stream = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 }));
 // tooling/artifact-transport/node_modules/unzip-stream/lib/entry.js
 var require_entry = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var stream = __require("stream");
-	var inherits = __require("util").inherits;
+	var stream = (/* @__PURE__ */ __require())("stream");
+	var inherits = (/* @__PURE__ */ __require())("util").inherits;
 	function Entry() {
 		if (!(this instanceof Entry)) return new Entry();
 		stream.PassThrough.call(this);
@@ -75412,9 +73882,9 @@ var require_entry = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 // tooling/artifact-transport/node_modules/unzip-stream/lib/unzip-stream.js
 var require_unzip_stream = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var binary = require_binary();
-	var stream = __require("stream");
-	var util = __require("util");
-	var zlib = __require("zlib");
+	var stream = (/* @__PURE__ */ __require())("stream");
+	var util = (/* @__PURE__ */ __require())("util");
+	var zlib = (/* @__PURE__ */ __require())("zlib");
 	var MatcherStream = require_matcher_stream();
 	var Entry = require_entry();
 	var states = {
@@ -75437,11 +73907,11 @@ var require_unzip_stream = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	};
 	var FOUR_GIGS = 4294967296;
 	var SIG_LOCAL_FILE_HEADER = 67324752;
-	var SIG_DATA_DESCRIPTOR = 134695760;
+	var SIG_DATA_DESCRIPTOR = 0x8074b50;
 	var SIG_CDIR_RECORD = 33639248;
-	var SIG_CDIR64_RECORD_END = 101075792;
-	var SIG_CDIR64_LOCATOR_END = 117853008;
-	var SIG_CDIR_RECORD_END = 101010256;
+	var SIG_CDIR64_RECORD_END = 0x6064b50;
+	var SIG_CDIR64_LOCATOR_END = 0x7064b50;
+	var SIG_CDIR_RECORD_END = 0x6054b50;
 	function UnzipStream(options) {
 		if (!(this instanceof UnzipStream)) return new UnzipStream(options);
 		stream.Transform.call(this);
@@ -75561,8 +74031,8 @@ var require_unzip_stream = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 				var extra = this._readExtraFields(extraDataBuffer);
 				if (extra && extra.parsed) {
 					if (extra.parsed.path && !isUtf8) entry.path = extra.parsed.path;
-					if (Number.isFinite(extra.parsed.uncompressedSize) && this.parsedEntity.uncompressedSize === 4294967295) this.parsedEntity.uncompressedSize = extra.parsed.uncompressedSize;
-					if (Number.isFinite(extra.parsed.compressedSize) && this.parsedEntity.compressedSize === 4294967295) this.parsedEntity.compressedSize = extra.parsed.compressedSize;
+					if (Number.isFinite(extra.parsed.uncompressedSize) && this.parsedEntity.uncompressedSize === 0xffffffff) this.parsedEntity.uncompressedSize = extra.parsed.uncompressedSize;
+					if (Number.isFinite(extra.parsed.compressedSize) && this.parsedEntity.compressedSize === 0xffffffff) this.parsedEntity.compressedSize = extra.parsed.compressedSize;
 				}
 				this.parsedEntity.extra = extra.parsed || {};
 				if (this.options.debug) {
@@ -75920,8 +74390,8 @@ var require_unzip_stream = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 }));
 // tooling/artifact-transport/node_modules/unzip-stream/lib/parser-stream.js
 var require_parser_stream = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var Transform = __require("stream").Transform;
-	var util = __require("util");
+	var Transform = (/* @__PURE__ */ __require())("stream").Transform;
+	var util = (/* @__PURE__ */ __require())("util");
 	var UnzipStream = require_unzip_stream();
 	function ParserStream(opts) {
 		if (!(this instanceof ParserStream)) return new ParserStream(opts);
@@ -75966,8 +74436,8 @@ var require_parser_stream = /* @__PURE__ */ __commonJSMin(((exports, module) => 
 }));
 // tooling/artifact-transport/node_modules/mkdirp/index.js
 var require_mkdirp = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var path = __require("path");
-	var fs = __require("fs");
+	var path = (/* @__PURE__ */ __require())("path");
+	var fs = (/* @__PURE__ */ __require())("fs");
 	var _0777 = parseInt("0777", 8);
 	module.exports = mkdirP.mkdirp = mkdirP.mkdirP = mkdirP;
 	function mkdirP(p, opts, f, made) {
@@ -76035,11 +74505,11 @@ var require_mkdirp = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 }));
 // tooling/artifact-transport/node_modules/unzip-stream/lib/extract.js
 var require_extract = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	var fs = __require("fs");
-	var path = __require("path");
-	var util = __require("util");
+	var fs = (/* @__PURE__ */ __require())("fs");
+	var path = (/* @__PURE__ */ __require())("path");
+	var util = (/* @__PURE__ */ __require())("util");
 	var mkdirp = require_mkdirp();
-	var Transform = __require("stream").Transform;
+	var Transform = (/* @__PURE__ */ __require())("stream").Transform;
 	var UnzipStream = require_unzip_stream();
 	function Extract(opts) {
 		if (!(this instanceof Extract)) return new Extract(opts);
@@ -76151,7 +74621,7 @@ var scrubQueryParameters = (url) => {
 function exists(path) {
 	return __awaiter$4(this, void 0, void 0, function* () {
 		try {
-			yield fs$1.access(path);
+			yield fs$2.access(path);
 			return true;
 		} catch (error) {
 			if (error.code === "ENOENT") return false;
@@ -76166,7 +74636,7 @@ function streamExtract(url, directory, skipDecompress) {
 			return yield streamExtractExternal(url, directory, { skipDecompress });
 		} catch (error) {
 			retryCount++;
-			debug$3(`Failed to download artifact after ${retryCount} retries due to ${error.message}. Retrying in 5 seconds...`);
+			debug(`Failed to download artifact after ${retryCount} retries due to ${error.message}. Retrying in 5 seconds...`);
 			yield new Promise((resolve) => setTimeout(resolve, 5e3));
 		}
 		throw new Error(`Artifact download failed after ${retryCount} retries.`);
@@ -76187,8 +74657,8 @@ function streamExtractExternal(url_1, directory_1) {
 		const filenamePlain = contentDisposition.match(/(?<!\*)filename\s*=\s*['"]?([^;\r\n"']*)['"]?/i);
 		const rawName = (filenameStar === null || filenameStar === void 0 ? void 0 : filenameStar[1]) || (filenamePlain === null || filenamePlain === void 0 ? void 0 : filenamePlain[1]);
 		if (rawName) fileName = path.basename(decodeURIComponent(rawName.trim()));
-		debug$3(`Content-Type: ${contentType}, mimeType: ${mimeType}, urlEndsWithZip: ${urlEndsWithZip}, isZip: ${isZip}, skipDecompress: ${skipDecompress}`);
-		debug$3(`Content-Disposition: ${contentDisposition}, fileName: ${fileName}`);
+		debug(`Content-Type: ${contentType}, mimeType: ${mimeType}, urlEndsWithZip: ${urlEndsWithZip}, isZip: ${isZip}, skipDecompress: ${skipDecompress}`);
+		debug(`Content-Disposition: ${contentDisposition}, fileName: ${fileName}`);
 		let sha256Digest = void 0;
 		return new Promise((resolve, reject) => {
 			const timerFn = () => {
@@ -76198,7 +74668,7 @@ function streamExtractExternal(url_1, directory_1) {
 			};
 			const timer = setTimeout(timerFn, timeout);
 			const onError = (error) => {
-				debug$3(`response.message: Artifact download failed: ${error.message}`);
+				debug(`response.message: Artifact download failed: ${error.message}`);
 				clearTimeout(timer);
 				reject(error);
 			};
@@ -76220,7 +74690,7 @@ function streamExtractExternal(url_1, directory_1) {
 			if (isZip && !skipDecompress) passThrough.pipe(import_unzip.Extract({ path: directory })).on("close", onClose).on("error", onError);
 			else {
 				const filePath = path.join(directory, fileName);
-				const writeStream = fs$2.createWriteStream(filePath);
+				const writeStream = fs.createWriteStream(filePath);
 				info(`Downloading raw file (non-zip) to: ${filePath}`);
 				passThrough.pipe(writeStream).on("close", onClose).on("error", onError);
 			}
@@ -76251,8 +74721,8 @@ function downloadArtifactPublic(artifactId, repositoryOwner, repositoryName, tok
 			if (options === null || options === void 0 ? void 0 : options.expectedHash) {
 				if ((options === null || options === void 0 ? void 0 : options.expectedHash) !== extractResponse.sha256Digest) {
 					digestMismatch = true;
-					debug$3(`Computed digest: ${extractResponse.sha256Digest}`);
-					debug$3(`Expected digest: ${options.expectedHash}`);
+					debug(`Computed digest: ${extractResponse.sha256Digest}`);
+					debug(`Expected digest: ${options.expectedHash}`);
 				}
 			}
 		} catch (error) {
@@ -76292,8 +74762,8 @@ function downloadArtifactInternal(artifactId, options) {
 			if (options === null || options === void 0 ? void 0 : options.expectedHash) {
 				if ((options === null || options === void 0 ? void 0 : options.expectedHash) !== extractResponse.sha256Digest) {
 					digestMismatch = true;
-					debug$3(`Computed digest: ${extractResponse.sha256Digest}`);
-					debug$3(`Expected digest: ${options.expectedHash}`);
+					debug(`Computed digest: ${extractResponse.sha256Digest}`);
+					debug(`Expected digest: ${options.expectedHash}`);
 				}
 			}
 		} catch (error) {
@@ -76308,9 +74778,9 @@ function downloadArtifactInternal(artifactId, options) {
 function resolveOrCreateDirectory() {
 	return __awaiter$4(this, arguments, void 0, function* (downloadPath = getGitHubWorkspaceDir()) {
 		if (!(yield exists(downloadPath))) {
-			debug$3(`Artifact destination folder does not exist, creating: ${downloadPath}`);
-			yield fs$1.mkdir(downloadPath, { recursive: true });
-		} else debug$3(`Artifact destination folder already exists: ${downloadPath}`);
+			debug(`Artifact destination folder does not exist, creating: ${downloadPath}`);
+			yield fs$2.mkdir(downloadPath, { recursive: true });
+		} else debug(`Artifact destination folder already exists: ${downloadPath}`);
 		return downloadPath;
 	});
 }
@@ -76329,7 +74799,7 @@ function getRetryOptions(defaultOptions, retries = defaultMaxRetryNumber, exempt
 	const retryOptions = { enabled: true };
 	if (exemptStatusCodes.length > 0) retryOptions.doNotRetry = exemptStatusCodes;
 	const requestOptions = Object.assign(Object.assign({}, defaultOptions.request), { retries });
-	debug$3(`GitHub client configured with: (retries: ${requestOptions.retries}, retry-exempt-status-code: ${(_a = retryOptions.doNotRetry) !== null && _a !== void 0 ? _a : "octokit default: [400, 401, 403, 404, 422]"})`);
+	debug(`GitHub client configured with: (retries: ${requestOptions.retries}, retry-exempt-status-code: ${(_a = retryOptions.doNotRetry) !== null && _a !== void 0 ? _a : "octokit default: [400, 401, 403, 404, 422]"})`);
 	return [retryOptions, requestOptions];
 }
 // tooling/artifact-transport/node_modules/@octokit/plugin-request-log/dist-src/version.js
@@ -76355,6 +74825,7 @@ function requestLog(octokit) {
 requestLog.VERSION = VERSION$1;
 // tooling/artifact-transport/node_modules/@octokit/plugin-retry/dist-bundle/index.js
 var import_light = /* @__PURE__ */ __toESM((/* @__PURE__ */ __commonJSMin(((exports, module, this$1) => {
+	var define;
 	/**
 	* This file contains the Bottleneck library (MIT), compiled to ES2017, and without Clustering support.
 	* https://github.com/SGrondin/bottleneck
@@ -77634,7 +76105,7 @@ function getArtifactPublic(artifactName, workflowRunId, repositoryOwner, reposit
 		let artifact = getArtifactResp.data.artifacts[0];
 		if (getArtifactResp.data.artifacts.length > 1) {
 			artifact = getArtifactResp.data.artifacts.sort((a, b) => b.id - a.id)[0];
-			debug$3(`More than one artifact found for a single name, returning newest (id: ${artifact.id})`);
+			debug(`More than one artifact found for a single name, returning newest (id: ${artifact.id})`);
 		}
 		return { artifact: {
 			name: artifact.name,
@@ -77662,7 +76133,7 @@ function getArtifactInternal(artifactName) {
 		let artifact = res.artifacts[0];
 		if (res.artifacts.length > 1) {
 			artifact = res.artifacts.sort((a, b) => Number(b.databaseId) - Number(a.databaseId))[0];
-			debug$3(`More than one artifact found for a single name, returning newest (id: ${artifact.databaseId})`);
+			debug(`More than one artifact found for a single name, returning newest (id: ${artifact.databaseId})`);
 		}
 		return { artifact: {
 			name: artifact.name,
@@ -77736,7 +76207,7 @@ function deleteArtifactInternal(artifactName) {
 		let artifact = listRes.artifacts[0];
 		if (listRes.artifacts.length > 1) {
 			artifact = listRes.artifacts.sort((a, b) => Number(b.databaseId) - Number(a.databaseId))[0];
-			debug$3(`More than one artifact found for a single name, returning newest (id: ${artifact.databaseId})`);
+			debug(`More than one artifact found for a single name, returning newest (id: ${artifact.databaseId})`);
 		}
 		const req = {
 			workflowRunBackendId: artifact.workflowRunBackendId,
@@ -77814,7 +76285,7 @@ function listArtifactsPublic(workflowRunId_1, repositoryOwner_1, repositoryName_
 		});
 		currentPageNumber++;
 		for (; currentPageNumber <= numberOfPages; currentPageNumber++) {
-			debug$3(`Fetching page ${currentPageNumber} of artifact list`);
+			debug(`Fetching page ${currentPageNumber} of artifact list`);
 			const { data: listArtifactResponse } = yield github.request("GET /repos/{owner}/{repo}/actions/runs/{run_id}/artifacts", {
 				owner: repositoryOwner,
 				repo: repositoryName,

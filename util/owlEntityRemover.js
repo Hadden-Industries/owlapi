@@ -19,14 +19,16 @@ export class OWLEntityRemover {
   }
   visit(entity) {
     requireTransformKind(entity, ENTITY_KINDS);
-    const entityKey = entity.structuralKey();
-    const iriKey = entity.iri.structuralKey();
-    for (const ontology of this.#ontologies) {
+    const iri = entity.iri;
+    for (let i = 0; i < this.#ontologies.length; i += 1) {
+      const ontology = this.#ontologies[i];
       const model = readOntologyModel(readOntologySnapshot(ontology));
-      for (const axiom of model.referencingAxioms(entityKey))
+      model.forEachReferencingAxiomFor(entity, (axiom) => {
         this.#changes.push(new RemoveAxiom(ontology, axiom));
-      for (const axiom of model.annotationAssertions(iriKey))
+      });
+      model.forEachAnnotationAssertionFor(iri, undefined, (axiom) => {
         this.#changes.push(new RemoveAxiom(ontology, axiom));
+      });
     }
   }
   getChanges() {

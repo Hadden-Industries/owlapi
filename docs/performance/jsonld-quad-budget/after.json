@@ -1,0 +1,981 @@
+{
+  "environment": {
+    "architecture": "x64",
+    "cpu": "Intel(R) Core(TM) i5-10600K CPU @ 4.10GHz",
+    "logicalCpuCount": 12,
+    "node": "v26.13.1",
+    "nodeArguments": [
+      "--expose-gc"
+    ],
+    "os": "win32 10.0.26300",
+    "packageLockSha256": "2378e0e16ece86307ea8c0ce36d8496501b4ea5e1e6bbc20b003ea67d1c31bb9",
+    "totalMemoryBytes": 17002721280
+  },
+  "firstUse": {
+    "inputBytes": 9491,
+    "measurement": {
+      "maxEventLoopDelayMs": 24.468200000000024,
+      "peakHeapBytes": 24606064,
+      "peakHeapDeltaBytes": 5666008,
+      "retainedHeapDeltaBytes": 5666008,
+      "wallMs": 37.18010000000004
+    },
+    "path": "manager -> first conditional jsonld.js load -> direct RDF/JS -> graph policy -> shared RDF-to-OWL"
+  },
+  "gates": {
+    "boundedDetection": {
+      "baseline": {
+        "peakHeapDeltaBytes": 42816,
+        "wallMs": 13.34,
+        "id": "phase14.accepted.generated-mismatch-large"
+      },
+      "pair": {
+        "maxAbsolutePeakHeapDeltaBytes": 65536,
+        "maxRelativeRegression": 0.2,
+        "pass": true,
+        "peakHeapDeltaChange": 0.0878176382660687,
+        "usesAbsoluteHeapAlternative": false,
+        "wallChange": -0.6730134932532992,
+        "withinAbsoluteHeapCeiling": true,
+        "withinRelativeHeapLimit": true,
+        "withinWallLimit": true
+      },
+      "pass": true,
+      "scale": {
+        "maxAbsolutePeakHeapDeltaBytes": 65536,
+        "maxObservedPeakHeapDeltaBytes": 49040,
+        "pass": true,
+        "samples": [
+          {
+            "inputBytes": 1048576,
+            "peakHeapDeltaBytes": 49040,
+            "wallMs": 13.119800000000396
+          },
+          {
+            "inputBytes": 4194304,
+            "peakHeapDeltaBytes": 44168,
+            "wallMs": 12.708099999999831
+          },
+          {
+            "inputBytes": 16777216,
+            "peakHeapDeltaBytes": 46576,
+            "wallMs": 4.3620000000009895
+          }
+        ]
+      }
+    }
+  },
+  "measuredOn": "2026-11-29T18:31:56.699Z",
+  "protocol": {
+    "aggregation": "median",
+    "fixture": {
+      "bytes": 4888891,
+      "count": 50000,
+      "id": "generated-jsonld-large"
+    },
+    "garbageCollectionRequestedBeforeEachRun": true,
+    "heapSamplingIntervalMs": 5,
+    "measuredRuns": 5,
+    "warmups": 1
+  },
+  "results": [
+    {
+      "id": "generated-jsonld-large.syntax-to-rdf",
+      "measurements": [
+        {
+          "maxEventLoopDelayMs": 239.26650000000018,
+          "peakHeapBytes": 74781000,
+          "peakHeapDeltaBytes": 53383704,
+          "retainedHeapDeltaBytes": 53121528,
+          "wallMs": 244.28999999999996
+        },
+        {
+          "maxEventLoopDelayMs": 229.66669999999976,
+          "peakHeapBytes": 90756384,
+          "peakHeapDeltaBytes": 69538080,
+          "retainedHeapDeltaBytes": 69538080,
+          "wallMs": 248.4318999999996
+        },
+        {
+          "maxEventLoopDelayMs": 273.5791999999997,
+          "peakHeapBytes": 73851952,
+          "peakHeapDeltaBytes": 52615896,
+          "retainedHeapDeltaBytes": 52615896,
+          "wallMs": 278.6067000000003
+        },
+        {
+          "maxEventLoopDelayMs": 237.4132999999997,
+          "peakHeapBytes": 67742088,
+          "peakHeapDeltaBytes": 46490000,
+          "retainedHeapDeltaBytes": 46490000,
+          "wallMs": 242.42980000000034
+        },
+        {
+          "maxEventLoopDelayMs": 227.80949999999984,
+          "peakHeapBytes": 64959520,
+          "peakHeapDeltaBytes": 43667504,
+          "retainedHeapDeltaBytes": 43667504,
+          "wallMs": 232.79939999999988
+        }
+      ],
+      "median": {
+        "maxEventLoopDelayMs": 237.4132999999997,
+        "peakHeapBytes": 73851952,
+        "peakHeapDeltaBytes": 52615896,
+        "retainedHeapDeltaBytes": 52615896,
+        "wallMs": 244.28999999999996
+      }
+    },
+    {
+      "id": "generated-jsonld-large.end-to-end",
+      "measurements": [
+        {
+          "maxEventLoopDelayMs": 567.4033,
+          "peakHeapBytes": 122927904,
+          "peakHeapDeltaBytes": 101226776,
+          "retainedHeapDeltaBytes": 101226776,
+          "wallMs": 963.8699999999999
+        },
+        {
+          "maxEventLoopDelayMs": 570.8850000000002,
+          "peakHeapBytes": 131680896,
+          "peakHeapDeltaBytes": 109754088,
+          "retainedHeapDeltaBytes": 88882192,
+          "wallMs": 963.5743000000002
+        },
+        {
+          "maxEventLoopDelayMs": 889.1940999999997,
+          "peakHeapBytes": 120937392,
+          "peakHeapDeltaBytes": 100384216,
+          "retainedHeapDeltaBytes": 100384216,
+          "wallMs": 987.3561999999993
+        },
+        {
+          "maxEventLoopDelayMs": 583.3817999999992,
+          "peakHeapBytes": 135601192,
+          "peakHeapDeltaBytes": 114804632,
+          "retainedHeapDeltaBytes": 114804632,
+          "wallMs": 978.7493999999997
+        },
+        {
+          "maxEventLoopDelayMs": 646.6447000000007,
+          "peakHeapBytes": 138207096,
+          "peakHeapDeltaBytes": 117455648,
+          "retainedHeapDeltaBytes": 117455648,
+          "wallMs": 1043.4791000000005
+        }
+      ],
+      "median": {
+        "maxEventLoopDelayMs": 583.3817999999992,
+        "peakHeapBytes": 131680896,
+        "peakHeapDeltaBytes": 109754088,
+        "retainedHeapDeltaBytes": 101226776,
+        "wallMs": 978.7493999999997
+      }
+    },
+    {
+      "id": "generated-functional-large-phase14-control",
+      "measurements": [
+        {
+          "maxEventLoopDelayMs": 58.089599999999336,
+          "peakHeapBytes": 60033656,
+          "peakHeapDeltaBytes": 39164480,
+          "retainedHeapDeltaBytes": 18266624,
+          "wallMs": 427.41619999999966
+        },
+        {
+          "maxEventLoopDelayMs": 58.41660000000047,
+          "peakHeapBytes": 69469616,
+          "peakHeapDeltaBytes": 48532848,
+          "retainedHeapDeltaBytes": 41702952,
+          "wallMs": 375.8603000000003
+        },
+        {
+          "maxEventLoopDelayMs": 57.44709999999941,
+          "peakHeapBytes": 69201512,
+          "peakHeapDeltaBytes": 48201184,
+          "retainedHeapDeltaBytes": 22510936,
+          "wallMs": 384.3045999999995
+        },
+        {
+          "maxEventLoopDelayMs": 57.87750000000051,
+          "peakHeapBytes": 62158264,
+          "peakHeapDeltaBytes": 41124032,
+          "retainedHeapDeltaBytes": 36585936,
+          "wallMs": 386.8556000000008
+        },
+        {
+          "maxEventLoopDelayMs": 58.01130000000012,
+          "peakHeapBytes": 54916680,
+          "peakHeapDeltaBytes": 33883720,
+          "retainedHeapDeltaBytes": 32669328,
+          "wallMs": 417.26590000000033
+        }
+      ],
+      "median": {
+        "maxEventLoopDelayMs": 58.01130000000012,
+        "peakHeapBytes": 62158264,
+        "peakHeapDeltaBytes": 41124032,
+        "retainedHeapDeltaBytes": 32669328,
+        "wallMs": 386.8556000000008
+      }
+    },
+    {
+      "id": "generated-functional-large-phase15",
+      "measurements": [
+        {
+          "maxEventLoopDelayMs": 57.380599999998594,
+          "peakHeapBytes": 61525016,
+          "peakHeapDeltaBytes": 40440176,
+          "retainedHeapDeltaBytes": 32453352,
+          "wallMs": 402.3150000000005
+        },
+        {
+          "maxEventLoopDelayMs": 57.34820000000036,
+          "peakHeapBytes": 70141872,
+          "peakHeapDeltaBytes": 49097808,
+          "retainedHeapDeltaBytes": 36785864,
+          "wallMs": 370.2978999999996
+        },
+        {
+          "maxEventLoopDelayMs": 57.81000000000131,
+          "peakHeapBytes": 60996360,
+          "peakHeapDeltaBytes": 39943528,
+          "retainedHeapDeltaBytes": 33625912,
+          "wallMs": 417.02800000000025
+        },
+        {
+          "maxEventLoopDelayMs": 57.93229999999858,
+          "peakHeapBytes": 56311928,
+          "peakHeapDeltaBytes": 35274192,
+          "retainedHeapDeltaBytes": 21831784,
+          "wallMs": 379.6396000000004
+        },
+        {
+          "maxEventLoopDelayMs": 53.87989999999991,
+          "peakHeapBytes": 62417584,
+          "peakHeapDeltaBytes": 41395512,
+          "retainedHeapDeltaBytes": 41395512,
+          "wallMs": 382.72060000000056
+        }
+      ],
+      "median": {
+        "maxEventLoopDelayMs": 57.380599999998594,
+        "peakHeapBytes": 61525016,
+        "peakHeapDeltaBytes": 40440176,
+        "retainedHeapDeltaBytes": 33625912,
+        "wallMs": 382.72060000000056
+      }
+    },
+    {
+      "id": "generated-mismatch-large-phase14-control",
+      "inputBytes": 16777216,
+      "measurements": [
+        {
+          "maxEventLoopDelayMs": 9.104799999999159,
+          "peakHeapBytes": 37625944,
+          "peakHeapDeltaBytes": 65240,
+          "retainedHeapDeltaBytes": 65240,
+          "wallMs": 14.111000000000786
+        },
+        {
+          "maxEventLoopDelayMs": 8.126399999999194,
+          "peakHeapBytes": 37619648,
+          "peakHeapDeltaBytes": 46616,
+          "retainedHeapDeltaBytes": 46616,
+          "wallMs": 13.125500000000102
+        },
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 37617024,
+          "peakHeapDeltaBytes": 46800,
+          "retainedHeapDeltaBytes": 46800,
+          "wallMs": 13.45050000000083
+        },
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 37616936,
+          "peakHeapDeltaBytes": 45536,
+          "retainedHeapDeltaBytes": 45536,
+          "wallMs": 4.149800000001051
+        },
+        {
+          "maxEventLoopDelayMs": 1.8455999999987398,
+          "peakHeapBytes": 37628560,
+          "peakHeapDeltaBytes": 57584,
+          "retainedHeapDeltaBytes": 57584,
+          "wallMs": 6.848899999999048
+        }
+      ],
+      "median": {
+        "maxEventLoopDelayMs": 1.8455999999987398,
+        "peakHeapBytes": 37619648,
+        "peakHeapDeltaBytes": 46800,
+        "retainedHeapDeltaBytes": 46800,
+        "wallMs": 13.125500000000102
+      }
+    },
+    {
+      "id": "generated-mismatch-1m-phase15-scale",
+      "inputBytes": 1048576,
+      "measurements": [
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 38691280,
+          "peakHeapDeltaBytes": 49040,
+          "retainedHeapDeltaBytes": 49040,
+          "wallMs": 12.746399999999994
+        },
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 38706936,
+          "peakHeapDeltaBytes": 63992,
+          "retainedHeapDeltaBytes": 63992,
+          "wallMs": 12.744300000000294
+        },
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 38707960,
+          "peakHeapDeltaBytes": 49192,
+          "retainedHeapDeltaBytes": 49192,
+          "wallMs": 13.126599999999598
+        },
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 38706040,
+          "peakHeapDeltaBytes": 46496,
+          "retainedHeapDeltaBytes": 46496,
+          "wallMs": 13.15769999999975
+        },
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 38701480,
+          "peakHeapDeltaBytes": 44248,
+          "retainedHeapDeltaBytes": 44248,
+          "wallMs": 13.119800000000396
+        }
+      ],
+      "median": {
+        "maxEventLoopDelayMs": 0,
+        "peakHeapBytes": 38706040,
+        "peakHeapDeltaBytes": 49040,
+        "retainedHeapDeltaBytes": 49040,
+        "wallMs": 13.119800000000396
+      }
+    },
+    {
+      "id": "generated-mismatch-4m-phase15-scale",
+      "inputBytes": 4194304,
+      "measurements": [
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 42896416,
+          "peakHeapDeltaBytes": 44168,
+          "retainedHeapDeltaBytes": 44168,
+          "wallMs": 12.130100000000311
+        },
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 42896568,
+          "peakHeapDeltaBytes": 44168,
+          "retainedHeapDeltaBytes": 44168,
+          "wallMs": 12.708099999999831
+        },
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 42896712,
+          "peakHeapDeltaBytes": 44168,
+          "retainedHeapDeltaBytes": 44168,
+          "wallMs": 12.780099999999948
+        },
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 42897680,
+          "peakHeapDeltaBytes": 44992,
+          "retainedHeapDeltaBytes": 44992,
+          "wallMs": 12.951399999999921
+        },
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 42897824,
+          "peakHeapDeltaBytes": 44168,
+          "retainedHeapDeltaBytes": 44168,
+          "wallMs": 11.335900000000038
+        }
+      ],
+      "median": {
+        "maxEventLoopDelayMs": 0,
+        "peakHeapBytes": 42896712,
+        "peakHeapDeltaBytes": 44168,
+        "retainedHeapDeltaBytes": 44168,
+        "wallMs": 12.708099999999831
+      }
+    },
+    {
+      "id": "generated-mismatch-large-phase15",
+      "inputBytes": 16777216,
+      "measurements": [
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 42899944,
+          "peakHeapDeltaBytes": 46576,
+          "retainedHeapDeltaBytes": 46576,
+          "wallMs": 4.3620000000009895
+        },
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 42899800,
+          "peakHeapDeltaBytes": 46280,
+          "retainedHeapDeltaBytes": 46280,
+          "wallMs": 4.228100000000268
+        },
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 42900984,
+          "peakHeapDeltaBytes": 47168,
+          "retainedHeapDeltaBytes": 47168,
+          "wallMs": 4.974299999999857
+        },
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 42900568,
+          "peakHeapDeltaBytes": 46576,
+          "retainedHeapDeltaBytes": 46576,
+          "wallMs": 4.539099999999962
+        },
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 42897384,
+          "peakHeapDeltaBytes": 45648,
+          "retainedHeapDeltaBytes": 45648,
+          "wallMs": 4.099400000000969
+        }
+      ],
+      "median": {
+        "maxEventLoopDelayMs": 0,
+        "peakHeapBytes": 42899944,
+        "peakHeapDeltaBytes": 46576,
+        "retainedHeapDeltaBytes": 46576,
+        "wallMs": 4.3620000000009895
+      }
+    },
+    {
+      "id": "normative-finite.syntax-to-rdf",
+      "measurements": [
+        {
+          "maxEventLoopDelayMs": 243.0005000000001,
+          "peakHeapBytes": 115988608,
+          "peakHeapDeltaBytes": 73006752,
+          "retainedHeapDeltaBytes": 73006752,
+          "wallMs": 247.97650000000067
+        },
+        {
+          "maxEventLoopDelayMs": 241.15250000000015,
+          "peakHeapBytes": 86716064,
+          "peakHeapDeltaBytes": 43705944,
+          "retainedHeapDeltaBytes": 43705944,
+          "wallMs": 246.15729999999894
+        },
+        {
+          "maxEventLoopDelayMs": 275.1707999999999,
+          "peakHeapBytes": 93777880,
+          "peakHeapDeltaBytes": 50724528,
+          "retainedHeapDeltaBytes": 50724528,
+          "wallMs": 284.53800000000047
+        },
+        {
+          "maxEventLoopDelayMs": 243.93349999999919,
+          "peakHeapBytes": 116270688,
+          "peakHeapDeltaBytes": 73285208,
+          "retainedHeapDeltaBytes": 73285208,
+          "wallMs": 248.91209999999955
+        },
+        {
+          "maxEventLoopDelayMs": 221.8887999999988,
+          "peakHeapBytes": 86712360,
+          "peakHeapDeltaBytes": 43700216,
+          "retainedHeapDeltaBytes": 43700216,
+          "wallMs": 226.89660000000003
+        }
+      ],
+      "median": {
+        "maxEventLoopDelayMs": 243.0005000000001,
+        "peakHeapBytes": 93777880,
+        "peakHeapDeltaBytes": 50724528,
+        "retainedHeapDeltaBytes": 50724528,
+        "wallMs": 247.97650000000067
+      }
+    },
+    {
+      "id": "normative-finite.end-to-end",
+      "measurements": [
+        {
+          "maxEventLoopDelayMs": 848.2790000000023,
+          "peakHeapBytes": 138785936,
+          "peakHeapDeltaBytes": 95445096,
+          "retainedHeapDeltaBytes": 47869144,
+          "wallMs": 946.5441000000028
+        },
+        {
+          "maxEventLoopDelayMs": 573.7789999999986,
+          "peakHeapBytes": 151415400,
+          "peakHeapDeltaBytes": 107923240,
+          "retainedHeapDeltaBytes": 46575472,
+          "wallMs": 964.7560999999987
+        },
+        {
+          "maxEventLoopDelayMs": 891.4448000000011,
+          "peakHeapBytes": 155234696,
+          "peakHeapDeltaBytes": 111955440,
+          "retainedHeapDeltaBytes": 47010160,
+          "wallMs": 981.0328000000009
+        },
+        {
+          "maxEventLoopDelayMs": 582.3934000000008,
+          "peakHeapBytes": 157651272,
+          "peakHeapDeltaBytes": 114142888,
+          "retainedHeapDeltaBytes": 46695392,
+          "wallMs": 961.8342999999986
+        },
+        {
+          "maxEventLoopDelayMs": 844.7708999999995,
+          "peakHeapBytes": 152045752,
+          "peakHeapDeltaBytes": 108667096,
+          "retainedHeapDeltaBytes": 46795928,
+          "wallMs": 940.627199999999
+        }
+      ],
+      "median": {
+        "maxEventLoopDelayMs": 844.7708999999995,
+        "peakHeapBytes": 152045752,
+        "peakHeapDeltaBytes": 108667096,
+        "retainedHeapDeltaBytes": 46795928,
+        "wallMs": 961.8342999999986
+      }
+    },
+    {
+      "id": "normative-finite.rdf-list",
+      "measurements": [
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 43950824,
+          "peakHeapDeltaBytes": 936992,
+          "retainedHeapDeltaBytes": 936992,
+          "wallMs": 12.610100000001694
+        },
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 43930448,
+          "peakHeapDeltaBytes": 903256,
+          "retainedHeapDeltaBytes": 903256,
+          "wallMs": 12.52219999999943
+        },
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 43916144,
+          "peakHeapDeltaBytes": 895664,
+          "retainedHeapDeltaBytes": 895664,
+          "wallMs": 13.303499999998166
+        },
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 43908312,
+          "peakHeapDeltaBytes": 897240,
+          "retainedHeapDeltaBytes": 897240,
+          "wallMs": 12.974000000001979
+        },
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 43911704,
+          "peakHeapDeltaBytes": 899440,
+          "retainedHeapDeltaBytes": 899440,
+          "wallMs": 12.815099999999802
+        }
+      ],
+      "median": {
+        "maxEventLoopDelayMs": 0,
+        "peakHeapBytes": 43916144,
+        "peakHeapDeltaBytes": 899440,
+        "retainedHeapDeltaBytes": 899440,
+        "wallMs": 12.815099999999802
+      }
+    },
+    {
+      "id": "normative-finite.first-excess",
+      "measurements": [
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 43149704,
+          "peakHeapDeltaBytes": 140232,
+          "retainedHeapDeltaBytes": 140232,
+          "wallMs": 13.040199999999459
+        },
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 43159840,
+          "peakHeapDeltaBytes": 149248,
+          "retainedHeapDeltaBytes": 149248,
+          "wallMs": 12.946700000000419
+        },
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 43158984,
+          "peakHeapDeltaBytes": 137960,
+          "retainedHeapDeltaBytes": 137960,
+          "wallMs": 13.065199999997276
+        },
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 43159824,
+          "peakHeapDeltaBytes": 138256,
+          "retainedHeapDeltaBytes": 138256,
+          "wallMs": 13.325199999999313
+        },
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 43160152,
+          "peakHeapDeltaBytes": 137736,
+          "retainedHeapDeltaBytes": 137736,
+          "wallMs": 13.189500000000407
+        }
+      ],
+      "median": {
+        "maxEventLoopDelayMs": 0,
+        "peakHeapBytes": 43159824,
+        "peakHeapDeltaBytes": 138256,
+        "retainedHeapDeltaBytes": 138256,
+        "wallMs": 13.065199999997276
+      }
+    },
+    {
+      "id": "java-finite.syntax-to-rdf",
+      "measurements": [
+        {
+          "maxEventLoopDelayMs": 248.76340000000346,
+          "peakHeapBytes": 119728960,
+          "peakHeapDeltaBytes": 76541224,
+          "retainedHeapDeltaBytes": 76541224,
+          "wallMs": 253.811099999999
+        },
+        {
+          "maxEventLoopDelayMs": 236.21559999999954,
+          "peakHeapBytes": 88560160,
+          "peakHeapDeltaBytes": 45347032,
+          "retainedHeapDeltaBytes": 45347032,
+          "wallMs": 241.22339999999895
+        },
+        {
+          "maxEventLoopDelayMs": 281.34110000000146,
+          "peakHeapBytes": 95491400,
+          "peakHeapDeltaBytes": 52454792,
+          "retainedHeapDeltaBytes": 52454792,
+          "wallMs": 286.34539999999834
+        },
+        {
+          "maxEventLoopDelayMs": 249.80549999999857,
+          "peakHeapBytes": 119629352,
+          "peakHeapDeltaBytes": 76453992,
+          "retainedHeapDeltaBytes": 76453992,
+          "wallMs": 255.1137000000017
+        },
+        {
+          "maxEventLoopDelayMs": 238.69000000000233,
+          "peakHeapBytes": 88639040,
+          "peakHeapDeltaBytes": 45445160,
+          "retainedHeapDeltaBytes": 45445160,
+          "wallMs": 244.6970999999976
+        }
+      ],
+      "median": {
+        "maxEventLoopDelayMs": 248.76340000000346,
+        "peakHeapBytes": 95491400,
+        "peakHeapDeltaBytes": 52454792,
+        "retainedHeapDeltaBytes": 52454792,
+        "wallMs": 253.811099999999
+      }
+    },
+    {
+      "id": "java-finite.end-to-end",
+      "measurements": [
+        {
+          "maxEventLoopDelayMs": 503.27419999999984,
+          "peakHeapBytes": 147211840,
+          "peakHeapDeltaBytes": 103688920,
+          "retainedHeapDeltaBytes": 98548824,
+          "wallMs": 959.9431000000004
+        },
+        {
+          "maxEventLoopDelayMs": 507.2556000000004,
+          "peakHeapBytes": 145505504,
+          "peakHeapDeltaBytes": 101759400,
+          "retainedHeapDeltaBytes": 98219040,
+          "wallMs": 962.7367000000013
+        },
+        {
+          "maxEventLoopDelayMs": 537.6022999999986,
+          "peakHeapBytes": 147338696,
+          "peakHeapDeltaBytes": 103871728,
+          "retainedHeapDeltaBytes": 98601328,
+          "wallMs": 979.563900000001
+        },
+        {
+          "maxEventLoopDelayMs": 505.1424999999981,
+          "peakHeapBytes": 165421784,
+          "peakHeapDeltaBytes": 121673640,
+          "retainedHeapDeltaBytes": 66983160,
+          "wallMs": 961.9793000000027
+        },
+        {
+          "maxEventLoopDelayMs": 529.8130999999994,
+          "peakHeapBytes": 154950528,
+          "peakHeapDeltaBytes": 111259888,
+          "retainedHeapDeltaBytes": 64924648,
+          "wallMs": 993.1417000000001
+        }
+      ],
+      "median": {
+        "maxEventLoopDelayMs": 507.2556000000004,
+        "peakHeapBytes": 147338696,
+        "peakHeapDeltaBytes": 103871728,
+        "retainedHeapDeltaBytes": 98219040,
+        "wallMs": 962.7367000000013
+      }
+    },
+    {
+      "id": "java-finite.rdf-list",
+      "measurements": [
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 44134144,
+          "peakHeapDeltaBytes": 931480,
+          "retainedHeapDeltaBytes": 931480,
+          "wallMs": 12.508099999999104
+        },
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 44101048,
+          "peakHeapDeltaBytes": 892384,
+          "retainedHeapDeltaBytes": 892384,
+          "wallMs": 12.97110000000248
+        },
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 44096696,
+          "peakHeapDeltaBytes": 901008,
+          "retainedHeapDeltaBytes": 901008,
+          "wallMs": 12.743500000000495
+        },
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 44084880,
+          "peakHeapDeltaBytes": 893016,
+          "retainedHeapDeltaBytes": 893016,
+          "wallMs": 13.195899999998801
+        },
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 44092232,
+          "peakHeapDeltaBytes": 899176,
+          "retainedHeapDeltaBytes": 899176,
+          "wallMs": 12.746699999999691
+        }
+      ],
+      "median": {
+        "maxEventLoopDelayMs": 0,
+        "peakHeapBytes": 44096696,
+        "peakHeapDeltaBytes": 899176,
+        "retainedHeapDeltaBytes": 899176,
+        "wallMs": 12.746699999999691
+      }
+    },
+    {
+      "id": "java-finite.first-excess",
+      "measurements": [
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 43352720,
+          "peakHeapDeltaBytes": 153688,
+          "retainedHeapDeltaBytes": 153688,
+          "wallMs": 12.88839999999982
+        },
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 43354984,
+          "peakHeapDeltaBytes": 155736,
+          "retainedHeapDeltaBytes": 155736,
+          "wallMs": 13.092599999999948
+        },
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 43368600,
+          "peakHeapDeltaBytes": 166760,
+          "retainedHeapDeltaBytes": 166760,
+          "wallMs": 13.02809999999954
+        },
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 43370008,
+          "peakHeapDeltaBytes": 152760,
+          "retainedHeapDeltaBytes": 152760,
+          "wallMs": 12.988000000001193
+        },
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 43369792,
+          "peakHeapDeltaBytes": 150696,
+          "retainedHeapDeltaBytes": 150696,
+          "wallMs": 13.177599999999074
+        }
+      ],
+      "median": {
+        "maxEventLoopDelayMs": 0,
+        "peakHeapBytes": 43368600,
+        "peakHeapDeltaBytes": 153688,
+        "retainedHeapDeltaBytes": 153688,
+        "wallMs": 13.02809999999954
+      }
+    },
+    {
+      "id": "java-unlimited.syntax-to-rdf",
+      "measurements": [
+        {
+          "maxEventLoopDelayMs": 246.95379999999932,
+          "peakHeapBytes": 119895904,
+          "peakHeapDeltaBytes": 76519640,
+          "retainedHeapDeltaBytes": 76519640,
+          "wallMs": 252.04290000000037
+        },
+        {
+          "maxEventLoopDelayMs": 237.170100000003,
+          "peakHeapBytes": 88727776,
+          "peakHeapDeltaBytes": 45325384,
+          "retainedHeapDeltaBytes": 45325384,
+          "wallMs": 242.51970000000074
+        },
+        {
+          "maxEventLoopDelayMs": 283.20470000000205,
+          "peakHeapBytes": 95906592,
+          "peakHeapDeltaBytes": 52683880,
+          "retainedHeapDeltaBytes": 52683880,
+          "wallMs": 288.52969999999914
+        },
+        {
+          "maxEventLoopDelayMs": 249.09890000000087,
+          "peakHeapBytes": 119911888,
+          "peakHeapDeltaBytes": 76568792,
+          "retainedHeapDeltaBytes": 76568792,
+          "wallMs": 254.36829999999827
+        },
+        {
+          "maxEventLoopDelayMs": 247.0709999999999,
+          "peakHeapBytes": 92733280,
+          "peakHeapDeltaBytes": 49380112,
+          "retainedHeapDeltaBytes": 49380112,
+          "wallMs": 252.30359999999928
+        }
+      ],
+      "median": {
+        "maxEventLoopDelayMs": 247.0709999999999,
+        "peakHeapBytes": 95906592,
+        "peakHeapDeltaBytes": 52683880,
+        "retainedHeapDeltaBytes": 52683880,
+        "wallMs": 252.30359999999928
+      }
+    },
+    {
+      "id": "java-unlimited.end-to-end",
+      "measurements": [
+        {
+          "maxEventLoopDelayMs": 522.2504000000008,
+          "peakHeapBytes": 146281752,
+          "peakHeapDeltaBytes": 102549856,
+          "retainedHeapDeltaBytes": 98443280,
+          "wallMs": 976.0468999999975
+        },
+        {
+          "maxEventLoopDelayMs": 500.2667000000001,
+          "peakHeapBytes": 145594224,
+          "peakHeapDeltaBytes": 101756008,
+          "retainedHeapDeltaBytes": 98277736,
+          "wallMs": 933.4991000000009
+        },
+        {
+          "maxEventLoopDelayMs": 557.2781000000032,
+          "peakHeapBytes": 147168800,
+          "peakHeapDeltaBytes": 103563440,
+          "retainedHeapDeltaBytes": 98619640,
+          "wallMs": 1008.3318999999974
+        },
+        {
+          "maxEventLoopDelayMs": 519.0454000000027,
+          "peakHeapBytes": 165523752,
+          "peakHeapDeltaBytes": 121715512,
+          "retainedHeapDeltaBytes": 47962472,
+          "wallMs": 958.9671000000017
+        },
+        {
+          "maxEventLoopDelayMs": 513.9600999999966,
+          "peakHeapBytes": 146016032,
+          "peakHeapDeltaBytes": 102284584,
+          "retainedHeapDeltaBytes": 97118352,
+          "wallMs": 982.6379000000015
+        }
+      ],
+      "median": {
+        "maxEventLoopDelayMs": 519.0454000000027,
+        "peakHeapBytes": 146281752,
+        "peakHeapDeltaBytes": 102549856,
+        "retainedHeapDeltaBytes": 98277736,
+        "wallMs": 976.0468999999975
+      }
+    },
+    {
+      "id": "java-unlimited.rdf-list",
+      "measurements": [
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 44174056,
+          "peakHeapDeltaBytes": 931192,
+          "retainedHeapDeltaBytes": 931192,
+          "wallMs": 12.352200000001176
+        },
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 44139488,
+          "peakHeapDeltaBytes": 892720,
+          "retainedHeapDeltaBytes": 892720,
+          "wallMs": 13.164299999996729
+        },
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 44133168,
+          "peakHeapDeltaBytes": 900248,
+          "retainedHeapDeltaBytes": 900248,
+          "wallMs": 12.969899999996414
+        },
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 44121968,
+          "peakHeapDeltaBytes": 892968,
+          "retainedHeapDeltaBytes": 892968,
+          "wallMs": 13.015099999996892
+        },
+        {
+          "maxEventLoopDelayMs": 0,
+          "peakHeapBytes": 44129240,
+          "peakHeapDeltaBytes": 899016,
+          "retainedHeapDeltaBytes": 899016,
+          "wallMs": 13.02780000000348
+        }
+      ],
+      "median": {
+        "maxEventLoopDelayMs": 0,
+        "peakHeapBytes": 44133168,
+        "peakHeapDeltaBytes": 899016,
+        "retainedHeapDeltaBytes": 899016,
+        "wallMs": 13.015099999996892
+      }
+    }
+  ],
+  "schemaVersion": 1
+}

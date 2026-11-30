@@ -66,7 +66,7 @@ var require_IdentifierIssuer = /* @__PURE__ */ __commonJSMin(((exports, module) 
 	};
 }));
 // node_modules/setimmediate/setImmediate.js
-var require_setImmediate = /* @__PURE__ */ __commonJSMin((() => {
+var require_setImmediate = /* @__PURE__ */ __commonJSMin(((exports, module, this$1) => {
 	(function(global, undefined) {
 		"use strict";
 		if (global.setImmediate) return;
@@ -156,8 +156,7 @@ var require_setImmediate = /* @__PURE__ */ __commonJSMin((() => {
 		function installMessageChannelImplementation() {
 			var channel = new MessageChannel();
 			channel.port1.onmessage = function(event) {
-				var handle = event.data;
-				runIfPresent(handle);
+				runIfPresent(event.data);
 			};
 			registerImmediate = function(handle) {
 				channel.port2.postMessage(handle);
@@ -190,7 +189,7 @@ var require_setImmediate = /* @__PURE__ */ __commonJSMin((() => {
 		else installSetTimeoutImplementation();
 		attachTo.setImmediate = setImmediate;
 		attachTo.clearImmediate = clearImmediate;
-	})(typeof self === "undefined" ? typeof global === "undefined" ? void 0 : global : self);
+	})(typeof self === "undefined" ? typeof global === "undefined" ? this$1 : global : self);
 }));
 // node_modules/rdf-canonize/lib/platform-browser.js
 /*!
@@ -634,13 +633,13 @@ var require_RDFC10 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			}
 			if (this.maxDeepIterations < 0) {
 				if (this.maxWorkFactor === 0) this.maxDeepIterations = 0;
-				else if (this.maxWorkFactor === Infinity) this.maxDeepIterations = Infinity;
+				else if (this.maxWorkFactor === 1e400) this.maxDeepIterations = 1e400;
 				else {
 					const nonUniqueCount = nonUnique.reduce((count, v) => count + v.length, 0);
 					this.maxDeepIterations = nonUniqueCount ** this.maxWorkFactor;
 				}
 			}
-			if (this.maxDeepIterations > Number.MAX_SAFE_INTEGER) this.maxDeepIterations = Infinity;
+			if (this.maxDeepIterations > Number.MAX_SAFE_INTEGER) this.maxDeepIterations = 1e400;
 			this.remainingDeepIterations = this.maxDeepIterations;
 			for (const idList of nonUnique) {
 				const hashPathList = [];
@@ -886,13 +885,13 @@ var require_RDFC10Sync = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			}
 			if (this.maxDeepIterations < 0) {
 				if (this.maxWorkFactor === 0) this.maxDeepIterations = 0;
-				else if (this.maxWorkFactor === Infinity) this.maxDeepIterations = Infinity;
+				else if (this.maxWorkFactor === 1e400) this.maxDeepIterations = 1e400;
 				else {
 					const nonUniqueCount = nonUnique.reduce((count, v) => count + v.length, 0);
 					this.maxDeepIterations = nonUniqueCount ** this.maxWorkFactor;
 				}
 			}
-			if (this.maxDeepIterations > Number.MAX_SAFE_INTEGER) this.maxDeepIterations = Infinity;
+			if (this.maxDeepIterations > Number.MAX_SAFE_INTEGER) this.maxDeepIterations = 1e400;
 			this.remainingDeepIterations = this.maxDeepIterations;
 			for (const idList of nonUnique) {
 				const hashPathList = [];
@@ -2355,7 +2354,7 @@ var require_lru_cache = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			if (typeof options === "number") options = { max: options };
 			if (!options) options = {};
 			if (options.max && (typeof options.max !== "number" || options.max < 0)) throw new TypeError("max must be a non-negative number");
-			this[MAX] = options.max || Infinity;
+			this[MAX] = options.max || 1e400;
 			const lc = options.length || naiveLength;
 			this[LENGTH_CALCULATOR] = typeof lc !== "function" ? naiveLength : lc;
 			this[ALLOW_STALE] = options.stale || false;
@@ -2368,7 +2367,7 @@ var require_lru_cache = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		}
 		set max(mL) {
 			if (typeof mL !== "number" || mL < 0) throw new TypeError("max must be a non-negative number");
-			this[MAX] = mL || Infinity;
+			this[MAX] = mL || 1e400;
 			trim(this);
 		}
 		get max() {
@@ -4430,10 +4429,9 @@ var require_expand = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			if (container.includes("@graph") && !container.some((key) => key === "@id" || key === "@index")) {
 				expandedValue = _asArray(expandedValue);
 				if (!options.isFrame) expandedValue = expandedValue.filter((v) => {
-					const count = Object.keys(v).length;
 					return _dropUnsafeObject({
 						value: v,
-						count,
+						count: Object.keys(v).length,
 						options
 					}) !== null;
 				});
@@ -5105,6 +5103,15 @@ var require_toRdf = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		const nodeMap = { "@default": {} };
 		createNodeMap(input, nodeMap, "@default", issuer);
 		const dataset = [];
+		const maxQuads = options.maxQuads === void 0 ? 1e400 : options.maxQuads;
+		if (maxQuads !== 1e400 && (!Number.isSafeInteger(maxQuads) || maxQuads < 0)) throw new RangeError("maxQuads must be a nonnegative safe integer or Infinity");
+		const output = maxQuads === 1e400 ? dataset : { push(quad) {
+			if (dataset.length >= maxQuads) throw new JsonLdError("RDF statement limit exceeded", "jsonld.QuadLimitExceeded", {
+				limit: maxQuads,
+				observed: dataset.length + 1
+			});
+			dataset.push(quad);
+		} };
 		const graphNames = Object.keys(nodeMap).sort();
 		for (const graphName of graphNames) {
 			let graphTerm;
@@ -5126,14 +5133,14 @@ var require_toRdf = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 				});
 				continue;
 			}
-			_graphToRDF(dataset, nodeMap[graphName], graphTerm, issuer, options);
+			_graphToRDF(output, nodeMap[graphName], graphTerm, issuer, options);
 		}
 		return dataset;
 	};
 	/**
 	* Adds RDF quads for a particular graph to the given dataset.
 	*
-	* @param dataset the dataset to append RDF quads to.
+	* @param dataset the destination for admitted RDF quads.
 	* @param graph the graph to create RDF quads for.
 	* @param graphTerm the graph term for each quad.
 	* @param issuer a IdentifierIssuer for assigning blank node names.
@@ -5209,7 +5216,7 @@ var require_toRdf = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	*
 	* @param list the @list value.
 	* @param issuer a IdentifierIssuer for assigning blank node names.
-	* @param dataset the array of quads to append to.
+	* @param dataset the destination for admitted RDF quads.
 	* @param graphTerm the graph term for each quad.
 	* @param options the RDF serialization options.
 	*
@@ -5277,7 +5284,7 @@ var require_toRdf = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	*
 	* @param item the JSON-LD value or node object.
 	* @param issuer a IdentifierIssuer for assigning blank node names.
-	* @param dataset the dataset to append RDF quads to.
+	* @param dataset the destination for admitted RDF quads.
 	* @param graphTerm the graph term for each quad.
 	* @param options the RDF serialization options.
 	*
@@ -6022,8 +6029,7 @@ var require_compact = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 						options
 					});
 					for (const compactedProperty in compactedValue) if (activeCtx.mappings.has(compactedProperty) && activeCtx.mappings.get(compactedProperty).reverse) {
-						const value = compactedValue[compactedProperty];
-						_addValue(rval, compactedProperty, value, { propertyIsArray: (_getContextValue(activeCtx, compactedProperty, "@container") || []).includes("@set") || !options.compactArrays });
+						_addValue(rval, compactedProperty, compactedValue[compactedProperty], { propertyIsArray: (_getContextValue(activeCtx, compactedProperty, "@container") || []).includes("@set") || !options.compactArrays });
 						delete compactedValue[compactedProperty];
 					}
 					if (Object.keys(compactedValue).length > 0) _addValue(rval, api.compactIri({

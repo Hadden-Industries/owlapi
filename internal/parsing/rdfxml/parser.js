@@ -1,11 +1,15 @@
 import { OWLDocumentFormats } from "../../../formats/owlDocumentFormats.js";
 import { RdfToOwlTranslator } from "../../mapping/rdfToOwlTranslator.js";
-import { registerRdfDocumentPreparation } from "../rdf/rdfDocumentPreparation.js";
+import {
+  acceptsOntologyBuild,
+  publishRdfTranslation,
+  registerRdfDocumentPreparation,
+} from "../rdf/rdfDocumentPreparation.js";
 
 import {
-  documentBaseIRI,
   RdfXmlSyntaxAdapter,
   readRdfXmlSourcePrefixes,
+  readRdfXmlDocumentBase,
 } from "./rdfXmlSyntaxAdapter.js";
 
 const defaultTranslatorFactory = (dataFactory) =>
@@ -51,10 +55,7 @@ export class RDFXMLParser {
         // Per RFC 3986 section 5.1 an embedded base outranks the retrieval URI, so
         // this is what the document calls itself. It decides which of several
         // ontology headers is the one the document *is*.
-        baseIRI:
-          typeof source.getText === "function"
-            ? documentBaseIRI(source.getText(), retrievalIRI)
-            : retrievalIRI,
+        baseIRI: readRdfXmlDocumentBase(dataset) ?? retrievalIRI,
         configuration,
         documentIRI: retrievalIRI,
       },
@@ -62,16 +63,27 @@ export class RDFXMLParser {
   }
 
   async #prepare(source, transaction, configuration) {
-    const syntax = await this.#readSyntax(source, transaction, configuration);
-    const prepared = await syntax.translator.prepare(
+    let syntax = await this.#readSyntax(source, transaction, configuration);
+    const prefixes = Object.fromEntries(
+      readRdfXmlSourcePrefixes(syntax.dataset),
+    );
+    const preparation = syntax.translator.prepare(
       syntax.dataset,
       syntax.options,
+      acceptsOntologyBuild(transaction),
     );
-    transaction.setOntologyID(prepared.ontology.getOntologyID());
+    // eslint-disable-next-line no-useless-assignment -- Release this reference while declaration discovery runs on the projected graph.
+    syntax = undefined;
+    const prepared = await preparation;
+    if (!prepared.deferOntologyIdentity)
+      transaction.setOntologyID(prepared.ontology.getOntologyID());
     await transaction.addImportsDeclarations(
       prepared.ontology.getImportsDeclarations(),
     );
     transaction.setDocumentFormat(OWLDocumentFormats.RDF_XML);
+    const reconstruct = acceptsOntologyBuild(transaction)
+      ? prepared.reconstruct
+      : prepared.reconstruct.bind(prepared);
     return {
       declarations: prepared.declarations,
       sourceComplete: prepared.sourceComplete,
@@ -79,37 +91,35 @@ export class RDFXMLParser {
       discoverSourceRoles: prepared.discoverSourceRoles,
       reconstruct: async (declarations, completedTransaction, sourceRoles) =>
         this.#populateTransaction(
-          await prepared.reconstruct(declarations, sourceRoles),
+          await reconstruct(
+            declarations,
+            sourceRoles,
+            acceptsOntologyBuild(completedTransaction),
+          ),
           completedTransaction,
-          syntax.dataset,
+          prefixes,
         ),
     };
   }
 
   async parse(source, transaction, configuration) {
-    const syntax = await this.#readSyntax(source, transaction, configuration);
-    return this.#populateTransaction(
-      await syntax.translator.translate(syntax.dataset, syntax.options),
-      transaction,
-      syntax.dataset,
+    let syntax = await this.#readSyntax(source, transaction, configuration);
+    const prefixes = Object.fromEntries(
+      readRdfXmlSourcePrefixes(syntax.dataset),
     );
+    const translation = syntax.translator.translate(
+      syntax.dataset,
+      syntax.options,
+    );
+    // eslint-disable-next-line no-useless-assignment -- Release this reference while OWL reconstruction runs on the projected graph.
+    syntax = undefined;
+    return this.#populateTransaction(await translation, transaction, prefixes);
   }
 
-  async #populateTransaction(translated, transaction, dataset) {
-    const { context, ontology } = translated;
-
-    transaction.setOntologyID(ontology.getOntologyID());
-    transaction.addAnnotations(ontology.getAnnotations());
-    await transaction.addImportsDeclarations(ontology.getImportsDeclarations());
-    transaction.addAxioms(ontology.getAxioms());
-    if (context.sourceStructure)
-      transaction.setSourceStructure(context.sourceStructure);
-    for (const diagnostic of context.diagnostics) {
-      transaction.addDiagnostic(diagnostic);
-    }
-    transaction.setPrefixes(
-      Object.fromEntries(readRdfXmlSourcePrefixes(dataset)),
-    );
+  async #populateTransaction(translated, transaction, prefixes) {
+    const { context } = translated;
+    await publishRdfTranslation(translated, transaction);
+    transaction.setPrefixes(prefixes);
     const documentFormat = OWLDocumentFormats.RDF_XML;
     const loadedFormat = context.loaderMetaData
       ? documentFormat.withOntologyLoaderMetaData(context.loaderMetaData)

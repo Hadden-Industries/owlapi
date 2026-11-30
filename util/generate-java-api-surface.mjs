@@ -329,10 +329,55 @@ const RC2_BINDING_METADATA = Object.freeze({
   ),
 });
 
+const SWRL_DISPATCH_METADATA = Object.freeze({
+  firstPublicReleaseTarget: "0.1.0",
+  capabilityIds: [
+    "model.exhaustive-kind-dispatch",
+    "swrl.java-structural-subset",
+  ],
+  semanticQualifications: [
+    "Pass this optional domain as the third dispatch argument to require handlers for all represented kinds, including SWRL.",
+  ],
+  verification: [
+    "model/scopedSwrl.test.js",
+    "model/dispatch.test.js",
+    "test/package-boundary.test.mjs",
+  ],
+});
+
 // These approved adaptations must not inherit the OWL-name heuristic: a native
 // Error suffix, private atomic target state, and io ownership differ from Java.
 const PARITY_BINDING_METADATA = Object.freeze({
   ...RC2_BINDING_METADATA,
+  ...Object.fromEntries(
+    Object.entries({
+      dispatchAxiom: "AXIOM_KINDS",
+      dispatchOwlObject: "OWL_OBJECT_KINDS",
+    }).map(([name, domain]) => [
+      name,
+      {
+        ...SWRL_DISPATCH_METADATA,
+        firstPublicReleaseTarget: "0.1.0-alpha.0",
+        callShapes: [
+          `${name}(value, handlers)`,
+          `${name}(value, handlers, ${domain}_WITH_SWRL)`,
+        ],
+        semanticQualifications: [
+          `The default domain is ${domain}. Pass the exported ${domain}_WITH_SWRL constant to visit represented SWRL values. Each kind in the selected domain requires a callable handler. An unknown domain or kind, or a missing handler, raises TypeError.`,
+        ],
+      },
+    ]),
+  ),
+  AXIOM_KINDS_WITH_SWRL: {
+    ...SWRL_DISPATCH_METADATA,
+    summary:
+      "Frozen axiom kind list for exhaustive dispatch including SWRLRule.",
+  },
+  OWL_OBJECT_KINDS_WITH_SWRL: {
+    ...SWRL_DISPATCH_METADATA,
+    summary:
+      "Frozen OWL object kind list for exhaustive dispatch including represented SWRL rules, atoms and variables.",
+  },
   RDFXMLDocumentFormat: {
     javaType: "org.semanticweb.owlapi.formats.RDFXMLDocumentFormat",
     sourceModule: "formats/rdfXMLDocumentFormat.js",
@@ -619,10 +664,12 @@ const MODULES = Object.freeze([
 ]);
 
 const SOURCE_MODULES = Object.freeze({
+  StreamDocumentTarget: "io/streamDocumentTarget.js",
   NodeDocumentLoader: "io/node/nodeDocumentLoader.js",
   ChangeApplied: "model/parameters/index.js",
   RDFParserMetaData: "io/rdfParserMetaData.js",
   RDFOntologyHeaderStatus: "io/rdfParserMetaData.js",
+  StreamDocumentSource: "io/streamDocumentSource.js",
   AddOntologyAnnotation: "model/addOntologyAnnotation.js",
   OWLManager: "apibinding/owlManager.js",
   OWLDocumentFormats: "formats/owlDocumentFormats.js",
@@ -671,10 +718,12 @@ const JAVA_TYPES_BY_EXPORT = Object.freeze({
 });
 
 const FIRST_PUBLIC_RELEASE_TARGET_BY_EXPORT = Object.freeze({
+  StreamDocumentTarget: "0.1.0",
   ChangeApplied: ROADMAP_PUBLIC_RELEASE_TARGET,
   NodeDocumentLoader: ROADMAP_PUBLIC_RELEASE_TARGET,
   RDFParserMetaData: "0.1.0-rc.1",
   RDFOntologyHeaderStatus: "0.1.0-rc.1",
+  StreamDocumentSource: "0.1.0",
   AddOntologyAnnotation: "0.1.0-rc.1",
   OWLOntologyImportsClosureSetProvider: "0.1.0-rc.1",
   OWLOntologyMerger: "0.1.0-rc.1",
@@ -682,6 +731,7 @@ const FIRST_PUBLIC_RELEASE_TARGET_BY_EXPORT = Object.freeze({
 });
 
 const CLOSEST_JAVA_AUTHORITY = Object.freeze({
+  StreamDocumentTarget: "org.semanticweb.owlapi.io.StreamDocumentTarget",
   AmbiguousRdfDatasetError:
     "org.semanticweb.owlapi.model.OWLOntologyCreationException",
   DocumentLoadError:
@@ -695,6 +745,7 @@ const CLOSEST_JAVA_AUTHORITY = Object.freeze({
   OWLSyntaxError: "org.semanticweb.owlapi.io.OWLParserException",
   ParserMismatchError: "org.semanticweb.owlapi.io.OWLParserException",
   ResourceLimitError: "org.semanticweb.owlapi.model.OWLRuntimeException",
+  StreamDocumentSource: "org.semanticweb.owlapi.io.StreamDocumentSource",
   SecurityPolicyError:
     "org.semanticweb.owlapi.model.OWLOntologyLoaderConfiguration",
   StructuralSet: "org.semanticweb.owlapi.model.OWLObject",
@@ -703,6 +754,12 @@ const CLOSEST_JAVA_AUTHORITY = Object.freeze({
 });
 
 const CAPABILITIES_BY_EXPORT = Object.freeze({
+  StreamDocumentTarget: [
+    "storer.functional",
+    "storer.owlxml",
+    "storer.rdfxml",
+    "storer.turtle",
+  ],
   NodeDocumentLoader: [
     "loading.node-authorized-transport",
     "loading.import-closure",
@@ -711,6 +768,7 @@ const CAPABILITIES_BY_EXPORT = Object.freeze({
   ChangeApplied: ["manager.atomic-changes"],
   RDFParserMetaData: ["compatibility.owlapi-5.5.1"],
   RDFOntologyHeaderStatus: ["compatibility.owlapi-5.5.1"],
+  StreamDocumentSource: ["loading.import-closure", "loading.abort-signal"],
   AddOntologyAnnotation: ["compatibility.owlapi-5.5.1"],
   OWLOntologyImportsClosureSetProvider: ["compatibility.owlapi-5.5.1"],
   OWLOntologyMerger: ["compatibility.owlapi-5.5.1"],
@@ -750,6 +808,16 @@ const VERIFICATION_BY_GROUP = Object.freeze({
 });
 
 const VERIFICATION_BY_EXPORT = Object.freeze({
+  StreamDocumentTarget: [
+    "io/streamDocument.test.js",
+    "test/package-boundary.test.mjs",
+  ],
+  StreamDocumentSource: [
+    "io/streamDocument.test.js",
+    "io/node/nodeDocumentLoaderStream.test.js",
+    "internal/parsing/rdfxml/rdfXmlStream.test.js",
+    "test/package-boundary.test.mjs",
+  ],
   ChangeApplied: ["model/behaviorMutation.test.js"],
   RDFParserMetaData: [
     "io/rdfParserMetaData.test.js",
@@ -805,6 +873,15 @@ const VERIFICATION_BY_EXPORT = Object.freeze({
 });
 
 const SEMANTIC_QUALIFICATIONS_BY_EXPORT = Object.freeze({
+  StreamDocumentTarget: [
+    "The sink receives one single-pass iterable of UTF-8 Uint8Array chunks in the selected storage format and must consume it to completion.",
+    "The sink owns its output lifecycle and can stage its writes before publication.",
+  ],
+  StreamDocumentSource: [
+    "The factory receives an AbortSignal and opens a fresh synchronous or asynchronous iterable of UTF-8 Uint8Array chunks, or a ReadableStream, for each sniff or parser attempt.",
+    "Passing a Uint8Array takes a private snapshot that each parser attempt can read again.",
+    "Metadata and format selection follow StringDocumentSource. The manager counts bytes before decoding and releases the reader on parser failure or cancellation.",
+  ],
   OWLOntologyLoaderConfiguration: [
     "new OWLOntologyLoaderConfiguration({ behaviorProfileId }) selects an immutable identity, defaulting to normative-v1. with() and native fluent setters preserve that identity; a manager rejects a configuration from another profile.",
     "Native methods get/setConnectionTimeout, get/setRetriesToAttempt, is/setFollowRedirects, get/setEntityExpansionLimit, is/setStrict, is/setLoadAnnotationAxioms, get/setAuthorizationValue and is/setAcceptingHTTPCompression retain Java names, types, values and observed immutable-copy/no-op semantics.",
@@ -816,7 +893,7 @@ const SEMANTIC_QUALIFICATIONS_BY_EXPORT = Object.freeze({
   ],
   NodeDocumentLoader: [
     "Construct with { authorize(resourceIRI, context) }. The callback must return true for each requested operation; receiving a loader never silently grants access to a new destination.",
-    "load(IRI, { config, purpose, signal }) returns a Promise for a StringDocumentSource. The configuration fixes each operation's behavior profile. Native ontology-document settings and the separate Java JSON-LD context provider settings are consumed by their actual transport boundaries.",
+    "load(IRI, { config, purpose, signal }) returns a Promise for a StringDocumentSource or a replayable StreamDocumentSource. The manager accepts a document IRI when configured with a loader. The configuration fixes each operation's behavior profile. Native ontology-document settings and the separate Java JSON-LD context provider settings are consumed by their actual transport boundaries.",
     "The Node-only adapter authorizes hostname resolution, the pinned IP address, redirects, credentials, resolved local file paths and file reads. It does not use ambient URL credentials or automatically enable network access in a manager.",
     "The read-file context requiresStablePathAncestors=true means its grant also guarantees trusted, stable parent directories throughout acquisition. Attacker-writable directory trees require a caller-owned loader with platform-specific file-handle authorization; portable Node pathname checks cannot provide that containment.",
     "Java ontology documents retain the requested parsing base; contexts use the final document URL. Gzip, raw DEFLATE, XZ and first-entry ZIP input follow the qualified Java provider. Native dependencies, permission decisions and caller cancellation remain host capabilities.",
@@ -928,6 +1005,8 @@ const OMITTED_MEMBERS = Object.freeze({
 });
 
 const PUBLIC_ERRORS_BY_EXPORT = Object.freeze({
+  StreamDocumentTarget: ["TypeError"],
+  StreamDocumentSource: ["TypeError"],
   NodeDocumentLoader: [
     "DocumentLoadError",
     "ResourceLimitError",
@@ -976,7 +1055,10 @@ const DISPATCH_EXPORTS = new Set(
 );
 const KIND_COLLECTION_EXPORTS = new Set(
   Object.keys(model).filter(
-    (name) => name === "OWLObjectKind" || name.endsWith("_KINDS"),
+    (name) =>
+      name === "OWLObjectKind" ||
+      name.endsWith("_KINDS") ||
+      name.endsWith("_KINDS_WITH_SWRL"),
   ),
 );
 
@@ -1110,6 +1192,15 @@ const kindOfBinding = (binding, exportName) => {
 };
 
 const callShapesFor = (binding, exportName, publicSpecifier) => {
+  if (exportName === "StreamDocumentTarget") {
+    return ["new StreamDocumentTarget(sink)"];
+  }
+  if (exportName === "StreamDocumentSource") {
+    return [
+      "new StreamDocumentSource(open, { contentType, documentIRI, fileName, format }?)",
+      "new StreamDocumentSource(bytes, { contentType, documentIRI, fileName, format }?)",
+    ];
+  }
   if (exportName === "OWLManager") {
     return ["OWLManager.createOWLOntologyManager(options?)"];
   }
@@ -1189,6 +1280,12 @@ const closestJavaAuthorityFor = (exportName, javaType, javaPackage) => {
 };
 
 const summaryFor = (exportName, kind, relationship) => {
+  if (exportName === "StreamDocumentTarget") {
+    return "A format-independent ontology document target with a caller-owned UTF-8 byte sink.";
+  }
+  if (exportName === "StreamDocumentSource") {
+    return "A format-independent UTF-8 ontology document source backed by a replayable byte stream.";
+  }
   if (exportName === "OWLOntologyImportsClosureSetProvider") {
     return "A provider that queries the current imports closure on each call and returns that call's defensive JavaScript Set snapshot.";
   }
@@ -1413,6 +1510,39 @@ const classifyJavaType = (type, bindingByJavaType) => {
       ],
       guidance:
         "Use the manager's native accessors; this Java interface is implemented structurally and has no JavaScript runtime constructor.",
+    };
+  }
+
+  if (
+    model.OWL_OBJECT_KINDS_WITH_SWRL.includes(type.simpleName) &&
+    !model.OWL_OBJECT_KINDS.includes(type.simpleName)
+  ) {
+    return {
+      ...type,
+      capabilityIds: [
+        "swrl.java-structural-subset",
+        "model.structural-equality",
+      ],
+      progress: "COMPLETE",
+      exposure: "INTERNAL_ONLY",
+      stability: null,
+      jsExport: null,
+      publicSpecifier: null,
+      sourceModule: "internal/model/swrl.js",
+      relationship: "JS_ADAPTATION",
+      compatibility: "ADAPTED",
+      disposition: "STRUCTURALLY_SUPPORTED_NOT_NAMED_EXPORT",
+      supportedMembers: [
+        "Inspection of parsed structural fields",
+        "Structural equality and opt-in kind dispatch",
+      ],
+      omittedMembers: [
+        "Standalone named constructor",
+        "General SWRL factory and rule execution",
+      ],
+      verification: ["model/scopedSwrl.test.js"],
+      guidance:
+        "Inspect immutable values returned by the named Java-profile loader. The rule has distinct body and head sets and supports direct literal annotations.",
     };
   }
 
@@ -1682,7 +1812,7 @@ export const renderApiView = (registry, digest) => {
       `- Kind: ${binding.kind}`,
       `- Java authority: ${javaAuthority}`,
       `- Relationship: ${binding.relationship}; compatibility: ${binding.compatibility}`,
-      `- Release status: ${binding.stability}; ${binding.firstPublicReleaseTarget === null ? "first public release target unassigned" : `first public release target ${binding.firstPublicReleaseTarget}`}`,
+      `- First public release target: ${binding.firstPublicReleaseTarget === null ? "unassigned" : `\`${binding.firstPublicReleaseTarget}\``}`,
       `- Call shape: ${binding.callShapes.join("; ")}`,
       `- Supported members: ${binding.supportedMembers.join("; ")}`,
       `- Omitted Java members: ${binding.omittedMembers.join("; ") || "none recorded"}`,
@@ -1705,14 +1835,15 @@ export const renderApiView = (registry, digest) => {
     "- [Choose a document format](#owldocumentformats) or [configure RDF/XML output](docs/compatibility/rdfxml-writer-configuration.md).",
     "- [Check an OWL 2 DL profile](#owl2dlprofile).",
     "- [Find the JavaScript equivalent of a Java type](docs/compatibility/java-api-surface.md#public-bindings).",
+    "- [Compare measured Java and JavaScript behavior, timing and memory](README.md#compare-java-and-javascript).",
     "",
-    `This reference is generated from the authoritative compatibility registry for \`${registry.packageName}\` ${registry.packageVersion}. Edit the generator or registry inputs, not this file.`,
+    `API reference for \`${registry.packageName}\` ${registry.packageVersion}. It reflects the [compatibility registry](docs/compatibility/java-api-surface.json).`,
     "",
     "This is an independently maintained JavaScript implementation. It is not affiliated with, sponsored by, or endorsed by the Java OWLAPI project; Java names identify compatibility authorities, not organizational continuity or complete parity.",
     "",
-    `The package exposes one convenience aggregate and ${registry.namespaces.length - 1} Java-recognizable namespace entry points. Import from declared package specifiers only; paths below \`internal/\` are intentionally outside the public contract.`,
+    "Use the import path shown for each binding. The public API covers the package's declared entry points.",
     "",
-    "First public release targets are planning metadata, not evidence of availability. Public includes versioned npm and GitHub releases, including prereleases; a moving source branch alone is not a release. Existing targets remain unchanged when publication succeeds; null means no target has been assigned.",
+    "First public release targets record the planned debut of each binding. The version above identifies the package covered by this reference.",
     "",
     ...sections,
     "",
@@ -1726,8 +1857,7 @@ export const renderCompatibilityView = (registry, digest) => {
       withDocumentedImportAlias(binding, registry.packageName).publicSpecifier,
       binding.javaType ?? binding.closestJavaAuthority,
       binding.relationship,
-      binding.compatibility,
-      `${binding.progress} / ${binding.stability} |`,
+      `${binding.compatibility} |`,
     ].join(" | "),
   );
   const dispositionRows = Object.entries(
@@ -1754,6 +1884,8 @@ export const renderCompatibilityView = (registry, digest) => {
     "",
     "# Java OWLAPI compatibility surface",
     "",
+    "Use this reference to find public JavaScript names. For measured outcomes on ontologies and API calls, [open the shared-harness report](../../README.md#compare-java-and-javascript).",
+    "",
     `This generated view compares \`${registry.packageName}\` ${registry.packageVersion} with Java OWLAPI ${registry.javaReference.version} at \`${registry.javaReference.revision}\`. The JSON registry beside this file is authoritative.`,
     "",
     "This independently maintained JavaScript implementation is not affiliated with, sponsored by, or endorsed by the Java OWLAPI project. Compatibility rows describe a bounded technical relationship and do not claim complete API parity.",
@@ -1775,8 +1907,8 @@ export const renderCompatibilityView = (registry, digest) => {
     "",
     "Package specifiers below use the [documented npm alias](../../README.md#install).",
     "",
-    "| JavaScript export | Package specifier | Java authority | Relationship | Compatibility | Status |",
-    "| --- | --- | --- | --- | --- | --- |",
+    "| JavaScript export | Package specifier | Java authority | Relationship | Compatibility |",
+    "| --- | --- | --- | --- | --- |",
     ...bindingRows,
     "",
     "## Java package gap summary",

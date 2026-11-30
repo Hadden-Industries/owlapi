@@ -1,3 +1,4 @@
+import { UBUNTU } from "./ubuntu-runner.mjs";
 import { projectRuntimeText } from "./runtime-policy.mjs";
 import artifactTransportPolicy from "../docs/release/artifact-transport-policy.json" with { type: "json" };
 import artifactTransportBuild from "../.github/actions/retain-artifact/dist/build.json" with { type: "json" };
@@ -24,8 +25,6 @@ import { OWL_CONTRACT_INVENTORY_SHA256 } from "./owl-contract-evidence.mjs";
 
 export const CI_JOB_NAMES = Object.freeze({
   runtime_matrix: "CI / frozen consumer matrix",
-  consumer_runtime:
-    "CI / consumer / ${{ matrix.runner }} / Node ${{ matrix.node }}",
   consumer_runtimes: "CI / complete consumer qualification",
   verification: "CI / verification strategy",
   metadata: "CI / metadata",
@@ -69,14 +68,20 @@ export const CI_JOB_NAMES = Object.freeze({
   required: "CI / required",
 });
 /** GitHub expands matrix jobs; proof admission must enumerate every exact lane. */
-export const hostedCiJobNames = () =>
-  Object.entries(CI_JOB_NAMES).flatMap(([id, name]) =>
-    id === "consumer_runtime" && FROZEN_RUNTIME_MATRIX
-      ? FROZEN_RUNTIME_MATRIX.include.map(
-          ({ runner, node }) => `CI / consumer / ${runner} / Node ${node}`,
-        )
-      : [name],
-  );
+export const hostedCiJobNames = (mode = "FULL") =>
+  mode === "REUSED"
+    ? Object.values(CI_JOB_NAMES)
+    : Object.entries(CI_JOB_NAMES).flatMap(([id, name]) =>
+        id === "consumer_runtimes"
+          ? [
+              name + " / Complete",
+              ...(FROZEN_RUNTIME_MATRIX?.include ?? []).map(
+                ({ runner, node }) =>
+                  name + " / Consumer / " + runner + " / Node " + node,
+              ),
+            ]
+          : [id === "candidate" ? name + " / Produce" : name],
+      );
 export const CHECK_JOBS = Object.freeze({
   java: "source_canonical",
   owl_contract: "owl_contract",
@@ -86,7 +91,8 @@ export const CHECK_JOBS = Object.freeze({
  * this policy cannot authorize an omitted integration.
  */
 export const QUALIFICATION_POLICY = Object.freeze({
-  version: 10,
+  version: 12,
+  producerPackageProofVersion: 2,
   documentationContract: "owlapi-release-documentation-v1",
   collectorImageCompatibility: "SUPPORTED_OS_ARCH_RUNTIME_RETAINED_BUILD",
   artifactTransportSha256: evidenceFingerprint({
@@ -127,7 +133,7 @@ export const validQualificationHost = (host) =>
   closed(host, ["os", "architecture", "image", "imageVersion", "node"]) &&
   host.os === "Linux" &&
   host.architecture === "X64" &&
-  host.image === "ubuntu24" &&
+  host.image === UBUNTU.image &&
   /^\d{8}\.\d+(?:\.\d+)?$/u.test(host.imageVersion ?? "") &&
   host.node === projectRuntimeText("v{{runtime:canonicalNode}}");
 
@@ -203,6 +209,7 @@ export const assertQualificationRecord = (record) => {
       "host",
       "jobs",
       "candidate",
+      "packageProof",
       "policySha256",
       "checks",
       "source",
@@ -241,6 +248,13 @@ export const assertQualificationRecord = (record) => {
       id(record.candidate.id) &&
       digest(record.candidate.digest),
     "Qualification record has unsupported state, inputs or execution identity.",
+  );
+  fact(
+    closed(record.packageProof, ["id", "digest"]) &&
+      id(record.packageProof.id) &&
+      record.packageProof.id !== record.candidate.id &&
+      digest(record.packageProof.digest),
+    "Invalid original package proof artifact identity.",
   );
   assertJavaReferenceState(record.javaReference, {
     role: record.role,

@@ -36,6 +36,6 @@ The private JSON-LD provider bundle reuses jsonld 9.0.0 and its bundled
 dependencies, with a generated Rolldown runtime. The build manifest identifies
 every included component and version. Their licence terms and notices are under
 internal/parsing/jsonld/provider/licenses/. The jsonld source change exposes
-the context-count control; the versioned build manifest records its complete
-two-file patch, original input digests, bundled components and output identity.
+the context-count and RDF emission controls. The versioned manifest records
+the patch, original input digests, bundled components and output identity.
 Neither this NOTICE nor the package licence replaces those upstream terms.

@@ -1,9 +1,10 @@
+import assert from "node:assert/strict";
+import { REPOSITORY } from "./release-identity.mjs";
 import {
   readPublicationHistory,
   publicationObservation,
 } from "./release-publication-history.mjs";
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import {
   mkdtempSync,
   readFileSync,
@@ -16,18 +17,23 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { verifyDownloadedCandidateBundle } from "./candidate-bundle.mjs";
-import { inspectReleaseDocumentation } from "./release-documentation.mjs";
+import { inspectReleaseDocumentationContents } from "./release-documentation.mjs";
 import { observeRegistryDocumentation } from "./registry-documentation.mjs";
-import { sha256Buffer } from "./release-file-utils.mjs";
 import {
   PACKAGE_NAME,
   PACKAGE_VERSION,
   releaseChannel,
   assertRegistryTarballUrl,
 } from "./package-identity.mjs";
-import { installRegistryConsumer } from "./public-registry-consumer.mjs";
+import {
+  installRegistryConsumer,
+  observeLegacyRegistryGraph,
+} from "./public-registry-consumer.mjs";
 import { verifyRegistryProvenance } from "./registry-provenance.mjs";
-import { waitForReleaseAvailability } from "./release-availability.mjs";
+import {
+  verifyRegistryTarball,
+  waitForReleaseAvailability,
+} from "./release-availability.mjs";
 import { GitHubReleaseClient } from "./github-release.mjs";
 import { RECOVERY_JOBS } from "./rc3-recovery-policy.mjs";
 import {
@@ -107,17 +113,6 @@ export const assertPublicRegistryFacts = (facts) =>
 export const assertHistoricalRc2PublicRegistryFacts = (facts) =>
   assertVersionedPublicRegistryFacts(facts, "0.1.0-rc.2");
 
-const verifyIntegrity = (buffer, integrity) => {
-  const match = /^sha512-(?<digest>[A-Za-z0-9+/]+={0,2})$/u.exec(integrity);
-  if (!match?.groups) {
-    throw new Error("Registry integrity is not an exact sha512 SRI value.");
-  }
-  const actual = createHash("sha512").update(buffer).digest("base64");
-  if (actual !== match.groups.digest) {
-    throw new Error("Registry tarball fails its published sha512 integrity.");
-  }
-};
-
 const readCandidate = (directory) => {
   const fileNames = readdirSync(directory);
   const tarballName = fileNames.find((name) =>
@@ -153,9 +148,28 @@ const requireSuccess = (result, label) => {
   return result;
 };
 
-const exerciseFreshConsumers = async (metadata, tarball) => {
+const exerciseFreshConsumers = async (
+  metadata,
+  tarball,
+  origin,
+  sbom,
+  recipientPolicy,
+) => {
   const root = mkdtempSync(join(tmpdir(), "owlapi-public-registry-"));
   try {
+    const provenance = await verifyRegistryProvenance({
+      metadata,
+      tarball,
+      cache: join(root, "provenance-cache"),
+      commit: origin?.controller ?? origin?.commit ?? process.env.GITHUB_SHA,
+      runId: origin?.runId ?? process.env.GITHUB_RUN_ID,
+      runAttempt: Number(origin?.attempt ?? process.env.GITHUB_RUN_ATTEMPT),
+      staged: Boolean(origin),
+    });
+    // The public matrix measures and tests its own independently resolved variants.
+    const legacyStageTarball =
+      origin && recipientPolicy === 1 ? tarball : undefined;
+    if (origin && !legacyStageTarball) return { provenance };
     const results = {};
     for (const [mode, dependencyName] of [
       ["scoped", PACKAGE_NAME],
@@ -166,6 +180,7 @@ const exerciseFreshConsumers = async (metadata, tarball) => {
         directory,
         dependencyName,
         metadata,
+        legacyStageTarball,
       });
       writeInstalledConsumerFixtures(directory, dependencyName);
       for (const script of INSTALLED_TEST_SCRIPTS) {
@@ -205,16 +220,16 @@ const exerciseFreshConsumers = async (metadata, tarball) => {
         installedTests: INSTALLED_TEST_SCRIPTS,
         dependencyGraph: graph,
         signatureAudit: signatures,
+        ...(legacyStageTarball
+          ? observeLegacyRegistryGraph({
+              directory,
+              environment,
+              dependencyName,
+              sbom,
+            })
+          : {}),
       };
     }
-    const provenance = await verifyRegistryProvenance({
-      metadata,
-      tarball,
-      cache: join(root, "provenance-cache"),
-      commit: process.env.GITHUB_SHA,
-      runId: process.env.GITHUB_RUN_ID,
-      runAttempt: Number(process.env.GITHUB_RUN_ATTEMPT),
-    });
     return { consumer: results, provenance };
   } finally {
     // The directory is a fresh mkdtemp child of the system temporary directory.
@@ -230,10 +245,13 @@ const argumentValue = (name) => {
 export const qualifyPublicRegistry = async ({
   candidate,
   outputPath,
+  stageOrigin,
+  stagedSbom,
+  recipientPolicy = 2,
   publication = () =>
     readPublicationAttempt({
       client: new GitHubReleaseClient({
-        repository: "Hadden-Industries/owlapi",
+        repository: REPOSITORY,
         token: process.env.GITHUB_TOKEN,
       }),
     }),
@@ -243,6 +261,15 @@ export const qualifyPublicRegistry = async ({
   now = () => new Date().toISOString(),
   log = (value) => process.stdout.write(`${JSON.stringify(value)}\n`),
 }) => {
+  if (stageOrigin && recipientPolicy === 1)
+    assert.ok(
+      stagedSbom,
+      "Legacy stage verification requires its qualified production SBOM",
+    );
+  assert.ok(
+    [1, 2].includes(recipientPolicy),
+    "Unknown public recipient policy",
+  );
   const { version } = candidate.package;
   const observations = [];
   const pendingReport = {
@@ -269,8 +296,19 @@ export const qualifyPublicRegistry = async ({
       metadata,
       distTags,
       tarball: registryTarball,
+      tarballSha256: verifiedTarballSha256,
     } = await wait({
       retainedSha256: candidate.tarball.sha256,
+      ...(stageOrigin
+        ? {
+            channel: stageOrigin.channel,
+            previousTags: stageOrigin.before,
+            elapsedSinceApproval: Math.max(
+              0,
+              Date.parse(now()) - Date.parse(stageOrigin.approvedAt),
+            ),
+          }
+        : {}),
       observe: (observation) => {
         observations.push(observation);
         pendingReport.result = observation.state;
@@ -288,31 +326,53 @@ export const qualifyPublicRegistry = async ({
         log(observation);
       },
     });
-    verifyIntegrity(registryTarball, metadata.dist?.integrity);
-    const facts = assertPublicRegistryFacts({
-      expectedVersion: version,
-      retainedSha256: candidate.tarball.sha256,
-      metadata,
-      distTags,
-      registryTarballSha256: sha256Buffer(registryTarball),
-    });
+    // Only the built-in waiter has checked these exact bytes against both digests.
+    const tarballSha256 =
+      wait === waitForReleaseAvailability
+        ? verifiedTarballSha256
+        : verifyRegistryTarball(registryTarball, {
+            retainedSha256: candidate.tarball.sha256,
+            integrity: metadata.dist?.integrity,
+          });
+    if (stageOrigin && candidate.integrity !== metadata.dist.integrity)
+      throw new Error(
+        "Public registry differs from the qualified npm integrity.",
+      );
+    const facts = stageOrigin
+      ? {
+          coordinate: PACKAGE_NAME + "@" + version,
+          channel: stageOrigin.channel,
+          distTags,
+          integrity: metadata.dist.integrity,
+          tarballSha256,
+        }
+      : assertPublicRegistryFacts({
+          expectedVersion: version,
+          retainedSha256: candidate.tarball.sha256,
+          metadata,
+          distTags,
+          registryTarballSha256: tarballSha256,
+        });
     const manifest = JSON.parse(
       readFileSync(new URL("../package.json", import.meta.url), "utf8"),
     );
-    const documentation = inspectReleaseDocumentation(
-      registryTarball,
-      manifest,
-    );
+    const documentation = {
+      ...inspectReleaseDocumentationContents(registryTarball, manifest),
+      tarballSha256,
+    };
     const { consumer, provenance } = await verifyConsumers(
       metadata,
       registryTarball,
+      stageOrigin,
+      stagedSbom,
+      ...(stageOrigin && recipientPolicy === 1 ? [recipientPolicy] : []),
     );
     observations.push({
       state: "VERIFICATION_PASSED",
       verifiedAt: now(),
     });
     const report = {
-      schemaVersion: 1,
+      schemaVersion: stageOrigin ? recipientPolicy : 1,
       result: "PASS",
       verifiedAt: now(),
       registry,
@@ -325,7 +385,7 @@ export const qualifyPublicRegistry = async ({
       }),
       tarballUrl: metadata.dist.tarball,
       npmPublishedAt: metadata.time ?? null,
-      consumer,
+      ...(!stageOrigin || recipientPolicy === 1 ? { consumer } : {}),
       provenance,
       publication: pendingReport.publication,
       availability: {
@@ -346,9 +406,13 @@ export const qualifyPublicRegistry = async ({
       error.code === "AVAILABILITY_INCOMPLETE"
         ? "AVAILABILITY_INCOMPLETE"
         : "FAIL";
-    pendingReport.error = error.message;
+    pendingReport.error = stageOrigin ? pendingReport.result : error.message;
     pendingReport.finishedAt = now();
     retain();
+    if (stageOrigin)
+      // Tool errors can carry private configuration or native output into public logs.
+      // eslint-disable-next-line preserve-caught-error
+      throw new Error("Staged registry verification did not complete");
     throw error;
   }
 };
@@ -368,7 +432,7 @@ const main = async () => {
           publication: () =>
             readPublicationAttempt({
               client: new GitHubReleaseClient({
-                repository: "Hadden-Industries/owlapi",
+                repository: REPOSITORY,
                 token: process.env.GITHUB_TOKEN,
               }),
               publisherName: RECOVERY_JOBS.recovery_publish,

@@ -16,10 +16,19 @@ import {
   XmlParseError,
 } from "../../../io/errors.js";
 import { OWLOntologyLoaderConfiguration } from "../../../model/owlOntologyLoaderConfiguration.js";
-import { rdfDataFactory, rdfDatasetFactory } from "../../rdfjs/environment.js";
+import { rdfDataFactory } from "../../rdfjs/environment.js";
 import { prepareXml } from "../xml/xmlEntityPolicy.js";
 import { xmlParserAdapter } from "../xml/xmlParserAdapter.js";
 import { recordSourceStatementCount } from "../../rdfjs/sourceStatementCount.js";
+import {
+  bufferedTextDocument,
+  StreamDocumentSource,
+} from "../../../io/streamDocumentSource.js";
+import {
+  prepareRdfXmlStream,
+  rdfXmlRootMetadata,
+} from "./rdfXmlStreamPreparation.js";
+import { CompactRdfGraph } from "../../rdfjs/compactRdfGraph.js";
 
 const CDATA_SECTION_NODE = 4;
 const COMMENT_NODE = 8;
@@ -31,16 +40,10 @@ const PROCESSING_INSTRUCTION_NODE = 7;
 
 const RDF_XML_LITERAL = `${RDF_NAMESPACE}XMLLiteral`;
 const RDF_NON_LITERAL_PARSE_TYPES = new Set(["Collection", "Resource"]);
+const validationBatchLength = 65_536;
 const TASK_YIELD_CHUNKS = 16;
 const TEXT_NODE = 3;
 
-const XML_PREDEFINED_ENTITIES = Object.freeze({
-  amp: "&",
-  apos: "'",
-  gt: ">",
-  lt: "<",
-  quot: '"',
-});
 const textEncoder = new TextEncoder();
 
 const compareCodePoints = (left, right) =>
@@ -107,52 +110,73 @@ const canonicalAttributes = (element) =>
       );
     });
 
-const canonicalizeNode = (node, renderedNamespaces) => {
-  switch (node.nodeType) {
-    case ELEMENT_NODE: {
-      const namespaces = visibleNamespaces(node, renderedNamespaces);
-      const childNamespaceContext = new Map(renderedNamespaces);
-      let output = `<${node.nodeName}`;
-      for (const [prefix, namespaceURI] of namespaces) {
-        childNamespaceContext.set(prefix, namespaceURI);
-        output += prefix
-          ? ` xmlns:${prefix}="${escapeCanonicalAttribute(namespaceURI)}"`
-          : ` xmlns="${escapeCanonicalAttribute(namespaceURI)}"`;
+export function canonicalizeRdfXmlLiteral(element) {
+  const renderedNamespaces = new Map();
+  const frames = [{ next: element.firstChild }];
+  let output = "";
+  while (frames.length) {
+    const frame = frames.at(-1);
+    const node = frame.next;
+    if (!node) {
+      frames.pop();
+      if (frame.name !== undefined) {
+        output += `</${frame.name}>`;
+        // Restore only the bindings changed on entry. Siblings see the same
+        // rendered namespaces as their parent even if an earlier child rebound one.
+        for (const [prefix, previous] of frame.changedNamespaces) {
+          if (previous === undefined) renderedNamespaces.delete(prefix);
+          else renderedNamespaces.set(prefix, previous);
+        }
       }
-      for (const attribute of canonicalAttributes(node)) {
-        output += ` ${attribute.name}="${escapeCanonicalAttribute(
-          attribute.value,
-        )}"`;
-      }
-      output += ">";
-      for (const child of childNodes(node)) {
-        output += canonicalizeNode(child, childNamespaceContext);
-      }
-      return `${output}</${node.nodeName}>`;
+      continue;
     }
-    case TEXT_NODE:
-    case CDATA_SECTION_NODE:
-      return escapeCanonicalText(node.data ?? node.nodeValue ?? "");
-    case PROCESSING_INSTRUCTION_NODE: {
-      const data = node.data || "";
-      return `<?${node.target || node.nodeName}${data ? ` ${data}` : ""}?>`;
+    frame.next = node.nextSibling;
+    switch (node.nodeType) {
+      case ELEMENT_NODE: {
+        const changedNamespaces = [];
+        output += `<${node.nodeName}`;
+        for (const [prefix, namespaceURI] of visibleNamespaces(
+          node,
+          renderedNamespaces,
+        )) {
+          changedNamespaces.push([prefix, renderedNamespaces.get(prefix)]);
+          renderedNamespaces.set(prefix, namespaceURI);
+          output += prefix
+            ? ` xmlns:${prefix}="${escapeCanonicalAttribute(namespaceURI)}"`
+            : ` xmlns="${escapeCanonicalAttribute(namespaceURI)}"`;
+        }
+        for (const attribute of canonicalAttributes(node)) {
+          output += ` ${attribute.name}="${escapeCanonicalAttribute(
+            attribute.value,
+          )}"`;
+        }
+        output += ">";
+        frames.push({
+          next: node.firstChild,
+          name: node.nodeName,
+          changedNamespaces,
+        });
+        break;
+      }
+      case TEXT_NODE:
+      case CDATA_SECTION_NODE:
+        output += escapeCanonicalText(node.data ?? node.nodeValue ?? "");
+        break;
+      case PROCESSING_INSTRUCTION_NODE: {
+        const data = node.data || "";
+        output += `<?${node.target || node.nodeName}${data ? ` ${data}` : ""}?>`;
+        break;
+      }
+      case COMMENT_NODE:
+        output += `<!--${node.data ?? node.nodeValue ?? ""}-->`;
+        break;
+      case DOCUMENT_FRAGMENT_NODE:
+        frames.push({ next: node.firstChild });
+        break;
     }
-    case COMMENT_NODE:
-      return `<!--${node.data ?? node.nodeValue ?? ""}-->`;
-    case DOCUMENT_FRAGMENT_NODE:
-      return childNodes(node)
-        .map((child) => canonicalizeNode(child, renderedNamespaces))
-        .join("");
-    default:
-      return "";
   }
-};
-
-const canonicalizeChildren = (element) =>
-  childNodes(element)
-    .map((child) => canonicalizeNode(child, new Map()))
-    .join("")
-    .normalize("NFC");
+  return output.normalize("NFC");
+}
 
 const attributeNS = (element, namespaceURI, localName) =>
   xmlAttributes(element).find(
@@ -160,29 +184,6 @@ const attributeNS = (element, namespaceURI, localName) =>
       attribute.namespaceURI === namespaceURI &&
       (attribute.localName || attribute.name) === localName,
   );
-
-// RFC 3986 section 5.1 ranks a base embedded in the content above the URI the
-// document was retrieved from, so a document that declares `xml:base` on its
-// root element identifies itself by that IRI rather than by wherever it was
-// fetched from. The RDF/XML parser already applies this when resolving relative
-// references; this exposes the same base to consumers that need to know what the
-// document calls itself - selecting among several ontology headers, for one.
-//
-// Only the root element is inspected. A nested `xml:base` rebases part of the
-// document, not the document's own identity.
-export const documentBaseIRI = (text, retrievalIRI) => {
-  const rootElement = text.match(/<[A-Za-z_][\w.:-]*\b[^>]*>/u)?.[0];
-  const base = rootElement?.match(/\sxml:base\s*=\s*(?:"([^"]*)"|'([^']*)')/u);
-  const declared = base?.[1] ?? base?.[2];
-  if (declared === undefined) {
-    return retrievalIRI;
-  }
-  try {
-    return new URL(declared, retrievalIRI || undefined).href;
-  } catch {
-    return declared;
-  }
-};
 
 const effectiveBaseIRI = (element, inheritedBaseIRI) => {
   const base = attributeNS(element, XML_NAMESPACE, "base")?.value;
@@ -242,7 +243,7 @@ const classifyXmlLiterals = (
   const parseType = attributeNS(element, RDF_NAMESPACE, "parseType")?.value;
   if (parseType !== undefined && !RDF_NON_LITERAL_PARSE_TYPES.has(parseType)) {
     classifications.push({
-      canonicalValue: canonicalizeChildren(element),
+      canonicalValue: canonicalizeRdfXmlLiteral(element),
       kind: "PARSE_TYPE_LITERAL",
     });
     for (const child of childNodes(element)) {
@@ -389,12 +390,32 @@ const closingTagIdentity = (text, start, end, configuration) => {
   return match[1];
 };
 
-const validateXmlStructure = (text, configuration, execution) => {
+const validateXmlStructure = (
+  text,
+  configuration,
+  execution,
+  batchValidation = false,
+) => {
   const elements = [];
   const startTags = [];
+  let parseTypeOffset = text.indexOf("parseType");
   let offset = 0;
   let root;
   let rootCount = 0;
+  const validationEnds = [];
+  let rootClosingStart;
+
+  // At this point the original balanced-tag scan has closed a complete
+  // direct child. A validation copy can end here without splitting text,
+  // a namespace scope or an RDF property.
+  function completeChild(end) {
+    if (
+      batchValidation &&
+      elements.length === 1 &&
+      end - (validationEnds.at(-1) ?? root.end + 1) >= validationBatchLength
+    )
+      validationEnds.push(end);
+  }
 
   while (offset < text.length) {
     execution.check();
@@ -480,8 +501,10 @@ const validateXmlStructure = (text, configuration, execution) => {
           { expectedElement: expected.name, observedElement: actual },
         );
       }
+      if (elements.length === 1) rootClosingStart = offset;
       elements.pop();
       offset = end + 1;
+      completeChild(offset);
       continue;
     }
     if (text.startsWith("<!", offset)) {
@@ -495,7 +518,17 @@ const validateXmlStructure = (text, configuration, execution) => {
 
     const end = startTagEnd(text, offset, configuration);
     const identity = startTagIdentity(text, offset, end, configuration);
-    startTags.push({ end, start: offset });
+    // The normalization pass only reads spans that could contain a parseType
+    // attribute. Ordinary RDF elements do not need retained span records.
+    while (parseTypeOffset !== -1 && parseTypeOffset < offset) {
+      parseTypeOffset = text.indexOf(
+        "parseType",
+        parseTypeOffset + "parseType".length,
+      );
+    }
+    if (parseTypeOffset !== -1 && parseTypeOffset < end) {
+      startTags.push({ end, start: offset });
+    }
     if (elements.length === 0) {
       rootCount += 1;
       if (rootCount > 1) {
@@ -521,6 +554,7 @@ const validateXmlStructure = (text, configuration, execution) => {
       }
     }
     offset = end + 1;
+    if (identity.selfClosing) completeChild(offset);
   }
 
   if (elements.length > 0) {
@@ -536,7 +570,7 @@ const validateXmlStructure = (text, configuration, execution) => {
   if (rootCount === 0) {
     xmlError("The XML document has no root element", text, 0, configuration);
   }
-  return { ...root, startTags };
+  return { ...root, startTags, validationEnds, rootClosingStart };
 };
 
 const parseTypeAttributeRanges = (text, startTags) => {
@@ -580,41 +614,69 @@ const normalizeOtherParseTypes = (text, startTags, parseTypeAttributes) => {
   return normalized;
 };
 
-const decodeXmlAttributeValue = (value) =>
-  value.replace(
-    /&(?:#x([0-9A-Fa-f]+)|#([0-9]+)|(amp|apos|gt|lt|quot));/gu,
-    (reference, hexadecimal, decimal, entityName) => {
-      if (entityName) {
-        return XML_PREDEFINED_ENTITIES[entityName];
-      }
-      const codePoint = Number.parseInt(
-        hexadecimal || decimal,
-        hexadecimal ? 16 : 10,
-      );
-      try {
-        return String.fromCodePoint(codePoint);
-      } catch {
-        return reference;
-      }
-    },
-  );
-
-const rootNamespace = (text, root) => {
-  const startTag = text.slice(root.start + 1, root.end);
-  const separator = root.name.indexOf(":");
-  const prefix = separator < 0 ? "" : root.name.slice(0, separator);
-  const localName = separator < 0 ? root.name : root.name.slice(separator + 1);
-  const namespaces = new Map();
-  const declaration = /\s+xmlns(?::([^\s=/>]+))?\s*=\s*(["'])(.*?)\2/gsu;
-  for (const match of startTag.matchAll(declaration)) {
-    namespaces.set(match[1] || "", decodeXmlAttributeValue(match[3]));
+/** Keep the string provider's XML preflight while discarding each checked DOM
+ * before the next batch. Ambiguous input and all errors use the original
+ * whole-document provider so its diagnostic, location and ordering survive.
+ */
+async function ordinaryParseTypesValidated(text, structure, configuration) {
+  const { start, end, rootClosingStart, validationEnds, startTags } = structure;
+  if (
+    !validationEnds.length ||
+    rootClosingStart === undefined ||
+    text.slice(start, end + 1).includes("parseType")
+  )
+    return false;
+  const prefix = text.slice(0, end + 1),
+    suffix = text.slice(rootClosingStart);
+  if (prefix.length + suffix.length > validationBatchLength) return false;
+  const ranges = parseTypeAttributeRanges(text, startTags);
+  if (
+    !ranges.length ||
+    !ranges.every(({ start, end }) =>
+      RDF_NON_LITERAL_PARSE_TYPES.has(text.slice(start, end)),
+    )
+  )
+    return false;
+  // The established string metadata path performs entity preparation before
+  // its native XML check. A second transformation requires the original path.
+  if (prepareXml(text, configuration) !== text) return false;
+  let begin = end + 1,
+    observed = 0,
+    ordinary = true;
+  const observeAttributes = (attributes) => {
+    for (const attribute of attributes) {
+      if ((attribute.localName || attribute.name) !== "parseType") continue;
+      observed++;
+      if (
+        attribute.namespaceURI === RDF_NAMESPACE &&
+        !RDF_NON_LITERAL_PARSE_TYPES.has(attribute.value)
+      )
+        ordinary = false;
+    }
+  };
+  try {
+    for (const boundary of [...validationEnds, rootClosingStart]) {
+      if (boundary === begin) continue;
+      const frame = prefix + text.slice(begin, boundary) + suffix;
+      // One indivisible child may exceed the batch target. Its DOM is still
+      // released before the next root child group is examined.
+      await xmlParserAdapter.parsePreparedXml(frame, configuration, {
+        observeAttributes,
+      });
+      if (!ordinary) return false;
+      begin = boundary;
+    }
+  } catch {
+    return false;
   }
-  return { localName, namespaceURI: namespaces.get(prefix), namespaces };
-};
+  return observed === ranges.length;
+}
 
 const parsedPrefixes = new WeakMap();
+const documentBases = new WeakMap();
 export const readRdfXmlSourcePrefixes = (dataset) =>
   new Map(parsedPrefixes.get(dataset) ?? []);
+export const readRdfXmlDocumentBase = (dataset) => documentBases.get(dataset);
 
 const splitXmlDeclaration = (text) => {
   const bom = text.startsWith("\uFEFF") ? "\uFEFF" : "";
@@ -677,6 +739,7 @@ class ExecutionController {
     if (signal?.aborted) {
       throw abortError(signal, "The RDF/XML parse was aborted");
     }
+    if (timeoutMs === Infinity) return;
     const elapsed = this.elapsedMs();
     if (elapsed > timeoutMs) {
       resourceLimit(
@@ -685,6 +748,25 @@ class ExecutionController {
         timeoutMs,
         Math.ceil(elapsed),
       );
+    }
+  }
+
+  checkQuad(quadCount) {
+    const { signal, timeoutMs } = this.#configuration;
+    if (signal?.aborted) {
+      throw abortError(signal, "The RDF/XML parse was aborted");
+    }
+    if (timeoutMs === Infinity) return;
+    if (quadCount === 1 || quadCount % 64 === 0) {
+      const elapsed = this.elapsedMs();
+      if (elapsed > timeoutMs) {
+        resourceLimit(
+          "The RDF/XML parsing timeout was exceeded",
+          "timeoutMs",
+          timeoutMs,
+          Math.ceil(elapsed),
+        );
+      }
     }
   }
 
@@ -704,30 +786,55 @@ class ExecutionController {
   }
 }
 
-const xmlLiteralNormalizer = (classifications, nativeTerms = false) => {
+const xmlLiteralNormalizer = (nextLiteral, nativeTerms = false) => {
   const seenTerms = new WeakMap();
-  let classificationIndex = 0;
 
   return (quad) => {
-    const normalized =
+    const canReuseNative =
       nativeTerms &&
       quad?.termType === "Quad" &&
       (quad.subject.termType === "NamedNode" ||
         quad.subject.termType === "BlankNode") &&
       quad.predicate.termType === "NamedNode" &&
-      quad.graph.termType === "DefaultGraph" &&
-      (quad.object.termType === "NamedNode" ||
-        quad.object.termType === "BlankNode" ||
-        quad.object.termType === "Literal")
-        ? rdfDataFactory.quad(
+      quad.graph.termType === "DefaultGraph";
+    if (canReuseNative) {
+      const obj = quad.object;
+      const objType = obj?.termType;
+      if (objType === "NamedNode" || objType === "BlankNode") {
+        return quad;
+      }
+      if (objType === "Literal") {
+        if (obj.datatype?.value === RDF_XML_LITERAL) {
+          let canonicalValue;
+          if (seenTerms.has(obj)) {
+            canonicalValue = seenTerms.get(obj);
+          } else {
+            canonicalValue = nextLiteral();
+            seenTerms.set(obj, canonicalValue);
+          }
+          if (canonicalValue === undefined) return quad;
+          return rdfDataFactory.quad(
             quad.subject,
             quad.predicate,
-            quad.object.termType === "Literal"
-              ? rdfDataFactory.fromTerm(quad.object)
-              : quad.object,
+            rdfDataFactory.literal(
+              canonicalValue,
+              rdfDataFactory.namedNode(RDF_XML_LITERAL),
+            ),
             quad.graph,
-          )
-        : rdfDataFactory.fromQuad(quad);
+          );
+        }
+        if (!obj.language && !obj.direction) {
+          return quad;
+        }
+        return rdfDataFactory.quad(
+          quad.subject,
+          quad.predicate,
+          rdfDataFactory.fromTerm(obj),
+          quad.graph,
+        );
+      }
+    }
+    const normalized = rdfDataFactory.fromQuad(quad);
     if (
       quad.object?.termType !== "Literal" ||
       quad.object.datatype?.value !== RDF_XML_LITERAL
@@ -739,12 +846,7 @@ const xmlLiteralNormalizer = (classifications, nativeTerms = false) => {
     if (seenTerms.has(quad.object)) {
       canonicalValue = seenTerms.get(quad.object);
     } else {
-      const classification = classifications[classificationIndex];
-      if (!classification) {
-        return normalized;
-      }
-      classificationIndex += 1;
-      canonicalValue = classification.canonicalValue;
+      canonicalValue = nextLiteral();
       seenTerms.set(quad.object, canonicalValue);
     }
 
@@ -828,13 +930,24 @@ const normalizeParserFailure = async (cause, text, configuration) => {
     return cause;
   }
 
-  try {
-    await xmlParserAdapter.parseXml(text, configuration);
-  } catch (xmlCause) {
-    if (xmlCause?.code) {
-      return xmlCause;
+  if (text !== undefined) {
+    try {
+      await xmlParserAdapter.parseXml(text, configuration);
+    } catch (xmlCause) {
+      if (xmlCause?.code) {
+        return xmlCause;
+      }
+      return cause;
     }
-    return cause;
+  } else if (
+    cause?.constructor === Error &&
+    /^\d+:\d+:\s/u.test(cause.message)
+  ) {
+    // The strict XML reader prefixes positions differently from the RDF parser.
+    return new XmlParseError("The XML document is not well formed", {
+      ...(configuration.sourceLocations ? parserLocation(cause.message) : {}),
+      cause,
+    });
   }
 
   return new OWLSyntaxError("The RDF/XML document is not valid RDF/XML", {
@@ -864,20 +977,7 @@ export class RdfXmlSyntaxAdapter {
     this.#loadImplementation = loadImplementation;
   }
 
-  async parse(source, configuration = {}) {
-    if (
-      !source ||
-      typeof source.getText !== "function" ||
-      typeof source.getDocumentIRI !== "function"
-    ) {
-      throw new TypeError(
-        "source must implement the OWL document-source contract",
-      );
-    }
-    const normalizedConfiguration = normalizeConfiguration(configuration);
-    const execution = new ExecutionController(normalizedConfiguration);
-    execution.check();
-
+  async #prepareString(source, normalizedConfiguration, execution) {
     const sourceText = source.getText();
     if (typeof sourceText !== "string") {
       throw new TypeError("RDF/XML source text must be a string");
@@ -899,27 +999,99 @@ export class RdfXmlSyntaxAdapter {
       preparedText,
       normalizedConfiguration,
       execution,
+      this.#loadImplementation === defaultImplementationLoader &&
+        preparedText.length > validationBatchLength * 2 &&
+        preparedText.includes("parseType") &&
+        !preparedText.includes("XMLLiteral"),
     );
     execution.check();
     const documentIRI = source.getDocumentIRI();
-    const { classifications, parseTypeAttributes } =
-      await collectXmlLiteralMetadata(
+    const metadataIRI = documentIRI?.value;
+    let classifications = [],
+      parseTypeNormalizedText = preparedText;
+    if (
+      !root.validationEnds.length ||
+      !(await ordinaryParseTypesValidated(
         preparedText,
-        documentIRI?.value,
+        root,
+        normalizedConfiguration,
+      ))
+    ) {
+      const metadata = await collectXmlLiteralMetadata(
+        preparedText,
+        metadataIRI,
         normalizedConfiguration,
       );
-    const parseTypeNormalizedText = normalizeOtherParseTypes(
-      preparedText,
-      root.startTags,
-      parseTypeAttributes,
+      classifications = metadata.classifications;
+      parseTypeNormalizedText = normalizeOtherParseTypes(
+        preparedText,
+        root.startTags,
+        metadata.parseTypeAttributes,
+      );
+    }
+    const identity = rdfXmlRootMetadata(
+      preparedText.slice(root.start, root.end + 1),
+      documentIRI?.value,
+      execution,
     );
-    const identity = rootNamespace(preparedText, root);
     const normalizedText = normalizeOptionalRdfRoot(
       parseTypeNormalizedText,
-      identity.localName === "RDF" && identity.namespaceURI === RDF_NAMESPACE,
+      identity.hasRdfRoot,
     );
+    return { identity, normalizedText, classifications };
+  }
+
+  async parse(source, configuration = {}) {
+    const config = normalizeConfiguration(configuration);
+    const execution = new ExecutionController(config);
+    try {
+      return await this.#parse(source, config, execution);
+    } catch (error) {
+      // Previously buffered inputs used the text provider's authored offsets and
+      // error precedence. Reopen only immutable in-memory bytes on a syntax error.
+      if (error instanceof XmlParseError || error instanceof OWLSyntaxError) {
+        execution.check();
+        const original = bufferedTextDocument(source, config.maxInputBytes);
+        if (original) return this.#parse(original, config, execution);
+      }
+      if (
+        error instanceof ResourceLimitError &&
+        error.resource === "maxXmlNestingDepth" &&
+        config.sourceLocations
+      ) {
+        const original = bufferedTextDocument(source, config.maxInputBytes);
+        if (original) {
+          execution.check();
+          // Recover the authored location at the same XML preflight boundary.
+          // If preflight completes, the original resource refusal still stands.
+          await this.#prepareString(original, config, execution);
+        }
+      }
+      throw error;
+    }
+  }
+
+  async #parse(source, normalizedConfiguration, execution) {
+    const streamed = source instanceof StreamDocumentSource;
+    if (
+      (!streamed && typeof source?.getText !== "function") ||
+      typeof source?.getDocumentIRI !== "function"
+    ) {
+      throw new TypeError(
+        "source must implement the OWL document-source contract",
+      );
+    }
+    execution.check();
+    const { identity, normalizedText, classifications } = streamed
+      ? { identity: { namespaces: new Map() }, classifications: [] }
+      : await this.#prepareString(source, normalizedConfiguration, execution);
+    const streamAbort = streamed ? new AbortController() : undefined;
+    const documentIRI = source.getDocumentIRI();
+    let classificationIndex = 0;
     const normalizeQuad = xmlLiteralNormalizer(
-      classifications,
+      streamed
+        ? () => classifications.shift()
+        : () => classifications[classificationIndex++]?.canonicalValue,
       this.#loadImplementation === defaultImplementationLoader,
     );
 
@@ -938,7 +1110,7 @@ export class RdfXmlSyntaxAdapter {
       defaultGraph: rdfDataFactory.defaultGraph(),
       parseUnsupportedVersions: false,
       strict: true,
-      trackPosition: normalizedConfiguration.sourceLocations,
+      trackPosition: streamed || normalizedConfiguration.sourceLocations,
       validateUri: true,
     });
     if (
@@ -953,18 +1125,19 @@ export class RdfXmlSyntaxAdapter {
       );
     }
 
-    const dataset = rdfDatasetFactory.dataset();
+    const dataset = new CompactRdfGraph();
     const blankNodes = new Set();
     let emittedQuads = 0;
     let adapterFailure;
+    let parserFailure;
     const completion = new Promise((resolve, reject) => {
       parser.on("data", (quad) => {
         if (adapterFailure) {
           return;
         }
         try {
-          execution.check();
           emittedQuads += 1;
+          execution.checkQuad(emittedQuads);
           if (emittedQuads > normalizedConfiguration.maxQuads) {
             resourceLimit(
               "The RDF/XML quad limit was exceeded",
@@ -974,15 +1147,14 @@ export class RdfXmlSyntaxAdapter {
             );
           }
           const normalizedQuad = normalizeQuad(quad);
-          for (const term of [
-            normalizedQuad.subject,
-            normalizedQuad.predicate,
-            normalizedQuad.object,
-            normalizedQuad.graph,
-          ]) {
-            validateTermLength(term, normalizedConfiguration);
-            blankNodeKeys(term, blankNodes);
-          }
+          validateTermLength(normalizedQuad.subject, normalizedConfiguration);
+          blankNodeKeys(normalizedQuad.subject, blankNodes);
+          validateTermLength(normalizedQuad.predicate, normalizedConfiguration);
+          blankNodeKeys(normalizedQuad.predicate, blankNodes);
+          validateTermLength(normalizedQuad.object, normalizedConfiguration);
+          blankNodeKeys(normalizedQuad.object, blankNodes);
+          validateTermLength(normalizedQuad.graph, normalizedConfiguration);
+          blankNodeKeys(normalizedQuad.graph, blankNodes);
           if (blankNodes.size > normalizedConfiguration.maxBlankNodes) {
             resourceLimit(
               "The RDF/XML blank-node limit was exceeded",
@@ -997,7 +1169,11 @@ export class RdfXmlSyntaxAdapter {
           parser.destroy(error);
         }
       });
-      parser.once("error", reject);
+      parser.once("error", (error) => {
+        parserFailure = error;
+        streamAbort?.abort(error);
+        reject(error);
+      });
       parser.once("end", resolve);
     });
     completion.catch(() => {});
@@ -1018,21 +1194,44 @@ export class RdfXmlSyntaxAdapter {
           return;
         }
         adapterFailure = execution.timeoutError();
+        streamAbort?.abort(adapterFailure);
         parser.destroy(adapterFailure);
       }, delay);
     };
-    scheduleWatchdog();
+    if (normalizedConfiguration.timeoutMs !== Infinity) scheduleWatchdog();
     const onAbort = () => {
       if (!adapterFailure) {
         adapterFailure = abortError(signal, "The RDF/XML parse was aborted");
+        streamAbort?.abort(adapterFailure);
         parser.destroy(adapterFailure);
       }
     };
     signal?.addEventListener("abort", onAbort, { once: true });
 
     try {
+      execution.check();
+      const input = streamed
+        ? prepareRdfXmlStream({
+            source,
+            configuration: normalizedConfiguration,
+            signal: streamAbort.signal,
+            execution,
+            metadata: identity,
+            noteLiteral: (value) => classifications.push(value),
+            canonicalizeLiteral: async (fragment) =>
+              canonicalizeRdfXmlLiteral(
+                (
+                  await xmlParserAdapter.parsePreparedXml(
+                    fragment,
+                    normalizedConfiguration,
+                    { syntheticRoot: true },
+                  )
+                ).documentElement,
+              ),
+          })
+        : chunksOf(normalizedText, this.#chunkSize);
       let chunkIndex = 0;
-      for (const chunk of chunksOf(normalizedText, this.#chunkSize)) {
+      for await (const chunk of input) {
         execution.check();
         if (!parser.write(chunk)) {
           await waitForDrain(parser);
@@ -1043,7 +1242,11 @@ export class RdfXmlSyntaxAdapter {
       parser.end();
       await completion;
       execution.check();
+      dataset.seal();
+      execution.check();
       recordSourceStatementCount(dataset, emittedQuads);
+      if (identity.baseIRI !== undefined)
+        documentBases.set(dataset, identity.baseIRI);
       parsedPrefixes.set(
         dataset,
         [...identity.namespaces].map(([name, namespace]) => [
@@ -1056,12 +1259,15 @@ export class RdfXmlSyntaxAdapter {
       if (!parser.destroyed) {
         parser.destroy();
       }
+      if (streamed && (adapterFailure || cause !== parserFailure))
+        throw adapterFailure ?? cause;
       throw await normalizeParserFailure(
         adapterFailure || cause,
         normalizedText,
         normalizedConfiguration,
       );
     } finally {
+      streamAbort?.abort();
       globalThis.clearTimeout(timeoutId);
       signal?.removeEventListener("abort", onAbort);
     }

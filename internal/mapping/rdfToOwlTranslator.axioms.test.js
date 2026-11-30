@@ -1,4 +1,11 @@
-import { OWLObjectKind } from "../../model/index.js";
+import { OWLManager } from "../../apibinding/index.js";
+import { OWLDocumentFormats } from "../../formats/index.js";
+import { StringDocumentSource, StringDocumentTarget } from "../../io/index.js";
+import {
+  OWLDataFactory,
+  OWLObjectKind,
+  OWLOntologyLoaderConfiguration,
+} from "../../model/index.js";
 import { rdfDataFactory, rdfDatasetFactory } from "../rdfjs/environment.js";
 import { RdfToOwlTranslator } from "./rdfToOwlTranslator.js";
 
@@ -31,6 +38,353 @@ const expectAxiomCount = (ontology, kind, size = 1) =>
   expect(ontology.getAxiomsByType(kind)).toHaveProperty("size", size);
 
 describe("RdfToOwlTranslator axiom reconstruction", () => {
+  it("recovers the reified annotation on an anonymous subclass in the Java profile", async () => {
+    const behaviorProfileId = "java-owlapi-5.5.1";
+    const subclass = bn("subclass");
+    const target = bn("asserted-target");
+    const copy = bn("repeated-target");
+    const property = nn(`${EX}p`);
+    const first = nn(`${EX}A`);
+    const second = nn(`${EX}B`);
+    const restriction = (node, filler) => [
+      declaration(node, `${OWL}Restriction`),
+      q(node, nn(`${OWL}onProperty`), property),
+      q(node, nn(`${OWL}someValuesFrom`), filler),
+    ];
+    const annotation = bn("axiom-annotation");
+    const predicate = nn(`${RDFS}subClassOf`);
+    const input = datasetOf(
+      declaration(property, `${OWL}ObjectProperty`),
+      declaration(first, `${OWL}Class`),
+      declaration(second, `${OWL}Class`),
+      restriction(subclass, first),
+      restriction(target, second),
+      restriction(copy, second),
+      q(subclass, predicate, target),
+      declaration(annotation, `${OWL}Axiom`),
+      q(annotation, nn(`${OWL}annotatedSource`), subclass),
+      q(annotation, nn(`${OWL}annotatedProperty`), predicate),
+      q(annotation, nn(`${OWL}annotatedTarget`), copy),
+      q(annotation, nn(`${RDFS}label`), literal("source evidence")),
+    );
+    const { ontology } = await new RdfToOwlTranslator({
+      dataFactory: new OWLDataFactory({ behaviorProfileId }),
+    }).translate(input, {
+      configuration: new OWLOntologyLoaderConfiguration({
+        behaviorProfileId,
+        parsingMode: "compatible",
+      }),
+    });
+    const axioms = [
+      ...ontology.getAxiomsByType(OWLObjectKind.SUBCLASS_OF_AXIOM),
+    ];
+    expect(axioms).toHaveLength(1);
+    expect(axioms[0].subClass.kind).toBe(OWLObjectKind.OBJECT_SOME_VALUES_FROM);
+    expect(axioms[0].annotations.map(({ value }) => value.lexicalForm)).toEqual(
+      ["source evidence"],
+    );
+  });
+
+  it.each([
+    ["java-owlapi-5.5.1", "compatible"],
+    ["java-owlapi-5.5.1", "strict"],
+    ["normative-v1", "compatible"],
+    ["normative-v1", "strict"],
+  ])(
+    "loads independently annotated subproperty axioms in %s %s",
+    async (behaviorProfileId, parsingMode) => {
+      const expected = [
+        ["first source", "first source detail"],
+        ["second source"],
+      ];
+      const reifications = expected.map(
+        (group) => `<owl:Axiom>
+      <owl:annotatedSource rdf:resource="${EX}p"/>
+      <owl:annotatedProperty rdf:resource="${RDFS}subPropertyOf"/>
+      <owl:annotatedTarget rdf:resource="${EX}q"/>
+      ${group.map((label) => `<rdfs:label>${label}</rdfs:label>`).join("")}
+    </owl:Axiom>`,
+      );
+      const content = `<rdf:RDF xmlns:rdf="${RDF}" xmlns:rdfs="${RDFS}" xmlns:owl="${OWL}">
+      <owl:Ontology rdf:about="${EX}ontology"/>
+      <owl:ObjectProperty rdf:about="${EX}p">
+        <rdfs:subPropertyOf rdf:resource="${EX}q"/>
+        <owl:inverseOf rdf:resource="${EX}q"/>
+      </owl:ObjectProperty>
+      <owl:ObjectProperty rdf:about="${EX}q"/>
+      ${reifications.join("\n")}
+      <owl:Axiom>
+        <owl:annotatedSource rdf:resource="${EX}p"/>
+        <owl:annotatedProperty rdf:resource="${OWL}inverseOf"/>
+        <owl:annotatedTarget rdf:resource="${EX}q"/>
+        <rdfs:label>inverse source</rdfs:label>
+      </owl:Axiom>
+    </rdf:RDF>`;
+      const load = (manager, text) =>
+        manager.loadOntologyFromOntologyDocument(
+          new StringDocumentSource(text, {
+            contentType: "application/rdf+xml",
+          }),
+          { parsingMode },
+        );
+      const subpropertyAxioms = (ontology) => [
+        ...ontology.getAxiomsByType(OWLObjectKind.SUB_OBJECT_PROPERTY_AXIOM),
+      ];
+      const labels = (axiom) =>
+        axiom.annotations.map(({ value }) => value.lexicalForm).sort();
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId,
+      });
+      const ontology = await load(manager, content);
+      expect(subpropertyAxioms(ontology).map(labels).sort()).toEqual(expected);
+      const inverseAxioms = [
+        ...ontology.getAxiomsByType(
+          OWLObjectKind.INVERSE_OBJECT_PROPERTIES_AXIOM,
+        ),
+      ];
+      expect(inverseAxioms.map(labels)).toEqual(
+        behaviorProfileId === "normative-v1" ? [["inverse source"]] : [[]],
+      );
+
+      const target = new StringDocumentTarget();
+      await manager.saveOntology(ontology, OWLDocumentFormats.RDF_XML, target);
+      const reloaded = await load(
+        OWLManager.createOWLOntologyManager({ behaviorProfileId }),
+        target.toString(),
+      );
+      expect(subpropertyAxioms(reloaded).map(labels).sort()).toEqual(expected);
+
+      const [first, second] = subpropertyAxioms(reloaded);
+      expect(ontology.containsAxiom(first)).toBe(true);
+      manager.removeAxiom(ontology, first);
+      expect(ontology.containsAxiom(first)).toBe(false);
+      expect(ontology.containsAxiom(second)).toBe(true);
+    },
+  );
+
+  it.each([
+    ["java-owlapi-5.5.1", "compatible", [["first source"], ["second source"]]],
+    ["java-owlapi-5.5.1", "preserve", [["first source", "second source"]]],
+    ["normative-v1", "compatible", [["first source"], ["second source"]]],
+    ["normative-v1", "strict", [["first source"], ["second source"]]],
+    ["normative-v1", "preserve", [["first source"], ["second source"]]],
+  ])(
+    "applies %s %s annotation assertion reification grouping",
+    async (behaviorProfileId, parsingMode, expected) => {
+      const subject = nn(`${EX}subject`);
+      const property = nn(`${EX}definition`);
+      const value = literal("One definition");
+      const reification = (name, citation) => {
+        const node = bn(name);
+        return [
+          declaration(node, `${OWL}Axiom`),
+          q(node, nn(`${OWL}annotatedSource`), subject),
+          q(node, nn(`${OWL}annotatedProperty`), property),
+          q(node, nn(`${OWL}annotatedTarget`), value),
+          q(node, nn(`${RDFS}label`), literal(citation)),
+        ];
+      };
+      const input = datasetOf(
+        declaration(subject, `${OWL}Class`),
+        declaration(property, `${OWL}AnnotationProperty`),
+        q(subject, property, value),
+        reification("first-reification", "first source"),
+        reification("second-reification", "second source"),
+      );
+      const translator = new RdfToOwlTranslator({
+        dataFactory: new OWLDataFactory({ behaviorProfileId }),
+      });
+      const { ontology } = await translator.translate(input, {
+        configuration: new OWLOntologyLoaderConfiguration({
+          behaviorProfileId,
+          parsingMode,
+        }),
+      });
+
+      const axioms = [
+        ...ontology.getAxiomsByType(OWLObjectKind.ANNOTATION_ASSERTION_AXIOM),
+      ];
+      expect(
+        axioms
+          .map(({ annotations }) =>
+            annotations.map(({ value }) => value.lexicalForm).sort(),
+          )
+          .sort(),
+      ).toEqual(expected);
+    },
+  );
+
+  it.each(["strict", "compatible", "preserve"])(
+    "round-trips distinct and co-located axiom annotations through normative RDF/XML in %s mode",
+    async (parsingMode) => {
+      const manager = () =>
+        OWLManager.createOWLOntologyManager({
+          behaviorProfileId: "normative-v1",
+        });
+      const functional = `Prefix(:=<${EX}>)
+        Ontology(<${EX}round-trip>
+          Declaration(Class(:Subject))
+          Declaration(AnnotationProperty(:definition))
+          AnnotationAssertion(Annotation(rdfs:label "first") :definition :Subject "separate")
+          AnnotationAssertion(Annotation(rdfs:label "second") :definition :Subject "separate")
+          AnnotationAssertion(Annotation(rdfs:label "first") Annotation(rdfs:label "second") :definition :Subject "together"))`;
+      const writer = manager();
+      const original = await writer.loadOntologyFromOntologyDocument(
+        new StringDocumentSource(functional, {
+          format: OWLDocumentFormats.FUNCTIONAL,
+        }),
+        { parsingMode },
+      );
+      const assertions = [
+        ...original.getAxiomsByType(OWLObjectKind.ANNOTATION_ASSERTION_AXIOM),
+      ];
+      expect(
+        assertions
+          .map((a) => [
+            a.value.lexicalForm,
+            a.annotations.map((x) => x.value.lexicalForm).sort(),
+          ])
+          .sort(),
+      ).toEqual([
+        ["separate", ["first"]],
+        ["separate", ["second"]],
+        ["together", ["first", "second"]],
+      ]);
+      const output = new StringDocumentTarget();
+      await writer.saveOntology(original, OWLDocumentFormats.RDF_XML, output);
+      const reloaded = await manager().loadOntologyFromOntologyDocument(
+        new StringDocumentSource(output.toString(), {
+          format: OWLDocumentFormats.RDF_XML,
+        }),
+        { parsingMode },
+      );
+      expectAxiomCount(
+        reloaded,
+        OWLObjectKind.ANNOTATION_ASSERTION_AXIOM,
+        assertions.length,
+      );
+      for (const axiom of assertions)
+        expect(reloaded.containsAxiom(axiom)).toBe(true);
+    },
+  );
+
+  it.each([
+    [
+      "java-owlapi-5.5.1",
+      "ordinary RDF terms",
+      [["defining chain"], ["second source"]],
+    ],
+    [
+      "java-owlapi-5.5.1",
+      "a foreign predicate identifier",
+      [["defining chain"], ["second source"]],
+    ],
+    ["normative-v1", "ordinary RDF terms", [[]]],
+  ])(
+    "applies %s property-chain reification semantics with %s",
+    async (behaviorProfileId, representation, expected) => {
+      const first = nn(`${EX}first`);
+      const second = nn(`${EX}second`);
+      const superProperty = nn(`${EX}superProperty`);
+      const propertyChain = nn(`${OWL}propertyChainAxiom`);
+      const reifiedProperty = nn(propertyChain.value);
+      const foreignPredicate = nn(`${EX}unrelated-property`);
+      if (representation === "a foreign predicate identifier")
+        reifiedProperty.id = foreignPredicate.value;
+      const chain = rdfList("base-chain", [first, second]);
+      const detached = rdfList("annotation-chain", [first, second]);
+      const secondDetached = rdfList("second-annotation-chain", [
+        first,
+        second,
+      ]);
+      const reversed = rdfList("different-chain", [second, first]);
+      const reification = (name, list, label) => {
+        const node = bn(name);
+        return [
+          declaration(node, `${OWL}Axiom`),
+          q(node, nn(`${OWL}annotatedSource`), superProperty),
+          q(node, nn(`${OWL}annotatedProperty`), reifiedProperty),
+          q(node, nn(`${OWL}annotatedTarget`), list.head),
+          q(node, nn(`${RDFS}label`), literal(label)),
+          ...list.quads,
+        ];
+      };
+      const input = datasetOf(
+        [first, second, superProperty].map((term) =>
+          declaration(term, `${OWL}ObjectProperty`),
+        ),
+        q(superProperty, propertyChain, chain.head),
+        chain.quads,
+        reification("matching-reification", detached, "defining chain"),
+        reification("second-reification", secondDetached, "second source"),
+        reification("mismatching-reification", reversed, "different order"),
+        ...(reifiedProperty.id === foreignPredicate.value
+          ? [q(superProperty, foreignPredicate, detached.head)]
+          : []),
+      );
+      const translator = new RdfToOwlTranslator({
+        dataFactory: new OWLDataFactory({ behaviorProfileId }),
+      });
+      const { ontology } = await translator.translate(input, {
+        configuration: new OWLOntologyLoaderConfiguration({
+          behaviorProfileId,
+          parsingMode: "compatible",
+        }),
+      });
+
+      const axioms = [
+        ...ontology.getAxiomsByType(OWLObjectKind.SUB_PROPERTY_CHAIN_AXIOM),
+      ];
+      expect(
+        axioms
+          .map(({ annotations }) =>
+            annotations.map(({ value }) => value.lexicalForm).sort(),
+          )
+          .sort(),
+      ).toEqual(expected);
+    },
+  );
+
+  it("keeps annotations on their explicit property-chain triples in the Java profile", async () => {
+    const members = [nn(`${EX}first`), nn(`${EX}second`)];
+    const superProperty = nn(`${EX}superProperty`);
+    const predicate = nn(`${OWL}propertyChainAxiom`);
+    const source = datasetOf(
+      [...members, superProperty].map((term) =>
+        declaration(term, `${OWL}ObjectProperty`),
+      ),
+      ...["first source", "second source"].map((label, index) => {
+        const list = rdfList(`chain-${index}`, members);
+        const node = bn(`annotation-${index}`);
+        return [
+          q(superProperty, predicate, list.head),
+          ...list.quads,
+          declaration(node, `${OWL}Axiom`),
+          q(node, nn(`${OWL}annotatedSource`), superProperty),
+          q(node, nn(`${OWL}annotatedProperty`), predicate),
+          q(node, nn(`${OWL}annotatedTarget`), list.head),
+          q(node, nn(`${RDFS}label`), literal(label)),
+        ];
+      }),
+    );
+    const behaviorProfileId = "java-owlapi-5.5.1";
+    const { ontology } = await new RdfToOwlTranslator({
+      dataFactory: new OWLDataFactory({ behaviorProfileId }),
+    }).translate(source, {
+      configuration: new OWLOntologyLoaderConfiguration({
+        behaviorProfileId,
+        parsingMode: "compatible",
+      }),
+    });
+    expect(
+      [...ontology.getAxiomsByType(OWLObjectKind.SUB_PROPERTY_CHAIN_AXIOM)]
+        .map(({ annotations }) =>
+          annotations.map(({ value }) => value.lexicalForm).sort(),
+        )
+        .sort(),
+    ).toEqual([["first source"], ["second source"]]);
+  });
+
   it("removes the redundant OWL 1 declaration and list types from strict input", async () => {
     const owlClass = nn(`${EX}LegacyClass`);
     const property = nn(`${EX}legacyProperty`);

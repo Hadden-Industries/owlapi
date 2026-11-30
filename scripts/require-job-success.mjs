@@ -9,7 +9,6 @@ import {
 } from "./ci-qualification.mjs";
 
 export const FULL_CI_JOB_IDS = Object.freeze([
-  "consumer_runtime",
   "consumer_runtimes",
   "metadata",
   "source_portable",
@@ -31,13 +30,24 @@ export const FULL_CI_JOB_IDS = Object.freeze([
   "owl_contract",
 ]);
 
+/** Reuse still executes each release-specific gate, with the product graph skipped. */
+export const REUSED_RELEASE_JOB_IDS = Object.freeze([
+  "release_dispatch",
+  "runtime_matrix",
+  "release_preflight",
+  "release_admission",
+  "dependency_review",
+  "third_party_evidence",
+]);
+
 export const REQUIRED_JOB_IDS = Object.freeze({
   ci: Object.freeze(["runtime_matrix", "verification", ...FULL_CI_JOB_IDS]),
   release: Object.freeze([
+    "release_dispatch",
     "runtime_matrix",
-    "consumer_runtime",
     "consumer_runtimes",
     "release_preflight",
+    "release_admission",
     "metadata",
     "source_portable",
     "source_canonical",
@@ -57,8 +67,13 @@ export const REQUIRED_JOB_IDS = Object.freeze({
     "browser_firefox",
     "browser_webkit",
     "owl_contract",
+    "corpus_aggregate",
   ]),
 });
+
+const expectsCorpus = (needs) =>
+  needs.release_dispatch?.outputs?.corpus_shadow === "true";
+const corpusResult = (needs) => (expectsCorpus(needs) ? "success" : "skipped");
 
 export const requireSuccessfulJobs = (workflow, needs) => {
   const required = REQUIRED_JOB_IDS[workflow];
@@ -74,7 +89,13 @@ export const requireSuccessfulJobs = (workflow, needs) => {
   const missing = required.filter((jobId) => !observed.includes(jobId));
   const unexpected = observed.filter((jobId) => !required.includes(jobId));
   const unsuccessful = required
-    .filter((jobId) => needs[jobId]?.result !== "success")
+    .filter(
+      (jobId) =>
+        needs[jobId]?.result !==
+        (workflow === "release" && jobId === "corpus_aggregate"
+          ? corpusResult(needs)
+          : "success"),
+    )
     .map((jobId) => `${jobId}=${needs[jobId]?.result ?? "missing"}`);
   if (missing.length || unexpected.length || unsuccessful.length) {
     throw new Error(
@@ -159,7 +180,43 @@ export const requireCiJobs = (
   };
 };
 
-export const requireReleaseJobs = (needs, { runId, runAttempt, sha }) => {
+export const requireReleaseJobs = (
+  needs,
+  { runId, runAttempt, sha, mode = "fresh" },
+) => {
+  if (needs && expectsCorpus(needs)) {
+    const descriptor = needs.corpus_aggregate?.outputs;
+    if (
+      !/^[1-9]\d*$/u.test(descriptor?.artifact_id ?? "") ||
+      !/^[0-9a-f]{64}$/u.test(descriptor?.artifact_digest ?? "")
+    )
+      throw new Error(
+        "Requested corpus qualification lacks its authenticated descriptor.",
+      );
+  }
+  if (mode === "reuse") {
+    if (!needs || Object.keys(needs).length !== REQUIRED_JOB_IDS.release.length)
+      throw new Error("Incomplete release reuse job inventory.");
+    for (const job of REQUIRED_JOB_IDS.release) {
+      const expected =
+        job === "corpus_aggregate"
+          ? corpusResult(needs)
+          : REUSED_RELEASE_JOB_IDS.includes(job)
+            ? "success"
+            : "skipped";
+      if (needs[job]?.result !== expected)
+        throw new Error(`Release reuse requires ${job}=${expected}.`);
+    }
+    const selection = needs.release_admission.outputs;
+    const evidence = JSON.parse(selection?.evidence ?? "null");
+    if (selection?.mode !== "reuse" || evidence?.landed?.commit !== sha)
+      throw new Error(
+        "Release reuse requires admitted evidence for this landed commit.",
+      );
+    return { requiredJobs: [...REUSED_RELEASE_JOB_IDS], evidence };
+  }
+  if (!["fresh", "legacy"].includes(mode))
+    throw new Error("Unknown release qualification mode.");
   const requiredJobs = requireSuccessfulJobs("release", needs);
   const java = JSON.parse(needs.source_canonical.outputs.coverage);
   if (
@@ -209,6 +266,7 @@ const main = () => {
     throw new Error("REQUIRED_JOB_RESULTS_JSON is required.");
   }
   const needs = JSON.parse(rawNeeds);
+  const mode = needs.release_admission?.outputs?.mode ?? "invalid";
   const accepted =
     workflow === "ci"
       ? requireCiJobs(needs, {
@@ -222,6 +280,7 @@ const main = () => {
           runId: Number(process.env.GITHUB_RUN_ID),
           runAttempt: Number(process.env.GITHUB_RUN_ATTEMPT),
           sha: process.env.GITHUB_SHA,
+          mode,
         });
   process.stdout.write(
     `${JSON.stringify({ workflow, result: "PASS", ...accepted }, null, 2)}\n`,

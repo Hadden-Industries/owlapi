@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { jest } from "@jest/globals";
 import { OWLManager } from "../../../apibinding/index.js";
 import { OWLDocumentFormats } from "../../../formats/index.js";
 import {
@@ -15,6 +16,8 @@ import {
   OWL_OBJECT_KINDS,
 } from "../../../model/index.js";
 import { OwlToRdfTranslator } from "../../mapping/owlToRdfTranslator.js";
+import { RdfToOwlTranslator } from "../../mapping/rdfToOwlTranslator.js";
+import { CompactRdfGraph } from "../../rdfjs/compactRdfGraph.js";
 import { OntologyState } from "../../model/ontologyState.js";
 import {
   compareOntologies,
@@ -39,9 +42,9 @@ const functionalFixture = readFileSync(
   ),
   "utf8",
 );
-const read = (manager, text) =>
+const read = (manager, text, parsingMode = "strict") =>
   manager.loadOntologyFromOntologyDocument(new StringDocumentSource(text), {
-    parsingMode: "strict",
+    parsingMode,
   });
 const targetWithPriorText = () => {
   const target = new StringDocumentTarget();
@@ -95,6 +98,91 @@ const requireRepresentabilityFailure = async (
 };
 
 describe("manager-selected lossless RDF/XML storage", () => {
+  it("renders the exact normative string once and rechecks its parsed OWL structure", async () => {
+    const manager = OWLManager.createOWLOntologyManager();
+    const ontology = await read(
+      manager,
+      "Ontology(<urn:once> Declaration(Class(<urn:once:C>)))",
+    );
+    const mapped = jest.spyOn(
+      OwlToRdfTranslator.prototype,
+      "translateForStorage",
+    );
+    const traversal = jest.spyOn(
+      CompactRdfGraph.prototype,
+      "forEachMatchingRow",
+    );
+    const reconstructed = jest.spyOn(RdfToOwlTranslator.prototype, "translate");
+    try {
+      const target = new StringDocumentTarget();
+      await manager.saveOntology(ontology, OWLDocumentFormats.RDF_XML, target);
+      expect(target.toString()).toContain("urn:once:C");
+      expect(reconstructed).toHaveBeenCalledTimes(1);
+      expect(mapped).toHaveBeenCalledTimes(1);
+      const graph = mapped.mock.results[0].value;
+      expect(
+        traversal.mock.instances.filter((owner) => owner === graph),
+      ).toHaveLength(1);
+    } finally {
+      reconstructed.mockRestore();
+      traversal.mockRestore();
+      mapped.mockRestore();
+    }
+  });
+  it.each(["normative-v1", "java-owlapi-5.5.1"])(
+    "preserves an ontology IRI with a nonempty fragment in %s",
+    async (behaviorProfileId) => {
+      const options = { behaviorProfileId };
+      const manager = OWLManager.createOWLOntologyManager(options);
+      const ontology = await read(
+        manager,
+        `Ontology(<https://example.org/ontology#core> <https://example.org/ontology#core-1>
+  Declaration(Class(<https://example.org/ontology#Member>))
+)`,
+      );
+      const target = new StringDocumentTarget();
+      await manager.saveOntology(ontology, OWLDocumentFormats.RDF_XML, target);
+      const output = target.toString();
+      expect(output).toContain('xmlns="https://example.org/ontology#"');
+      const reloaded = await read(
+        OWLManager.createOWLOntologyManager(options),
+        output,
+      );
+      expect(compareOntologies(ontology, reloaded)).toEqual({
+        equal: true,
+        mismatch: null,
+      });
+    },
+  );
+
+  it("retains supported generic property roles without introducing declarations", async () => {
+    const options = { behaviorProfileId: "java-owlapi-5.5.1" };
+    const manager = OWLManager.createOWLOntologyManager(options);
+    const ontology = await read(
+      manager,
+      `Ontology(<urn:rdf-property-test>
+  Declaration(Class(<urn:rdf-property-test:Domain>))
+  AnnotationPropertyDomain(<urn:rdf-property-test:annotation> <urn:rdf-property-test:Domain>)
+  AnnotationAssertion(<urn:rdf-property-test:metadata> <urn:rdf-property-test:annotation> <urn:rdf-property-test:Value>)
+  ObjectPropertyDomain(<urn:rdf-property-test:object> <urn:rdf-property-test:Domain>)
+  ObjectPropertyRange(<urn:rdf-property-test:object> <urn:rdf-property-test:Domain>)
+)`,
+    );
+    const target = new StringDocumentTarget();
+    await manager.saveOntology(ontology, OWLDocumentFormats.RDF_XML, target);
+    const reloader = OWLManager.createOWLOntologyManager(options);
+    const source = new StringDocumentSource(target.toString(), {
+      format: OWLDocumentFormats.RDF_XML,
+    });
+    const reloaded = await reloader.loadOntologyFromOntologyDocument(source, {
+      parsingMode: "compatible",
+    });
+    expect(compareOntologies(ontology, reloaded)).toEqual({
+      equal: true,
+      mismatch: null,
+    });
+  });
+
   it("retains the exhaustive native Java oracle fixture's direct structure", async () => {
     const java = JSON.parse(
       readFileSync(
@@ -112,9 +200,14 @@ describe("manager-selected lossless RDF/XML storage", () => {
       ),
       "utf8",
     );
-    const ontology = await read(OWLManager.createOWLOntologyManager(), rdfxml);
+    const options = { behaviorProfileId: "java-owlapi-5.5.1" };
+    const ontology = await read(
+      OWLManager.createOWLOntologyManager(options),
+      rdfxml,
+      "compatible",
+    );
     const expected = await representableFixture(
-      OWLManager.createOWLOntologyManager(),
+      OWLManager.createOWLOntologyManager(options),
     );
     expect(compareOntologies(expected, ontology)).toEqual({
       equal: true,

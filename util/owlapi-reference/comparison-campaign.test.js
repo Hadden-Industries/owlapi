@@ -1,0 +1,169 @@
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import {
+  assertCampaignResolutions,
+  assertCommittedPackingInputs,
+  assertInstalledCampaignFiles,
+  pinnedConsumerLock,
+} from "./comparison-campaign.mjs";
+import {
+  assertSourceQualificationOutputDirectory,
+  installedContentFiles,
+} from "./comparison-subject.mjs";
+import { sha256 } from "./comparison-evidence.mjs";
+import { captureHarnessIdentity } from "./compare-java-js.mjs";
+import {
+  mkdir,
+  mkdtemp,
+  rm,
+  symlink,
+  unlink,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const repository = fileURLToPath(new URL("../../", import.meta.url));
+
+describe("checkout-local benchmark campaigns", () => {
+  it("rejects an external directory alias leading into tracked source", async () => {
+    const root = await mkdtemp(join(tmpdir(), "owlapi-output-alias-")),
+      alias = join(root, "alias");
+    try {
+      await symlink(
+        join(repository, "util"),
+        alias,
+        process.platform === "win32" ? "junction" : "dir",
+      );
+      expect(() =>
+        assertSourceQualificationOutputDirectory(
+          repository,
+          join(alias, "future", "result"),
+        ),
+      ).toThrow(/Git-ignored/u);
+    } finally {
+      await unlink(alias).catch((e) => {
+        if (e.code !== "ENOENT") throw e;
+      });
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+  it("verifies the original method roster after later harness inputs are added", async () => {
+    expect(
+      await captureHarnessIdentity("1718abca47cd09962ff19fb7faed4897a45e6712"),
+    ).toBe("190220eb84f4a5862d45f593cd37bace97147cff7735cc11a9303821b4a17b5d");
+  });
+  it("detects an omitted tracked package member and a runtime shadow with identical manifest versions", async () => {
+    expect(() =>
+      assertCommittedPackingInputs(
+        { files: ["API.md", "lib/", "!**/*.test.js"] },
+        ["API.md"],
+      ),
+    ).toThrow(/missing/u);
+    expect(() =>
+      assertCommittedPackingInputs({ files: ["lib/", "!**/*.test.js"] }, [
+        "lib/a.test.js",
+      ]),
+    ).not.toThrow();
+    const root = await mkdtemp(join(tmpdir(), "owlapi-runtime-resolution-"));
+    try {
+      const from = "node_modules/issuer",
+        to = "node_modules/dependency",
+        edge = { from, to, name: "dependency" };
+      await mkdir(join(root, to), { recursive: true });
+      await mkdir(join(root, from), { recursive: true });
+      const manifest = '{"name":"dependency","version":"1.0.0"}',
+        implementation = "export default 42;";
+      await writeFile(join(root, to, "package.json"), manifest);
+      await writeFile(join(root, to, "index.js"), implementation);
+      await mkdir(join(root, to, ".bin"));
+      await writeFile(join(root, to, ".bin", "resource"), "shipped");
+      const archive = [
+        [to + "/package.json", sha256(manifest)],
+        [to + "/index.js", sha256(implementation)],
+        [to + "/.bin/resource", sha256("shipped")],
+      ];
+      assertInstalledCampaignFiles(
+        await installedContentFiles(root, [to]),
+        archive,
+      );
+      await writeFile(join(root, to, "index.js"), "export default 7;");
+      const edited = await installedContentFiles(root, [to]);
+      expect(() => assertInstalledCampaignFiles(edited, archive)).toThrow(
+        /Installed content differs/u,
+      );
+      await assertCampaignResolutions(root, [edge]);
+      await mkdir(join(root, "lib", "node_modules"), { recursive: true });
+      await assertCampaignResolutions(
+        root,
+        [
+          {
+            from: "lib",
+            name: "absent-optional",
+            to: "node_modules/absent-optional",
+          },
+        ],
+        new Set([to]),
+      );
+      await mkdir(join(root, from, to), { recursive: true });
+      await expect(assertCampaignResolutions(root, [edge])).rejects.toThrow(
+        /pinned occurrence/u,
+      );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+  it("binds the package alias without changing the versions, placements or integrity pins from Git", () => {
+    const entries = {
+      "node_modules/probe": {
+        version: "1.3.0",
+        resolved: "https://registry.example/probe.tgz",
+        integrity: "sha512-probe",
+      },
+    };
+    const manifest = {
+      name: "@example/owlapi",
+      version: "1.0.0",
+      license: "MIT",
+      dependencies: { probe: "^1.2.0" },
+    };
+    const lock = pinnedConsumerLock({ entries, manifest }, "sha512-subject");
+    expect(lock.packages["node_modules/probe"]).toEqual(
+      entries["node_modules/probe"],
+    );
+    expect(lock.packages["node_modules/owlapi"]).toMatchObject({
+      name: manifest.name,
+      version: manifest.version,
+      integrity: "sha512-subject",
+    });
+    expect(lock.packages[""].dependencies).toEqual({
+      owlapi: "file:package.tgz",
+    });
+  });
+  it("scopes an ontology to four pinned configurations through the shared CLI", () => {
+    const child = spawnSync(
+      process.execPath,
+      [
+        "util/owlapi-reference/compare-java-js.mjs",
+        "list",
+        "--suite",
+        "paired-corpus",
+        "--input",
+        "w3c-time-gregorian",
+        "--attempt",
+        "representative-root",
+      ],
+      { cwd: repository, encoding: "utf8", windowsHide: true },
+    );
+    expect({ status: child.status, error: child.stderr }).toEqual({
+      status: 0,
+      error: "",
+    });
+    const rows = JSON.parse(child.stdout).cases;
+    expect(rows).toHaveLength(4);
+    expect(new Set(rows.map((c) => c.input.sha256)).size).toBe(1);
+    expect(
+      new Set(rows.map((c) => c.behaviorProfileId + "/" + c.parsingMode)).size,
+    ).toBe(4);
+  });
+});

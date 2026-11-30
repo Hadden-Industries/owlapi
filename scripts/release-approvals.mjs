@@ -1,9 +1,10 @@
+import { REPOSITORY as repository } from "./release-identity.mjs";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 import { GitHubReleaseClient } from "./github-release.mjs";
 import { sha256Buffer } from "./release-file-utils.mjs";
-import { crc32 } from "node:zlib";
+import * as zlib from "node:zlib";
 import { readZipArchiveFilesWith } from "./release-zip-core.mjs";
 
 import {
@@ -14,11 +15,10 @@ import {
 import { isDeepStrictEqual } from "node:util";
 import { RECOVERY_JOBS } from "./rc3-recovery-policy.mjs";
 
-const repository = "Hadden-Industries/owlapi";
 // Producer tooling runs on the policy-owned Node, including the dependency-free
 // publisher. The consumer ZIP adapter intentionally supports older Node versions.
 const readZipArchiveFiles = (archive) =>
-  readZipArchiveFilesWith(archive, { crc32 });
+  readZipArchiveFilesWith(archive, { crc32: zlib.crc32 });
 const gateJobs = {
   "release-manual": "Release / tag accepted",
   "npm-release": "Release / npm trusted publisher",
@@ -148,9 +148,22 @@ const limitedBytes = async (response, limit) => {
   return Buffer.concat(chunks);
 };
 
-export const downloadReleaseArtifact = async (client, artifact) => {
-  const signal = AbortSignal.timeout(60000);
-  const redirect = await fetch(
+export const downloadReleaseArtifact = async (
+  client,
+  artifact,
+  maximumBytes = 1024 * 1024,
+  { deadline = performance.now() + 60_000, fetchImpl = fetch } = {},
+) => {
+  requireFact(
+    Number.isSafeInteger(maximumBytes) &&
+      maximumBytes > 0 &&
+      maximumBytes <= 64 * 1024 * 1024,
+    "Invalid artifact byte limit",
+  );
+  const remaining = Math.floor(deadline - performance.now());
+  requireFact(remaining > 0, "Original artifact download deadline elapsed.");
+  const signal = AbortSignal.timeout(Math.min(60_000, remaining));
+  const redirect = await fetchImpl(
     `${client.apiRoot}/actions/artifacts/${artifact.id}/zip`,
     { redirect: "manual", headers: client.headers(), signal },
   );
@@ -159,18 +172,21 @@ export const downloadReleaseArtifact = async (client, artifact) => {
     "Approval artifact API did not return the expected redirect.",
   );
   const url = new URL(redirect.headers.get("location"));
+  const azure = url.hostname.endsWith(".blob.core.windows.net");
   requireFact(
     url.protocol === "https:" &&
       !url.username &&
       !url.password &&
-      (url.hostname.endsWith(".blob.core.windows.net") ||
+      !url.port &&
+      !url.hash &&
+      ((azure && url.pathname.startsWith("/actions-results/")) ||
         url.hostname.endsWith(".actions.githubusercontent.com")),
     "Unapproved approval artifact storage origin.",
   );
   // The authenticated API digest binds the archive; credentials never go to storage.
   return limitedBytes(
-    await fetch(url, { redirect: "error", signal }),
-    1024 * 1024,
+    await fetchImpl(url, { redirect: "error", signal }),
+    maximumBytes,
   );
 };
 

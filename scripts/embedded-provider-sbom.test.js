@@ -42,7 +42,10 @@ test("the SBOM includes all executable provider contributors and retains ordinar
     "jsonld@9.0.0",
     "lru-cache@6.0.0",
     "rdf-canonize@5.0.0",
-    "rolldown@1.2.18",
+    "rolldown@" +
+      JSON.parse(
+        readFileSync(resolve(repositoryRoot, "package-lock.json"), "utf8"),
+      ).packages["node_modules/rolldown"].version,
     "setimmediate@1.0.5",
     "yallist@4.0.0",
   ]);
@@ -55,8 +58,11 @@ test("the SBOM includes all executable provider contributors and retains ordinar
     },
   ]);
   expect(
-    provider.components.find(({ name }) => name === "jsonld").pedigree.patches,
-  ).toHaveLength(2);
+    provider.components
+      .find(({ name }) => name === "jsonld")
+      .pedigree.patches.map((patch) => JSON.parse(patch.diff.text.content).path)
+      .sort(),
+  ).toEqual(["lib/ContextResolver.js", "lib/jsonld.js", "lib/toRdf.js"]);
   expect(
     provider.components.find(({ name }) => name === "rolldown").licenses,
   ).toEqual([{ license: { id: "MIT" } }]);

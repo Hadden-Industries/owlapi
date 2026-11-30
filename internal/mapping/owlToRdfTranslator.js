@@ -1,8 +1,12 @@
 import { repeatSingleton } from "../model/setConstructs.js";
-import { ResourceLimitError } from "../../io/errors.js";
+import {
+  OWLOntologyStorageError,
+  ResourceLimitError,
+} from "../../io/errors.js";
 import {
   ANNOTATION_VALUE_KINDS,
   AXIOM_KINDS,
+  AXIOM_KINDS_WITH_SWRL,
   CLASS_EXPRESSION_KINDS,
   DATA_PROPERTY_EXPRESSION_KINDS,
   DATA_RANGE_KINDS,
@@ -22,18 +26,31 @@ import {
   dispatchObjectPropertyExpression,
 } from "../../model/dispatch.js";
 import { rdfDataFactory, rdfDatasetFactory } from "../rdfjs/environment.js";
+import { CompactRdfGraph } from "../rdfjs/compactRdfGraph.js";
 import {
   OWL_VOCABULARY,
   RDF_NAMESPACE,
   RDF_VOCABULARY,
   RDFS_VOCABULARY,
   XSD_VOCABULARY,
+  SWRL_VOCABULARY as SWRL,
+  isSwrlStructuralProperty,
 } from "../rdfjs/vocabulary.js";
 
 import { RDF_GRAPH_TERM_TYPES } from "../rdfjs/termPolicy.js";
 const GRAPH_TERM_TYPES = new Set(RDF_GRAPH_TERM_TYPES);
 const RDF_PLAIN_LITERAL = `${RDF_NAMESPACE}PlainLiteral`;
 import { ENTITY_DECLARATION_TYPES } from "./entityDeclarations.js";
+
+const swrlAtomTypes = new Map([
+  [OWLObjectKind.SWRL_CLASS_ATOM, SWRL.ClassAtom],
+  [OWLObjectKind.SWRL_OBJECT_PROPERTY_ATOM, SWRL.IndividualPropertyAtom],
+  [OWLObjectKind.SWRL_SAME_INDIVIDUAL_ATOM, SWRL.SameIndividualAtom],
+  [
+    OWLObjectKind.SWRL_DIFFERENT_INDIVIDUALS_ATOM,
+    SWRL.DifferentIndividualsAtom,
+  ],
+]);
 
 const requireMethod = (value, method, name) => {
   if (typeof value?.[method] !== "function") {
@@ -95,16 +112,26 @@ class TranslationSession {
   #emittedQuads = 0;
   #anonymousIndividuals = new Map();
   #axiomHandlers;
+  #axiomKinds;
   #classExpressionHandlers;
   #dataFactory;
   #dataPropertyExpressionHandlers;
   #dataRangeHandlers;
   #dataset;
   #graph;
+  #hasSwrlRule = false;
+  #hasOrdinarySwrlVariableType = false;
   #individualHandlers;
   #objectPropertyExpressionHandlers;
 
-  constructor({ dataFactory, dataset, graph, maxQuads }) {
+  constructor({
+    dataFactory,
+    dataset,
+    graph,
+    maxQuads,
+    supportsScopedSwrl = false,
+  }) {
+    this.#axiomKinds = supportsScopedSwrl ? AXIOM_KINDS_WITH_SWRL : AXIOM_KINDS;
     this.#maxQuads = maxQuads;
     this.#dataFactory = dataFactory;
     this.#dataset = dataset;
@@ -253,6 +280,9 @@ class TranslationSession {
 
     this.#axiomHandlers = assertCompleteHandlers(
       {
+        ...(supportsScopedSwrl
+          ? { [OWLObjectKind.SWRL_RULE]: (rule) => this.#mapSwrlRule(rule) }
+          : {}),
         [OWLObjectKind.DECLARATION_AXIOM]: (axiom) =>
           this.#mapDeclarationAxiom(axiom),
         [OWLObjectKind.SUBCLASS_OF_AXIOM]: (axiom) =>
@@ -485,13 +515,13 @@ class TranslationSession {
             axiom.annotations,
           ),
       },
-      AXIOM_KINDS,
+      this.#axiomKinds,
       "axiom",
     );
   }
 
-  translateOntology(ontology) {
-    const ontologyID = ontology.getOntologyID();
+  translateOntology(ontology, direct) {
+    const ontologyID = direct ? direct.ontologyID : ontology.getOntologyID();
     const ontologyNode = ontologyID.ontologyIRI
       ? this.#namedNode(ontologyID.ontologyIRI.value)
       : this.#dataFactory.blankNode();
@@ -508,16 +538,21 @@ class TranslationSession {
         this.#namedNode(ontologyID.versionIRI.value),
       );
     }
-    for (const declaration of ontology.getImportsDeclarations()) {
+    for (const declaration of direct
+      ? direct.imports
+      : ontology.getImportsDeclarations()) {
       this.#add(
         ontologyNode,
         OWL_VOCABULARY.imports,
         this.#namedNode(declaration.iri.value),
       );
     }
-    this.#addAnnotations(ontologyNode, ontology.getAnnotations());
-    for (const axiom of ontology.getAxioms()) {
-      dispatchAxiom(axiom, this.#axiomHandlers);
+    this.#addAnnotations(
+      ontologyNode,
+      direct ? direct.annotations : ontology.getAnnotations(),
+    );
+    for (const axiom of direct ? direct.axioms : ontology.getAxioms()) {
+      dispatchAxiom(axiom, this.#axiomHandlers, this.#axiomKinds);
     }
 
     anonymousIndividualNodes.set(
@@ -985,10 +1020,75 @@ class TranslationSession {
     );
   }
 
-  #createList(items) {
+  #mapSwrlRule(rule) {
+    this.#hasSwrlRule = true;
+    if (this.#hasOrdinarySwrlVariableType) {
+      this.#rejectSwrlTypeCollision(SWRL.Variable);
+    }
+    for (const annotation of rule.annotations) {
+      const predicate = annotation.property.iri.value;
+      if (
+        predicate === RDF_VOCABULARY.type ||
+        isSwrlStructuralProperty(predicate)
+      )
+        throw new OWLOntologyStorageError(
+          "A rule annotation collides with an RDF structural predicate",
+          {
+            reason: "ONTOLOGY_NOT_REPRESENTABLE",
+            predicate,
+          },
+        );
+    }
+    const node = this.#dataFactory.blankNode();
+    this.#addSwrlType(node, SWRL.Imp);
+    const variable = (argument) => {
+      const iri = this.#namedNode(argument.iri.value);
+      this.#addSwrlType(iri, SWRL.Variable);
+      return iri;
+    };
+    const atom = (value) => {
+      const isClass = value.kind === OWLObjectKind.SWRL_CLASS_ATOM;
+      const result = this.#typedBlankNode(swrlAtomTypes.get(value.kind));
+      if (isClass)
+        this.#add(
+          result,
+          SWRL.classPredicate,
+          this.#mapClassExpression(value.predicate),
+        );
+      else if (value.kind === OWLObjectKind.SWRL_OBJECT_PROPERTY_ATOM)
+        this.#add(
+          result,
+          SWRL.propertyPredicate,
+          this.#namedNode(value.predicate.iri.value),
+        );
+      this.#add(
+        result,
+        SWRL.argument1,
+        variable(isClass ? value.argument : value.firstArgument),
+      );
+      if (!isClass)
+        this.#add(result, SWRL.argument2, variable(value.secondArgument));
+      return result;
+    };
+    this.#add(
+      node,
+      SWRL.body,
+      this.#createList(rule.body.map(atom), SWRL.AtomList),
+    );
+    this.#add(
+      node,
+      SWRL.head,
+      this.#createList(rule.head.map(atom), SWRL.AtomList),
+    );
+    this.#addAnnotations(node, rule.annotations);
+  }
+
+  #createList(items, cellType) {
     let tail = this.#namedNode(RDF_VOCABULARY.nil);
     for (let index = items.length - 1; index >= 0; index -= 1) {
-      const head = this.#dataFactory.blankNode();
+      const head = cellType
+        ? this.#typedBlankNode(cellType)
+        : this.#dataFactory.blankNode();
       this.#add(head, RDF_VOCABULARY.first, items[index]);
       this.#add(head, RDF_VOCABULARY.rest, tail);
       tail = head;
@@ -1034,18 +1134,48 @@ class TranslationSession {
     this.#addAnnotations(annotationNode, annotation.annotations);
   }
 
+  #rejectSwrlTypeCollision(type) {
+    throw new OWLOntologyStorageError(
+      "An ordinary RDF statement collides with a SWRL structural type",
+      { reason: "ONTOLOGY_NOT_REPRESENTABLE", type },
+    );
+  }
+
+  #addSwrlType(subject, type) {
+    return this.#addQuad(
+      subject,
+      this.#namedNode(RDF_VOCABULARY.type),
+      this.#namedNode(type),
+    );
+  }
+
   #add(subject, predicate, object) {
+    const predicateNode =
+      typeof predicate === "string" ? this.#namedNode(predicate) : predicate;
+    if (
+      this.#axiomKinds === AXIOM_KINDS_WITH_SWRL &&
+      predicateNode.value === RDF_VOCABULARY.type &&
+      object.termType === "NamedNode"
+    ) {
+      if (object.value === SWRL.Imp) this.#rejectSwrlTypeCollision(SWRL.Imp);
+      if (object.value === SWRL.Variable && subject.termType === "NamedNode") {
+        if (this.#hasSwrlRule) this.#rejectSwrlTypeCollision(SWRL.Variable);
+        this.#hasOrdinarySwrlVariableType = true;
+      }
+    }
+    return this.#addQuad(subject, predicateNode, object);
+  }
+
+  #addQuad(subject, predicate, object) {
     this.#emittedQuads++;
     if (this.#maxQuads !== undefined && this.#emittedQuads > this.#maxQuads)
       throw new ResourceLimitError("OWL-to-RDF quad limit exceeded", {
         resource: "maxQuads",
         limit: this.#maxQuads,
       });
-    const predicateNode =
-      typeof predicate === "string" ? this.#namedNode(predicate) : predicate;
     const quad = this.#dataFactory.quad(
       subject,
-      predicateNode,
+      predicate,
       object,
       this.#graph,
     );
@@ -1119,5 +1249,22 @@ export class OwlToRdfTranslator {
       graph,
       maxQuads,
     }).translateOntology(ontology);
+  }
+
+  /** A writer owns its compact graph and may add syntax-required role declarations before sealing. */
+  translateForStorage(
+    ontology,
+    { maxQuads, complete, supportsScopedSwrl } = {},
+  ) {
+    const dataset = new CompactRdfGraph();
+    new TranslationSession({
+      dataFactory: this.#dataFactory,
+      dataset,
+      graph: this.#dataFactory.defaultGraph(),
+      maxQuads,
+      supportsScopedSwrl,
+    }).translateOntology(ontology, ontology.direct);
+    complete?.(dataset);
+    return dataset.seal();
   }
 }

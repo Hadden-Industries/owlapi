@@ -3,37 +3,14 @@ import { OWLManager } from "../../../apibinding/index.js";
 import { OWLDocumentFormats } from "../../../formats/index.js";
 import { StringDocumentSource } from "../../../io/index.js";
 import { OWLOntologyLoaderConfiguration } from "../../../model/index.js";
+import {
+  jsonLdFirstStructureDocuments,
+  recordedJsonLdContexts,
+} from "../../../util/owlapi-reference/comparison-jsonld.mjs";
 import processor from "./provider/jsonld.js";
 
 const behaviorProfileId = "java-owlapi-5.5.1";
-// Independent constants observed from the released RDF4J provider.
-const allowed = [
-  "http://schema.org/",
-  "http://www.w3.org/ns/activitystreams.jsonld",
-  "http://www.w3.org/ns/anno.jsonld",
-  "http://www.w3.org/ns/hydra/context.jsonld",
-  "http://www.w3.org/ns/ldp.jsonld",
-  "http://www.w3.org/ns/oa.jsonld",
-  "http://xmlns.com/foaf/spec/index.jsonld",
-  "https://auto.schema.org/",
-  "https://bib.schema.org/",
-  "https://geojson.org/geojson-ld/geojson-context.jsonld",
-  "https://health-lifesci.schema.org/",
-  "https://pending.schema.org/",
-  "https://project-open-data.cio.gov/v1.1/schema/catalog.jsonld",
-  "https://schema.org/",
-  "https://schema.org/docs/jsonldcontext.jsonld",
-  "https://schema.org/version/latest/schemaorg-all-http.jsonld",
-  "https://schema.org/version/latest/schemaorg-all-https.jsonld",
-  "https://schema.org/version/latest/schemaorg-all.jsonld",
-  "https://schema.org/version/latest/schemaorg-current-http.jsonld",
-  "https://schema.org/version/latest/schemaorg-current-https.jsonld",
-  "https://schema.org/version/latest/schemaorg-current.jsonld",
-  "https://w3c.github.io/json-ld-rc/context.jsonld",
-  "https://w3id.org/security/v1",
-  "https://www.w3.org/2018/credentials/v1",
-  "https://www.w3.org/2019/wot/td/v1",
-];
+const allowed = recordedJsonLdContexts();
 const context = {
   "@vocab": "urn:jsonld:",
   owl: "http://www.w3.org/2002/07/owl#",
@@ -54,8 +31,9 @@ const load = (loader, document = source()) =>
   }).loadOntologyFromOntologyDocument(document);
 
 test("Java consumes the first complete JSON structure while normative rejects trailing content", async () => {
-  const text =
-    '{"@id":"urn:jsonld:A","@type":"http://www.w3.org/2002/07/owl#Class"} trailing-content';
+  const { text } = jsonLdFirstStructureDocuments.find(
+    ({ id }) => id === "trailing-text",
+  );
   const document = new StringDocumentSource(text, {
     format: OWLDocumentFormats.JSON_LD,
   });
@@ -68,7 +46,10 @@ test("Java consumes the first complete JSON structure while normative rejects tr
 });
 
 test("Java rejects malformed JSON inside its first structure even when trailing content is ignored", async () => {
-  const document = new StringDocumentSource('{"@id": "urn:jsonld:A",} {}', {
+  const { text } = jsonLdFirstStructureDocuments.find(
+    ({ id }) => id === "invalid-first-object",
+  );
+  const document = new StringDocumentSource(text, {
     format: OWLDocumentFormats.JSON_LD,
   });
   await expect(load(undefined, document)).rejects.toThrow();
@@ -312,3 +293,100 @@ test.each([
     }
   },
 );
+
+describe("Java context subscribers", () => {
+  const withConfig = (loader, settings) =>
+    OWLManager.createOWLOntologyManager({
+      behaviorProfileId,
+      documentLoader: loader,
+    }).loadOntologyFromOntologyDocument(
+      source(),
+      new OWLOntologyLoaderConfiguration({ behaviorProfileId, ...settings }),
+    );
+  const valid = JSON.stringify({ "@context": context });
+  it("keeps a compatible remaining subscriber alive and retires the last one", async () => {
+    const first = Promise.withResolvers(),
+      started = Promise.withResolvers(),
+      signals = [];
+    const loader = {
+      load: jest.fn((_iri, { signal }) => {
+        signals.push(signal);
+        started.resolve();
+        return first.promise;
+      }),
+    };
+    const a = new AbortController(),
+      b = new AbortController();
+    const left = withConfig(loader, { signal: a.signal }).catch((e) => e);
+    await started.promise;
+    const right = withConfig(loader, { signal: b.signal }).catch((e) => e);
+    await new Promise(setImmediate);
+    expect(loader.load).toHaveBeenCalledTimes(1);
+    a.abort();
+    expect((await left).name).toBe("AbortError");
+    expect(signals[0]?.aborted).toBe(false);
+    b.abort();
+    expect((await right).name).toBe("AbortError");
+    expect(signals[0]?.aborted).toBe(true);
+    loader.load.mockResolvedValueOnce(valid);
+    const resumed = withConfig(loader, {});
+    await new Promise(setImmediate);
+    first.resolve('{"@context":null}');
+    expect((await resumed).getAxiomCount()).toBe(1);
+    expect((await withConfig(loader, {})).getAxiomCount()).toBe(1);
+    expect(loader.load).toHaveBeenCalledTimes(2);
+  });
+  it("separates pending acquisitions with different byte limits and rechecks completed hits", async () => {
+    const delayed = Promise.withResolvers(),
+      started = Promise.withResolvers();
+    const loader = {
+      load: jest.fn((_iri, { config }) => {
+        started.resolve();
+        return config.maxRemoteDocumentBytes === 1 ? delayed.promise : valid;
+      }),
+    };
+    const small = withConfig(loader, { maxRemoteDocumentBytes: 1 }).catch(
+      (e) => e,
+    );
+    await started.promise;
+    const large = withConfig(loader, { maxRemoteDocumentBytes: 1024 });
+    await new Promise(setImmediate);
+    delayed.resolve(valid);
+    expect((await large).getAxiomCount()).toBe(1);
+    expect(await small).toMatchObject({ resource: "maxRemoteDocumentBytes" });
+    expect(loader.load).toHaveBeenCalledTimes(2);
+    await expect(
+      withConfig(loader, { maxRemoteDocumentBytes: 1 }),
+    ).rejects.toMatchObject({ resource: "maxRemoteDocumentBytes" });
+    expect(loader.load).toHaveBeenCalledTimes(2);
+  });
+});
+
+test("a remaining Java subscriber completes after the original caller cancels", async () => {
+  const controller = new AbortController(),
+    ready = Promise.withResolvers(),
+    document = Promise.withResolvers();
+  const loader = {
+    load: jest.fn(() => {
+      ready.resolve();
+      return document.promise;
+    }),
+  };
+  const parse = (signal) =>
+    OWLManager.createOWLOntologyManager({
+      behaviorProfileId,
+      documentLoader: loader,
+    }).loadOntologyFromOntologyDocument(
+      source(),
+      new OWLOntologyLoaderConfiguration({ behaviorProfileId, signal }),
+    );
+  const first = parse(controller.signal).catch((error) => error);
+  await ready.promise;
+  const remaining = parse(new AbortController().signal);
+  await new Promise(setImmediate);
+  controller.abort();
+  expect((await first).name).toBe("AbortError");
+  document.resolve(JSON.stringify({ "@context": context }));
+  expect((await remaining).getAxiomCount()).toBe(1);
+  expect(loader.load).toHaveBeenCalledTimes(1);
+});

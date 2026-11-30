@@ -1,15 +1,23 @@
 {
   "schemaVersion": 1,
   "uv": {
-    "version": "0.13.7",
+    "version": "0.13.10",
     "assets": {
       "win32": {
         "file": "uv-x86_64-pc-windows-msvc.zip",
-        "sha256": "0cdc5b38fe5a8168ed6a25814f5ba43c21d313dd3187314fccb37b7cec46e021"
+        "sha256": "297b3881fe1adfb922becc2c1613202abb41dc83ea5ff43d472aa087ca1f8683"
       },
       "linux": {
         "file": "uv-x86_64-unknown-linux-gnu.tar.gz",
-        "sha256": "c5221ff41b7892bfc223543883600125f6a47fe845093e0f5bdff4f359196d83"
+        "sha256": "bf65ac1a0af10f92c522d91ac096c7c0a39657647b155577e7836c2cbbb4526c"
+      }
+    }
+  },
+  "actionlint": {
+    "version": "1.7.12",
+    "assets": {
+      "linux": {
+        "sha256": "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
       }
     }
   }

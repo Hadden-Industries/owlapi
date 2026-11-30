@@ -59,7 +59,8 @@ export const assertReleaseAssetSubset = ({ assets, expected }) => {
       !required ||
       observedNames.has(asset.name) ||
       asset.size !== required.bytes ||
-      asset.digest !== `sha256:${required.sha256}`
+      asset.digest !== `sha256:${required.sha256}` ||
+      (required.id !== undefined && asset.id !== required.id)
     ) {
       throw new Error(
         "The draft contains an unexpected or conflicting GitHub release asset.",
@@ -126,16 +127,17 @@ export class GitHubReleaseClient {
     };
   }
 
-  async read(path, { accept404 = false } = {}) {
+  async read(path, { accept404 = false, ...options } = {}) {
     const read =
       this.reader ??
       createRepositoryReader({
+        ...(options.retryArtifact404 ? { now: () => performance.now() } : {}),
         ...this.readOptions,
         repository: this.repository,
         token: this.token,
       });
     try {
-      return await read(path);
+      return await read(path, options);
     } catch (error) {
       if (accept404 && error.httpStatus === 404) return null;
       throw error;
@@ -147,7 +149,10 @@ export class GitHubReleaseClient {
    * HTTP results are deliberately reported as ambiguous so the caller can only
    * reconcile through a read; this method never retries a mutation.
    */
-  async write(path, { method, body, headers = {}, upload = false }) {
+  async write(
+    path,
+    { method, body, headers = {}, upload = false, expectedStatus },
+  ) {
     if (!path.startsWith("/")) {
       throw new Error("GitHub writes must use a repository-relative API path.");
     }
@@ -157,8 +162,12 @@ export class GitHubReleaseClient {
         method,
         headers: this.headers(headers),
         body,
+        redirect: "error",
+        signal: AbortSignal.timeout(30_000),
       });
       if (response.ok) {
+        if (expectedStatus !== undefined && response.status !== expectedStatus)
+          return { state: "AMBIGUOUS", status: response.status };
         return {
           state: "CONFIRMED",
           value: response.status === 204 ? null : await response.json(),

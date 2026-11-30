@@ -21,6 +21,8 @@ import {
 } from "./model/index.js";
 import { verifyLocalReleaseTag } from "./scripts/verify-release-tag.mjs";
 import { stableJson } from "./scripts/canonical-json.mjs";
+import { CI_RUNTIME } from "./scripts/runtime-policy.mjs";
+import { BENCHMARK_DEFINITIONS } from "./util/benchmark-owlapi-java-parity.mjs";
 import { refreshReviewFacts } from "./util/refresh-review-facts.mjs";
 
 const require = createRequire(import.meta.url);
@@ -641,7 +643,7 @@ describe("owlapi governance artifacts", () => {
     ).toBe(true);
   });
 
-  it("maps the approved Phase 21 bindings and separately authorized RDF metadata", async () => {
+  it("maps the approved Phase 21 bindings and subsequent public additions", async () => {
     const ledger = readJson(
       "./docs/compatibility/java-api-parity-decisions.json",
     );
@@ -751,6 +753,20 @@ describe("owlapi governance artifacts", () => {
         let expected = firstReleaseRetargetedBindings.has(prior.id)
           ? { ...mappedPrior, firstPublicReleaseTarget: "0.1.0-rc.1" }
           : mappedPrior;
+        // The supported structural SWRL subset adds its own inspectable kinds.
+        if (prior.id === "model.OWLObjectKind")
+          expected = {
+            ...expected,
+            supportedMembers: [
+              ...expected.supportedMembers,
+              "SWRL_RULE",
+              "SWRL_CLASS_ATOM",
+              "SWRL_OBJECT_PROPERTY_ATOM",
+              "SWRL_VARIABLE",
+              "SWRL_SAME_INDIVIDUAL_ATOM",
+              "SWRL_DIFFERENT_INDIVIDUALS_ATOM",
+            ].sort(),
+          };
         // The separate Canonical VOWL prerequisite authorization adds exactly
         // this source reader; it does not amend the historical Phase 21 set.
         if (prior.id === "io.StringDocumentSource")
@@ -808,6 +824,18 @@ describe("owlapi governance artifacts", () => {
         // tests and the current ledger govern their semantics.
         const behaviorFields =
           {
+            "model.dispatchAxiom": [
+              "callShapes",
+              "capabilityIds",
+              "semanticQualifications",
+              "verification",
+            ],
+            "model.dispatchOwlObject": [
+              "callShapes",
+              "capabilityIds",
+              "semanticQualifications",
+              "verification",
+            ],
             "apibinding.OWLManager": ["capabilityIds", "progress"],
             "model.OWLDataFactory": [
               "supportedMembers",
@@ -858,8 +886,12 @@ describe("owlapi governance artifacts", () => {
       ).toEqual(
         [
           ...ledger.phase21.publicBindings,
+          "model.AXIOM_KINDS_WITH_SWRL",
+          "model.OWL_OBJECT_KINDS_WITH_SWRL",
           "io.RDFOntologyHeaderStatus",
           "io.RDFParserMetaData",
+          "io.StreamDocumentSource",
+          "io.StreamDocumentTarget",
           "profiles.OWL2DLProfile",
           "profiles.OWLProfileReport",
           "model.OWLOntologyWriterConfiguration",
@@ -1428,13 +1460,26 @@ describe("owlapi governance artifacts", () => {
     }
   });
 
-  it("uses the governed resource budgets as loader defaults", () => {
-    const budget = readJson("./docs/performance/resource-budgets.json");
+  it("publishes the loader defaults and distinguishes the detection window from input and XML byte limits", () => {
+    const { limits } = readJson("./docs/performance/resource-budgets.json");
     const configuration = OWLOntologyLoaderConfiguration.defaults();
 
-    for (const [name, { value }] of Object.entries(budget.limits)) {
+    for (const [name, { value }] of Object.entries(limits)) {
       expect(configuration[name]).toBe(value);
     }
+    expect(limits.maxSniffBytes).toMatchObject({
+      unit: "bytes",
+      outcome: expect.stringMatching(/\S/u),
+    });
+    expect(limits.maxSniffBytes).not.toHaveProperty("failure");
+    for (const limit of [
+      limits.maxInputBytes,
+      limits.maxEntityReplacementLength,
+    ])
+      expect(limit).toMatchObject({
+        unit: "bytes",
+        failure: "RESOURCE_LIMIT_EXCEEDED",
+      });
   });
 
   it("gives every legacy migration artifact a governed disposition", () => {
@@ -1594,8 +1639,13 @@ describe("owlapi governance artifacts", () => {
       );
       expect(record.normativePublicSources.length).toBeGreaterThan(0);
       expect(record.compatibilityReferences.length).toBeGreaterThan(0);
+      const releasedJavaReference = [
+        "JAVA-PEAK-MEMORY-AND-STREAM-IO-2026-11-24",
+        "RDFXML-CORPUS-STREAMING-2026-11-23",
+        "RDF-REPEATED-EXPRESSIONS-2026-11-23",
+      ].includes(record.decisionRef);
       expect(record.referenceOwlapiRevision).toBe(
-        record.phase === 25
+        record.phase === 25 || releasedJavaReference
           ? "f760b3a4c107c6d5f90f856e5680c39b18af646f"
           : record.id === "RDFXML-PREFIX-FORMAT" || record.id.startsWith("RC2-")
             ? "b61ebe2da83daceebb3e7ba7afbd2582c9240c33"
@@ -1623,6 +1673,7 @@ describe("owlapi governance artifacts", () => {
       "internal/parsing/functional/descriptor.js",
       "internal/parsing/functional/lexer.js",
       "internal/parsing/functional/parser.js",
+      "internal/parsing/functional/streamLexer.js",
     ]);
     expect(
       records
@@ -1643,6 +1694,8 @@ describe("owlapi governance artifacts", () => {
       "internal/parsing/owlxml/descriptor.js",
       "internal/parsing/owlxml/grammar.js",
       "internal/parsing/owlxml/parser.js",
+      "internal/parsing/owlxml/streamDocument.js",
+      "internal/parsing/xml/xmlChunkTokens.js",
       "internal/parsing/xml/xmlEntityPolicy.js",
       "internal/parsing/xml/xmlParserAdapter.js",
     ]);
@@ -1654,6 +1707,7 @@ describe("owlapi governance artifacts", () => {
     ).toEqual([
       "internal/mapping/rdfReadView.js",
       "internal/mapping/rdfToOwlTranslator.js",
+      "internal/mapping/repeatedClassExpression.js",
       "internal/rdfjs/vocabulary.js",
     ]);
     expect(
@@ -1664,6 +1718,7 @@ describe("owlapi governance artifacts", () => {
     ).toEqual([
       "internal/parsing/rdfxml/descriptor.js",
       "internal/parsing/rdfxml/parser.js",
+      "internal/parsing/rdfxml/rdfXmlStreamPreparation.js",
       "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js",
     ]);
     expect(
@@ -1703,6 +1758,21 @@ describe("owlapi governance artifacts", () => {
       expect(research.productionUse).toMatch(/No implementation text|None\./);
       expect(research.evidence).toBeTruthy();
     }
+  });
+
+  it.each([
+    "compatibility-research.md",
+    "evidence.json",
+    "gap-closure-research.md",
+    "gap-closure-evidence.json",
+  ])("preserves the October Java research edition of %s", (suffix) => {
+    const directory = "./docs/compatibility/research/java-api-behavior/";
+    const { artifacts } = readJson(`${directory}manifest.json`);
+    const path = `2026-10-13-owlapi-api-behavior-${suffix}`;
+    const bytes = readFileSync(new URL(directory + path, import.meta.url));
+    expect({ path, bytes: bytes.length, sha256: sha256(bytes) }).toEqual(
+      artifacts.find((entry) => entry.path === path),
+    );
   });
 
   it("pins immutable external and behavioral reference revisions", () => {
@@ -2036,6 +2106,7 @@ describe("owlapi governance artifacts", () => {
         .sort();
       expect(registeredExports).toEqual(Object.keys(moduleNamespace).sort());
     }
+    // The signed rc.3 source at 17cdb60b3a29 already owns these first-release targets.
     for (const id of [
       "io/node.NodeDocumentLoader",
       "model/parameters.ChangeApplied",
@@ -2043,11 +2114,35 @@ describe("owlapi governance artifacts", () => {
       expect(
         registry.bindings.find((binding) => binding.id === id)
           .firstPublicReleaseTarget,
-      ).toBe(packageJson.version);
+      ).toBe("0.1.0-rc.3");
     expect(
       registry.namespaces.find((namespace) => namespace.id === "io/node")
         .firstPublicReleaseTarget,
-    ).toBe(packageJson.version);
+    ).toBe("0.1.0-rc.3");
+    for (const [name, domain] of [
+      ["dispatchAxiom", "AXIOM_KINDS"],
+      ["dispatchOwlObject", "OWL_OBJECT_KINDS"],
+    ]) {
+      const visitor = registry.bindings.find(
+        ({ jsExport }) => jsExport === name,
+      );
+      expect(visitor.callShapes).toEqual([
+        `${name}(value, handlers)`,
+        `${name}(value, handlers, ${domain}_WITH_SWRL)`,
+      ]);
+      expect(visitor.capabilityIds).toContain("swrl.java-structural-subset");
+      expect(visitor.verification).toContain("model/scopedSwrl.test.js");
+    }
+    for (const id of [
+      "io.StreamDocumentSource",
+      "io.StreamDocumentTarget",
+      "model.AXIOM_KINDS_WITH_SWRL",
+      "model.OWL_OBJECT_KINDS_WITH_SWRL",
+    ])
+      expect(
+        registry.bindings.find((binding) => binding.id === id)
+          .firstPublicReleaseTarget,
+      ).toBe("0.1.0");
     for (const forbidden of [
       "prototype.getAnnotatedAxiom",
       "prototype.getAxiomWithoutAnnotations",
@@ -2118,7 +2213,7 @@ describe("owlapi governance artifacts", () => {
     );
     expect(delta).toContain(`Current registry SHA-256: \`${digest}\``);
     expect(delta).toContain(
-      `Performance coverage SHA-256: \`${sha256(readFileSync(new URL("./docs/performance/java-api-benchmark-coverage.json", import.meta.url)))}\``,
+      `Shared API workload definitions have SHA-256 \`${sha256(stableJson(BENCHMARK_DEFINITIONS))}\``,
     );
     for (const path of ["API.md", "docs/compatibility/java-api-surface.md"]) {
       const view = readFileSync(new URL(`./${path}`, import.meta.url), "utf8");
@@ -2187,25 +2282,25 @@ The private JSON-LD provider bundle reuses jsonld 9.0.0 and its bundled
 dependencies, with a generated Rolldown runtime. The build manifest identifies
 every included component and version. Their licence terms and notices are under
 internal/parsing/jsonld/provider/licenses/. The jsonld source change exposes
-the context-count control; the versioned build manifest records its complete
-two-file patch, original input digests, bundled components and output identity.
+the context-count and RDF emission controls. The versioned manifest records
+the patch, original input digests, bundled components and output identity.
 Neither this NOTICE nor the package licence replaces those upstream terms.
 `);
 
     for (const requiredText of [
       "## Why `owlapi` exists",
-      "The current source candidate's version is declared in [package.json](package.json); its publication authority is recorded separately in [publication control](docs/release/publication-control.json).",
+      "[source manifest](./package.json)",
+      "Publication requires separate approval for the verified artifact",
+      "[publication control](https://github.com/Hadden-Industries/owlapi/blob/main/docs/release/publication-control.json)",
       `npm install --save-exact "owlapi@npm:@hadden-industries/owlapi@${packageJson.version}"`,
       "owlapi@file:/absolute/path/hadden-industries-owlapi-<version>.tgz",
-      "The manifest and release tooling select this scoped identity",
-      "A version in `main` is not a published or accepted package",
-      "UO and WebVOWL may each use this exact RC in production",
-      "independently maintained JavaScript implementation",
-      "not affiliated with, sponsored by, or endorsed by the Java OWLAPI project",
-      "unrelated, now-unpublished Overwatch package",
-      "no code, API, ownership, or provenance relationship to that package",
-      "does **not** provide a reasoner",
-      "No official TypeScript declarations",
+      `npm install --save-exact ${packageJson.name}@${packageJson.version}`,
+      "OwlAPI is an independent JavaScript implementation.",
+      "no affiliation with, sponsorship from, or endorsement by the Java OWLAPI project",
+      "unrelated Overwatch package with separate code, API, ownership, and provenance",
+      'ontology.getAxiomsByType("SWRLRule")',
+      "Reasoning, rule execution, general SWRL authoring, OBO parsing",
+      "official TypeScript declarations are outside this release's scope",
       "does not collect personal data",
       "Copyright © 2026 Maksym Shostak",
       "HADDEN INDUSTRIES LTD",
@@ -2228,6 +2323,9 @@ Neither this NOTICE nor the package licence replaces those upstream terms.
     );
     expect(changelog).toContain(
       "This alpha is a documented subset, not complete Java OWLAPI parity.",
+    );
+    expect(changelog).toContain(
+      "Universal Ontology and WebVOWL production after immutable artifact verification and each application's complete consumer acceptance",
     );
   });
 
@@ -2642,10 +2740,8 @@ Neither this NOTICE nor the package licence replaces those upstream terms.
       "jsonld-provider-setimmediate",
       "jsonld-provider-yallist",
       "markdown-quality-retained-native-attribution",
-      "ruff-development-tool",
       "scancode-development-source-build",
       "shared-markdown-quality-development-tool",
-      "universal-ontology-documentation-tooling",
       "uv-development-bootstrap",
       "w3c-json-ld-api-tests",
       "w3c-owl2-test-artifact",
@@ -2965,7 +3061,7 @@ Neither this NOTICE nor the package licence replaces those upstream terms.
     expect(dependencyGovernance.installScriptPolicy).toEqual(
       expect.objectContaining({
         mode: "STRICT_EXPLICIT_DECISIONS",
-        npmVersion: "12.2.2",
+        npmVersion: CI_RUNTIME.npm,
         projectConfig: ".npmrc",
       }),
     );
@@ -3075,16 +3171,24 @@ Neither this NOTICE nor the package licence replaces those upstream terms.
     // npm does not apply dependency overrides from a consumed package manifest.
     expect(Object.keys(packageJson.overrides).sort()).toEqual([
       "@istanbuljs/load-nyc-config@1.1.0",
+      "glob@>=9.0.0 <14.0.2",
       "jest-config@30.5.2",
+      "micromark-extension-math@3.1.0",
+      "minimatch@>=7.0.0 <11.0.1",
       "source-map-js",
     ]);
     expect(packageJson.overrides["jest-config@30.5.2"]).toEqual({
       deepmerge: "npm:@stackline/deepmerge@1.1.2",
     });
+    expect(packageJson.overrides["micromark-extension-math@3.1.0"]).toEqual({
+      katex: "0.19.1",
+    });
     const lock = readJson("./package-lock.json");
     for (const name of [
       "@istanbuljs/load-nyc-config",
       "js-yaml",
+      "micromark-extension-math",
+      "katex",
       "source-map-js",
     ]) {
       const occurrences = Object.entries(lock.packages).filter(
@@ -3426,45 +3530,6 @@ Neither this NOTICE nor the package licence replaces those upstream terms.
 
   it("defines a zero-tolerance expected-difference gate", () => {
     const manifest = readJson("./docs/compatibility/expected-differences.json");
-    const july = readJson(
-      "./util/owlapi-reference/universal-ontology-july-2026.json",
-    );
-    const java = readJson("./docs/provenance/provenance.json").referenceOwlapi;
-    const currentJava = readJson("./util/owlapi-reference/pinned-version.json");
-    const nativeRules = manifest.rules.filter(
-      ({ artifactType }) => artifactType !== "OWL structural snapshot",
-    );
-    const historicalRules = nativeRules.filter(
-      ({ referenceRevision }) => referenceRevision === java.revision,
-    );
-    const currentRules = nativeRules.filter(
-      ({ referenceRevision }) =>
-        referenceRevision === currentJava.sourceRevision,
-    );
-    expect(historicalRules).toHaveLength(7);
-    expect(currentRules).toHaveLength(7);
-    // This pin refresh reproduced the same exact values and cardinality; retain
-    // both independent revision bindings rather than broadening an exception.
-    for (const historical of historicalRules) {
-      const current = currentRules.find(
-        ({ id }) => id === `${historical.id}-B61EBE2`,
-      );
-      expect(current).toEqual({
-        ...historical,
-        id: `${historical.id}-B61EBE2`,
-        referenceRevision: currentJava.sourceRevision,
-        rationale: expect.any(String),
-      });
-    }
-    const julyFixtures = new Set(
-      [...july.roots, ...july.mappings].map(
-        ({ path }) => `universal-ontology@${july.revision}:${path}`,
-      ),
-    );
-    const nativeSelectors = new Set([
-      "$['axioms']['jsOnly'][*]",
-      "$['anonymousIndividualGraphs']['javaOnly'][*]",
-    ]);
 
     expect(manifest.selectorLanguage).toBe("RFC 9535 JSONPath");
     expect(new Set(manifest.atomicDifferenceTypes)).toEqual(
@@ -3485,22 +3550,9 @@ Neither this NOTICE nor the package licence replaces those upstream terms.
       expect(rule.cardinality).toMatchObject({ form: "exact" });
       expect(Number.isSafeInteger(rule.cardinality.value)).toBe(true);
       expect(rule.cardinality.value).toBeGreaterThanOrEqual(0);
-      if (rule.artifactType === "OWL structural snapshot") {
-        expect(rule.selector).not.toMatch(/\.\.|\[\*\]/u);
-        expect(rule.fixture).toMatch(/^util\/owlapi-reference\/fixtures\//u);
-      } else {
-        expect(julyFixtures.has(rule.fixture)).toBe(true);
-        expect([java.revision, currentJava.sourceRevision]).toContain(
-          rule.referenceRevision,
-        );
-        expect(rule.cardinality).toEqual({ form: "exact", value: 1 });
-        if (rule.artifactType === "OWL native structural differences")
-          expect(nativeSelectors.has(rule.selector)).toBe(true);
-        else {
-          expect(rule.artifactType).toBe("RDF parsing diagnostics");
-          expect(rule.selector).toBe("$['unparsedNQuads']");
-        }
-      }
+      expect(rule.artifactType).toBe("OWL structural snapshot");
+      expect(rule.selector).not.toMatch(/\.\.|\[\*\]/u);
+      expect(rule.fixture).toMatch(/^util\/owlapi-reference\/fixtures\//u);
       expect(rule.parser).toBeTruthy();
       expect(rule.capability).toBeTruthy();
       expect(rule.differenceCategory).toBeTruthy();
@@ -3629,7 +3681,7 @@ Neither this NOTICE nor the package licence replaces those upstream terms.
       "utf8",
     );
     expect(migrationStatus).toContain(
-      "310/312 reconstructed; 2/2 governed strict rejections",
+      "(../conformance/generated/w3c-owl2-rdf-to-owl.json)",
     );
     const normalizedRdfToOwlLesson = rdfToOwlLesson.replace(/\s+/gu, " ");
     expect(normalizedRdfToOwlLesson).toContain(

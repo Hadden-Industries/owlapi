@@ -1,3 +1,7 @@
+import { UBUNTU } from "./ubuntu-runner.mjs";
+import { WINDOWS } from "./windows-runner.mjs";
+import { MACOS } from "./macos-runner.mjs";
+import { OTHER_UBUNTU } from "./fixtures/ubuntu-runner.mjs";
 import { describe, expect, test } from "@jest/globals";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
@@ -16,8 +20,17 @@ import {
   verifyIntegrationProof,
   selectBaseQualification,
   verifyBaseQualification,
+  verifyReleaseCi,
+  verifyRetentionCi,
   readJobInventory,
 } from "./ci-verification.mjs";
+import { verifyPromotedAdmission } from "./release-qualification-manifest.mjs";
+import { projectPromotedCi } from "./promoted-release-proof.mjs";
+import {
+  PACKAGE_FILE_STEM,
+  PACKAGE_NAME,
+  PACKAGE_VERSION,
+} from "./package-identity.mjs";
 import {
   createRepositoryReader,
   readDownloadedReceipt,
@@ -76,7 +89,12 @@ const successfulNeeds = (
         result: "success",
         outputs:
           job === "candidate"
-            ? { artifact_id: "702", artifact_digest: "f".repeat(64) }
+            ? {
+                artifact_id: "702",
+                artifact_digest: "f".repeat(64),
+                proof_id: "703",
+                proof_digest: "e".repeat(64),
+              }
             : job === "source_canonical"
               ? {
                   coverage: JSON.stringify(java),
@@ -127,7 +145,7 @@ const fixture = () => {
     host: {
       os: "Linux",
       architecture: "X64",
-      image: "ubuntu24",
+      image: UBUNTU.image,
       imageVersion: "20260920.314.1",
       node: `v${CANONICAL_NODE}`,
     },
@@ -196,7 +214,7 @@ const fixture = () => {
       now: now - 20 * 60_000,
     }),
   );
-  const jobs = Object.values(CI_JOB_NAMES).map((name, index) => ({
+  const jobs = hostedCiJobNames().map((name, index) => ({
     id: 2000 + index,
     name,
     run_id: 100,
@@ -372,7 +390,7 @@ const mainFixture = async (reused, partialOrigin = false) => {
     },
   };
   Object.assign(f.responses, {
-    [`/actions/workflows/ci.yml/runs?event=push&head_sha=${hash("d")}&per_page=100`]:
+    [`/actions/workflows/ci.yml/runs?branch=main&head_sha=${hash("d")}&per_page=100`]:
       { total_count: 1, workflow_runs: [mainRun] },
     "/actions/runs/200": mainRun,
     "/actions/runs/200/artifacts?per_page=100": {
@@ -401,8 +419,8 @@ const mainFixture = async (reused, partialOrigin = false) => {
       tree: [{ path: "ci.yml", type: "blob", sha: hash("f") }],
     },
     "/actions/runs/200/jobs?filter=latest&per_page=100": {
-      total_count: hostedCiJobNames().length,
-      jobs: hostedCiJobNames().map((name, index) => ({
+      total_count: hostedCiJobNames(reused ? "REUSED" : "FULL").length,
+      jobs: hostedCiJobNames(reused ? "REUSED" : "FULL").map((name, index) => ({
         id: 3000 + index,
         name,
         run_id: 200,
@@ -834,7 +852,7 @@ describe("exact landed-main qualification and direct original execution", () => 
   test("does not look past a newer failed exact-base run", async () => {
     const f = await mainFixture(true);
     f.responses[
-      `/actions/workflows/ci.yml/runs?event=push&head_sha=${hash("d")}&per_page=100`
+      `/actions/workflows/ci.yml/runs?branch=main&head_sha=${hash("d")}&per_page=100`
     ] = {
       total_count: 2,
       workflow_runs: [
@@ -878,6 +896,240 @@ describe("exact landed-main qualification and direct original execution", () => 
         sha: hash("c"),
       }),
     ).toThrow(/coverage/u);
+  });
+});
+
+describe("read-only release dispatch CI admission", () => {
+  const dispatch = async (reused, partial) => {
+    const f = await mainFixture(reused, partial);
+    const landed = f.record.snapshot.commit;
+    f.context = {
+      ...f.context,
+      eventName: "workflow_dispatch",
+      event: { repository, inputs: {} },
+      ref: "refs/heads/main",
+      sha: landed,
+      snapshot: f.record.snapshot,
+    };
+    f.responses["/branches/main"] = {
+      name: "main",
+      protected: true,
+      commit: { sha: landed },
+    };
+    for (const run of [f.run, f.mainRun]) {
+      run.check_suite_id = run.id + 1000;
+      const jobs =
+        f.responses[`/actions/runs/${run.id}/jobs?filter=latest&per_page=100`]
+          .jobs;
+      for (const job of jobs)
+        job.labels = [
+          job.name.includes(" / Windows / ")
+            ? WINDOWS.label
+            : job.name.includes(" / macOS / ")
+              ? MACOS.label
+              : UBUNTU.label,
+        ];
+      const job = jobs.find(({ name }) => name === "CI / required");
+      job.check_run_url = `https://api.github.com/repos/${repository.full_name}/check-runs/${job.id}`;
+      f.responses[`/check-runs/${job.id}`] = {
+        id: job.id,
+        name: "CI / required",
+        head_sha: run.head_sha,
+        status: "completed",
+        conclusion: "success",
+        app: { id: 15368 },
+        check_suite: { id: run.check_suite_id },
+        details_url: `https://github.com/${repository.full_name}/actions/runs/${run.id}/job/${job.id}`,
+      };
+    }
+    return f;
+  };
+  const admit = (f, read = f.read, verify = verifyReleaseCi) =>
+    verify({
+      context: f.context,
+      read,
+      downloadReceipt: async ({ artifact }) =>
+        jsonClone(artifact.id === 800 ? f.record : f.receipt),
+      captureSources: async () => REVIEWED_CONSUMER_SOURCES,
+      now,
+    });
+  test.each([false, true])(
+    "links a protected dispatch to direct FULL bytes (reused main: %s)",
+    async (reused) => {
+      const f = await dispatch(reused, reused);
+      const result = await admit(f);
+      expect(result).toMatchObject({
+        landed: {
+          commit: hash("d"),
+          tree: hash("e"),
+          parents: [hash("a"), hash("b")],
+        },
+        main: { run: { id: 200 }, artifact: { id: 800 } },
+        source: {
+          run: { id: reused ? 100 : 200 },
+          receipt: { snapshot: { commit: hash(reused ? "c" : "d") } },
+          candidate: { id: 702 },
+        },
+      });
+      expect(result.source.receipt.checks.java.original.runAttempt).toBe(1);
+    },
+  );
+  test("scheduled maintenance can inspect a verified successor without gaining release dispatch authority", async () => {
+    const f = await dispatch(true);
+    f.context.eventName = "schedule";
+    await expect(admit(f)).rejects.toThrow(/dispatch/u);
+    await expect(admit(f, f.read, verifyRetentionCi)).resolves.toMatchObject({
+      main: { run: { id: f.mainRun.id } },
+    });
+  });
+  test("retirement admits the exact successful upstream main push without widening release dispatch authority", async () => {
+    const f = await dispatch(true);
+    f.context.eventName = "workflow_run";
+    f.context.event = {
+      ...f.context.event,
+      action: "completed",
+      workflow_run: { ...f.mainRun },
+    };
+    await expect(admit(f)).rejects.toThrow(/dispatch/u);
+    await expect(admit(f, f.read, verifyRetentionCi)).resolves.toMatchObject({
+      main: { run: { id: f.mainRun.id } },
+    });
+    f.context.event.workflow_run = { ...f.mainRun, id: f.mainRun.id + 1 };
+    await expect(admit(f, f.read, verifyRetentionCi)).rejects.toThrow(
+      /trigger|upstream/u,
+    );
+    f.context.event.workflow_run = { ...f.mainRun, event: "pull_request" };
+    await expect(admit(f, f.read, verifyRetentionCi)).rejects.toThrow(
+      /trigger|upstream/u,
+    );
+  });
+  test("same-name evidence from a different native check app prevents release admission", async () => {
+    const f = await dispatch(true);
+    const check = Object.values(f.responses).find(
+      (row) => row.check_suite?.id === 1100,
+    );
+    check.app.id = 1;
+    await expect(admit(f)).rejects.toThrow(/native required check/u);
+  });
+  test("a native runner label must match the intended lane even when the job name matches", async () => {
+    const f = await dispatch(false);
+    f.responses["/actions/runs/200/jobs?filter=latest&per_page=100"].jobs.find(
+      ({ name }) => name === "CI / Windows / quality tools",
+    ).labels = [UBUNTU.label];
+    await expect(admit(f)).rejects.toThrow(/runner labels/u);
+  });
+  test("an original candidate expiring after the package read blocks the verdict", async () => {
+    const f = await dispatch(false);
+    await expect(
+      verifyReleaseCi({
+        context: f.context,
+        read: f.read,
+        downloadReceipt: async () => jsonClone(f.record),
+        captureSources: async () => REVIEWED_CONSUMER_SOURCES,
+        now,
+        verifyPackage: async () => {
+          f.responses["/actions/artifacts/702"].expired = true;
+        },
+      }),
+    ).rejects.toThrow(/expired/u);
+  });
+  test("rejects a different live main after the last qualified proof was read", async () => {
+    const f = await dispatch(false);
+    let heads = 0;
+    await expect(
+      admit(f, async (path, options) => {
+        if (path === "/branches/main" && ++heads === 2)
+          f.responses[path].commit.sha = hash("8");
+        return f.read(path, options);
+      }),
+    ).rejects.toThrow(/protected main/u);
+    expect(heads).toBe(2);
+  });
+  test("promoted admission reselects the native CI run before trusting the exact SHA", async () => {
+    const f = await dispatch(false);
+    const result = await admit(f);
+    const digest = "7".repeat(64);
+    const matrixSha256 = "8".repeat(64);
+    const stem = PACKAGE_FILE_STEM + "-" + PACKAGE_VERSION;
+    const advisory = {
+      observedAt: new Date(now).toISOString(),
+      high: 0,
+      critical: 0,
+      lockSha256: digest,
+      manifestSha256: digest,
+      reportSha256: digest,
+    };
+    const ci = projectPromotedCi(
+      {
+        ...result,
+        qualifiedPackage: {
+          attempt: 1,
+          producerJob: 888,
+          candidate: result.source.candidate,
+          proof: {
+            ...result.source.candidate,
+            id: 704,
+            name: "package-proof-200-1",
+          },
+          assets: Object.fromEntries(
+            [
+              ["tarball", stem + ".tgz"],
+              ["sbom", stem + ".cdx.json"],
+              ["checksums", "SHA256SUMS"],
+            ].map(([kind, name]) => [kind, { name, bytes: 9, sha256: digest }]),
+          ),
+          package: { name: PACKAGE_NAME, version: PACKAGE_VERSION },
+          integrity: "sha512-" + Buffer.alloc(64).toString("base64"),
+          evidence: {
+            "lockless-consumer-package-lock.json": { sha256: digest },
+          },
+          advisoryObservations: {
+            root: advisory,
+            transport: advisory,
+            recipient: advisory,
+          },
+        },
+      },
+      matrixSha256,
+    );
+    const invoke = (conclusion) =>
+      verifyPromotedAdmission({
+        ci,
+        commit: f.context.sha,
+        matrixSha256,
+        now,
+        read: async (path) => {
+          if (path.startsWith("/actions/workflows/")) {
+            const workflow_runs = conclusion
+              ? [f.mainRun, { ...f.mainRun, id: f.mainRun.id + 1, conclusion }]
+              : [f.mainRun];
+            return { workflow_runs, total_count: workflow_runs.length };
+          }
+          if (path === "/actions/runs/" + f.mainRun.id) return f.mainRun;
+          const item = [ci.main.receipt, ci.candidate, ci.packageProof].find(
+            ({ id }) => path === "/actions/artifacts/" + id,
+          );
+          return {
+            ...item,
+            size_in_bytes: item.bytes,
+            expires_at: item.expiresAt,
+            expired: false,
+            workflow_run: {
+              id: f.mainRun.id,
+              head_sha: f.context.sha,
+              repository_id: ci.repositoryId,
+              head_repository_id: ci.repositoryId,
+            },
+          };
+        },
+      });
+    await expect(invoke()).resolves.toEqual(ci);
+    await expect(invoke("success")).rejects.toThrow(
+      "superseded the admitted main",
+    );
+    await expect(invoke("failure")).rejects.toThrow(
+      "Latest exact-base main run",
+    );
   });
 });
 
@@ -1265,7 +1517,7 @@ describe("reuse of complete PR integration", () => {
   test.each([
     ["os", "Windows"],
     ["architecture", "ARM64"],
-    ["image", "ubuntu26"],
+    ["image", OTHER_UBUNTU.image],
     ["node", "v24.0.0"],
     ["imageVersion", ""],
   ])("rejects unsupported or missing collector %s", async (field, value) => {

@@ -8,6 +8,11 @@ import {
   StringDocumentTarget,
 } from "../../io/stringDocumentTarget.js";
 import {
+  isStreamDocumentTarget,
+  writeStreamDocumentTarget,
+} from "../../io/streamDocumentTarget.js";
+import { utf8Chunks } from "./utf8ChunkWriter.js";
+import {
   OWLDocumentFormat,
   readDocumentFormatParameters,
 } from "../../model/owlDocumentFormat.js";
@@ -16,8 +21,26 @@ import { rdfXmlStorer } from "./rdfxml/rdfXmlStorer.js";
 import { turtleStorer } from "./turtle/turtleStorer.js";
 import { owlXmlStorer } from "./owlxml/owlXmlStorer.js";
 import { visitStructuralValues } from "../model/sourceEvidence.js";
+import { snapshotAxioms } from "./snapshotValues.js";
+import { OWLObjectKind } from "../../model/kinds.js";
 import { defaultBehaviorProfileDefinition } from "../behavior/ontologyBehaviorContext.js";
 import { readPartialStorageOutput } from "./storageFailureOutput.js";
+
+const swrlRdfFormats = new Set([
+  rdfXmlStorer.formatKey,
+  turtleStorer.formatKey,
+]);
+const swrlFormats = new Set([
+  functionalSyntaxStorer.formatKey,
+  ...swrlRdfFormats,
+]);
+
+function hasAnnotatedSwrlRule(snapshot) {
+  for (const axiom of snapshotAxioms(snapshot))
+    if (axiom.kind === OWLObjectKind.SWRL_RULE && axiom.annotations.length)
+      return true;
+  return false;
+}
 
 const requireDocumentFormat = (format) => {
   if (!(format instanceof OWLDocumentFormat) || !Object.isFrozen(format)) {
@@ -35,11 +58,12 @@ export class StorerRegistry {
   /** Capture immutable descriptors; one format can have exactly one storer. */
   constructor(storers) {
     for (const storer of storers) {
-      const { formatKey, render } = storer ?? {};
+      const { formatKey, render, renderBytes } = storer ?? {};
       if (
         typeof formatKey !== "string" ||
         formatKey.length === 0 ||
-        typeof render !== "function"
+        typeof render !== "function" ||
+        (renderBytes !== undefined && typeof renderBytes !== "function")
       ) {
         throw new TypeError(
           "Each storer must have a nonempty formatKey and render function",
@@ -52,7 +76,7 @@ export class StorerRegistry {
       }
       this.#storersByFormatKey.set(
         formatKey,
-        Object.freeze({ formatKey, render }),
+        Object.freeze({ formatKey, render, renderBytes }),
       );
     }
     Object.freeze(this);
@@ -77,12 +101,30 @@ export class StorerRegistry {
     target,
     writerContext,
     behaviorProfileDefinition = defaultBehaviorProfileDefinition,
+    captureSwrlImportContext,
   ) {
     const { documentStoragePolicy } = behaviorProfileDefinition;
     requireDocumentFormat(format);
-    StringDocumentTarget.prototype.toString.call(target);
+    const streamed = isStreamDocumentTarget(target);
+    if (!streamed) StringDocumentTarget.prototype.toString.call(target);
     const storer = this.select(format);
     try {
+      if (
+        !documentStoragePolicy.supportsScopedSwrl ||
+        !swrlFormats.has(format.key)
+      ) {
+        for (const axiom of snapshotAxioms(ontologySnapshot) ?? []) {
+          if (axiom.kind === OWLObjectKind.SWRL_RULE)
+            throw new OWLOntologyStorageError(
+              "The selected profile and format cannot represent SWRL rules",
+              {
+                reason: "ONTOLOGY_NOT_REPRESENTABLE",
+                format: format.key,
+                kind: axiom.kind,
+              },
+            );
+        }
+      }
       if (
         ontologySnapshot.documentMetadata?.sourceStructure?.statements?.length
       ) {
@@ -121,19 +163,45 @@ export class StorerRegistry {
             },
           );
       }
+      // Capture the owner's existing declarations before any asynchronous
+      // writer work can observe a different import closure or revision.
+      const swrlImportContext =
+        captureSwrlImportContext &&
+        documentStoragePolicy.supportsScopedSwrl &&
+        swrlRdfFormats.has(format.key) &&
+        ontologySnapshot.authoredImportDeclarations.length &&
+        hasAnnotatedSwrlRule(ontologySnapshot)
+          ? captureSwrlImportContext()
+          : undefined;
+      if (streamed && storer.renderBytes) {
+        const chunks = await storer.renderBytes(
+          ontologySnapshot,
+          format,
+          writerContext,
+          documentStoragePolicy,
+          behaviorProfileDefinition,
+          swrlImportContext,
+        );
+        await writeStreamDocumentTarget(target, chunks);
+        return;
+      }
       const completeText = await storer.render(
         ontologySnapshot,
         format,
         writerContext,
         documentStoragePolicy,
         behaviorProfileDefinition,
+        swrlImportContext,
       );
-      if (documentStoragePolicy.targetPublication === "append")
+      if (streamed)
+        await writeStreamDocumentTarget(target, utf8Chunks([completeText]));
+      else if (documentStoragePolicy.targetPublication === "append")
         appendStringDocumentTargetText(target, completeText);
       else replaceStringDocumentTargetText(target, completeText);
     } catch (cause) {
       const partialOutput = readPartialStorageOutput(cause);
       if (
+        !streamed &&
         documentStoragePolicy.targetPublication === "append" &&
         partialOutput !== undefined
       )

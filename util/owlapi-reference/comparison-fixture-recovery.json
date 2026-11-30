@@ -1,0 +1,343 @@
+{
+  "schemaVersion": 1,
+  "tools": {
+    "ROBOT-1.4.1-convert-owl": {
+      "kind": "https",
+      "url": "https://github.com/ontodev/robot/releases/download/v1.4.1/robot.jar",
+      "redirects": [
+        "https://release-assets.githubusercontent.com"
+      ],
+      "sha256": "705e86f412edef89b1a8fcefd0b0747b4a23346a518a4ccb4b81fc359b826e4f",
+      "byteLength": 44767565
+    }
+  },
+  "objects": {
+    "2b9cf727f4364e1832036487dbc3b49464f1d76e25b80fd5fb98ce89f467f8d2": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/Hadden-Industries/universal-ontology/9a3b5bff5aeaff4540f14bdf65baeffc1c0d188d/src/external/sioc.rdf",
+        "redirects": []
+      }
+    },
+    "3d859b5d92a2c3d041545d014fa826f682ca06d056af8c7b31e32d930abf2bc5": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/Hadden-Industries/universal-ontology/9a3b5bff5aeaff4540f14bdf65baeffc1c0d188d/src/external/foaf.rdf",
+        "redirects": []
+      }
+    },
+    "c7e2ee984aeb745fcdfdea8bf5b6f46f421c8b9c779a3d38decddd86d61d8dfc": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/Hadden-Industries/universal-ontology/9a3b5bff5aeaff4540f14bdf65baeffc1c0d188d/src/external/BenchmarkOntology.ttl",
+        "redirects": []
+      }
+    },
+    "d5ecbaee4bfd8d3789d199c5ac87632630b150fb0851f25517cc99724b136e8d": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/Hadden-Industries/universal-ontology/9a3b5bff5aeaff4540f14bdf65baeffc1c0d188d/src/external/BenchmarkOntologyModule.ttl",
+        "redirects": []
+      }
+    },
+    "09125c379b53f6bbf5eb8e25a5d2a142fa5031b7aded5ddec758908f2c1fd2c0": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/rsc-ontology/rsc-cmo/45fb0847368e743300247394c1e5cd91da477dc5/chmo.owl",
+        "redirects": []
+      }
+    },
+    "125a51e244fdc5a24332ccb26797f61ee14182e279f192f82265428bd87621ba": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/Superraptor/GSSO/bb49eb94ac43e95f26e1b1553e4c6893d017a104/gsso.owl",
+        "redirects": []
+      }
+    },
+    "1a3ca003857a76bcb9b0c21264c7852b33c53884152f887fbb7f7a334a425bc1": {
+      "source": {
+        "kind": "https",
+        "url": "https://download.rgd.mcw.edu/ontology/experimental_condition/experimental_condition.owl",
+        "redirects": []
+      },
+      "recipe": {
+        "tool": "ROBOT-1.4.1-convert-owl",
+        "source": {
+          "kind": "https",
+          "url": "https://raw.githubusercontent.com/rat-genome-database/XCO-Experimental-Condition-Ontology/b60ecfa7a74410f0686c7d15199307b1042da602/experimental_condition.obo",
+          "redirects": []
+        },
+        "sha256": "77860dc0437860adcce7aeb7084639b40eb2880ea1f75337ace91d695fad832a",
+        "byteLength": 1141274
+      }
+    },
+    "1f13ff554349f4b8b013d395036d930f57654310a2988e6f7e28439e48d4dc51": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/OHPI/ohpi/8f9169aa3766fa4e3a9bc4473d1f67aa38eafb60/ohpi.owl",
+        "redirects": []
+      }
+    },
+    "259bc71d2566dfa468112821e1376e55dacbd8bfa1548f533bb80b21afa31da6": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/obophenotype/adult-mouse-anatomy-ontology/5cd7d03b30c520c1ef535faf747c9e6344307eea/ma.owl",
+        "redirects": []
+      }
+    },
+    "28d19f7767d8848ceb9088658079ede9b467f4ee95205220520229a45582c6aa": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/The-Sequence-Ontology/SO-Ontologies/4340c143bac3578bba0c013d02e8c5f0e51ad14a/Ontology_Files/so.owl",
+        "redirects": []
+      }
+    },
+    "30d2c292255ef4f59cae3940e24f9fd64e049c232492007197bf0a583861f20d": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/Fraunhofer-SCAI-Applied-Semantics/ADO/4c810c83ca06bb1a9c2894fd854044370a2a223a/ado.owl",
+        "redirects": []
+      }
+    },
+    "35db632535cc255ec039b61fd77ba0c5a171d35fe50ed0017ea01b74280816e3": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/xenopus-anatomy/xao/5dcc024e9c47c013da395c9e571959d9e9e0572b/xenopus_anatomy.owl",
+        "redirects": []
+      }
+    },
+    "368c1f41e7dea1e8a9c5b27a442cf3046c8b348f64e6f668d763d0b674ebd2ab": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/obophenotype/planaria-ontology/9005183918eb9edec898d99f809e31b85f37d120/plana.owl",
+        "redirects": []
+      }
+    },
+    "3a3024f23b30918d61576d67080d97321b2f5f7a5eeb655ef3aa2c10bc0593b0": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/HUPO-PSI/xlmod-CV/7b83030f521b4530d0445c474520d00704696f77/XLMOD.owl",
+        "redirects": []
+      }
+    },
+    "4b6c51b857b7e83cc950b1d009d8b7380e3b80366f3bac4d8617fd5b8508defc": {
+      "source": {
+        "kind": "https",
+        "url": "https://web.archive.org/web/20260207090701id_/https://gitub.u-bordeaux.fr/erias/fideo/-/raw/master/fideo.owl",
+        "redirects": []
+      }
+    },
+    "51712c406e266a1eb7115028aecc5389fbee50f6d5196af3d666ba9c600f3ca0": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/microbialphenotypes/OMP-ontology/04c460f93961a3697cfc0d3995d351ff9c3b135f/omp.owl",
+        "redirects": []
+      }
+    },
+    "52dec38466ae599d8aa39c2fc8c8811fa864794f73b70a658ae1fb5b95895eaa": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/txpo-ontology/TXPO/23580173326847b7f41118c90900b3e726409b82/txpo.owl",
+        "redirects": []
+      }
+    },
+    "59da1642385e7761f7d5a59e2f3b54fd9202c5a75689c5063e9472ee0f792124": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/insect-morphology/colao/4bb46b9502ad08208b0bbbe62ac66adfb45dcf6c/colao.owl",
+        "redirects": []
+      }
+    },
+    "7ed57af2b7e7b19f3d2e4e3d74982ec392efe586fc3d5307b2c999d5810206d9": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/rsc-ontology/rxno/e519787ac5d5dc2009fde13766ad7c964fc6f16a/mop.owl",
+        "redirects": []
+      }
+    },
+    "82f8cd8f95074f6531c3de27e161982777c0baf4305e5c9ccc825c2515714c39": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/oral-health-and-disease-ontologies/ohd-ontology/67783776be4b4ca4a77d546d0e20e9af23fdb073/ohd.owl",
+        "redirects": []
+      }
+    },
+    "8baca5f2ef7b2f96790f5e94706e581f3cbbdf77b4d2e9dd322b062bde342735": {
+      "source": {
+        "kind": "https",
+        "url": "https://download.rgd.mcw.edu/ontology/rat_strain/rat_strain.owl",
+        "redirects": []
+      },
+      "recipe": {
+        "tool": "ROBOT-1.4.1-convert-owl",
+        "source": {
+          "kind": "https",
+          "url": "https://raw.githubusercontent.com/rat-genome-database/RS-Rat-Strain-Ontology/49169b64255094de9fab56456591c9937db0ae34/rat_strain.obo",
+          "redirects": []
+        },
+        "sha256": "4b7cee91ed384cb96c8368bfaf9ee88059f889257326c46acbcd876c47e85012",
+        "byteLength": 1158517
+      }
+    },
+    "8d8cc110f1ccab100eb615eb66da375f0b9b22dc5d195fb483cf4b5666b299dc": {
+      "source": {
+        "kind": "https",
+        "url": "https://download.rgd.mcw.edu/ontology/clinical_measurement/clinical_measurement.owl",
+        "redirects": []
+      },
+      "recipe": {
+        "tool": "ROBOT-1.4.1-convert-owl",
+        "source": {
+          "kind": "https",
+          "url": "https://raw.githubusercontent.com/rat-genome-database/CMO-Clinical-Measurement-Ontology/4748d4320f4073ec77eb7ebbacbfcb5f703ffc89/clinical_measurement.obo",
+          "redirects": []
+        },
+        "sha256": "d403d9936625f4974fee33af56ba0ad688936e73dc10109dc7412db694f14ab8",
+        "byteLength": 2615284
+      }
+    },
+    "910807227de31317e2aa65587a5030988b1e4efc2fabe558f973609876cd739b": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/microbial-conditions-ontology/microbial-conditions-ontology/656c28513c39b430224cffb862ec4d5be7215baf/mco.owl",
+        "redirects": []
+      }
+    },
+    "99373e4fe8d80943e4e0b0a3260310af04748ea04e8e44db9c4123bda31651c5": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/HUPO-PSI/psi-mod-CV/124270a53c9bffe411716945bfb9147ff5beb977/PSI-MOD.owl",
+        "redirects": []
+      }
+    },
+    "9a7b3f806071037858b896894e25d356993f43ca2703302aac053fb40bf3ecfd": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/scdodev/scdo-ontology/443fc5dc275e64f3ad994e7526af6561510cecc8/scdo.owl",
+        "redirects": []
+      }
+    },
+    "9ccfe40b0529bb05bdf81dea1644759933fe4a3f0e8293b85d7caa1b6a1db73c": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/GenEpiO/genepio/dcd17ec6ccb63c87677155718b0d2f74b2adb550/genepio.owl",
+        "redirects": []
+      }
+    },
+    "a2136461c6bf4a76c42caf6f96da3910a2d334d555a372639f16f6dbef1e4545": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/allysonlister/swo/839b92db3bcd8e86b2e8e4bad9ff6e9c0263c2db/swo.owl",
+        "redirects": []
+      }
+    },
+    "a5bf7ba6e35933356678ab10c039a9cfe5394869d1af2f76ddefa10559198af4": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/OmniSearch/ncro/abd363fe32db52cf4245c370c5ba7bb00b9ce4dc/build/ncro-all-in-one.owl",
+        "redirects": []
+      }
+    },
+    "b63755c7d098c69fdf5d3f97de269d92223a6eea2d8393b1f38ec80eba8a859d": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/enpadasi/Ontology-for-Nutritional-Studies/cc2b3bfa9a76d99d5fcd8f77aa46317ba90d62e0/ons.owl",
+        "redirects": []
+      }
+    },
+    "b897bf64c1b265c422db9ee01e1235c10c0b809e7f02326ef810a52068347edf": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/FoodOntology/foodon/8a27493346a122e86ac1748aac24199d5af69166/foodon.owl",
+        "redirects": []
+      }
+    },
+    "b9711555509d08cea3931107860db994929fc30e093d5301ef83151fbe72a272": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/echinoderm-ontology/ecao_ontology/65546ea62ede9b8aa2ce76b4c3f6099cea4e7853/ecao.owl",
+        "redirects": []
+      }
+    },
+    "c33ca24ec26abb05ff6b3abc6701752a183a20ba4c6e1d175c305dd0fc3f9e68": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/obophenotype/c-elegans-gross-anatomy-ontology/1d905a5312239c40db938171fffc60bf8f3fa041/wbbt.owl",
+        "redirects": []
+      }
+    },
+    "cc29cab1fbe52e09a177c8916e751bf8602f7ad06aec4e85ed8859b16aa11102": {
+      "source": {
+        "kind": "https",
+        "url": "https://download.rgd.mcw.edu/ontology/pathway/pathway.owl",
+        "redirects": []
+      },
+      "recipe": {
+        "tool": "ROBOT-1.4.1-convert-owl",
+        "source": {
+          "kind": "https",
+          "url": "https://raw.githubusercontent.com/rat-genome-database/PW-Pathway-Ontology/9382af03846e5c73af5ebe36bf7747dad4fbd303/pathway.obo",
+          "redirects": []
+        },
+        "sha256": "d920b20a888936982f6a6827a362587986dd74ec6057de56d8eb8e2dba559b73",
+        "byteLength": 1347100
+      }
+    },
+    "d2fb4d42adbe2b3e2691f0bc2cd5887aabf3435e2b21ff66f0c5c7fd0fe2d5c6": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/insect-morphology/lepao/5ebab9ed4d995a587ce2aa7a409ce10be9e5a73f/lepao.owl",
+        "redirects": []
+      }
+    },
+    "d9a4eef5228aee9794922c4f1da6bc5b791ba0b5e38ddbc00473c179a8fe3505": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/pcastellanoescuder/FoodBiomarkerOntology/04f97ef9b556b2d6fc797a421ee10921d4f95481/fobi.owl",
+        "redirects": []
+      }
+    },
+    "efafdd4605792f69b177702e84665fce845031ab8be3bbc9a030a05bd763dd05": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/SCAI-BIO/EpilepsyOntology/dc9f9b1062dd53ec8b388e6449f91d0a74ffc105/release/EPIO_merged.owl",
+        "redirects": []
+      }
+    },
+    "f89ff8a04b57ffee51cf07b05c70b39b3a6b2026940d5bda851e943a4b1a0f4b": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/BRENDA-Enzymes/BTO/fcba7305e162314d91e2886a615f48481ca0a49b/bto.owl",
+        "redirects": []
+      }
+    },
+    "f4605fa84dc63355ec792220cdeb4c89e11eb6a9afdbe964d58fc5337535a009": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/Hadden-Industries/universal-ontology/9a3b5bff5aeaff4540f14bdf65baeffc1c0d188d/src/external/goodrelations.owl",
+        "redirects": []
+      }
+    },
+    "e0e8c27a46d982266e6e5edce87b878162c83b56e456200d9bc43ddc89465472": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/Hadden-Industries/universal-ontology/9a3b5bff5aeaff4540f14bdf65baeffc1c0d188d/src/external/muto.rdf",
+        "redirects": []
+      }
+    },
+    "f38d4d259a922046c3de70010b84a6a922c5f1cbed5ead315a8007e29a461102": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/Hadden-Industries/universal-ontology/9a3b5bff5aeaff4540f14bdf65baeffc1c0d188d/src/external/personasonto.owl",
+        "redirects": []
+      }
+    },
+    "940b3992b2255d901e20839e930351b71bb10eef2f1d6550d54cefca28a67194": {
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/Hadden-Industries/universal-ontology/9a3b5bff5aeaff4540f14bdf65baeffc1c0d188d/src/external/protege-dc.owl",
+        "redirects": []
+      }
+    }
+  }
+}

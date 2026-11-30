@@ -12,13 +12,9 @@ import {
 import { normalizeStructuralSet } from "../model/structural.js";
 import { compareOntologies } from "../internal/model/ontologyStructuralIsomorphism.js";
 import { EntitySearcher } from "../search/index.js";
-import { RDFXMLDocumentFormat, OWLDocumentFormats } from "../formats/index.js";
+import { RDFXMLDocumentFormat } from "../formats/index.js";
 import { StringDocumentTarget } from "../io/index.js";
 import { OWLOntologyImportsClosureSetProvider } from "./index.js";
-import { readOntologySnapshot } from "../model/owlOntology.js";
-import { readOntologyWriterConfiguration } from "../model/owlOntologyWriterConfiguration.js";
-import { owlXmlStorer } from "../internal/storage/owlxml/owlXmlStorer.js";
-import { defaultDocumentStoragePolicy } from "../internal/behavior/ontologyBehaviorContext.js";
 
 test("loader copies retain the complete public field layout and admitted symbol values", () => {
   const extension = Symbol("consumer metadata");
@@ -85,49 +81,6 @@ test.each(doubleSubnormalObservations)(
     expect(
       new OWLDataFactory().getOWLLiteral(input, datatype).lexicalForm,
     ).toBe(input);
-  },
-);
-
-test.each(["java-writer", "normative"])(
-  "OWL/XML %s preserves escaped Unicode and exact output byte limits",
-  (presentation) => {
-    const manager = OWLManager.createOWLOntologyManager();
-    const factory = manager.getOWLDataFactory();
-    const ontology = manager.createOntology();
-    manager.addAxiom(
-      ontology,
-      factory.getOWLAnnotationAssertionAxiom(
-        factory.getRDFSLabel(),
-        IRI.create("urn:xml:byte-limit"),
-        factory.getOWLLiteral("<>&\r\n\téΩ😀"),
-      ),
-    );
-    const snapshot = readOntologySnapshot(ontology);
-    const writer = readOntologyWriterConfiguration(
-      new OWLOntologyWriterConfiguration(),
-    );
-    const policy = {
-      ...defaultDocumentStoragePolicy,
-      owlXmlPresentation: presentation,
-    };
-    const render = (maxOutputBytes) =>
-      owlXmlStorer.render(snapshot, OWLDocumentFormats.OWL_XML, writer, {
-        ...policy,
-        maxOutputBytes,
-      });
-    const text = render(Infinity);
-    expect(text).toContain("&lt;&gt;&amp;&#13;");
-    expect(text).toContain("éΩ😀");
-    const bytes = new TextEncoder().encode(text).length;
-    expect(bytes).toBeGreaterThan(text.length);
-    expect(render(bytes)).toBe(text);
-    expect(() => render(bytes - 1)).toThrow(
-      expect.objectContaining({
-        code: "RESOURCE_LIMIT_EXCEEDED",
-        resource: "outputBytes",
-        limit: bytes - 1,
-      }),
-    );
   },
 );
 

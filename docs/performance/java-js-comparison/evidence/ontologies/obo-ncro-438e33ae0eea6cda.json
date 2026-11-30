@@ -1,0 +1,1113 @@
+{
+  "id": "obo-ncro",
+  "javaSeries": {
+    "caseId": "ac45eb980efcc1821b9726454c3f32ac30b3faca0e9a802c0a3030891ce6df6a",
+    "executionId": "6804fd483d89f51b7bab655c1b1aad8826e71f93f7ced8df03566b0d9c98eb5a",
+    "cold": [
+      {
+        "axioms": 17385,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 38543888,
+            "peakRssBytes": 107622400,
+            "phase": "before",
+            "rssBytes": 107622400
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 89677704,
+            "peakRssBytes": 257728512,
+            "phase": "after",
+            "rssBytes": 234827776
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-0",
+        "status": "completed",
+        "wallNanos": [
+          449721700
+        ]
+      },
+      {
+        "axioms": 17385,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 38560288,
+            "peakRssBytes": 107606016,
+            "phase": "before",
+            "rssBytes": 107606016
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 89440664,
+            "peakRssBytes": 241905664,
+            "phase": "after",
+            "rssBytes": 241860608
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-1",
+        "status": "completed",
+        "wallNanos": [
+          454600100
+        ]
+      },
+      {
+        "axioms": 17385,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 37375040,
+            "peakRssBytes": 107741184,
+            "phase": "before",
+            "rssBytes": 107741184
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 90185432,
+            "peakRssBytes": 252329984,
+            "phase": "after",
+            "rssBytes": 235311104
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-2",
+        "status": "completed",
+        "wallNanos": [
+          460200400
+        ]
+      }
+    ],
+    "warm": {
+      "axioms": 17385,
+      "checkpoints": [],
+      "networkAttempts": 0,
+      "sampleId": "java-warm-0",
+      "status": "completed",
+      "wallNanos": [
+        123407800,
+        76004700,
+        77071100,
+        63587200,
+        71321300
+      ]
+    },
+    "basis": "cc590b33261c982ecdd98db29fe643c323c25c390f70c07bb2b9b4b4c5448257",
+    "load": {
+      "ontology": {
+        "identity": {
+          "ontologyIRI": "http://purl.obolibrary.org/obo/ncro.owl",
+          "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro-combined.owl"
+        },
+        "counts": {
+          "axioms": 17385,
+          "directImports": 0,
+          "ontologyAnnotations": 25,
+          "anonymousIndividuals": 0
+        },
+        "imports": [],
+        "closure": [
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro-combined.owl"
+          }
+        ],
+        "unparsedRdf": []
+      },
+      "status": "completed"
+    }
+  },
+  "cases": [
+    {
+      "caseId": "2ca3287c84204fc0fd2df682f8d3d73bf771bc82c9a396c485f25b06117b25c9",
+      "executionId": "43cacd683ffc1186dfd431224e42d4d11a88e04253f7b694e5f5ef9776ccdb3b",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "strict"
+      },
+      "status": "incomplete",
+      "measures": {
+        "behavior": "incomplete",
+        "performance": "diagnostic-only",
+        "structure": "blocked"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/ncro.owl",
+          "parsingMode": "strict",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "category": "UNSUPPORTED_CONSTRUCT",
+          "details": {
+            "graph": "",
+            "object": "2015-12-10",
+            "predicate": "http://purl.org/dc/elements/1.1/date",
+            "subject": "http://purl.obolibrary.org/obo/ncro.owl"
+          },
+          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+          "phase": "load",
+          "status": "failed"
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://purl.obolibrary.org/obo/ncro.owl",
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro-combined.owl"
+            },
+            "counts": {
+              "axioms": 17385,
+              "directImports": 0,
+              "ontologyAnnotations": 25,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro-combined.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "reason": "JS Functional model is unavailable",
+          "status": "blocked"
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 2833986,
+                "externalBytes": 10074339,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14838824,
+                "peakRssBytes": 96776192,
+                "phase": "before",
+                "rssBytes": 96776192
+              },
+              {
+                "arrayBufferBytes": 1195135,
+                "externalBytes": 8417955,
+                "heapTotalBytes": 119668736,
+                "heapUsedBytes": 68367896,
+                "peakRssBytes": 216674304,
+                "phase": "after",
+                "rssBytes": 208883712
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "2015-12-10",
+              "predicate": "http://purl.org/dc/elements/1.1/date",
+              "subject": "http://purl.obolibrary.org/obo/ncro.owl"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              494075100
+            ],
+            "sampleId": "js-cold-0",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 2833986,
+                "externalBytes": 10074339,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14850344,
+                "peakRssBytes": 96882688,
+                "phase": "before",
+                "rssBytes": 96882688
+              },
+              {
+                "arrayBufferBytes": 1195135,
+                "externalBytes": 8417955,
+                "heapTotalBytes": 117309440,
+                "heapUsedBytes": 63842664,
+                "peakRssBytes": 214499328,
+                "phase": "after",
+                "rssBytes": 206295040
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "2015-12-10",
+              "predicate": "http://purl.org/dc/elements/1.1/date",
+              "subject": "http://purl.obolibrary.org/obo/ncro.owl"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              647502600
+            ],
+            "sampleId": "js-cold-1",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 2833986,
+                "externalBytes": 10074339,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14837664,
+                "peakRssBytes": 97492992,
+                "phase": "before",
+                "rssBytes": 97492992
+              },
+              {
+                "arrayBufferBytes": 1309823,
+                "externalBytes": 8417955,
+                "heapTotalBytes": 118358016,
+                "heapUsedBytes": 70266240,
+                "peakRssBytes": 215863296,
+                "phase": "after",
+                "rssBytes": 208080896
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "2015-12-10",
+              "predicate": "http://purl.org/dc/elements/1.1/date",
+              "subject": "http://purl.obolibrary.org/obo/ncro.owl"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              497750700
+            ],
+            "sampleId": "js-cold-2",
+            "status": "failed",
+            "wallNanos": []
+          }
+        ],
+        "warm": {
+          "category": "UNSUPPORTED_CONSTRUCT",
+          "checkpoints": [],
+          "details": {
+            "graph": "",
+            "object": "2015-12-10",
+            "predicate": "http://purl.org/dc/elements/1.1/date",
+            "subject": "http://purl.obolibrary.org/obo/ncro.owl"
+          },
+          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+          "networkAttempts": 0,
+          "phase": "public-load",
+          "refusalNanos": [
+            342146900,
+            358517200,
+            359546200,
+            311038400,
+            321559200
+          ],
+          "sampleId": "js-warm-0",
+          "status": "failed",
+          "wallNanos": []
+        }
+      },
+      "work": {
+        "status": "diagnostic-only",
+        "reason": "An independent untimed comparison has not established equivalent completed loads"
+      },
+      "javaSeries": {
+        "caseId": "ac45eb980efcc1821b9726454c3f32ac30b3faca0e9a802c0a3030891ce6df6a",
+        "executionId": "6804fd483d89f51b7bab655c1b1aad8826e71f93f7ced8df03566b0d9c98eb5a"
+      }
+    },
+    {
+      "caseId": "ac45eb980efcc1821b9726454c3f32ac30b3faca0e9a802c0a3030891ce6df6a",
+      "executionId": "6804fd483d89f51b7bab655c1b1aad8826e71f93f7ced8df03566b0d9c98eb5a",
+      "subject": "3f1f387529a42c4ae6847760365a09faf0c190aac94092e433a3f001138b5690",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "parsingMode": "compatible"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/ncro.owl",
+          "parsingMode": "compatible",
+          "remoteImports": false,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 17385,
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro-combined.owl"
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/elements/1.1/date",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/ncro.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro-combined.owl"
+          },
+          "imports": [],
+          "ontologyAnnotations": 25,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "documentIRI": "http://purl.obolibrary.org/obo/ncro.owl",
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat",
+          "missingImports": "THROW_EXCEPTION"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro-combined.owl"
+            },
+            "counts": {
+              "axioms": 17385,
+              "directImports": 0,
+              "ontologyAnnotations": 25,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro-combined.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "functionalReparse": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro-combined.owl"
+            },
+            "counts": {
+              "axioms": 17385,
+              "directImports": 0,
+              "ontologyAnnotations": 25,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro-combined.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 51715300
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 17385,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 2833986,
+                "externalBytes": 10074302,
+                "heapTotalBytes": 29204480,
+                "heapUsedBytes": 14834840,
+                "peakRssBytes": 91713536,
+                "phase": "before",
+                "rssBytes": 91713536
+              },
+              {
+                "arrayBufferBytes": 1450483,
+                "externalBytes": 8558615,
+                "heapTotalBytes": 113774592,
+                "heapUsedBytes": 70323328,
+                "peakRssBytes": 207556608,
+                "phase": "after",
+                "rssBytes": 197124096
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              557940700
+            ]
+          },
+          {
+            "axioms": 17385,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 2833986,
+                "externalBytes": 10074302,
+                "heapTotalBytes": 30253056,
+                "heapUsedBytes": 14825416,
+                "peakRssBytes": 92172288,
+                "phase": "before",
+                "rssBytes": 92172288
+              },
+              {
+                "arrayBufferBytes": 1450483,
+                "externalBytes": 8558615,
+                "heapTotalBytes": 113774592,
+                "heapUsedBytes": 69664872,
+                "peakRssBytes": 207028224,
+                "phase": "after",
+                "rssBytes": 196546560
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              558778000
+            ]
+          },
+          {
+            "axioms": 17385,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 2899622,
+                "externalBytes": 10074302,
+                "heapTotalBytes": 31121408,
+                "heapUsedBytes": 20451168,
+                "peakRssBytes": 92053504,
+                "phase": "before",
+                "rssBytes": 91856896
+              },
+              {
+                "arrayBufferBytes": 1450483,
+                "externalBytes": 8558615,
+                "heapTotalBytes": 115347456,
+                "heapUsedBytes": 47841984,
+                "peakRssBytes": 213045248,
+                "phase": "after",
+                "rssBytes": 202407936
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              594623500
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 17385,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            446732700,
+            408939300,
+            402635700,
+            538733900,
+            470564100
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "ac45eb980efcc1821b9726454c3f32ac30b3faca0e9a802c0a3030891ce6df6a",
+        "executionId": "6804fd483d89f51b7bab655c1b1aad8826e71f93f7ced8df03566b0d9c98eb5a"
+      }
+    },
+    {
+      "caseId": "b1963a60771b23c2b3c68b4a2fa6d44a99c6d92e061e7295d545ca3f012b9bd9",
+      "executionId": "e1c6f04a6a776c9fb0769b968b53821ff3bceb4dcd447bb132950308761034c2",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "compatible"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/ncro.owl",
+          "parsingMode": "compatible",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 17385,
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro-combined.owl"
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                },
+                {
+                  "code": "RDF_UNDECLARED_ANNOTATION_PROPERTY",
+                  "iri": "http://purl.org/dc/elements/1.1/date",
+                  "message": "A property used in an assertion was undeclared and was taken as an annotation property",
+                  "severity": "warning"
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/ncro.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/ncro.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro-combined.owl"
+          },
+          "imports": [],
+          "ontologyAnnotations": 25,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "format": "RDFXMLDocumentFormat",
+          "syntax": "rdfxml",
+          "strict": false,
+          "loadAnnotationAxioms": true,
+          "documentIRI": "http://purl.obolibrary.org/obo/ncro.owl",
+          "missingImports": "THROW_EXCEPTION"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro-combined.owl"
+            },
+            "counts": {
+              "axioms": 17385,
+              "directImports": 0,
+              "ontologyAnnotations": 25,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro-combined.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "functionalReparse": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro-combined.owl"
+            },
+            "counts": {
+              "axioms": 17385,
+              "directImports": 0,
+              "ontologyAnnotations": 25,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro-combined.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 50220600
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 17385,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 2833986,
+                "externalBytes": 10074351,
+                "heapTotalBytes": 29466624,
+                "heapUsedBytes": 14845880,
+                "peakRssBytes": 96378880,
+                "phase": "before",
+                "rssBytes": 96378880
+              },
+              {
+                "arrayBufferBytes": 1338483,
+                "externalBytes": 8446615,
+                "heapTotalBytes": 113250304,
+                "heapUsedBytes": 68283072,
+                "peakRssBytes": 214028288,
+                "phase": "after",
+                "rssBytes": 203620352
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              508318000
+            ]
+          },
+          {
+            "axioms": 17385,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 2899622,
+                "externalBytes": 10074351,
+                "heapTotalBytes": 31121408,
+                "heapUsedBytes": 20419640,
+                "peakRssBytes": 97009664,
+                "phase": "before",
+                "rssBytes": 96518144
+              },
+              {
+                "arrayBufferBytes": 1338483,
+                "externalBytes": 8446615,
+                "heapTotalBytes": 113250304,
+                "heapUsedBytes": 62861104,
+                "peakRssBytes": 217665536,
+                "phase": "after",
+                "rssBytes": 207609856
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              555719700
+            ]
+          },
+          {
+            "axioms": 17385,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 2899622,
+                "externalBytes": 10074351,
+                "heapTotalBytes": 30072832,
+                "heapUsedBytes": 20430872,
+                "peakRssBytes": 96604160,
+                "phase": "before",
+                "rssBytes": 96202752
+              },
+              {
+                "arrayBufferBytes": 1338483,
+                "externalBytes": 8446615,
+                "heapTotalBytes": 112988160,
+                "heapUsedBytes": 63016752,
+                "peakRssBytes": 218337280,
+                "phase": "after",
+                "rssBytes": 207831040
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              546017200
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 17385,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            368598300,
+            344628000,
+            329373800,
+            369828600,
+            383165200
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "ac45eb980efcc1821b9726454c3f32ac30b3faca0e9a802c0a3030891ce6df6a",
+        "executionId": "6804fd483d89f51b7bab655c1b1aad8826e71f93f7ced8df03566b0d9c98eb5a"
+      }
+    },
+    {
+      "caseId": "cfa916fa3be81cfb6cd0b7b974b00783c03d7ca000ebe281cd95caf0593834dd",
+      "executionId": "6804fd483d89f51b7bab655c1b1aad8826e71f93f7ced8df03566b0d9c98eb5a",
+      "subject": "3f1f387529a42c4ae6847760365a09faf0c190aac94092e433a3f001138b5690",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "parsingMode": "strict"
+      },
+      "status": "incomplete",
+      "measures": {
+        "behavior": "incomplete",
+        "performance": "diagnostic-only",
+        "structure": "blocked"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/ncro.owl",
+          "parsingMode": "strict",
+          "remoteImports": false,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "category": "UNSUPPORTED_CONSTRUCT",
+          "details": {
+            "graph": "",
+            "object": "2015-12-10",
+            "predicate": "http://purl.org/dc/elements/1.1/date",
+            "subject": "http://purl.obolibrary.org/obo/ncro.owl"
+          },
+          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+          "phase": "load",
+          "status": "failed"
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "format": "RDFXMLDocumentFormat",
+          "syntax": "rdfxml",
+          "strict": false,
+          "loadAnnotationAxioms": true,
+          "documentIRI": "http://purl.obolibrary.org/obo/ncro.owl",
+          "missingImports": "THROW_EXCEPTION"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/ncro.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro-combined.owl"
+            },
+            "counts": {
+              "axioms": 17385,
+              "directImports": 0,
+              "ontologyAnnotations": 25,
+              "anonymousIndividuals": 0
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/ncro.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/ncro/2015-12-10/ncro-combined.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "reason": "JS Functional model is unavailable",
+          "status": "blocked"
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 2833986,
+                "externalBytes": 10074298,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14865840,
+                "peakRssBytes": 91979776,
+                "phase": "before",
+                "rssBytes": 91979776
+              },
+              {
+                "arrayBufferBytes": 1195135,
+                "externalBytes": 8417955,
+                "heapTotalBytes": 107610112,
+                "heapUsedBytes": 56749248,
+                "peakRssBytes": 185663488,
+                "phase": "after",
+                "rssBytes": 172875776
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "2015-12-10",
+              "predicate": "http://purl.org/dc/elements/1.1/date",
+              "subject": "http://purl.obolibrary.org/obo/ncro.owl"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              494962100
+            ],
+            "sampleId": "js-cold-0",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 2833986,
+                "externalBytes": 10074298,
+                "heapTotalBytes": 29466624,
+                "heapUsedBytes": 14857520,
+                "peakRssBytes": 91615232,
+                "phase": "before",
+                "rssBytes": 91615232
+              },
+              {
+                "arrayBufferBytes": 1309823,
+                "externalBytes": 8417955,
+                "heapTotalBytes": 114425856,
+                "heapUsedBytes": 75921144,
+                "peakRssBytes": 206106624,
+                "phase": "after",
+                "rssBytes": 197976064
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "2015-12-10",
+              "predicate": "http://purl.org/dc/elements/1.1/date",
+              "subject": "http://purl.obolibrary.org/obo/ncro.owl"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              478155500
+            ],
+            "sampleId": "js-cold-1",
+            "status": "failed",
+            "wallNanos": []
+          },
+          {
+            "category": "UNSUPPORTED_CONSTRUCT",
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 2899622,
+                "externalBytes": 10074298,
+                "heapTotalBytes": 30597120,
+                "heapUsedBytes": 20421312,
+                "peakRssBytes": 92192768,
+                "phase": "before",
+                "rssBytes": 91959296
+              },
+              {
+                "arrayBufferBytes": 1195135,
+                "externalBytes": 8417955,
+                "heapTotalBytes": 121241600,
+                "heapUsedBytes": 63560768,
+                "peakRssBytes": 219197440,
+                "phase": "after",
+                "rssBytes": 211267584
+              }
+            ],
+            "details": {
+              "graph": "",
+              "object": "2015-12-10",
+              "predicate": "http://purl.org/dc/elements/1.1/date",
+              "subject": "http://purl.obolibrary.org/obo/ncro.owl"
+            },
+            "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+            "networkAttempts": 0,
+            "phase": "public-load",
+            "refusalNanos": [
+              492854500
+            ],
+            "sampleId": "js-cold-2",
+            "status": "failed",
+            "wallNanos": []
+          }
+        ],
+        "warm": {
+          "category": "UNSUPPORTED_CONSTRUCT",
+          "checkpoints": [],
+          "details": {
+            "graph": "",
+            "object": "2015-12-10",
+            "predicate": "http://purl.org/dc/elements/1.1/date",
+            "subject": "http://purl.obolibrary.org/obo/ncro.owl"
+          },
+          "message": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+          "networkAttempts": 0,
+          "phase": "public-load",
+          "refusalNanos": [
+            381066600,
+            374453200,
+            385687900,
+            379577500,
+            340248800
+          ],
+          "sampleId": "js-warm-0",
+          "status": "failed",
+          "wallNanos": []
+        }
+      },
+      "work": {
+        "status": "diagnostic-only",
+        "reason": "An independent untimed comparison has not established equivalent completed loads"
+      },
+      "javaSeries": {
+        "caseId": "ac45eb980efcc1821b9726454c3f32ac30b3faca0e9a802c0a3030891ce6df6a",
+        "executionId": "6804fd483d89f51b7bab655c1b1aad8826e71f93f7ced8df03566b0d9c98eb5a"
+      }
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "scenario": "direct-load",
+    "scenarioVersion": 1,
+    "input": {
+      "byteLength": 2555715,
+      "documentIRI": "http://purl.obolibrary.org/obo/ncro.owl",
+      "id": "obo-ncro",
+      "sha256": "a5bf7ba6e35933356678ab10c039a9cfe5394869d1af2f76ddefa10559198af4",
+      "syntax": "rdfxml"
+    },
+    "imports": [],
+    "importPolicy": "mapped",
+    "observationPoint": "public-direct-load"
+  }
+}

@@ -1,0 +1,3602 @@
+{
+  "id": "obo-doid",
+  "javaSeries": {
+    "caseId": "2a1df94a0252db4fae60b971dce64eb48e11bd9bbc118db31eb3c11c5e581247",
+    "executionId": "8292a2c4a216ab5e6b4c7bae875fa37a7c0054c56045b5afe064ef05749d5a34",
+    "cold": [
+      {
+        "axioms": 181101,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 52846672,
+            "peakRssBytes": 119144448,
+            "phase": "before",
+            "rssBytes": 119144448
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 189942848,
+            "peakRssBytes": 664023040,
+            "phase": "after",
+            "rssBytes": 664023040
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-0",
+        "status": "completed",
+        "wallNanos": [
+          1669590000
+        ]
+      },
+      {
+        "axioms": 181101,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 52846672,
+            "peakRssBytes": 118288384,
+            "phase": "before",
+            "rssBytes": 118288384
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 189879704,
+            "peakRssBytes": 675057664,
+            "phase": "after",
+            "rssBytes": 675057664
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-1",
+        "status": "completed",
+        "wallNanos": [
+          1706220200
+        ]
+      },
+      {
+        "axioms": 181101,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 52846672,
+            "peakRssBytes": 118726656,
+            "phase": "before",
+            "rssBytes": 118726656
+          },
+          {
+            "heapTotalBytes": 534773760,
+            "heapUsedBytes": 190895216,
+            "peakRssBytes": 670928896,
+            "phase": "after",
+            "rssBytes": 670928896
+          }
+        ],
+        "networkAttempts": 0,
+        "sampleId": "java-cold-2",
+        "status": "completed",
+        "wallNanos": [
+          1636093800
+        ]
+      }
+    ],
+    "warm": {
+      "axioms": 181101,
+      "checkpoints": [],
+      "networkAttempts": 0,
+      "sampleId": "java-warm-0",
+      "status": "completed",
+      "wallNanos": [
+        937070600,
+        836208800,
+        861340400,
+        831845700,
+        857541100
+      ]
+    },
+    "basis": "583a0580806c72d060784a9d67ade92a90429933b55a1d4707262550b98e5849",
+    "load": {
+      "ontology": {
+        "identity": {
+          "ontologyIRI": "http://purl.obolibrary.org/obo/doid.owl",
+          "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/doid.owl"
+        },
+        "counts": {
+          "axioms": 181101,
+          "directImports": 1,
+          "ontologyAnnotations": 11,
+          "anonymousIndividuals": 0
+        },
+        "imports": [
+          "http://purl.obolibrary.org/obo/doid/obo/ext.owl"
+        ],
+        "closure": [
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/doid.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/chebi_import.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/cl_import.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/disdriv_import.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/eco_import.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/foodon_import.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/geno_import.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/hp_import.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/ncbitaxon_import.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/omim_susc_import.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/ro_import.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/so_import.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/symp_import.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/trans_import.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/uberon_import.owl"
+          },
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/obo/ext.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/ext.owl"
+          }
+        ],
+        "unparsedRdf": []
+      },
+      "status": "completed"
+    }
+  },
+  "cases": [
+    {
+      "caseId": "207bb1259fd2ee17a6745193e9e6846d7d8969b7c23b93a25d40c2cb216c1fa6",
+      "executionId": "20c74d7a405e81adf0519371f46313f718848b6a5b175dc27628bfecc32b25b9",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "jsLoaderOptions": {
+          "remoteImports": true,
+          "remoteJsonLdContexts": false
+        },
+        "parsingMode": "strict"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/doid.owl",
+          "parsingMode": "strict",
+          "remoteImports": true,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 181101,
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/doid.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/obo/ext.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/ext.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/chebi_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/cl_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/disdriv_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/eco_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/foodon_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/geno_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/hp_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/ncbitaxon_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/omim_susc_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/ro_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/so_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/symp_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/trans_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/uberon_import.owl"
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/obo/ext.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/doid.owl"
+          },
+          "imports": [
+            "http://purl.obolibrary.org/obo/doid/obo/ext.owl"
+          ],
+          "ontologyAnnotations": 11,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/obo/ext.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/obo/ext.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl"
+          }
+        ],
+        "networkRequests": [],
+        "documentStages": [
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/obo/ext.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl",
+            "status": "completed"
+          }
+        ]
+      },
+      "native": {
+        "effectiveSettings": {
+          "syntax": "rdfxml",
+          "strict": false,
+          "loadAnnotationAxioms": true,
+          "documentIRI": "http://purl.obolibrary.org/obo/doid.owl",
+          "missingImports": "THROW_EXCEPTION",
+          "format": "RDFXMLDocumentFormat"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/doid.owl"
+            },
+            "counts": {
+              "axioms": 181101,
+              "directImports": 1,
+              "ontologyAnnotations": 11,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://purl.obolibrary.org/obo/doid/obo/ext.owl"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/doid.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/chebi_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/cl_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/disdriv_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/eco_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/foodon_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/geno_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/hp_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/ncbitaxon_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/omim_susc_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/ro_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/so_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/symp_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/trans_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/uberon_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/obo/ext.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/ext.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "documentComparisons": [
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 453825800
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 2139500
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 821900
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 830100
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 200700
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 248200
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 136700
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 3083900
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 5419300
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 2056400
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 317000
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 1522100
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 13590500
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 442900
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 5545200
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/obo/ext.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 125900
+              }
+            },
+            "unparsedRdf": []
+          }
+        ],
+        "functionalReparse": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/doid.owl"
+            },
+            "counts": {
+              "axioms": 181101,
+              "directImports": 1,
+              "ontologyAnnotations": 11,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://purl.obolibrary.org/obo/doid/obo/ext.owl"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/doid.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 404788000
+          }
+        },
+        "importRequests": {
+          "http://purl.obolibrary.org/obo/doid/obo/ext.owl": "http://purl.obolibrary.org/obo/doid/obo/ext.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/so_import.owl": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl"
+        },
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 181101,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 29303111,
+                "externalBytes": 62945930,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14857472,
+                "peakRssBytes": 176746496,
+                "phase": "before",
+                "rssBytes": 176746496
+              },
+              {
+                "arrayBufferBytes": 10436187,
+                "externalBytes": 44013510,
+                "heapTotalBytes": 304013312,
+                "heapUsedBytes": 255691648,
+                "peakRssBytes": 512266240,
+                "phase": "after",
+                "rssBytes": 460550144
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              4985463200
+            ]
+          },
+          {
+            "axioms": 181101,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 29303111,
+                "externalBytes": 62945930,
+                "heapTotalBytes": 29466624,
+                "heapUsedBytes": 14862456,
+                "peakRssBytes": 175816704,
+                "phase": "before",
+                "rssBytes": 175816704
+              },
+              {
+                "arrayBufferBytes": 11351003,
+                "externalBytes": 44917260,
+                "heapTotalBytes": 302481408,
+                "heapUsedBytes": 259180704,
+                "peakRssBytes": 453763072,
+                "phase": "after",
+                "rssBytes": 450482176
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              4937506200
+            ]
+          },
+          {
+            "axioms": 181101,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 29303111,
+                "externalBytes": 62945930,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14864128,
+                "peakRssBytes": 176431104,
+                "phase": "before",
+                "rssBytes": 176295936
+              },
+              {
+                "arrayBufferBytes": 10433108,
+                "externalBytes": 44010431,
+                "heapTotalBytes": 300605440,
+                "heapUsedBytes": 242855040,
+                "peakRssBytes": 501366784,
+                "phase": "after",
+                "rssBytes": 449564672
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              4901441600
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 181101,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            4700380500,
+            4533377800,
+            4684622900,
+            4772423100,
+            4598181100
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "2a1df94a0252db4fae60b971dce64eb48e11bd9bbc118db31eb3c11c5e581247",
+        "executionId": "8292a2c4a216ab5e6b4c7bae875fa37a7c0054c56045b5afe064ef05749d5a34"
+      }
+    },
+    {
+      "caseId": "2a1df94a0252db4fae60b971dce64eb48e11bd9bbc118db31eb3c11c5e581247",
+      "executionId": "8292a2c4a216ab5e6b4c7bae875fa37a7c0054c56045b5afe064ef05749d5a34",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "compatible"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/doid.owl",
+          "parsingMode": "compatible",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 181101,
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/doid.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/obo/ext.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/ext.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/uberon_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/trans_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/symp_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/so_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/ro_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/omim_susc_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/ncbitaxon_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/hp_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/geno_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/foodon_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/eco_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/disdriv_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/cl_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/chebi_import.owl"
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/obo/ext.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/doid.owl"
+          },
+          "imports": [
+            "http://purl.obolibrary.org/obo/doid/obo/ext.owl"
+          ],
+          "ontologyAnnotations": 11,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/obo/ext.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/obo/ext.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl"
+          }
+        ],
+        "networkRequests": [],
+        "documentStages": [
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/obo/ext.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid.owl",
+            "status": "completed"
+          }
+        ]
+      },
+      "native": {
+        "effectiveSettings": {
+          "documentIRI": "http://purl.obolibrary.org/obo/doid.owl",
+          "missingImports": "THROW_EXCEPTION",
+          "format": "RDFXMLDocumentFormat",
+          "syntax": "rdfxml",
+          "strict": false,
+          "loadAnnotationAxioms": true
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/doid.owl"
+            },
+            "counts": {
+              "axioms": 181101,
+              "directImports": 1,
+              "ontologyAnnotations": 11,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://purl.obolibrary.org/obo/doid/obo/ext.owl"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/doid.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/chebi_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/cl_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/disdriv_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/eco_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/foodon_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/geno_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/hp_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/ncbitaxon_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/omim_susc_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/ro_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/so_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/symp_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/trans_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/uberon_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/obo/ext.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/ext.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "documentComparisons": [
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 420174100
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 1957200
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 905300
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 695000
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 240400
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 227400
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 149800
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 3547400
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 4198300
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 1688100
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 398800
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 1312700
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 9681600
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 321700
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 4077200
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/obo/ext.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 119000
+              }
+            },
+            "unparsedRdf": []
+          }
+        ],
+        "functionalReparse": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/doid.owl"
+            },
+            "counts": {
+              "axioms": 181101,
+              "directImports": 1,
+              "ontologyAnnotations": 11,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://purl.obolibrary.org/obo/doid/obo/ext.owl"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/doid.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 368155500
+          }
+        },
+        "importRequests": {
+          "http://purl.obolibrary.org/obo/doid/obo/ext.owl": "http://purl.obolibrary.org/obo/doid/obo/ext.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/so_import.owl": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl"
+        },
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 181101,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 29303111,
+                "externalBytes": 62945930,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14868848,
+                "peakRssBytes": 176132096,
+                "phase": "before",
+                "rssBytes": 176132096
+              },
+              {
+                "arrayBufferBytes": 9743009,
+                "externalBytes": 43320332,
+                "heapTotalBytes": 327462912,
+                "heapUsedBytes": 224942104,
+                "peakRssBytes": 535818240,
+                "phase": "after",
+                "rssBytes": 484880384
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              4494767600
+            ]
+          },
+          {
+            "axioms": 181101,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 29303111,
+                "externalBytes": 63019568,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14857296,
+                "peakRssBytes": 176508928,
+                "phase": "before",
+                "rssBytes": 147480576
+              },
+              {
+                "arrayBufferBytes": 9738609,
+                "externalBytes": 43318844,
+                "heapTotalBytes": 324317184,
+                "heapUsedBytes": 238396816,
+                "peakRssBytes": 535244800,
+                "phase": "after",
+                "rssBytes": 483262464
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              4448504200
+            ]
+          },
+          {
+            "axioms": 181101,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 29303111,
+                "externalBytes": 62945930,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14868464,
+                "peakRssBytes": 176238592,
+                "phase": "before",
+                "rssBytes": 176099328
+              },
+              {
+                "arrayBufferBytes": 9743445,
+                "externalBytes": 43320768,
+                "heapTotalBytes": 327200768,
+                "heapUsedBytes": 221066472,
+                "peakRssBytes": 541368320,
+                "phase": "after",
+                "rssBytes": 486838272
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              4459110200
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 181101,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            4734915900,
+            4602933400,
+            4473228800,
+            4494014000,
+            4850445900
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "2a1df94a0252db4fae60b971dce64eb48e11bd9bbc118db31eb3c11c5e581247",
+        "executionId": "8292a2c4a216ab5e6b4c7bae875fa37a7c0054c56045b5afe064ef05749d5a34"
+      }
+    },
+    {
+      "caseId": "57491d28368c3649ff0335934dbe443a5f9fe5cb8ed3577e7a95811a117c7acb",
+      "executionId": "20942b3fd09580096680e3e5d3ef5ad03b8e21269031452e9f71be7289fcf647",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "strict"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/doid.owl",
+          "parsingMode": "strict",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 181101,
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/doid.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/obo/ext.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/ext.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/uberon_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/trans_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/symp_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/so_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/ro_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/omim_susc_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/ncbitaxon_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/hp_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/geno_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/foodon_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/eco_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/disdriv_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/cl_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/chebi_import.owl"
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/obo/ext.owl"
+            },
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/doid.owl"
+          },
+          "imports": [
+            "http://purl.obolibrary.org/obo/doid/obo/ext.owl"
+          ],
+          "ontologyAnnotations": 11,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/obo/ext.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/obo/ext.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl"
+          }
+        ],
+        "networkRequests": [],
+        "documentStages": [
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/obo/ext.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid.owl",
+            "status": "completed"
+          }
+        ]
+      },
+      "native": {
+        "effectiveSettings": {
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat",
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://purl.obolibrary.org/obo/doid.owl"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/doid.owl"
+            },
+            "counts": {
+              "axioms": 181101,
+              "directImports": 1,
+              "ontologyAnnotations": 11,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://purl.obolibrary.org/obo/doid/obo/ext.owl"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/doid.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/chebi_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/cl_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/disdriv_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/eco_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/foodon_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/geno_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/hp_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/ncbitaxon_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/omim_susc_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/ro_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/so_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/symp_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/trans_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/uberon_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/obo/ext.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/ext.owl"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "documentComparisons": [
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 448950800
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 3134600
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 1183000
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 1100600
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 249800
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 331500
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 191600
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 5270800
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 8565400
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 1755900
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 266100
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 1383100
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 10424200
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 379900
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 5004200
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/obo/ext.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 172200
+              }
+            },
+            "unparsedRdf": []
+          }
+        ],
+        "functionalReparse": {
+          "status": "completed",
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/doid.owl"
+            },
+            "counts": {
+              "axioms": 181101,
+              "directImports": 1,
+              "ontologyAnnotations": 11,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://purl.obolibrary.org/obo/doid/obo/ext.owl"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/doid.owl"
+              }
+            ],
+            "unparsedRdf": []
+          }
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 403441100
+          }
+        },
+        "importRequests": {
+          "http://purl.obolibrary.org/obo/doid/obo/ext.owl": "http://purl.obolibrary.org/obo/doid/obo/ext.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/so_import.owl": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl"
+        },
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 181101,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 29303111,
+                "externalBytes": 62945930,
+                "heapTotalBytes": 29990912,
+                "heapUsedBytes": 14877192,
+                "peakRssBytes": 176177152,
+                "phase": "before",
+                "rssBytes": 176177152
+              },
+              {
+                "arrayBufferBytes": 9734893,
+                "externalBytes": 43312216,
+                "heapTotalBytes": 333029376,
+                "heapUsedBytes": 232539152,
+                "peakRssBytes": 573362176,
+                "phase": "after",
+                "rssBytes": 522133504
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              4216494000
+            ]
+          },
+          {
+            "axioms": 181101,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 29303111,
+                "externalBytes": 62945930,
+                "heapTotalBytes": 29466624,
+                "heapUsedBytes": 14865472,
+                "peakRssBytes": 176365568,
+                "phase": "before",
+                "rssBytes": 176365568
+              },
+              {
+                "arrayBufferBytes": 9734893,
+                "externalBytes": 43312216,
+                "heapTotalBytes": 331456512,
+                "heapUsedBytes": 235163592,
+                "peakRssBytes": 534269952,
+                "phase": "after",
+                "rssBytes": 482394112
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              4319287400
+            ]
+          },
+          {
+            "axioms": 181101,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 29303111,
+                "externalBytes": 62945930,
+                "heapTotalBytes": 29466624,
+                "heapUsedBytes": 14898736,
+                "peakRssBytes": 176418816,
+                "phase": "before",
+                "rssBytes": 176418816
+              },
+              {
+                "arrayBufferBytes": 9734893,
+                "externalBytes": 43312216,
+                "heapTotalBytes": 329097216,
+                "heapUsedBytes": 209594904,
+                "peakRssBytes": 533372928,
+                "phase": "after",
+                "rssBytes": 483835904
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              4231547800
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 181101,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            4096226000,
+            3989457600,
+            4139113300,
+            3902261200,
+            3977387500
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "2a1df94a0252db4fae60b971dce64eb48e11bd9bbc118db31eb3c11c5e581247",
+        "executionId": "8292a2c4a216ab5e6b4c7bae875fa37a7c0054c56045b5afe064ef05749d5a34"
+      }
+    },
+    {
+      "caseId": "721e1f0d93a44c970bc246b72fc34ae1b7bdf12401ea9fe6e7bd37bc0feb487e",
+      "executionId": "494c033aece3e0bcd59d566fe720efcd3ca95dd53e6bb9c2c91aea661b18f3d3",
+      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "jsLoaderOptions": {
+          "remoteImports": true,
+          "remoteJsonLdContexts": false
+        },
+        "parsingMode": "compatible"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/doid.owl",
+          "parsingMode": "compatible",
+          "remoteImports": true,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 181101,
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/doid.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/obo/ext.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/ext.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/chebi_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/cl_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/disdriv_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/eco_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/foodon_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/geno_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/hp_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/ncbitaxon_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/omim_susc_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/ro_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/so_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/symp_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/trans_import.owl"
+            },
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/uberon_import.owl"
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/obo/ext.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl"
+            },
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid.owl",
+            "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/doid.owl"
+          },
+          "imports": [
+            "http://purl.obolibrary.org/obo/doid/obo/ext.owl"
+          ],
+          "ontologyAnnotations": 11,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/obo/ext.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/obo/ext.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl",
+            "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl"
+          }
+        ],
+        "networkRequests": [],
+        "documentStages": [
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/obo/ext.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl",
+            "status": "completed"
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl",
+            "status": "completed"
+          }
+        ]
+      },
+      "native": {
+        "effectiveSettings": {
+          "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://purl.obolibrary.org/obo/doid.owl",
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "rdfxml",
+          "format": "RDFXMLDocumentFormat"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/doid.owl"
+            },
+            "counts": {
+              "axioms": 181101,
+              "directImports": 1,
+              "ontologyAnnotations": 11,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://purl.obolibrary.org/obo/doid/obo/ext.owl"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/doid.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/chebi_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/cl_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/disdriv_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/eco_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/foodon_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/geno_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/hp_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/ncbitaxon_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/omim_susc_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/ro_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/so_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/symp_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/trans_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/imports/uberon_import.owl"
+              },
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid/obo/ext.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/ext.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "documentComparisons": [
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 420928700
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 2612600
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 939600
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 928800
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 272800
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 268100
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 174000
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 3422500
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 5395700
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 2280100
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 419200
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 1698100
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 8478400
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 356100
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 4159800
+              }
+            },
+            "unparsedRdf": []
+          },
+          {
+            "documentIRI": "http://purl.obolibrary.org/obo/doid/obo/ext.owl",
+            "comparison": {
+              "status": "match",
+              "category": null,
+              "path": null,
+              "elapsedNanos": {
+                "groundComparison": 146300
+              }
+            },
+            "unparsedRdf": []
+          }
+        ],
+        "functionalReparse": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/doid.owl",
+              "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/doid.owl"
+            },
+            "counts": {
+              "axioms": 181101,
+              "directImports": 1,
+              "ontologyAnnotations": 11,
+              "anonymousIndividuals": 0
+            },
+            "imports": [
+              "http://purl.obolibrary.org/obo/doid/obo/ext.owl"
+            ],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/doid.owl",
+                "versionIRI": "http://purl.obolibrary.org/obo/doid/releases/2026-10-29/doid.owl"
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 347159300
+          }
+        },
+        "importRequests": {
+          "http://purl.obolibrary.org/obo/doid/obo/ext.owl": "http://purl.obolibrary.org/obo/doid/obo/ext.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/so_import.owl": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl",
+          "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl"
+        },
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 181101,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 29303111,
+                "externalBytes": 62945930,
+                "heapTotalBytes": 29204480,
+                "heapUsedBytes": 14931984,
+                "peakRssBytes": 176029696,
+                "phase": "before",
+                "rssBytes": 176029696
+              },
+              {
+                "arrayBufferBytes": 10441095,
+                "externalBytes": 44018418,
+                "heapTotalBytes": 304611328,
+                "heapUsedBytes": 264043456,
+                "peakRssBytes": 493355008,
+                "phase": "after",
+                "rssBytes": 451428352
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              5103089900
+            ]
+          },
+          {
+            "axioms": 181101,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 29303111,
+                "externalBytes": 62945930,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14845976,
+                "peakRssBytes": 176275456,
+                "phase": "before",
+                "rssBytes": 176275456
+              },
+              {
+                "arrayBufferBytes": 10383975,
+                "externalBytes": 44022169,
+                "heapTotalBytes": 302510080,
+                "heapUsedBytes": 234080864,
+                "peakRssBytes": 500211712,
+                "phase": "after",
+                "rssBytes": 450347008
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-1",
+            "status": "completed",
+            "wallNanos": [
+              5142805400
+            ]
+          },
+          {
+            "axioms": 181101,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 29303111,
+                "externalBytes": 62945930,
+                "heapTotalBytes": 29728768,
+                "heapUsedBytes": 14868432,
+                "peakRssBytes": 176107520,
+                "phase": "before",
+                "rssBytes": 176107520
+              },
+              {
+                "arrayBufferBytes": 10426983,
+                "externalBytes": 44004306,
+                "heapTotalBytes": 303562752,
+                "heapUsedBytes": 260084224,
+                "peakRssBytes": 493264896,
+                "phase": "after",
+                "rssBytes": 451362816
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-2",
+            "status": "completed",
+            "wallNanos": [
+              5056848300
+            ]
+          }
+        ],
+        "warm": {
+          "axioms": 181101,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            4972705200,
+            5878175400,
+            4883225600,
+            4931100800,
+            4884372600
+          ]
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "2a1df94a0252db4fae60b971dce64eb48e11bd9bbc118db31eb3c11c5e581247",
+        "executionId": "8292a2c4a216ab5e6b4c7bae875fa37a7c0054c56045b5afe064ef05749d5a34"
+      }
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "scenario": "direct-load",
+    "scenarioVersion": 1,
+    "input": {
+      "byteLength": 29024840,
+      "documentIRI": "http://purl.obolibrary.org/obo/doid.owl",
+      "id": "obo-doid",
+      "sha256": "f766045282299e53dc369ebf5600436b11a9b6ed1dcd3af5cc9b7b5d6b452600",
+      "syntax": "rdfxml"
+    },
+    "imports": [
+      {
+        "byteLength": 148275,
+        "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl",
+        "id": "obo-import-doid-imports-chebi-import",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/chebi_import.owl",
+        "sha256": "b3d853c69908ee6f6d0a698f683b9ac021d1c2a3c8b442458115b7499c00e015",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 66136,
+        "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl",
+        "id": "obo-import-doid-imports-cl-import",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/cl_import.owl",
+        "sha256": "4e1d357d9b3cd20b9903a74a446d334a9fff312e1f29cd588d6ed13193847b7a",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 110329,
+        "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl",
+        "id": "obo-import-doid-imports-disdriv-import",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/disdriv_import.owl",
+        "sha256": "9f1924d7da14c52a24155e8f64b4d37b45305304fc0bd77d4c99eb0959b1dab8",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 15193,
+        "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl",
+        "id": "obo-import-doid-imports-eco-import",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/eco_import.owl",
+        "sha256": "9c5dce8541cf34aa3b6a2ca7f7d258f9d8760706b64886e4c299473d51a701b2",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 20336,
+        "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl",
+        "id": "obo-import-doid-imports-foodon-import",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/foodon_import.owl",
+        "sha256": "5573ba985984be8fc05089c8ac97e3789808b50087e45d35f12fee20545f0722",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 10541,
+        "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl",
+        "id": "obo-import-doid-imports-geno-import",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/geno_import.owl",
+        "sha256": "56bbd28e6630d0da4fdff2251eb0647e5ef12072a6ca2a31c0a931ae32469d72",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 209033,
+        "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl",
+        "id": "obo-import-doid-imports-hp-import",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/hp_import.owl",
+        "sha256": "8c104c9a3ef573c84d4f60936f1ec6af464e2a9483ed0a3baebd73438b7ee425",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 370164,
+        "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl",
+        "id": "obo-import-doid-imports-ncbitaxon-import",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/ncbitaxon_import.owl",
+        "sha256": "51d4e6e449cef048c0101b2379833171a15fd7c771959dbe21dada08f0526c72",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 190556,
+        "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl",
+        "id": "obo-import-doid-imports-omim-susc-import",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/omim_susc_import.owl",
+        "sha256": "7fdae4c9a9a03c0eb422eb440ffe3b05f675b7d6ef0b4feac83ef4ffbffd67fa",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 15125,
+        "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl",
+        "id": "obo-import-doid-imports-ro-import",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/ro_import.owl",
+        "sha256": "c816df9557c2312c17b4aa71608bb4a995101a033436159e5fa71e024b81e967",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 95972,
+        "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl",
+        "id": "obo-import-doid-imports-so-import",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/so_import.owl",
+        "sha256": "c04f5cac4699c940f5b9dd1b8bd8c9e777eb560682e997b50194c2e5b39a19af",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 762271,
+        "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl",
+        "id": "obo-import-doid-imports-symp-import",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/symp_import.owl",
+        "sha256": "862f027d87f54f609944ff2476db99d176f85f6fbd9841ec7b17f65c825d793d",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 49111,
+        "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl",
+        "id": "obo-import-doid-imports-trans-import",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/trans_import.owl",
+        "sha256": "dfd416a74dceddc78a299c9165907a11bc83cbad99e83c41797c95faebb99a79",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 334354,
+        "documentIRI": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl",
+        "id": "obo-import-doid-imports-uberon-import",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/doid/imports/uberon_import.owl",
+        "sha256": "164b2f84e681f27eebec967d6973bf37935f2a270f23239ed9bd64e59aaa35c0",
+        "syntax": "rdfxml"
+      },
+      {
+        "byteLength": 10745,
+        "documentIRI": "http://purl.obolibrary.org/obo/doid/obo/ext.owl",
+        "id": "obo-import-doid-obo-ext",
+        "ontologyIRI": "http://purl.obolibrary.org/obo/doid/obo/ext.owl",
+        "sha256": "dc2ca68a16f7c86e00bc993840bf1e694be86f40383d313e10988eed8b578633",
+        "syntax": "rdfxml"
+      }
+    ],
+    "importPolicy": "mapped",
+    "observationPoint": "public-direct-load"
+  }
+}

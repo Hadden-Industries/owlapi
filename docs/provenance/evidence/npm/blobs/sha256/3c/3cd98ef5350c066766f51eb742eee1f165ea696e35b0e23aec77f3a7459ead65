@@ -1,0 +1,10 @@
+{
+  "artifactId": "1bab3a9f9f2b4bef2f223b54b4de3e1be14c40651d072da7b5c322c779095439",
+  "evidence": {
+    "advertisement": null,
+    "attestations": [],
+    "state": "NOT_PUBLISHED"
+  },
+  "kind": "NPM_PROVENANCE",
+  "schemaVersion": 1
+}

@@ -1,0 +1,94 @@
+{
+  "artifactId": "db05cd8e1d4a435277938de1016e9d09cd751b06925b2c1cb5d8211603001606",
+  "evidence": {
+    "archiveRoot": "package",
+    "compressedBytes": 7643,
+    "duplicateEntries": [],
+    "entries": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "95ced5ecf1133fbf41d409b5555c86c344f83f3b019926057ddbc07cfdcc27b3",
+        "size": 1119,
+        "type": "FILE"
+      },
+      {
+        "path": "package/README.md",
+        "sha256": "0706c5658a5e4ee8406d8a902a19bdac4ac932572623433abf9a195adf1412ac",
+        "size": 55,
+        "type": "FILE"
+      },
+      {
+        "path": "package/package.json",
+        "sha256": "60093bf2f64ad465d61a33c907361305f631acd5795cf931426d6394af21fb64",
+        "size": 582,
+        "type": "FILE"
+      },
+      {
+        "path": "package/types.d.ts",
+        "sha256": "b7c100393a26b296291e205905e47075288e64b05caa1eb5e008e9f48f649540",
+        "size": 42903,
+        "type": "FILE"
+      }
+    ],
+    "evidenceFiles": [
+      {
+        "blob": {
+          "bytes": 1119,
+          "kind": "PACKAGE_EVIDENCE_FILE",
+          "path": "blobs/sha256/95/95ced5ecf1133fbf41d409b5555c86c344f83f3b019926057ddbc07cfdcc27b3",
+          "sha256": "95ced5ecf1133fbf41d409b5555c86c344f83f3b019926057ddbc07cfdcc27b3"
+        },
+        "kind": "LICENCE",
+        "path": "package/LICENSE",
+        "sha256": "95ced5ecf1133fbf41d409b5555c86c344f83f3b019926057ddbc07cfdcc27b3",
+        "size": 1119
+      }
+    ],
+    "expandedBytes": 44659,
+    "packageIdentity": {
+      "author": "Boshen and oxc contributors",
+      "homepage": "https://oxc.rs",
+      "license": "MIT",
+      "name": "@oxc-project/types",
+      "repository": {
+        "directory": "npm/oxc-types",
+        "type": "git",
+        "url": "git+https://github.com/oxc-project/oxc.git"
+      },
+      "version": "0.160.0"
+    },
+    "packageMetadata": {
+      "author": "Boshen and oxc contributors",
+      "bugs": "https://github.com/oxc-project/oxc/issues",
+      "description": "Types for Oxc AST nodes",
+      "files": [
+        "types.d.ts"
+      ],
+      "funding": {
+        "url": "https://github.com/sponsors/oxc-project"
+      },
+      "homepage": "https://oxc.rs",
+      "keywords": [
+        "AST",
+        "Parser"
+      ],
+      "license": "MIT",
+      "name": "@oxc-project/types",
+      "repository": {
+        "directory": "npm/oxc-types",
+        "type": "git",
+        "url": "git+https://github.com/oxc-project/oxc.git"
+      },
+      "type": "module",
+      "types": "types.d.ts",
+      "version": "0.160.0"
+    },
+    "physicalEntryCount": 4,
+    "tarball": {
+      "bytes": 7643,
+      "sha256": "03ef8a911a980f1d88b55d553b147c082bb09f93bf2b39712fa306f7429885e4"
+    }
+  },
+  "kind": "ARCHIVE_INVENTORY",
+  "schemaVersion": 1
+}

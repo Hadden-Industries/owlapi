@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import {
   compileOntologyReferenceOracles,
   executeImportClosureOracle,
+  hasConfiguredPinnedReference,
   OntologyReferenceOracleLauncherError,
   parseImportClosureContractArguments,
   parseOasisXmlCatalog,
@@ -107,7 +108,7 @@ describe("import-closure oracle launcher arguments", () => {
       ],
       "ONTOLOGY_REFERENCE_ORACLE_ARGUMENT_UNKNOWN",
     ],
-  ])("rejects an invalid argument vector", (arguments_, code) => {
+  ])("rejects an invalid argument vector %j", (arguments_, code) => {
     expect(() => parseImportClosureContractArguments(arguments_)).toThrow(
       expect.objectContaining({ code }),
     );
@@ -444,7 +445,7 @@ describe("pinned reference checkout configuration", () => {
 });
 
 let pinnedReferenceEnvironment;
-if (process.env.OWLAPI_REFERENCE_CHECKOUT) {
+if (hasConfiguredPinnedReference()) {
   pinnedReferenceEnvironment = await resolvePinnedReferenceEnvironment();
 }
 

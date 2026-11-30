@@ -3,6 +3,66 @@
 Run these commands from the checkout root after [setting up the development tools](../../CONTRIBUTING.md#set-up-the-development-tools).
 The [package manifest](../../package.json) defines each command.
 
+## Read or reproduce Java comparisons
+
+Open the [shared-harness report](../performance/java-js-comparison/index.html) in a browser to filter ontology loads or API workloads by their measured subject and profile.
+Use `npm run report:java-js -- --check` to verify that the committed HTML reproduces from the selected evidence in a full clone.
+Use `npm run report:java-js` to regenerate it.
+
+To collect new observations, use `npm run compare:java-js` with the `prepare`, `run` and `verify` actions in the same checkout.
+The `paired-corpus` suite measures ontology loads.
+The `api-benchmarks` suite measures generated public calls.
+The [harness guide](../../util/owlapi-reference/README.md#measure-a-subject-in-the-checkout) gives the exact selectors, package and Java options, and report update commands.
+
+## Qualify browser consumers
+
+Build or admit one exact candidate, prepare it into a fresh local directory, and run all three engines against that fixture.
+Add `--project chromium`, `--project firefox`, or `--project webkit` to select an individual engine when the other receipts already cover the same candidate.
+
+```text
+npm run build:release-candidate -- --output <candidate-directory>
+npm run prepare:browser-consumers -- --candidate <candidate-directory> --output <fresh-fixture-directory>
+npm run test:browser -- --fixture-root <fresh-fixture-directory>
+```
+
+Preparation checks the tarball SHA-256 before installing it.
+It verifies each traced JSPM module against the tracked reference map's SHA-384 pin and injects those pins at the local mirror URLs.
+`browser-consumer-manifest.json` records the tarball, the exact generated map's SHA-256 and `referenceImportMap.integrityScope` as `provider-only`.
+Read a historical manifest with its producing revision and original map to establish its integrity scope.
+
+Retain the candidate manifest and tarball digest, browser-consumer manifest, generated and local maps, injected `index.html` and provider inventory with the browser receipts.
+Archive the verified mirror under its SHA-256 content address and retain the companion manifest linking each provider URL and digest to its licence evidence and any provider conversion or shim.
+Record the producing commit and runner identity.
+Include the job and attempt identities for hosted receipts.
+Combine receipts only after confirming that they cover the same revision and admitted candidate and that the required originals are retained.
+The [browser integrity decision](../adr/0014-browser-provider-integrity.md) and [§2.46](../implementation-plan.md#246-decision-use-jspm-only-as-the-exact-pinned-reference-import-map-tool-and-provider) govern qualification.
+
+### Refresh the reviewed map
+
+Hold single-writer checkout custody.
+Start with the approved [reviewed map](../../test/consumers/browser/import-map/reference-import-map.json).
+Restore that exact revision if the file is missing.
+Run the named preparation command with `--write-reviewed-map` and a fresh output directory, then review the resulting graph and provider pin diff.
+
+For a changed digest at an existing provider URL, independently authenticate the exact new bytes and obtain the maintainer's approval before refreshing.
+Use a separately authenticated provider attestation or an exact reproduction from authenticated inputs and the provider transformation.
+Pass `--approved-provider-pin-changes <file>` with `--write-reviewed-map`.
+The JSON record must contain both of these fields.
+
+- `startingMapSha256` is the lowercase SHA-256 of the starting reviewed file's exact bytes.
+- `replacements` is an array with exactly one entry for each changed digest at an existing URL.
+  Each entry contains `url`, `previousIntegrity`, `replacementIntegrity`, `evidenceReference` and `decisionReference`.
+
+Retain the approval record and the referenced evidence and maintainer decision with the new candidate.
+Once the revision is reviewed, qualify the exact candidate afresh in Chromium, Firefox and WebKit.
+
+Preparation stages and verifies the fixture before replacing the tracked map.
+Use both the successful command receipt and complete manifest as evidence of preparation.
+If the command stops before replacement, keep the starting map and retry with a fresh output directory.
+If it stops after replacement, compare the tracked bytes with `reference-import-map.generated.json` from the interrupted attempt before treating the draft as reviewed.
+Preserve the attempt evidence and qualify through the ordinary reviewed-revision route.
+If the tracked bytes match neither the starting map nor the staged generated map, retain the attempt and investigate the competing change before retrying.
+
 ## Check and format files
 
 | To do this                       | Run this                                                              |
@@ -24,7 +84,13 @@ Use formatting to preserve string values.
 Use normalization when you intend to convert strings to Unicode NFC.
 The normalizer rejects key collisions.
 
-The root lockfile selects Markdown Quality 3.0.1 and JSON Quality 1.0.0.
+The root lockfile selects the exact Markdown Quality and JSON Quality releases within the manifest's minimums.
+The JSON Quality development minimum is `>=1.0.2`.
+Markdown Quality requires `>=3.0.4`.
+The lockfile records the npm resolutions for ESLint, ESLint Markdown, and their transitive dependencies.
+`package-lock.json` pins the SHA-512 integrity of the published JSON Quality core, Linux x64 and Windows x64 tarballs.
+The matching [JSON Quality release](https://github.com/Hadden-Industries/json-quality/releases) records their SHA-256 digests.
+OwlAPI records registry signatures, provenance and archive contents in its [npm package evidence](../provenance/npm-package-evidence.json).
 `npm ci --ignore-scripts` also installs the matching Markdown Quality native package.
 See the [contributor checks](../../CONTRIBUTING.md#check-your-changes) for the full gates and workflow-specific checks.
 
@@ -66,7 +132,6 @@ Names follow the implementation's contract, rather than merely reversing the pre
 - `generate:workflow-metadata` derives validated manifest/publication values and emits JSON plus GitHub outputs when requested.
 - `build:release-candidate` builds the release candidate and associated artifacts; it is broader than a bare `npm pack` operation.
 - `acquire:npm-evidence` and `verify:npm-evidence` identify the actual npm evidence domain, separately from release evidence generation and validation.
-- `sync:python-tools` and `check:python-tools` identify the repository's locked Python quality-tool environment, rather than implying every development tool is managed there.
 - `create:github-release-draft` and `finalize:github-release` identify their remote release effects explicitly.
 
 `run:prettier` is the internal raw-tool entry point shared by `format:source` and `format:source:check`.
@@ -74,8 +139,8 @@ It owns the generic source selection once and receives the write/check mode from
 Its tool name is intentional because it exposes that exact CLI; ordinary task names describe their subject instead.
 
 The aggregate `lint` command runs source ESLint once through `lint:json-identity`, whose configuration extends the ordinary source policy with the JSON identity rule.
-It retains the Node-policy preflight before that combined pass and the existing Python, Markdown and JSON checks.
-`lint:js` and `lint:source-python` keep their standalone source-only roles; the separate ordinary ESLint configuration remains loadable without the canonical runtime's native JSON developer tool.
+It retains the Node-policy preflight before that combined pass and the Markdown and JSON checks.
+`lint:js` checks JavaScript with the standalone ESLint configuration.
 
 `graph:dependencies` retains its name.
 JSON checking uses `check:json` for complete coverage and `inspect:json` for the same check's typed event stream; the former `inventory:json` and `lint:json` commands are retired.
@@ -128,13 +193,11 @@ This is a coordinated development-command rename; downstream automation calling 
 | `release:sbom`                             | `generate:release-sbom`                  |
 | `release:verify-immutable`                 | `verify:immutable-release`               |
 | `release:verify-tag`                       | `verify:release-tag`                     |
-| `tools:check`                              | `check:python-tools`                     |
-| `tools:sync`                               | `sync:python-tools`                      |
 | `workflow:aggregate`                       | `require:successful-jobs`                |
 | `workflow:dependency-review-applicability` | `report:dependency-review-applicability` |
 | `workflow:metadata`                        | `generate:workflow-metadata`             |
 | `workflow:runner-record`                   | `record:runner`                          |
 
 Markdown consumer checks exercise root npm commands for maintained selection, independently expected historical exclusions, literal bytes, read-only checking and native exit propagation.
-CI composes non-Markdown formatting checks from `check:node`, `check:version`, `format:source-python:check` and `format:json:check`; the following `lint` command owns the single full Markdown check in each quality job.
+CI composes non-Markdown formatting checks from `check:node`, `check:version`, `format:source:check` and `format:json:check`; the following `lint` command owns the single full Markdown check in each quality job.
 The public `format:check` command continues to include Markdown for standalone contributor use.

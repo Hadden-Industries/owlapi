@@ -6,23 +6,65 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 While the major version is zero, the public API remains in initial development: incompatible changes advance the minor version, compatible additions advance the minor version by policy, and compatible corrections advance the patch version.
 Prerelease identifiers do not create a stability promise.
 
-## Unreleased
+## 0.1.0
 
-### Documentation
+0.1.0 is the target for OwlAPI's first stable release.
+These changes build on rc.3.
 
-- Explain how to install the published rc.3, choose an import style and load a first ontology.
-  Align the API reference examples with the documented `owlapi` alias.
-- Update the browser deployment, behavior-profile and rc.3 migration guides.
-  Separate published release details from changes in the source checkout.
+### Changes
 
-### Runtime compatibility
+- Load, query, edit, and save OWL 2 ontologies in Node.js and modern browsers.
+  Work with import closures, merge ontologies, render Manchester Syntax, and configure RDF/XML output.
+- Choose between OWL defaults and the documented Java OWLAPI 5.5.1 behavior.
+  The Node document loader supports file and network access with authorization that you supply.
+- Load UTF-8 bytes directly from a `Uint8Array`, or supply a `StreamDocumentSource` that can open a fresh reader for each parser attempt.
+  Save to a `StreamDocumentTarget` to consume output in chunks.
+  Multiline RDF/XML with a relative IRI now reports the missing base when the caller omits a format hint.
+- In compatible RDF loads, both profiles keep separate annotated axioms when the document contains separate `owl:Axiom` nodes.
+  The Java profile also reproduces the property domains in FOAF and SIOC and the detached self annotation in OntoViBe.
+  These distinctions affect axiom lookup, removal and round trips.
+- The Java profile preserves one-operand unions and intersections in compatible RDF loads, retains annotations on repeated property chains and subclass restrictions, and renders standalone Manchester intersections with inline `and`.
+  The [profile guide](docs/compatibility/behavior-profiles.md#failure-metadata-and-query-contracts) also documents Java’s namespace, `getPunnedIRIs()` and RDF metadata behavior.
+- Read and save the supported structural SWRL rules with the Java profile, including same-individual and different-individuals atoms.
+  Applications can opt into rule-aware dispatch with `AXIOM_KINDS_WITH_SWRL` or `OWL_OBJECT_KINDS_WITH_SWRL`.
+- Use the [shared Java and JavaScript report](README.md#compare-java-and-javascript) to compare complete ontology loads and individual API workloads.
+  On the four measured Universal Ontology roots, the installed JS build completed warm Java-profile loads 35–36% sooner than the pre-change source checkout on the same Windows host.
+  The chooser study records the change from decoded text to streamed input, sample sizes and peak memory.
+- Query large models with compact axiom indexes.
+  Profile checks and locality extraction also reuse traversal work and keep their documented limits and cancellation behavior.
+- Normative merges snapshot the source axioms before target creation.
+  RDF/XML saves charge the output byte budget for complete closing tags.
+- Check OWL 2 DL, EL, QL, and RL profiles and extract modules with syntactic locality.
+  DL source assessment covers the retained structures described in the [behavior profile contract](docs/compatibility/behavior-profiles.md).
+- Prevent a Node.js 24.0.0 stack overflow when saving large OWL/XML and Turtle documents.
+  Refresh the runtime dependency graph.
+- Find exact install commands, a runnable first example, and browser deployment options in the [README](README.md).
+  The API reference uses the same `owlapi` imports.
 
-- Avoid a Node 24.0.0 stack overflow when saving large OWL/XML and Turtle documents.
+### Migration
+
+- From rc.3, update the exact version in your manifest and lockfile.
+  The public import paths and default `normative-v1` profile carry over.
+  Check your application's loading and storage workflows after upgrading.
+- From an earlier prerelease or Java OWLAPI, review mutation results, storage targets, and resource defaults in the [migration guide](README.md#upgrade-or-migrate).
+  Choose `java-owlapi-5.5.1` explicitly if you rely on Java's `ChangeApplied` results, sequential changes, or append behavior.
+
+### Limitations
+
+Java compatibility covers the members and behavior listed in the [Java compatibility reference](docs/compatibility/java-api-surface.md).
+The report retains refusals and diagnostic measurements alongside qualified comparisons.
+Its main strict-mode rows compare strict JavaScript parsing with native Java’s default `setStrict(false)`.
+The [profile contract](docs/compatibility/behavior-profiles.md#failure-metadata-and-query-contracts) also documents separate native strict controls.
+The package covers structural OWL APIs and profile checks.
+With the named Java profile, compatible RDF/XML and Functional Syntax preserve the supported rule atoms with variables and direct literal rule annotations across edits and saves.
+Unsupported rules reject the entire document.
+General rule authoring, rule execution, reasoning and browser transport through `owlapi/io/node` remain outside the release scope.
 
 ### Contributor tooling
 
-- Use npm 12.2.2 for package production and require npm 12.2.2 or newer for development.
-  Refresh the locked dependencies, including Markdown Quality 3.0.1, JSON Quality 1.0.0, uv 0.13.7 and Ruff 0.17.4.
+- Development installs enforce the npm minimum declared in the [package manifest](package.json).
+  Release builds use the exact producer toolchain.
+  Refresh locked development dependencies.
 - Install Markdown Quality and its matching native package from the root npm lockfile.
   Keep read-only Markdown checks and previews separate from explicit formatting writes.
 - Use JSON Quality's complete repository check and newline-delimited JSON diagnostics.
@@ -34,10 +76,15 @@ Prerelease identifiers do not create a stability promise.
 
 ### Release checks
 
-- Verify the documentation inside the candidate tarball against the package identity, exports, runnable examples and versioned release notes before publication.
-- Recover registry verification from the authenticated npm write attempt, including a first write on a later attempt after an upstream job failure.
+- Check the documentation inside the package against its identity, exports, runnable examples, and release notes.
+- Verify the pinned ontology corpus and consumer-facing OWL operations on the installed candidate.
+  Browser qualification checks the complete JSPM module closure against its reviewed SHA-384 pins.
+  Release verification also checks the runtime dependency graphs of the original npm installations.
+- Stage the tarball that passed qualification and tie registry verification and recovery to the original npm write attempt.
 
 ## 0.1.0-rc.3
+
+See the [rc.3 release](https://github.com/Hadden-Industries/owlapi/releases/tag/v0.1.0-rc.3) for its assets and verification record.
 
 ### Changes
 
@@ -46,7 +93,6 @@ Prerelease identifiers do not create a stability promise.
 - Reconcile inherited public members and rename registry metadata to `firstPublicReleaseTarget`, which records intended first-release versions rather than publication facts.
   The [API delta](docs/compatibility/0.1.0-api-delta.md) and [contract scope](docs/compatibility/0.1.0-contract-scope.md) distinguish supported additions and the owner-approved bounded source-assessment contract.
 - Reduce repeated structural, parser, serializer, query and profile work; preserve profile differences and explicit performance limits.
-  The [performance results](docs/performance/remaining-java-performance-implementation-results.md) retain raw observations and the remaining millisecond N-Quads outliers.
 - Refresh dependency/tool graphs, address the vulnerable Jest transitive dependency, and use JSON Quality as an ordinary root registry devDependency with the repository's `>=` declaration policy.
 - Centralize Java and Python selections in `.java-version` and `.python-version`; derive native checks and workflow projections from those declarations.
   Derive the Node development minimum and exact producer reference from the runtime policy; tooling uses Node 26.13 while consumer coverage retains Node 22, 24 and 26.
@@ -76,7 +122,8 @@ See the [migration guide](docs/migration/0.1.0-java-api-parity.md) and [behavior
 ### Limitations
 
 Full Java OWLAPI parity is not claimed.
-The compatibility registry records unsupported members and bounded source assessment; millisecond N-Quads performance outliers remain documented in the performance results.
+The compatibility registry records unsupported members and bounded source assessment.
+The published rc.3 release records the N-Quads timing limitation for that version.
 The original rc.3 publication had an owner-approved exception for an incomplete historical Java-profile security review; that review is not represented as complete by this documentation refresh.
 The original immutable npm artifact retains its original documentation.
 Corrections in source require a separately authorized new package version; the release history records publication observations.
