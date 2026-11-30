@@ -10,10 +10,9 @@ These six uploads are for inspection and have no downstream workflow consumer.
 They stage the selected payload with the existing path, symlink and size checks before the official uploader runs.
 Each artifact name includes the workflow attempt so reruns preserve earlier reports.
 
-Release qualification of this transport revision is pending.
-Local checks, independent review, exact-head hosted CI and release acceptance are separate claims.
-The release workflow has not been dispatched to qualify this change.
-Human review of rights and licensing for the new isolated development material remains pending.
+The CI and release qualification receipts identify the transport build tested for each candidate.
+Maksym Shostak approved the isolated development material and its retained notices on 30 November 2026.
+[Artifact transport rights review](../../tooling/artifact-transport/rights-review.json)
 
 ## Release evidence retention
 
@@ -152,6 +151,7 @@ node scripts/artifact-tool-evidence.mjs
 ```
 
 The second build binds the refreshed rights record to the action bundle.
+Verification checks the owner review against the digest of the current automated evidence, scope, and limitations.
 Any existing human rights decision requires explicit reassessment before the record can be regenerated.
 
 The build record binds source, policy, both dependency locks and generated outputs.

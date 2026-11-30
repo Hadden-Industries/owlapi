@@ -1,7 +1,15 @@
 {
   "schemaVersion": 1,
   "scope": "DEVELOPMENT_ACTION_TRANSPORT_ONLY",
-  "reviewStatus": "PENDING_HUMAN_REVIEW",
+  "review": {
+    "status": "REVIEWED",
+    "digestAlgorithm": "sha256-sorted-json-v1",
+    "factsSha256": "1ad27a939b0bd40cfa868370aee63ee6c54c724c115f76a7c6ebf58b032bd3f8",
+    "reviewer": "Maksym Shostak",
+    "reviewedOn": "2026-11-30",
+    "capacity": "Project rights owner",
+    "conclusion": "Approved the rights record for the isolated OwlAPI artifact transport tooling and its retained notices."
+  },
   "automatedEvidence": {
     "verifier": "util/verify-npm-package-evidence.mjs",
     "summary": {

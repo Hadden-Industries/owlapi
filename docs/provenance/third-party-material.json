@@ -23,13 +23,13 @@
     "tarballDependenciesBundled": false
   },
   "review": {
-    "status": "PENDING_HUMAN_REVIEW",
+    "status": "REVIEWED",
     "digestAlgorithm": "sha256-sorted-json-v1",
     "factsSha256": "6239573e6d421a1e481ee9af7052d6ce90ec06546b38696858122a826694d965",
-    "reviewer": null,
-    "reviewedOn": null,
-    "capacity": null,
-    "conclusion": null
+    "reviewer": "Maksym Shostak",
+    "reviewedOn": "2026-11-30",
+    "capacity": "Project rights owner",
+    "conclusion": "Approved the recorded third-party material, licence evidence and notices for OwlAPI 0.1.0."
   },
   "summary": {
     "componentCount": 707,

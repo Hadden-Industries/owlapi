@@ -8,16 +8,16 @@
     "scopeAuthority": {
       "method": "npm pack --dry-run --json plus local source-byte hashing",
       "fileCount": 227,
-      "sourceManifestSha256": "dd9bb4620cbd5287aba1066f099e9a2ea41202b04b82f18976ff00e7c8c5b210"
+      "sourceManifestSha256": "b4596b05b7894da74867158da4a5cd3b7eeb1d4ab87f0d783014058344a3be03"
     }
   },
   "review": {
-    "status": "PENDING_HUMAN_REVIEW",
-    "factsSha256": "678af3f577fae6e2b55e97542ff6a6bbe22643085d0e10dc7d60ccd5e79a911f",
-    "reviewer": null,
-    "reviewedOn": null,
-    "capacity": null,
-    "conclusion": null,
+    "status": "REVIEWED",
+    "factsSha256": "d1676aa348284cfcb497263e66ffe5878c0d18809862e2874c0234d146e0b3b4",
+    "reviewer": "Maksym Shostak",
+    "reviewedOn": "2026-11-30",
+    "capacity": "Project rights owner",
+    "conclusion": "Approved the project rights inventory for the recorded 227-file OwlAPI 0.1.0 package scope.",
     "digestAlgorithm": "sha256-sorted-json-v1"
   },
   "contributors": [
