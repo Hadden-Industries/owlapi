@@ -8,16 +8,16 @@
     "scopeAuthority": {
       "method": "npm pack --dry-run --json plus local source-byte hashing",
       "fileCount": 228,
-      "sourceManifestSha256": "6139f53f7382198683404ecbc738062988828f1b7fe56cbac4fecf2f227d3ede"
+      "sourceManifestSha256": "208d65b32adb5f4f7e16410f67a0960cff8a76704bcb2eee893598190ef31e07"
     }
   },
   "review": {
     "status": "REVIEWED",
-    "factsSha256": "4b5d76f1f11ea6a778b3c8c206c0cb57f093448d2b463e0ddbea596d6301c580",
+    "factsSha256": "2a7c8638b89a16708b0947290d47dc284690c5d7878f035b824cf7d0913cf2e9",
     "reviewer": "Maksym Shostak",
     "reviewedOn": "2026-12-01",
     "capacity": "Project rights owner",
-    "conclusion": "Approved the project rights and distribution scope of the 228-file OwlAPI 0.1.0 candidate, including the updated Glob tooling override and JSON-LD input lock digest. Approval requires hosted qualification to verify the 681 reused archives and reproduce the fresh findings for glob@14.0.6.",
+    "conclusion": "Approved the 228-file OwlAPI 0.1.0 package scope with the updated JSON-LD input lock digest. Approval requires hosted qualification to verify the 680 archives shared with the signed Ubuntu baseline and reproduce the fresh findings for glob@14.0.6 and cross-spawn@7.1.2.",
     "digestAlgorithm": "sha256-sorted-json-v1"
   },
   "contributors": [
@@ -152,7 +152,7 @@
   "externalDependencies": {
     "bundled": true,
     "authority": "docs/provenance/third-party-material.json",
-    "inventoryFactsSha256": "c16538260011c86b6f2ed7834681b4b8bd49eaad05490ff1eb4d6738eede1da5",
+    "inventoryFactsSha256": "8fbea6871e16d65bc3c85d4f2b5f5baae646c88480ba66b4dd6be9979584ace8",
     "noticeRule": "Ordinary npm dependencies are installed separately under their own licences. The generated JSON-LD provider embeds seven separately inventoried components and retains their complete original licences and notices under internal/parsing/jsonld/provider/licenses/. The provider manifest binds the incorporated source, approved modifications, generated runtime and output."
   },
   "unresolvedExternalContributions": [],

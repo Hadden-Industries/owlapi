@@ -8,7 +8,7 @@
     "reviewer": "Maksym Shostak",
     "reviewedOn": "2026-12-01",
     "capacity": "Project rights owner",
-    "conclusion": "Approved the isolated OwlAPI artifact transport tooling and its notices, including glob@14.0.6 under BlueOak-1.0.0. Approval requires hosted qualification to verify the 681 reused archives and reproduce the fresh findings for glob@14.0.6."
+    "conclusion": "Approved the isolated OwlAPI artifact transport tooling and its notices, including glob@14.0.6 under BlueOak-1.0.0. For the OwlAPI 0.1.0 release, hosted qualification must verify the 680 archives shared with the signed Ubuntu baseline and reproduce the fresh findings for glob@14.0.6 and cross-spawn@7.1.2."
   },
   "automatedEvidence": {
     "verifier": "util/verify-npm-package-evidence.mjs",
