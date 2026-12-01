@@ -1,0 +1,13 @@
+{
+  "state": "READY_FOR_OWNER_APPROVAL",
+  "releaseId": 465450099,
+  "stageId": "cbf49b5e-d5fd-4bfc-a688-dd6344fbf0da",
+  "manifestSha256": "a76627ea9e84de628fd43ea9ce37d2ace6afae14845e352690b1173b93411015",
+  "labels": {
+    "pilot": null,
+    "latest": "0.1.0-rc.3",
+    "next": "0.1.0-rc.3"
+  },
+  "githubLatest": null,
+  "checkedAt": "2026-12-01T21:22:35.377Z"
+}
