@@ -125,10 +125,9 @@ export function checkedNativeJob(jobs, name, run, status = "completed") {
   return job;
 }
 
-export function assertProtectedReleaseRun(
+function assertProtectedDispatch(
   run,
   { workflow, runId, attempt, controller },
-  issuing = false,
 ) {
   assert.ok(callerPaths.includes(workflow));
   assert.match(controller, /^[a-f0-9]{40}$/u);
@@ -158,6 +157,25 @@ export function assertProtectedReleaseRun(
       "workflow_dispatch",
     ],
   );
+}
+
+/** GitHub can report a dispatch as queued while its measurement jobs execute.
+ * The readers authenticate the completed key or aggregate producer in this attempt. */
+export function assertMeasurementReleaseRun(run, { runId, attempt, commit }) {
+  assertProtectedDispatch(run, {
+    workflow: ".github/workflows/release.yml",
+    runId,
+    attempt,
+    controller: commit,
+  });
+  assert.ok(
+    ["queued", "in_progress"].includes(run.status) && run.conclusion === null,
+    "Measurement requires an open release dispatch",
+  );
+}
+
+export function assertProtectedReleaseRun(run, expected, issuing = false) {
+  assertProtectedDispatch(run, expected);
   if (issuing)
     assert.ok(
       run.status === "in_progress" && run.conclusion === null,

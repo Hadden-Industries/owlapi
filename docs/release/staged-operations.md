@@ -46,6 +46,11 @@ Set `fresh_qualification` according to which candidate bytes you need.
 The npm measurement selection works with either candidate route.
 An empty `npm_evidence_checkpoint` requests full Ubuntu archive acquisition.
 
+GitHub can show a release run as `queued` while its archive measurement jobs are already running.
+Each shard verifies the successful signing-key job and its upload from the same attempt.
+The qualification job verifies the completed aggregate and its ZIP digest.
+To repeat the measurements, rerun the signing-key job and its dependents together so every shard uses the new attempt's key snapshot.
+
 For 0.1.0, use `npm_evidence_checkpoint=429022b9a62657235a6435944c2a73e718853568`.
 This protected tag contains the signed 16,970-byte Ubuntu receipt for the 682 archives.
 [Original checkpoint](https://github.com/Hadden-Industries/owlapi/tree/owlapi-release-history/npm-measurement-ubuntu-46508977731-1/evidence)

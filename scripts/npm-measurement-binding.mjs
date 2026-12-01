@@ -389,7 +389,7 @@ export async function readQualificationMeasurement({
   const {
     releaseJobs,
     checkedNativeJob,
-    assertProtectedReleaseRun,
+    assertMeasurementReleaseRun,
     assertTimedUpload,
   } = await import("./release-audit-job.mjs");
   const { GitHubReleaseClient } = await import("./github-release.mjs");
@@ -402,16 +402,7 @@ export async function readQualificationMeasurement({
     read("/actions/runs/" + subject.runId),
     releaseJobs({ read }, subject.runId, subject.attempt),
   ]);
-  assertProtectedReleaseRun(
-    run,
-    {
-      workflow: ".github/workflows/release.yml",
-      runId: subject.runId,
-      attempt: subject.attempt,
-      controller: subject.commit,
-    },
-    true,
-  );
+  assertMeasurementReleaseRun(run, subject);
   const producer = checkedNativeJob(
     jobs,
     "Release / third-party evidence",

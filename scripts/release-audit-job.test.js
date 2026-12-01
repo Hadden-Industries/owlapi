@@ -1,6 +1,7 @@
 import { expect, test } from "@jest/globals";
 import { createHash } from "node:crypto";
 import {
+  assertMeasurementReleaseRun,
   assertProtectedReleaseRun,
   assertTimedUpload,
   auditTrust,
@@ -119,6 +120,28 @@ test("protected qualification and original upload require the same repository, r
       original,
       logical,
       uploadStep,
+    ),
+  ).toThrow();
+});
+
+test("queued release metadata admits measurement reads under the same subject and keeps the evaluator gate", () => {
+  const queued = { ...run, status: "queued", conclusion: null };
+  const subject = {
+    runId: expected.runId,
+    attempt: expected.attempt,
+    commit: controller,
+  };
+  assertMeasurementReleaseRun(queued, subject);
+  expect(() => assertProtectedReleaseRun(queued, expected, true)).toThrow(
+    "Evaluator requires its current running dispatch",
+  );
+  expect(() => assertProtectedReleaseRun(queued, expected)).toThrow(
+    "Protected release workflow did not complete successfully",
+  );
+  expect(() =>
+    assertMeasurementReleaseRun(
+      { ...queued, path: ".github/workflows/release-registry.yml" },
+      subject,
     ),
   ).toThrow();
 });
