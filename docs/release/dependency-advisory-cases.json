@@ -1,5 +1,33 @@
 {
   "schemaVersion": 2,
   "receiptSchemaVersion": 3,
-  "cases": []
+  "cases": [
+    {
+      "id": "tar-7-5-24-ghsa-25mm-r35j-6hgm",
+      "kind": "NON_RELEASE_REACHABLE_DEVELOPMENT",
+      "role": "producer",
+      "scope": "full",
+      "lockSha256": "dde028c975f7ab7407b86ba8a6f5ce13a86bb1e9ca1523c026fff022068e27c3",
+      "owner": "MaksymShostak",
+      "review": "GHSA-25mm-r35j-6hgm",
+      "approvedAt": "2026-12-01T23:33:16.418Z",
+      "expiresAt": "2026-12-08T23:33:16.418Z",
+      "finding": {
+        "sha256": "d137ab6df50b8b33b850b84c9f40b543532b3127a7030fc06e2923995630a701",
+        "severity": "high",
+        "advisories": [
+          "GHSA-25mm-r35j-6hgm"
+        ],
+        "occurrences": [
+          {
+            "location": "node_modules/tar",
+            "version": "7.5.24"
+          }
+        ]
+      },
+      "reachability": "NOT_RELEASE_REACHABLE",
+      "boundary": "The full producer lock has one development-only tar@7.5.24 occurrence. OwlAPI archive listing and file extraction use asynchronous APIs. The locked node-gyp and pacote extraction paths use asynchronous APIs. The production-scope audit reports zero findings.",
+      "controls": "Apply the record to the exact full producer lock and advisory fingerprint for seven days. Enforce the production audit and the existing candidate and release gates on their original inputs."
+    }
+  ]
 }

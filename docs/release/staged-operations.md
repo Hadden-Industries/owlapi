@@ -284,6 +284,8 @@ Inspect the original native attempt and its journal before choosing a recovery p
 
 Dispatch `release-registry.yml` with a signed `registry` operation and the original private proof, draft and approval.
 The read-only registry job verifies signed draft and approval receipts.
+Include the exact qualified tarball as well as the SBOM in the signed registry checkpoint.
+The dependency verifier and protected advisory evaluator replay the original public locks against those tarball bytes.
 The seal writer reopens the live draft.
 Include the exact qualified SBOM and locked baseline.
 The registry job checks the root package bytes and reconciles each public graph against its own observed lock and the approved policy.
@@ -330,6 +332,11 @@ Also retain the original native job response as `producer` for the directly boun
 Use the producing attempt in each origin filename when a later attempt reuses the upload.
 Keep the native Actions job ID and its associated check-run URL in that original response.
 Preserve `public-run-origin.json` with the final native `run`, `latestJobs`, original `attempts` job inventories keyed by attempt, and original `artifacts` inventory.
+For workflows that bind public uploads to their native producers, include `checks` keyed by original check-run ID with the native `check` and complete `annotations` array for each producing job.
+The registry, observation, material, advisory and recipient jobs announce their exact artifact ID and digest on their original GitHub Actions check.
+The reader checks the protected run, successful job, attempt, runner, acknowledged artifact identity and ZIP bytes.
+GitHub upload timestamps are diagnostic for these producers.
+The timed reader is limited to the recorded pre-cutover workflow fingerprints.
 Successful lanes from earlier attempts keep their original timed job execution and artifact identity when other lanes rerun.
 After expiry the reader checks those original identities and bytes in the owner-signed checkpoint.
 Include a disclosure-reviewed `public-inventory.json` with `manifestSha256` and a `files` list containing the cleared qualification evidence, rights dispositions and corresponding source material approved for public distribution.

@@ -32,6 +32,7 @@ import { parseDocument } from "yaml";
 import { REQUIRED_JOB_IDS } from "./require-job-success.mjs";
 import { CI_JOB_NAMES } from "./ci-qualification.mjs";
 import { producerSlotCount } from "./native-producer-outputs.mjs";
+import { publicArtifactNoticeCommand } from "./release-public-producer.mjs";
 import {
   ordinaryReleaseWorkflow,
   npmAggregateCondition,
@@ -804,7 +805,32 @@ const auditReceiptInputs = {
   "compression-level": 6,
 };
 
-const requiredPublicUpload = (job, name, inputs, violations) => {
+const publicUploadNotice = (role) => ({
+  name: "Bind the native upload",
+  env: {
+    PUBLIC_ARTIFACT_ROLE: role,
+    PRODUCER_CHECK_RUN_ID: "${{ job.check_run_id }}",
+    PRODUCER_ARTIFACT_ID: "${{ steps.upload.outputs.artifact-id }}",
+    PRODUCER_ARTIFACT_DIGEST: "${{ steps.upload.outputs.artifact-digest }}",
+  },
+  run: publicArtifactNoticeCommand,
+});
+
+function requirePublicUploadNotice(job, upload, role, violations) {
+  const found = steps(job).filter(
+    ({ run }) => run === publicArtifactNoticeCommand,
+  );
+  add(
+    violations,
+    upload?.id === "upload" &&
+      found.length === 1 &&
+      steps(job)[steps(job).indexOf(upload) + 1] === found[0] &&
+      isDeepStrictEqual(found[0], publicUploadNotice(role)),
+    `release-registry.yml: ${role} must bind the native upload after it succeeds`,
+  );
+}
+
+const requiredPublicUpload = (job, name, inputs, role, violations) => {
   const uploads = actionSteps(job, RETAIN_ARTIFACT).filter(
     (step) => !isCaseRetention(step),
   );
@@ -821,12 +847,13 @@ const requiredPublicUpload = (job, name, inputs, violations) => {
       ),
     `release-registry.yml: ${name} must retain only the exact public proof after success`,
   );
+  requirePublicUploadNotice(job, upload, role, violations);
 };
 
 function validateAdvisoryWorkload(workflows, violations) {
   const workflow = workflows[advisoryWorkflow];
   const job = workflow?.jobs?.evaluate;
-  const [checkout, setup, evaluator, retain] = steps(job);
+  const [checkout, setup, evaluator, retain, notice] = steps(job);
   add(
     violations,
     workflow &&
@@ -872,7 +899,7 @@ function validateAdvisoryWorkload(workflows, violations) {
   );
   add(
     violations,
-    steps(job).length === 4 &&
+    steps(job).length === 5 &&
       isDeepStrictEqual(checkout, {
         uses: actionReference("actions/checkout"),
         with: {
@@ -905,12 +932,21 @@ function validateAdvisoryWorkload(workflows, violations) {
           with: { ...retain.with, path: retain.with?.path?.trim() },
         },
         {
+          id: "upload",
           name: "Retain protected advisory decision",
           uses: RETAIN_ARTIFACT,
           with: auditReceiptInputs,
         },
       ),
     `${advisoryWorkflow}: retain only the signed receipt after a successful advisory check`,
+  );
+  add(
+    violations,
+    isDeepStrictEqual(notice, {
+      ...publicUploadNotice("advisory"),
+      if: "inputs.purpose == 'public'",
+    }),
+    `${advisoryWorkflow}: bind only the native public advisory upload`,
   );
 
   for (const [fileName, sources, guard, inputs] of [
@@ -1192,7 +1228,7 @@ function validateRecipientMaterialReplay(workflow, installed, violations) {
         needs: "rights_prepare",
         "runs-on": rightsRunner,
         "timeout-minutes": 45,
-        permissions: readAuthority,
+        permissions: { ...readAuthority, checks: "read" },
         defaults: { run: { shell: rightsShell } },
         steps: [
           {
@@ -1422,7 +1458,7 @@ const operationJobs = {
   },
   "github-release.yml": {
     draft: [githubAuthority, "release-manual"],
-    seal: [githubAuthority, "release-manual"],
+    seal: [{ ...githubAuthority, checks: "read" }, "release-manual"],
     writer_result: [{}],
   },
   "release-labels.yml": {
@@ -1435,8 +1471,8 @@ const operationJobs = {
   "release-registry.yml": {
     registry: [readAuthority],
     public_observation: [{ contents: "read" }],
-    material: [readAuthority],
-    public_recipient: [readAuthority],
+    material: [{ ...readAuthority, checks: "read" }],
+    public_recipient: [{ ...readAuthority, checks: "read" }],
     advisory: [releaseAuditAuthority],
   },
   "release-completion.yml": {
@@ -1671,6 +1707,7 @@ function validateOperationJobs(file, workflow, violations) {
         isDeepStrictEqual(commands(observe), [
           "node scripts/consumer-runtime-tools.mjs prepare",
           "node scripts/public-recipient-lane.mjs observe",
+          publicArtifactNoticeCommand,
         ]) &&
         sameInventory(needs(material), ["registry", "public_observation"]) &&
         scanner?.if === "steps.inputs.outputs.novel == 'true'" &&
@@ -1682,6 +1719,7 @@ function validateOperationJobs(file, workflow, violations) {
           "node scripts/public-recipient-admission.mjs",
           "node scripts/public-recipient-lane.mjs test",
           "node scripts/public-recipient-lane.mjs legacy",
+          publicArtifactNoticeCommand,
         ]) &&
         authorize &&
         execute &&
@@ -1715,34 +1753,39 @@ function validateOperationJobs(file, workflow, violations) {
         }),
       "release-registry.yml: public test lanes require the native observation, material proof, and protected advisory before exercising code",
     );
+    const registryUpload = actionSteps(registry, RETAIN_ARTIFACT).find(
+      (step) =>
+        step.with?.name ===
+        "release-registry-${{ github.run_id }}-${{ github.run_attempt }}",
+    );
     requireFields(
-      actionSteps(registry, RETAIN_ARTIFACT).find(
-        (step) =>
-          step.with?.name ===
-          "release-registry-${{ github.run_id }}-${{ github.run_attempt }}",
-      )?.with,
+      registryUpload?.with,
       { "retention-days": 90 },
       "release-registry.yml: public registry controller receipt",
       violations,
     );
-    for (const [job, name, logical, path] of [
+    requirePublicUploadNotice(registry, registryUpload, "registry", violations);
+    for (const [job, name, logical, path, role] of [
       [
         observe,
         "Retain original public observation",
         "public-observation-${{ matrix.runner }}-${{ matrix.node }}-${{ github.run_attempt }}",
         ".release/public-observation/observation.json",
+        "observation:${{ matrix.runner }}/${{ matrix.node }}",
       ],
       [
         material,
         "Retain public material decisions",
         "public-material-${{ github.run_id }}-${{ github.run_attempt }}",
         ".release/public-material/material.json",
+        "material",
       ],
       [
         recipient,
         "Retain public recipient proof",
         "public-recipient-${{ matrix.runner }}-${{ matrix.node }}-${{ github.run_attempt }}",
         ".release/public-lane/lane.json",
+        "recipient:${{ matrix.runner }}/${{ matrix.node }}",
       ],
     ])
       requiredPublicUpload(
@@ -1754,6 +1797,7 @@ function validateOperationJobs(file, workflow, violations) {
           "retention-days": recipientEvidenceRetentionDays,
           "compression-level": 6,
         },
+        role,
         violations,
       );
   } else if (file !== "release-completion.yml")

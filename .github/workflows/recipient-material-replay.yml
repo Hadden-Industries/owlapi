@@ -124,6 +124,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      checks: read
     defaults:
       run:
         shell: ${{ needs.rights_prepare.outputs.shell }}

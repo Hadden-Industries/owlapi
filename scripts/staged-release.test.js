@@ -1751,6 +1751,7 @@ test("a fresh manifest rejects a borrowed CI build coordinate", async () => {
 test.each([false, true])(
   "public seal uses original successful jobs with a failed pre-matrix attempt: %s",
   async (failed) => {
+    const sha = "e2850685cc81cd434fc6b1a1bf0e6c47fbf4b9c7";
     const offset = Number(failed);
     const runId = "92";
     const fixtureManifest = manifest("0.1.0");

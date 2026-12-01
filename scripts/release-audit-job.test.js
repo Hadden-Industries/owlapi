@@ -6,6 +6,7 @@ import {
   assertTimedUpload,
   auditTrust,
   checkedNativeJob,
+  readAdvisoryMembers,
   releaseJobs,
   verifyArchivedAdvisoryReceipt,
   verifyHostedAdvisoryReceipt,
@@ -14,6 +15,7 @@ import { verifyNewStageAdvisories } from "./staged-release.mjs";
 import { REPOSITORY, REPOSITORY_ID } from "./release-identity.mjs";
 import { UBUNTU } from "./ubuntu-runner.mjs";
 import { physicalName } from "../tooling/artifact-transport/identity.mjs";
+import { zipArchive } from "./fixtures/zip-archive.mjs";
 
 const controller = "a".repeat(40),
   workflow = ".github/workflows/release.yml";
@@ -167,11 +169,38 @@ test("archive readback refuses an invalid original artifact pointer before relyi
   ).rejects.toThrow(/advisory artifact pointer/i);
 });
 
+test("a delayed seal uses the bound advisory ZIP even when the saved provider record predates expiry", async () => {
+  const statement = Buffer.from("original signed statement");
+  const signature = Buffer.from("original signature bundle");
+  const archivedBytes = zipArchive([
+    { path: "receipt.json", content: statement },
+    { path: "receipt.sigstore.json", content: signature },
+  ]);
+  const originalArtifact = {
+    ...artifact,
+    expired: false,
+    size_in_bytes: archivedBytes.length,
+    digest: `sha256:${digest(archivedBytes)}`,
+  };
+  const retained = { job: original, artifact: originalArtifact, archivedBytes };
+  await expect(
+    readAdvisoryMembers({}, undefined, retained),
+  ).resolves.toMatchObject({ statement, signature });
+  await expect(
+    readAdvisoryMembers({}, undefined, {
+      ...retained,
+      archivedBytes: Buffer.alloc(archivedBytes.length),
+    }),
+  ).rejects.toThrow("changed original advisory ZIP");
+});
+
 test("only public pretest readback may use an in-progress enclosing run, and still needs a successful original advisory job", async () => {
   const publicWorkflow = ".github/workflows/release-registry.yml";
+  const publicController = "e2850685cc81cd434fc6b1a1bf0e6c47fbf4b9c7";
   const active = {
     ...run,
     path: publicWorkflow,
+    head_sha: publicController,
     status: "in_progress",
     conclusion: null,
   };
@@ -181,7 +210,14 @@ test("only public pretest readback may use an in-progress enclosing run, and sti
         ? active
         : {
             total_count: 1,
-            jobs: [{ ...original, status: "completed", conclusion: "failure" }],
+            jobs: [
+              {
+                ...original,
+                head_sha: publicController,
+                status: "completed",
+                conclusion: "failure",
+              },
+            ],
           },
   };
   await expect(
@@ -189,6 +225,7 @@ test("only public pretest readback may use an in-progress enclosing run, and sti
       ...expected,
       client,
       workflow: publicWorkflow,
+      controller: publicController,
     }),
   ).rejects.toThrow("did not complete successfully");
   await expect(
@@ -196,6 +233,7 @@ test("only public pretest readback may use an in-progress enclosing run, and sti
       ...expected,
       client,
       workflow: publicWorkflow,
+      controller: publicController,
       publicRecipientTest: true,
     }),
   ).rejects.toThrow("Original job did not succeed");

@@ -43,6 +43,7 @@ jobs:
           QUALIFICATION_MANIFEST_ORIGIN: ${{ inputs.qualification_manifest_origin }}
         run: node scripts/run-release-advisory.mjs
       - name: Retain protected advisory decision
+        id: upload
         uses: ./.github/actions/retain-artifact
         with:
           name: release-advisory-${{ github.run_id }}-${{ github.run_attempt }}
@@ -51,3 +52,11 @@ jobs:
             .release/advisory/receipt.sigstore.json
           retention-days: ${{ inputs.purpose == 'public' && 30 || 90 }}
           compression-level: 6
+      - name: Bind the native upload
+        if: inputs.purpose == 'public'
+        env:
+          PUBLIC_ARTIFACT_ROLE: advisory
+          PRODUCER_CHECK_RUN_ID: ${{ job.check_run_id }}
+          PRODUCER_ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+          PRODUCER_ARTIFACT_DIGEST: ${{ steps.upload.outputs.artifact-digest }}
+        run: node scripts/release-public-producer.mjs

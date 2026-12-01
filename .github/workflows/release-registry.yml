@@ -40,12 +40,20 @@ jobs:
           HISTORY_OBJECT: ${{ inputs.history_object }}
         run: npm run qualify:staged-registry
       - name: Retain original operation evidence
+        id: upload
         if: ${{ !cancelled() }}
         uses: ./.github/actions/retain-artifact
         with:
           name: release-registry-${{ github.run_id }}-${{ github.run_attempt }}
           path: .release/followup
           retention-days: 90
+      - name: Bind the native upload
+        env:
+          PUBLIC_ARTIFACT_ROLE: registry
+          PRODUCER_CHECK_RUN_ID: ${{ job.check_run_id }}
+          PRODUCER_ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+          PRODUCER_ARTIFACT_DIGEST: ${{ steps.upload.outputs.artifact-digest }}
+        run: node scripts/release-public-producer.mjs
   public_observation:
     name: Public observation (${{ matrix.runner }}, ${{ matrix.node }})
     needs: registry
@@ -79,12 +87,20 @@ jobs:
           package-manager-cache: false
       - run: node scripts/public-recipient-lane.mjs observe
       - name: Retain original public observation
+        id: upload
         uses: ./.github/actions/retain-artifact
         with:
           name: public-observation-${{ matrix.runner }}-${{ matrix.node }}-${{ github.run_attempt }}
           path: .release/public-observation/observation.json
           retention-days: 30
           compression-level: 6
+      - name: Bind the native upload
+        env:
+          PUBLIC_ARTIFACT_ROLE: observation:${{ matrix.runner }}/${{ matrix.node }}
+          PRODUCER_CHECK_RUN_ID: ${{ job.check_run_id }}
+          PRODUCER_ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+          PRODUCER_ARTIFACT_DIGEST: ${{ steps.upload.outputs.artifact-digest }}
+        run: node scripts/release-public-producer.mjs
   material:
     needs: [registry, public_observation]
     if: needs.registry.outputs.recipient_policy == '2'
@@ -92,6 +108,7 @@ jobs:
     timeout-minutes: 100
     permissions:
       actions: read
+      checks: read
       contents: read
     defaults:
       run:
@@ -137,6 +154,13 @@ jobs:
           path: .release/public-material/material.json
           retention-days: 30
           compression-level: 6
+      - name: Bind the native upload
+        env:
+          PUBLIC_ARTIFACT_ROLE: material
+          PRODUCER_CHECK_RUN_ID: ${{ job.check_run_id }}
+          PRODUCER_ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+          PRODUCER_ARTIFACT_DIGEST: ${{ steps.upload.outputs.artifact-digest }}
+        run: node scripts/release-public-producer.mjs
       - name: Retain the unresolved recipient material case
         if: ${{ failure() && hashFiles('.release/recipient-material-cases/case-*.json') != '' }}
         uses: ./.github/actions/retain-artifact
@@ -153,6 +177,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      checks: read
     defaults:
       run:
         shell: ${{ matrix.shell }}
@@ -193,12 +218,20 @@ jobs:
       - if: needs.registry.outputs.recipient_policy == '1'
         run: node scripts/public-recipient-lane.mjs legacy
       - name: Retain public recipient proof
+        id: upload
         uses: ./.github/actions/retain-artifact
         with:
           name: public-recipient-${{ matrix.runner }}-${{ matrix.node }}-${{ github.run_attempt }}
           path: .release/public-lane/lane.json
           retention-days: 30
           compression-level: 6
+      - name: Bind the native upload
+        env:
+          PUBLIC_ARTIFACT_ROLE: recipient:${{ matrix.runner }}/${{ matrix.node }}
+          PRODUCER_CHECK_RUN_ID: ${{ job.check_run_id }}
+          PRODUCER_ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+          PRODUCER_ARTIFACT_DIGEST: ${{ steps.upload.outputs.artifact-digest }}
+        run: node scripts/release-public-producer.mjs
   advisory:
     name: Release advisory
     needs: [registry, material]
