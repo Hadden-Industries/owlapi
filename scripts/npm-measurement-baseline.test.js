@@ -569,6 +569,90 @@ test("reviewed registry patch produces two distinct full identities and one inde
   ).not.toBe(result.measurementSha256);
 });
 
+function developmentPatchFixture() {
+  const { source, candidate } = registryPatchFixture();
+  const path = "node_modules/cross-spawn";
+  source.lock.packages[path] = {
+    version: "7.0.6",
+    resolved: "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.0.6.tgz",
+    integrity:
+      "sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==",
+    dev: true,
+    license: "MIT",
+  };
+  candidate.lock.packages[path] = {
+    ...source.lock.packages[path],
+    version: "7.1.2",
+    resolved: "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.1.2.tgz",
+    integrity:
+      "sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==",
+  };
+  return { source, candidate, path };
+}
+
+test("the approved development archive change preserves the Glob-only acquisition and measurement identities", () => {
+  const { source, candidate, path } = developmentPatchFixture();
+  const globOnly = structuredClone(candidate);
+  globOnly.lock.packages[path] = source.lock.packages[path];
+  const prior = compareRegistryMeasurementInputs(source, globOnly);
+  expect(prior).not.toBeNull();
+  expect(compareRegistryMeasurementInputs(source, candidate)).toEqual(prior);
+});
+
+test.each([
+  [
+    "source integrity",
+    ({ source, path }) => {
+      source.lock.packages[path].integrity = "sha512-other";
+    },
+  ],
+  [
+    "candidate integrity",
+    ({ candidate, path }) => {
+      candidate.lock.packages[path].integrity = "sha512-other";
+    },
+  ],
+  [
+    "registry URL",
+    ({ candidate, path }) => {
+      candidate.lock.packages[path].resolved = "file:local-copy";
+    },
+  ],
+  [
+    "install script",
+    ({ candidate, path }) => {
+      candidate.lock.packages[path].hasInstallScript = true;
+    },
+  ],
+  [
+    "package metadata",
+    ({ candidate, path }) => {
+      candidate.lock.packages[path].license = "Apache-2.0";
+    },
+  ],
+  [
+    "another package",
+    ({ candidate }) => {
+      candidate.lock.packages["node_modules/other"] = { version: "1" };
+    },
+  ],
+  [
+    "acquisition dependency",
+    ({ source, candidate }) => {
+      for (const record of [source, candidate])
+        record.lock.packages["node_modules/pacote"].dependencies[
+          "cross-spawn"
+        ] = "^7";
+    },
+  ],
+])("the development archive exception rejects changed %s", (_name, modify) => {
+  const fixture = developmentPatchFixture();
+  modify(fixture);
+  expect(
+    compareRegistryMeasurementInputs(fixture.source, fixture.candidate),
+  ).toBeNull();
+});
+
 test.each([
   [
     "unexpected glob integrity",

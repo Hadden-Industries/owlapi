@@ -130,10 +130,13 @@ Distribution scope, notices, rights dispositions and advisory evidence still req
 The reviewed `glob@14.0.4` to `14.0.6` repair changes the registry/cache and artifact transport tools.
 The verifier checks both original package integrity pins and override selectors, both complete acquisition recipes, and the unchanged scanner, rules, materialization code, resolved tar dependencies and completion checks.
 Each previously measured archive must pass a current tarball, entry and materialized-file comparison, including the scanner's exclusions.
-The new Glob archive receives its own native Ubuntu licence scan.
+The 0.1.0 producer also updates development-only `cross-spawn@7.0.6` to `7.1.2`.
+For this pair the verifier checks both registry URLs and integrity pins, reconstructs the complete expected lock, and verifies that the resolved acquisition-tool dependencies are identical to the Glob-only repair.
+Against the signed Ubuntu baseline, 680 archives are eligible for reuse.
+The new Glob and cross-spawn archives each receive a fresh native Ubuntu licence scan.
 The aggregate preserves the two acquisition recipe digests, the common measurement fingerprint, each successful archive comparison and the digest over their complete membership.
 Other changes require the ordinary recipe checks.
-[Security advisory](https://github.com/advisories/GHSA-qxr8-q827-836c)
+[Glob advisory](https://github.com/advisories/GHSA-qxr8-q827-836c) · [Cross-spawn advisory](https://github.com/advisories/GHSA-ghv9-86vm-4v8m)
 
 The approved source for 0.1.0 reuse is the Ubuntu measurement in run `46508977731` at commit `e9d8633a4a81533bc89c17ce9bb8e27ba51b0f69`.
 Every Ubuntu shard and the Ubuntu aggregate succeeded.

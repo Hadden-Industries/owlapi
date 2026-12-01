@@ -238,20 +238,69 @@ const patchedGlob = {
 };
 const globPath = "node_modules/glob";
 
-function matchesGlobPin({ pkg, lock }, pin) {
-  const row = lock.packages[globPath];
+function matchesDevelopmentArchive(row, name, pin) {
   return (
-    pkg.name === "@hadden-industries/owlapi" &&
-    pkg.version === "0.1.0" &&
-    pkg.overrides?.[pin.selector] === pin.version &&
     row?.version === pin.version &&
     row.resolved ===
-      "https://registry.npmjs.org/glob/-/glob-" + pin.version + ".tgz" &&
+      `https://registry.npmjs.org/${name}/-/${name}-${pin.version}.tgz` &&
     row.integrity === pin.integrity &&
     row.dev === true &&
     !row.link &&
     !row.inBundle &&
     !row.hasInstallScript
+  );
+}
+
+function matchesGlobPin({ pkg, lock }, pin) {
+  return (
+    pkg.name === "@hadden-industries/owlapi" &&
+    pkg.version === "0.1.0" &&
+    pkg.overrides?.[pin.selector] === pin.version &&
+    matchesDevelopmentArchive(lock.packages[globPath], "glob", pin)
+  );
+}
+
+// GHSA-ghv9-86vm-4v8m also changed one development tool in this release.
+// Its archive needs fresh measurement. The earlier Glob-only lock still
+// qualifies, and cross-spawn must be outside every archive tool's closure.
+function matchesReviewedLock(globOnlyLock, candidateLock) {
+  if (jsonEquals(globOnlyLock, candidateLock)) return true;
+  const path = "node_modules/cross-spawn";
+  const before = globOnlyLock.packages[path];
+  const after = candidateLock.packages[path];
+  if (
+    !matchesDevelopmentArchive(before, "cross-spawn", {
+      version: "7.0.6",
+      integrity:
+        "sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==",
+    }) ||
+    !matchesDevelopmentArchive(after, "cross-spawn", {
+      version: "7.1.2",
+      integrity:
+        "sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==",
+    })
+  )
+    return false;
+  const reviewedLock = {
+    ...globOnlyLock,
+    packages: {
+      ...globOnlyLock.packages,
+      [path]: {
+        ...before,
+        version: after.version,
+        resolved: after.resolved,
+        integrity: after.integrity,
+      },
+    },
+  };
+  // The two pinned versions differ. Equal acquisition closures therefore
+  // prove that neither acquisition uses this development dependency.
+  return (
+    jsonEquals(candidateLock, reviewedLock) &&
+    jsonEquals(
+      nodeClosure(globOnlyLock.packages),
+      nodeClosure(candidateLock.packages),
+    )
   );
 }
 
@@ -289,9 +338,8 @@ export function compareRegistryMeasurementInputs(source, candidate) {
     !matchesGlobPin(candidate, patchedGlob)
   )
     return null;
-  // Construct the only permissible candidate root/lock from the original.
-  // Reject other registry substitutions, scripts, selectors, install options,
-  // transitive graph changes, and extra fields in the glob entry itself.
+  // Reconstruct the reviewed Glob change from the original. Each approved
+  // lock change pins the archive while preserving its other metadata.
   const expectedOverrides = { ...source.pkg.overrides };
   if (Object.hasOwn(expectedOverrides, patchedGlob.selector)) return null;
   delete expectedOverrides[originalGlob.selector];
@@ -309,7 +357,7 @@ export function compareRegistryMeasurementInputs(source, candidate) {
   };
   if (
     !jsonEquals(candidate.pkg, expectedRoot) ||
-    !jsonEquals(candidate.lock, expectedLock)
+    !matchesReviewedLock(expectedLock, candidate.lock)
   )
     return null;
   const measurementSha256 = measurementDigest(source);

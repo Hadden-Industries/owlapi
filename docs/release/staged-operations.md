@@ -60,7 +60,9 @@ Invalid custody, conflicting identity or modified evidence fails qualification.
 The corrected 0.1.0 tooling uses `glob@14.0.6` for registry/cache operations and artifact transport.
 For this reviewed change, the reader verifies both complete acquisition recipe digests and derives the same archive measurement fingerprint from both Git trees.
 For every proposed hit, the release job re-downloads the archive, verifies its integrity and length, reconstructs the file inventory, and hashes the actual materialized scan inputs against the earlier evidence.
-It scans the new Glob archive in full.
+The 0.1.0 producer also includes the reviewed development-only update from `cross-spawn@7.0.6` to `7.1.2`.
+The verifier checks the exact registry identities and the complete lock, then confirms that this change leaves every acquisition-tool dependency identical to the Glob-only repair.
+For this candidate, verify 680 reused archive records and two fresh Ubuntu scans, `glob@14.0.6` and `cross-spawn@7.1.2`, in the protected aggregate before staging.
 The release receipt binds the current per-archive results and their aggregate digest to the original signed baseline.
 Stage and seal independently recheck that binding.
 [Measurement policy](../provenance/evidence/npm/README.md#release-qualification)
