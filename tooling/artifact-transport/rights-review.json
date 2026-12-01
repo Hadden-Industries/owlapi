@@ -4,11 +4,11 @@
   "review": {
     "status": "REVIEWED",
     "digestAlgorithm": "sha256-sorted-json-v1",
-    "factsSha256": "1ad27a939b0bd40cfa868370aee63ee6c54c724c115f76a7c6ebf58b032bd3f8",
+    "factsSha256": "2c2d361c401506fbb7282ad63d7ac44608fe05d6798a5b7463f6046aa2cd1f76",
     "reviewer": "Maksym Shostak",
-    "reviewedOn": "2026-11-30",
+    "reviewedOn": "2026-12-01",
     "capacity": "Project rights owner",
-    "conclusion": "Approved the rights record for the isolated OwlAPI artifact transport tooling and its retained notices."
+    "conclusion": "Approved the isolated OwlAPI artifact transport tooling and its notices, including glob@14.0.6 under BlueOak-1.0.0. Approval requires hosted qualification to verify the 681 reused archives and reproduce the fresh findings for glob@14.0.6."
   },
   "automatedEvidence": {
     "verifier": "util/verify-npm-package-evidence.mjs",
@@ -16,18 +16,18 @@
       "occurrenceCount": 222,
       "artifactCount": 220,
       "blobCount": 1154,
-      "retainedBytes": 32981856,
+      "retainedBytes": 32998538,
       "registrySignatureVerifiedCount": 220,
-      "provenanceVerifiedCount": 40,
-      "provenanceNotPublishedCount": 180,
+      "provenanceVerifiedCount": 41,
+      "provenanceNotPublishedCount": 179,
       "archiveVerifiedCount": 220,
       "scanVerifiedCount": 220
     },
     "inputs": {
-      "tooling/artifact-transport/package.json": "fbee208b7e795c9f815bf513cf3e9447c90d184e1f91aaf65d977cf447e3f230",
-      "tooling/artifact-transport/package-lock.json": "a816fc74dd05f6f5efb299c62288a01f0c604998a70fb027150e9537895d8ead",
-      "tooling/artifact-transport/docs/provenance/npm-package-evidence.json": "f7ac1e0380d044acb1886fde46465f0db9e9718fb5ba2fe941c8c47dcfb81f86",
-      ".github/actions/retain-artifact/dist/third-party-licenses.txt": "0824ea9f33b3e6f166ce6315b27c3faef5a24e1700a64a051a9c655563fb70a5"
+      "tooling/artifact-transport/package.json": "1f6e0bb117936ce24082f2f364c4135d29b41cec1a9bf2f1a7729506b98206db",
+      "tooling/artifact-transport/package-lock.json": "6a7a2561a2dc4df167f0a8a41607065913d947aa59109339e34cc2050367373e",
+      "tooling/artifact-transport/docs/provenance/npm-package-evidence.json": "025d1f202fdebc4ccf6adc54bb3afa589c7cf84aee0edca4f047fc3c5f032d52",
+      ".github/actions/retain-artifact/dist/third-party-licenses.txt": "41bf54c94143de177b14f66c7d608ac33d4337dee51fb2e98b0be9c652504378"
     }
   },
   "limitation": "Authenticated identities, retained legal text and scanner observations do not establish rights-owner approval or licensing compatibility."

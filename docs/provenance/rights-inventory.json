@@ -12,12 +12,12 @@
     }
   },
   "review": {
-    "status": "PENDING_HUMAN_REVIEW",
+    "status": "REVIEWED",
     "factsSha256": "4b5d76f1f11ea6a778b3c8c206c0cb57f093448d2b463e0ddbea596d6301c580",
-    "reviewer": null,
-    "reviewedOn": null,
-    "capacity": null,
-    "conclusion": null,
+    "reviewer": "Maksym Shostak",
+    "reviewedOn": "2026-12-01",
+    "capacity": "Project rights owner",
+    "conclusion": "Approved the project rights and distribution scope of the 228-file OwlAPI 0.1.0 candidate, including the updated Glob tooling override and JSON-LD input lock digest. Approval requires hosted qualification to verify the 681 reused archives and reproduce the fresh findings for glob@14.0.6.",
     "digestAlgorithm": "sha256-sorted-json-v1"
   },
   "contributors": [

@@ -23,13 +23,13 @@
     "tarballDependenciesBundled": false
   },
   "review": {
-    "status": "PENDING_HUMAN_REVIEW",
+    "status": "REVIEWED",
     "digestAlgorithm": "sha256-sorted-json-v1",
     "factsSha256": "c16538260011c86b6f2ed7834681b4b8bd49eaad05490ff1eb4d6738eede1da5",
-    "reviewer": null,
-    "reviewedOn": null,
-    "capacity": null,
-    "conclusion": null
+    "reviewer": "Maksym Shostak",
+    "reviewedOn": "2026-12-01",
+    "capacity": "Project rights owner",
+    "conclusion": "Approved the recorded third-party materials and notices for OwlAPI 0.1.0, including development-only glob@14.0.6 under BlueOak-1.0.0. Approval requires hosted qualification to verify the 681 reused archives and reproduce the fresh findings for glob@14.0.6."
   },
   "summary": {
     "componentCount": 707,
