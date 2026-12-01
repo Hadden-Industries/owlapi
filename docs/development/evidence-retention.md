@@ -124,7 +124,7 @@ Direct membership in the two live sets measured 0.299 seconds wall time and 0.29
 Rankings, 4,521 preceding exact matches and the measured intermediate matches agreed.
 A mutation-between-yields test distinguished correct live membership from a stale one-time snapshot.
 The demonstrated saving is about 13 seconds in one phase.
-The outstanding multi-hour host difference requires paired phase measurements, especially on the 391,516-token notice query.
+Attributing the entire multi-hour difference requires further measurements on the longer queries, including the 391,516-token notice.
 [Query implementation](https://github.com/aboutcode-org/scancode-toolkit/blob/v32.5.0/src/licensedcode/query.py#L821-L839) · [Approximate matching](https://github.com/aboutcode-org/scancode-toolkit/blob/v32.5.0/src/licensedcode/index.py#L724-L830)
 
 Run the **ScanCode matcher diagnostic** workflow on protected `main` to compare identical work on the two hosted runner images.
@@ -134,6 +134,13 @@ Compare `workSha256` before comparing timings.
 It binds the rules, backend and intermediate match/ranking/block identities.
 Preserve the summaries supporting an engineering decision before expiry.
 [Workflow](../../.github/workflows/scancode-runtime-diagnostic.yml) · [Probe](../../scripts/scancode-runtime-diagnostic.py)
+
+In the hosted 0.1.0 probe, both systems completed identical matcher work on the 465,754-token inventory.
+The three-run prefix took 12.90 seconds on Ubuntu and 20.70 seconds on Windows.
+Whole-query candidate ranking took 1.55 and 8.72 seconds respectively, accounting for 7.18 seconds of that 7.80-second gap.
+Stock index preparation took 52.94 and 64.05 seconds in separate processes.
+The protected Git checkpoint retains the two complete native summaries, the two original failed summaries and their origin records in 22,324 bytes.
+[Hosted pair](https://github.com/Hadden-Industries/owlapi/actions/runs/46554267396) · [Signed original measurements](https://github.com/Hadden-Industries/owlapi/tree/owlapi-release-history/scancode-matcher-46554267396-1/evidence)
 
 Advance an optimization only after a bounded reproduction identifies its cost, both host probes agree on the work performed, and complete native outputs meet the existing comparison contract.
 A patched scanner has a new recipe identity.

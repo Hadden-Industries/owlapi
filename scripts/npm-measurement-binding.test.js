@@ -10,6 +10,10 @@ import { REPOSITORY, REPOSITORY_ID } from "./release-identity.mjs";
 import { readControllerBlob } from "./release-controller-blob.mjs";
 import { stableJson } from "./canonical-json.mjs";
 import {
+  originalCensusHashes,
+  censusRootSha256,
+} from "./npm-measurement-census.mjs";
+import {
   measurementArtifact,
   measurementManifestPath,
   readMeasurementArchive,
@@ -240,95 +244,145 @@ test("a full aggregate round-trips through manifest binding and rejects changed 
   ).toThrow();
 });
 
-test("reused shard records bind the shared baseline and each measured finding to the frozen corpus", () => {
-  const bytes = readControllerBlob(commit, measurementManifestPath);
-  const target = JSON.parse(bytes);
-  const keys = stableJson({ keys: target.registryKeys });
-  const native = nativeMeasurementInputs(inventory(), subject);
-  const recipeSha256 = "b".repeat(64);
-  const baseline = { recipeSha256 };
-  const summary = {
-    schemaVersion: 1,
-    verdict: "VERIFIED",
-    mode: "VERIFIED_REUSE",
-    subject,
-    checkpointObject: "b".repeat(40),
-    missReason: null,
-    baseline,
-    recipeSha256,
-    corpusRoot: target.corpusRoot,
-    manifestSha256: sha256Buffer(bytes),
-    lockfileSha256: target.lockfile.sha256,
-    registryKeysSha256: sha256Buffer(keys),
-    archives: target.artifacts.length,
-    occurrences: target.occurrences.length,
-    reused: target.artifacts.length,
-    fresh: 0,
-  };
-  const shards = indexes.map((index) => {
-    const records = target.artifacts
-      .filter(
-        (a) => Number.parseInt(a.artifactId.slice(0, 8), 16) % 34 === index,
-      )
-      .map((artifact) => ({
-        artifactId: artifact.artifactId,
-        measurementOrigin: "BASELINE",
-        tarball: artifact.tarball,
-        archiveSha256: artifact.archive.evidence.sha256,
-        scanSha256: artifact.scan.evidence.sha256,
-        registrySignatureSha256: artifact.registrySignature.evidence.sha256,
-        provenanceSha256: artifact.provenance.evidence.sha256,
-        provenanceState: artifact.provenance.state,
-      }));
-    return {
-      index,
-      originals: native.shards[index],
-      receipt: {
-        subject,
-        shard: { index, count: 34 },
-        records,
-        baselineSha256: sha256Buffer(stableJson(baseline)),
-        recipeSha256,
-        lockfileSha256: summary.lockfileSha256,
-        corpusRoot: summary.corpusRoot,
-        registryKeySnapshotSha256: summary.registryKeysSha256,
-        counters: { reused: records.length, fresh: 0 },
-      },
+test.each([false, true])(
+  "reused shard records bind the shared baseline and each measured finding to the frozen corpus (archive census %s)",
+  async (withCensus) => {
+    const bytes = readControllerBlob(commit, measurementManifestPath);
+    const target = JSON.parse(bytes);
+    const keys = stableJson({ keys: target.registryKeys });
+    const native = nativeMeasurementInputs(inventory(), subject);
+    const recipeSha256 = "b".repeat(64);
+    const baseline = {
+      recipeSha256: withCensus ? "a".repeat(64) : recipeSha256,
     };
-  });
-  const read = () => {
-    const payload = {
-      summary,
-      registryKeySnapshot: keys,
-      keyOriginals: native.keys,
-      shards: shards.map((shard) => ({
-        ...shard,
-        documentSha256: sha256Buffer(JSON.stringify(shard.receipt) + "\n"),
-      })),
-    };
-    const zip = zipArchive([
-      {
-        path: "measurement.json",
-        content: JSON.stringify(payload),
-        compression: "deflated",
-      },
-    ]);
-    return readMeasurementArchive(
-      zip,
-      measurementArtifact({
-        ...item(94, "npm-measurement-101-1"),
-        digest: "sha256:" + sha256Buffer(zip),
-        size_in_bytes: zip.length,
-      }),
+    const compatibility = withCensus
+      ? {
+          schemaVersion: 1,
+          policy: "REGISTRY_GLOB_PATCH_WITH_ARCHIVE_CENSUS",
+          sourceRecipeSha256: baseline.recipeSha256,
+          candidateRecipeSha256: recipeSha256,
+          measurementSha256: "c".repeat(64),
+        }
+      : undefined;
+    const censuses = withCensus
+      ? await originalCensusHashes(
+          {
+            manifest: target,
+            compatibility,
+            readBlob: (ref) => {
+              const path = "docs/provenance/evidence/npm/" + ref.path;
+              try {
+                return readFileSync(new URL("../" + path, import.meta.url));
+              } catch (error) {
+                if (error.code !== "ENOENT") throw error;
+                return readControllerBlob(commit, path);
+              }
+            },
+          },
+          target.artifacts,
+        )
+      : undefined;
+    const summary = {
+      schemaVersion: 1,
+      verdict: "VERIFIED",
+      mode: "VERIFIED_REUSE",
       subject,
-    );
-  };
-  expect(read().reused).toBe(target.artifacts.length);
-  const receipt = shards[0].receipt;
-  const source = receipt.baselineSha256;
-  receipt.baselineSha256 = "f".repeat(64);
-  expect(read).toThrow();
-  receipt.baselineSha256 = source;
-  receipt.records[0].scanSha256 = "0".repeat(64);
-  expect(read).toThrow();
-});
+      checkpointObject: "b".repeat(40),
+      missReason: null,
+      baseline,
+      recipeSha256,
+      ...(withCensus
+        ? { compatibility, archiveCensusRootSha256: censusRootSha256(censuses) }
+        : {}),
+      corpusRoot: target.corpusRoot,
+      manifestSha256: sha256Buffer(bytes),
+      lockfileSha256: target.lockfile.sha256,
+      registryKeysSha256: sha256Buffer(keys),
+      archives: target.artifacts.length,
+      occurrences: target.occurrences.length,
+      reused: target.artifacts.length,
+      fresh: 0,
+    };
+    const shards = indexes.map((index) => {
+      const records = target.artifacts
+        .filter(
+          (a) => Number.parseInt(a.artifactId.slice(0, 8), 16) % 34 === index,
+        )
+        .map((artifact) => ({
+          artifactId: artifact.artifactId,
+          measurementOrigin: "BASELINE",
+          ...(withCensus
+            ? { archiveCensusSha256: censuses.get(artifact.artifactId) }
+            : {}),
+          tarball: artifact.tarball,
+          archiveSha256: artifact.archive.evidence.sha256,
+          scanSha256: artifact.scan.evidence.sha256,
+          registrySignatureSha256: artifact.registrySignature.evidence.sha256,
+          provenanceSha256: artifact.provenance.evidence.sha256,
+          provenanceState: artifact.provenance.state,
+        }));
+      return {
+        index,
+        originals: native.shards[index],
+        receipt: {
+          subject,
+          shard: { index, count: 34 },
+          records,
+          baselineSha256: sha256Buffer(stableJson(baseline)),
+          ...(withCensus ? { compatibility } : {}),
+          recipeSha256,
+          lockfileSha256: summary.lockfileSha256,
+          corpusRoot: summary.corpusRoot,
+          registryKeySnapshotSha256: summary.registryKeysSha256,
+          counters: { reused: records.length, fresh: 0 },
+        },
+      };
+    });
+    const read = () => {
+      const payload = {
+        summary,
+        registryKeySnapshot: keys,
+        keyOriginals: native.keys,
+        shards: shards.map((shard) => ({
+          ...shard,
+          documentSha256: sha256Buffer(JSON.stringify(shard.receipt) + "\n"),
+        })),
+      };
+      const zip = zipArchive([
+        {
+          path: "measurement.json",
+          content: JSON.stringify(payload),
+          compression: "deflated",
+        },
+      ]);
+      return readMeasurementArchive(
+        zip,
+        measurementArtifact({
+          ...item(94, "npm-measurement-101-1"),
+          digest: "sha256:" + sha256Buffer(zip),
+          size_in_bytes: zip.length,
+        }),
+        subject,
+      );
+    };
+    expect(read().reused).toBe(target.artifacts.length);
+    const receipt = shards[0].receipt;
+    if (withCensus) {
+      const census = receipt.records[0].archiveCensusSha256;
+      delete receipt.records[0].archiveCensusSha256;
+      expect(read).toThrow();
+      receipt.records[0].archiveCensusSha256 = "0".repeat(64);
+      expect(read).toThrow();
+      receipt.records[0].archiveCensusSha256 = census;
+      delete receipt.compatibility;
+      expect(read).toThrow();
+      receipt.compatibility = compatibility;
+    }
+    const source = receipt.baselineSha256;
+    receipt.baselineSha256 = "f".repeat(64);
+    expect(read).toThrow();
+    receipt.baselineSha256 = source;
+    receipt.records[0].scanSha256 = "0".repeat(64);
+    expect(read).toThrow();
+  },
+);

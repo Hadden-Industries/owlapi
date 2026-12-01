@@ -123,9 +123,17 @@ Every release qualification freshly checks the complete current graph, including
 It verifies current package identity, same-attempt signing keys, registry signatures and all advertised provenance predicates, with a bounded retry for an incomplete predicate set.
 It reconciles the complete occurrence roster, bundle relationships, evidence references, legal files and corpus closure against the committed evidence.
 A new archive is scanned on Ubuntu.
-An absent checkpoint or changed recipe uses full Ubuntu acquisition.
+An absent checkpoint or unqualified recipe change uses full Ubuntu acquisition.
 An invalid checkpoint, damaged original or contradictory identity fails verification.
 Distribution scope, notices, rights dispositions and advisory evidence still require their owning gates.
+
+The reviewed `glob@14.0.4` to `14.0.6` repair changes the registry/cache and artifact transport tools.
+The verifier checks both original package integrity pins and override selectors, both complete acquisition recipes, and the unchanged scanner, rules, materialization code, resolved tar dependencies and completion checks.
+Each previously measured archive must pass a current tarball, entry and materialized-file comparison, including the scanner's exclusions.
+The new Glob archive receives its own native Ubuntu licence scan.
+The aggregate preserves the two acquisition recipe digests, the common measurement fingerprint, each successful archive comparison and the digest over their complete membership.
+Other changes require the ordinary recipe checks.
+[Security advisory](https://github.com/advisories/GHSA-qxr8-q827-836c)
 
 The approved source for 0.1.0 reuse is the Ubuntu measurement in run `46508977731` at commit `e9d8633a4a81533bc89c17ce9bb8e27ba51b0f69`.
 Every Ubuntu shard and the Ubuntu aggregate succeeded.

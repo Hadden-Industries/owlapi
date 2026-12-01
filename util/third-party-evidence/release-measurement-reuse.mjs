@@ -20,6 +20,11 @@ import { archiveEvidencePolicy } from "./archive-evidence-policy.mjs";
 import { sha256, stableJson } from "./digests.mjs";
 import { selectShardArtifacts } from "./evidence-shards.mjs";
 import { coordinate } from "./recipient-material-inputs.mjs";
+import {
+  assertMeasurementCompatibility,
+  readMeasurementEnvelope,
+} from "../../scripts/npm-measurement-census.mjs";
+import { verifyCurrentArchiveCensus } from "./current-archive-census.mjs";
 import { validateScanExecutionObservation } from "./scancode.mjs";
 
 const whole = Object.freeze({ count: 1, index: 0 });
@@ -39,15 +44,16 @@ function measurementPlan({ baseline, manifest, graph, shard = whole }) {
     throw new Error("Missing current measurement recipe");
   let prior = new Map();
   if (baseline.status === "admitted") {
-    exact(
+    assertMeasurementCompatibility(
+      baseline.compatibility,
       baseline.descriptor.recipeSha256,
       baseline.recipeSha256,
-      "baseline recipe",
     );
     prior = index(baseline.manifest.artifacts);
   } else if (
     baseline.status !== "miss" ||
-    baseline.reason !== "RECIPE_CHANGED"
+    baseline.reason !== "RECIPE_CHANGED" ||
+    baseline.compatibility !== undefined
   ) {
     throw new Error("Unrecognized baseline admission");
   }
@@ -224,7 +230,7 @@ async function authenticateCurrentRegistry({
   }
 }
 
-function record(current, original, execution) {
+function record(current, original, execution, archiveCensusSha256) {
   validateScanExecutionObservation(execution);
   return {
     artifactId: current.artifactId,
@@ -236,6 +242,7 @@ function record(current, original, execution) {
     provenanceSha256: current.provenance.evidence.sha256,
     provenanceState: current.provenance.state,
     ...(execution === undefined ? {} : { execution }),
+    ...(archiveCensusSha256 === undefined ? {} : { archiveCensusSha256 }),
   };
 }
 
@@ -260,6 +267,9 @@ function buildReceipt(
     lockfileSha256: graph.lockfileSha256,
     corpusRoot: manifest.corpusRoot,
     recipeSha256: baseline.recipeSha256,
+    ...(baseline.compatibility
+      ? { compatibility: baseline.compatibility }
+      : {}),
     baselineSha256:
       baseline.status === "admitted" ? digest(baseline.descriptor) : null,
     registryKeySnapshotSha256: digest(registryKeySnapshot),
@@ -303,13 +313,20 @@ export function verifyReleaseMeasurementShard(options) {
   const plan = measurementPlan(options);
   if (options.receipt.records.length !== plan.length)
     throw new Error("Release measurement receipt membership mismatch");
-  const records = plan.map(({ current, original }, i) =>
-    record(
+  const records = plan.map(({ current, original }, i) => {
+    let census;
+    if (original && options.baseline.compatibility) {
+      census = options.originalCensuses?.get(original.artifactId);
+      if (!/^[a-f0-9]{64}$/u.test(census))
+        throw new Error("Missing independent archive census");
+    }
+    return record(
       current,
       original,
       original ? undefined : options.receipt.records[i].execution,
-    ),
-  );
+      census,
+    );
+  });
   exact(
     options.receipt,
     buildReceipt(options, records),
@@ -343,25 +360,16 @@ export async function reconcileReleaseMeasurementShard(options) {
       ({ artifactId }) => artifactId === current.artifactId,
     );
     let execution;
+    let archiveCensusSha256;
     if (original) {
-      const bytes = await baseline.readBlob(original.archive.evidence);
-      const envelope = JSON.parse(bytes);
-      if (
-        sha256(bytes) !== current.archive.evidence.sha256 ||
-        bytes.length !== current.archive.evidence.bytes ||
-        envelope.artifactId !== current.artifactId ||
-        envelope.kind !== "ARCHIVE_INVENTORY" ||
-        envelope.schemaVersion !== 1
-      )
-        throw new Error(
-          `Invalid baseline archive envelope for ${current.artifactId}`,
-        );
-      exact(
-        envelope.evidence.tarball,
-        current.tarball,
-        "measured archive bytes",
+      const archive = await readMeasurementEnvelope(
+        baseline,
+        original,
+        "archive",
+        "ARCHIVE_INVENTORY",
       );
-      validateBundledPackageClaims(envelope.evidence, occurrences);
+      exact(archive.tarball, current.tarball, "measured archive bytes");
+      validateBundledPackageClaims(archive, occurrences);
       await authenticateCurrentRegistry({
         current,
         registryKeys,
@@ -371,6 +379,16 @@ export async function reconcileReleaseMeasurementShard(options) {
         sleep,
         verifyPackageMetadata,
       });
+      if (baseline.compatibility)
+        archiveCensusSha256 = await verifyCurrentArchiveCensus({
+          current,
+          original,
+          baseline,
+          archive,
+          occurrences,
+          stagingRoot,
+          readTarballBytes: options.readTarballBytes,
+        });
     } else {
       const { evidence } = await acquireRecipientRegistryArtifact({
         identity: current,
@@ -405,7 +423,7 @@ export async function reconcileReleaseMeasurementShard(options) {
       exact(evidence.scan.state, current.scan.state, "fresh scan state");
       execution = evidence.scan.execution;
     }
-    records.push(record(current, original, execution));
+    records.push(record(current, original, execution, archiveCensusSha256));
   }
   return buildReceipt(options, records);
 }

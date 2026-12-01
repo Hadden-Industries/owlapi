@@ -43,6 +43,10 @@ import {
   releaseJobs,
 } from "./release-audit-job.mjs";
 import { UBUNTU } from "./ubuntu-runner.mjs";
+import {
+  originalCensusHashes,
+  censusRootSha256,
+} from "./npm-measurement-census.mjs";
 
 const shardRoot = ".release/evidence-shards";
 const keyFile = ".release/registry-keys/npm-registry-keys.json";
@@ -262,6 +266,9 @@ async function run(command, env) {
     });
   }
   let reused = 0;
+  const originalCensuses = baseline.compatibility
+    ? await originalCensusHashes(baseline, manifest.artifacts)
+    : undefined;
   let fresh = 0;
   const shards = [];
   for (const index of indexes) {
@@ -273,6 +280,7 @@ async function run(command, env) {
     if (compact) {
       assert.deepEqual(readdirSync(dir), ["receipt.json"]);
       await verifyReleaseMeasurementShard({
+        originalCensuses,
         receipt: document,
         manifest,
         graph,
@@ -308,6 +316,7 @@ async function run(command, env) {
     });
   }
   assert.equal(reused + fresh, graph.artifacts.length);
+  if (originalCensuses) assert.equal(originalCensuses.size, reused);
   const summary = {
     schemaVersion: 1,
     verdict: "VERIFIED",
@@ -317,6 +326,12 @@ async function run(command, env) {
     missReason: compact ? null : baseline.reason,
     baseline: compact ? baseline.descriptor : null,
     recipeSha256: baseline.recipeSha256,
+    ...(originalCensuses
+      ? {
+          compatibility: baseline.compatibility,
+          archiveCensusRootSha256: censusRootSha256(originalCensuses),
+        }
+      : {}),
     corpusRoot: manifest.corpusRoot,
     manifestSha256: sha256Buffer(manifestBytes),
     lockfileSha256: graph.lockfileSha256,

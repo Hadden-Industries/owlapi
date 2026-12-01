@@ -112,6 +112,14 @@ test("Java and JavaScript comparison receipts require compact JSON and one final
       ".release/ontology-comparison/workload/result.json",
       ".release/ontology-comparison/workload/js-direct-0.json",
       ".release/ontology-comparison/workload/native-result.json",
+      ".release/ontology-comparison-proof/attempt.json",
+      ".release/ontology-comparison-proof/report.json",
+      ".release/ontology-comparison-proof/workload/result.json",
+      ".release/ontology-comparison-proof/workload/js-load.json",
+      ".release/ontology-comparison-proof/workload/js-source-load.json",
+      ".release/ontology-comparison-proof/workload/js-stream-ingress.json",
+      ".release/ontology-comparison-proof/workload/native-result.json",
+      ".release/ontology-comparison-proof/workload/native-source-load.json",
     ]) {
       const rules = resolveJsonSourceContract(path, policy);
       assert.equal(rules.formatContract, "producer-json-compact", path);
@@ -153,6 +161,13 @@ test("Java and JavaScript comparison receipts require compact JSON and one final
     assert.equal(
       resolveJsonSourceContract(
         ".release/ontology-comparison/workload/other.json",
+        policy,
+      ).formatContract,
+      "prettier-json",
+    );
+    assert.equal(
+      resolveJsonSourceContract(
+        ".release/ontology-comparison-proof/workload/js-request.json",
         policy,
       ).formatContract,
       "prettier-json",

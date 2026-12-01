@@ -3,6 +3,10 @@ import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { productionDependencyDeclarations } from "./recipient-material-inputs.mjs";
 import {
+  originalCensusHashes,
+  scanInputCensus,
+} from "../../scripts/npm-measurement-census.mjs";
+import {
   planReleaseMeasurements,
   reconcileReleaseMeasurementShard,
   verifyReleaseMeasurementShard,
@@ -2379,6 +2383,138 @@ describe("acquireEvidence", () => {
       release.verifyPackageMetadata = jest.fn(observation);
       return { release, complete, fixture, observation };
     }
+
+    async function compatibleFixture() {
+      const { release, fixture } = await releaseFixture(null, {
+        bundled: true,
+      });
+      release.baseline.recipeSha256 = "b".repeat(64);
+      release.baseline.compatibility = {
+        schemaVersion: 1,
+        policy: "REGISTRY_GLOB_PATCH_WITH_ARCHIVE_CENSUS",
+        sourceRecipeSha256: release.baseline.descriptor.recipeSha256,
+        candidateRecipeSha256: release.baseline.recipeSha256,
+        measurementSha256: "c".repeat(64),
+      };
+      release.readTarballBytes = jest.fn(async () => fixture.tarball);
+      return release;
+    }
+
+    it("reopens the registry tarball and signed findings on a cross-recipe hit and binds the reconstructed census", async () => {
+      const release = await compatibleFixture();
+      const receipt = await reconcileReleaseMeasurementShard(release);
+      expect(release.readTarballBytes).toHaveBeenCalledWith(
+        new URL(release.graph.artifacts[0].resolved),
+        { maxBytes: release.manifest.artifacts[0].tarball.bytes },
+      );
+      expect(release.verifyPackageMetadata).toHaveBeenCalledTimes(1);
+      expect(release.scanArtifact).not.toHaveBeenCalled();
+      expect(receipt.compatibility).toEqual(release.baseline.compatibility);
+      const originalCensuses = await originalCensusHashes(
+        release.baseline,
+        release.manifest.artifacts,
+      );
+      expect(receipt.records[0].archiveCensusSha256).toBe(
+        originalCensuses.get(receipt.records[0].artifactId),
+      );
+      expect(
+        verifyReleaseMeasurementShard({
+          ...release,
+          receipt,
+          originalCensuses,
+        }),
+      ).toBe(receipt);
+      expect(() =>
+        verifyReleaseMeasurementShard({ ...release, receipt }),
+      ).toThrow("Missing independent archive census");
+      receipt.records[0].archiveCensusSha256 = "0".repeat(64);
+      expect(() =>
+        verifyReleaseMeasurementShard({
+          ...release,
+          receipt,
+          originalCensuses,
+        }),
+      ).toThrow();
+    });
+
+    it("uses the native producer for a cold archive under the guarded patch", async () => {
+      const release = await compatibleFixture();
+      release.baseline.manifest.artifacts = [];
+      const originalCensuses = await originalCensusHashes(
+        release.baseline,
+        release.manifest.artifacts,
+      );
+      const receipt = await reconcileReleaseMeasurementShard(release);
+      expect(receipt.records[0].measurementOrigin).toBe("FRESH");
+      expect(receipt.records[0]).not.toHaveProperty("archiveCensusSha256");
+      expect(release.downloadTarball).toHaveBeenCalledTimes(1);
+      expect(release.scanArtifact).toHaveBeenCalledTimes(1);
+      expect(release.readTarballBytes).not.toHaveBeenCalled();
+      expect(
+        verifyReleaseMeasurementShard({
+          ...release,
+          receipt,
+          originalCensuses,
+        }),
+      ).toBe(receipt);
+    });
+
+    it.each(["tarball", "archive", "scan", "recipe"])(
+      "refuses a cross-recipe hit with altered %s inputs",
+      async (field) => {
+        const release = await compatibleFixture();
+        if (field === "tarball")
+          release.readTarballBytes.mockResolvedValue(
+            Buffer.from("substituted bytes"),
+          );
+        else if (field === "recipe")
+          release.baseline.compatibility.sourceRecipeSha256 =
+            release.baseline.recipeSha256;
+        else {
+          const [original] = release.baseline.manifest.artifacts;
+          const reference = original[field].evidence;
+          const envelope = JSON.parse(
+            await release.baseline.readBlob(reference),
+          );
+          if (field === "archive")
+            envelope.evidence.entries[0].sha256 = "0".repeat(64);
+          else envelope.evidence.archiveCoverage.digestVerifiedFileCount++;
+          const bytes = Buffer.from(stableJson(envelope));
+          const changed = {
+            ...reference,
+            sha256: createHash("sha256").update(bytes).digest("hex"),
+            bytes: bytes.length,
+          };
+          const readBlob = release.baseline.readBlob;
+          release.baseline.readBlob = (ref) =>
+            ref.sha256 === changed.sha256 ? bytes : readBlob(ref);
+          original[field].evidence = changed;
+          release.manifest.artifacts[0][field].evidence = changed;
+        }
+        await expect(
+          reconcileReleaseMeasurementShard(release),
+        ).rejects.toThrow();
+        expect(release.scanArtifact).not.toHaveBeenCalled();
+      },
+    );
+
+    it("includes descendants of .node directories and excludes native regular files case-insensitively", () => {
+      const file = (path) => ({
+        path,
+        type: "FILE",
+        size: 1,
+        sha256: "f".repeat(64),
+      });
+      const entries = [file("p/a.node/LICENSE"), file("p/native.NODE")];
+      expect(scanInputCensus({ entries }, [".node"])).toEqual({
+        included: [
+          { path: "p", type: "DIRECTORY" },
+          { path: "p/a.node", type: "DIRECTORY" },
+          entries[0],
+        ],
+        excluded: [entries[1]],
+      });
+    });
 
     it("release reuse reauthenticates scoped legacy provenance with one fresh-cache retry and retains extra bundles", async () => {
       const { release, complete, observation } = await releaseFixture(

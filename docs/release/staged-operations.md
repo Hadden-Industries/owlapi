@@ -54,8 +54,16 @@ Windows confirmed 637 of 682 canonical archives, with 45 unconfirmed and two thr
 Index `npm-measurement-baseline.json` in the [signed checkpoint](#preserve-a-signed-checkpoint) and protect the owner-signed annotated tag `owlapi-release-history/npm-measurement-ubuntu-RUN-ATTEMPT`.
 Supply the 40-character annotated tag object ID in `npm_evidence_checkpoint`.
 The reader verifies the signer, protected live ref, original Git objects, source ancestry, scope and exact measurement recipe.
-A recipe change triggers full acquisition.
+An unrecognized recipe change triggers full acquisition.
 Invalid custody, conflicting identity or modified evidence fails qualification.
+
+The corrected 0.1.0 tooling uses `glob@14.0.6` for registry/cache operations and artifact transport.
+For this reviewed change, the reader verifies both complete acquisition recipe digests and derives the same archive measurement fingerprint from both Git trees.
+For every proposed hit, the release job re-downloads the archive, verifies its integrity and length, reconstructs the file inventory, and hashes the actual materialized scan inputs against the earlier evidence.
+It scans the new Glob archive in full.
+The release receipt binds the current per-archive results and their aggregate digest to the original signed baseline.
+Stage and seal independently recheck that binding.
+[Measurement policy](../provenance/evidence/npm/README.md#release-qualification)
 
 The release verifies current registry signatures for every archive against the same-attempt signing-key snapshot and verifies all advertised provenance predicates.
 The current lock graph, CAS, bundle and distribution relationships, notices, rights and advisory gates still apply.
