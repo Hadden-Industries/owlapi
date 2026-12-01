@@ -25,6 +25,7 @@ import {
   assertQualificationRecord,
   createQualificationChecks,
   coverageFromNeeds,
+  qualificationPolicySha256,
   qualifiedSourceFromOutputs,
   validQualificationHost,
   compatibleQualificationHosts,
@@ -73,7 +74,8 @@ export const readJobInventory = async ({
   read,
   run,
   attempt,
-  required = hostedCiJobNames(),
+  runtimeMatrix = FROZEN_RUNTIME_MATRIX,
+  required = hostedCiJobNames("FULL", runtimeMatrix),
   conclusion = () => "success",
   label = "Source job inventory",
   mode = "FULL",
@@ -86,7 +88,7 @@ export const readJobInventory = async ({
     "Invalid job observation budget.",
   );
   const deadline = now() + 30_000;
-  const names = hostedCiJobNames(mode);
+  const names = hostedCiJobNames(mode, runtimeMatrix);
   const pendingStatuses = [
     "queued",
     "in_progress",
@@ -491,6 +493,8 @@ async function verifyMergedProof({
   captureSources = captureConsumerSources,
   jobObservation,
   releaseAdmission = false,
+  runtimeMatrix = FROZEN_RUNTIME_MATRIX,
+  policySha256 = qualificationPolicySha256(runtimeMatrix),
 }) {
   assertOrdinaryMerge(context);
   const { pr, artifact } = selection;
@@ -514,7 +518,7 @@ async function verifyMergedProof({
     "Receipt artifact identity changed.",
   );
   const recordedAt = Date.parse(receipt.recordedAt);
-  assertQualificationRecord(receipt);
+  assertQualificationRecord(receipt, policySha256);
   requireFact(
     isDeepStrictEqual(
       receipt.checks.owl_contract.evidence.consumerSources,
@@ -555,15 +559,23 @@ async function verifyMergedProof({
     read,
     run,
     observation: jobObservation,
+    runtimeMatrix,
   });
   if (releaseAdmission)
-    await verifyNativeRequiredCheck(read, context, run, observed);
+    await verifyNativeRequiredCheck(
+      read,
+      context,
+      run,
+      observed,
+      runtimeMatrix,
+    );
   await verifyCheckProducingAttempts({
     run,
     checks: receipt.checks,
     observed,
     read,
     jobObservation,
+    runtimeMatrix,
   });
   requireFact(
     id(receipt.candidate?.id) && digest(receipt.candidate.digest),
@@ -608,10 +620,16 @@ async function verifyMergedProof({
 }
 
 // The branch rules require CI / required from GitHub Actions (integration 15368).
-async function verifyNativeRequiredCheck(read, context, run, { jobs }) {
+async function verifyNativeRequiredCheck(
+  read,
+  context,
+  run,
+  { jobs },
+  runtimeMatrix,
+) {
   const consumer = CI_JOB_NAMES.consumer_runtimes + " / Consumer / ";
   for (const job of jobs.filter(({ conclusion }) => conclusion === "success")) {
-    const lane = FROZEN_RUNTIME_MATRIX?.include.find(
+    const lane = runtimeMatrix?.include.find(
       ({ runner, node }) => job.name === consumer + runner + " / Node " + node,
     );
     const label =
@@ -677,6 +695,7 @@ async function verifyCheckProducingAttempts({
   observed,
   read,
   jobObservation,
+  runtimeMatrix,
 }) {
   const inventories = new Map([[run.run_attempt, observed]]);
   const inventory = async (attempt) => {
@@ -689,6 +708,7 @@ async function verifyCheckProducingAttempts({
         read,
         run,
         attempt,
+        runtimeMatrix,
         observation: jobObservation,
         label: "Coverage producing attempt",
         required: Object.entries(CHECK_JOBS)
@@ -863,9 +883,11 @@ async function verifyExactMainQualification({
   captureSources = captureConsumerSources,
   jobObservation,
   releaseAdmission = false,
+  runtimeMatrix = FROZEN_RUNTIME_MATRIX,
+  policySha256 = qualificationPolicySha256(runtimeMatrix),
 }) {
   const { base, artifact } = selection;
-  assertQualificationRecord(record);
+  assertQualificationRecord(record, policySha256);
   const pinnedConsumerSources = await captureSources();
   requireFact(
     isDeepStrictEqual(
@@ -919,7 +941,8 @@ async function verifyExactMainQualification({
     run,
     observation: jobObservation,
     label: "Main qualification job inventory",
-    required: hostedCiJobNames(record.mode),
+    required: hostedCiJobNames(record.mode, runtimeMatrix),
+    runtimeMatrix,
     mode: record.mode,
     conclusion: (name) =>
       record.mode === "REUSED" &&
@@ -932,7 +955,7 @@ async function verifyExactMainQualification({
         : "success",
   });
   if (releaseAdmission)
-    await verifyNativeRequiredCheck(read, context, run, jobs);
+    await verifyNativeRequiredCheck(read, context, run, jobs, runtimeMatrix);
   if (record.mode === "FULL")
     await verifyCheckProducingAttempts({
       run,
@@ -940,6 +963,7 @@ async function verifyExactMainQualification({
       observed: jobs,
       read,
       jobObservation,
+      runtimeMatrix,
     });
   let source;
   if (record.mode === "REUSED") {
@@ -972,6 +996,8 @@ async function verifyExactMainQualification({
       read,
       now,
       releaseAdmission,
+      runtimeMatrix,
+      policySha256,
     });
     requireFact(
       source.outputs.source_commit === record.source.commit &&
@@ -1086,6 +1112,7 @@ async function verifyProtectedMainCi({
   verifyPackage,
   captureSources,
   jobObservation,
+  runtimeMatrix = FROZEN_RUNTIME_MATRIX,
   now = Date.now(),
 }) {
   const started = performance.now();
@@ -1126,6 +1153,7 @@ async function verifyProtectedMainCi({
     jobObservation,
     downloadOriginal: downloadReceipt,
     releaseAdmission: true,
+    runtimeMatrix,
   });
   requireFact(
     isDeepStrictEqual(result.landed, context.snapshot),

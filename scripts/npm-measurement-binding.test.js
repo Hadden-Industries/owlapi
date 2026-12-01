@@ -25,6 +25,11 @@ import { nativeMeasurementInputs } from "./release-npm-measurements.mjs";
 const commit = execFileSync("git", ["rev-parse", "HEAD"], {
   encoding: "utf8",
 }).trim();
+// The synthetic v1 receipt fixtures model the known controller from 31d5acb7.
+const legacyController = {
+  readProducerDigest: () =>
+    "3a7dd17f5567ed5d56284c483af0f9575b70b763b149f7a6756c94b1f7eb15c9",
+};
 const subject = { repository: REPOSITORY, commit, runId: 101, attempt: 1 };
 const name = (logical, attempt = 1) =>
   physicalName({
@@ -210,13 +215,35 @@ test("a full aggregate round-trips through manifest binding and rejects changed 
     digest: "sha256:" + sha256Buffer(zip),
     size_in_bytes: zip.length,
   });
-  const npmMeasurement = readMeasurementArchive(zip, descriptor, subject);
+  const npmMeasurement = readMeasurementArchive(
+    zip,
+    descriptor,
+    subject,
+    legacyController,
+  );
+  for (const digest of [
+    "0ce2bb85493046892209ba4cbc85b0ae75fe50cfcd1ff07bd75aa3620452ae29",
+    "3a7dd17f5567ed5d56284c483af0f9575b70b763b149f7a6756c94b1f7eb15c9",
+  ]) {
+    expect(
+      readMeasurementArchive(zip, descriptor, subject, {
+        readProducerDigest: () => digest,
+      }),
+    ).toEqual(npmMeasurement);
+  }
+  expect(() =>
+    readMeasurementArchive(zip, descriptor, subject, {
+      readProducerDigest: () => sha256Buffer("different issuing controller"),
+    }),
+  ).toThrow();
   const manifest = {
     ...subject,
     npmMeasurement,
     inputs: { "package-lock.json": summary.lockfileSha256 },
   };
-  expect(verifyMeasurementBinding(manifest, zip)).toEqual(npmMeasurement);
+  expect(verifyMeasurementBinding(manifest, zip, legacyController)).toEqual(
+    npmMeasurement,
+  );
   expect(() =>
     verifyMeasurementBinding(
       {
@@ -224,6 +251,7 @@ test("a full aggregate round-trips through manifest binding and rejects changed 
         npmMeasurement: { ...npmMeasurement, receiptSha256: "0".repeat(64) },
       },
       zip,
+      legacyController,
     ),
   ).toThrow();
   expect(() =>
@@ -240,6 +268,7 @@ test("a full aggregate round-trips through manifest binding and rejects changed 
         bytes: edited.length,
       },
       subject,
+      legacyController,
     ),
   ).toThrow();
 });
@@ -363,6 +392,7 @@ test.each([false, true])(
           size_in_bytes: zip.length,
         }),
         subject,
+        legacyController,
       );
     };
     expect(read().reused).toBe(target.artifacts.length);

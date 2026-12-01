@@ -33,6 +33,8 @@ import { REQUIRED_JOB_IDS } from "./require-job-success.mjs";
 import { CI_JOB_NAMES } from "./ci-qualification.mjs";
 import {
   ordinaryReleaseWorkflow,
+  npmAggregateCondition,
+  npmRetryCondition,
   qualificationAdvisoryCondition,
 } from "./rc3-recovery-workflow.mjs";
 import { BROWSER_PROJECTS } from "./browser-consumer-evidence.mjs";
@@ -776,6 +778,11 @@ const recipientCheckpointSelection = (file) =>
     : {};
 
 const npmAuthority = { ...readAuthority, "id-token": "write" };
+const releaseAuditAuthority = {
+  ...npmAuthority,
+  checks: "read",
+  "pull-requests": "read",
+};
 const githubAuthority = { ...readAuthority, contents: "write" };
 const protectedReleaseBranch = `github.repository == '${REPOSITORY}' && github.ref == 'refs/heads/main'`;
 const serializedReleaseConcurrency = {
@@ -854,7 +861,7 @@ function validateAdvisoryWorkload(workflows, violations) {
         `${protectedReleaseBranch} && github.ref_protected && github.event_name == 'workflow_dispatch'` &&
       job["runs-on"] === UBUNTU.label &&
       job["timeout-minutes"] === 40 &&
-      isDeepStrictEqual(job.permissions, npmAuthority) &&
+      isDeepStrictEqual(job.permissions, releaseAuditAuthority) &&
       isDeepStrictEqual(job.defaults, { run: { shell: "bash" } }),
     `${advisoryWorkflow}: only the protected GitHub-hosted evaluator may receive audit OIDC`,
   );
@@ -929,7 +936,7 @@ function validateAdvisoryWorkload(workflows, violations) {
         caller.uses === advisoryUse &&
         caller.if === guard &&
         sameInventory(needs(caller), sources) &&
-        isDeepStrictEqual(caller.permissions, npmAuthority) &&
+        isDeepStrictEqual(caller.permissions, releaseAuditAuthority) &&
         isDeepStrictEqual(caller.with, inputs),
       `${fileName}: the approved audit workload requires the exact successful prerequisites and scoped caller inputs`,
     );
@@ -1397,7 +1404,10 @@ const archiveOutcome = `node --input-type=module -e 'import assert from "node:as
 const operationJobs = {
   "stage-release.yml": {
     admit: [readAuthority],
-    stage: [{ ...npmAuthority, "security-events": "read" }, "npm-release"],
+    stage: [
+      { ...releaseAuditAuthority, "security-events": "read" },
+      "npm-release",
+    ],
   },
   "github-release.yml": {
     draft: [githubAuthority, "release-manual"],
@@ -1416,7 +1426,7 @@ const operationJobs = {
     public_observation: [{ contents: "read" }],
     material: [readAuthority],
     public_recipient: [readAuthority],
-    advisory: [npmAuthority],
+    advisory: [releaseAuditAuthority],
   },
   "release-completion.yml": {
     complete: [{ ...readAuthority, attestations: "read" }],
@@ -3451,10 +3461,12 @@ export const auditReleaseReconciliationMutationBoundary = (source) => {
 
 const validateEvidenceUpload = (fileName, id, job, inputs, violations) => {
   const uploads = actionSteps(job, RETAIN_ARTIFACT);
+  const primary =
+    fileName === "release.yml" && id === "third_party_evidence_shard";
   add(
     violations,
-    uploads.length === 1,
-    `${fileName}:${id} must contain exactly one evidence upload`,
+    uploads.length === (primary ? 2 : 1),
+    `${fileName}:${id} has an unexpected evidence upload inventory`,
   );
   requireFields(
     uploads[0]?.with,
@@ -3468,12 +3480,176 @@ const validateEvidenceJob = (fileName, id, job, violations) =>
     violations,
     isDeepStrictEqual(
       job?.permissions,
-      fileName === "release.yml" && id === "third_party_evidence"
+      fileName === "release.yml" &&
+        [
+          "third_party_evidence",
+          "third_party_evidence_shard",
+          "third_party_evidence_retry_plan",
+          "third_party_evidence_retry",
+        ].includes(id)
         ? { contents: "read", actions: "read" }
         : { contents: "read" },
     ),
     `${fileName}:${id} must have only its required evidence read authority`,
   );
+
+function validateReleaseMeasurementRetry(jobs, violations) {
+  const primary = jobs.third_party_evidence_shard;
+  const planner = jobs.third_party_evidence_retry_plan;
+  const retry = jobs.third_party_evidence_retry;
+  const aggregate = jobs.third_party_evidence;
+  for (const [id, job] of [
+    ["third_party_evidence_retry_plan", planner],
+    ["third_party_evidence_retry", retry],
+  ])
+    validateEvidenceJob("release.yml", id, job, violations);
+  const command = "node scripts/release-npm-measurements.mjs ";
+  const normal = "Retain the independently verifiable shard for aggregation";
+  const blocked = "Retain the incomplete provenance diagnostic for retry";
+  const primarySteps = steps(primary);
+  const upload = primarySteps.find((s) => s.name === normal);
+  const diagnostic = primarySteps.find((s) => s.name === blocked);
+  const expectedEnv = {
+    GH_TOKEN: "${{ github.token }}",
+    NPM_EVIDENCE_CHECKPOINT: "${{ inputs.npm_evidence_checkpoint }}",
+    EVIDENCE_SHARD_INDEX: "${{ matrix.shard }}",
+    SCANCODE_COMMAND: SCANCODE_LINUX_COMMAND,
+  };
+  add(
+    violations,
+    [
+      ["acquire", "acquire"],
+      ["reconcile", "shard"],
+    ].every(([id, operation]) =>
+      primarySteps.some(
+        (s) =>
+          s.id === id &&
+          s.run === command + operation &&
+          isDeepStrictEqual(s.env, expectedEnv),
+      ),
+    ) &&
+      upload?.uses === RETAIN_ARTIFACT &&
+      upload.if ===
+        "steps.acquire.outputs.blocked != 'true' && steps.reconcile.outputs.blocked != 'true'" &&
+      isDeepStrictEqual(diagnostic, {
+        ...upload,
+        name: blocked,
+        if: "steps.acquire.outputs.blocked == 'true' || steps.reconcile.outputs.blocked == 'true'",
+      }) &&
+      primarySteps.every((s) => !s["continue-on-error"]) &&
+      !primary?.["continue-on-error"],
+    "release.yml: each primary measurement must retain exactly its complete evidence or its typed incomplete observation",
+  );
+  const planning = steps(planner);
+  add(
+    violations,
+    planner?.name === "Release / third-party evidence / retry plan" &&
+      sameInventory(needs(planner), ["third_party_evidence_shard"]) &&
+      !planner.if &&
+      !planner["continue-on-error"] &&
+      !planner.strategy &&
+      !planner.environment &&
+      planner["runs-on"] === UBUNTU.label &&
+      isDeepStrictEqual(planner.outputs, {
+        shards: "${{ steps.plan.outputs.shards }}",
+      }) &&
+      planning.length === 4 &&
+      isDeepStrictEqual(planning[0], primarySteps[0]) &&
+      planning[1]?.uses === SHARED_SETUP &&
+      planning[2]?.run === "npm ci" &&
+      planning[3]?.id === "plan" &&
+      planning[3].run === command + "retry-plan" &&
+      isDeepStrictEqual(planning[3].env, {
+        GH_TOKEN: "${{ github.token }}",
+        NPM_EVIDENCE_CHECKPOINT: "${{ inputs.npm_evidence_checkpoint }}",
+        NPM_SHARDS_RESULT: "${{ needs.third_party_evidence_shard.result }}",
+      }) &&
+      planning.every((s) => !s.if && !s["continue-on-error"]),
+    "release.yml: the retry planner must authenticate successful primary jobs and emit only incomplete shard coordinates",
+  );
+  // The second runner repeats the same pinned setup and measurements, and reads only its own primary observation.
+  const expectedRetry = primarySteps
+    .filter((s) => s.name !== blocked)
+    .flatMap((s) => {
+      if (s.id === "acquire" || s.id === "reconcile") {
+        const { id, ...measurement } = s;
+        return [
+          {
+            ...measurement,
+            run: command + (id === "acquire" ? "retry-acquire" : "retry-shard"),
+          },
+        ];
+      }
+      if (s.name === normal)
+        return [
+          {
+            name: "Retain the independently verifiable retry shard for aggregation",
+            uses: RETAIN_ARTIFACT,
+            with: { ...s.with, name: "npm-evidence-retry-${{ matrix.shard }}" },
+          },
+        ];
+      if (s.with?.name === "npm-evidence-registry-keys")
+        return [
+          s,
+          {
+            name: "Download this shard's original observation",
+            uses: COLLECT_ARTIFACTS,
+            with: {
+              name: "npm-evidence-release-${{ matrix.shard }}",
+              path: ".release/evidence-primary",
+            },
+          },
+        ];
+      return [s];
+    });
+  add(
+    violations,
+    retry?.name ===
+      "Release / third-party evidence / retry shard ${{ matrix.shard }}" &&
+      retry.if === `\${{ ${npmRetryCondition} }}` &&
+      sameInventory(needs(retry), ["third_party_evidence_retry_plan"]) &&
+      !retry["continue-on-error"] &&
+      !retry.environment &&
+      retry["runs-on"] === UBUNTU.label &&
+      retry["timeout-minutes"] === 120 &&
+      isDeepStrictEqual(retry.defaults, primary?.defaults) &&
+      isDeepStrictEqual(retry.strategy, {
+        "fail-fast": false,
+        "max-parallel": 8,
+        matrix: {
+          shard:
+            "${{ fromJSON(needs.third_party_evidence_retry_plan.outputs.shards) }}",
+        },
+      }) &&
+      isDeepStrictEqual(steps(retry), expectedRetry),
+    "release.yml: retry must run only planned shards once in separate native jobs with the original keys and primary observation",
+  );
+  const downloads = actionSteps(aggregate, COLLECT_ARTIFACTS);
+  add(
+    violations,
+    downloads.some(
+      (s) =>
+        s.with?.pattern === "npm-evidence-release-*" &&
+        s.with.path === ".release/evidence-shards" &&
+        !s.if,
+    ) &&
+      downloads.some(
+        (s) =>
+          s.with?.pattern === "npm-evidence-retry-*" &&
+          s.with.path === ".release/evidence-retries" &&
+          s.if === "needs.third_party_evidence_retry.result == 'success'",
+      ) &&
+      steps(aggregate).some(
+        (s) =>
+          s.run === command + "aggregate" &&
+          s.env?.NPM_RETRIES_RESULT ===
+            "${{ needs.third_party_evidence_retry.result }}",
+      ) &&
+      steps(aggregate).every((s) => !s["continue-on-error"]) &&
+      !aggregate?.["continue-on-error"],
+    "release.yml: the aggregate must bind primary evidence and the exact selected retry result",
+  );
+}
 
 const validateEvidenceWorkflows = (workflows, violations) => {
   for (const [fileName, isExtended] of [
@@ -3483,6 +3659,7 @@ const validateEvidenceWorkflows = (workflows, violations) => {
     const workflow = workflows[fileName] ?? {};
     const prefix = isExtended ? "Extended tests" : "Release";
     const workflowJobs = workflow.jobs ?? {};
+    if (!isExtended) validateReleaseMeasurementRetry(workflowJobs, violations);
     const keysId = "third_party_evidence_registry_keys";
     const shardId = "third_party_evidence_shard";
     const aggregateId = isExtended
@@ -3606,7 +3783,10 @@ const validateEvidenceWorkflows = (workflows, violations) => {
       violations,
       steps(shard).some(
         (step) =>
-          step.run === ACQUIRE_EVIDENCE_COMMAND &&
+          step.run ===
+            (isExtended
+              ? ACQUIRE_EVIDENCE_COMMAND
+              : "node scripts/release-npm-measurements.mjs acquire") &&
           step["timeout-minutes"] ===
             (isExtended ? "${{ matrix.os.acquisition_timeout }}" : 120) &&
           fieldsMatch(step.env, {
@@ -3648,7 +3828,7 @@ const validateEvidenceWorkflows = (workflows, violations) => {
           : "Release / third-party evidence",
         if: isExtended
           ? "${{ !cancelled() && github.event_name == 'workflow_dispatch' }}"
-          : "${{ !cancelled() && needs.release_admission.result == 'success' }}",
+          : `\${{ ${npmAggregateCondition} }}`,
       },
       `${fileName}:${aggregateId}`,
       violations,
@@ -3657,14 +3837,21 @@ const validateEvidenceWorkflows = (workflows, violations) => {
       violations,
       sameInventory(
         needs(aggregate),
-        isExtended ? [shardId] : [shardId, "release_admission"],
+        isExtended
+          ? [shardId]
+          : [
+              shardId,
+              "third_party_evidence_retry_plan",
+              "third_party_evidence_retry",
+              "release_admission",
+            ],
       ),
       `${fileName}:${aggregateId} must wait for all shards`,
     );
     const downloads = actionSteps(aggregate, COLLECT_ARTIFACTS);
     add(
       violations,
-      downloads.length === (isExtended ? 1 : 2) &&
+      downloads.length === (isExtended ? 1 : 3) &&
         downloads[0].with?.pattern ===
           (isExtended
             ? "npm-evidence-${{ matrix.os }}-*"
@@ -3698,8 +3885,8 @@ const validateEvidenceWorkflows = (workflows, violations) => {
         violations,
         plan?.if === "inputs.npm_evidence_checkpoint != ''" &&
           compact?.if === "steps.measurements.outputs.compact == 'true'" &&
-          step(shard, ACQUIRE_EVIDENCE_COMMAND)?.if ===
-            "steps.measurements.outputs.compact != 'true'" &&
+          step(shard, "node scripts/release-npm-measurements.mjs acquire")
+            ?.if === "steps.measurements.outputs.compact != 'true'" &&
           step(shard, PREPARE_SCANCODE_COMMAND)?.if ===
             "steps.measurements.outputs.scanner != 'false'" &&
           step(keys, "node util/verify-npm-package-evidence.mjs")?.if ===
@@ -3807,8 +3994,9 @@ const validateQualityTooling = (workflows, violations) => {
     for (const [id, job] of entries(workflow.jobs)) {
       const context = `${file}:${id} quality tooling`;
       const evidence =
-        ["release.yml", "extended-tests.yml"].includes(file) &&
-        id === "third_party_evidence_shard";
+        (["release.yml", "extended-tests.yml"].includes(file) &&
+          id === "third_party_evidence_shard") ||
+        (file === "release.yml" && id === "third_party_evidence_retry");
       const scannerConsumer =
         file === "ci.yml" &&
         ["source_canonical", "quality_windows"].includes(id);
@@ -5200,7 +5388,7 @@ const validateArtifactTransportControls = (
           "./approval-tools/.github/actions/retain-artifact",
         ].includes(step.uses),
     ).length ===
-      44 +
+      46 +
         2 *
           (BROWSER_PROJECTS.length +
             Object.keys(standalonePortabilityRuntimes).length +
@@ -5212,8 +5400,8 @@ const validateArtifactTransportControls = (
   );
   add(
     violations,
-    operations.filter((step) => step.uses === COLLECT_ARTIFACTS).length === 7,
-    "Artifact transport must cover the complete seven-collector inventory",
+    operations.filter((step) => step.uses === COLLECT_ARTIFACTS).length === 10,
+    "Artifact transport must cover the complete ten-collector inventory",
   );
 };
 const isDisabled = (condition) =>

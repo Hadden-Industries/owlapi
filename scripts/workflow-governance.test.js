@@ -1183,6 +1183,7 @@ describe("repository workflow governance", () => {
     ["ci.yml", "quality_windows"],
     ["ci.yml", "source_canonical"],
     ["release.yml", "third_party_evidence_shard"],
+    ["release.yml", "third_party_evidence_retry"],
     ["extended-tests.yml", "third_party_evidence_shard"],
   ])("requires scanner setup before use in %s/%s", (file, job) => {
     for (const mutation of ["remove", "skip", "path", "late"]) {
@@ -2085,7 +2086,11 @@ describe("repository workflow governance", () => {
             .items.find((step) =>
               step
                 .get("run")
-                ?.startsWith("node util/acquire-npm-package-evidence.mjs"),
+                ?.startsWith(
+                  fileName === "release.yml"
+                    ? "node scripts/release-npm-measurements.mjs acquire"
+                    : "node util/acquire-npm-package-evidence.mjs",
+                ),
             );
           acquisition.set("timeout-minutes", 60);
         }),
@@ -2120,6 +2125,146 @@ describe("repository workflow governance", () => {
       "release.yml: signed npm measurement selection, complete current registry checks and the native aggregate receipt must be bound",
     );
   });
+
+  test.each([
+    [
+      "third_party_evidence_shard",
+      "Retain the incomplete provenance diagnostic for retry",
+      "if",
+      "always()",
+      /typed incomplete observation/u,
+    ],
+    [
+      "third_party_evidence_shard",
+      "Retain the independently verifiable shard for aggregation",
+      "continue-on-error",
+      true,
+      /typed incomplete observation/u,
+    ],
+    [
+      "third_party_evidence_retry_plan",
+      "Authenticate the primary observations and select incomplete shards",
+      "run",
+      "echo all",
+      /planner must authenticate/u,
+    ],
+    [
+      "third_party_evidence_retry",
+      "Download this shard's original observation",
+      "with",
+      { pattern: "npm-evidence-release-*", path: ".release/evidence-primary" },
+      /original keys and primary observation/u,
+    ],
+    [
+      "third_party_evidence_retry",
+      "Verify the current registry and measure cold archives",
+      "run",
+      "node scripts/release-npm-measurements.mjs shard",
+      /original keys and primary observation/u,
+    ],
+    [
+      "third_party_evidence",
+      "Download the authenticated retry shards",
+      "if",
+      "false",
+      /exact selected retry result/u,
+    ],
+  ])(
+    "closes the native retry boundary in %s at %s",
+    (job, name, key, value, expected) => {
+      expect(
+        mutateWorkflow("release.yml", (doc) => {
+          doc
+            .getIn(["jobs", job, "steps"])
+            .items.find((s) => s.get("name") === name)
+            .set(key, value);
+        }).join("\n"),
+      ).toMatch(expected);
+    },
+  );
+
+  test.each([
+    [
+      "third_party_evidence_retry",
+      ["strategy", "matrix", "shard"],
+      [0, 1],
+      /only planned shards/u,
+    ],
+    [
+      "third_party_evidence_retry",
+      ["if"],
+      "${{ !inputs.rc3_recovery }}",
+      /only planned shards|mutually exclusive/u,
+    ],
+    [
+      "third_party_evidence",
+      ["if"],
+      "${{ !inputs.rc3_recovery && (!cancelled() && needs.release_admission.result == 'success') }}",
+      /mutually exclusive/u,
+    ],
+    [
+      "third_party_evidence",
+      ["needs"],
+      ["release_admission", "third_party_evidence_shard"],
+      /wait for all shards/u,
+    ],
+  ])(
+    "requires the selected retry topology at %s %j",
+    (id, path, value, expected) => {
+      expect(
+        mutateWorkflow("release.yml", (doc) =>
+          doc.setIn(["jobs", id, ...path], value),
+        ).join("\n"),
+      ).toMatch(expected);
+    },
+  );
+
+  test.each([
+    [
+      "release-audit-evaluator.yml",
+      "evaluate",
+      "checks",
+      "none",
+      /protected GitHub-hosted evaluator/u,
+    ],
+    [
+      "release.yml",
+      "advisory",
+      "pull-requests",
+      "none",
+      /approved audit workload/u,
+    ],
+    [
+      "release-registry.yml",
+      "advisory",
+      "checks",
+      "write",
+      /approved audit workload/u,
+    ],
+    [
+      "stage-release.yml",
+      "stage",
+      "pull-requests",
+      "write",
+      /operation authority or environment changed/u,
+    ],
+    [
+      "stage-release.yml",
+      "admit",
+      "checks",
+      "read",
+      /operation authority or environment changed/u,
+    ],
+  ])(
+    "limits release-origin reads to the exact authority of %s %s",
+    (file, job, permission, grant, expected) => {
+      expect(
+        mutateWorkflow(file, (doc) =>
+          doc.setIn(["jobs", job, "permissions", permission], grant),
+        ).join("\n"),
+      ).toMatch(expected);
+    },
+  );
 
   test("candidate selectors cannot add cross-run authority", () => {
     expect(

@@ -1,6 +1,9 @@
 import { loadQualificationAuditBatch } from "./qualification-audit-batch.mjs";
 import { zipArchive } from "./fixtures/zip-archive.mjs";
 import { physicalName } from "../tooling/artifact-transport/identity.mjs";
+import { qualificationPolicySha256 } from "./ci-qualification.mjs";
+import { runtimeDigest } from "./consumer-runtime-matrix.mjs";
+import { consumerRuntimeFixture } from "./consumer-runtime-fixture.mjs";
 import { REPOSITORY, REPOSITORY_ID } from "./release-identity.mjs";
 import { sha256Buffer } from "./release-file-utils.mjs";
 import { UBUNTU } from "./ubuntu-runner.mjs";
@@ -27,13 +30,21 @@ function fixture({
   issuing = true,
   uploadTime,
   protectedHead = env.QUALIFIED_COMMIT,
+  repository = {
+    id: REPOSITORY_ID,
+    full_name: REPOSITORY,
+    default_branch: "main",
+  },
+  matrix = consumerRuntimeFixture().matrix,
+  matrixSha256 = runtimeDigest(matrix),
+  policySha256 = qualificationPolicySha256(matrix),
+  embedMatrix = true,
 } = {}) {
   const start = "2026-11-26T10:00:00.000Z",
     end = "2026-11-26T10:00:04.000Z";
   const repo = {
     id: REPOSITORY_ID,
     full_name: REPOSITORY,
-    default_branch: "main",
   };
   const workflow = ".github/workflows/release.yml";
   const run = {
@@ -82,17 +93,29 @@ function fixture({
     { ...dispatch, id: 210, run_attempt: 2 },
     { ...aggregate, id: 211, run_attempt: 2 },
   ];
+  const reused = mode === "reuse";
   const manifest = {
-    schemaVersion: 1,
+    schemaVersion: reused ? 2 : 1,
     repository: REPOSITORY,
     workflow,
     commit: run.head_sha,
     runId: "100",
     attempt: "1",
-    qualification: {
-      release_dispatch: { outputs: { mode } },
-      release_admission: { outputs: { mode } },
-    },
+    ...(reused && {
+      ...(embedMatrix && { runtimeMatrix: matrix }),
+      ci: {
+        schemaVersion: 2,
+        matrixSha256,
+        policySha256,
+        main: { receipt: { id: 912 } },
+      },
+    }),
+    qualification: reused
+      ? { release_dispatch: "success", release_admission: "success" }
+      : {
+          release_dispatch: { outputs: { mode } },
+          release_admission: { outputs: { mode } },
+        },
   };
   const manifestBytes = Buffer.from(JSON.stringify(manifest));
   const zip = zipArchive([{ path: "manifest.json", content: manifestBytes }]);
@@ -119,8 +142,11 @@ function fixture({
     },
   };
   let downloads = 0;
+  const reads = [];
   const client = {
     read: async (path) => {
+      reads.push(path);
+      if (path === "") return repository;
       if (path === "/actions/runs/100") return run;
       if (path === "/branches/main")
         return {
@@ -140,7 +166,9 @@ function fixture({
   };
   return {
     client,
+    manifest,
     manifestBytes,
+    reads,
     get downloads() {
       return downloads;
     },
@@ -154,6 +182,80 @@ function fixture({
     },
   };
 }
+
+test.each([true, false])(
+  "uses the timed manifest matrix and full repository metadata (issuing: %s)",
+  async (issuing) => {
+    const f = fixture({ mode: "reuse", issuing });
+    await expect(
+      loadQualificationAuditBatch(f.client, env, "fixture-cli", {
+        ...f.options,
+        expectedManifestSha256: sha256Buffer(f.manifestBytes),
+      }),
+    ).rejects.toThrow("Unexpected fixture request /actions/artifacts/912");
+    expect(f.reads.slice(-2)).toEqual(["", "/actions/artifacts/912"]);
+  },
+);
+
+test.each([
+  { id: REPOSITORY_ID + 1, full_name: REPOSITORY, default_branch: "main" },
+  { id: REPOSITORY_ID, full_name: "other/owlapi", default_branch: "main" },
+  { id: REPOSITORY_ID, full_name: REPOSITORY, default_branch: "other" },
+  { id: REPOSITORY_ID, full_name: REPOSITORY },
+])(
+  "rejects foreign or incomplete full repository metadata %j",
+  async (repository) => {
+    const f = fixture({ mode: "reuse", repository });
+    await expect(
+      loadQualificationAuditBatch(f.client, env, "fixture-cli", f.options),
+    ).rejects.toThrow(/native repository and default main branch/iu);
+    expect(f.reads.at(-1)).toBe("");
+    expect(f.reads).not.toContain("/actions/artifacts/912");
+  },
+);
+
+test.each([
+  [{ matrixSha256: "1".repeat(64) }, /CI matrix differs/iu],
+  [{ policySha256: "2".repeat(64) }, /CI policy differs/iu],
+])(
+  "rejects a matrix or policy substitution before opening CI originals",
+  async (mutation, expected) => {
+    const f = fixture({ mode: "reuse", ...mutation });
+    await expect(
+      loadQualificationAuditBatch(f.client, env, "fixture-cli", f.options),
+    ).rejects.toThrow(expected);
+    expect(f.reads).not.toContain("");
+  },
+);
+
+test("authenticates a prior promoted manifest with matrix bytes from its checkpoint", async () => {
+  const matrix = consumerRuntimeFixture().matrix;
+  const f = fixture({
+    mode: "reuse",
+    issuing: false,
+    matrix,
+    embedMatrix: false,
+  });
+  const options = {
+    ...f.options,
+    expectedManifestSha256: sha256Buffer(f.manifestBytes),
+    manifest: { ...f.manifest, runtimeMatrix: matrix },
+    checkpoint: {
+      files: new Map([
+        ["runtime-matrix.json", Buffer.from(JSON.stringify(matrix))],
+      ]),
+    },
+  };
+  await expect(
+    loadQualificationAuditBatch(f.client, env, "fixture-cli", options),
+  ).rejects.toThrow("Unexpected fixture request /actions/artifacts/912");
+  await expect(
+    loadQualificationAuditBatch(f.client, env, "fixture-cli", {
+      ...options,
+      checkpoint: undefined,
+    }),
+  ).rejects.toThrow(/supplied qualification manifest differs/iu);
+});
 
 test("opens the timed prior-attempt qualification and refuses a legacy dispatch", async () => {
   const f = fixture({ mode: "legacy" });

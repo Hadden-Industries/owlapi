@@ -34,7 +34,11 @@ Check each required original's actual expiry before planning a later operation.
 ### npm archive measurement proof
 
 The one-day signing-key snapshot and all 34 one-day release shards are inputs to the same-run Ubuntu aggregate.
-A shard can contain full acquisition output or a compact verification receipt.
+A completed shard can contain full acquisition output or a compact verification receipt.
+A primary shard that exhausts its retries for an incomplete npm attestation can instead upload a small diagnostic.
+The retry planner reads the native job and upload records and fetches only the diagnostics it needs.
+The aggregate binds an eligible diagnostic and its complete retry receipt to two distinct hosted producers in the same attempt.
+Historical aggregates keep the receipt format used by their original producers.
 The aggregate authenticates the native producer and transport identities, proves current graph closure against the committed corpus, and records the admitted recipe and fresh and reused archive counts.
 The separate manual cross-platform diagnostic retains successful OS aggregate uploads for seven days.
 

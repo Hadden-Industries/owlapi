@@ -22,6 +22,8 @@ The original candidate and package-proof ZIPs bind the packed documentation, tar
 Retain the originating artifact IDs and earliest expiry.
 For an earlier promoted manifest that carries only the matrix digest, include the original frozen matrix as `runtime-matrix.json` in the signed checkpoint.
 The reader verifies it against the recorded digest while preserving the original manifest bytes.
+The protected advisory evaluator and the stage reader derive the CI policy from that authenticated matrix.
+Both verify the repository ID, full name and default branch against GitHub's repository endpoint before replaying the original checks, pull request and candidate evidence.
 If a required original CI artifact has expired or conflicts with the native job inventory, select fresh qualification explicitly.
 Release-time dependency advisory observations, managed CodeQL, npm archive measurements with committed reconciliation, and current rights and benchmark dispositions still need their owning release gates.
 CI reuse alone cannot stage or publish the package.
@@ -85,6 +87,18 @@ Preserve both files in signed recovery custody and off-platform backup before ex
 The ZIP contains the current verification results, including the fresh and reused archive counts.
 Keep it for both fresh candidate qualification and CI promotion, including full-acquisition outcomes.
 [Retain independent evidence and verify reuse](../development/evidence-retention.md)
+
+### Recover an incomplete npm attestation
+
+When npm advertises provenance but returns an incomplete set of signed statements, the primary shard retries with an empty local cache.
+If that still leaves a required statement missing, the shard retains a diagnostic for the affected package.
+The workflow schedules one more verification of that shard on a different GitHub-hosted Ubuntu runner in the same run and attempt.
+
+The retry uses the original signing-key snapshot and repeats the complete shard verification.
+The aggregate counts the shard once, after authenticating the primary diagnostic, the retry producer and the complete result.
+An invalid signature, a changed archive or a second incomplete response holds qualification.
+Inspect the native jobs and the advertised npm attestation URL before requesting another run.
+[npm evidence procedure](../provenance/evidence/npm/README.md#release-qualification)
 
 ### Recover a macOS-only archive observation
 

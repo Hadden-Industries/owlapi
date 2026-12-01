@@ -51,8 +51,13 @@ import {
   REVIEWED_CONSUMER_SOURCES,
 } from "./owl-contract-evidence.mjs";
 import { contractReport } from "./fixtures/owl-contract-report.mjs";
-import { CI_JOB_NAMES, hostedCiJobNames } from "./ci-qualification.mjs";
-import { assertQualificationRecord } from "./ci-qualification.mjs";
+import {
+  CI_JOB_NAMES,
+  assertQualificationRecord,
+  hostedCiJobNames,
+  qualificationPolicySha256,
+} from "./ci-qualification.mjs";
+import { consumerRuntimeFixture } from "./consumer-runtime-fixture.mjs";
 import { CANONICAL_NODE } from "./runtime-policy.mjs";
 import {
   JAVA_REFERENCE_POLICY,
@@ -944,13 +949,14 @@ describe("read-only release dispatch CI admission", () => {
     }
     return f;
   };
-  const admit = (f, read = f.read, verify = verifyReleaseCi) =>
+  const admit = (f, read = f.read, verify = verifyReleaseCi, runtimeMatrix) =>
     verify({
       context: f.context,
       read,
       downloadReceipt: async ({ artifact }) =>
         jsonClone(artifact.id === 800 ? f.record : f.receipt),
       captureSources: async () => REVIEWED_CONSUMER_SOURCES,
+      runtimeMatrix,
       now,
     });
   test.each([false, true])(
@@ -974,6 +980,49 @@ describe("read-only release dispatch CI admission", () => {
       expect(result.source.receipt.checks.java.original.runAttempt).toBe(1);
     },
   );
+  test("release readback uses the explicit matrix for receipt policy and original native lanes", async () => {
+    const f = await dispatch(true, true);
+    const { matrix } = consumerRuntimeFixture();
+    const policySha256 = qualificationPolicySha256(matrix);
+    for (const record of [f.record, f.receipt]) {
+      record.policySha256 = policySha256;
+      for (const check of Object.values(record.checks))
+        check.policySha256 = policySha256;
+    }
+
+    // Both the latest and original attempt inventories include the full matrix.
+    const prefix = CI_JOB_NAMES.consumer_runtimes + " / Consumer / ";
+    const paths = [
+      "/actions/runs/100/jobs?filter=latest&per_page=100",
+      "/actions/runs/100/attempts/1/jobs?per_page=100",
+    ];
+    for (const path of paths) {
+      const { jobs } = f.responses[path];
+      const original = jobs.filter(({ name }) => !name.startsWith(prefix));
+      const lanes = matrix.include.map(({ runner, node }, index) => ({
+        ...original[0],
+        id: 4000 + index,
+        name: `${prefix}${runner} / Node ${node}`,
+        labels: [runner],
+      }));
+      f.responses[path] = {
+        total_count: original.length + lanes.length,
+        jobs: [...original, ...lanes],
+      };
+    }
+    await expect(
+      admit(f, f.read, verifyReleaseCi, matrix),
+    ).resolves.toMatchObject({ source: { receipt: { policySha256 } } });
+    await expect(admit(f, f.read, verifyReleaseCi, null)).rejects.toThrow(
+      /unsupported state, inputs or execution identity/u,
+    );
+    f.responses[paths[0]].jobs.find(({ name }) =>
+      name.startsWith(prefix),
+    ).labels = ["different-runner"];
+    await expect(admit(f, f.read, verifyReleaseCi, matrix)).rejects.toThrow(
+      /native CI runner labels/iu,
+    );
+  });
   test("scheduled maintenance can inspect a verified successor without gaining release dispatch authority", async () => {
     const f = await dispatch(true);
     f.context.eventName = "schedule";
@@ -1937,6 +1986,19 @@ describe("native evidence boundaries", () => {
     });
     return { read, calls, waits };
   };
+
+  test("GET resolves the exact repository metadata endpoint", async () => {
+    const { read, calls } = evidenceReader([Response.json(repository)]);
+    await expect(read("")).resolves.toEqual(repository);
+    expect(calls[0][0]).toBe(
+      `https://api.github.com/repos/${repository.full_name}`,
+    );
+    expect(calls[0][1].headers.Authorization).toBe("Bearer test-token");
+    await expect(read("?other=scope")).rejects.toThrow(
+      "Unexpected GitHub evidence path",
+    );
+    expect(calls).toHaveLength(1);
+  });
 
   test.each([408, 502, 503, 504])(
     "recovers transient HTTP %i",

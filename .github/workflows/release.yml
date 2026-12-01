@@ -522,6 +522,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 120
     permissions:
+      actions: read
       contents: read
     defaults:
       run:
@@ -614,13 +615,17 @@ jobs:
         run: node util/prepare-scancode.mjs --platform-env=SCANCODE_PLATFORM --output=.release/tools/scancode --python-env=SCANCODE_PYTHON
         timeout-minutes: 45
       - name: Acquire this deterministic evidence shard
+        id: acquire
         if: steps.measurements.outputs.compact != 'true'
         env:
+          GH_TOKEN: ${{ github.token }}
+          NPM_EVIDENCE_CHECKPOINT: ${{ inputs.npm_evidence_checkpoint }}
           EVIDENCE_SHARD_INDEX: ${{ matrix.shard }}
           SCANCODE_COMMAND: .release/tools/scancode/scancode-toolkit-v32.5.0/venv/bin/scancode
-        run: node util/acquire-npm-package-evidence.mjs --shard-count=34 --shard-index-env=EVIDENCE_SHARD_INDEX --output=.release/evidence-shard --scancode-env=SCANCODE_COMMAND --registry-keys=.release/registry-keys/npm-registry-keys.json
+        run: node scripts/release-npm-measurements.mjs acquire
         timeout-minutes: 120
       - name: Verify the current registry and measure cold archives
+        id: reconcile
         if: steps.measurements.outputs.compact == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -630,6 +635,14 @@ jobs:
         run: node scripts/release-npm-measurements.mjs shard
         timeout-minutes: 120
       - name: Retain the independently verifiable shard for aggregation
+        if: steps.acquire.outputs.blocked != 'true' && steps.reconcile.outputs.blocked != 'true'
+        uses: ./.github/actions/retain-artifact
+        with:
+          name: npm-evidence-release-${{ matrix.shard }}
+          path: .release/evidence-shard
+          retention-days: 1
+      - name: Retain the incomplete provenance diagnostic for retry
+        if: steps.acquire.outputs.blocked == 'true' || steps.reconcile.outputs.blocked == 'true'
         uses: ./.github/actions/retain-artifact
         with:
           name: npm-evidence-release-${{ matrix.shard }}
@@ -637,10 +650,143 @@ jobs:
           retention-days: 1
     if: ${{ !inputs.rc3_recovery }}
 
+  third_party_evidence_retry_plan:
+    name: Release / third-party evidence / retry plan
+    needs: third_party_evidence_shard
+    if: ${{ !inputs.rc3_recovery }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - name: Check out the fixed release source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: ${{ inputs.npm_evidence_checkpoint != '' && '0' || '1' }}
+          persist-credentials: false
+      - name: Set up the policy-owned Node/npm runtime
+        uses: ./.github/actions/setup-producer
+      - name: Install the reviewed evidence tools
+        run: npm ci
+        timeout-minutes: 15
+      - name: Authenticate the primary observations and select incomplete shards
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NPM_EVIDENCE_CHECKPOINT: ${{ inputs.npm_evidence_checkpoint }}
+          NPM_SHARDS_RESULT: ${{ needs.third_party_evidence_shard.result }}
+        run: node scripts/release-npm-measurements.mjs retry-plan
+        timeout-minutes: 10
+
+  third_party_evidence_retry:
+    name: Release / third-party evidence / retry shard ${{ matrix.shard }}
+    needs: third_party_evidence_retry_plan
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    permissions:
+      actions: read
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        shard: ${{ fromJSON(needs.third_party_evidence_retry_plan.outputs.shards) }}
+    steps:
+      - name: Check out the fixed release source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: ${{ inputs.npm_evidence_checkpoint != '' && '0' || '1' }}
+          persist-credentials: false
+      - name: Select the policy-owned Node runtime
+        uses: ./.github/actions/setup-producer
+        with:
+          phase: runtime
+      - name: Provision the policy-owned npm
+        uses: ./.github/actions/setup-producer
+        with:
+          phase: npm
+      - name: Install the reviewed evidence tools
+        run: npm ci
+        timeout-minutes: 20
+      - name: Admit the signed npm measurement source and locate cold archives
+        id: measurements
+        if: inputs.npm_evidence_checkpoint != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NPM_EVIDENCE_CHECKPOINT: ${{ inputs.npm_evidence_checkpoint }}
+          EVIDENCE_SHARD_INDEX: ${{ matrix.shard }}
+        run: node scripts/release-npm-measurements.mjs plan
+        timeout-minutes: 5
+      - name: Set up ScanCode prerequisites
+        id: scancode_python
+        if: steps.measurements.outputs.scanner != 'false'
+        uses: ./.github/actions/setup-scancode
+        timeout-minutes: 10
+      - name: Download the exact same-run npm signing-key snapshot
+        uses: ./.github/actions/collect-artifacts
+        with:
+          name: npm-evidence-registry-keys
+          path: .release/registry-keys
+      - name: Download this shard's original observation
+        uses: ./.github/actions/collect-artifacts
+        with:
+          name: npm-evidence-release-${{ matrix.shard }}
+          path: .release/evidence-primary
+      - name: Record the hosted runner identity
+        run: npm run record:runner -- --expected-os Linux --expected-arch X64 --label ubuntu-26.04 --shell bash
+        timeout-minutes: 5
+      - name: Prepare the locked ScanCode source build
+        if: steps.measurements.outputs.scanner != 'false'
+        env:
+          SCANCODE_PLATFORM: linux
+          SCANCODE_PYTHON: ${{ steps.scancode_python.outputs.python-path }}
+        run: node util/prepare-scancode.mjs --platform-env=SCANCODE_PLATFORM --output=.release/tools/scancode --python-env=SCANCODE_PYTHON
+        timeout-minutes: 45
+      - name: Acquire this deterministic evidence shard
+        if: steps.measurements.outputs.compact != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NPM_EVIDENCE_CHECKPOINT: ${{ inputs.npm_evidence_checkpoint }}
+          EVIDENCE_SHARD_INDEX: ${{ matrix.shard }}
+          SCANCODE_COMMAND: .release/tools/scancode/scancode-toolkit-v32.5.0/venv/bin/scancode
+        run: node scripts/release-npm-measurements.mjs retry-acquire
+        timeout-minutes: 120
+      - name: Verify the current registry and measure cold archives
+        if: steps.measurements.outputs.compact == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NPM_EVIDENCE_CHECKPOINT: ${{ inputs.npm_evidence_checkpoint }}
+          EVIDENCE_SHARD_INDEX: ${{ matrix.shard }}
+          SCANCODE_COMMAND: .release/tools/scancode/scancode-toolkit-v32.5.0/venv/bin/scancode
+        run: node scripts/release-npm-measurements.mjs retry-shard
+        timeout-minutes: 120
+      - name: Retain the independently verifiable retry shard for aggregation
+        uses: ./.github/actions/retain-artifact
+        with:
+          name: npm-evidence-retry-${{ matrix.shard }}
+          path: .release/evidence-shard
+          retention-days: 1
+    if: ${{ !inputs.rc3_recovery && (needs.third_party_evidence_retry_plan.result == 'success' && needs.third_party_evidence_retry_plan.outputs.shards != '[]') }}
+
   third_party_evidence:
     name: Release / third-party evidence
-    if: ${{ !inputs.rc3_recovery && (!cancelled() && needs.release_admission.result == 'success') }}
-    needs: [third_party_evidence_shard, release_admission]
+    if: ${{ !inputs.rc3_recovery && (!cancelled() && needs.release_admission.result == 'success' && needs.third_party_evidence_retry_plan.result == 'success' && ((needs.third_party_evidence_retry_plan.outputs.shards == '[]' && needs.third_party_evidence_retry.result == 'skipped') || (needs.third_party_evidence_retry_plan.outputs.shards != '[]' && needs.third_party_evidence_retry.result == 'success'))) }}
+    needs:
+      [
+        third_party_evidence_shard,
+        third_party_evidence_retry_plan,
+        third_party_evidence_retry,
+        release_admission,
+      ]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
@@ -678,8 +824,15 @@ jobs:
         with:
           name: npm-evidence-registry-keys
           path: .release/registry-keys
+      - name: Download the authenticated retry shards
+        if: needs.third_party_evidence_retry.result == 'success'
+        uses: ./.github/actions/collect-artifacts
+        with:
+          pattern: npm-evidence-retry-*
+          path: .release/evidence-retries
       - name: Verify the complete shard roster against the committed corpus
         env:
+          NPM_RETRIES_RESULT: ${{ needs.third_party_evidence_retry.result }}
           GH_TOKEN: ${{ github.token }}
           NPM_EVIDENCE_CHECKPOINT: ${{ inputs.npm_evidence_checkpoint }}
           NPM_SHARDS_RESULT: ${{ needs.third_party_evidence_shard.result }}
@@ -1644,6 +1797,8 @@ jobs:
     if: ${{ !inputs.rc3_recovery && (!cancelled() && needs.release_dispatch.result == 'success' && needs.required.result == 'success' && (needs.release_dispatch.outputs.mode == 'fresh' || needs.release_dispatch.outputs.mode == 'reuse')) }}
     uses: ./.github/workflows/release-audit-evaluator.yml
     permissions:
+      checks: read
+      pull-requests: read
       contents: read
       actions: read
       id-token: write

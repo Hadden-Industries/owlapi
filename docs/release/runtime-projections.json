@@ -443,6 +443,28 @@
           "SCANCODE_COMMAND"
         ],
         "template": ".release/tools/scancode/scancode-toolkit-v{{runtime:scancodeVersion}}/venv/bin/scancode"
+      },
+      {
+        "path": [
+          "jobs",
+          "third_party_evidence_retry",
+          "steps",
+          10,
+          "env",
+          "SCANCODE_COMMAND"
+        ],
+        "template": ".release/tools/scancode/scancode-toolkit-v{{runtime:scancodeVersion}}/venv/bin/scancode"
+      },
+      {
+        "path": [
+          "jobs",
+          "third_party_evidence_retry",
+          "steps",
+          11,
+          "env",
+          "SCANCODE_COMMAND"
+        ],
+        "template": ".release/tools/scancode/scancode-toolkit-v{{runtime:scancodeVersion}}/venv/bin/scancode"
       }
     ]
   },
@@ -580,6 +602,9 @@
       "/jobs/third_party_evidence_registry_keys/runs-on": "{{runtime:ubuntuRunner}}",
       "/jobs/third_party_evidence_registry_keys/steps/3/run": "npm run record:runner -- --expected-os Linux --expected-arch X64 --label {{runtime:ubuntuRunner}} --shell bash",
       "/jobs/third_party_evidence_shard/runs-on": "{{runtime:ubuntuRunner}}",
+      "/jobs/third_party_evidence_retry_plan/runs-on": "{{runtime:ubuntuRunner}}",
+      "/jobs/third_party_evidence_retry/runs-on": "{{runtime:ubuntuRunner}}",
+      "/jobs/third_party_evidence_retry/steps/8/run": "npm run record:runner -- --expected-os Linux --expected-arch X64 --label {{runtime:ubuntuRunner}} --shell bash",
       "/jobs/third_party_evidence_shard/steps/7/run": "npm run record:runner -- --expected-os Linux --expected-arch X64 --label {{runtime:ubuntuRunner}} --shell bash",
       "/jobs/third_party_evidence/runs-on": "{{runtime:ubuntuRunner}}",
       "/jobs/third_party_evidence/steps/3/run": "npm run record:runner -- --expected-os Linux --expected-arch X64 --label {{runtime:ubuntuRunner}} --shell bash",

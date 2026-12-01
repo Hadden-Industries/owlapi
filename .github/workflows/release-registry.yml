@@ -205,8 +205,10 @@ jobs:
     uses: ./.github/workflows/release-audit-evaluator.yml
     permissions:
       actions: read
+      checks: read
       contents: read
       id-token: write
+      pull-requests: read
     with:
       purpose: public
       history_object: ${{ inputs.history_object }}

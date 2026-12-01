@@ -68,14 +68,17 @@ export const CI_JOB_NAMES = Object.freeze({
   required: "CI / required",
 });
 /** GitHub expands matrix jobs; proof admission must enumerate every exact lane. */
-export const hostedCiJobNames = (mode = "FULL") =>
+export const hostedCiJobNames = (
+  mode = "FULL",
+  runtimeMatrix = FROZEN_RUNTIME_MATRIX,
+) =>
   mode === "REUSED"
     ? Object.values(CI_JOB_NAMES)
     : Object.entries(CI_JOB_NAMES).flatMap(([id, name]) =>
         id === "consumer_runtimes"
           ? [
               name + " / Complete",
-              ...(FROZEN_RUNTIME_MATRIX?.include ?? []).map(
+              ...(runtimeMatrix?.include ?? []).map(
                 ({ runner, node }) =>
                   name + " / Consumer / " + runner + " / Node " + node,
               ),
@@ -90,7 +93,7 @@ export const CHECK_JOBS = Object.freeze({
  * equivalence and independent selection authority are deliberately unproved;
  * this policy cannot authorize an omitted integration.
  */
-export const QUALIFICATION_POLICY = Object.freeze({
+const qualificationPolicy = (runtimeMatrix) => ({
   version: 12,
   producerPackageProofVersion: 2,
   documentationContract: "owlapi-release-documentation-v1",
@@ -99,9 +102,7 @@ export const QUALIFICATION_POLICY = Object.freeze({
     policy: artifactTransportPolicy,
     build: artifactTransportBuild,
   }),
-  runtimeMatrixSha256: FROZEN_RUNTIME_MATRIX
-    ? runtimeDigest(FROZEN_RUNTIME_MATRIX)
-    : null,
+  runtimeMatrixSha256: runtimeMatrix ? runtimeDigest(runtimeMatrix) : null,
   mode: "FULL_ONLY",
   selectiveExecution: false,
   javaReferenceReuse: JAVA_REFERENCE_POLICY.enabled,
@@ -112,8 +113,13 @@ export const QUALIFICATION_POLICY = Object.freeze({
     owl_contract: OWL_CONTRACT_INVENTORY_SHA256,
   }),
 });
+export const QUALIFICATION_POLICY = Object.freeze(
+  qualificationPolicy(FROZEN_RUNTIME_MATRIX),
+);
 export const QUALIFICATION_POLICY_SHA256 =
   evidenceFingerprint(QUALIFICATION_POLICY);
+export const qualificationPolicySha256 = (runtimeMatrix) =>
+  evidenceFingerprint(qualificationPolicy(runtimeMatrix));
 const id = (value) => Number.isSafeInteger(value) && value > 0;
 const sha = (value) =>
   typeof value === "string" && /^[a-f0-9]{40}$/u.test(value);
@@ -151,6 +157,7 @@ export const createQualificationChecks = ({
   evidence,
   role,
   original = null,
+  policySha256 = QUALIFICATION_POLICY_SHA256,
 }) => {
   const result = {};
   for (const [check, job] of Object.entries(CHECK_JOBS)) {
@@ -172,7 +179,7 @@ export const createQualificationChecks = ({
       execution: original ? "NOT_RUN" : "SUCCESS",
       proof: original ? "ORIGINAL_EXECUTION_VERIFIED" : "CURRENT_EXECUTION",
       reason: original ? "MERGE_EQUIVALENT" : "FULL_REQUIRED",
-      policySha256: QUALIFICATION_POLICY_SHA256,
+      policySha256,
       inputs: {
         trackedTree: context.snapshot.tree,
         hostSha256: evidenceFingerprint(original?.host ?? context.host),
@@ -192,7 +199,10 @@ export const createQualificationChecks = ({
 };
 
 /** Strict v6 envelope retains the original collector for reused proof. */
-export const assertQualificationRecord = (record) => {
+export const assertQualificationRecord = (
+  record,
+  policySha256 = QUALIFICATION_POLICY_SHA256,
+) => {
   fact(
     closed(record, [
       "schemaVersion",
@@ -231,7 +241,7 @@ export const assertQualificationRecord = (record) => {
         ? id(record.pullRequest)
         : record.pullRequest === null) &&
       Number.isFinite(Date.parse(record.recordedAt)) &&
-      record.policySha256 === QUALIFICATION_POLICY_SHA256 &&
+      record.policySha256 === policySha256 &&
       isDeepStrictEqual(record.jobs, CI_JOB_NAMES) &&
       closed(record.snapshot, ["commit", "tree", "workflow", "parents"]) &&
       [
@@ -309,6 +319,7 @@ export const assertQualificationRecord = (record) => {
     ),
     role: record.role,
     original,
+    policySha256,
   });
   fact(
     isDeepStrictEqual(record.checks, expected),

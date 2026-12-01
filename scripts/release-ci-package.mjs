@@ -11,7 +11,8 @@ import { readJobInventory } from "./ci-verification.mjs";
 import {
   CI_JOB_NAMES,
   QUALIFICATION_POLICY,
-  QUALIFICATION_POLICY_SHA256,
+  FROZEN_RUNTIME_MATRIX,
+  qualificationPolicySha256,
 } from "./ci-qualification.mjs";
 import { sameJobExecution } from "./github-job-execution.mjs";
 import { verifyDownloadedCandidateBundle } from "./candidate-bundle.mjs";
@@ -445,6 +446,7 @@ export async function verifyReleaseCiPackage({
   audit,
   now = Date.now(),
   expectedProofVersion = QUALIFICATION_POLICY.producerPackageProofVersion,
+  runtimeMatrix = FROZEN_RUNTIME_MATRIX,
   npmCli,
   platform,
   materialOptions,
@@ -455,7 +457,7 @@ export async function verifyReleaseCiPackage({
   if (expectedProofVersion === QUALIFICATION_POLICY.producerPackageProofVersion)
     assert.equal(
       receipt.policySha256,
-      QUALIFICATION_POLICY_SHA256,
+      qualificationPolicySha256(runtimeMatrix),
       "CI receipt does not select the current producer proof policy",
     );
   const versionStem = PACKAGE_FILE_STEM + "-" + PACKAGE_VERSION;
@@ -474,7 +476,13 @@ export async function verifyReleaseCiPackage({
   const jobs =
     attempt === run.run_attempt
       ? observed
-      : await readJobInventory({ read, run, attempt, required: [name] });
+      : await readJobInventory({
+          read,
+          run,
+          attempt,
+          runtimeMatrix,
+          required: [name],
+        });
   const job = jobs.jobs.find((entry) => entry.name === name);
   assert.ok(
     job?.run_attempt === attempt &&

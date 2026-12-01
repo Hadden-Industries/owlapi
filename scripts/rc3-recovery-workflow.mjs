@@ -8,6 +8,10 @@ import { RECOVERY_JOBS } from "./rc3-recovery-policy.mjs";
 import { actionReference } from "./project-action-versions.mjs";
 
 const guarded = "${{ inputs.rc3_recovery && !inputs.qualification_only }}";
+export const npmRetryCondition =
+  "needs.third_party_evidence_retry_plan.result == 'success' && needs.third_party_evidence_retry_plan.outputs.shards != '[]'";
+export const npmAggregateCondition =
+  "!cancelled() && needs.release_admission.result == 'success' && needs.third_party_evidence_retry_plan.result == 'success' && ((needs.third_party_evidence_retry_plan.outputs.shards == '[]' && needs.third_party_evidence_retry.result == 'skipped') || (needs.third_party_evidence_retry_plan.outputs.shards != '[]' && needs.third_party_evidence_retry.result == 'success'))";
 export const qualificationAdvisoryCondition =
   "!cancelled() && needs.release_dispatch.result == 'success' && needs.required.result == 'success' && (needs.release_dispatch.outputs.mode == 'fresh' || needs.release_dispatch.outputs.mode == 'reuse')";
 const transport = "./.github/actions/retain-artifact";
@@ -181,6 +185,8 @@ export function ordinaryReleaseWorkflow(workflow, violations) {
       continue;
     }
     const routeGuards = {
+      third_party_evidence: npmAggregateCondition,
+      third_party_evidence_retry: npmRetryCondition,
       advisory: qualificationAdvisoryCondition,
       corpus_plan:
         "!cancelled() && needs.release_dispatch.outputs.corpus_shadow == 'true' && needs.release_admission.result == 'success' && (needs.release_admission.outputs.mode == 'reuse' || needs.candidate.result == 'success')",
@@ -189,20 +195,18 @@ export function ordinaryReleaseWorkflow(workflow, violations) {
     };
     const expression =
       routeGuards[id] ??
-      (id === "third_party_evidence"
-        ? "!cancelled() && needs.release_admission.result == 'success'"
-        : id === "required"
-          ? "!cancelled()"
-          : publicationIds.includes(id)
-            ? "!inputs.qualification_only"
-            : [
-                  "metadata",
-                  "source_portable",
-                  "source_canonical",
-                  "quality_windows",
-                ].includes(id)
-              ? "needs.release_admission.outputs.mode != 'reuse'"
-              : null);
+      (id === "required"
+        ? "!cancelled()"
+        : publicationIds.includes(id)
+          ? "!inputs.qualification_only"
+          : [
+                "metadata",
+                "source_portable",
+                "source_canonical",
+                "quality_windows",
+              ].includes(id)
+            ? "needs.release_admission.outputs.mode != 'reuse'"
+            : null);
     check(
       job.if ===
         (expression
