@@ -23,7 +23,7 @@ jobs:
       ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
     defaults:
@@ -63,7 +63,7 @@ jobs:
           $venv = Join-Path $PWD '.release/tools/scancode/scancode-toolkit-v32.5.0/venv'
           $interpreter = Join-Path $venv $env:SCANCODE_VENV_PYTHON
           & $interpreter -IB scripts/scancode-runtime-diagnostic.py --output .release/scancode-runtime-diagnostic/summary.json
-        timeout-minutes: 4
+        timeout-minutes: 14
       - name: Retain the timing and work summary
         if: ${{ !cancelled() && hashFiles('.release/scancode-runtime-diagnostic/summary.json') != '' }}
         uses: ./.github/actions/retain-artifact

@@ -62,6 +62,12 @@ The current lock graph, CAS, bundle and distribution relationships, notices, rig
 The archive source covers Windows-only tarballs.
 Windows runtime checks and native product lanes keep their own results.
 
+The checkpoint can serve later descendant releases while their measurement recipe matches.
+Each newly measured archive has a `FRESH` row in the Release aggregate.
+The current reader admits baselines captured from Extended tests.
+Until a later signed baseline covers that archive, a subsequent release measures it again.
+The aggregate preserves the original job, digest and execution observation needed to authenticate that first measurement independently.
+
 Download the native `npm-measurement-RUN-ATTEMPT` ZIP by the exact artifact ID in `npmMeasurement.artifact` and keep it as `artifact-ID.zip`.
 Save `origin-RUN-ATTEMPT-npm-measurement-RUN-ATTEMPT.json` with the original attempt-specific native REST `run` and `artifact` responses.
 Use `/repos/Hadden-Industries/owlapi/actions/runs/RUN/attempts/ATTEMPT` for `run` and `/repos/Hadden-Industries/owlapi/actions/artifacts/ID` for `artifact`.
@@ -129,7 +135,8 @@ Pass its 40-character **tag object** to a dispatch.
 The index has `schemaVersion: 1`, `repository: "Hadden-Industries/owlapi"` and a `files` array of unique flat names, lengths in `bytes`, and hexadecimal SHA-256 values.
 Include only regular Git blobs.
 In `checkpoint.json`, retain the owner’s native `id`, `updated_at` and `bypass_actors` readback for the history rulesets in `rulesets`.
-The hosted reader checks the same live rule revision when GitHub omits bypass actors from its read-only response.
+When GitHub omits bypass actors from its read-only response, the hosted reader requires the same ruleset ID and revision instant as the signed readback.
+GitHub can present this instant in UTC or with a numeric offset while preserving its millisecond precision.
 The reader checks signer, protected live ref, exact tree inventory and every byte.
 Retain the Git objects and immutable assets in the existing off-platform backup.
 Credentials, private scanner details and OTPs do not belong in evidence.

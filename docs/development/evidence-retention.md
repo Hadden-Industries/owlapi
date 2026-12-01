@@ -129,6 +129,7 @@ The outstanding multi-hour host difference requires paired phase measurements, e
 
 Run the **ScanCode matcher diagnostic** workflow on protected `main` to compare identical work on the two hosted runner images.
 It authenticates the original archive and inventory member, measures the first three approximate query runs under a 120-second process limit, and retains one small summary per host for 14 days.
+Index preparation has its own 600-second limit and records whether the probe used a packaged index or built a temporary index from the stock licence rules.
 Compare `workSha256` before comparing timings.
 It binds the rules, backend and intermediate match/ranking/block identities.
 Preserve the summaries supporting an engineering decision before expiry.

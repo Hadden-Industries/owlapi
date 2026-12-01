@@ -13,6 +13,7 @@ import tarfile
 import tempfile
 import time
 import urllib.request
+from contextlib import redirect_stdout
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,6 +29,7 @@ MEMBER_BYTES = 4_269_595
 MEMBER_SHA256 = "cb110d2d886220ad04feea802f96eaab7889e70f7cb9b8782e4fba08fe0b814c"
 RUN_LIMIT = 3
 TIMEOUT_SECONDS = 120
+INDEX_PREPARATION_TIMEOUT_SECONDS = 600
 
 
 def sha256(data):
@@ -113,8 +115,8 @@ def run_shape(run):
 
 
 def work_sha256(summary):
-    # The packaged pickle can differ across native builds. Compare its rules
-    # and actual work independently of the serialized index and timing data.
+    # Compare rules and matcher work independently of index provenance,
+    # serialized bytes and timing data.
     excluded = {
         "indexSha256",
         "indexBytes",
@@ -126,7 +128,7 @@ def work_sha256(summary):
     completed = [
         {key: value for key, value in item.items() if key not in excluded}
         for item in summary["events"]
-        if item["status"] == "completed"
+        if item["status"] == "completed" and item["phase"] != "indexPreparation"
     ]
     return sha256(
         json_bytes([summary["memberSha256"], summary["lockSha256"], completed])
@@ -137,45 +139,78 @@ class PrefixComplete(Exception):
     """Stop before the matcher moves past the last measured query run."""
 
 
-def measure_member(path):
-    begin = start_phase("imports")
+def scanner_distribution():
     distribution = importlib.metadata.distribution("scancode-toolkit")
-    packaged_cache = Path(distribution.locate_file("licensedcode/data/cache"))
-    if not packaged_cache.is_dir():
-        raise ValueError(
-            "The prepared ScanCode installation has no packaged licence index"
-        )
-
-    from licensedcode import cache, index, match_set, query
-
-    scanner_version = distribution.version
-    python_version = platform.python_version()
     if (
-        scanner_version != SCANCODE_VERSION
-        or python_version
+        distribution.version != SCANCODE_VERSION
+        or platform.python_version()
         != (ROOT / ".python-version").read_text(encoding="utf-8").strip()
         or platform.python_implementation() != "CPython"
     ):
         raise ValueError(
             "Run with the repository's prepared ScanCode CPython environment"
         )
+    return distribution
+
+
+def license_index_path(cache, directory):
+    return Path(directory) / cache.LICENSE_INDEX_DIR / cache.LICENSE_INDEX_FILENAME
+
+
+def prepare_index():
+    begin = start_phase("indexPreparation")
+    distribution = scanner_distribution()
+    with redirect_stdout(sys.stderr):
+        from licensedcode import cache
+
+        packaged = license_index_path(
+            cache, distribution.locate_file("licensedcode/data/cache")
+        )
+        try:
+            packaged.stat()
+        except FileNotFoundError:
+            source = "built-in-rules"
+            private_cache = os.environ["SCANCODE_LICENSE_INDEX_CACHE"]
+            # ScanCode 32.5.0 removes this directory before a built-in-only build.
+            # Create it exclusively so only a new, empty directory can be removed.
+            license_index_path(cache, private_cache).parent.mkdir()
+            cache.LicenseCache.load_or_build(
+                only_builtin=True,
+                licensedcode_cache_dir=private_cache,
+                scancode_cache_dir=os.environ["SCANCODE_CACHE"],
+            )
+        else:
+            source = "packaged"
+    end_phase("indexPreparation", begin, indexSource=source)
+
+
+def measure_member(path, index_source):
+    begin = start_phase("imports")
+    distribution = scanner_distribution()
+    from licensedcode import cache, index, match_set, query
+
     native_blocks = index.match_blocks_seq
     end_phase(
         "imports",
         begin,
-        scancode=scanner_version,
-        python=python_version,
+        scancode=distribution.version,
+        python=platform.python_version(),
         backend=native_blocks.__module__,
         cyseq=importlib.metadata.version("cyseq"),
     )
 
-    index_path = packaged_cache / cache.LICENSE_INDEX_DIR / cache.LICENSE_INDEX_FILENAME
+    directory = (
+        distribution.locate_file("licensedcode/data/cache")
+        if index_source == "packaged"
+        else os.environ["SCANCODE_LICENSE_INDEX_CACHE"]
+    )
+    index_path = license_index_path(cache, directory)
     begin = start_phase("indexLoad")
-    # Use the packaged index and loader directly so the probe cannot rebuild it.
+    # Load the prepared file directly so rebuilding cannot enter matcher timing.
     loaded = cache.load_cache_file(str(index_path))
     load_timing = elapsed(begin)
     if loaded.additional_license_plugins or loaded.additional_license_directory:
-        raise ValueError("Expected the packaged ScanCode licence rules only")
+        raise ValueError("Expected the built-in ScanCode licence rules only")
     cache._LICENSE_CACHE = loaded
     idx = cache.get_index()
     with index_path.open("rb") as stream:
@@ -306,6 +341,34 @@ def cpu_model():
     return os.environ.get("PROCESSOR_IDENTIFIER") or platform.processor()
 
 
+def run_worker(args, env, progress, timeout):
+    with progress.open("wb") as stream:
+        begin = time.perf_counter()
+        try:
+            child = subprocess.run(
+                [sys.executable, "-IB", __file__, *args],
+                env=env,
+                stdout=stream,
+                timeout=timeout,
+                check=False,
+            )
+            result = {
+                "status": "complete" if child.returncode == 0 else "failed",
+                "exitCode": child.returncode,
+            }
+        except subprocess.TimeoutExpired:
+            result = {"status": "timed-out"}
+        wall_seconds = round(time.perf_counter() - begin, 6)
+    # A terminated process can leave a final incomplete line. Keep only the
+    # flushed, complete phase events before that point.
+    events = [
+        json.loads(line)
+        for line in progress.read_bytes().splitlines(True)
+        if line.endswith(b"\n")
+    ]
+    return result, wall_seconds, events
+
+
 def run(output, archive_path):
     lock = ROOT / "util/scancode-runtime/uv.lock"
     summary = {
@@ -317,6 +380,7 @@ def run(output, archive_path):
         "memberBytes": MEMBER_BYTES,
         "lockSha256": sha256(lock.read_bytes()),
         "timeoutSeconds": TIMEOUT_SECONDS,
+        "indexPreparationTimeoutSeconds": INDEX_PREPARATION_TIMEOUT_SECONDS,
         "runner": {
             "os": platform.system(),
             "architecture": platform.machine(),
@@ -340,34 +404,31 @@ def run(output, archive_path):
         }
         env.update(
             SCANCODE_CACHE=str(scratch / "cache"),
+            SCANCODE_LICENSE_INDEX_CACHE=str(scratch / "license-cache"),
             SCANCODE_PACKAGE_INDEX_CACHE=str(scratch / "package-cache"),
             SCANCODE_TEMP=str(scratch),
         )
-        progress = scratch / "progress.jsonl"
-        with progress.open("wb") as stream:
-            begin = time.perf_counter()
-            try:
-                child = subprocess.run(
-                    [sys.executable, "-IB", __file__, "--measure-member", str(member)],
-                    env=env,
-                    stdout=stream,
-                    timeout=TIMEOUT_SECONDS,
-                    check=False,
-                )
-                summary.update(
-                    status="complete" if child.returncode == 0 else "failed",
-                    exitCode=child.returncode,
-                )
-            except subprocess.TimeoutExpired:
-                summary["status"] = "timed-out"
-            summary["workerWallSeconds"] = round(time.perf_counter() - begin, 6)
-        # A terminated process can leave a final incomplete line. Keep only the
-        # flushed, complete phase events before that point.
-        summary["events"] = [
-            json.loads(line)
-            for line in progress.read_bytes().splitlines(True)
-            if line.endswith(b"\n")
-        ]
+        result, wall_seconds, events = run_worker(
+            ["--prepare-index"],
+            env,
+            scratch / "index-progress.jsonl",
+            INDEX_PREPARATION_TIMEOUT_SECONDS,
+        )
+        summary.update(indexPreparationWallSeconds=wall_seconds, events=events)
+        if result["status"] == "complete":
+            result, wall_seconds, events = run_worker(
+                ["--measure-member", str(member), events[-1]["indexSource"]],
+                env,
+                scratch / "matcher-progress.jsonl",
+                TIMEOUT_SECONDS,
+            )
+            summary["workerWallSeconds"] = wall_seconds
+            summary["events"].extend(events)
+            if result["status"] != "complete":
+                summary["failedStage"] = "matcher"
+        else:
+            summary["failedStage"] = "indexPreparation"
+        summary.update(result)
     output.parent.mkdir(parents=True, exist_ok=True)
     if summary["status"] == "complete":
         summary["workSha256"] = work_sha256(summary)
@@ -386,7 +447,9 @@ def main():
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 3 and sys.argv[1] == "--measure-member":
-        measure_member(Path(sys.argv[2]))
+    if sys.argv[1:] == ["--prepare-index"]:
+        prepare_index()
+    elif len(sys.argv) == 4 and sys.argv[1] == "--measure-member":
+        measure_member(Path(sys.argv[2]), sys.argv[3])
     else:
         sys.exit(main())

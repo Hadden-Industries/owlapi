@@ -187,17 +187,43 @@ export function checkpointPayloads(index, inventory, loadBlob) {
     },
   };
 }
+
+function rulesetRevisionTime(value) {
+  if (typeof value !== "string") return NaN;
+  const date =
+    /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/u.exec(
+      value,
+    )?.[1];
+  if (!date) return NaN;
+  const midnight = new Date(date + "T00:00:00Z");
+  if (
+    !Number.isFinite(midnight.getTime()) ||
+    !midnight.toISOString().startsWith(date)
+  )
+    return NaN;
+  return Date.parse(value);
+}
+
 export function immutableRuleHasNoBypass(rule, reviewedRules) {
   if (Object.hasOwn(rule, "bypass_actors"))
     return Array.isArray(rule.bypass_actors) && rule.bypass_actors.length === 0;
-  const reviewed = reviewedRules?.find((r) => r.id === rule.id);
-  return Boolean(
-    reviewed &&
-    typeof rule.updated_at === "string" &&
-    Number.isFinite(Date.parse(rule.updated_at)) &&
-    reviewed.updated_at === rule.updated_at &&
+  if (
+    !Number.isSafeInteger(rule.id) ||
+    rule.id <= 0 ||
+    !Array.isArray(reviewedRules)
+  )
+    return false;
+  const matches = reviewedRules.filter((entry) => entry?.id === rule.id);
+  if (matches.length !== 1) return false;
+  const [reviewed] = matches;
+  // GitHub preserves milliseconds but can render the same revision in UTC
+  // for a read-only request and with a numeric offset for an owner request.
+  const liveTime = rulesetRevisionTime(rule.updated_at);
+  return (
+    Number.isFinite(liveTime) &&
+    liveTime === rulesetRevisionTime(reviewed.updated_at) &&
     Array.isArray(reviewed.bypass_actors) &&
-    reviewed.bypass_actors.length === 0,
+    reviewed.bypass_actors.length === 0
   );
 }
 export function priorDisposition(checkpoint, name) {
@@ -263,13 +289,29 @@ export async function readCheckpoint(client, objectId) {
     releaseDate: new Date().toISOString().slice(0, 10),
   });
   const { index, files } = openCheckpointTree(tag.object.sha, git, historyBlob);
+  await assertHistoryNamespaceProtection(client, index.rulesets);
+  assert.equal(
+    (await client.read("/git/ref/tags/" + tag.tag)).object.sha,
+    objectId,
+  );
+  return { objectId, tag: tag.tag, index, files, signer };
+}
+
+export async function assertHistoryNamespaceProtection(client, reviewedRules) {
   const rulesets = await client.read(rulesPath);
   assert.ok(Array.isArray(rulesets) && rulesets.length < 100);
   const protections = new Set();
   for (const summary of rulesets.filter(
     (item) => item.target === "tag" && item.enforcement === "active",
   )) {
-    const rule = await client.read("/rulesets/" + Number(summary.id));
+    assert.ok(Number.isSafeInteger(summary.id) && summary.id > 0);
+    const rule = await client.read("/rulesets/" + summary.id);
+    assert.ok(
+      rule.id === summary.id &&
+        rule.target === summary.target &&
+        rule.enforcement === summary.enforcement,
+      "History ruleset detail differs from the active tag ruleset summary",
+    );
     const condition = rule.conditions?.ref_name;
     if (
       !condition?.include?.includes("refs/tags/" + namespace + "*") ||
@@ -280,7 +322,7 @@ export async function readCheckpoint(client, objectId) {
     for (const r of rule.rules)
       if (
         r.type === "creation" ||
-        immutableRuleHasNoBypass(rule, index.rulesets)
+        immutableRuleHasNoBypass(rule, reviewedRules)
       )
         protections.add(r.type);
   }
@@ -288,11 +330,6 @@ export async function readCheckpoint(client, objectId) {
     ["creation", "update", "deletion"].every((r) => protections.has(r)),
     "History namespace needs protected creation and immutable refs",
   );
-  assert.equal(
-    (await client.read("/git/ref/tags/" + tag.tag)).object.sha,
-    objectId,
-  );
-  return { objectId, tag: tag.tag, index, files, signer };
 }
 
 function openCheckpointTree(commit, readGit, loadBlob) {

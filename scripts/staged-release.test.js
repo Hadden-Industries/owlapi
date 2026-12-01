@@ -9,6 +9,7 @@ import {
   readStagedArchive,
 } from "./staged-release-followup.mjs";
 import {
+  assertHistoryNamespaceProtection,
   immutableRuleHasNoBypass,
   verifyReservations,
 } from "./release-history-checkpoint.mjs";
@@ -2331,14 +2332,32 @@ test("staged evidence has a distinct closed inventory and binds the public relea
 });
 
 test("read-only rule projections bind the owner's bypass readback to its current revision", () => {
-  const rule = { id: 4, updated_at: "2026-11-13T10:01:00Z" };
-  const saved = [{ ...rule, bypass_actors: [] }];
+  const rule = { id: 28_395_821, updated_at: "2026-11-30T13:43:53.373Z" };
+  const saved = [
+    { ...rule, updated_at: "2026-11-30T15:43:53.373+02:00", bypass_actors: [] },
+  ];
   expect(immutableRuleHasNoBypass(rule, saved)).toBe(true);
   expect(
     immutableRuleHasNoBypass(
-      { ...rule, updated_at: "2026-11-13T10:02:00Z" },
+      { ...rule, updated_at: "2026-11-30T13:43:53.374Z" },
       saved,
     ),
+  ).toBe(false);
+  expect(
+    immutableRuleHasNoBypass(
+      { ...rule, updated_at: "2026-11-30T13:43:53Z" },
+      saved,
+    ),
+  ).toBe(false);
+  expect(immutableRuleHasNoBypass({ ...rule, id: 1 }, saved)).toBe(false);
+  expect(
+    immutableRuleHasNoBypass(rule, [{ ...saved[0], bypass_actors: [1] }]),
+  ).toBe(false);
+  expect(
+    immutableRuleHasNoBypass(rule, [
+      ...saved,
+      { ...saved[0], bypass_actors: [1] },
+    ]),
   ).toBe(false);
   expect(
     immutableRuleHasNoBypass(
@@ -2346,6 +2365,53 @@ test("read-only rule projections bind the owner's bypass readback to its current
       saved,
     ),
   ).toBe(false);
+  expect(
+    immutableRuleHasNoBypass({ ...rule, bypass_actors: null }, saved),
+  ).toBe(false);
+  expect(immutableRuleHasNoBypass({ ...rule, bypass_actors: [] })).toBe(true);
+});
+test.each([
+  "2026-02-30T13:43:53.373Z",
+  "2026-11-30T24:00:00Z",
+  "2026-11-30T13:43:53.3731Z",
+  "2026-11-30T13:43:53.373",
+  "2026-11-30",
+  null,
+])("rejects malformed or unsupported ruleset revision %s", (updated_at) => {
+  const rule = { id: 28_395_821, updated_at };
+  expect(immutableRuleHasNoBypass(rule, [{ ...rule, bypass_actors: [] }])).toBe(
+    false,
+  );
+});
+test("the live history ruleset detail must agree with the active tag ruleset summary", async () => {
+  const summary = { id: 7, target: "tag", enforcement: "active" };
+  const detail = {
+    ...summary,
+    conditions: {
+      ref_name: {
+        include: ["refs/tags/owlapi-release-history/*"],
+        exclude: [],
+      },
+    },
+    rules: ["creation", "update", "deletion"].map((type) => ({ type })),
+    bypass_actors: [],
+  };
+  const client = (rule) => ({
+    read: (path) => (path === "/rulesets/7" ? rule : [summary]),
+  });
+  await expect(
+    assertHistoryNamespaceProtection(client(detail)),
+  ).resolves.toBeUndefined();
+  for (const change of [
+    { id: 8 },
+    { target: "branch" },
+    { enforcement: "disabled" },
+  ])
+    await expect(
+      assertHistoryNamespaceProtection(client({ ...detail, ...change })),
+    ).rejects.toThrow(
+      "History ruleset detail differs from the active tag ruleset summary",
+    );
 });
 test("hundreds of prior reservations fit a single signed disposition index", async () => {
   const kind = "stage",

@@ -5342,7 +5342,7 @@ function validateScannerDiagnostic(workflow, violations) {
   );
   add(
     violations,
-    job?.["timeout-minutes"] === 30 &&
+    job?.["timeout-minutes"] === 45 &&
       isDeepStrictEqual(job.strategy, {
         "fail-fast": false,
         matrix: {
@@ -5369,7 +5369,7 @@ function validateScannerDiagnostic(workflow, violations) {
         SCANCODE_PYTHON: "${{ steps.scancode_python.outputs.python-path }}",
       }) &&
       body.indexOf(profile) > body.indexOf(prepare) &&
-      profile?.["timeout-minutes"] === 4 &&
+      profile?.["timeout-minutes"] === 14 &&
       profile.run?.includes(
         `scripts/scancode-runtime-diagnostic.py --output ${scannerDiagnosticSummary}`,
       ),
