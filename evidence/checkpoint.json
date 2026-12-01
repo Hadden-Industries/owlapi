@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "repository": "Hadden-Industries/owlapi",
+  "disclosure": "APPROVED_FOR_PUBLIC_GIT",
+  "rulesets": [
+    {
+      "id": 28395821,
+      "updated_at": "2026-11-30T15:43:53.373+02:00",
+      "bypass_actors": []
+    },
+    {
+      "id": 28395826,
+      "updated_at": "2026-11-30T15:43:54.572+02:00",
+      "bypass_actors": [
+        {
+          "actor_id": 6131830,
+          "actor_type": "User",
+          "bypass_mode": "always"
+        }
+      ]
+    }
+  ],
+  "files": [
+    {
+      "name": "linux-summary.json",
+      "bytes": 7020,
+      "sha256": "890796cbf1da696c18b7aab5f6f0c3cc17d1bbd59b8f194b62b5474f1805c366",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "origin.json",
+      "bytes": 2990,
+      "sha256": "3db25ca8ccecc63b0101b4d837a6d624839ebb87e486231fa1fe9382bb78834d",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "previous-linux-summary.json",
+      "bytes": 1244,
+      "sha256": "157ef90e44a865d98c6f949e004e1df3c074effbb028964e5a2b5685d45d0289",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "previous-origin.json",
+      "bytes": 2799,
+      "sha256": "8c3674a5691920a55e4e05c9d5ef5469c611b01e8d289f2cc6baa5fe69877348",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "previous-windows-summary.json",
+      "bytes": 1259,
+      "sha256": "17b673df435230bcf2af8f0efc7f15e50af8a9fea22f8871d805dfc61f83aa01",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "windows-summary.json",
+      "bytes": 7012,
+      "sha256": "4b05a39152c9aee17686602d4f11f718535408256b9204e95d2b011a72b0f12e",
+      "disclosure": "PUBLIC"
+    }
+  ]
+}

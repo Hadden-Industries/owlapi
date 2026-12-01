@@ -1,0 +1,67 @@
+{
+  "attempt": 1,
+  "checkoutParents": [
+    "86bef83eedde7f17b761e1be9577b7b6c76d0a49",
+    "08e3eb5c5304e9e9bd9ff9075feefbec7c5de452"
+  ],
+  "checkoutSha": "60b2ac2727dfe3945c08f9d7e460668693005ec9",
+  "checkoutTreeSha": "daf8c918fd2d333444b70b7b42ed4fb0e8646a4d",
+  "condition": "NONCOMPLETE",
+  "event": "pull_request",
+  "platforms": {
+    "linux": {
+      "artifactCreatedAt": "2026-12-01T01:18:12Z",
+      "artifactId": 15441029779,
+      "artifactName": "scancode-matcher-linux-46552101202-1--owlart-v1--r46552101202-a1-p5ad9075fd3986fd9-i17cd9ffb79ec4042b00cc885e2ef4abe-t0",
+      "exitCode": 1,
+      "jobConclusion": "failure",
+      "jobId": 142317795555,
+      "logicalName": "scancode-matcher-linux-46552101202-1",
+      "status": "failed",
+      "summaryBytes": 1244,
+      "summarySha256": "157ef90e44a865d98c6f949e004e1df3c074effbb028964e5a2b5685d45d0289",
+      "uploadCompletedAt": "2026-12-01T01:18:13Z",
+      "uploadStartedAt": "2026-12-01T01:18:11Z",
+      "zipBytes": 1382,
+      "zipDigest": "sha256:bfb787e26ec85bfdbe89e6516f4ec8838613d9cca12483b48c131326d5b8fd09"
+    },
+    "windows": {
+      "artifactCreatedAt": "2026-12-01T01:21:37Z",
+      "artifactId": 15440449799,
+      "artifactName": "scancode-matcher-windows-46552101202-1--owlart-v1--r46552101202-a1-p06e290458502cbc9-i9cc4a75a336d410baaac0cf4f2f0cd60-t0",
+      "exitCode": 1,
+      "jobConclusion": "failure",
+      "jobId": 142317795925,
+      "logicalName": "scancode-matcher-windows-46552101202-1",
+      "status": "failed",
+      "summaryBytes": 1259,
+      "summarySha256": "17b673df435230bcf2af8f0efc7f15e50af8a9fea22f8871d805dfc61f83aa01",
+      "uploadCompletedAt": "2026-12-01T01:21:37Z",
+      "uploadStartedAt": "2026-12-01T01:21:36Z",
+      "zipBytes": 1397,
+      "zipDigest": "sha256:24ea49bcb4c73912ead2bff6dc24f761d5beeba22d83ae095a63e0534a1cf4b9"
+    }
+  },
+  "pullRequest": 114,
+  "repository": "Hadden-Industries/owlapi",
+  "runConclusion": "failure",
+  "runHeadSha": "08e3eb5c5304e9e9bd9ff9075feefbec7c5de452",
+  "runId": 46552101202,
+  "schemaVersion": 1,
+  "sourceFiles": {
+    ".github/workflows/scancode-runtime-diagnostic.yml": {
+      "gitBlobSha": "0bc56f36a72e70009806e0bd5ff470b839b30fd9",
+      "sha256": "4270f562aa784ca3481ea5b905f8d1eeea7e1128e1f77aeda496dcd0ba76495b"
+    },
+    "scripts/scancode-runtime-diagnostic.py": {
+      "gitBlobSha": "057d0e13114371583518d651bbf0fd80f4638cd3",
+      "sha256": "73b6f24b92c372223e75dc95f157957bd425efae74d976e3b1dc4164aabd8506"
+    },
+    "util/scancode-runtime/uv.lock": {
+      "gitBlobSha": "7782ae273127f95a4bf0bc159ec8b856f602cbcd",
+      "sha256": "5dbe2ccb8fad56b95811de8d50591c4eb7ab1cc0455ecfe34e59929c661e8578"
+    }
+  },
+  "workflowId": 436387473,
+  "workflowPath": ".github/workflows/scancode-runtime-diagnostic.yml"
+}

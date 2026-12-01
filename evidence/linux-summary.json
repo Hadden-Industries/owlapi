@@ -1,0 +1,282 @@
+{
+  "schemaVersion": 1,
+  "purpose": "stock-licence-matcher-prefix-performance",
+  "archiveSha256": "8ec8054716971db8da42c309743b4e67f1c7cdf3010ae4c12e1353ea3e47ac38",
+  "member": "package/component-inventory.json",
+  "memberSha256": "cb110d2d886220ad04feea802f96eaab7889e70f7cb9b8782e4fba08fe0b814c",
+  "memberBytes": 4269595,
+  "lockSha256": "5dbe2ccb8fad56b95811de8d50591c4eb7ab1cc0455ecfe34e59929c661e8578",
+  "timeoutSeconds": 120,
+  "indexPreparationTimeoutSeconds": 600,
+  "runner": {
+    "os": "Linux",
+    "architecture": "x86_64",
+    "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.43",
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "image": "ubuntu26",
+    "imageVersion": "20261122.9.1",
+    "runId": "46554267396",
+    "runAttempt": "1",
+    "commit": "69cd600fac9f0a2610feabc421e8bf94fd76d969"
+  },
+  "indexPreparationWallSeconds": 52.940002,
+  "events": [
+    {
+      "phase": "indexPreparation",
+      "status": "started"
+    },
+    {
+      "phase": "indexPreparation",
+      "status": "completed",
+      "wallSeconds": 52.688449,
+      "cpuSeconds": 52.642763,
+      "indexSource": "built-in-rules"
+    },
+    {
+      "phase": "imports",
+      "status": "started"
+    },
+    {
+      "phase": "imports",
+      "status": "completed",
+      "wallSeconds": 0.286754,
+      "cpuSeconds": 0.286714,
+      "scancode": "32.5.0",
+      "python": "3.15.2",
+      "backend": "cyseq._seq",
+      "cyseq": "0.1.4"
+    },
+    {
+      "phase": "indexLoad",
+      "status": "started"
+    },
+    {
+      "phase": "indexLoad",
+      "status": "completed",
+      "wallSeconds": 2.106279,
+      "cpuSeconds": 2.106179,
+      "indexSha256": "c6044135dd93c41893103b6f06dfdf57867f53eb4726506d8f205ff0b31c9967",
+      "indexBytes": 413420414,
+      "rules": 37542,
+      "approximateRules": 30050,
+      "rulesSha256": "1a86620c80b30efbd87d4f4dd1c78bb40d156863cf22ef04cc00a965c9e0c0ab"
+    },
+    {
+      "phase": "matcherPrefix",
+      "status": "started"
+    },
+    {
+      "phase": "query",
+      "status": "started"
+    },
+    {
+      "phase": "query",
+      "status": "completed",
+      "wallSeconds": 0.574676,
+      "cpuSeconds": 0.497624,
+      "knownTokens": 465754,
+      "initialRuns": 346
+    },
+    {
+      "phase": "exact",
+      "status": "started"
+    },
+    {
+      "phase": "exact",
+      "status": "completed",
+      "wallSeconds": 1.880099,
+      "cpuSeconds": 1.879979,
+      "matches": 4521,
+      "matchesSha256": "51ad1a5d8c5600fd050fed9ec0bec7dfd5ea6434f9e503fc1acf1f1c9b3e9755"
+    },
+    {
+      "phase": "wholeRanking",
+      "status": "started",
+      "lines": [
+        2,
+        19828
+      ],
+      "knownTokens": 465754
+    },
+    {
+      "phase": "wholeRanking",
+      "status": "completed",
+      "wallSeconds": 1.546827,
+      "cpuSeconds": 1.546734,
+      "lines": [
+        2,
+        19828
+      ],
+      "knownTokens": 465754,
+      "candidates": 0,
+      "rankingSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "phase": "runRanking",
+      "status": "started",
+      "lines": [
+        2,
+        98
+      ],
+      "knownTokens": 2190
+    },
+    {
+      "phase": "runRanking",
+      "status": "completed",
+      "wallSeconds": 0.284505,
+      "cpuSeconds": 0.284483,
+      "lines": [
+        2,
+        98
+      ],
+      "knownTokens": 2190,
+      "candidates": 70,
+      "rankingSha256": "bb9281623c670d7291bb6df72d6195ee4900c001b90431a0a1482462ab83ef44"
+    },
+    {
+      "phase": "alignment",
+      "status": "started",
+      "lines": [
+        2,
+        98
+      ],
+      "knownTokens": 2190,
+      "candidates": 70,
+      "priorExactSpans": 4521
+    },
+    {
+      "phase": "alignment",
+      "status": "completed",
+      "wallSeconds": 1.269922,
+      "cpuSeconds": 1.269853,
+      "lines": [
+        2,
+        98
+      ],
+      "knownTokens": 2190,
+      "candidates": 70,
+      "priorExactSpans": 4521,
+      "matches": 693,
+      "matchesSha256": "740a4e646ec496f48b2fa171a25bdfdf09f30389a4a07ad8a58a272ab7317dbe",
+      "nativeCalls": 304,
+      "nativeBlocksSha256": "5616af83f791ee5a0f3fce3cfce53176ceb0300ea06d09e0836c5064c8d07ff7",
+      "nativeWallSeconds": 0.2091,
+      "nativeCpuSeconds": 0.209094
+    },
+    {
+      "phase": "runRanking",
+      "status": "started",
+      "lines": [
+        99,
+        149
+      ],
+      "knownTokens": 287
+    },
+    {
+      "phase": "runRanking",
+      "status": "completed",
+      "wallSeconds": 0.213133,
+      "cpuSeconds": 0.213103,
+      "lines": [
+        99,
+        149
+      ],
+      "knownTokens": 287,
+      "candidates": 70,
+      "rankingSha256": "5625c7b17b0a8eae0332fa479a2103aaaad7d6294b73319fce06bedf744377ed"
+    },
+    {
+      "phase": "alignment",
+      "status": "started",
+      "lines": [
+        99,
+        149
+      ],
+      "knownTokens": 287,
+      "candidates": 70,
+      "priorExactSpans": 4521
+    },
+    {
+      "phase": "alignment",
+      "status": "completed",
+      "wallSeconds": 0.064884,
+      "cpuSeconds": 0.064884,
+      "lines": [
+        99,
+        149
+      ],
+      "knownTokens": 287,
+      "candidates": 70,
+      "priorExactSpans": 4521,
+      "matches": 284,
+      "matchesSha256": "d91c847bb2d04a474f898ed83153b84d6c3d2290d352da1dde20ca98ab91698f",
+      "nativeCalls": 317,
+      "nativeBlocksSha256": "078a684eceecd2d618648492f734c5bfc995753bc4678ff10817cce4d4b5acd4",
+      "nativeWallSeconds": 0.006383,
+      "nativeCpuSeconds": 0.006373
+    },
+    {
+      "phase": "runRanking",
+      "status": "started",
+      "lines": [
+        150,
+        351
+      ],
+      "knownTokens": 8182
+    },
+    {
+      "phase": "runRanking",
+      "status": "completed",
+      "wallSeconds": 0.30562,
+      "cpuSeconds": 0.305614,
+      "lines": [
+        150,
+        351
+      ],
+      "knownTokens": 8182,
+      "candidates": 70,
+      "rankingSha256": "ec3b031a89d2582085831dc21d98fc11bfb2928f5052f6fd89948d08b6667b9e"
+    },
+    {
+      "phase": "alignment",
+      "status": "started",
+      "lines": [
+        150,
+        351
+      ],
+      "knownTokens": 8182,
+      "candidates": 70,
+      "priorExactSpans": 4521
+    },
+    {
+      "phase": "alignment",
+      "status": "completed",
+      "wallSeconds": 6.342021,
+      "cpuSeconds": 6.341237,
+      "lines": [
+        150,
+        351
+      ],
+      "knownTokens": 8182,
+      "candidates": 70,
+      "priorExactSpans": 4521,
+      "matches": 1232,
+      "matchesSha256": "4edc20cf4d4afa303ef09a4207d10a83170ff57c9265023d568eadd101028c70",
+      "nativeCalls": 443,
+      "nativeBlocksSha256": "12e6280889f5e6152c7c5e9fcf452e16fa1573e01a73c8dafcc1e5a8c4d75299",
+      "nativeWallSeconds": 2.390875,
+      "nativeCpuSeconds": 2.390787
+    },
+    {
+      "phase": "matcherPrefix",
+      "status": "completed",
+      "wallSeconds": 12.900002,
+      "cpuSeconds": 12.821744,
+      "completedRuns": 3
+    }
+  ],
+  "workerWallSeconds": 17.165062,
+  "status": "complete",
+  "exitCode": 0,
+  "workSha256": "bafed7ff0688630f6ec3993b996f3798584698abf617453ba78b5a466533af3e"
+}

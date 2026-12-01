@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "purpose": "stock-licence-matcher-prefix-performance",
+  "archiveSha256": "8ec8054716971db8da42c309743b4e67f1c7cdf3010ae4c12e1353ea3e47ac38",
+  "member": "package/component-inventory.json",
+  "memberSha256": "cb110d2d886220ad04feea802f96eaab7889e70f7cb9b8782e4fba08fe0b814c",
+  "memberBytes": 4269595,
+  "lockSha256": "5dbe2ccb8fad56b95811de8d50591c4eb7ab1cc0455ecfe34e59929c661e8578",
+  "timeoutSeconds": 120,
+  "runner": {
+    "os": "Linux",
+    "architecture": "x86_64",
+    "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.43",
+    "cpu": "AMD EPYC 7763 64-Core Processor",
+    "image": "ubuntu26",
+    "imageVersion": "20261122.9.1",
+    "runId": "46552101202",
+    "runAttempt": "1",
+    "commit": "60b2ac2727dfe3945c08f9d7e460668693005ec9"
+  },
+  "status": "failed",
+  "exitCode": 1,
+  "workerWallSeconds": 0.462401,
+  "events": [
+    {
+      "phase": "imports",
+      "status": "started"
+    },
+    {
+      "phase": "imports",
+      "status": "completed",
+      "wallSeconds": 0.310886,
+      "cpuSeconds": 0.310874,
+      "scancode": "32.5.0",
+      "python": "3.15.2",
+      "backend": "cyseq._seq",
+      "cyseq": "0.1.4"
+    },
+    {
+      "phase": "indexLoad",
+      "status": "started"
+    }
+  ]
+}
