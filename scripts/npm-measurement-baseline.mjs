@@ -35,6 +35,7 @@ import {
   measurementGit,
   npmMeasurementRecipeSha256,
   originalCommit,
+  qualifyNpmRegistryMeasurementPatch,
   sourceBlob,
   sourceTree,
   workflowPath,
@@ -801,7 +802,13 @@ export function validateNpmMeasurementDescriptor(descriptor, tag) {
   }
 }
 
-function admit(checkpoint, candidateCommit, recipeSha256, requiredScope) {
+function admit(
+  checkpoint,
+  candidateCommit,
+  recipeSha256,
+  requiredScope,
+  allowCompatibility = true,
+) {
   assert.ok(
     checkpoint.files.has(member),
     "Missing signed npm measurement witness",
@@ -824,8 +831,28 @@ function admit(checkpoint, candidateCommit, recipeSha256, requiredScope) {
   const original = originals(commit);
   assert.equal(original.manifestSha256, descriptor.manifestSha256);
   assert.equal(original.manifest.corpusRoot, descriptor.corpusRoot);
-  if (sourceRecipe !== recipeSha256)
-    return { status: "miss", reason: "RECIPE_CHANGED", recipeSha256 };
+  let compatibility;
+  if (sourceRecipe !== recipeSha256) {
+    // This qualifies only the two Git recipes. The current native shard
+    // must reauthenticate and re-materialize every proposed archive hit,
+    // and its verified census must travel with the original findings.
+    compatibility =
+      allowCompatibility &&
+      requiredScope === linuxScope &&
+      qualifyNpmRegistryMeasurementPatch(commit, candidateCommit);
+    if (!compatibility)
+      return { status: "miss", reason: "RECIPE_CHANGED", recipeSha256 };
+    assert.equal(
+      compatibility.sourceRecipeSha256,
+      sourceRecipe,
+      "Compatibility source differs from signed producer",
+    );
+    assert.equal(
+      compatibility.candidateRecipeSha256,
+      recipeSha256,
+      "Compatibility target differs from current candidate",
+    );
+  }
   const readBlob = async (ref) => {
     assertBlobRef(ref);
     const originalRef = original.references.get(ref.path);
@@ -851,6 +878,7 @@ function admit(checkpoint, candidateCommit, recipeSha256, requiredScope) {
     recipeSha256,
     manifest: original.manifest,
     readBlob,
+    ...(compatibility ? { compatibility } : {}),
   };
 }
 
@@ -881,8 +909,10 @@ export function replayArchivedNpmMeasurementBaseline({
   registry,
   verifiedAt,
   requiredScope = linuxScope,
+  allowCompatibility = true,
 }) {
   assertScope(requiredScope);
+  assert.equal(typeof allowCompatibility, "boolean");
   const checkpoint = readArchivedCheckpoint(checkpointObject, {
     registry,
     verifiedAt,
@@ -892,6 +922,7 @@ export function replayArchivedNpmMeasurementBaseline({
     candidateCommit,
     npmMeasurementRecipeSha256(candidateCommit),
     requiredScope,
+    allowCompatibility,
   );
 }
 

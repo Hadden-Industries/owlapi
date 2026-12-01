@@ -11,6 +11,7 @@ import {
 } from "./npm-measurement-baseline.mjs";
 import {
   blobOid,
+  compareRegistryMeasurementInputs,
   measurementGit,
   originalCommit,
 } from "./npm-measurement-recipe.mjs";
@@ -264,6 +265,14 @@ test("synthetic original capture, protected admission, changed-recipe miss and c
   const blob = fixture.files.get("corpus/" + originalRef.path);
   const recipe = "f".repeat(64),
     changed = "c".repeat(40);
+  const compatibilityCommit = "b".repeat(40);
+  const compatibility = {
+    schemaVersion: 1,
+    policy: "REGISTRY_GLOB_PATCH_WITH_ARCHIVE_CENSUS",
+    sourceRecipeSha256: recipe,
+    candidateRecipeSha256: "e".repeat(64),
+    measurementSha256: "d".repeat(64),
+  };
   const history = await import("./release-history-checkpoint.mjs");
   const recipeModule = await import("./npm-measurement-recipe.mjs");
   const checkpointReader = jest.fn();
@@ -271,11 +280,14 @@ test("synthetic original capture, protected admission, changed-recipe miss and c
   jest.unstable_mockModule("./release-history-checkpoint.mjs", () => ({
     ...history,
     readCheckpoint: checkpointReader,
+    readArchivedCheckpoint: checkpointReader,
   }));
   jest.unstable_mockModule("./npm-measurement-recipe.mjs", () => ({
     ...recipeModule,
     npmMeasurementRecipeSha256: (commit) =>
-      commit === changed ? "e".repeat(64) : recipe,
+      commit === originalCommit ? recipe : "e".repeat(64),
+    qualifyNpmRegistryMeasurementPatch: (_source, target) =>
+      target === compatibilityCommit ? compatibility : null,
     measurementGit: (command, ...args) => {
       if (command === "rev-parse") return Buffer.from(originalCommit);
       if (command === "merge-base") return Buffer.alloc(0);
@@ -374,6 +386,28 @@ test("synthetic original capture, protected admission, changed-recipe miss and c
     expect(admitted.status).toBe("admitted");
     expect(admitted.descriptor.scope).toBe("cross-platform-parity");
     expect(await admitted.readBlob(originalRef)).toEqual(blob);
+    const bridge = await api.admitNpmMeasurementBaseline({
+      ...options,
+      candidateCommit: compatibilityCommit,
+    });
+    expect(bridge.compatibility).toEqual(compatibility);
+    expect(bridge.descriptor.recipeSha256).toBe(recipe);
+    expect(bridge.recipeSha256).toBe(compatibility.candidateRecipeSha256);
+    expect(
+      await api.admitNpmMeasurementBaseline({
+        ...options,
+        candidateCommit: compatibilityCommit,
+        requiredScope: "cross-platform-parity",
+      }),
+    ).toMatchObject({ status: "miss", reason: "RECIPE_CHANGED" });
+    checkpointReader.mockReturnValueOnce(checkpoint);
+    expect(
+      api.replayArchivedNpmMeasurementBaseline({
+        ...options,
+        candidateCommit: compatibilityCommit,
+        allowCompatibility: false,
+      }),
+    ).toMatchObject({ status: "miss", reason: "RECIPE_CHANGED" });
     expect(
       await api.admitNpmMeasurementBaseline({
         ...options,
@@ -451,4 +485,264 @@ test("synthetic original capture, protected admission, changed-recipe miss and c
     jest.unstable_unmockModule("./npm-measurement-recipe.mjs");
     jest.resetModules();
   }
+});
+
+// Synthetic resolved graph. The glob coordinates are the two reviewed registry
+// objects; the remaining entries model the parts of each dependency closure.
+function registryPatchFixture() {
+  const source = {
+    workflow: "d9bcca50c14746088abf9872b06c9ffd812badfe",
+    files: {
+      "util/third-party-evidence/archive-evidence.mjs": "1".repeat(40),
+      "util/acquire-npm-package-evidence.mjs": "2".repeat(64),
+      "util/scancode-runtime/uv.lock": "3".repeat(40),
+    },
+    pkg: {
+      name: "@hadden-industries/owlapi",
+      version: "0.1.0",
+      type: "module",
+      engines: { node: ">=22" },
+      devEngines: {},
+      scripts: { "record:runner": "node scripts/record-runner.mjs" },
+      allowScripts: { fixture: false },
+      overrides: { "glob@>=9.0.0 <14.0.2": "14.0.4", other: "1.2.3" },
+    },
+    lock: {
+      name: "@hadden-industries/owlapi",
+      version: "0.1.0",
+      lockfileVersion: 3,
+      packages: {
+        "node_modules/tar": {
+          version: "7.5.24",
+          dependencies: { minizlib: "3" },
+        },
+        "node_modules/minizlib": { version: "3.1.0" },
+        "node_modules/pacote": {
+          version: "21",
+          dependencies: { cacache: "21" },
+        },
+        "node_modules/cacache": { version: "21", dependencies: { glob: "14" } },
+        "node_modules/ajv": { version: "8" },
+        "node_modules/ajv-formats": { version: "3" },
+        "node_modules/glob": {
+          version: "14.0.4",
+          dev: true,
+          resolved: "https://registry.npmjs.org/glob/-/glob-14.0.4.tgz",
+          integrity:
+            "sha512-mMiwNKoJZ4HAIRVJxotO6LsNRReA30gQwP9E2/p94tfLv+jygCNpKDjhhSL6OLY6LE371EZm5EAf7RpYuUqlsw==",
+        },
+      },
+    },
+  };
+  const candidate = structuredClone(source);
+  delete candidate.pkg.overrides["glob@>=9.0.0 <14.0.2"];
+  candidate.pkg.overrides["glob@>=9.0.0 <14.0.6"] = "14.0.6";
+  Object.assign(candidate.lock.packages["node_modules/glob"], {
+    version: "14.0.6",
+    resolved: "https://registry.npmjs.org/glob/-/glob-14.0.6.tgz",
+    integrity:
+      "sha512-OwXjVP2svY5EyLY75Vek96C8qK43gqrt4xsZ+qSILdnaEiJPXkd62mcfUSNx/TQErQRdu5uM5kF67sfONragKw==",
+  });
+  return { source, candidate };
+}
+
+test("reviewed registry patch produces two distinct full identities and one independent measurement identity", () => {
+  const { source, candidate } = registryPatchFixture();
+  const result = compareRegistryMeasurementInputs(source, candidate);
+  expect(result).toMatchObject({
+    schemaVersion: 1,
+    policy: "REGISTRY_GLOB_PATCH_WITH_ARCHIVE_CENSUS",
+  });
+  expect(
+    new Set([
+      result.sourceRecipeSha256,
+      result.candidateRecipeSha256,
+      result.measurementSha256,
+    ]).size,
+  ).toBe(3);
+  expect(compareRegistryMeasurementInputs(source, source)).toBeNull();
+  expect(compareRegistryMeasurementInputs(candidate, source)).toBeNull();
+  for (const record of [source, candidate])
+    record.files["util/scancode-runtime/uv.lock"] = "4".repeat(40);
+  expect(
+    compareRegistryMeasurementInputs(source, candidate).measurementSha256,
+  ).not.toBe(result.measurementSha256);
+});
+
+function developmentPatchFixture() {
+  const { source, candidate } = registryPatchFixture();
+  const path = "node_modules/cross-spawn";
+  source.lock.packages[path] = {
+    version: "7.0.6",
+    resolved: "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.0.6.tgz",
+    integrity:
+      "sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==",
+    dev: true,
+    license: "MIT",
+  };
+  candidate.lock.packages[path] = {
+    ...source.lock.packages[path],
+    version: "7.1.2",
+    resolved: "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.1.2.tgz",
+    integrity:
+      "sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==",
+  };
+  return { source, candidate, path };
+}
+
+test("the approved development archive change preserves the Glob-only acquisition and measurement identities", () => {
+  const { source, candidate, path } = developmentPatchFixture();
+  const globOnly = structuredClone(candidate);
+  globOnly.lock.packages[path] = source.lock.packages[path];
+  const prior = compareRegistryMeasurementInputs(source, globOnly);
+  expect(prior).not.toBeNull();
+  expect(compareRegistryMeasurementInputs(source, candidate)).toEqual(prior);
+});
+
+test.each([
+  [
+    "source integrity",
+    ({ source, path }) => {
+      source.lock.packages[path].integrity = "sha512-other";
+    },
+  ],
+  [
+    "candidate integrity",
+    ({ candidate, path }) => {
+      candidate.lock.packages[path].integrity = "sha512-other";
+    },
+  ],
+  [
+    "registry URL",
+    ({ candidate, path }) => {
+      candidate.lock.packages[path].resolved = "file:local-copy";
+    },
+  ],
+  [
+    "install script",
+    ({ candidate, path }) => {
+      candidate.lock.packages[path].hasInstallScript = true;
+    },
+  ],
+  [
+    "package metadata",
+    ({ candidate, path }) => {
+      candidate.lock.packages[path].license = "Apache-2.0";
+    },
+  ],
+  [
+    "another package",
+    ({ candidate }) => {
+      candidate.lock.packages["node_modules/other"] = { version: "1" };
+    },
+  ],
+  [
+    "acquisition dependency",
+    ({ source, candidate }) => {
+      for (const record of [source, candidate])
+        record.lock.packages["node_modules/pacote"].dependencies[
+          "cross-spawn"
+        ] = "^7";
+    },
+  ],
+])("the development archive exception rejects changed %s", (_name, modify) => {
+  const fixture = developmentPatchFixture();
+  modify(fixture);
+  expect(
+    compareRegistryMeasurementInputs(fixture.source, fixture.candidate),
+  ).toBeNull();
+});
+
+test.each([
+  [
+    "unexpected glob integrity",
+    (c) => {
+      c.lock.packages["node_modules/glob"].integrity = "sha512-other";
+    },
+  ],
+  [
+    "non-public registry",
+    (c) => {
+      c.lock.packages["node_modules/glob"].resolved = "file:local-copy";
+    },
+  ],
+  [
+    "lifecycle installation",
+    (c) => {
+      c.lock.packages["node_modules/glob"].hasInstallScript = true;
+    },
+  ],
+  [
+    "dependency substitution",
+    (c) => {
+      c.lock.packages["node_modules/glob"].dependencies = { minizlib: "3" };
+    },
+  ],
+  [
+    "foreign archive placement",
+    (c) => {
+      c.lock.packages["node_modules/cacache/node_modules/glob"] =
+        c.lock.packages["node_modules/glob"];
+    },
+  ],
+  [
+    "different direct tar",
+    (c) => {
+      c.lock.packages["node_modules/tar"].version = "8";
+    },
+  ],
+  [
+    "different transitive tar machinery",
+    (c) => {
+      c.lock.packages["node_modules/minizlib"].integrity = "different";
+    },
+  ],
+  [
+    "root install hook",
+    (c) => {
+      c.pkg.scripts.postinstall = "node hook.mjs";
+    },
+  ],
+  [
+    "separate override",
+    (c) => {
+      c.pkg.overrides.other = "1.2.4";
+    },
+  ],
+  [
+    "old selector alongside new",
+    (c) => {
+      c.pkg.overrides["glob@>=9.0.0 <14.0.2"] = "14.0.4";
+    },
+  ],
+  [
+    "workflow change",
+    (c) => {
+      c.workflow = "5".repeat(40);
+    },
+  ],
+  [
+    "collector change",
+    (c) => {
+      c.files["util/acquire-npm-package-evidence.mjs"] = "6".repeat(64);
+    },
+  ],
+  [
+    "materializer change",
+    (c) => {
+      c.files["util/third-party-evidence/archive-evidence.mjs"] = "7".repeat(
+        40,
+      );
+    },
+  ],
+  [
+    "Python runtime closure change",
+    (c) => {
+      c.files["util/scancode-runtime/uv.lock"] = "8".repeat(40);
+    },
+  ],
+])("the optional registry compatibility rule misses on %s", (_name, modify) => {
+  const { source, candidate } = registryPatchFixture();
+  modify(candidate);
+  expect(compareRegistryMeasurementInputs(source, candidate)).toBeNull();
 });

@@ -16,20 +16,20 @@
     "version": "0.1.0",
     "lockfile": "package-lock.json",
     "lockfileVersion": 3,
-    "lockfileSha256": "1340142e153cb10af59aa85ffc26e45f93cc4a872f85ff2120303d87d71fb705",
+    "lockfileSha256": "dde028c975f7ab7407b86ba8a6f5ce13a86bb1e9ca1523c026fff022068e27c3",
     "evidenceManifest": "docs/provenance/npm-package-evidence.json",
-    "evidenceManifestSha256": "2b75f0ec8ab97ce8774142f1d04371b174ffa0c1f6baef90fd8e0d755f8e1485",
-    "evidenceCorpusRoot": "fc3a47a56abf273379ce3e99e0a4b8794112004f806f4e618418a07b430b67f7",
+    "evidenceManifestSha256": "db5e91783a24909d7ea9f0d6d1c3e71568e69b51e25fc89b8f7c9b1e6b972e32",
+    "evidenceCorpusRoot": "ce502c9d9c2d932a9a75ee4a0bc0455b5ba37d97bcabfa2545cc1804e8046a18",
     "tarballDependenciesBundled": false
   },
   "review": {
     "status": "REVIEWED",
     "digestAlgorithm": "sha256-sorted-json-v1",
-    "factsSha256": "80c7fb0a55aa462842eadb0228202c0a3e341e4debce6ce8f027ef9cf176e729",
+    "factsSha256": "8fbea6871e16d65bc3c85d4f2b5f5baae646c88480ba66b4dd6be9979584ace8",
     "reviewer": "Maksym Shostak",
     "reviewedOn": "2026-12-01",
     "capacity": "Project rights owner",
-    "conclusion": "Approved the recorded third-party material, licences, notices and distribution relationships for 0.1.0. All 682 npm archives across 707 lock placements matched the verified Ubuntu evidence in checkpoint 429022b9a62657235a6435944c2a73e718853568. Targeted native Windows scanner checks reproduced both reference cases. The original Windows crawl confirmed 637 archives and timed out on two shards."
+    "conclusion": "Approved the OwlAPI 0.1.0 third-party materials and notices, including development-only cross-spawn@7.1.2 under MIT and glob@14.0.6 under BlueOak-1.0.0. Approval requires hosted qualification to verify the 680 archives shared with the signed Ubuntu baseline and reproduce the fresh findings for both replacements."
   },
   "summary": {
     "componentCount": 707,
@@ -38,11 +38,11 @@
     "developmentComponentCount": 660,
     "authenticatedTarballArtifactCount": 682,
     "registrySignatureVerifiedArtifactCount": 682,
-    "provenanceVerifiedArtifactCount": 203,
-    "provenanceNotPublishedArtifactCount": 479,
+    "provenanceVerifiedArtifactCount": 204,
+    "provenanceNotPublishedArtifactCount": 478,
     "scanVerifiedArtifactCount": 682,
     "evidenceBlobCount": 3364,
-    "evidenceRetainedBytes": 135852717,
+    "evidenceRetainedBytes": 135869344,
     "inspectedLicenceFileCount": 670,
     "inspectedNoticeFileCount": 348,
     "productionInspectedLicenceFileCount": 47,
@@ -17773,9 +17773,9 @@
     },
     {
       "dependencyPath": "node_modules/cross-spawn",
-      "artifactId": "ba6e8ab2abc3bd41001aad97f53610ac63395334336a1009aa2158904ca60412",
+      "artifactId": "70da4d178f3eba4fe1cbe8d26793a186331b4b6598e790700bb29e2d4cb4d30d",
       "name": "cross-spawn",
-      "version": "7.0.6",
+      "version": "7.1.2",
       "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
@@ -17802,9 +17802,9 @@
         {
           "path": "package/README.md",
           "kind": "README_ATTRIBUTION",
-          "sha256": "022aa5bc5706ce14899569741b420e8cb59108c90871d341f31b684d279bd594",
-          "blobSha256": "022aa5bc5706ce14899569741b420e8cb59108c90871d341f31b684d279bd594",
-          "blobPath": "blobs/sha256/02/022aa5bc5706ce14899569741b420e8cb59108c90871d341f31b684d279bd594"
+          "sha256": "cca0429a9e233f13cfef9726d1f2b3018eb51611e7b2673f3d2527c184224a23",
+          "blobSha256": "cca0429a9e233f13cfef9726d1f2b3018eb51611e7b2673f3d2527c184224a23",
+          "blobPath": "blobs/sha256/cc/cca0429a9e233f13cfef9726d1f2b3018eb51611e7b2673f3d2527c184224a23"
         }
       ],
       "externalLicenseEvidence": [],
@@ -17815,12 +17815,12 @@
         "scan": "VERIFIED"
       },
       "artifactEvidence": {
-        "archiveSha256": "c0bd98284acdb768f1d407106b07fd439692db1447ca35cd2b722acf0ab1fdcd",
-        "provenanceSha256": "4c9e4bfbacad787a3a992d7585032e59bdd95ffb5b53d85fc9d3946930436b8d",
-        "registrySignatureSha256": "54de9c65ac4d470352c053fecd1d3c4feef766197d51701807f09d1a74dbb874",
-        "scanSha256": "affd68a2c18e46ccc4c5e7345b28ff2fd4aba37f0d0f45a6ebb69b3736efe1a6"
+        "archiveSha256": "8d217fe4fea247e9946f7dfb5da41e966580be15a987cee2b87c0b72025b5330",
+        "provenanceSha256": "c9539d4efb64060eb74baeac9d0ac2c0560dfd3a469aedff8ccb181f41125da1",
+        "registrySignatureSha256": "40b13d4b8d034a0b73ded3095676d0826b188b05eb92bbde6ec3fd903fd245c3",
+        "scanSha256": "a4dea0b70cce7acaa497acf38937c12977553c99c05ef484bcb8428a74cc5ac9"
       },
-      "registryUrl": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.0.6.tgz",
+      "registryUrl": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.1.2.tgz",
       "sourceReference": "git@github.com:moxystudio/node-cross-spawn.git",
       "sourceUrl": "https://github.com/moxystudio/node-cross-spawn",
       "packageAuthor": "André Cruz <andre@moxy.studio>",
@@ -21896,9 +21896,9 @@
     },
     {
       "dependencyPath": "node_modules/glob",
-      "artifactId": "b523e29db6b3d3606d044a2e757a3279593f4429d778966024773d929754a4b2",
+      "artifactId": "d1ff7d457af89a5d4dccee456103a8fe6c8f7ce08e64cebcc78761764ca47ef4",
       "name": "glob",
-      "version": "14.0.4",
+      "version": "14.0.6",
       "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "BlueOak-1.0.0"
@@ -21935,17 +21935,17 @@
       "externalLicenseEvidence": [],
       "authentication": {
         "registrySignature": "VERIFIED",
-        "provenance": "NOT_PUBLISHED",
+        "provenance": "VERIFIED",
         "archive": "VERIFIED",
         "scan": "VERIFIED"
       },
       "artifactEvidence": {
-        "archiveSha256": "23423bab8d1748ca76f4ede569dbb9555bdd09a655cb571fb03b6a5529ba5ba3",
-        "provenanceSha256": "2af24314f413f6b029a7e49b17bfb9bcf8ef9f9d855a23bbc78be3d65d7301cd",
-        "registrySignatureSha256": "b58b7b177d908cbbf1db029657d6653e1dc282e483a367414f392554e97437d8",
-        "scanSha256": "b6e083f4ff5ab88970b74c0f939a17b7f9fa7a766f68ae99a2272f3e43de7cb2"
+        "archiveSha256": "de4c13987a1b1fa68ff121545e7809abeb59d4bcc5cd01d714fbf28337be4cd6",
+        "provenanceSha256": "394a977ef3e3d8139cc543be43b9a47c3fc83c73e65489a8a156b397b48d41f9",
+        "registrySignatureSha256": "2c3f5509228113a193170afcfa79418e13a345a8760190549615e7729f5b3992",
+        "scanSha256": "0b434d53847d9438a94baf366d7d81d97426df200cc5313669c475fae2d0b836"
       },
-      "registryUrl": "https://registry.npmjs.org/glob/-/glob-14.0.4.tgz",
+      "registryUrl": "https://registry.npmjs.org/glob/-/glob-14.0.6.tgz",
       "sourceReference": "git@github.com:isaacs/node-glob.git",
       "sourceUrl": "https://github.com/isaacs/node-glob",
       "packageAuthor": "Isaac Z. Schlueter <i@izs.me> (https://blog.izs.me/)",
@@ -43587,7 +43587,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "050f383a5a57c2225811ff4dccc931c0b079e4c55a103533fc6313f6ddc6820b"
+          "sha256": "4700970722ac7dfb1f39de93680b067a607554463b0120382818e527717b9ede"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -43625,7 +43625,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "050f383a5a57c2225811ff4dccc931c0b079e4c55a103533fc6313f6ddc6820b"
+          "sha256": "4700970722ac7dfb1f39de93680b067a607554463b0120382818e527717b9ede"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -43663,7 +43663,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "050f383a5a57c2225811ff4dccc931c0b079e4c55a103533fc6313f6ddc6820b"
+          "sha256": "4700970722ac7dfb1f39de93680b067a607554463b0120382818e527717b9ede"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -43701,7 +43701,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "050f383a5a57c2225811ff4dccc931c0b079e4c55a103533fc6313f6ddc6820b"
+          "sha256": "4700970722ac7dfb1f39de93680b067a607554463b0120382818e527717b9ede"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -43739,7 +43739,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "050f383a5a57c2225811ff4dccc931c0b079e4c55a103533fc6313f6ddc6820b"
+          "sha256": "4700970722ac7dfb1f39de93680b067a607554463b0120382818e527717b9ede"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -43777,7 +43777,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "050f383a5a57c2225811ff4dccc931c0b079e4c55a103533fc6313f6ddc6820b"
+          "sha256": "4700970722ac7dfb1f39de93680b067a607554463b0120382818e527717b9ede"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -43815,7 +43815,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "050f383a5a57c2225811ff4dccc931c0b079e4c55a103533fc6313f6ddc6820b"
+          "sha256": "4700970722ac7dfb1f39de93680b067a607554463b0120382818e527717b9ede"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -44641,11 +44641,11 @@
         },
         {
           "path": "package.json",
-          "sha256": "dcfb5dabc4bc3dd05b20298ed68f3d0114c16e8e797a1d28f4d2b6e7388077e3"
+          "sha256": "2a920cf3777a39328506bb78e713dd42d15d75e6f8dbb6e4c3ac84f02a97183c"
         },
         {
           "path": "package-lock.json",
-          "sha256": "1340142e153cb10af59aa85ffc26e45f93cc4a872f85ff2120303d87d71fb705"
+          "sha256": "dde028c975f7ab7407b86ba8a6f5ce13a86bb1e9ca1523c026fff022068e27c3"
         }
       ],
       "treeEvidence": null,

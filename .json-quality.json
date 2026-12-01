@@ -270,7 +270,15 @@
         ".release/ontology-comparison/*/case.json",
         ".release/ontology-comparison/*/result.json",
         ".release/ontology-comparison/*/js-*.json",
-        ".release/ontology-comparison/*/native-*.json"
+        ".release/ontology-comparison/*/native-*.json",
+        ".release/ontology-comparison-proof/attempt.json",
+        ".release/ontology-comparison-proof/report.json",
+        ".release/ontology-comparison-proof/*/result.json",
+        ".release/ontology-comparison-proof/*/js-load.json",
+        ".release/ontology-comparison-proof/*/js-source-load.json",
+        ".release/ontology-comparison-proof/*/js-stream-ingress.json",
+        ".release/ontology-comparison-proof/*/native-result.json",
+        ".release/ontology-comparison-proof/*/native-source-load.json"
       ],
       "owner": "Shared Java and JavaScript comparison harness",
       "reason": "The launchers and workers write compact JSON and one final LF. Receipts authenticate the complete file, including its final byte.",

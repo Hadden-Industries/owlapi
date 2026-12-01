@@ -9,6 +9,11 @@ import { readZipArchiveFilesWith } from "./release-zip-core.mjs";
 import { readControllerBlob } from "./release-controller-blob.mjs";
 import { REPOSITORY } from "./release-identity.mjs";
 import { stableJson } from "./canonical-json.mjs";
+import {
+  assertMeasurementCompatibility,
+  censusRootSha256,
+  originalCensusHashes,
+} from "./npm-measurement-census.mjs";
 
 export const measurementManifestPath =
   "docs/provenance/npm-package-evidence.json";
@@ -65,10 +70,15 @@ export function readMeasurementArchive(bytes, descriptor, subject) {
   assert.ok(["FULL_ACQUISITION", "VERIFIED_REUSE"].includes(summary.mode));
   if (summary.mode === "VERIFIED_REUSE") {
     assert.match(summary.checkpointObject, /^[a-f0-9]{40}$/u);
-    assert.equal(summary.recipeSha256, summary.baseline.recipeSha256);
+    assertMeasurementCompatibility(
+      summary.compatibility,
+      summary.baseline.recipeSha256,
+      summary.recipeSha256,
+    );
     assert.equal(summary.missReason, null);
   } else {
     assert.equal(summary.baseline, null);
+    assert.equal(summary.compatibility, undefined);
     assert.equal(summary.reused, 0);
     assert.ok(
       summary.checkpointObject
@@ -132,6 +142,7 @@ export function readMeasurementArchive(bytes, descriptor, subject) {
     Array.from({ length: measurementShardCount }, (_, i) => i),
   );
   const ids = [];
+  const censuses = new Map();
   let reused = 0;
   for (const shard of shards) {
     assertOriginals(shard.originals, "npm-evidence-release-" + shard.index);
@@ -159,6 +170,7 @@ export function readMeasurementArchive(bytes, descriptor, subject) {
       });
       assert.equal(receipt.lockfileSha256, summary.lockfileSha256);
       assert.equal(receipt.recipeSha256, summary.recipeSha256);
+      assert.deepEqual(receipt.compatibility, summary.compatibility);
       assert.equal(receipt.corpusRoot, summary.corpusRoot);
       assert.equal(
         receipt.registryKeySnapshotSha256,
@@ -180,6 +192,10 @@ export function readMeasurementArchive(bytes, descriptor, subject) {
           artifact.provenance.evidence.sha256,
         );
         assert.equal(record.provenanceState, artifact.provenance.state);
+        if (summary.compatibility && record.measurementOrigin === "BASELINE") {
+          assert.match(record.archiveCensusSha256, hex);
+          censuses.set(record.artifactId, record.archiveCensusSha256);
+        } else assert.equal(record.archiveCensusSha256, undefined);
         ids.push(record.artifactId);
       }
       const reusedInShard = receipt.records.filter(
@@ -198,6 +214,10 @@ export function readMeasurementArchive(bytes, descriptor, subject) {
     target.artifacts.map((a) => a.artifactId).sort(),
   );
   assert.equal(reused, summary.reused);
+  if (summary.compatibility) {
+    assert.equal(censuses.size, reused);
+    assert.equal(censusRootSha256(censuses), summary.archiveCensusRootSha256);
+  } else assert.equal(summary.archiveCensusRootSha256, undefined);
   return {
     ...summary,
     artifact: descriptor,
@@ -293,6 +313,7 @@ export async function replayMeasurementAuthority(manifest) {
     checkpointObject: binding.checkpointObject,
     candidateCommit: manifest.commit,
     requiredScope: "ubuntu-archives",
+    allowCompatibility: Boolean(binding.compatibility),
     verifiedAt: manifest.security.observedAt,
     registry: JSON.parse(
       readControllerBlob(
@@ -304,6 +325,15 @@ export async function replayMeasurementAuthority(manifest) {
   if (binding.mode === "VERIFIED_REUSE") {
     assert.equal(baseline.status, "admitted");
     assert.deepEqual(baseline.descriptor, binding.baseline);
+    assert.deepEqual(baseline.compatibility, binding.compatibility);
+    if (baseline.compatibility) {
+      const { artifacts } = JSON.parse(
+        readControllerBlob(manifest.commit, measurementManifestPath),
+      );
+      const expected = await originalCensusHashes(baseline, artifacts);
+      assert.equal(expected.size, binding.reused);
+      assert.equal(censusRootSha256(expected), binding.archiveCensusRootSha256);
+    }
   } else {
     assert.equal(baseline.status, "miss");
     assert.equal(baseline.reason, binding.missReason);

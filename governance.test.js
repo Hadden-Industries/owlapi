@@ -3171,7 +3171,7 @@ Neither this NOTICE nor the package licence replaces those upstream terms.
     // npm does not apply dependency overrides from a consumed package manifest.
     expect(Object.keys(packageJson.overrides).sort()).toEqual([
       "@istanbuljs/load-nyc-config@1.1.0",
-      "glob@>=9.0.0 <14.0.2",
+      "glob@>=9.0.0 <14.0.6",
       "jest-config@30.5.2",
       "micromark-extension-math@3.1.0",
       "minimatch@>=7.0.0 <11.0.1",
@@ -3186,6 +3186,7 @@ Neither this NOTICE nor the package licence replaces those upstream terms.
     const lock = readJson("./package-lock.json");
     for (const name of [
       "@istanbuljs/load-nyc-config",
+      "glob",
       "js-yaml",
       "micromark-extension-math",
       "katex",
