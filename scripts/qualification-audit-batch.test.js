@@ -1,12 +1,16 @@
 import { loadQualificationAuditBatch } from "./qualification-audit-batch.mjs";
 import { zipArchive } from "./fixtures/zip-archive.mjs";
 import { physicalName } from "../tooling/artifact-transport/identity.mjs";
-import { qualificationPolicySha256 } from "./ci-qualification.mjs";
+import {
+  ciQualificationSchemaVersion,
+  qualificationPolicySha256,
+} from "./ci-qualification.mjs";
 import { runtimeDigest } from "./consumer-runtime-matrix.mjs";
 import { consumerRuntimeFixture } from "./consumer-runtime-fixture.mjs";
 import { REPOSITORY, REPOSITORY_ID } from "./release-identity.mjs";
 import { sha256Buffer } from "./release-file-utils.mjs";
 import { UBUNTU } from "./ubuntu-runner.mjs";
+import { parseQualificationManifestOrigin } from "./run-release-advisory.mjs";
 
 const env = {
   QUALIFICATION_RUN: "100",
@@ -37,8 +41,13 @@ function fixture({
   },
   matrix = consumerRuntimeFixture().matrix,
   matrixSha256 = runtimeDigest(matrix),
-  policySha256 = qualificationPolicySha256(matrix),
+  ciWorkflow = "d39ad77108bb38dd28450ef156e20599b917e388",
+  policySha256 = qualificationPolicySha256(
+    matrix,
+    ciQualificationSchemaVersion(ciWorkflow),
+  ),
   embedMatrix = true,
+  renamed = false,
 } = {}) {
   const start = "2026-11-26T10:00:00.000Z",
     end = "2026-11-26T10:00:04.000Z";
@@ -86,8 +95,13 @@ function fixture({
   const aggregate = {
     ...base,
     id: 111,
-    name: "Release / qualified",
-    steps: [completedStep("Retain release qualification manifest")],
+    check_run_url: `https://api.github.com/repos/${REPOSITORY}/check-runs/111`,
+    name: renamed ? "Renamed producer" : "Release / qualified",
+    steps: [
+      completedStep(
+        renamed ? "Renamed retention" : "Retain release qualification manifest",
+      ),
+    ],
   };
   const latest = [
     { ...dispatch, id: 210, run_attempt: 2 },
@@ -101,6 +115,7 @@ function fixture({
     commit: run.head_sha,
     runId: "100",
     attempt: "1",
+    ...(renamed && { qualificationCheckRunId: aggregate.id }),
     ...(reused && {
       ...(embedMatrix && { runtimeMatrix: matrix }),
       ci: {
@@ -108,6 +123,7 @@ function fixture({
         matrixSha256,
         policySha256,
         main: { receipt: { id: 912 } },
+        build: { snapshot: { workflow: ciWorkflow } },
       },
     }),
     qualification: reused
@@ -161,6 +177,7 @@ function fixture({
       if (path.includes("artifacts?per_page="))
         return { total_count: 1, artifacts: [artifact] };
       if (path === "/actions/artifacts/910") return artifact;
+      if (path === "/actions/jobs/111") return aggregate;
       throw new Error(`Unexpected fixture request ${path}`);
     },
   };
@@ -168,6 +185,12 @@ function fixture({
     client,
     manifest,
     manifestBytes,
+    manifestProducer: {
+      checkRunId: aggregate.id,
+      attempt: aggregate.run_attempt,
+      artifactId: artifact.id,
+      artifactDigest: artifact.digest,
+    },
     reads,
     get downloads() {
       return downloads;
@@ -182,6 +205,56 @@ function fixture({
     },
   };
 }
+
+test.each([true, false])(
+  "uses the direct original manifest acknowledgement without timing and display labels (issuing: %s)",
+  async (issuing) => {
+    const f = fixture({
+      mode: "reuse",
+      issuing,
+      renamed: true,
+      ciWorkflow: "1".repeat(40),
+      uploadTime: "2026-11-26T10:01:00Z",
+    });
+    await expect(
+      loadQualificationAuditBatch(f.client, env, "fixture-cli", {
+        ...f.options,
+        manifestProducer: f.manifestProducer,
+        expectedManifestSha256: sha256Buffer(f.manifestBytes),
+      }),
+    ).rejects.toThrow("Unexpected fixture request /actions/artifacts/912");
+    expect(f.reads.slice(2)).toEqual([
+      "/actions/jobs/111",
+      "/actions/artifacts/910",
+      "",
+      "/actions/artifacts/912",
+    ]);
+  },
+);
+
+test("the protected caller manifest output is closed and bound to an original attempt", () => {
+  const { manifestProducer } = fixture({ mode: "reuse" });
+  const run = { run_attempt: 2 };
+  expect(
+    parseQualificationManifestOrigin(JSON.stringify(manifestProducer), run),
+  ).toEqual(manifestProducer);
+  expect(parseQualificationManifestOrigin("", run)).toBeUndefined();
+  for (const invalid of [
+    { ...manifestProducer, attempt: 3 },
+    { ...manifestProducer, artifactId: "910" },
+    { ...manifestProducer, unnecessary: true },
+  ])
+    expect(() =>
+      parseQualificationManifestOrigin(JSON.stringify(invalid), run),
+    ).toThrow();
+});
+
+test("refuses a new CI projection with no independent manifest producer acknowledgement", async () => {
+  const f = fixture({ mode: "reuse", ciWorkflow: "1".repeat(40) });
+  await expect(
+    loadQualificationAuditBatch(f.client, env, "fixture-cli", f.options),
+  ).rejects.toThrow(/missing trusted native qualification manifest producer/iu);
+});
 
 test.each([true, false])(
   "uses the timed manifest matrix and full repository metadata (issuing: %s)",

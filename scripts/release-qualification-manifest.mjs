@@ -12,6 +12,14 @@ import {
   readPublicRegistry,
   RegistryReadError,
 } from "./public-registry-read.mjs";
+import {
+  nativeOutputId,
+  projectNativeProducers,
+} from "./ci-producer-bindings.mjs";
+import {
+  assertNativeProducerArtifact,
+  bindNativeProducerArtifact,
+} from "./release-native-producer.mjs";
 import { FROZEN_RUNTIME_MATRIX } from "./ci-qualification.mjs";
 import { runtimeDigest } from "./consumer-runtime-matrix.mjs";
 import { assertPromotedCi } from "./promoted-release-proof.mjs";
@@ -183,6 +191,7 @@ export async function verifyPromotedAdmission({
       "The original CI execution changed after release admission",
     );
   }
+  const direct = ci.build.producerCheckRunId !== undefined;
   const originals = [
     [ci.main.receipt, ci.main],
     [ci.build.receipt, ci.build],
@@ -195,7 +204,7 @@ export async function verifyPromotedAdmission({
     const live = await read(`/actions/artifacts/${artifact.id}`);
     assert.ok(
       live.id === artifact.id &&
-        live.name === artifact.name &&
+        (direct || live.name === artifact.name) &&
         live.digest === artifact.digest &&
         live.size_in_bytes === artifact.bytes &&
         live.expires_at === artifact.expiresAt &&
@@ -210,6 +219,7 @@ export async function verifyPromotedAdmission({
   const latest = await selectExactMainRun({
     context: { repository, repositoryId: ci.repositoryId },
     base: commit,
+    workflow: ci.main.snapshot.workflow,
     read,
     now,
   });
@@ -346,6 +356,36 @@ export async function readReleaseSecurity({ read, commit, now = Date.now() }) {
   };
 }
 
+/** Capture each directly acknowledged qualification role once. Keep the candidate and package-proof
+ * outputs where existing readers already look for them, along with coverage and the frozen matrix. */
+export function freshProducerQualification(needs, context) {
+  const nativeProducers = projectNativeProducers(needs, context);
+  const qualification = Object.fromEntries(
+    Object.entries(needs).map(([role, job]) => {
+      if (!Object.hasOwn(nativeProducers, role) && role !== "consumer_runtimes")
+        return [role, job];
+      const remove = new Set([
+        "check_run_id",
+        "producing_attempt",
+        "producer_rows",
+      ]);
+      if (role !== "candidate") {
+        remove.add("artifact_id");
+        remove.add("artifact_digest");
+      }
+      return [
+        role,
+        {
+          ...job,
+          outputs: Object.fromEntries(
+            Object.entries(job.outputs).filter(([field]) => !remove.has(field)),
+          ),
+        },
+      ];
+    }),
+  );
+  return { nativeProducers, qualification };
+}
 export async function recordQualification(env = process.env) {
   assert.equal(env.GITHUB_REPOSITORY, repository);
   assert.equal(env.GITHUB_REF, main);
@@ -387,6 +427,10 @@ export async function recordQualification(env = process.env) {
       "fresh",
       "A same-run corpus descriptor requires fresh qualification",
     );
+  const qualificationCheckRunId =
+    mode === "reuse" || mode === "fresh"
+      ? nativeOutputId(env.QUALIFICATION_CHECK_RUN_ID)
+      : undefined;
   assert.equal(
     needs.third_party_evidence?.result,
     "success",
@@ -451,6 +495,7 @@ export async function recordQualification(env = process.env) {
         attempt: env.GITHUB_RUN_ATTEMPT,
         consumerResolutionPolicy: 2,
         qualificationMode: "reuse",
+        qualificationCheckRunId,
         candidateId: String(ci.candidate.id),
         candidateDigest: ci.candidate.digest.slice("sha256:".length),
         package: ci.package,
@@ -486,20 +531,68 @@ export async function recordQualification(env = process.env) {
   });
   if (mode === "fresh")
     await validateReleaseCoordinate({ read, commit: env.GITHUB_SHA });
+  const candidatePointer = {
+    id: Number(env.CANDIDATE_ID),
+    digest: "sha256:" + env.CANDIDATE_DIGEST,
+  };
+  const proofPointer = {
+    id: Number(needs.candidate.outputs.proof_id),
+    digest: "sha256:" + needs.candidate.outputs.proof_digest,
+  };
+  const direct =
+    mode === "fresh"
+      ? freshProducerQualification(needs, {
+          runtimeMatrix: FROZEN_RUNTIME_MATRIX,
+          runAttempt: Number(env.GITHUB_RUN_ATTEMPT),
+          candidate: candidatePointer,
+          packageProof: proofPointer,
+        })
+      : null;
+  const pointers = direct
+    ? [
+        bindNativeProducerArtifact(
+          direct.nativeProducers.candidate,
+          candidatePointer,
+        ),
+        bindNativeProducerArtifact(
+          direct.nativeProducers.candidate,
+          proofPointer,
+        ),
+        ...Object.values(direct.nativeProducers).filter(
+          (binding) => binding.artifactId,
+        ),
+      ]
+    : [];
   const artifactList = await readAcknowledgedInventory(
     createRepositoryReader({
       repository,
       token: env.GH_TOKEN,
       now: () => performance.now(),
+      requestLimit: 96,
     }),
     env.GITHUB_RUN_ID,
     [
-      env.CANDIDATE_ID,
-      needs.candidate.outputs.proof_id,
-      measurement.artifact_id,
-      needs.source_canonical.outputs.ontology_proof_id,
+      ...new Set([
+        env.CANDIDATE_ID,
+        needs.candidate.outputs.proof_id,
+        measurement.artifact_id,
+        needs.source_canonical.outputs.ontology_proof_id,
+        ...pointers.map((pointer) => String(pointer.artifactId)),
+      ]),
     ],
   );
+  const nativeRun = {
+    id: Number(env.GITHUB_RUN_ID),
+    run_attempt: Number(env.GITHUB_RUN_ATTEMPT),
+    head_sha: env.GITHUB_SHA,
+  };
+  for (const pointer of pointers)
+    assertNativeProducerArtifact(
+      artifactList.find((a) => a.id === pointer.artifactId),
+      nativeRun,
+      pointer,
+      Date.now(),
+    );
   const ontologyOutputs = needs.source_canonical.outputs;
   const ontologyComparison = await assertQualificationOntologyComparison({
     read,
@@ -537,7 +630,11 @@ export async function recordQualification(env = process.env) {
     ontologyComparison,
     artifacts,
     ...(mode === "fresh"
-      ? { consumerResolutionPolicy: 2, qualificationMode: "fresh" }
+      ? {
+          consumerResolutionPolicy: 2,
+          qualificationMode: "fresh",
+          qualificationCheckRunId,
+        }
       : {}),
     schemaVersion: 1,
     repository,
@@ -555,7 +652,7 @@ export async function recordQualification(env = process.env) {
     packedConfig: candidate.packageManifest.publishConfig,
     security,
     inputs: inputHashes(),
-    qualification: needs,
+    ...(direct ?? { qualification: needs }),
   };
   await writeQualification(manifest, env, read);
 }

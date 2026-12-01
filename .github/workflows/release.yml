@@ -878,6 +878,11 @@ jobs:
     defaults:
       run:
         shell: pwsh
+    outputs:
+      check_run_id: ${{ job.check_run_id }}
+      producing_attempt: ${{ github.run_attempt }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
     steps:
       - name: Check out the proposed source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -893,6 +898,7 @@ jobs:
           candidate-id: ${{ needs.candidate.outputs.artifact_id }}
           candidate-digest: sha256:${{ needs.candidate.outputs.artifact_digest }}
       - name: Retain exact standalone portability proof
+        id: upload
         uses: ./.github/actions/retain-artifact
         with:
           name: standalone-portability-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -912,6 +918,11 @@ jobs:
     defaults:
       run:
         shell: pwsh
+    outputs:
+      check_run_id: ${{ job.check_run_id }}
+      producing_attempt: ${{ github.run_attempt }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
     steps:
       - name: Check out the proposed source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -927,6 +938,7 @@ jobs:
           candidate-id: ${{ needs.candidate.outputs.artifact_id }}
           candidate-digest: sha256:${{ needs.candidate.outputs.artifact_digest }}
       - name: Retain exact standalone portability proof
+        id: upload
         uses: ./.github/actions/retain-artifact
         with:
           name: standalone-portability-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -946,6 +958,11 @@ jobs:
     defaults:
       run:
         shell: bash
+    outputs:
+      check_run_id: ${{ job.check_run_id }}
+      producing_attempt: ${{ github.run_attempt }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
     steps:
       - name: Check out the proposed source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -993,6 +1010,7 @@ jobs:
           path: .release/download/recipient-material-cases
           retention-days: 30
       - name: Retain exact standalone portability proof
+        id: upload
         uses: ./.github/actions/retain-artifact
         with:
           name: standalone-portability-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -1012,6 +1030,11 @@ jobs:
     defaults:
       run:
         shell: pwsh
+    outputs:
+      check_run_id: ${{ job.check_run_id }}
+      producing_attempt: ${{ github.run_attempt }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
     steps:
       - name: Check out the proposed source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1059,6 +1082,7 @@ jobs:
           path: .release/download/recipient-material-cases
           retention-days: 30
       - name: Retain exact standalone portability proof
+        id: upload
         uses: ./.github/actions/retain-artifact
         with:
           name: standalone-portability-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -1078,6 +1102,11 @@ jobs:
     defaults:
       run:
         shell: bash
+    outputs:
+      check_run_id: ${{ job.check_run_id }}
+      producing_attempt: ${{ github.run_attempt }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
     steps:
       - name: Check out the proposed source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1100,6 +1129,7 @@ jobs:
           path: .release/runtime-report/pending-recipient-material.json
           retention-days: 30
       - name: Retain exact standalone portability proof
+        id: upload
         uses: ./.github/actions/retain-artifact
         with:
           name: standalone-portability-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -1119,6 +1149,11 @@ jobs:
     defaults:
       run:
         shell: bash
+    outputs:
+      check_run_id: ${{ job.check_run_id }}
+      producing_attempt: ${{ github.run_attempt }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
     steps:
       - name: Check out the proposed source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1141,6 +1176,7 @@ jobs:
           path: .release/runtime-report/pending-recipient-material.json
           retention-days: 30
       - name: Retain exact standalone portability proof
+        id: upload
         uses: ./.github/actions/retain-artifact
         with:
           name: standalone-portability-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -1160,6 +1196,11 @@ jobs:
     defaults:
       run:
         shell: bash
+    outputs:
+      check_run_id: ${{ job.check_run_id }}
+      producing_attempt: ${{ github.run_attempt }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
     steps:
       - name: Check out the proposed source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1210,6 +1251,7 @@ jobs:
           path: .release/download/pending-recipient-material.json
           retention-days: 30
       - name: Retain exact standalone portability proof
+        id: upload
         uses: ./.github/actions/retain-artifact
         with:
           name: standalone-portability-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -1229,6 +1271,11 @@ jobs:
     defaults:
       run:
         shell: bash
+    outputs:
+      check_run_id: ${{ job.check_run_id }}
+      producing_attempt: ${{ github.run_attempt }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
     steps:
       - name: Check out the proposed source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1276,6 +1323,7 @@ jobs:
         run: npm run test:browser -- --fixture-root .release/browser/qualified --project chromium
         timeout-minutes: 45
       - name: Retain exact browser consumer qualification
+        id: upload
         uses: ./.github/actions/retain-artifact
         with:
           name: browser-consumer-chromium-${{ github.run_id }}-${{ github.run_attempt }}
@@ -1304,6 +1352,11 @@ jobs:
     defaults:
       run:
         shell: bash
+    outputs:
+      check_run_id: ${{ job.check_run_id }}
+      producing_attempt: ${{ github.run_attempt }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
     steps:
       - name: Check out the proposed source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1351,6 +1404,7 @@ jobs:
         run: npm run test:browser -- --fixture-root .release/browser/qualified --project firefox
         timeout-minutes: 45
       - name: Retain exact browser consumer qualification
+        id: upload
         uses: ./.github/actions/retain-artifact
         with:
           name: browser-consumer-firefox-${{ github.run_id }}-${{ github.run_attempt }}
@@ -1379,6 +1433,11 @@ jobs:
     defaults:
       run:
         shell: bash
+    outputs:
+      check_run_id: ${{ job.check_run_id }}
+      producing_attempt: ${{ github.run_attempt }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
     steps:
       - name: Check out the proposed source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1426,6 +1485,7 @@ jobs:
         run: npm run test:browser -- --fixture-root .release/browser/qualified --project webkit
         timeout-minutes: 45
       - name: Retain exact browser consumer qualification
+        id: upload
         uses: ./.github/actions/retain-artifact
         with:
           name: browser-consumer-webkit-${{ github.run_id }}-${{ github.run_attempt }}
@@ -1455,6 +1515,8 @@ jobs:
       run:
         shell: bash
     outputs:
+      check_run_id: ${{ job.check_run_id }}
+      producing_attempt: ${{ github.run_attempt }}
       coverage: ${{ steps.coverage.outputs.coverage }}
       artifact_id: ${{ steps.upload.outputs.artifact-id }}
       artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
@@ -1706,6 +1768,11 @@ jobs:
 
   required:
     name: Release / qualified
+    outputs:
+      check_run_id: ${{ job.check_run_id }}
+      producing_attempt: ${{ github.run_attempt }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
     env:
       OWLAPI_RUNTIME_MATRIX: ${{ needs.runtime_matrix.outputs.matrix }}
     if: ${{ !inputs.rc3_recovery && (!cancelled()) }}
@@ -1740,6 +1807,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      checks: read
       security-events: read
     defaults:
       run:
@@ -1775,6 +1843,7 @@ jobs:
           digest-mismatch: error
       - name: Bind exact managed CodeQL analyses and distributed inputs
         env:
+          QUALIFICATION_CHECK_RUN_ID: ${{ job.check_run_id }}
           NPM_EVIDENCE_CHECKPOINT: ${{ inputs.npm_evidence_checkpoint }}
           GH_TOKEN: ${{ github.token }}
           CORPUS_QUALIFICATION_ARTIFACT: ${{ inputs.corpus_qualification_artifact }}
@@ -1785,6 +1854,7 @@ jobs:
         run: node scripts/release-qualification-manifest.mjs
         timeout-minutes: ${{ (inputs.corpus_shadow || inputs.corpus_qualification_artifact != '') && 12 || 2 }}
       - name: Retain release qualification manifest
+        id: upload
         uses: ./.github/actions/retain-artifact
         with:
           name: release-qualification-${{ github.run_id }}-${{ github.run_attempt }}
@@ -1804,6 +1874,7 @@ jobs:
       id-token: write
     with:
       purpose: qualification
+      qualification_manifest_origin: ${{ format('{{"checkRunId":{0},"attempt":{1},"artifactId":{2},"artifactDigest":"sha256:{3}"}}', needs.required.outputs.check_run_id, needs.required.outputs.producing_attempt, needs.required.outputs.artifact_id, needs.required.outputs.artifact_digest) }}
 
   publication_preflight:
     if: ${{ !inputs.rc3_recovery && (!inputs.qualification_only) }}

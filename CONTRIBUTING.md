@@ -333,15 +333,26 @@ Jobs that qualify the candidate depend on that retained artifact.
 A successful run retains a versioned verification receipt and its original candidate artifact identity.
 After a normal merge into `main`, `CI / verification strategy` checks the receipt against GitHub's workflow, job, commit and artifact records.
 
+For receipt v7, the latest `CI / required` check for the exact PR head or main commit must succeed.
+Its required status context and GitHub Actions app ID 15368 remain the branch-protection interface.
+The reader checks the linked workflow run, attempt and native job against that check and opens the receipt ZIP by the artifact ID and SHA-256 in its `owlapi-ci-receipt-v1` notice.
+Distinct internal check-run IDs identify the original successful producers recorded by a `FULL` receipt, including each frozen runner and Node lane.
+The Actions job ID identifies that execution in the Jobs API and can differ from its check-run ID.
+In this direct path, internal job display names, artifact names, step labels, upload times and the order of native records are diagnostic.
+A `REUSED` main receipt still points to the original `FULL` receipt.
+
 Reuse requires identical merge parents, file tree and workflow, the same Ubuntu image and Node version, and retained unexpired evidence artifacts.
 
-Evidence has no blanket age limit; timestamps must be valid and no later than verification, and the receipt must not predate its workflow attempt.
+Evidence has no blanket age limit.
+Receipt v7 requires live artifacts at reuse and applies the current source and qualification policy.
+Historical v6 receipts also check that the receipt timestamp falls between the start of its workflow attempt and verification.
 `CI / required` reports whether qualification ran in this workflow or was reused, with the original run and candidate identity available in the strategy job summary.
 
 Missing or expired receipts, API/download errors, incomplete checks, mismatched inputs, squash/rebase merges and exceptional pushes select the complete original job graph.
 Only the receipt transport actions tolerate errors; test failures do not.
 An unavailable receipt upload therefore affects efficiency, not acceptance of a fully tested PR.
 Unrecognized receipt formats also use full qualification.
+The authenticated producing workflow selects the historical v6 contract when replaying its receipts.
 
 CodeQL's default-branch and PR scans and the separate release workflows retain their existing behavior.
 A reused CI candidate is not a release approval, and its artifact must not be substituted for the release workflow's required qualification or provenance.

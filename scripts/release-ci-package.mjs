@@ -24,6 +24,13 @@ import {
 } from "./package-identity.mjs";
 import { CANONICAL_NODE, CI_RUNTIME } from "./runtime-policy.mjs";
 import { UBUNTU } from "./ubuntu-runner.mjs";
+import {
+  assertNativeProducerArtifact,
+  assertNativeProducerBinding,
+  assertNativeProducerJob,
+  bindNativeProducerArtifact,
+  readNativeProducerJob,
+} from "./release-native-producer.mjs";
 import { jsonEquals, stableJson } from "./canonical-json.mjs";
 import { INSTALLED_TEST_SCRIPTS } from "./installed-consumer-fixtures.mjs";
 import {
@@ -370,6 +377,7 @@ export async function readRetainedCorpusConsumerLock({
   download,
   run,
   job,
+  nativeProducer,
   artifactId,
   artifactSha256,
   now,
@@ -385,21 +393,34 @@ export async function readRetainedCorpusConsumerLock({
   const proof = await read(`/actions/artifacts/${artifactId}`, {
     retryArtifact404: true,
   });
-  assert.ok(
-    proof.id === artifactId &&
-      proof.digest === `sha256:${artifactSha256}` &&
-      matchesLogicalArtifact(
-        proof.name,
-        `package-proof-${run.id}-${job.run_attempt}`,
-        {
-          run: run.id,
-          attempt: job.run_attempt,
-          legacy: true,
-        },
-      ),
-    "Corpus consumer lock is not the original package proof",
-  );
-  requireSameUpload(proof, run, job, uploadStep(expectedProofVersion), now);
+  if (nativeProducer !== undefined) {
+    assertNativeProducerJob(job, run, nativeProducer, UBUNTU.label);
+    assertNativeProducerArtifact(
+      proof,
+      run,
+      bindNativeProducerArtifact(nativeProducer, {
+        id: artifactId,
+        digest: `sha256:${artifactSha256}`,
+      }),
+      now,
+    );
+  } else {
+    assert.ok(
+      proof.id === artifactId &&
+        proof.digest === `sha256:${artifactSha256}` &&
+        matchesLogicalArtifact(
+          proof.name,
+          `package-proof-${run.id}-${job.run_attempt}`,
+          {
+            run: run.id,
+            attempt: job.run_attempt,
+            legacy: true,
+          },
+        ),
+      "Corpus consumer lock is not the original package proof",
+    );
+    requireSameUpload(proof, run, job, uploadStep(expectedProofVersion), now);
+  }
   if (expectedProofVersion === 2) {
     const packageProof = await readProducerPackageProof({
       download,
@@ -434,33 +455,55 @@ export async function readRetainedCorpusConsumerLock({
   };
 }
 
-/** Authenticate the split candidate and proof from the same native producer job.
- * Returns only descriptions for handoff. The graph and lock bytes stay at the
- * original artifact for the fresh assurance reader.
- */
-export async function verifyReleaseCiPackage({
-  source,
-  client,
+/** Use the producer job and two upload pointers from the same trusted receipt. */
+export async function readBoundPackageOrigin({
   read,
-  download,
-  audit,
+  run,
+  producer,
+  candidate,
+  packageProof,
+  candidateArtifact,
   now = Date.now(),
-  expectedProofVersion = QUALIFICATION_POLICY.producerPackageProofVersion,
-  runtimeMatrix = FROZEN_RUNTIME_MATRIX,
-  npmCli,
-  platform,
-  materialOptions,
-  expectedSourceLockSha256,
-  prepareMaterial,
+}) {
+  assert.ok(producer, "Missing original native candidate producer");
+  assert.ok(
+    candidate && packageProof,
+    "Missing candidate or package proof pointer",
+  );
+  const candidateBinding = bindNativeProducerArtifact(producer, candidate);
+  const proofBinding = bindNativeProducerArtifact(producer, packageProof);
+  assertNativeProducerBinding(candidateBinding, run);
+  assertNativeProducerBinding(proofBinding, run);
+  assert.notEqual(
+    candidate.id,
+    packageProof.id,
+    "Candidate and proof must be separate artifacts",
+  );
+  const [job, bundle, proof] = await Promise.all([
+    readNativeProducerJob({
+      read,
+      run,
+      binding: producer,
+      runner: UBUNTU.label,
+    }),
+    candidateArtifact ??
+      read(`/actions/artifacts/${candidate.id}`, { retryArtifact404: true }),
+    read(`/actions/artifacts/${packageProof.id}`, { retryArtifact404: true }),
+  ]);
+  assertNativeProducerArtifact(bundle, run, candidateBinding, now);
+  assertNativeProducerArtifact(proof, run, proofBinding, now);
+  return { job, attempt: producer.attempt, candidate: bundle, proof };
+}
+
+async function readLegacyPackageOrigin({
+  source,
+  read,
+  runtimeMatrix,
+  now,
+  expectedProofVersion,
+  versionStem,
 }) {
   const { run, candidate, receipt, observed } = source;
-  if (expectedProofVersion === QUALIFICATION_POLICY.producerPackageProofVersion)
-    assert.equal(
-      receipt.policySha256,
-      qualificationPolicySha256(runtimeMatrix),
-      "CI receipt does not select the current producer proof policy",
-    );
-  const versionStem = PACKAGE_FILE_STEM + "-" + PACKAGE_VERSION;
   const attempt = artifactProducingAttempt(
     candidate.name,
     `${versionStem}-candidate-${run.id}-`,
@@ -517,6 +560,55 @@ export async function verifyReleaseCiPackage({
     now,
   );
   requireSameUpload(proof, run, job, uploadStep(expectedProofVersion), now);
+  return { attempt, job, candidate, proof };
+}
+
+/** Authenticate the split candidate and proof from the same native producer job.
+ * Returns only descriptions for handoff. The graph and lock bytes stay at the
+ * original artifact for the fresh assurance reader.
+ */
+export async function verifyReleaseCiPackage({
+  source,
+  client,
+  read,
+  download,
+  audit,
+  now = Date.now(),
+  expectedProofVersion = QUALIFICATION_POLICY.producerPackageProofVersion,
+  runtimeMatrix = FROZEN_RUNTIME_MATRIX,
+  npmCli,
+  platform,
+  materialOptions,
+  expectedSourceLockSha256,
+  prepareMaterial,
+}) {
+  const { run, receipt } = source;
+  if (expectedProofVersion === QUALIFICATION_POLICY.producerPackageProofVersion)
+    assert.equal(
+      receipt.policySha256,
+      qualificationPolicySha256(runtimeMatrix, receipt.schemaVersion),
+      "CI receipt does not select the current producer proof policy",
+    );
+  const versionStem = PACKAGE_FILE_STEM + "-" + PACKAGE_VERSION;
+  const { attempt, job, candidate, proof } =
+    receipt.schemaVersion === 7
+      ? await readBoundPackageOrigin({
+          read,
+          run,
+          producer: receipt.nativeProducers?.candidate,
+          candidate: receipt.candidate,
+          packageProof: receipt.packageProof,
+          candidateArtifact: source.candidate,
+          now,
+        })
+      : await readLegacyPackageOrigin({
+          source,
+          read,
+          runtimeMatrix,
+          now,
+          expectedProofVersion,
+          versionStem,
+        });
 
   const tarName = versionStem + ".tgz";
   const sbomName = versionStem + ".cdx.json";

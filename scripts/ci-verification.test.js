@@ -53,6 +53,7 @@ import {
 import { contractReport } from "./fixtures/owl-contract-report.mjs";
 import {
   CI_JOB_NAMES,
+  FROZEN_RUNTIME_MATRIX,
   assertQualificationRecord,
   hostedCiJobNames,
   qualificationPolicySha256,
@@ -64,6 +65,14 @@ import {
   JAVA_REFERENCE_POLICY_SHA256,
 } from "./java-reference-state.mjs";
 
+// These fixtures exercise the v6 GitHub Actions protocol from the last pre-binding controller.
+const legacyWorkflow = "d39ad77108bb38dd28450ef156e20599b917e388";
+const checkLegacyRecord = (record) =>
+  assertQualificationRecord(
+    record,
+    qualificationPolicySha256(FROZEN_RUNTIME_MATRIX, 6),
+    { schemaVersion: 6 },
+  );
 const hash = (letter) => letter.repeat(40);
 const jsonClone = (value) => JSON.parse(JSON.stringify(value));
 const now = Date.parse("2026-09-29T18:00:00Z");
@@ -138,7 +147,7 @@ const fixture = () => {
   const snapshot = {
     commit: hash("c"),
     tree: hash("e"),
-    workflow: hash("f"),
+    workflow: legacyWorkflow,
     parents: [hash("a"), hash("b")],
   };
   const common = {
@@ -421,7 +430,7 @@ const mainFixture = async (reused, partialOrigin = false) => {
     [`/git/trees/${hash("5")}`]: {
       sha: hash("5"),
       truncated: false,
-      tree: [{ path: "ci.yml", type: "blob", sha: hash("f") }],
+      tree: [{ path: "ci.yml", type: "blob", sha: legacyWorkflow }],
     },
     "/actions/runs/200/jobs?filter=latest&per_page=100": {
       total_count: hostedCiJobNames(reused ? "REUSED" : "FULL").length,
@@ -741,7 +750,7 @@ describe("exact landed-main qualification and direct original execution", () => 
     for (const check of Object.values(f.record.checks))
       check.inputs.hostSha256 = evidenceFingerprint(f.record.source.host);
     // The local envelope is consistent; only original readback exposes the forgery.
-    expect(() => assertQualificationRecord(f.record)).not.toThrow();
+    expect(() => checkLegacyRecord(f.record)).not.toThrow();
     await expect(validateBase(f)).rejects.toThrow(/original/u);
   });
   test("reused main keeps direct check-producing attempts from a partial PR rerun", async () => {
@@ -983,7 +992,7 @@ describe("read-only release dispatch CI admission", () => {
   test("release readback uses the explicit matrix for receipt policy and original native lanes", async () => {
     const f = await dispatch(true, true);
     const { matrix } = consumerRuntimeFixture();
-    const policySha256 = qualificationPolicySha256(matrix);
+    const policySha256 = qualificationPolicySha256(matrix, 6);
     for (const record of [f.record, f.receipt]) {
       record.policySha256 = policySha256;
       for (const check of Object.values(record.checks))
@@ -1559,9 +1568,7 @@ describe("reuse of complete PR integration", () => {
     );
     expect(record.javaReference).toEqual(f.receipt.javaReference);
     delete record.source.host;
-    expect(() => assertQualificationRecord(record)).toThrow(
-      /original PR proof/u,
-    );
+    expect(() => checkLegacyRecord(record)).toThrow(/original PR proof/u);
   });
   test.each([
     ["os", "Windows"],

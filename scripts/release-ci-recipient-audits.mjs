@@ -4,6 +4,7 @@ import { releaseJobs } from "./release-audit-job.mjs";
 import { createRequire } from "node:module";
 import { canonicalJson, jsonEquals, stableJson } from "./canonical-json.mjs";
 import { CI_JOB_NAMES } from "./ci-qualification.mjs";
+import { consumerRuntimeRole } from "./ci-producer-bindings.mjs";
 import { validateRuntimeReports } from "./aggregate-consumer-runtimes.mjs";
 import {
   readStandalonePortabilityProof,
@@ -32,6 +33,10 @@ import { readRunArtifacts } from "./github-evidence-reader.mjs";
 import { sha256Buffer } from "./release-file-utils.mjs";
 import { REPOSITORY, REPOSITORY_ID } from "./release-identity.mjs";
 import { readQualifiedZip, requireSameUpload } from "./release-ci-package.mjs";
+import {
+  assertNativeProducerBinding,
+  readNativeProducerArtifact,
+} from "./release-native-producer.mjs";
 import { assertConsistentArchives } from "./release-resolution-proof.mjs";
 import { downloadReleaseArtifact } from "./release-approvals.mjs";
 import { CANONICAL_NODE, CI_RUNTIME } from "./runtime-policy.mjs";
@@ -87,6 +92,7 @@ function observationRoster(workflow, runId, matrix) {
   const name = (id) => CI_JOB_NAMES[id].replace(/^CI /u, `${workflow} `);
   return [
     ...matrix.include.map((lane) => ({
+      role: consumerRuntimeRole(lane.runner, lane.node),
       name: `${name("consumer_runtimes")} / Consumer / ${lane.runner} / Node ${lane.node}`,
       prefix: `consumer-runtime-${lane.runner}-${lane.node}-attempt-`,
       step: "Retain the actual consumer lane evidence",
@@ -102,12 +108,14 @@ function observationRoster(workflow, runId, matrix) {
     })),
     ...Object.entries(standalonePortabilityRuntimes).map(([id, runtime]) => ({
       ...runtime,
+      role: id,
       name: name(id),
       prefix: `standalone-portability-${id}-${runId}-`,
       step: STANDALONE_PORTABILITY_UPLOAD,
       standalone: id,
     })),
     ...BROWSER_PROJECTS.map((project) => ({
+      role: `browser_${project}`,
       name: name(`browser_${project}`),
       prefix: `browser-consumer-${project}-${runId}-`,
       step: "Retain exact browser consumer qualification",
@@ -117,6 +125,7 @@ function observationRoster(workflow, runId, matrix) {
       npm: CI_RUNTIME.npm,
     })),
     {
+      role: "owl_contract",
       name: name("owl_contract"),
       prefix: `owl-contract-${runId}-`,
       step: "Retain exact installed OWL contract proof",
@@ -162,40 +171,12 @@ function selectCli(version) {
   }).npmCli;
 }
 
-/** Resolve only trusted native jobs and their exact disclosed ZIP members. No
- * advisory request is made here. `checkpoint` may carry an authorized exact
- * original ZIP when Actions storage has expired. The artifact metadata and
- * native producing execution still have to authenticate the same original. */
-export async function readCiRecipientAuditInputs({
-  client,
-  run,
-  workflow,
-  matrix,
-  candidate,
-  source,
-  checkpoint,
-  now = Date.now(),
-  npmCliForVersion = selectCli,
-  materialOptions,
-  qualifiedResolutions = [],
-  download = (artifact, maximum) =>
-    downloadReleaseArtifact(client, artifact, maximum),
-}) {
-  validateRun(run, source, workflow, candidate);
-  validateFrozenMatrix(matrix);
-  const roster = observationRoster(workflow, run.id, matrix);
+async function legacyRecipientUploads(client, run, roster, checkpoint, now) {
   const latest = indexNativeJobs(await releaseJobs(client, run.id), run);
   for (const item of roster) requireJob(latest.get(item.name), item);
   const inventory = await readRunArtifacts((path) => client.read(path), run.id);
   const attempts = new Map();
-  const tools = new Map();
-  const reports = [];
-  const originalAttempts = new Map();
-  const results = [];
-  const resolutions = [];
-  let material;
-  const candidateArtifact = { id: candidate.id, digest: candidate.digest };
-  for (const item of roster) {
+  return async (item) => {
     const finalJob = latest.get(item.name);
     const matches = [];
     for (const listed of inventory) {
@@ -237,6 +218,102 @@ export async function readCiRecipientAuditInputs({
       );
     const archivedBytes = checkpoint?.files?.get(`artifact-${artifact.id}.zip`);
     requireSameUpload(artifact, run, job, item.step, now, { archivedBytes });
+    return { artifact, job, attempt, archivedBytes };
+  };
+}
+
+function boundRecipientUploads({
+  client,
+  run,
+  roster,
+  nativeProducers,
+  candidate,
+  checkpoint,
+  now,
+}) {
+  assert.ok(
+    nativeProducers &&
+      typeof nativeProducers === "object" &&
+      !Array.isArray(nativeProducers),
+    "Missing exact native recipient producer roster",
+  );
+  assert.deepEqual(
+    Object.keys(nativeProducers).sort(),
+    ["candidate", ...roster.map(({ role }) => role)].sort(),
+    "Native recipient producer roster differs from the frozen policy",
+  );
+  const bindings = roster.map(({ role }) => nativeProducers[role]);
+  for (const binding of bindings) assertNativeProducerBinding(binding, run);
+  assert.equal(
+    new Set([candidate.id, ...bindings.map(({ artifactId }) => artifactId)])
+      .size,
+    bindings.length + 1,
+    "Duplicate native recipient artifact",
+  );
+  assert.equal(
+    new Set([
+      nativeProducers.candidate?.checkRunId,
+      ...bindings.map(({ checkRunId }) => checkRunId),
+    ]).size,
+    bindings.length + 1,
+    "Duplicate native recipient producer",
+  );
+  return ({ role, runner }) =>
+    readNativeProducerArtifact({
+      read: (path, options) => client.read(path, options),
+      run,
+      binding: nativeProducers[role],
+      runner,
+      checkpoint,
+      now,
+    });
+}
+
+/** Resolve only trusted native jobs and their exact disclosed ZIP members. No
+ * advisory request is made here. `checkpoint` may carry an authorized exact
+ * original ZIP when Actions storage has expired. The artifact metadata and
+ * native producing execution still have to authenticate the same original. */
+export async function readCiRecipientAuditInputs({
+  client,
+  run,
+  workflow,
+  matrix,
+  candidate,
+  source,
+  nativeProducers,
+  checkpoint,
+  now = Date.now(),
+  npmCliForVersion = selectCli,
+  materialOptions,
+  qualifiedResolutions = [],
+  download = (artifact, maximum) =>
+    downloadReleaseArtifact(client, artifact, maximum),
+}) {
+  validateRun(run, source, workflow, candidate);
+  validateFrozenMatrix(matrix);
+  const roster = observationRoster(workflow, run.id, matrix);
+  const originalUpload =
+    nativeProducers === undefined
+      ? await legacyRecipientUploads(client, run, roster, checkpoint, now)
+      : boundRecipientUploads({
+          client,
+          run,
+          roster,
+          nativeProducers,
+          candidate,
+          checkpoint,
+          now,
+        });
+  const tools = new Map();
+  const reports = [];
+  const originalAttempts = new Map();
+  const results = [];
+  const resolutions = [];
+  let material;
+  const candidateArtifact = { id: candidate.id, digest: candidate.digest };
+  for (const item of roster) {
+    const { artifact, job, attempt, archivedBytes } =
+      await originalUpload(item);
     const members = await readQualifiedZip(
       archivedBytes ? async () => archivedBytes : download,
       artifact,

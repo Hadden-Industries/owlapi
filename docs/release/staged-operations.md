@@ -20,6 +20,17 @@ It requires the native dispatch environment, its frozen runtime matrix and a Git
 The main receipt binds source, dependency policy, Java and OWL coverage, and the browser, source, portability and consumer job verdicts.
 The original candidate and package-proof ZIPs bind the packed documentation, tarball, SBOM, sums, exact producer and recipient locks and graphs, and their pre-execution decisions.
 Retain the originating artifact IDs and earliest expiry.
+
+Promotion from CI receipt v7 starts from the protected `CI / required` check and its original upload notice.
+The release workflow's `required` job passes its manifest check-run ID, attempt, artifact ID and digest directly to the protected advisory evaluator.
+Staging starts from the owner-approved manifest SHA-256 and verifies the native manifest job before passing the same binding to the advisory reader.
+The stage reader uses the manifest's logical coordinate to find the original upload when the intent supplies its SHA-256.
+For directly bound package and recipient proofs, the readers check the original successful execution, its runner, and the ZIP's native ID and digest.
+Internal job display names, artifact naming and order in provider inventories, step labels and upload time windows are diagnostic on these paths.
+Provider scope, protected source, receipt freshness and expiry, advisory signatures, and the exact ZIP contents remain required.
+Other release checks keep their own policies, including native timing for npm measurement, advisory and writer evidence.
+Historical qualification receipts keep the lookup and timing rules of their producing controller.
+
 For an earlier promoted manifest that carries only the matrix digest, include the original frozen matrix as `runtime-matrix.json` in the signed checkpoint.
 The reader verifies it against the recorded digest while preserving the original manifest bytes.
 The protected advisory evaluator and the stage reader derive the CI policy from that authenticated matrix.
@@ -310,7 +321,9 @@ Store disclosure-cleared original ZIPs in `artifact-ID.zip`.
 For a delayed seal, keep the qualification advisory upload identified by the native stage journal.
 Its signed recovery member `audit-origin-RUN-ATTEMPT.json` contains the original `run`, `job` and `artifact` API records and refers to the same `artifact-ID.zip`.
 Sealing can reopen that exact decision even after GitHub removes the original qualification listing.
-For the promoted CI candidate and its package proof, also retain the original producer job response as `producer`.
+Also retain the original native job response as `producer` for the directly bound qualification manifest, its candidate and its package proof, and for historical promoted CI candidates and package proofs.
+Use the producing attempt in each origin filename when a later attempt reuses the upload.
+Keep the native Actions job ID and its associated check-run URL in that original response.
 Preserve `public-run-origin.json` with the final native `run`, `latestJobs`, original `attempts` job inventories keyed by attempt, and original `artifacts` inventory.
 Successful lanes from earlier attempts keep their original timed job execution and artifact identity when other lanes rerun.
 After expiry the reader checks those original identities and bytes in the owner-signed checkpoint.

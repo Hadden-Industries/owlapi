@@ -7,6 +7,8 @@ import { UBUNTU } from "./ubuntu-runner.mjs";
 import { WINDOWS } from "./windows-runner.mjs";
 import { MACOS } from "./macos-runner.mjs";
 import { CI_RUNTIME } from "./runtime-policy.mjs";
+import { standalonePortabilityRuntimes } from "./consumer-runtime-matrix.mjs";
+import { consumerRuntimeRole } from "./ci-producer-bindings.mjs";
 
 const { matrix } = consumerRuntimeFixture({ newerPatches: false });
 const source = { runId: 101, attempt: 2, commit: "a".repeat(40) };
@@ -28,6 +30,182 @@ const candidate = {
   tarball,
   tarballSha256: sha256Buffer(tarball),
 };
+
+function boundFixture() {
+  const first = matrix.include[0];
+  const firstRole = consumerRuntimeRole(first.runner, first.node);
+  const roles = [
+    ...matrix.include.map(({ runner, node }) =>
+      consumerRuntimeRole(runner, node),
+    ),
+    ...Object.keys(standalonePortabilityRuntimes),
+    "browser_chromium",
+    "browser_firefox",
+    "browser_webkit",
+    "owl_contract",
+  ];
+  const binding = {
+    checkRunId: 800,
+    attempt: 1,
+    artifactId: 812,
+    artifactDigest: `sha256:${"c".repeat(64)}`,
+  };
+  const nativeProducers = Object.fromEntries([
+    ...roles
+      .map((role, index) => [
+        role,
+        index === 0
+          ? binding
+          : {
+              ...binding,
+              checkRunId: 900 + index,
+              artifactId: 2000 + index,
+            },
+      ])
+      .reverse(),
+    ["candidate", { checkRunId: 700, attempt: 1 }],
+  ]);
+  const job = {
+    name: "Original retained lane, renamed",
+    id: binding.checkRunId,
+    check_run_url: `https://api.github.com/repos/${REPOSITORY}/check-runs/${binding.checkRunId}`,
+    run_attempt: 1,
+    run_id: run.id,
+    head_sha: run.head_sha,
+    runner_id: 14,
+    status: "completed",
+    conclusion: "success",
+    labels: [first.runner],
+    steps: [
+      {
+        name: "Renamed proof upload",
+        started_at: "2026-11-26T10:00:00Z",
+        completed_at: "2026-11-26T10:00:01Z",
+      },
+    ],
+  };
+  const artifact = {
+    id: binding.artifactId,
+    name: "original-native-zip-renamed",
+    digest: binding.artifactDigest,
+    size_in_bytes: 100,
+    expired: false,
+    expires_at: "2027-02-26T10:00:00Z",
+    created_at: "2026-11-26T10:00:02Z",
+    workflow_run: {
+      id: run.id,
+      head_sha: run.head_sha,
+      repository_id: REPOSITORY_ID,
+      head_repository_id: REPOSITORY_ID,
+    },
+  };
+  const reads = [];
+  const downloads = [];
+  return {
+    firstRole,
+    nativeProducers,
+    job,
+    artifact,
+    reads,
+    downloads,
+    invoke: () =>
+      readCiRecipientAuditInputs({
+        client: {
+          read: async (path) => {
+            reads.push(path);
+            if (path === "/actions/jobs/800") return job;
+            if (
+              path ===
+              "/actions/runs/" + run.id + "/attempts/1/jobs?per_page=100&page=1"
+            )
+              return { total_count: 1, jobs: [job] };
+            if (path === "/actions/artifacts/812") return artifact;
+            throw new Error("Unexpected native read " + path);
+          },
+        },
+        run,
+        workflow: "Release",
+        matrix,
+        candidate,
+        source,
+        nativeProducers,
+        download: async (original) => {
+          downloads.push(original.id);
+          throw new Error("Authenticated ZIP reached content verification");
+        },
+        now: Date.parse("2026-11-26T10:01:00Z"),
+      }),
+  };
+}
+
+test("reopens the bound lane by native coordinates despite renamed displays, key ordering and skew", async () => {
+  const f = boundFixture();
+  await expect(f.invoke()).rejects.toThrow(
+    "Authenticated ZIP reached content verification",
+  );
+  expect(f.reads).toEqual(["/actions/jobs/800", "/actions/artifacts/812"]);
+  expect(f.downloads).toEqual([812]);
+});
+
+test("rejects a missing bound lane before reading native metadata", async () => {
+  const f = boundFixture();
+  delete f.nativeProducers[f.firstRole];
+  await expect(f.invoke()).rejects.toThrow(/producer roster differs/iu);
+  expect(f.reads).toEqual([]);
+});
+
+test.each([
+  [
+    "failed job",
+    (f) => {
+      f.job.conclusion = "failure";
+    },
+    /did not complete successfully/iu,
+  ],
+  [
+    "substituted job",
+    (f) => {
+      f.job.check_run_url += "1";
+    },
+    /Missing or ambiguous original native producer job/iu,
+  ],
+  [
+    "foreign runner",
+    (f) => {
+      f.job.labels = [WINDOWS.label];
+    },
+    /unexpected native producer runner/iu,
+  ],
+  [
+    "substituted attempt",
+    (f) => {
+      f.job.run_attempt = 2;
+    },
+    /bound execution/iu,
+  ],
+  [
+    "substituted ZIP",
+    (f) => {
+      f.artifact.digest = candidate.digest;
+    },
+    /producer acknowledgement/iu,
+  ],
+  [
+    "foreign run",
+    (f) => {
+      f.artifact.workflow_run.id++;
+    },
+    /another run or source/iu,
+  ],
+])(
+  "rejects %s before downloading the bound recipient ZIP",
+  async (_label, mutate, reason) => {
+    const f = boundFixture();
+    mutate(f);
+    await expect(f.invoke()).rejects.toThrow(reason);
+    expect(f.downloads).toEqual([]);
+  },
+);
 
 test("required recipient audit inputs cannot disappear from an active protected release run", async () => {
   await expect(

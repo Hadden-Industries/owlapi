@@ -15,6 +15,10 @@ on:
         required: true
         type: string
     outputs:
+      check_run_id:
+        value: ${{ jobs.produce.outputs.check_run_id }}
+      producing_attempt:
+        value: ${{ jobs.produce.outputs.producing_attempt }}
       artifact_id:
         value: ${{ jobs.produce.outputs.artifact_id }}
       proof_id:
@@ -45,6 +49,8 @@ jobs:
       run:
         shell: bash
     outputs:
+      check_run_id: ${{ job.check_run_id }}
+      producing_attempt: ${{ github.run_attempt }}
       artifact_id: ${{ steps.upload.outputs.artifact-id }}
       artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
       proof_id: ${{ steps.proof.outputs.artifact-id }}

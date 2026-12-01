@@ -12,6 +12,12 @@ import { WINDOWS } from "./windows-runner.mjs";
 import { MACOS } from "./macos-runner.mjs";
 import { captureConsumerSources } from "./consumer-source-snapshot.mjs";
 import { javaReferenceFromNeeds } from "./java-reference-state.mjs";
+import { projectNativeProducers } from "./ci-producer-bindings.mjs";
+import {
+  readDirectCiReceipt,
+  readDirectCiJobs,
+  readDirectCiRun,
+} from "./ci-receipt-origin.mjs";
 import {
   requireSuccessfulJobs,
   requireCiJobs,
@@ -21,7 +27,7 @@ import {
   FROZEN_RUNTIME_MATRIX,
   hostedCiJobNames,
   CHECK_JOBS,
-  QUALIFICATION_POLICY_SHA256,
+  ciQualificationSchemaVersion,
   assertQualificationRecord,
   createQualificationChecks,
   coverageFromNeeds,
@@ -160,6 +166,7 @@ export const createVerificationReceipt = ({
   context,
   needs,
   now = Date.now(),
+  runtimeMatrix = FROZEN_RUNTIME_MATRIX,
 }) => {
   requireSuccessfulJobs("ci", needs);
   const { event, snapshot } = context;
@@ -196,40 +203,69 @@ export const createVerificationReceipt = ({
     runAttempt: context.runAttempt,
     commit: snapshot.commit,
   });
-  return assertQualificationRecord({
-    schemaVersion: 6,
-    role: "PR",
-    mode: "FULL",
-    sourceMode: "FULL",
-    repository: context.repository,
-    repositoryId: context.repositoryId,
-    runId: context.runId,
-    runAttempt: context.runAttempt,
-    pullRequest: event.number,
-    recordedAt: new Date(now).toISOString(),
-    snapshot,
-    host: context.host,
-    jobs: CI_JOB_NAMES,
-    candidate,
-    ...originalPackageProof(needs.candidate.outputs),
-    policySha256: QUALIFICATION_POLICY_SHA256,
-    checks: createQualificationChecks({ context, evidence, role: "PR" }),
-    source: null,
-    javaReference: javaReferenceFromNeeds(needs, {
+  return finishCiRecord(
+    {
       role: "PR",
       mode: "FULL",
+      sourceMode: "FULL",
+      repository: context.repository,
+      repositoryId: context.repositoryId,
       runId: context.runId,
       runAttempt: context.runAttempt,
-      commit: snapshot.commit,
-    }),
-  });
+      pullRequest: event.number,
+      recordedAt: new Date(now).toISOString(),
+      snapshot,
+      host: context.host,
+      candidate,
+      ...originalPackageProof(needs.candidate.outputs),
+      source: null,
+      javaReference: javaReferenceFromNeeds(needs, {
+        role: "PR",
+        mode: "FULL",
+        runId: context.runId,
+        runAttempt: context.runAttempt,
+        commit: snapshot.commit,
+      }),
+    },
+    { context, needs, runtimeMatrix, evidence },
+  );
 };
+
+function finishCiRecord(record, { context, needs, runtimeMatrix, evidence }) {
+  const schemaVersion = ciQualificationSchemaVersion(context.snapshot.workflow);
+  const policySha256 = qualificationPolicySha256(runtimeMatrix, schemaVersion);
+  const result = {
+    schemaVersion,
+    ...record,
+    policySha256,
+    checks: createQualificationChecks({
+      context,
+      evidence,
+      role: record.role,
+      original: record.source,
+      policySha256,
+    }),
+  };
+  if (schemaVersion === 6) result.jobs = CI_JOB_NAMES;
+  else if (record.mode === "FULL")
+    result.nativeProducers = projectNativeProducers(needs, {
+      runtimeMatrix,
+      runAttempt: record.runAttempt,
+      candidate: record.candidate,
+      packageProof: record.packageProof,
+    });
+  return assertQualificationRecord(result, policySha256, {
+    schemaVersion,
+    runtimeMatrix,
+  });
+}
 
 /** Seed exact landed-main lineage after fresh FULL execution or verified ordinary reuse. */
 export const createMainQualification = ({
   context,
   needs,
   now = Date.now(),
+  runtimeMatrix = FROZEN_RUNTIME_MATRIX,
 }) => {
   const accepted = requireCiJobs(needs, {
     eventName: context.eventName,
@@ -237,6 +273,8 @@ export const createMainQualification = ({
     runId: context.runId,
     runAttempt: context.runAttempt,
     sha: context.sha,
+    runtimeMatrix,
+    expectedWorkflow: context.snapshot.workflow,
   });
   requireFact(
     ((context.eventName === "push" &&
@@ -256,7 +294,11 @@ export const createMainQualification = ({
   );
   const origin =
     accepted.mode === "REUSED"
-      ? qualifiedSourceFromOutputs(accepted.source)
+      ? qualifiedSourceFromOutputs(
+          accepted.source,
+          runtimeMatrix,
+          context.snapshot.workflow,
+        )
       : null;
   if (origin)
     requireFact(
@@ -295,48 +337,42 @@ export const createMainQualification = ({
     id: Number(needs.candidate.outputs.artifact_id),
     digest: `sha256:${needs.candidate.outputs.artifact_digest}`,
   };
-  return assertQualificationRecord({
-    schemaVersion: 6,
-    role: "MAIN",
-    mode: accepted.mode,
-    sourceMode: "FULL",
-    repository: context.repository,
-    repositoryId: context.repositoryId,
-    runId: context.runId,
-    runAttempt: context.runAttempt,
-    pullRequest: null,
-    recordedAt: new Date(now).toISOString(),
-    snapshot: context.snapshot,
-    host: context.host,
-    jobs: CI_JOB_NAMES,
-    candidate,
-    ...(origin
-      ? { packageProof: origin.packageProof }
-      : originalPackageProof(needs.candidate.outputs)),
-    policySha256: QUALIFICATION_POLICY_SHA256,
-    checks: createQualificationChecks({
-      context,
-      evidence,
+  return finishCiRecord(
+    {
       role: "MAIN",
-      original: source,
-    }),
-    source,
-    javaReference: origin
-      ? origin.javaReference === null
-        ? null
-        : {
-            ...origin.javaReference,
-            seedRequested: false,
-            publication: null,
-          }
-      : javaReferenceFromNeeds(needs, {
-          role: "MAIN",
-          mode: "FULL",
-          runId: context.runId,
-          runAttempt: context.runAttempt,
-          commit: context.snapshot.commit,
-        }),
-  });
+      mode: accepted.mode,
+      sourceMode: "FULL",
+      repository: context.repository,
+      repositoryId: context.repositoryId,
+      runId: context.runId,
+      runAttempt: context.runAttempt,
+      pullRequest: null,
+      recordedAt: new Date(now).toISOString(),
+      snapshot: context.snapshot,
+      host: context.host,
+      candidate,
+      ...(origin
+        ? { packageProof: origin.packageProof }
+        : originalPackageProof(needs.candidate.outputs)),
+      source,
+      javaReference: origin
+        ? origin.javaReference === null
+          ? null
+          : {
+              ...origin.javaReference,
+              seedRequested: false,
+              publication: null,
+            }
+        : javaReferenceFromNeeds(needs, {
+            role: "MAIN",
+            mode: "FULL",
+            runId: context.runId,
+            runAttempt: context.runAttempt,
+            commit: context.snapshot.commit,
+          }),
+    },
+    { context, needs, runtimeMatrix, evidence },
+  );
 };
 
 const assertPush = (context) => {
@@ -370,7 +406,7 @@ const assertOrdinaryMerge = ({ sha: landed, snapshot, host }) =>
     "Not an eligible single normal main merge.",
   );
 
-const assertRun = (run, context, pr, now) => {
+const assertRun = (run, context, pr, now, direct = false) => {
   requireFact(
     id(run.id) &&
       id(run.run_attempt) &&
@@ -381,7 +417,7 @@ const assertRun = (run, context, pr, now) => {
       run.head_sha === pr.head.sha &&
       sameRepository(run.repository, context) &&
       sameRepository(run.head_repository, context) &&
-      Date.parse(run.created_at) <= now,
+      (direct || Date.parse(run.created_at) <= now),
     "Source workflow has invalid timing, is incomplete, unsuccessful or from a different source.",
   );
 };
@@ -434,6 +470,17 @@ async function selectMergedProof({ context, read, now }) {
     "No unique merged PR matches this integration.",
   );
   const pr = matching[0];
+  if (ciQualificationSchemaVersion(context.snapshot.workflow) === 7) {
+    const selection = await readDirectCiReceipt({
+      context,
+      read,
+      sha: pr.head.sha,
+      role: "pr",
+      now,
+    });
+    assertRun(selection.run, context, pr, now, true);
+    return { pr, ...selection };
+  }
   const runs = await read(
     `/actions/workflows/ci.yml/runs?event=pull_request&head_sha=${pr.head.sha}&per_page=100`,
   );
@@ -481,8 +528,25 @@ async function selectMergedProof({ context, read, now }) {
 
 export const verifyIntegrationProof = async (options) => {
   assertPush(options.context);
+  if (ciQualificationSchemaVersion(options.context.snapshot.workflow) === 7) {
+    // The selection crosses CI steps on disk. Reopen its protected root before
+    // interpreting the downloaded bytes or trusting any producer coordinates.
+    const selection = await selectVerificationProof(options);
+    assertSameReceipt(selection, options.selection);
+    return (await verifyMergedProof({ ...options, selection })).outputs;
+  }
   return (await verifyMergedProof(options)).outputs;
 };
+
+function assertSameReceipt(current, selected) {
+  requireFact(
+    current.run.id === selected.run.id &&
+      current.run.run_attempt === selected.run.run_attempt &&
+      current.artifact.id === selected.artifact.id &&
+      current.artifact.digest === selected.artifact.digest,
+    "Selected qualification differs from the current protected receipt.",
+  );
+}
 
 async function verifyMergedProof({
   context,
@@ -494,13 +558,17 @@ async function verifyMergedProof({
   jobObservation,
   releaseAdmission = false,
   runtimeMatrix = FROZEN_RUNTIME_MATRIX,
-  policySha256 = qualificationPolicySha256(runtimeMatrix),
+  policySha256,
 }) {
   assertOrdinaryMerge(context);
+  const schemaVersion = ciQualificationSchemaVersion(context.snapshot.workflow);
+  const direct = schemaVersion === 7;
+  const policy =
+    policySha256 ?? qualificationPolicySha256(runtimeMatrix, schemaVersion);
   const { pr, artifact } = selection;
   // Re-read mutable run state after download, including its latest attempt.
   const run = await read(`/actions/runs/${selection.run.id}`);
-  assertRun(run, context, pr, now);
+  assertRun(run, context, pr, now, direct);
   requireFact(
     run.run_attempt === selection.run.run_attempt,
     "Source workflow was rerun during verification.",
@@ -508,17 +576,19 @@ async function verifyMergedProof({
   const currentArtifact = await read(`/actions/artifacts/${artifact.id}`);
   assertArtifact(currentArtifact, run, context, now);
   requireFact(
-    currentArtifact.digest === artifact.digest &&
-      currentArtifact.name === artifact.name &&
-      matchesLogicalArtifact(currentArtifact.name, receiptName(run), {
-        run: run.id,
-        attempt: run.run_attempt,
-        legacy: true,
-      }),
+    currentArtifact.id === artifact.id &&
+      currentArtifact.digest === artifact.digest &&
+      (direct ||
+        (currentArtifact.name === artifact.name &&
+          matchesLogicalArtifact(currentArtifact.name, receiptName(run), {
+            run: run.id,
+            attempt: run.run_attempt,
+            legacy: true,
+          }))),
     "Receipt artifact identity changed.",
   );
   const recordedAt = Date.parse(receipt.recordedAt);
-  assertQualificationRecord(receipt, policySha256);
+  assertQualificationRecord(receipt, policy, { schemaVersion, runtimeMatrix });
   requireFact(
     isDeepStrictEqual(
       receipt.checks.owl_contract.evidence.consumerSources,
@@ -527,18 +597,16 @@ async function verifyMergedProof({
     "Consumer source pins differ; fresh qualification is required.",
   );
   requireFact(
-    receipt.schemaVersion === 6 &&
-      receipt.role === "PR" &&
+    receipt.role === "PR" &&
       receipt.mode === "FULL" &&
       receipt.repository === context.repository &&
       receipt.repositoryId === context.repositoryId &&
       receipt.runId === run.id &&
       receipt.runAttempt === run.run_attempt &&
       receipt.pullRequest === pr.number &&
-      recordedAt <= now &&
-      recordedAt >= Date.parse(run.run_started_at) &&
+      (direct ||
+        (recordedAt <= now && recordedAt >= Date.parse(run.run_started_at))) &&
       compatibleQualificationHosts(receipt.host, context.host) &&
-      isDeepStrictEqual(receipt.jobs, CI_JOB_NAMES) &&
       receipt.snapshot?.tree === context.snapshot.tree &&
       receipt.snapshot.workflow === context.snapshot.workflow &&
       isDeepStrictEqual(receipt.snapshot.parents, context.snapshot.parents) &&
@@ -555,13 +623,22 @@ async function verifyMergedProof({
       ),
     "GitHub's tested commit does not match the landed tree and parents.",
   );
-  const observed = await readJobInventory({
-    read,
-    run,
-    observation: jobObservation,
-    runtimeMatrix,
-  });
-  if (releaseAdmission)
+  const observed = direct
+    ? await readDirectCiJobs({
+        context,
+        read,
+        run,
+        receipt,
+        runtimeMatrix,
+        anchor: selection.anchor,
+      })
+    : await readJobInventory({
+        read,
+        run,
+        observation: jobObservation,
+        runtimeMatrix,
+      });
+  if (!direct && releaseAdmission)
     await verifyNativeRequiredCheck(
       read,
       context,
@@ -569,14 +646,15 @@ async function verifyMergedProof({
       observed,
       runtimeMatrix,
     );
-  await verifyCheckProducingAttempts({
-    run,
-    checks: receipt.checks,
-    observed,
-    read,
-    jobObservation,
-    runtimeMatrix,
-  });
+  if (!direct)
+    await verifyCheckProducingAttempts({
+      run,
+      checks: receipt.checks,
+      observed,
+      read,
+      jobObservation,
+      runtimeMatrix,
+    });
   requireFact(
     id(receipt.candidate?.id) && digest(receipt.candidate.digest),
     "Receipt candidate identity is invalid.",
@@ -584,18 +662,22 @@ async function verifyMergedProof({
   const candidate = await read(`/actions/artifacts/${receipt.candidate.id}`);
   assertArtifact(candidate, run, context, now);
   requireFact(
-    candidate.digest === receipt.candidate.digest &&
-      artifactProducingAttempt(
-        candidate.name,
-        `${PACKAGE_FILE_STEM}-${context.version}-candidate-${run.id}-`,
-        { run: run.id, attempt: run.run_attempt, legacy: true },
-      ) !== null,
+    candidate.id === receipt.candidate.id &&
+      candidate.digest === receipt.candidate.digest &&
+      (direct ||
+        artifactProducingAttempt(
+          candidate.name,
+          `${PACKAGE_FILE_STEM}-${context.version}-candidate-${run.id}-`,
+          { run: run.id, attempt: run.run_attempt, legacy: true },
+        ) !== null),
     "Qualified candidate identity no longer matches.",
   );
-  const finalRun = await read(`/actions/runs/${run.id}`);
-  assertRun(finalRun, context, pr, now);
+  const finalRun = direct
+    ? await readDirectCiRun({ context, read, sha: pr.head.sha, role: "pr" })
+    : await read(`/actions/runs/${run.id}`);
+  assertRun(finalRun, context, pr, now, direct);
   requireFact(
-    finalRun.run_attempt === run.run_attempt,
+    finalRun.id === run.id && finalRun.run_attempt === run.run_attempt,
     "Source workflow was rerun while checking jobs and artifacts.",
   );
   const outputs = {
@@ -668,7 +750,7 @@ async function verifyNativeRequiredCheck(
   );
 }
 
-const assertMainRun = (run, context, commit, now) =>
+const assertMainRun = (run, context, commit, now, direct = false) =>
   requireFact(
     id(run?.id) &&
       id(run.run_attempt) &&
@@ -680,7 +762,7 @@ const assertMainRun = (run, context, commit, now) =>
       run.conclusion === "success" &&
       sameRepository(run.repository, context) &&
       sameRepository(run.head_repository, context) &&
-      Date.parse(run.created_at) <= now,
+      (direct || Date.parse(run.created_at) <= now),
     "Latest exact-base main run is incomplete, unsuccessful or from another source.",
   );
 
@@ -747,8 +829,7 @@ async function verifyCheckProducingAttempts({
     }
   }
 }
-const verifyWorkflowBlob = async (snapshot, read) => {
-  let tree = snapshot.tree;
+const workflowBlobForTree = async (tree, read) => {
   for (const [path, type] of [
     [".github", "tree"],
     ["workflows", "tree"],
@@ -770,11 +851,17 @@ const verifyWorkflowBlob = async (snapshot, read) => {
     );
     tree = entries[0].sha;
   }
-  requireFact(
-    tree === snapshot.workflow,
-    "Main record's workflow blob does not match its authenticated Git tree.",
-  );
+  return tree;
 };
+async function baseWorkflow(context, base, read) {
+  if (context.snapshot?.commit === base) return context.snapshot.workflow;
+  const commit = await read(`/git/commits/${base}`);
+  requireFact(
+    commit?.sha === base && sha(commit.tree?.sha),
+    "Invalid exact-base CI source",
+  );
+  return workflowBlobForTree(commit.tree.sha, read);
+}
 
 /** Select only the latest successful CI run for the event's exact captured main
  * base. One complete page is the bound; an older convenient match is not proof.
@@ -807,8 +894,20 @@ export async function selectExactMainRun({
   base,
   read,
   now = Date.now(),
+  workflow,
 }) {
   requireFact(sha(base), "Exact-base run selection needs a full commit ID.");
+  const blob = workflow ?? (await baseWorkflow(context, base, read));
+  if (ciQualificationSchemaVersion(blob) === 7) {
+    const run = await readDirectCiRun({
+      context,
+      read,
+      sha: base,
+      role: "main",
+    });
+    assertMainRun(run, context, base, now, true);
+    return run;
+  }
   const runs = await read(
     `/actions/workflows/ci.yml/runs?branch=main&head_sha=${base}&per_page=100`,
   );
@@ -824,7 +923,19 @@ export async function selectExactMainRun({
 }
 
 async function selectExactMainQualification({ context, base, read, now }) {
-  const run = await selectExactMainRun({ context, base, read, now });
+  const workflow = await baseWorkflow(context, base, read);
+  if (ciQualificationSchemaVersion(workflow) === 7) {
+    const selection = await readDirectCiReceipt({
+      context,
+      read,
+      sha: base,
+      role: "main",
+      now,
+    });
+    assertMainRun(selection.run, context, base, now, true);
+    return { base, workflow, ...selection };
+  }
+  const run = await selectExactMainRun({ context, base, read, now, workflow });
   const inventory = await read(
     `/actions/runs/${run.id}/artifacts?per_page=100`,
   );
@@ -850,7 +961,7 @@ async function selectExactMainQualification({ context, base, read, now }) {
     artifacts[0].size_in_bytes > 0 && artifacts[0].size_in_bytes <= 64 * 1024,
     "Main receipt archive exceeded its bound.",
   );
-  return { base, run, artifact: artifacts[0] };
+  return { base, workflow, run, artifact: artifacts[0] };
 }
 
 /** Validate the main record and one direct FULL origin. downloadOriginal is the
@@ -873,21 +984,48 @@ export const verifyBaseQualification = async (options) => {
   };
 };
 
-async function verifyExactMainQualification({
-  context,
-  selection,
-  record,
-  read,
-  downloadOriginal,
-  now = Date.now(),
-  captureSources = captureConsumerSources,
-  jobObservation,
-  releaseAdmission = false,
-  runtimeMatrix = FROZEN_RUNTIME_MATRIX,
-  policySha256 = qualificationPolicySha256(runtimeMatrix),
-}) {
+async function verifyExactMainQualification(
+  {
+    context,
+    selection,
+    record,
+    read,
+    downloadOriginal,
+    now = Date.now(),
+    captureSources = captureConsumerSources,
+    jobObservation,
+    releaseAdmission = false,
+    runtimeMatrix = FROZEN_RUNTIME_MATRIX,
+    policySha256,
+  },
+  currentSelection,
+) {
   const { base, artifact } = selection;
-  assertQualificationRecord(record, policySha256);
+  const commit = await read(`/git/commits/${base}`);
+  requireFact(
+    commit.sha === base && sha(commit.tree?.sha),
+    "Main qualification's Git identity is unproved.",
+  );
+  const workflow = await workflowBlobForTree(commit.tree.sha, read);
+  const schemaVersion = ciQualificationSchemaVersion(workflow);
+  const direct = schemaVersion === 7;
+  const policy =
+    policySha256 ?? qualificationPolicySha256(runtimeMatrix, schemaVersion);
+  assertQualificationRecord(record, policy, { schemaVersion, runtimeMatrix });
+  requireFact(
+    record.snapshot.workflow === workflow,
+    "Main record's workflow blob does not match its authenticated Git tree.",
+  );
+  if (direct) {
+    currentSelection ??= await readDirectCiReceipt({
+      context,
+      read,
+      sha: base,
+      role: "main",
+      now,
+    });
+    assertSameReceipt(currentSelection, selection);
+  }
   const pinnedConsumerSources = await captureSources();
   requireFact(
     isDeepStrictEqual(
@@ -897,7 +1035,7 @@ async function verifyExactMainQualification({
     "Consumer source pins differ; fresh qualification is required.",
   );
   const run = await read(`/actions/runs/${selection.run.id}`);
-  assertMainRun(run, context, base, now);
+  assertMainRun(run, context, base, now, direct);
   requireFact(
     run.run_attempt === selection.run.run_attempt,
     "Base workflow was rerun during transfer.",
@@ -909,54 +1047,63 @@ async function verifyExactMainQualification({
       record.runId === run.id &&
       record.runAttempt === run.run_attempt &&
       record.snapshot.commit === base &&
-      Date.parse(record.recordedAt) >= Date.parse(run.run_started_at) &&
-      Date.parse(record.recordedAt) <= now,
+      (direct ||
+        (Date.parse(record.recordedAt) >= Date.parse(run.run_started_at) &&
+          Date.parse(record.recordedAt) <= now)),
     "Main qualification does not bind its authenticated exact-base run.",
   );
   const currentArtifact = await read(`/actions/artifacts/${artifact.id}`);
   assertArtifact(currentArtifact, run, context, now);
   requireFact(
-    currentArtifact.digest === artifact.digest &&
-      currentArtifact.name === artifact.name &&
-      matchesLogicalArtifact(
-        currentArtifact.name,
-        `ci-main-qualification-${run.id}-${run.run_attempt}`,
-        { run: run.id, attempt: run.run_attempt, legacy: true },
-      ),
+    currentArtifact.id === artifact.id &&
+      currentArtifact.digest === artifact.digest &&
+      (direct ||
+        (currentArtifact.name === artifact.name &&
+          matchesLogicalArtifact(
+            currentArtifact.name,
+            `ci-main-qualification-${run.id}-${run.run_attempt}`,
+            { run: run.id, attempt: run.run_attempt, legacy: true },
+          ))),
     "Main qualification artifact changed.",
   );
-  const commit = await read(`/git/commits/${base}`);
   requireFact(
-    commit.sha === base &&
-      commit.tree?.sha === record.snapshot.tree &&
+    commit.tree.sha === record.snapshot.tree &&
       isDeepStrictEqual(
         commit.parents?.map((parent) => parent.sha),
         record.snapshot.parents,
       ),
     "Main qualification's Git identity is unproved.",
   );
-  await verifyWorkflowBlob(record.snapshot, read);
-  const jobs = await readJobInventory({
-    read,
-    run,
-    observation: jobObservation,
-    label: "Main qualification job inventory",
-    required: hostedCiJobNames(record.mode, runtimeMatrix),
-    runtimeMatrix,
-    mode: record.mode,
-    conclusion: (name) =>
-      record.mode === "REUSED" &&
-      ![
-        CI_JOB_NAMES.runtime_matrix,
-        CI_JOB_NAMES.verification,
-        CI_JOB_NAMES.required,
-      ].includes(name)
-        ? "skipped"
-        : "success",
-  });
-  if (releaseAdmission)
+  const jobs = direct
+    ? await readDirectCiJobs({
+        context,
+        read,
+        run,
+        receipt: record,
+        runtimeMatrix,
+        anchor: currentSelection.anchor,
+      })
+    : await readJobInventory({
+        read,
+        run,
+        observation: jobObservation,
+        label: "Main qualification job inventory",
+        required: hostedCiJobNames(record.mode, runtimeMatrix),
+        runtimeMatrix,
+        mode: record.mode,
+        conclusion: (name) =>
+          record.mode === "REUSED" &&
+          ![
+            CI_JOB_NAMES.runtime_matrix,
+            CI_JOB_NAMES.verification,
+            CI_JOB_NAMES.required,
+          ].includes(name)
+            ? "skipped"
+            : "success",
+      });
+  if (!direct && releaseAdmission)
     await verifyNativeRequiredCheck(read, context, run, jobs, runtimeMatrix);
-  if (record.mode === "FULL")
+  if (!direct && record.mode === "FULL")
     await verifyCheckProducingAttempts({
       run,
       checks: record.checks,
@@ -997,7 +1144,7 @@ async function verifyExactMainQualification({
       now,
       releaseAdmission,
       runtimeMatrix,
-      policySha256,
+      policySha256: policy,
     });
     requireFact(
       source.outputs.source_commit === record.source.commit &&
@@ -1018,12 +1165,14 @@ async function verifyExactMainQualification({
     const candidate = await read(`/actions/artifacts/${record.candidate.id}`);
     assertArtifact(candidate, run, context, now);
     requireFact(
-      candidate.digest === record.candidate.digest &&
-        artifactProducingAttempt(
-          candidate.name,
-          `${PACKAGE_FILE_STEM}-${context.version}-candidate-${run.id}-`,
-          { run: run.id, attempt: run.run_attempt, legacy: true },
-        ) !== null,
+      candidate.id === record.candidate.id &&
+        candidate.digest === record.candidate.digest &&
+        (direct ||
+          artifactProducingAttempt(
+            candidate.name,
+            `${PACKAGE_FILE_STEM}-${context.version}-candidate-${run.id}-`,
+            { run: run.id, attempt: run.run_attempt, legacy: true },
+          ) !== null),
       "Main FULL candidate identity changed.",
     );
     source = {
@@ -1034,17 +1183,20 @@ async function verifyExactMainQualification({
       observed: jobs,
     };
   }
-  const finalRun = await read(`/actions/runs/${run.id}`);
-  assertMainRun(finalRun, context, base, now);
+  const finalRun = direct
+    ? await readDirectCiRun({ context, read, sha: base, role: "main" })
+    : await read(`/actions/runs/${run.id}`);
+  assertMainRun(finalRun, context, base, now, direct);
   requireFact(
-    finalRun.run_attempt === run.run_attempt,
+    finalRun.id === run.id && finalRun.run_attempt === run.run_attempt,
     "Main proof was rerun during origin validation.",
   );
   const finalArtifact = await read(`/actions/artifacts/${artifact.id}`);
   assertArtifact(finalArtifact, finalRun, context, now);
   requireFact(
-    finalArtifact.digest === artifact.digest &&
-      finalArtifact.name === currentArtifact.name,
+    finalArtifact.id === artifact.id &&
+      finalArtifact.digest === artifact.digest &&
+      (direct || finalArtifact.name === currentArtifact.name),
     "Main record changed during origin validation.",
   );
   return {
@@ -1143,27 +1295,38 @@ async function verifyProtectedMainCi({
     now,
   });
   const record = await downloadReceipt(selection);
-  const result = await verifyExactMainQualification({
-    context,
+  const result = await verifyExactMainQualification(
+    {
+      context,
+      selection,
+      record,
+      read,
+      now,
+      captureSources,
+      jobObservation,
+      downloadOriginal: downloadReceipt,
+      releaseAdmission: true,
+      runtimeMatrix,
+    },
     selection,
-    record,
-    read,
-    now,
-    captureSources,
-    jobObservation,
-    downloadOriginal: downloadReceipt,
-    releaseAdmission: true,
-    runtimeMatrix,
-  });
+  );
   requireFact(
     isDeepStrictEqual(result.landed, context.snapshot),
     "Main qualification does not match the dispatch Git identity.",
   );
   const qualifiedPackage = await verifyPackage?.(result.source);
-  for (const run of new Map(
-    [result.main, result.source].map(({ run }) => [run.id, run]),
+  for (const { run, receipt } of new Map(
+    [result.main, result.source].map((proof) => [proof.run.id, proof]),
   ).values()) {
-    const current = await read(`/actions/runs/${run.id}`);
+    const current =
+      receipt.schemaVersion === 7
+        ? await readDirectCiRun({
+            context,
+            read,
+            sha: run.head_sha,
+            role: receipt.role.toLowerCase(),
+          })
+        : await read(`/actions/runs/${run.id}`);
     requireFact(
       [
         "id",
@@ -1190,9 +1353,13 @@ async function verifyProtectedMainCi({
     const current = await read(`/actions/artifacts/${original.id}`);
     assertArtifact(current, run, context, now + performance.now() - started);
     requireFact(
-      ["id", "name", "digest", "size_in_bytes", "expires_at"].every(
-        (key) => current[key] === original[key],
-      ),
+      [
+        "id",
+        "digest",
+        "size_in_bytes",
+        "expires_at",
+        ...(record.schemaVersion === 6 ? ["name"] : []),
+      ].every((key) => current[key] === original[key]),
       "Required CI artifact changed before the release verdict.",
     );
   }

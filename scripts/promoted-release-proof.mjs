@@ -6,6 +6,7 @@ import {
   PACKAGE_VERSION,
 } from "./package-identity.mjs";
 import { isDeepStrictEqual } from "node:util";
+import { ciQualificationSchemaVersion } from "./ci-qualification.mjs";
 import { isReleaseAuditClear } from "./release-audit-policy.mjs";
 
 const sha = (value) =>
@@ -30,6 +31,19 @@ const execution = (run, receipt) => ({
 
 export function projectPromotedCi(result, matrixSha256) {
   const { landed, main, source, qualifiedPackage: pack } = result;
+  const direct = source.receipt.schemaVersion === 7;
+  if (direct) {
+    assert.equal(
+      source.receipt.mode,
+      "FULL",
+      "Promotion requires the original FULL producer receipt",
+    );
+    assert.equal(
+      source.receipt.nativeProducers.candidate.attempt,
+      pack.attempt,
+    );
+    assert.ok(id(source.receipt.nativeProducers.candidate.checkRunId));
+  }
   return {
     schemaVersion: pack.packageProofVersion === 2 ? 2 : 1,
     repositoryId: source.run.repository.id,
@@ -43,6 +57,12 @@ export function projectPromotedCi(result, matrixSha256) {
       receipt: archivalArtifact(source.artifact),
       producingAttempt: pack.attempt,
       producerJob: pack.producerJob,
+      ...(direct
+        ? {
+            producerCheckRunId:
+              source.receipt.nativeProducers.candidate.checkRunId,
+          }
+        : {}),
       checks: Object.fromEntries(
         Object.entries(source.receipt.checks).map(([key, check]) => [
           key,
@@ -115,6 +135,15 @@ export function assertPromotedCi(
   ])
     assert.ok(id(value));
   assert.ok(build.producingAttempt <= build.attempt);
+  if (
+    evidence.schemaVersion === 2 &&
+    ciQualificationSchemaVersion(build.snapshot.workflow) === 7
+  )
+    assert.ok(
+      id(build.producerCheckRunId),
+      "Missing original package check run ID",
+    );
+  else assert.equal(build.producerCheckRunId, undefined);
   for (const artifact of [
     main.receipt,
     build.receipt,
