@@ -23,13 +23,13 @@
     "tarballDependenciesBundled": false
   },
   "review": {
-    "status": "PENDING_HUMAN_REVIEW",
+    "status": "REVIEWED",
     "digestAlgorithm": "sha256-sorted-json-v1",
     "factsSha256": "80c7fb0a55aa462842eadb0228202c0a3e341e4debce6ce8f027ef9cf176e729",
-    "reviewer": null,
-    "reviewedOn": null,
-    "capacity": null,
-    "conclusion": null
+    "reviewer": "Maksym Shostak",
+    "reviewedOn": "2026-12-01",
+    "capacity": "Project rights owner",
+    "conclusion": "Approved the recorded third-party material, licences, notices and distribution relationships for 0.1.0. All 682 npm archives across 707 lock placements matched the verified Ubuntu evidence in checkpoint 429022b9a62657235a6435944c2a73e718853568. Targeted native Windows scanner checks reproduced both reference cases. The original Windows crawl confirmed 637 archives and timed out on two shards."
   },
   "summary": {
     "componentCount": 707,

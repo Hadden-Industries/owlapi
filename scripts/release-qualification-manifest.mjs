@@ -15,6 +15,11 @@ import {
 import { FROZEN_RUNTIME_MATRIX } from "./ci-qualification.mjs";
 import { runtimeDigest } from "./consumer-runtime-matrix.mjs";
 import { assertPromotedCi } from "./promoted-release-proof.mjs";
+import {
+  readQualificationMeasurement,
+  measurementArtifact,
+  selectFreshMeasurementOriginals,
+} from "./npm-measurement-binding.mjs";
 import { selectExactMainRun } from "./ci-verification.mjs";
 import {
   createRepositoryReader,
@@ -24,6 +29,7 @@ import {
   parseCorpusArtifactLocator,
   sealCorpusQualification,
 } from "./corpus-qualification-manifest.mjs";
+import { assertQualificationOntologyComparison } from "./retained-ontology-comparison.mjs";
 
 export { repository };
 const main = "refs/heads/main";
@@ -381,6 +387,29 @@ export async function recordQualification(env = process.env) {
       "fresh",
       "A same-run corpus descriptor requires fresh qualification",
     );
+  assert.equal(
+    needs.third_party_evidence?.result,
+    "success",
+    "Missing successful npm measurement aggregate",
+  );
+  const measurement = needs.third_party_evidence.outputs;
+  assert.match(measurement.artifact_id, /^[1-9]\d*$/u);
+  assert.match(measurement.artifact_digest, /^[a-f0-9]{64}$/u);
+  const npmMeasurement = await readQualificationMeasurement({
+    read,
+    token: env.GH_TOKEN,
+    measurement,
+    subject: {
+      repository,
+      commit: env.GITHUB_SHA,
+      runId: env.GITHUB_RUN_ID,
+      attempt: env.GITHUB_RUN_ATTEMPT,
+    },
+  });
+  assert.equal(
+    npmMeasurement.checkpointObject,
+    env.NPM_EVIDENCE_CHECKPOINT || null,
+  );
   if (mode === "reuse") {
     assert.ok(FROZEN_RUNTIME_MATRIX, "Missing release runtime matrix");
     const ci = JSON.parse(needs.release_admission.outputs.evidence);
@@ -414,6 +443,7 @@ export async function recordQualification(env = process.env) {
     return writeQualification(
       {
         schemaVersion: 2,
+        npmMeasurement,
         repository,
         workflow: qualificationWorkflow,
         commit: env.GITHUB_SHA,
@@ -463,20 +493,48 @@ export async function recordQualification(env = process.env) {
       now: () => performance.now(),
     }),
     env.GITHUB_RUN_ID,
-    [env.CANDIDATE_ID, needs.candidate.outputs.proof_id],
+    [
+      env.CANDIDATE_ID,
+      needs.candidate.outputs.proof_id,
+      measurement.artifact_id,
+      needs.source_canonical.outputs.ontology_proof_id,
+    ],
   );
-  const artifacts = artifactList.map((a) => ({
-    id: a.id,
-    name: a.name,
-    digest: a.digest,
-    bytes: a.size_in_bytes,
-  }));
+  const ontologyOutputs = needs.source_canonical.outputs;
+  const ontologyComparison = await assertQualificationOntologyComparison({
+    read,
+    token: env.GH_TOKEN,
+    subject: {
+      repository,
+      workflow: qualificationWorkflow,
+      controller: env.GITHUB_SHA,
+      runId: env.GITHUB_RUN_ID,
+      attempt: env.GITHUB_RUN_ATTEMPT,
+    },
+    outputs: ontologyOutputs,
+    original: artifactList.find(
+      ({ id }) => String(id) === ontologyOutputs.ontology_proof_id,
+    ),
+  });
+  const artifacts = selectFreshMeasurementOriginals(
+    artifactList,
+    npmMeasurement,
+    env.CANDIDATE_ID,
+    needs.candidate.outputs.proof_id,
+    ontologyOutputs.ontology_proof_id,
+  ).map(measurementArtifact);
+  assert.deepEqual(
+    artifacts.find((item) => item.id === npmMeasurement.artifact.id),
+    npmMeasurement.artifact,
+  );
   assertQualificationCandidate(
     artifactList,
     env.CANDIDATE_ID,
     env.CANDIDATE_DIGEST,
   );
   const manifest = {
+    npmMeasurement,
+    ontologyComparison,
     artifacts,
     ...(mode === "fresh"
       ? { consumerResolutionPolicy: 2, qualificationMode: "fresh" }

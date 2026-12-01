@@ -12,12 +12,12 @@
     }
   },
   "review": {
-    "status": "PENDING_HUMAN_REVIEW",
+    "status": "REVIEWED",
     "factsSha256": "9535aa1704827b65271796066bccf93e6600042dcfd6805e4e5d36c4723cb6b6",
-    "reviewer": null,
-    "reviewedOn": null,
-    "capacity": null,
-    "conclusion": null,
+    "reviewer": "Maksym Shostak",
+    "reviewedOn": "2026-12-01",
+    "capacity": "Project rights owner",
+    "conclusion": "Approved the project rights and distribution scope for the 228 files of @hadden-industries/owlapi@0.1.0, including the project-owned language-tag adapter. The approval uses the verified Ubuntu archive findings in checkpoint 429022b9a62657235a6435944c2a73e718853568 and targeted native Windows reproduction of the representative scanner fixture and locked n3 archive.",
     "digestAlgorithm": "sha256-sorted-json-v1"
   },
   "contributors": [

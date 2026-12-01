@@ -12,6 +12,23 @@ const workflow = parse(
   ),
 );
 
+test("npm measurement selection is independent of CI promotion and restricted to read-only qualification", () => {
+  const npm_evidence_checkpoint = "a".repeat(40);
+  expect(releaseQualificationMode({ npm_evidence_checkpoint })).toBe("reuse");
+  expect(
+    releaseQualificationMode({
+      npm_evidence_checkpoint,
+      fresh_qualification: true,
+    }),
+  ).toBe("fresh");
+  for (const input of [
+    { npm_evidence_checkpoint, qualification_only: false },
+    { npm_evidence_checkpoint, rc3_recovery: true },
+    { npm_evidence_checkpoint: "refs/tags/baseline" },
+  ])
+    expect(() => releaseQualificationMode(input)).toThrow();
+});
+
 test("only a fresh read-only qualification may reopen an exact recipient material checkpoint", () => {
   const reference = "a".repeat(40);
   const selected = {

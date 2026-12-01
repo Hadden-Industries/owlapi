@@ -14,6 +14,7 @@ export function releaseQualificationMode(inputs) {
     corpus_qualification_artifact: "",
     corpus_shadow: false,
     recipient_material_checkpoint: "",
+    npm_evidence_checkpoint: "",
   };
   for (const [name, value] of Object.entries(inputs)) {
     assert.ok(
@@ -28,6 +29,7 @@ export function releaseQualificationMode(inputs) {
     corpus_qualification_artifact: corpus,
     corpus_shadow: shadow,
     recipient_material_checkpoint: recipientCheckpoint,
+    npm_evidence_checkpoint: npmCheckpoint,
   } = { ...defaults, ...inputs };
   assert.ok(
     !(rc3 && readOnly) && !(fresh && !readOnly),
@@ -37,6 +39,12 @@ export function releaseQualificationMode(inputs) {
     assert.ok(
       fresh && readOnly && !rc3 && /^[a-f0-9]{40}$/u.test(recipientCheckpoint),
       "Recipient material readmission requires a fresh qualification and an exact signed checkpoint object",
+    );
+  }
+  if (npmCheckpoint) {
+    assert.ok(
+      readOnly && !rc3 && /^[a-f0-9]{40}$/u.test(npmCheckpoint),
+      "npm measurement reuse requires read-only qualification and an exact signed checkpoint object",
     );
   }
   if (corpus) {

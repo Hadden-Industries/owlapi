@@ -2,7 +2,7 @@
   "$schema": "./producer-gates.schema.json",
   "schemaVersion": 2,
   "catalogue": {
-    "historicalCatalogueSha256": "8a687e3c89425900356cb0899e60756e480b16e3e79906d9c16414290d0e01c0",
+    "historicalCatalogueSha256": "0739ca4d182123f692c61e0ff9a4f2636144c70cd5452a3ac5feaf38003a9551",
     "policySha256": "63ae02b032e16a845ebd42f55b53b20b0115406b0affd7b508876eaa2ec73198",
     "sourcePaths": [
       "docs/implementation-plan.md",
@@ -2440,7 +2440,7 @@
     {
       "gateId": "P19-CHECK-057",
       "phase": 19,
-      "rowDigest": "sha256:2be5f0538dd1a0886d758503abf400b3b69f92d3e38e5959b09398c92fdfeddd",
+      "rowDigest": "sha256:75e12fb66aee711b844f3ca90673f59aa0b1e24f72a4ded35e3740eb85ad1bbb",
       "coveredRequirementIds": [
         "P19-RIGHTS-001",
         "P19-DEPENDENCIES-001",
@@ -2510,7 +2510,7 @@
     {
       "gateId": "P19-CHECK-065",
       "phase": 19,
-      "rowDigest": "sha256:6f8d4af315fdd931430fdd4e77eeeaafd5cf5d655dd14393df4338c7bf0dc47f",
+      "rowDigest": "sha256:abdbb89c2b477b92aff4dec34cfa881a3079664b7ac82ac6e5c9041360e9fa09",
       "coveredRequirementIds": [
         "P19-CI-NODE-FLOORS-001",
         "P19-EVIDENCE-001"

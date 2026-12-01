@@ -3,6 +3,11 @@ import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { productionDependencyDeclarations } from "./recipient-material-inputs.mjs";
 import {
+  planReleaseMeasurements,
+  reconcileReleaseMeasurementShard,
+  verifyReleaseMeasurementShard,
+} from "./release-measurement-reuse.mjs";
+import {
   mkdir,
   cp,
   mkdtemp,
@@ -2231,8 +2236,10 @@ describe("acquireEvidence", () => {
 
     // Exercise acquisition at the Pacote boundary. The synthetic bundles stand
     // for native verifier successes; detached signature verification is Pacote's job.
-    const setup = async (buildType = buildV1) => {
-      const fixture = makeRegistryFixture();
+    const setup = async (
+      buildType = buildV1,
+      fixture = makeRegistryFixture(),
+    ) => {
       const { name, version, dist } = fixture.versionManifest;
       if (buildType) {
         dist.attestations = {
@@ -2324,8 +2331,237 @@ describe("acquireEvidence", () => {
           },
         });
       const blobRoot = join(repositoryRoot, "docs/provenance/evidence/npm");
-      return { run, calls, makeBundle, blobRoot, options };
+      return { run, calls, makeBundle, blobRoot, options, fixture };
     };
+
+    async function releaseFixture(buildType, registryOptions = {}) {
+      const { run, makeBundle, options, fixture, blobRoot } = await setup(
+        buildType,
+        makeRegistryFixture(registryOptions),
+      );
+      const complete = buildType
+        ? [buildType, publishType, "https://example.org/extra"].map(makeBundle)
+        : [];
+      const { manifest } = await run(complete);
+      const recipeSha256 = "a".repeat(64);
+      const release = {
+        subject: {
+          repository: "fixture/owlapi",
+          commit: "a".repeat(40),
+          runId: 1,
+          attempt: 1,
+        },
+        manifest,
+        graph: normalizeLockedRegistryGraph(fixture.lockfileBytes),
+        baseline: {
+          status: "admitted",
+          recipeSha256,
+          descriptor: { recipeSha256 },
+          manifest: structuredClone(manifest),
+          readBlob: (reference) => readFile(join(blobRoot, reference.path)),
+        },
+        registryKeySnapshot: {
+          schemaVersion: 1,
+          registryOrigin: "https://registry.npmjs.org",
+          keys: [fixture.key],
+        },
+        stagingRoot: join(options.repositoryRoot, "release"),
+        fetchImpl: options.fetchImpl,
+        sleep: jest.fn(async () => {}),
+        scanArtifact: jest.fn(options.scanArtifact),
+        downloadTarball: jest.fn(options.downloadTarball),
+      };
+      const observation = async (parameters, bundles = complete) => ({
+        ...(await fixtureMetadataVerification(parameters)),
+        _attestations: fixture.versionManifest.dist.attestations,
+        _attestationBundles: bundles,
+      });
+      release.verifyPackageMetadata = jest.fn(observation);
+      return { release, complete, fixture, observation };
+    }
+
+    it("release reuse reauthenticates scoped legacy provenance with one fresh-cache retry and retains extra bundles", async () => {
+      const { release, complete, observation } = await releaseFixture(
+        buildV02,
+        { name: "@scope/alpha" },
+      );
+      release.verifyPackageMetadata.mockImplementationOnce((parameters) =>
+        observation(parameters, [complete[0]]),
+      );
+      const receipt = await reconcileReleaseMeasurementShard(release);
+      expect(release.verifyPackageMetadata).toHaveBeenCalledTimes(2);
+      expect(receipt).not.toHaveProperty("baseline");
+      expect(receipt.baselineSha256).toBe(
+        createHash("sha256")
+          .update(stableJson(release.baseline.descriptor))
+          .digest("hex"),
+      );
+      const caches = release.verifyPackageMetadata.mock.calls.map(
+        ([{ cache }]) => cache,
+      );
+      expect(caches[0]).not.toBe(caches[1]);
+      expect(release.sleep).toHaveBeenCalledTimes(1);
+      expect(release.scanArtifact).not.toHaveBeenCalled();
+      expect(release.downloadTarball).not.toHaveBeenCalled();
+      expect(receipt.counters).toMatchObject({
+        reused: 1,
+        fresh: 0,
+        provenanceVerified: 1,
+      });
+      expect(verifyReleaseMeasurementShard({ ...release, receipt })).toEqual(
+        receipt,
+      );
+      release.verifyPackageMetadata.mockImplementation((p) =>
+        observation(p, complete.slice(0, 2)),
+      );
+      await expect(reconcileReleaseMeasurementShard(release)).rejects.toThrow(
+        /complete current provenance/iu,
+      );
+      release.verifyPackageMetadata.mockImplementation((p) =>
+        observation(p, [complete[0]]),
+      );
+      await expect(
+        reconcileReleaseMeasurementShard(release),
+      ).rejects.toMatchObject({ code: "PROVENANCE_ATTESTATIONS_INCOMPLETE" });
+    });
+
+    it("release reuse checks current key, packument, signature, absence of provenance and bundled lock claims", async () => {
+      const { release, fixture } = await releaseFixture(null, {
+        bundled: true,
+      });
+      const receipt = await reconcileReleaseMeasurementShard(release);
+      expect(receipt.counters).toMatchObject({
+        reused: 1,
+        fresh: 0,
+        provenanceNotPublished: 1,
+        occurrences: 2,
+      });
+      expect(release.verifyPackageMetadata).toHaveBeenCalledWith(
+        expect.objectContaining({ hasAttestations: false }),
+      );
+      const stale = structuredClone(receipt);
+      stale.subject.attempt++;
+      expect(() =>
+        verifyReleaseMeasurementShard({ ...release, receipt: stale }),
+      ).toThrow(/receipt/iu);
+      const wrongOrigin = structuredClone(receipt);
+      wrongOrigin.records[0].measurementOrigin = "FRESH";
+      expect(() =>
+        verifyReleaseMeasurementShard({ ...release, receipt: wrongOrigin }),
+      ).toThrow(/receipt/iu);
+      const changedKeys = structuredClone(release.registryKeySnapshot);
+      changedKeys.keys[0].expires = "2024-01-02T00:00:00Z";
+      await expect(
+        reconcileReleaseMeasurementShard({
+          ...release,
+          registryKeySnapshot: changedKeys,
+        }),
+      ).rejects.toThrow(/current registry key/iu);
+      const graph = JSON.parse(stableJson(release.graph));
+      graph.occurrences.find(({ bundled }) => bundled).bundled.version =
+        "999.0.0";
+      await expect(
+        reconcileReleaseMeasurementShard({ ...release, graph }),
+      ).rejects.toThrow(/bundled/iu);
+      const { dist } = fixture.versionManifest;
+      dist.signatures[0].sig = "AA==";
+      await expect(
+        reconcileReleaseMeasurementShard(release),
+      ).rejects.toMatchObject({ code: "REGISTRY_SIGNATURE_INVALID" });
+      dist.integrity = integrity(Buffer.from("different archive"));
+      await expect(
+        reconcileReleaseMeasurementShard(release),
+      ).rejects.toMatchObject({ code: "PACKUMENT_IDENTITY_MISMATCH" });
+    });
+
+    it.each(["new archive", "changed recipe"])(
+      "release reuse executes and checks a fresh measurement on %s",
+      async (reason) => {
+        const { release } = await releaseFixture(null);
+        if (reason === "new archive") release.baseline.manifest.artifacts = [];
+        else
+          release.baseline = {
+            status: "miss",
+            reason: "RECIPE_CHANGED",
+            recipeSha256: "b".repeat(64),
+          };
+        expect(planReleaseMeasurements(release)).toEqual({
+          fresh: 1,
+          reused: 0,
+        });
+        const receipt = await reconcileReleaseMeasurementShard(release);
+        expect(receipt.records[0].measurementOrigin).toBe("FRESH");
+        expect(release.scanArtifact).toHaveBeenCalledTimes(1);
+        expect(release.downloadTarball).toHaveBeenCalledTimes(1);
+        expect(verifyReleaseMeasurementShard({ ...release, receipt })).toBe(
+          receipt,
+        );
+        release.manifest.artifacts[0].tarball.bytes++;
+        release.stagingRoot += "-retry";
+        await expect(reconcileReleaseMeasurementShard(release)).rejects.toThrow(
+          /fresh tarball/iu,
+        );
+      },
+    );
+
+    it("release reuse fails closed on contradictory archive measurements and rejected current cryptographic evidence", async () => {
+      const { release } = await releaseFixture(buildV1);
+      release.verifyPackageMetadata.mockRejectedValueOnce(
+        new Error("invalid Sigstore signature"),
+      );
+      await expect(
+        reconcileReleaseMeasurementShard(release),
+      ).rejects.toMatchObject({ code: "PACKAGE_METADATA_VERIFICATION_FAILED" });
+      const readBlob = release.baseline.readBlob;
+      release.baseline.readBlob = async (ref) =>
+        Buffer.concat([await readBlob(ref), Buffer.from(" ")]);
+      await expect(reconcileReleaseMeasurementShard(release)).rejects.toThrow(
+        /baseline archive envelope/iu,
+      );
+      release.baseline.manifest.artifacts[0].scan.evidence.sha256 = "0".repeat(
+        64,
+      );
+      expect(() => planReleaseMeasurements(release)).toThrow(
+        /baseline findings/iu,
+      );
+    });
+
+    it("release reuse binds new lock occurrences without transplanting historical lock or rights facts", async () => {
+      const { release, fixture } = await releaseFixture(null);
+      const oldReceipt = await reconcileReleaseMeasurementShard(release);
+      const lock = JSON.parse(fixture.lockfileBytes);
+      const added = "node_modules/alias";
+      lock.packages[added] = {
+        ...lock.packages["node_modules/alpha"],
+        dev: true,
+        license: "SEE LICENSE IN LICENSE",
+      };
+      release.graph = normalizeLockedRegistryGraph(
+        Buffer.from(stableJson(lock)),
+      );
+      const target = release.manifest.artifacts[0];
+      Object.assign(target, release.graph.artifacts[0]);
+      release.manifest.lockfile.sha256 = release.graph.lockfileSha256;
+      release.manifest.occurrences = release.graph.occurrences;
+      release.manifest.summary.occurrenceCount = 2;
+      const receipt = await reconcileReleaseMeasurementShard(release);
+      expect(receipt.counters).toMatchObject({
+        reused: 1,
+        fresh: 0,
+        occurrences: 2,
+      });
+      expect(receipt.lockfileSha256).not.toBe(oldReceipt.lockfileSha256);
+      expect(receipt.occurrencesSha256).not.toBe(oldReceipt.occurrencesSha256);
+      expect(() =>
+        verifyReleaseMeasurementShard({ ...release, receipt: oldReceipt }),
+      ).toThrow(/receipt/iu);
+      expect(target.lockfileLicenses).toContain("SEE LICENSE IN LICENSE");
+      const original = release.baseline.manifest.artifacts[0];
+      original.artifactId = "0".repeat(64);
+      expect(() => planReleaseMeasurements(release)).toThrow(
+        /contradictory measured archive/iu,
+      );
+    });
 
     it.each([buildV1, buildV02])(
       "retains both signed predicates and extra verified bundles for %s",

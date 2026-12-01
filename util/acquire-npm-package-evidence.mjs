@@ -2051,3 +2051,14 @@ if (isMain) {
     process.exitCode = 1;
   }
 }
+
+export {
+  REGISTRY_RETRY_MINIMUM_MS,
+  authenticatePackument,
+  defaultVerifyPackageMetadata,
+  isTransientRegistryError,
+  missingProvenancePredicates,
+  packumentUrl,
+  selectPackumentVersion,
+  validatePacoteVerification,
+};

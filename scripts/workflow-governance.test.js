@@ -38,6 +38,40 @@ const mutateWorkflow = (fileName, mutate) => {
 describe("repository workflow governance", () => {
   test.each([
     [
+      ["on", "pull_request", "types"],
+      ["synchronize"],
+      /scoped same-repository PR or default-branch dispatch/u,
+    ],
+    [
+      ["jobs", "measure", "permissions", "contents"],
+      "write",
+      /measure must exist and remain read-only/u,
+    ],
+    [
+      ["jobs", "measure", "strategy", "fail-fast"],
+      true,
+      /bounded Ubuntu and Windows runner pair/u,
+    ],
+    [
+      ["jobs", "measure", "steps", 4, "timeout-minutes"],
+      20,
+      /bound the matcher measurement/u,
+    ],
+    [
+      ["jobs", "measure", "steps", 5, "with", "path"],
+      ".release/tools",
+      /retain only the bounded matcher summary/u,
+    ],
+  ])("rejects ScanCode diagnostic drift at %j", (path, value, expected) => {
+    const violations = mutateWorkflow(
+      "scancode-runtime-diagnostic.yml",
+      (doc) => doc.setIn(path, value),
+    );
+    expect(violations.join("\n")).toMatch(expected);
+  });
+
+  test.each([
+    [
       "another CI workflow",
       ["on", "workflow_run", "workflows"],
       ["Maintenance"],
@@ -1740,6 +1774,7 @@ describe("repository workflow governance", () => {
       "release-reconciliation.yml",
       "release-registry.yml",
       "release.yml",
+      "scancode-runtime-diagnostic.yml",
       "stage-release.yml",
     ]);
     expect(report.issueFormFiles).toEqual([
@@ -1760,6 +1795,7 @@ describe("repository workflow governance", () => {
     "release-reconciliation.yml",
     "maintenance.yml",
     "extended-tests.yml",
+    "scancode-runtime-diagnostic.yml",
   ])("accepts equivalent YAML presentation in %s", (fileName) => {
     const source = workflowSource(fileName);
     const document = parseDocument(source);
@@ -2058,6 +2094,32 @@ describe("repository workflow governance", () => {
       );
     },
   );
+
+  test.each([
+    [
+      "Admit the signed npm measurement source and locate cold archives",
+      "if",
+      "false",
+    ],
+    [
+      "Verify the current registry and measure cold archives",
+      "continue-on-error",
+      true,
+    ],
+    ["Prepare the locked ScanCode source build", "if", "false"],
+    ["Acquire this deterministic evidence shard", "if", "false"],
+  ])("rejects a bypass of %s", (name, key, value) => {
+    expect(
+      mutateWorkflow("release.yml", (document) => {
+        document
+          .getIn(["jobs", "third_party_evidence_shard", "steps"])
+          .items.find((s) => s.get("name") === name)
+          .set(key, value);
+      }),
+    ).toContain(
+      "release.yml: signed npm measurement selection, complete current registry checks and the native aggregate receipt must be bound",
+    );
+  });
 
   test("candidate selectors cannot add cross-run authority", () => {
     expect(

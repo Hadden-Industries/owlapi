@@ -59,6 +59,9 @@ const SCANCODE_SETUP = "./.github/actions/setup-scancode";
 const RETAIN_ARTIFACT = "./.github/actions/retain-artifact";
 const COMPARE_ONTOLOGY_FIXTURES = "./.github/actions/compare-ontology-fixtures";
 const candidateRetentionWorkflow = "candidate-retention.yml";
+const scannerDiagnosticWorkflow = "scancode-runtime-diagnostic.yml";
+const scannerDiagnosticSummary =
+  ".release/scancode-runtime-diagnostic/summary.json";
 const runtimeFreezer = "./.github/actions/freeze-runtime-matrix";
 const recipientEvidenceRetentionDays = 30;
 const advisoryWorkflow = "release-audit-evaluator.yml";
@@ -97,6 +100,7 @@ const EXPECTED_WORKFLOWS = [
   "release-reconciliation.yml",
   "release-registry.yml",
   "release.yml",
+  scannerDiagnosticWorkflow,
 ];
 const EXPECTED_ISSUE_FORMS = [
   "bug.yml",
@@ -1812,6 +1816,8 @@ const validateJobs = (fileName, workflow, violations) => {
       fileName === "extended-tests.yml" && id === "third_party_evidence_shard";
     const isRightsReplay =
       fileName === "recipient-material-replay.yml" && id === "rights_replay";
+    const isScannerDiagnostic =
+      fileName === scannerDiagnosticWorkflow && id === "measure";
     const isConsumerMatrix =
       id === "consumer_runtime" ||
       (fileName === "release-registry.yml" &&
@@ -1819,7 +1825,7 @@ const validateJobs = (fileName, workflow, violations) => {
       (fileName === "release.yml" && id === "corpus_shard");
     add(
       violations,
-      isConsumerMatrix
+      isConsumerMatrix || isScannerDiagnostic
         ? runner === "${{ matrix.runner }}"
         : isRightsReplay
           ? runner === "${{ needs.rights_prepare.outputs.runner }}"
@@ -1849,7 +1855,7 @@ const validateJobs = (fileName, workflow, violations) => {
         ? "${{ needs.rights_prepare.outputs.shell }}"
         : isEvidenceMatrix
           ? "${{ matrix.os.shell }}"
-          : runner === WINDOWS.label
+          : isScannerDiagnostic || runner === WINDOWS.label
             ? "pwsh"
             : "bash";
     add(
@@ -2756,6 +2762,13 @@ const validateManualRelease = (fileName, workflow, violations) => {
             workflow_dispatch: {
               inputs: {
                 recipient_material_checkpoint: recipientCheckpointInput,
+                npm_evidence_checkpoint: {
+                  description:
+                    "Signed npm measurement checkpoint object for read-only qualification",
+                  type: "string",
+                  required: false,
+                  default: "",
+                },
                 qualification_only: {
                   description:
                     "Run producer qualification without publication or release environments",
@@ -3453,8 +3466,13 @@ const validateEvidenceUpload = (fileName, id, job, inputs, violations) => {
 const validateEvidenceJob = (fileName, id, job, violations) =>
   add(
     violations,
-    isDeepStrictEqual(job?.permissions, { contents: "read" }),
-    `${fileName}:${id} must have contents-read as its sole authority`,
+    isDeepStrictEqual(
+      job?.permissions,
+      fileName === "release.yml" && id === "third_party_evidence"
+        ? { contents: "read", actions: "read" }
+        : { contents: "read" },
+    ),
+    `${fileName}:${id} must have only its required evidence read authority`,
   );
 
 const validateEvidenceWorkflows = (workflows, violations) => {
@@ -3563,7 +3581,9 @@ const validateEvidenceWorkflows = (workflows, violations) => {
         (step) =>
           step.id === "scancode_python" &&
           step.uses === SCANCODE_SETUP &&
-          !step.if &&
+          (isExtended
+            ? !step.if
+            : step.if === "steps.measurements.outputs.scanner != 'false'") &&
           !step["continue-on-error"],
       ).length === 1,
       `${fileName}:${shardId} must select the pinned development Python`,
@@ -3644,7 +3664,7 @@ const validateEvidenceWorkflows = (workflows, violations) => {
     const downloads = actionSteps(aggregate, COLLECT_ARTIFACTS);
     add(
       violations,
-      downloads.length === 1 &&
+      downloads.length === (isExtended ? 1 : 2) &&
         downloads[0].with?.pattern ===
           (isExtended
             ? "npm-evidence-${{ matrix.os }}-*"
@@ -3653,10 +3673,72 @@ const validateEvidenceWorkflows = (workflows, violations) => {
     );
     requireRun(
       aggregate,
-      `${MERGE_EVIDENCE_COMMAND}${isExtended ? "" : " --verify-committed"}`,
+      isExtended
+        ? MERGE_EVIDENCE_COMMAND
+        : "node scripts/release-npm-measurements.mjs aggregate",
       `${fileName}:${aggregateId}`,
       violations,
     );
+    if (!isExtended) {
+      const step = (job, command) => steps(job).find((s) => s.run === command);
+      const plan = step(
+        shard,
+        "node scripts/release-npm-measurements.mjs plan",
+      );
+      const compact = step(
+        shard,
+        "node scripts/release-npm-measurements.mjs shard",
+      );
+      const aggregateStep = step(
+        aggregate,
+        "node scripts/release-npm-measurements.mjs aggregate",
+      );
+      const receipt = steps(aggregate).find((s) => s.id === "measurement");
+      add(
+        violations,
+        plan?.if === "inputs.npm_evidence_checkpoint != ''" &&
+          compact?.if === "steps.measurements.outputs.compact == 'true'" &&
+          step(shard, ACQUIRE_EVIDENCE_COMMAND)?.if ===
+            "steps.measurements.outputs.compact != 'true'" &&
+          step(shard, PREPARE_SCANCODE_COMMAND)?.if ===
+            "steps.measurements.outputs.scanner != 'false'" &&
+          step(keys, "node util/verify-npm-package-evidence.mjs")?.if ===
+            plan.if &&
+          [plan, compact, aggregateStep].every(
+            (s) =>
+              s?.env?.NPM_EVIDENCE_CHECKPOINT ===
+                "${{ inputs.npm_evidence_checkpoint }}" &&
+              !s["continue-on-error"],
+          ) &&
+          [plan, compact].every(
+            (s) => s.env.EVIDENCE_SHARD_INDEX === "${{ matrix.shard }}",
+          ) &&
+          [shard, aggregate].every(
+            (j) =>
+              steps(j)[0]?.with?.["fetch-depth"] ===
+              "${{ inputs.npm_evidence_checkpoint != '' && '0' || '1' }}",
+          ) &&
+          !aggregateStep.if &&
+          aggregateStep.env.NPM_SHARDS_RESULT ===
+            "${{ needs.third_party_evidence_shard.result }}" &&
+          downloads.some(
+            (s) =>
+              s.with?.name === "npm-evidence-registry-keys" &&
+              s.with.path === ".release/registry-keys",
+          ) &&
+          receipt?.uses === RETAIN_ARTIFACT &&
+          !receipt.if &&
+          receipt.with?.name ===
+            "npm-measurement-${{ github.run_id }}-${{ github.run_attempt }}" &&
+          receipt.with.path === ".release/npm-measurement/measurement.json" &&
+          receipt.with["retention-days"] === 90 &&
+          aggregate.outputs?.artifact_id ===
+            "${{ steps.measurement.outputs.artifact-id }}" &&
+          aggregate.outputs?.artifact_digest ===
+            "${{ steps.measurement.outputs.artifact-digest }}",
+        "release.yml: signed npm measurement selection, complete current registry checks and the native aggregate receipt must be bound",
+      );
+    }
     if (!isExtended)
       add(
         violations,
@@ -3732,6 +3814,7 @@ const validateQualityTooling = (workflows, violations) => {
         ["source_canonical", "quality_windows"].includes(id);
       const publicMaterial =
         file === "release-registry.yml" && id === "material";
+      const diagnostic = file === scannerDiagnosticWorkflow && id === "measure";
       const onDemand =
         (["ci.yml", "release.yml"].includes(file) &&
           [
@@ -3749,7 +3832,13 @@ const validateQualityTooling = (workflows, violations) => {
       add(
         violations,
         setup.length ===
-          (scannerConsumer || evidence || publicMaterial || onDemand ? 1 : 0),
+          (scannerConsumer ||
+          evidence ||
+          publicMaterial ||
+          onDemand ||
+          diagnostic
+            ? 1
+            : 0),
         `${context} has an unexpected scanner setup inventory`,
       );
       if (onDemand && file !== "recipient-material-replay.yml") {
@@ -3792,7 +3881,7 @@ const validateQualityTooling = (workflows, violations) => {
           `${context} only prepares ScanCode after authenticated novel-archive discovery`,
         );
       }
-      if (scannerConsumer || evidence) {
+      if (scannerConsumer || evidence || diagnostic) {
         const invocation = list.findIndex((step) =>
           /^node util\/(?:qualify-scancode-runtime|prepare-scancode)\.mjs /u.test(
             step.run ?? "",
@@ -3801,7 +3890,9 @@ const validateQualityTooling = (workflows, violations) => {
         add(
           violations,
           setup[0]?.id === "scancode_python" &&
-            !setup[0].if &&
+            (file === "release.yml" && evidence
+              ? setup[0].if === "steps.measurements.outputs.scanner != 'false'"
+              : !setup[0].if) &&
             !setup[0]["continue-on-error"] &&
             !setup[0].env &&
             !setup[0].with &&
@@ -4987,6 +5078,34 @@ function validateDiagnosticUploads(workflows, violations) {
       .length === diagnosticSites.length,
     "Official artifact uploads are restricted to the reviewed diagnostic steps",
   );
+  const canonical = workflows["release.yml"]?.jobs?.source_canonical;
+  const body = steps(canonical);
+  const proofIndex = body.findIndex((step) => step.id === "ontology_proof");
+  add(
+    violations,
+    proofIndex >= 3 &&
+      body[proofIndex - 3].id === "ontology_comparison" &&
+      body[proofIndex - 3].uses === COMPARE_ONTOLOGY_FIXTURES &&
+      body[proofIndex - 2].id === "comparison_migration" &&
+      !body[proofIndex - 1].if &&
+      body[proofIndex - 1].run ===
+        "node scripts/retained-ontology-comparison.mjs" &&
+      !body[proofIndex].if &&
+      fieldsMatch(body[proofIndex], {
+        uses: RETAIN_ARTIFACT,
+        with: {
+          name: "ontology-comparison-proof-${{ github.run_id }}-${{ github.run_attempt }}",
+          path: ".release/ontology-comparison-proof",
+          "retention-days": 90,
+        },
+      }) &&
+      fieldsMatch(canonical.outputs, {
+        ontology_proof_id: "${{ steps.ontology_proof.outputs.artifact-id }}",
+        ontology_proof_digest:
+          "${{ steps.ontology_proof.outputs.artifact-digest }}",
+      }),
+    "Release canonical source retains the verified ontology comparison observations for qualification",
+  );
 }
 
 /** Both entry descriptors execute the same reviewed bundle and expose no network
@@ -5081,20 +5200,20 @@ const validateArtifactTransportControls = (
           "./approval-tools/.github/actions/retain-artifact",
         ].includes(step.uses),
     ).length ===
-      43 +
+      44 +
         2 *
           (BROWSER_PROJECTS.length +
             Object.keys(standalonePortabilityRuntimes).length +
             Object.values(standalonePortabilityRuntimes).filter(
               (runtime) => runtime.platform.os === "darwin",
             ).length) +
-        7,
+        9,
     "Artifact transport must cover the complete producer recovery inventory, including CI and release browser proofs, public observations, material decisions, and the signed advisory decision",
   );
   add(
     violations,
-    operations.filter((step) => step.uses === COLLECT_ARTIFACTS).length === 6,
-    "Artifact transport must cover the complete six-collector inventory",
+    operations.filter((step) => step.uses === COLLECT_ARTIFACTS).length === 7,
+    "Artifact transport must cover the complete seven-collector inventory",
   );
 };
 const isDisabled = (condition) =>
@@ -5195,6 +5314,84 @@ function validateCallGraph(workflows, actionOverrides, violations) {
     }
   };
   for (const file of Object.keys(workflows)) visit(file, null, []);
+}
+
+function validateScannerDiagnostic(workflow, violations) {
+  const file = scannerDiagnosticWorkflow;
+  const job = workflow?.jobs?.measure;
+  validateReadOnlyJob(file, "measure", job, violations, { contents: "read" });
+  add(
+    violations,
+    isDeepStrictEqual(workflow?.on, {
+      pull_request: {
+        types: ["ready_for_review"],
+        branches: ["main"],
+        paths: [
+          `.github/workflows/${file}`,
+          "scripts/scancode-runtime-diagnostic.py",
+        ],
+      },
+      workflow_dispatch: null,
+    }) &&
+      sameInventory(Object.keys(workflow?.jobs ?? {}), ["measure"]) &&
+      job?.if ===
+        `github.repository == '${REPOSITORY}' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))` &&
+      !job.environment &&
+      !job.needs,
+    `${file}: require scoped same-repository PR or default-branch dispatch`,
+  );
+  add(
+    violations,
+    job?.["timeout-minutes"] === 30 &&
+      isDeepStrictEqual(job.strategy, {
+        "fail-fast": false,
+        matrix: {
+          include: [
+            { platform: "linux", runner: UBUNTU.label, python: "bin/python" },
+            {
+              platform: "windows",
+              runner: WINDOWS.label,
+              python: "Scripts/python.exe",
+            },
+          ],
+        },
+      }),
+    `${file}: use the bounded Ubuntu and Windows runner pair`,
+  );
+  const body = steps(job);
+  const prepare = body.find((step) => step.run === PREPARE_SCANCODE_COMMAND);
+  const profile = body.find((step) => step.id === "profile");
+  add(
+    violations,
+    prepare?.["timeout-minutes"] === 20 &&
+      isDeepStrictEqual(prepare.env, {
+        SCANCODE_PLATFORM: "${{ matrix.platform }}",
+        SCANCODE_PYTHON: "${{ steps.scancode_python.outputs.python-path }}",
+      }) &&
+      body.indexOf(profile) > body.indexOf(prepare) &&
+      profile?.["timeout-minutes"] === 4 &&
+      profile.run?.includes(
+        `scripts/scancode-runtime-diagnostic.py --output ${scannerDiagnosticSummary}`,
+      ),
+    `${file}: prepare the pinned runtime and bound the matcher measurement`,
+  );
+  const uploads = actionSteps(job, RETAIN_ARTIFACT);
+  add(
+    violations,
+    uploads.length === 1 &&
+      fieldsMatch(uploads[0], {
+        if:
+          "${{ !cancelled() && hashFiles('" +
+          scannerDiagnosticSummary +
+          "') != '' }}",
+        with: {
+          name: "scancode-matcher-${{ matrix.platform }}-${{ github.run_id }}-${{ github.run_attempt }}",
+          path: scannerDiagnosticSummary,
+          "retention-days": 14,
+        },
+      }),
+    `${file}: retain only the bounded matcher summary for each runner`,
+  );
 }
 
 function validateEarlyAdmission(workflows, violations) {
@@ -5413,6 +5610,7 @@ export const auditRepositoryControls = ({
     validateCandidateTransport(fileName, workflow, violations);
   }
   validateEvidenceWorkflows(workflows, violations);
+  validateScannerDiagnostic(workflows[scannerDiagnosticWorkflow], violations);
   validateQualityTooling(workflows, violations);
   const ci = workflows["ci.yml"] ?? {};
   add(violations, ci.name === "CI", "ci.yml: wrong workflow name");

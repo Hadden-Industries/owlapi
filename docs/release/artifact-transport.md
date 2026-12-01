@@ -19,17 +19,38 @@ Maksym Shostak approved the isolated development material and its retained notic
 The workflow upload windows follow the equivalent evidence roles on JSON Quality's protected `main` at `78e901148f829cd1dd44953de22791fea6aa7f2d`.
 [Qualification, including short transfers](https://github.com/Hadden-Industries/json-quality/blob/78e901148f829cd1dd44953de22791fea6aa7f2d/.github/workflows/qualification.yml) · [Release qualification and pre-publication security](https://github.com/Hadden-Industries/json-quality/blob/78e901148f829cd1dd44953de22791fea6aa7f2d/.github/workflows/release-qualification.yml) · [Public registry evidence](https://github.com/Hadden-Industries/json-quality/blob/78e901148f829cd1dd44953de22791fea6aa7f2d/.github/workflows/release-registry.yml)
 
-| Window  | OwlAPI evidence                                                                                                                                                                        |
-| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 day   | Same-run maintenance candidates, reporters and lane handoffs, npm registry signing-key snapshots and evidence shards sent to aggregation                                               |
-| 30 days | Public recipient observations, material decisions, lane proofs and the protected public advisory result                                                                                |
-| 90 days | Release-capable candidates and producer, CI and qualification proofs, the pre-publication advisory result, the public registry controller receipt and final release-operation receipts |
+| Window  | OwlAPI evidence                                                                                                                                                                                                                         |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 day   | Same-run maintenance candidates, reporters and lane handoffs, npm registry signing-key snapshots and evidence shards sent to aggregation                                                                                                |
+| 30 days | Public recipient observations, material decisions, lane proofs and the protected public advisory result                                                                                                                                 |
+| 90 days | Release-capable candidates and producer, CI and qualification proofs, including the compact npm measurement aggregate, the pre-publication advisory result, the public registry controller receipt and final release-operation receipts |
 
 OwlAPI's exceptional recipient material cases, pending observations, scoped scanner outputs and replay proofs use the 30-day recipient evidence window.
 Their original bytes can support a later rights disposition, a replay dispatch or a fresh qualification through a signed checkpoint.
 The standalone installed-only diagnostic reuses the original main CI candidate and reports its verdict in the run summary.
 Check each required original's actual expiry before planning a later operation.
 [Staged operations and recovery](staged-operations.md#verify-public-recipients-and-seal)
+
+### npm archive measurement proof
+
+The one-day signing-key snapshot and all 34 one-day release shards are inputs to the same-run Ubuntu aggregate.
+A shard can contain full acquisition output or a compact verification receipt.
+The aggregate authenticates the native producer and transport identities, proves current graph closure against the committed corpus, and records the admitted recipe and fresh and reused archive counts.
+The separate manual cross-platform diagnostic retains successful OS aggregate uploads for seven days.
+
+Both fresh qualification and CI promotion bind the native `npm-measurement-RUN-ATTEMPT` ZIP by exact artifact ID and digest in the qualification manifest.
+Preserve its original bytes as `artifact-ID.zip` and the native attempt-specific `run` and `artifact` REST responses as `origin-RUN-ATTEMPT-npm-measurement-RUN-ATTEMPT.json` in signed recovery custody and off-platform backup.
+Include the ZIP in the disclosure-reviewed public evidence inventory when sealing.
+Its signed origin record supports recovery after Actions expiry.
+
+Fresh candidate qualification also retains `ontology-comparison-proof-RUN-ATTEMPT` for 90 days.
+The canonical source job first verifies the full comparison, then preserves its attempt, report and independent Java and JavaScript observations.
+The seal authenticates that job’s compact upload.
+Generated ontology serializations and routine run diagnostics remain available in the original diagnostic transfer.
+The separate paired ScanCode matcher diagnostic retains its small timing summaries for 14 days.
+
+Choose which diagnostic originals to preserve according to their remaining consumers and prove byte-exact restoration where a required reader binds the original ZIP digest.
+[Release procedure](staged-operations.md#reuse-verified-npm-archive-measurements) · [Evidence retention and diagnostic measurements](../development/evidence-retention.md)
 
 ## Failure and recovery
 

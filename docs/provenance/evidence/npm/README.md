@@ -95,15 +95,43 @@ The updated manifest has 721 occurrences, 646 artifacts, 3,152 blobs and 65,843,
 Published provenance remains 192, with 454 explicit non-publication observations.
 The regenerated third-party and rights inventories remain pending human review for promotion.
 
-For a dependency-only update, pass `--reuse-evidence=<prior-repository>` to the acquisition tool.
+For local corpus regeneration after a dependency-only update, pass `--reuse-evidence=<prior-repository>` to the acquisition tool.
 The prior repository supplies its own lockfile, manifest, and content-addressed corpus.
 Its complete schema, graph binding, signatures, blob closure, and scanner policy are verified before any artifact is reused.
 Current occurrence identities are rebuilt, only missing artifact identities are acquired and scanned, and the whole output is verified before publication.
 Optional baseline reuse also works with explicit deterministic shard acquisition.
 Each shard copies only its exact selected current-lock artifact identities, and the ordinary complete-set merge checks still apply.
 Reused artifacts keep their original scan records and execution observations.
-The existing hosted acquisition routes omit reuse options and perform fresh native scans; shard acquisition continues to reject `--write`.
-Corrupt evidence is an error, not a reason to silently trust or skip an artifact.
+The manual cross-platform diagnostic performs fresh native acquisition.
+Shard acquisition rejects `--write`.
+Corrupt evidence fails verification.
+
+### Release qualification
+
+Ubuntu produces the canonical archive licence findings for all locked packages, including Windows-only packages.
+Native Windows scanner checks cover installation, file handling, normalized findings, timeouts and process cleanup within their applicable bounds.
+Native Windows product qualification still measures the actual package installation, selected graph and product behavior.
+A paired targeted check or the manual two-platform diagnostic can investigate a disagreement or qualify a scanner, rule or materializer change.
+Claim complete two-host parity only when both full aggregates agree.
+
+For 0.1.0, an independently verified `npm_evidence_checkpoint` can authorize reuse of successful archive inventory and ScanCode measurements for an exact registry coordinate, URL, SRI, measured tarball SHA-256 and length under the same admitted measurement recipe.
+The recipe binds the scanner, rules, tools, archive-processing and normalization code, runtime dependencies and successful-completion controls.
+The protected signed source identifies the original producer and its verified output.
+Follow the [staged release procedure](../../../release/staged-operations.md#qualify-the-committed-version) to capture and supply that source.
+
+Every release qualification freshly checks the complete current graph, including reused archives.
+It verifies current package identity, same-attempt signing keys, registry signatures and all advertised provenance predicates, with a bounded retry for an incomplete predicate set.
+It reconciles the complete occurrence roster, bundle relationships, evidence references, legal files and corpus closure against the committed evidence.
+A new archive is scanned on Ubuntu.
+An absent checkpoint or changed recipe uses full Ubuntu acquisition.
+An invalid checkpoint, damaged original or contradictory identity fails verification.
+Distribution scope, notices, rights dispositions and advisory evidence still require their owning gates.
+
+The approved source for 0.1.0 reuse is the Ubuntu measurement in run `46508977731` at commit `e9d8633a4a81533bc89c17ce9bb8e27ba51b0f69`.
+Every Ubuntu shard and the Ubuntu aggregate succeeded.
+The overall run failed.
+Windows confirmed 637 of 682 canonical archives, with 45 unconfirmed and two three-hour archive timeouts.
+[Original run](https://github.com/Hadden-Industries/owlapi/actions/runs/46508977731) · [Measured retention and diagnostic record](../../../development/evidence-retention.md)
 
 On Linux, the native acquisition collector passes `--timeout 9600` to ScanCode and enforces a one-hour process deadline.
 On Windows, it passes `--timeout 28800` and enforces a three-hour process deadline.
@@ -143,8 +171,9 @@ The command validates the Draft 2020-12 manifest schema, exact lockfile binding,
 It performs no registry or other network operation.
 
 Normal updates do not edit blobs or the manifest manually.
-The release workflow acquires all 34 deterministic Ubuntu shards from one same-run npm signing-key snapshot, independently verifies and merges them, and requires the resulting canonical manifest and corpus root to equal the reviewed committed corpus before candidate construction.
+The release workflow verifies all 34 deterministic Ubuntu shards against one same-run npm signing-key snapshot and independently checks the resulting canonical manifest and corpus root against the reviewed committed corpus.
+Its compact aggregate binds the original same-run identities and records fresh and reused archive counts for the qualification manifest.
 A dependency or evidence-tool update intentionally changes the corpus and must regenerate it through the acquisition/merge tools, inspect the generated differences, regenerate prospective third-party-material facts, and return both facts sets to human review before promotion.
 
 The manual Ubuntu/Windows workflow acquires 34 shards per platform to diagnose changes to the normalizer or platform semantics.
-Its aggregates must be byte-identical; the process may never select a preferred platform result.
+Its parity check requires byte-identical canonical aggregates.

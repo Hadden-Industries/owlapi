@@ -1,0 +1,528 @@
+{
+  "columns": [
+    "GitHub Actions job ID",
+    "Elapsed seconds for Prepare the locked ScanCode source build",
+    "Elapsed seconds for Acquire this deterministic evidence shard",
+    "Shard job disposition"
+  ],
+  "shards": [
+    {
+      "index": 0,
+      "ubuntu": [
+        142167175898,
+        25,
+        284,
+        "successful"
+      ],
+      "windows": [
+        142167182709,
+        194,
+        313,
+        "successful"
+      ]
+    },
+    {
+      "index": 1,
+      "ubuntu": [
+        142167175915,
+        39,
+        335,
+        "successful"
+      ],
+      "windows": [
+        142167182883,
+        263,
+        329,
+        "successful"
+      ]
+    },
+    {
+      "index": 2,
+      "ubuntu": [
+        142167175952,
+        41,
+        361,
+        "successful"
+      ],
+      "windows": [
+        142167183254,
+        143,
+        288,
+        "successful"
+      ]
+    },
+    {
+      "index": 3,
+      "ubuntu": [
+        142167175901,
+        31,
+        1982,
+        "successful"
+      ],
+      "windows": [
+        142167183412,
+        217,
+        11134,
+        "failed"
+      ]
+    },
+    {
+      "index": 4,
+      "ubuntu": [
+        142167175968,
+        40,
+        441,
+        "successful"
+      ],
+      "windows": [
+        142167184977,
+        141,
+        293,
+        "successful"
+      ]
+    },
+    {
+      "index": 5,
+      "ubuntu": [
+        142167175793,
+        21,
+        268,
+        "successful"
+      ],
+      "windows": [
+        142167185497,
+        155,
+        267,
+        "successful"
+      ]
+    },
+    {
+      "index": 6,
+      "ubuntu": [
+        142167175900,
+        31,
+        301,
+        "successful"
+      ],
+      "windows": [
+        142167184991,
+        231,
+        357,
+        "successful"
+      ]
+    },
+    {
+      "index": 7,
+      "ubuntu": [
+        142167175829,
+        24,
+        376,
+        "successful"
+      ],
+      "windows": [
+        142167185145,
+        240,
+        445,
+        "successful"
+      ]
+    },
+    {
+      "index": 8,
+      "ubuntu": [
+        142167175840,
+        45,
+        168,
+        "successful"
+      ],
+      "windows": [
+        142167185307,
+        251,
+        173,
+        "successful"
+      ]
+    },
+    {
+      "index": 9,
+      "ubuntu": [
+        142167175989,
+        22,
+        1718,
+        "successful"
+      ],
+      "windows": [
+        142167185294,
+        241,
+        10923,
+        "failed"
+      ]
+    },
+    {
+      "index": 10,
+      "ubuntu": [
+        142167176039,
+        38,
+        274,
+        "successful"
+      ],
+      "windows": [
+        142167185704,
+        240,
+        331,
+        "successful"
+      ]
+    },
+    {
+      "index": 11,
+      "ubuntu": [
+        142167175783,
+        40,
+        361,
+        "successful"
+      ],
+      "windows": [
+        142167185788,
+        233,
+        384,
+        "successful"
+      ]
+    },
+    {
+      "index": 12,
+      "ubuntu": [
+        142167175910,
+        21,
+        246,
+        "successful"
+      ],
+      "windows": [
+        142167186039,
+        244,
+        359,
+        "successful"
+      ]
+    },
+    {
+      "index": 13,
+      "ubuntu": [
+        142167175930,
+        22,
+        419,
+        "successful"
+      ],
+      "windows": [
+        142167186318,
+        190,
+        489,
+        "successful"
+      ]
+    },
+    {
+      "index": 14,
+      "ubuntu": [
+        142167175958,
+        45,
+        524,
+        "successful"
+      ],
+      "windows": [
+        142167187728,
+        265,
+        549,
+        "successful"
+      ]
+    },
+    {
+      "index": 15,
+      "ubuntu": [
+        142167176029,
+        40,
+        433,
+        "successful"
+      ],
+      "windows": [
+        142167188158,
+        197,
+        493,
+        "successful"
+      ]
+    },
+    {
+      "index": 16,
+      "ubuntu": [
+        142167175932,
+        37,
+        418,
+        "successful"
+      ],
+      "windows": [
+        142167188369,
+        166,
+        324,
+        "successful"
+      ]
+    },
+    {
+      "index": 17,
+      "ubuntu": [
+        142167175973,
+        39,
+        214,
+        "successful"
+      ],
+      "windows": [
+        142167188285,
+        205,
+        219,
+        "successful"
+      ]
+    },
+    {
+      "index": 18,
+      "ubuntu": [
+        142167178663,
+        26,
+        258,
+        "successful"
+      ],
+      "windows": [
+        142167188561,
+        185,
+        275,
+        "successful"
+      ]
+    },
+    {
+      "index": 19,
+      "ubuntu": [
+        142167178854,
+        39,
+        362,
+        "successful"
+      ],
+      "windows": [
+        142167188712,
+        135,
+        283,
+        "successful"
+      ]
+    },
+    {
+      "index": 20,
+      "ubuntu": [
+        142167178789,
+        34,
+        495,
+        "successful"
+      ],
+      "windows": [
+        142167188730,
+        140,
+        375,
+        "successful"
+      ]
+    },
+    {
+      "index": 21,
+      "ubuntu": [
+        142167178859,
+        42,
+        565,
+        "successful"
+      ],
+      "windows": [
+        142167188773,
+        153,
+        427,
+        "successful"
+      ]
+    },
+    {
+      "index": 22,
+      "ubuntu": [
+        142167179040,
+        40,
+        418,
+        "successful"
+      ],
+      "windows": [
+        142167188953,
+        246,
+        403,
+        "successful"
+      ]
+    },
+    {
+      "index": 23,
+      "ubuntu": [
+        142167179379,
+        30,
+        274,
+        "successful"
+      ],
+      "windows": [
+        142167189130,
+        150,
+        261,
+        "successful"
+      ]
+    },
+    {
+      "index": 24,
+      "ubuntu": [
+        142167179281,
+        43,
+        263,
+        "successful"
+      ],
+      "windows": [
+        142167190631,
+        241,
+        252,
+        "successful"
+      ]
+    },
+    {
+      "index": 25,
+      "ubuntu": [
+        142167179485,
+        22,
+        218,
+        "successful"
+      ],
+      "windows": [
+        142167191211,
+        232,
+        317,
+        "successful"
+      ]
+    },
+    {
+      "index": 26,
+      "ubuntu": [
+        142167179511,
+        43,
+        562,
+        "successful"
+      ],
+      "windows": [
+        142167191238,
+        200,
+        532,
+        "successful"
+      ]
+    },
+    {
+      "index": 27,
+      "ubuntu": [
+        142167179912,
+        32,
+        564,
+        "successful"
+      ],
+      "windows": [
+        142167191455,
+        185,
+        449,
+        "successful"
+      ]
+    },
+    {
+      "index": 28,
+      "ubuntu": [
+        142167181715,
+        30,
+        518,
+        "successful"
+      ],
+      "windows": [
+        142167191345,
+        250,
+        640,
+        "successful"
+      ]
+    },
+    {
+      "index": 29,
+      "ubuntu": [
+        142167182127,
+        33,
+        322,
+        "successful"
+      ],
+      "windows": [
+        142167191764,
+        212,
+        375,
+        "successful"
+      ]
+    },
+    {
+      "index": 30,
+      "ubuntu": [
+        142167182405,
+        34,
+        393,
+        "successful"
+      ],
+      "windows": [
+        142167191723,
+        141,
+        313,
+        "successful"
+      ]
+    },
+    {
+      "index": 31,
+      "ubuntu": [
+        142167182356,
+        42,
+        734,
+        "successful"
+      ],
+      "windows": [
+        142167192152,
+        253,
+        701,
+        "successful"
+      ]
+    },
+    {
+      "index": 32,
+      "ubuntu": [
+        142167182391,
+        29,
+        168,
+        "successful"
+      ],
+      "windows": [
+        142167192344,
+        136,
+        171,
+        "successful"
+      ]
+    },
+    {
+      "index": 33,
+      "ubuntu": [
+        142167182652,
+        45,
+        596,
+        "successful"
+      ],
+      "windows": [
+        142167192434,
+        149,
+        402,
+        "successful"
+      ]
+    }
+  ],
+  "source": {
+    "attempt": 1,
+    "commit": "e9d8633a4a81533bc89c17ce9bb8e27ba51b0f69",
+    "jobsEndpoint": "repos/Hadden-Industries/owlapi/actions/runs/46508977731/attempts/1/jobs",
+    "repository": "Hadden-Industries/owlapi",
+    "runId": 46508977731,
+    "workflow": ".github/workflows/extended-tests.yml"
+  }
+}

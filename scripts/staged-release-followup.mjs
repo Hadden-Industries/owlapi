@@ -5,6 +5,7 @@ import {
 } from "./staged-evidence.mjs";
 import assert from "node:assert/strict";
 import { qualificationBaseSchema } from "./corpus-qualification-manifest.mjs";
+import { verifyMeasurementBinding } from "./npm-measurement-binding.mjs";
 import { execFileSync } from "node:child_process";
 import {
   appendFileSync,
@@ -114,6 +115,9 @@ const qualificationZipRoster = (manifest) => {
           manifest.ci.main.receipt,
           manifest.ci.build.receipt,
           manifest.ci.packageProof,
+          ...(manifest.npmMeasurement
+            ? [manifest.npmMeasurement.artifact]
+            : []),
         ];
   return new Map(
     descriptors.map((descriptor) => [
@@ -895,6 +899,11 @@ async function verifyQualificationDisclosure(
     return projections;
   }
   const ci = manifest.ci;
+  if (manifest.npmMeasurement) {
+    const proof = manifest.npmMeasurement.artifact;
+    verify(proof);
+    verifyMeasurementBinding(manifest, read("artifact-" + proof.id + ".zip"));
+  }
   verify(ci.candidate);
   assert.equal(candidate.id, ci.candidate.id);
   const build = ci.build;

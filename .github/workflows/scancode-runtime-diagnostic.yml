@@ -1,0 +1,73 @@
+name: ScanCode matcher diagnostic
+
+on:
+  pull_request:
+    types: [ready_for_review]
+    branches: [main]
+    paths:
+      - .github/workflows/scancode-runtime-diagnostic.yml
+      - scripts/scancode-runtime-diagnostic.py
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: scancode-runtime-diagnostic-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  measure:
+    name: ScanCode matcher / ${{ matrix.platform }}
+    if: >-
+      github.repository == 'Hadden-Industries/owlapi' &&
+      ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: pwsh
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            runner: ubuntu-26.04
+            python: bin/python
+          - platform: windows
+            runner: windows-2025-vs2026
+            python: Scripts/python.exe
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-producer
+        with:
+          phase: runtime
+      - uses: ./.github/actions/setup-scancode
+        id: scancode_python
+        timeout-minutes: 5
+      - name: Prepare the locked stock scanner
+        env:
+          SCANCODE_PLATFORM: ${{ matrix.platform }}
+          SCANCODE_PYTHON: ${{ steps.scancode_python.outputs.python-path }}
+        run: node util/prepare-scancode.mjs --platform-env=SCANCODE_PLATFORM --output=.release/tools/scancode --python-env=SCANCODE_PYTHON
+        timeout-minutes: 20
+      - name: Measure three native approximate query runs
+        id: profile
+        env:
+          SCANCODE_VENV_PYTHON: ${{ matrix.python }}
+        run: |
+          $venv = Join-Path $PWD '.release/tools/scancode/scancode-toolkit-v32.5.0/venv'
+          $interpreter = Join-Path $venv $env:SCANCODE_VENV_PYTHON
+          & $interpreter -IB scripts/scancode-runtime-diagnostic.py --output .release/scancode-runtime-diagnostic/summary.json
+        timeout-minutes: 4
+      - name: Retain the timing and work summary
+        if: ${{ !cancelled() && hashFiles('.release/scancode-runtime-diagnostic/summary.json') != '' }}
+        uses: ./.github/actions/retain-artifact
+        with:
+          name: scancode-matcher-${{ matrix.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .release/scancode-runtime-diagnostic/summary.json
+          retention-days: 14

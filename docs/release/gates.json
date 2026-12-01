@@ -2475,7 +2475,7 @@
     {
       "gateId": "P19-CHECK-057",
       "phase": 19,
-      "rowDigest": "sha256:2be5f0538dd1a0886d758503abf400b3b69f92d3e38e5959b09398c92fdfeddd",
+      "rowDigest": "sha256:75e12fb66aee711b844f3ca90673f59aa0b1e24f72a4ded35e3740eb85ad1bbb",
       "coveredRequirementIds": [
         "P19-RIGHTS-001",
         "P19-DEPENDENCIES-001",
@@ -2545,7 +2545,7 @@
     {
       "gateId": "P19-CHECK-065",
       "phase": 19,
-      "rowDigest": "sha256:83ea7d3e73f230c6382c5581ea1a078e3b47c77b93615cfd1ab28b6d8c893ef7",
+      "rowDigest": "sha256:666c5fbcdff50494026729489c7a3510fc24c65ffd081bfc3df045310f5f2463",
       "coveredRequirementIds": [
         "P19-CI-CONTROLS-001",
         "P19-EVIDENCE-001"
