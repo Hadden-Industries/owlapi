@@ -19,6 +19,7 @@ import {
   aggregateRole,
   measurementManifestPath,
   readMeasurementArchive,
+  readQualificationMeasurement,
   verifyMeasurementBinding,
 } from "./npm-measurement-binding.mjs";
 import {
@@ -34,7 +35,7 @@ import {
 const commit = execFileSync("git", ["rev-parse", "HEAD"], {
   encoding: "utf8",
 }).trim();
-const subject = { repository: REPOSITORY, runId: 101, attempt: 1, commit };
+const subject = { repository: REPOSITORY, runId: 101, attempt: 2, commit };
 const targetBytes = readControllerBlob(commit, measurementManifestPath);
 const target = JSON.parse(targetBytes);
 const keyBytes = stableJson({
@@ -71,7 +72,7 @@ const makeName = (role, override = {}) =>
   physicalName({
     logical: role.logical,
     run: "101",
-    attempt: 1,
+    attempt: subject.attempt,
     producer: sha256Buffer(role.workflowJob + "\n" + role.logical).slice(0, 16),
     invocation: "1".repeat(32),
     ordinal: 0,
@@ -86,7 +87,7 @@ function fixture(blocked, retry, compact = false) {
   const repository = { id: REPOSITORY_ID, full_name: REPOSITORY };
   const run = {
     id: 101,
-    run_attempt: 1,
+    run_attempt: subject.attempt,
     head_sha: commit,
     repository,
     head_repository: repository,
@@ -105,7 +106,7 @@ function fixture(blocked, retry, compact = false) {
     authority.jobs.push({
       id,
       run_id: 101,
-      run_attempt: 1,
+      run_attempt: subject.attempt,
       head_sha: commit,
       runner_id: 1000 + id,
       runner_group_name: "GitHub Actions",
@@ -274,6 +275,48 @@ function fixture(blocked, retry, compact = false) {
   };
 }
 
+function readNativeFixture({ run, jobs, inventory }, path) {
+  const endpoint = path.split("?")[0];
+  const runPath = "/actions/runs/" + subject.runId;
+  if (endpoint === runPath) return run;
+  if (endpoint === runPath + "/attempts/" + subject.attempt + "/jobs")
+    return { total_count: jobs.length, jobs };
+  if (endpoint === runPath + "/artifacts")
+    return { total_count: inventory.length, artifacts: inventory };
+  if (endpoint === "/actions/artifacts/151")
+    return inventory.find(({ id }) => id === 151);
+  throw new Error("Unexpected native fixture request: " + path);
+}
+
+function mockNativeFetch(archives, read) {
+  const downloaded = [];
+  const spy = jest
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (url) => {
+      const { hostname, pathname } = new URL(url);
+      if (hostname === "api.github.com") {
+        const path = pathname.slice(("/repos/" + REPOSITORY).length);
+        const match = /^\/actions\/artifacts\/(\d+)\/zip$/u.exec(path);
+        if (match)
+          return new Response(null, {
+            status: 302,
+            headers: {
+              location:
+                "https://fixtures.blob.core.windows.net/actions-results/" +
+                match[1],
+            },
+          });
+        return Response.json(read(path));
+      }
+      const id = Number(pathname.split("/").at(-1));
+      expect(hostname).toBe("fixtures.blob.core.windows.net");
+      expect(archives.has(id)).toBe(true);
+      downloaded.push(id);
+      return new Response(archives.get(id));
+    });
+  return { spy, downloaded };
+}
+
 test("only typed incomplete current provenance for a published, assigned archive can create a retry marker", () => {
   expect(marker.missing).toEqual([predicate]);
   const wrapped = new AcquisitionError(
@@ -322,56 +365,34 @@ test("only typed incomplete current provenance for a published, assigned archive
   ).toThrow();
 });
 
-test.each([false, true, "all"])(
-  "the actual planner fetches only signing keys and eligible primary diagnostics (blocked %s)",
-  async (blocked) => {
+test.each([
+  [false, "in_progress"],
+  [true, "queued"],
+  ["all", "queued"],
+])(
+  "the actual planner fetches only signing keys and eligible primary diagnostics (blocked %s, run %s)",
+  async (blocked, status) => {
     const dir = mkdtempSync(join(tmpdir(), "owlapi-provenance-plan-"));
     const { authority, archives } = fixture(blocked, false);
-    const downloaded = [];
-    const spy = jest
-      .spyOn(globalThis, "fetch")
-      .mockImplementation(async (url) => {
-        const path = new URL(url).pathname;
-        if (path.endsWith("/actions/runs/101"))
-          return Response.json(authority.run);
-        if (path.endsWith("/jobs"))
-          return Response.json({
-            total_count: authority.jobs.length,
-            jobs: authority.jobs,
-          });
-        if (path.endsWith("/artifacts"))
-          return Response.json({
-            total_count: authority.inventory.length,
-            artifacts: authority.inventory,
-          });
-        const match = /\/artifacts\/(\d+)\/zip$/u.exec(path);
-        if (match)
-          return new Response(null, {
-            status: 302,
-            headers: {
-              location:
-                "https://fixtures.blob.core.windows.net/actions-results/" +
-                match[1],
-            },
-          });
-        const id = Number(path.split("/").at(-1));
-        expect(archives.has(id)).toBe(true);
-        downloaded.push(id);
-        return new Response(archives.get(id));
-      });
+    authority.run.status = status;
+    const { spy, downloaded } = mockNativeFetch(archives, (path) =>
+      readNativeFixture(authority, path),
+    );
     try {
       const output = join(dir, "plan");
-      await runReleaseMeasurements("retry-plan", {
-        GITHUB_REF: "refs/heads/main",
-        GITHUB_EVENT_NAME: "workflow_dispatch",
-        GITHUB_REPOSITORY: REPOSITORY,
-        GITHUB_SHA: commit,
-        GITHUB_RUN_ID: "101",
-        GITHUB_RUN_ATTEMPT: "1",
-        GH_TOKEN: "synthetic",
-        NPM_SHARDS_RESULT: "success",
-        GITHUB_OUTPUT: output,
-      });
+      const plan = () =>
+        runReleaseMeasurements("retry-plan", {
+          GITHUB_REF: "refs/heads/main",
+          GITHUB_EVENT_NAME: "workflow_dispatch",
+          GITHUB_REPOSITORY: REPOSITORY,
+          GITHUB_SHA: commit,
+          GITHUB_RUN_ID: "101",
+          GITHUB_RUN_ATTEMPT: String(subject.attempt),
+          GH_TOKEN: "synthetic",
+          NPM_SHARDS_RESULT: "success",
+          GITHUB_OUTPUT: output,
+        });
+      await plan();
       const [assignment, ...trailingLines] = readFileSync(output, "utf8").split(
         "\n",
       );
@@ -387,6 +408,11 @@ test.each([false, true, "all"])(
             ? [1, index + 2]
             : [1],
       );
+      if (blocked === true) {
+        authority.jobs[0].run_attempt = 1;
+        await expect(plan()).rejects.toThrow("Wrong original artifact name");
+        expect(downloaded).toEqual([1, index + 2]);
+      }
     } finally {
       spy.mockRestore();
       rmSync(dir, { recursive: true, force: true });
@@ -395,12 +421,10 @@ test.each([false, true, "all"])(
 );
 
 test.each([false, true])(
-  "recovered acquisition replays independently of live metadata and rejects substituted native origins (compact %s)",
-  (compact) => {
-    const { data, authority } = fixture(true, true, compact);
-    // The modified controller has no immutable Git revision until this change is committed.
-    const readProducerDigest = () =>
-      sha256Buffer(readFileSync("scripts/release-npm-measurements.mjs"));
+  "queued qualification reads the original measurement and replays independently of live metadata (compact %s)",
+  async (compact) => {
+    const { data, authority, archives } = fixture(true, true, compact);
+    authority.run.status = "queued";
     const aggregate = aggregateRole(subject);
     const prototype = authority.jobs.at(-1);
     const later = (n) => new Date(Date.UTC(2026, 11, 1, 7, 5, n)).toISOString();
@@ -427,39 +451,107 @@ test.each([false, true])(
           compression: "deflated",
         },
       ]);
-    function replay(payload, live, aggregateProducer) {
-      const zip = archive(payload);
-      const original = {
-        id: 151,
-        name: makeName(aggregate),
-        size_in_bytes: zip.length,
-        digest: "sha256:" + sha256Buffer(zip),
-        created_at: later(6),
-        expired: false,
-        workflow_run: authority.inventory[0].workflow_run,
-      };
-      if (live) live = { ...live, inventory: [...live.inventory, original] };
-      return readMeasurementArchive(
-        zip,
-        measurementArtifact(original),
+    const zip = archive(data);
+    const original = {
+      id: 151,
+      name: makeName(aggregate),
+      size_in_bytes: zip.length,
+      digest: "sha256:" + sha256Buffer(zip),
+      created_at: later(6),
+      expired: false,
+      workflow_run: { ...authority.inventory[0].workflow_run },
+    };
+    authority.inventory.push(original);
+    archives.set(original.id, zip);
+    const { spy, downloaded } = mockNativeFetch(archives);
+    const readback = (native = authority) =>
+      readQualificationMeasurement({
+        read: async (path) => readNativeFixture(native, path),
+        token: "synthetic",
+        measurement: {
+          artifact_id: String(original.id),
+          artifact_digest: original.digest.slice("sha256:".length),
+        },
         subject,
-        { readProducerDigest, authority: live, aggregateProducer },
-      );
+      });
+    let admitted;
+    try {
+      admitted = await readback();
+      expect(downloaded).toEqual([original.id]);
+      expect(admitted.checkpointObject).toBe(data.summary.checkpointObject);
+      if (compact) {
+        for (const patch of [{ run_attempt: 1 }, { head_branch: "feature" }]) {
+          await expect(
+            readback({ ...authority, run: { ...authority.run, ...patch } }),
+          ).rejects.toThrow();
+        }
+        for (const patch of [
+          { status: "completed", conclusion: "success" },
+          { status: "waiting" },
+          { status: "queued", conclusion: "failure" },
+          { conclusion: undefined },
+        ]) {
+          await expect(
+            readback({ ...authority, run: { ...authority.run, ...patch } }),
+          ).rejects.toThrow("Measurement requires an open release dispatch");
+        }
+        const producer = authority.jobs.at(-1);
+        for (const patch of [{ run_attempt: 1 }, { conclusion: "failure" }]) {
+          await expect(
+            readback({
+              ...authority,
+              jobs: [...authority.jobs.slice(0, -1), { ...producer, ...patch }],
+            }),
+          ).rejects.toThrow();
+        }
+        original.workflow_run.head_repository_id = 4;
+        await expect(readback()).rejects.toThrow(
+          "Wrong original artifact source",
+        );
+        original.workflow_run.head_repository_id = REPOSITORY_ID;
+        expect(downloaded).toEqual([original.id]);
+        archives.set(original.id, Buffer.alloc(zip.length));
+        await expect(readback()).rejects.toThrow();
+      }
+    } finally {
+      spy.mockRestore();
     }
-    const admitted = replay(data, authority);
+    const replay = (payload, options) => {
+      const bytes = archive(payload);
+      return readMeasurementArchive(
+        bytes,
+        measurementArtifact({
+          ...original,
+          size_in_bytes: bytes.length,
+          digest: "sha256:" + sha256Buffer(bytes),
+        }),
+        subject,
+        options,
+      );
+    };
     const offline = (payload) =>
-      replay(payload, undefined, admitted.aggregateProducer);
+      replay(payload, { aggregateProducer: admitted.aggregateProducer });
     expect(admitted).toEqual(offline(data));
     const manifest = {
       ...subject,
       npmMeasurement: admitted,
       inputs: { "package-lock.json": target.lockfile.sha256 },
     };
-    expect(
-      verifyMeasurementBinding(manifest, archive(data), { readProducerDigest }),
-    ).toEqual(admitted);
+    expect(verifyMeasurementBinding(manifest, zip)).toEqual(admitted);
+    if (compact)
+      expect(() =>
+        verifyMeasurementBinding(
+          {
+            ...manifest,
+            npmMeasurement: { ...admitted, checkpointObject: "f".repeat(40) },
+          },
+          zip,
+        ),
+      ).toThrow();
     expect(() =>
-      replay(data, undefined, { ...admitted.aggregateProducer, steps: [] }),
+      replay(data, {
+        aggregateProducer: { ...admitted.aggregateProducer, steps: [] },
+      }),
     ).toThrow();
     for (const mutate of [
       (s) => {
@@ -488,7 +580,7 @@ test.each([false, true])(
       },
       (s) => {
         s.originals[0].name = makeName(shardRole(index, false, true), {
-          attempt: 2,
+          attempt: 1,
         });
       },
       (s) => {
@@ -525,6 +617,8 @@ test.each([false, true])(
     other.jobs
       .find((j) => j.name === shardRole(index, false).name)
       .steps.at(-1).conclusion = "success";
-    expect(() => replay(data, other)).toThrow("Ambiguous primary");
+    expect(() => replay(data, { authority: other })).toThrow(
+      "Ambiguous primary",
+    );
   },
 );

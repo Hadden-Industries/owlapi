@@ -55,7 +55,7 @@ import { verifyRepositoryEvidence } from "../util/verify-npm-package-evidence.mj
 import { createEvidenceManifest } from "../util/third-party-evidence/evidence-manifest.mjs";
 import { EVIDENCE_SHARD_NAME } from "../util/third-party-evidence/format.mjs";
 import {
-  assertProtectedReleaseRun,
+  assertMeasurementReleaseRun,
   releaseJobs,
 } from "./release-audit-job.mjs";
 import {
@@ -93,16 +93,7 @@ export function markerForError(error, context, artifacts) {
 
 async function readNative(read, subject, token) {
   const run = await read("/actions/runs/" + subject.runId);
-  assertProtectedReleaseRun(
-    run,
-    {
-      workflow: ".github/workflows/release.yml",
-      runId: subject.runId,
-      attempt: subject.attempt,
-      controller: subject.commit,
-    },
-    true,
-  );
+  assertMeasurementReleaseRun(run, subject);
   const [inventory, jobs] = await Promise.all([
     readRunArtifacts(read, subject.runId),
     releaseJobs({ read }, subject.runId, subject.attempt),
