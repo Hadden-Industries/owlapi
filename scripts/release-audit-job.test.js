@@ -169,9 +169,11 @@ test("archive readback refuses an invalid original artifact pointer before relyi
 
 test("only public pretest readback may use an in-progress enclosing run, and still needs a successful original advisory job", async () => {
   const publicWorkflow = ".github/workflows/release-registry.yml";
+  const publicController = "e2850685cc81cd434fc6b1a1bf0e6c47fbf4b9c7";
   const active = {
     ...run,
     path: publicWorkflow,
+    head_sha: publicController,
     status: "in_progress",
     conclusion: null,
   };
@@ -181,7 +183,14 @@ test("only public pretest readback may use an in-progress enclosing run, and sti
         ? active
         : {
             total_count: 1,
-            jobs: [{ ...original, status: "completed", conclusion: "failure" }],
+            jobs: [
+              {
+                ...original,
+                head_sha: publicController,
+                status: "completed",
+                conclusion: "failure",
+              },
+            ],
           },
   };
   await expect(
@@ -189,6 +198,7 @@ test("only public pretest readback may use an in-progress enclosing run, and sti
       ...expected,
       client,
       workflow: publicWorkflow,
+      controller: publicController,
     }),
   ).rejects.toThrow("did not complete successfully");
   await expect(
@@ -196,6 +206,7 @@ test("only public pretest readback may use an in-progress enclosing run, and sti
       ...expected,
       client,
       workflow: publicWorkflow,
+      controller: publicController,
       publicRecipientTest: true,
     }),
   ).rejects.toThrow("Original job did not succeed");

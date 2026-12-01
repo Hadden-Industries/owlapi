@@ -3,6 +3,11 @@ import { qualificationBaseSchema } from "./corpus-qualification-manifest.mjs";
 import assert from "node:assert/strict";
 import { crc32 } from "node:zlib";
 import { sameJobExecution } from "./github-job-execution.mjs";
+import {
+  publicRegistryWorkflow as filename,
+  readBoundPublicArtifact,
+  usesBoundPublicArtifacts,
+} from "./release-public-producer.mjs";
 import { readRunArtifacts } from "./github-evidence-reader.mjs";
 import {
   runtimeDigest,
@@ -24,7 +29,6 @@ export {
   readPublicTestInputs,
 } from "./public-reconciliation-proof.mjs";
 
-const filename = ".github/workflows/release-registry.yml";
 const parse = (bytes) =>
   JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
 const isId = (n) => Number.isSafeInteger(n) && n > 0;
@@ -143,9 +147,7 @@ const requirePublicRun = (run, operation) => {
   );
 };
 
-/** A rerun can report retained jobs under a newer attempt and even new job IDs.
- * Match the native execution interval and runner to the original timed upload.
- */
+/** A rerun can report retained jobs under a newer attempt and new job IDs. */
 export async function readPublicEvidence(
   client,
   checkpoint,
@@ -172,9 +174,11 @@ export async function readPublicEvidence(
   };
   const run = await observed(() => client.read(runPath), saved?.run);
   requirePublicRun(run, operation);
+  const bound = usesBoundPublicArtifacts(run.head_sha);
   const roster = [
     {
       job: "registry",
+      role: "registry",
       prefix: "release-registry-" + runId + "-",
       runner: CI_RUNTIME.consumerPlatforms.find((p) => p.os === "linux").runner,
       members: ["public.json", "recipient-input.json"],
@@ -182,6 +186,7 @@ export async function readPublicEvidence(
     },
     ...matrix.include.map((lane) => ({
       job: "Public recipient (" + lane.runner + ", " + lane.node + ")",
+      role: `recipient:${lane.runner}/${lane.node}`,
       prefix: "public-recipient-" + lane.runner + "-" + lane.node + "-",
       runner: lane.runner,
       members: ["lane.json"],
@@ -201,10 +206,12 @@ export async function readPublicEvidence(
     names.length,
     "Missing a frozen public recipient job",
   );
-  const inventory = await observed(
-    () => readRunArtifacts((path) => client.read(path), runId),
-    saved?.artifacts,
-  );
+  const inventory = bound
+    ? []
+    : await observed(
+        () => readRunArtifacts((path) => client.read(path), runId),
+        saved?.artifacts,
+      );
   const allArtifacts = new Map(
     inventory.map((artifact) => [artifact.id, artifact]),
   );
@@ -214,7 +221,7 @@ export async function readPublicEvidence(
     "Duplicate native public artifact IDs",
   );
   // An expired member may be served only from its signed original receipt.
-  for (const artifact of saved?.artifacts ?? []) {
+  for (const artifact of bound ? [] : (saved?.artifacts ?? [])) {
     if (allArtifacts.has(artifact.id)) {
       const live = allArtifacts.get(artifact.id);
       for (const key of ["name", "digest", "size_in_bytes", "created_at"])
@@ -226,13 +233,22 @@ export async function readPublicEvidence(
     } else allArtifacts.set(artifact.id, artifact);
   }
   const attempts = new Map();
-  const records = [];
-  const files = new Map();
-  for (const item of roster) {
-    const finalJob = latest.find((j) => j.name === item.job);
-    assert.equal(finalJob.status, "completed");
-    assert.equal(finalJob.conclusion, "success");
-    assert.deepEqual(finalJob.labels, [item.runner]);
+  async function attemptJobs(attempt) {
+    if (!attempts.has(attempt)) {
+      const jobs = await observed(
+        () =>
+          client.read(runPath + "/attempts/" + attempt + "/jobs?per_page=100"),
+        saved?.attempts?.[attempt],
+      );
+      attempts.set(
+        attempt,
+        nativeJobs(jobs, names, run, attempt < run.run_attempt),
+      );
+    }
+    return attempts.get(attempt);
+  }
+
+  async function timedArtifact(item, finalJob) {
     const matches = [];
     for (const artifact of allArtifacts.values()) {
       const attempt = artifactProducingAttempt(artifact.name, item.prefix, {
@@ -241,20 +257,7 @@ export async function readPublicEvidence(
         legacy: false,
       });
       if (attempt === null) continue;
-      if (!attempts.has(attempt)) {
-        const jobs = await observed(
-          () =>
-            client.read(
-              runPath + "/attempts/" + attempt + "/jobs?per_page=100",
-            ),
-          saved?.attempts?.[attempt],
-        );
-        attempts.set(
-          attempt,
-          nativeJobs(jobs, names, run, attempt < run.run_attempt),
-        );
-      }
-      const job = attempts.get(attempt).find((j) => j.name === item.job);
+      const job = (await attemptJobs(attempt)).find((j) => j.name === item.job);
       if (
         job?.run_attempt === attempt &&
         job.conclusion === "success" &&
@@ -306,7 +309,40 @@ export async function readPublicEvidence(
       pointer.workflow_run?.head_repository_id,
       run.head_repository.id,
     );
-    const bytes = await originalBytes(client, pointer);
+    return { artifact, pointer, job, attempt };
+  }
+
+  const records = [];
+  const files = new Map();
+  for (const item of roster) {
+    const finalJob = latest.find((j) => j.name === item.job);
+    assert.equal(finalJob.status, "completed");
+    assert.equal(finalJob.conclusion, "success");
+    assert.deepEqual(finalJob.labels, [item.runner]);
+    const {
+      artifact,
+      pointer = artifact,
+      job,
+      attempt,
+      archivedBytes,
+    } = bound
+      ? await readBoundPublicArtifact({
+          read: (path, options) => client.read(path, options),
+          run,
+          latest: finalJob,
+          attemptJobs,
+          role: item.role,
+          runner: item.runner,
+          checkpoint,
+          saved,
+        })
+      : await timedArtifact(item, finalJob);
+    assert.ok(artifact.size_in_bytes <= 16 * 1024 * 1024);
+    const logical = item.prefix + attempt;
+    const bytes = await originalBytes(
+      client,
+      archivedBytes ? { ...pointer, archivedBytes } : pointer,
+    );
     assert.equal(bytes.length, pointer.size_in_bytes);
     const entries = readZipArchiveFilesWith(bytes, {
       crc32,

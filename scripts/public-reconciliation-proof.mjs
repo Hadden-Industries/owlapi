@@ -5,6 +5,11 @@ import { REPOSITORY, REPOSITORY_ID } from "./release-identity.mjs";
 import { CI_RUNTIME } from "./runtime-policy.mjs";
 import { readRunArtifacts } from "./github-evidence-reader.mjs";
 import { sameJobExecution } from "./github-job-execution.mjs";
+import {
+  publicRegistryWorkflow as filename,
+  readBoundPublicArtifact,
+  usesBoundPublicArtifacts,
+} from "./release-public-producer.mjs";
 import { originalBytes } from "./staged-release.mjs";
 import {
   artifactProducingAttempt,
@@ -34,7 +39,6 @@ import {
   readPublicObservation,
 } from "./public-recipient-observation.mjs";
 
-const filename = ".github/workflows/release-registry.yml";
 const parse = (value) =>
   JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(value));
 const descriptor = (value) => ({
@@ -203,6 +207,7 @@ async function openPublicRun(
   const readRun = () => read(() => client.read(path), saved?.run);
   const run = await readRun();
   assertPublicRun(run, operation, complete, rightsPending);
+  const bound = usesBoundPublicArtifacts(run.head_sha);
   const latest = jobInventory(
     await read(
       () => client.read(path + "/jobs?filter=latest&per_page=100"),
@@ -221,25 +226,35 @@ async function openPublicRun(
       "Missing completed public advisory job",
     );
   }
-  const inventory = await read(
-    () => readRunArtifacts((url) => client.read(url), operation.publicRun),
-    saved?.artifacts,
-  );
+  const inventory = bound
+    ? []
+    : await read(
+        () => readRunArtifacts((url) => client.read(url), operation.publicRun),
+        saved?.artifacts,
+      );
   const allArtifacts = new Map(inventory.map((item) => [item.id, item]));
   assert.equal(allArtifacts.size, inventory.length);
-  for (const item of saved?.artifacts ?? []) {
+  for (const item of bound ? [] : (saved?.artifacts ?? [])) {
     if (allArtifacts.has(item.id))
       assert.deepEqual(descriptor(allArtifacts.get(item.id)), descriptor(item));
     else allArtifacts.set(item.id, item);
   }
   const attempts = new Map();
-  async function artifact({ job: name, runner, prefix, step, members }) {
-    const final = latest.find((candidate) => candidate.name === name);
-    assert.ok(
-      final?.status === "completed" && final.conclusion === "success",
-      "Missing a successful original public job",
-    );
-    assert.deepEqual(final.labels, [runner]);
+  async function attemptJobs(attempt) {
+    if (!attempts.has(attempt))
+      attempts.set(
+        attempt,
+        jobInventory(
+          await read(
+            () => client.read(path + `/attempts/${attempt}/jobs?per_page=100`),
+            saved?.attempts?.[attempt],
+          ),
+        ),
+      );
+    return attempts.get(attempt);
+  }
+
+  async function timedArtifact({ runner, prefix, step }, final) {
     const matches = [];
     for (const item of allArtifacts.values()) {
       const attempt = artifactProducingAttempt(item.name, prefix, {
@@ -248,20 +263,9 @@ async function openPublicRun(
         legacy: false,
       });
       if (attempt === null) continue;
-      if (!attempts.has(attempt))
-        attempts.set(
-          attempt,
-          jobInventory(
-            await read(
-              () =>
-                client.read(path + `/attempts/${attempt}/jobs?per_page=100`),
-              saved?.attempts?.[attempt],
-            ),
-          ),
-        );
-      const job = attempts
-        .get(attempt)
-        .find(({ name: found }) => found === name);
+      const job = (await attemptJobs(attempt)).find(
+        ({ name }) => name === final.name,
+      );
       if (
         job?.run_attempt === attempt &&
         job.status === "completed" &&
@@ -307,21 +311,57 @@ async function openPublicRun(
     assertPointer(pointer, descriptor(item), source, prefix);
     const archived =
       pointer.expired || !inventory.some(({ id }) => id === pointer.id);
-    const archivedBytes =
-      archived && checkpoint?.files.get(`artifact-${pointer.id}.zip`);
+    const archivedBytes = archived
+      ? checkpoint?.files.get(`artifact-${pointer.id}.zip`)
+      : undefined;
     if (archived)
       assert.ok(
         archivedBytes && complete,
         "Original public upload is unavailable in custody",
       );
+    return { artifact: pointer, job, attempt, archivedBytes };
+  }
+
+  async function artifact(proof) {
+    const final = latest.find((candidate) => candidate.name === proof.job);
+    assert.ok(
+      final?.status === "completed" && final.conclusion === "success",
+      "Missing a successful original public job",
+    );
+    assert.deepEqual(final.labels, [proof.runner]);
+    const {
+      artifact: pointer,
+      job,
+      attempt,
+      archivedBytes,
+    } = bound
+      ? await readBoundPublicArtifact({
+          read: (url, options) => client.read(url, options),
+          run,
+          latest: final,
+          attemptJobs,
+          role: proof.role,
+          runner: proof.runner,
+          checkpoint: complete ? checkpoint : undefined,
+          saved,
+        })
+      : await timedArtifact(proof, final);
+    assert.ok(pointer.size_in_bytes <= 16 * 1024 * 1024);
     return {
-      source,
-      artifact: descriptor(item),
+      source: {
+        repositoryId: REPOSITORY_ID,
+        commit: run.head_sha,
+        runId: run.id,
+        attempt,
+        jobId: job.id,
+        artifactSha256: pointer.digest.slice(7),
+      },
+      artifact: descriptor(pointer),
       execution: { startedAt: job.started_at, completedAt: job.completed_at },
       files: await readMembers(
         client,
-        archived ? { ...pointer, archivedBytes } : pointer,
-        members,
+        { ...pointer, archivedBytes },
+        proof.members,
       ),
     };
   }
@@ -341,6 +381,7 @@ const testJob = (lane) => `Public recipient (${lane.runner}, ${lane.node})`;
 async function readRegistryProof(reader, operation, input, pinnedReport) {
   const registry = await reader.artifact({
     job: "registry",
+    role: "registry",
     runner: sampleRunner,
     prefix: `release-registry-${operation.publicRun}-`,
     step: "Retain original operation evidence",
@@ -407,6 +448,7 @@ async function readObservationBatch(
   for (const lane of lanes) {
     const observation = await reader.artifact({
       job: observationJob(lane),
+      role: `observation:${lane.runner}/${lane.node}`,
       runner: lane.runner,
       prefix: observationPrefix(lane),
       step: "Retain original public observation",
@@ -642,6 +684,7 @@ export async function readPublicTestInputs(
 const readOriginalMaterial = (reader, operation) =>
   reader.artifact({
     job: "material",
+    role: "material",
     runner: sampleRunner,
     prefix: `public-material-${operation.publicRun}-`,
     step: "Retain public material decisions",
@@ -860,6 +903,7 @@ export async function readPublicAuditSubjects(
     if (!options.complete) continue;
     const tested = await batch.reader.artifact({
       job: testJob(lane),
+      role: `recipient:${lane.runner}/${lane.node}`,
       runner: lane.runner,
       prefix: `public-recipient-${key}-`,
       step: "Retain public recipient proof",

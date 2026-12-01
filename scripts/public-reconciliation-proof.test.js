@@ -97,7 +97,11 @@ test("replays native public alias and scoped locks and rejects changed originals
         evidence: capture,
       };
     }
-    const origin = { commit: "a".repeat(40), run: "71", attempt: "2" };
+    const origin = {
+      commit: "e2850685cc81cd434fc6b1a1bf0e6c47fbf4b9c7",
+      run: "71",
+      attempt: "2",
+    };
     const packet = packPublicObservation({ lane, input, origin, consumers });
     const options = { lane, input, origin, tarball, npmCli, registryTarball };
     const observed = await readPublicObservation(packet, options);

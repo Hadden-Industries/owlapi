@@ -3,6 +3,11 @@
 import assert from "node:assert/strict";
 import { readControllerBlob } from "./release-controller-blob.mjs";
 import {
+  publicRegistryWorkflow,
+  readBoundPublicArtifact,
+  usesBoundPublicArtifacts,
+} from "./release-public-producer.mjs";
+import {
   assertQualificationAdvisory,
   qualificationSubjectsSha256,
 } from "./qualification-advisory-binding.mjs";
@@ -30,10 +35,7 @@ import { latestRecordedTime, releaseTime } from "./release-native-time.mjs";
 
 const positive = (n) => Number.isSafeInteger(n) && n > 0;
 const digest = (v) => typeof v === "string" && /^[a-f0-9]{64}$/u.test(v);
-const callerPaths = [
-  ".github/workflows/release.yml",
-  ".github/workflows/release-registry.yml",
-];
+const callerPaths = [".github/workflows/release.yml", publicRegistryWorkflow];
 const jobName = "Release advisory / Evaluate";
 const uploadStep = "Retain protected advisory decision";
 const maxReceiptZip = 512 * 1024;
@@ -460,11 +462,7 @@ export async function verifyArchivedAdvisoryReceipt({
       job.conclusion === "success" &&
       job.run_attempt <= Number(attempt),
   );
-  const runner = ubuntuRunner(
-    JSON.parse(
-      readControllerBlob(controller, "docs/release/runtime-policy.json"),
-    ),
-  ).label;
+  const runner = advisoryRunner(controller);
   const trust = auditTrust({ workflow, controller, runId }, job, { runner });
   const decision = await verifyReleaseAuditReceipt(
     { statement, signature },
@@ -483,43 +481,16 @@ export async function verifyArchivedAdvisoryReceipt({
   return decision;
 }
 
-/** Read the original protected evaluator ZIP. The signed checkpoint is the only
- * fallback when Actions expires; digest agreement alone does not identify its producer. */
-export async function verifyHostedAdvisoryReceipt({
-  client,
-  checkpoint,
-  runId,
-  attempt,
-  controller,
-  workflow,
-  entries,
-  now = Date.now(),
-  npmCli,
-  publicRecipientTest = false,
-}) {
-  assert.equal(typeof publicRecipientTest, "boolean");
-  if (publicRecipientTest)
-    assert.equal(
-      workflow,
-      ".github/workflows/release-registry.yml",
-      "Only a public test can admit an advisory before its enclosing run completes",
-    );
-  const proofKey = "audit-origin-" + runId + "-" + attempt + ".json";
-  const stored = publicRecipientTest
-    ? undefined
-    : checkpoint?.files.get(proofKey);
-  const saved = stored && JSON.parse(stored);
-  const expected = { workflow, controller, runId, attempt };
-  const run = await originalOrSaved(
-    () => client.read("/actions/runs/" + runId),
-    saved?.run,
-  );
-  assertProtectedReleaseRun(run, expected, publicRecipientTest);
-  const latest = await originalOrSaved(
-    () => releaseJobs(client, runId),
-    saved && [saved.job],
-  );
-  const current = checkedNativeJob(latest, jobName, run);
+function advisoryRunner(controller) {
+  return ubuntuRunner(
+    JSON.parse(
+      readControllerBlob(controller, "docs/release/runtime-policy.json"),
+    ),
+  ).label;
+}
+
+async function readTimedAdvisoryArtifact(client, run, current, saved) {
+  const runId = run.id;
   const prefix = "release-advisory-" + runId + "-";
   const inventory = await originalOrSaved(
     () => readRunArtifacts((path) => client.read(path), Number(runId)),
@@ -534,7 +505,7 @@ export async function verifyHostedAdvisoryReceipt({
   const matches = [...candidates.values()].filter((a) => {
     const id = artifactProducingAttempt(a.name, prefix, {
       run: Number(runId),
-      attempt: Number(attempt),
+      attempt: run.run_attempt,
       legacy: false,
     });
     return (
@@ -551,7 +522,7 @@ export async function verifyHostedAdvisoryReceipt({
   const [pointer] = matches;
   const originalAttempt = artifactProducingAttempt(pointer.name, prefix, {
     run: Number(runId),
-    attempt: Number(attempt),
+    attempt: run.run_attempt,
     legacy: false,
   });
   const native = await originalOrSaved(
@@ -576,9 +547,67 @@ export async function verifyHostedAdvisoryReceipt({
     );
   }
   assertTimedUpload(artifact, run, job, logical, uploadStep);
+  return { job, artifact };
+}
+
+/** Read the original protected evaluator ZIP with its authenticated producing job. */
+export async function verifyHostedAdvisoryReceipt({
+  client,
+  checkpoint,
+  runId,
+  attempt,
+  controller,
+  workflow,
+  entries,
+  now = Date.now(),
+  npmCli,
+  publicRecipientTest = false,
+}) {
+  assert.equal(typeof publicRecipientTest, "boolean");
+  if (publicRecipientTest)
+    assert.equal(
+      workflow,
+      publicRegistryWorkflow,
+      "Only a public test can admit an advisory before its enclosing run completes",
+    );
+  const history = publicRecipientTest ? undefined : checkpoint;
+  const bound =
+    workflow === publicRegistryWorkflow && usesBoundPublicArtifacts(controller);
+  const stored = history?.files.get(
+    bound ? "public-run-origin.json" : `audit-origin-${runId}-${attempt}.json`,
+  );
+  const saved = stored && JSON.parse(stored);
+  const expected = { workflow, controller, runId, attempt };
+  const run = await originalOrSaved(
+    () => client.read("/actions/runs/" + runId),
+    saved?.run,
+  );
+  assertProtectedReleaseRun(run, expected, publicRecipientTest);
+  const latest = await originalOrSaved(
+    () => releaseJobs(client, runId),
+    bound ? saved?.latestJobs.jobs : saved && [saved.job],
+  );
+  const current = checkedNativeJob(latest, jobName, run);
+  const { job, artifact } = bound
+    ? await readBoundPublicArtifact({
+        read: (path, options) => client.read(path, options),
+        run,
+        latest: current,
+        attemptJobs: (attempt) =>
+          originalOrSaved(
+            () => releaseJobs(client, runId, attempt),
+            saved?.attempts?.[attempt]?.jobs,
+          ),
+        role: "advisory",
+        runner: advisoryRunner(controller),
+        checkpoint: history,
+        saved,
+        now,
+      })
+    : await readTimedAdvisoryArtifact(client, run, current, saved);
   const { statement, signature, descriptor } = await readAdvisoryMembers(
     client,
-    publicRecipientTest ? undefined : checkpoint,
+    history,
     job,
     artifact,
   );

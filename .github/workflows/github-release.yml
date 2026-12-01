@@ -59,6 +59,7 @@ jobs:
     permissions:
       contents: write
       actions: read
+      checks: read
     defaults:
       run:
         shell: bash

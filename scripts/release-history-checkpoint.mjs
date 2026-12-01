@@ -824,11 +824,13 @@ export function verifyControllerDelta(
           "scripts/stage-qualification-recovery.test.js",
           "scripts/public-reconciliation-proof.mjs",
           "scripts/public-reconciliation-proof.test.js",
+          "scripts/public-reconciliation-proof.test.js",
           "scripts/public-registry-consumer.mjs",
           "scripts/public-registry-consumer.test.js",
           "scripts/validate-release-evidence.mjs",
           "scripts/verify-release-tag.mjs",
           "scripts/workflow-governance.mjs",
+          "scripts/workflow-governance.test.js",
           "scripts/workflow-governance.test.js",
         ].includes(p) ||
         /^scripts\/(staged-|release-|verify-immutable-release|public-recipient-lane|qualify-public-registry|registry-provenance)/u.test(

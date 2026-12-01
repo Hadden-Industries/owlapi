@@ -1682,6 +1682,19 @@ describe("repository workflow governance", () => {
     );
   });
 
+  test("requires the public observation notice to bind its own native upload", () => {
+    expect(
+      mutateWorkflow("release-registry.yml", (doc) => {
+        const notice = doc
+          .getIn(["jobs", "public_observation", "steps"])
+          .items.find((step) => step.get("name") === "Bind the native upload");
+        notice.setIn(["env", "PRODUCER_ARTIFACT_ID"], "${{ github.run_id }}");
+      }),
+    ).toContain(
+      "release-registry.yml: observation:${{ matrix.runner }}/${{ matrix.node }} must bind the native upload after it succeeds",
+    );
+  });
+
   test.each([
     "${{ inputs.purpose == 'public' && 14 || 90 }}",
     "${{ inputs.purpose == 'public' && 30 || 30 }}",
