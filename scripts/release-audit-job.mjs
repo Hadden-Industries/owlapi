@@ -260,15 +260,21 @@ export function assertTimedUpload(artifact, run, job, logical, stepName) {
   );
 }
 
-async function readAdvisoryMembers(client, checkpoint, job, artifact) {
+export async function readAdvisoryMembers(
+  client,
+  checkpoint,
+  { job, artifact, archivedBytes },
+) {
   assert.ok(artifact.size_in_bytes <= maxReceiptZip);
   const retained = checkpoint?.files.get("artifact-" + artifact.id + ".zip");
-  const zip = artifact.expired
-    ? retained
-    : await originalOrSaved(
-        () => downloadReleaseArtifact(client, artifact, maxReceiptZip),
-        retained,
-      );
+  const zip =
+    archivedBytes ??
+    (artifact.expired
+      ? retained
+      : await originalOrSaved(
+          () => downloadReleaseArtifact(client, artifact, maxReceiptZip),
+          retained,
+        ));
   assert.ok(
     Buffer.isBuffer(zip) &&
       zip.length === artifact.size_in_bytes &&
@@ -343,7 +349,10 @@ export async function reopenStageQualificationAdvisory(
     "release-advisory-" + run.id + "-" + job.run_attempt,
     uploadStep,
   );
-  const original = await readAdvisoryMembers(client, checkpoint, job, artifact);
+  const original = await readAdvisoryMembers(client, checkpoint, {
+    job,
+    artifact,
+  });
   assert.deepEqual(
     original.descriptor,
     marker.descriptor,
@@ -588,7 +597,7 @@ export async function verifyHostedAdvisoryReceipt({
     bound ? saved?.latestJobs.jobs : saved && [saved.job],
   );
   const current = checkedNativeJob(latest, jobName, run);
-  const { job, artifact } = bound
+  const producer = bound
     ? await readBoundPublicArtifact({
         read: (path, options) => client.read(path, options),
         run,
@@ -600,16 +609,17 @@ export async function verifyHostedAdvisoryReceipt({
           ),
         role: "advisory",
         runner: advisoryRunner(controller),
+        prefix: `release-advisory-${runId}-`,
         checkpoint: history,
         saved,
         now,
       })
     : await readTimedAdvisoryArtifact(client, run, current, saved);
+  const { job, artifact } = producer;
   const { statement, signature, descriptor } = await readAdvisoryMembers(
     client,
     history,
-    job,
-    artifact,
+    producer,
   );
   const decision = await verifyArchivedAdvisoryReceipt({
     statement,

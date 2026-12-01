@@ -2,8 +2,10 @@
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { matchesLogicalArtifact } from "../tooling/artifact-transport/identity.mjs";
 import { sameJobExecution } from "./github-job-execution.mjs";
 import { readControllerBlob } from "./release-controller-blob.mjs";
+import { sha256Buffer } from "./release-file-utils.mjs";
 import { REPOSITORY } from "./release-identity.mjs";
 import {
   assertNativeProducerArtifact,
@@ -19,11 +21,18 @@ const noticeRole =
   /^(?:registry|material|advisory|(?:observation|recipient):[a-z0-9][a-z0-9.-]+\/\d+\.\d+\.\d+)$/u;
 const positive = (value) => Number.isSafeInteger(value) && value > 0;
 const checkUrl = `https://api.github.com/repos/${REPOSITORY}/check-runs/`;
+const historicalTimedWorkflows = new Set([
+  "34a8415825288a21a8e7fa41f05122720cce0d69d3bdb381e8996f0b0cb2a2e5", // 86bef83e
+  "0ee66837494bfbd5b91f6a82613035a0777aabf6db546b792f5e42762de617a9", // e2850685
+]);
 
-/** Use the producer contract in the authenticated workflow revision. */
-export function usesBoundPublicArtifacts(controller) {
-  return readControllerBlob(controller, publicRegistryWorkflow).includes(
-    `run: ${publicArtifactNoticeCommand}\n`,
+/** Reserve the timed reader for authenticated pre-cutover workflow bytes. */
+export function usesBoundPublicArtifacts(
+  controller,
+  readBlob = readControllerBlob,
+) {
+  return !historicalTimedWorkflows.has(
+    sha256Buffer(readBlob(controller, publicRegistryWorkflow)),
   );
 }
 
@@ -162,6 +171,7 @@ export async function readBoundPublicArtifact({
   attemptJobs,
   role,
   runner,
+  prefix,
   checkpoint,
   saved,
   now = Date.now(),
@@ -188,6 +198,14 @@ export async function readBoundPublicArtifact({
     `artifact-${binding.artifactId}.zip`,
   );
   assertNativeProducerArtifact(artifact, run, binding, now, archivedBytes);
+  assert.ok(
+    matchesLogicalArtifact(artifact.name, prefix + binding.attempt, {
+      run: run.id,
+      attempt: binding.attempt,
+      legacy: false,
+    }),
+    "Public artifact name differs from the original proof coordinate",
+  );
   return { artifact, job, attempt: binding.attempt, archivedBytes };
 }
 

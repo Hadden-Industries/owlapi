@@ -342,6 +342,7 @@ async function openPublicRun(
           attemptJobs,
           role: proof.role,
           runner: proof.runner,
+          prefix: proof.prefix,
           checkpoint: complete ? checkpoint : undefined,
           saved,
         })

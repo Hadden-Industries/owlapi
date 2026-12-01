@@ -333,6 +333,7 @@ export async function readPublicEvidence(
           attemptJobs,
           role: item.role,
           runner: item.runner,
+          prefix: item.prefix,
           checkpoint,
           saved,
         })

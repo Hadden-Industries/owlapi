@@ -6,6 +6,7 @@ import {
   assertTimedUpload,
   auditTrust,
   checkedNativeJob,
+  readAdvisoryMembers,
   releaseJobs,
   verifyArchivedAdvisoryReceipt,
   verifyHostedAdvisoryReceipt,
@@ -14,6 +15,7 @@ import { verifyNewStageAdvisories } from "./staged-release.mjs";
 import { REPOSITORY, REPOSITORY_ID } from "./release-identity.mjs";
 import { UBUNTU } from "./ubuntu-runner.mjs";
 import { physicalName } from "../tooling/artifact-transport/identity.mjs";
+import { zipArchive } from "./fixtures/zip-archive.mjs";
 
 const controller = "a".repeat(40),
   workflow = ".github/workflows/release.yml";
@@ -165,6 +167,31 @@ test("archive readback refuses an invalid original artifact pointer before relyi
       descriptor,
     }),
   ).rejects.toThrow(/advisory artifact pointer/i);
+});
+
+test("a delayed seal uses the bound advisory ZIP even when the saved provider record predates expiry", async () => {
+  const statement = Buffer.from("original signed statement");
+  const signature = Buffer.from("original signature bundle");
+  const archivedBytes = zipArchive([
+    { path: "receipt.json", content: statement },
+    { path: "receipt.sigstore.json", content: signature },
+  ]);
+  const originalArtifact = {
+    ...artifact,
+    expired: false,
+    size_in_bytes: archivedBytes.length,
+    digest: `sha256:${digest(archivedBytes)}`,
+  };
+  const retained = { job: original, artifact: originalArtifact, archivedBytes };
+  await expect(
+    readAdvisoryMembers({}, undefined, retained),
+  ).resolves.toMatchObject({ statement, signature });
+  await expect(
+    readAdvisoryMembers({}, undefined, {
+      ...retained,
+      archivedBytes: Buffer.alloc(archivedBytes.length),
+    }),
+  ).rejects.toThrow("changed original advisory ZIP");
 });
 
 test("only public pretest readback may use an in-progress enclosing run, and still needs a successful original advisory job", async () => {

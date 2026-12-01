@@ -1,8 +1,12 @@
 import { expect, test } from "@jest/globals";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { parse } from "yaml";
+import { physicalName } from "../tooling/artifact-transport/identity.mjs";
 import { REPOSITORY, REPOSITORY_ID } from "./release-identity.mjs";
 import {
   publicArtifactNotice,
+  publicArtifactNoticeCommand,
   publicRegistryWorkflow,
   readBoundPublicArtifact,
   usesBoundPublicArtifacts,
@@ -10,6 +14,7 @@ import {
 
 const oldController = "e2850685cc81cd434fc6b1a1bf0e6c47fbf4b9c7";
 const role = "observation:macos-15/22.23.5";
+const prefix = "public-observation-macos-15-22.23.5-";
 
 function fixture() {
   const zip = Buffer.from("original bytes");
@@ -44,7 +49,14 @@ function fixture() {
     id: 130,
     digest: `sha256:${digest}`,
     size_in_bytes: zip.length,
-    name: "renamed-original",
+    name: physicalName({
+      logical: prefix + "1",
+      run: run.id,
+      attempt: 1,
+      producer: "a".repeat(16),
+      invocation: "b".repeat(32),
+      ordinal: 0,
+    }),
     created_at: "2026-12-01T21:48:49Z",
     expires_at: "2099-12-31T00:00:00Z",
     expired: false,
@@ -97,6 +109,7 @@ function fixture() {
     attemptJobs: async (n) => (n === 1 ? [job] : [latest]),
     role,
     runner: "macos-15",
+    prefix,
   };
   return { input, job, artifact, check, annotation, reads, zip };
 }
@@ -116,7 +129,27 @@ test("trusts the acknowledged native artifact across an upload clock offset and 
     "/check-runs/84/annotations?per_page=100&page=1",
     "/actions/artifacts/130",
   ]);
+});
+
+test("only known historical workflow bytes select timed proof lookup", () => {
   expect(usesBoundPublicArtifacts(oldController)).toBe(false);
+  expect(
+    usesBoundPublicArtifacts("86bef83eedde7f17b761e1be9577b7b6c76d0a49"),
+  ).toBe(false);
+  const workflow = readFileSync(
+    new URL("../.github/workflows/release-registry.yml", import.meta.url),
+    "utf8",
+  );
+  const quoted = workflow.replaceAll(
+    `run: ${publicArtifactNoticeCommand}`,
+    `run: '${publicArtifactNoticeCommand}'`,
+  );
+  expect(quoted).not.toBe(workflow);
+  expect(parse(quoted)).toEqual(parse(workflow));
+  for (const source of [workflow, quoted, "unknown workflow bytes"])
+    expect(
+      usesBoundPublicArtifacts(oldController, () => Buffer.from(source)),
+    ).toBe(true);
 });
 
 test("requires a single acknowledgement for the exact check, role and original attempt", async () => {
@@ -158,6 +191,12 @@ test("reopens signed original check and artifact records only with matching reta
   await expect(readBoundPublicArtifact(options)).resolves.toMatchObject({
     archivedBytes: zip,
   });
+  const name = artifact.name;
+  artifact.name = "renamed-original";
+  await expect(readBoundPublicArtifact(options)).rejects.toThrow(
+    "original proof coordinate",
+  );
+  artifact.name = name;
   options.checkpoint.files.set("artifact-130.zip", Buffer.alloc(zip.length));
   await expect(readBoundPublicArtifact(options)).rejects.toThrow(
     "unavailable or expired",
