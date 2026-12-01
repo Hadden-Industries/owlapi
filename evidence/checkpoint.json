@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "repository": "Hadden-Industries/owlapi",
+  "disclosure": "APPROVED_FOR_PUBLIC_GIT",
+  "rulesets": [
+    {
+      "id": 28395821,
+      "updated_at": "2026-11-30T15:43:53.373+02:00",
+      "bypass_actors": []
+    },
+    {
+      "id": 28395826,
+      "updated_at": "2026-11-30T15:43:54.572+02:00",
+      "bypass_actors": [
+        {
+          "actor_id": 6131830,
+          "actor_type": "User",
+          "bypass_mode": "always"
+        }
+      ]
+    }
+  ],
+  "files": [
+    {
+      "name": "approval.json",
+      "bytes": 240,
+      "sha256": "1601cb301e62f5dd2ad18a0eec240ecc0feecd5600281a72c44311afb2cad3d2",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "artifact-15538214664.zip",
+      "bytes": 2270,
+      "sha256": "4b0fc43ac70ae22d0535dfba4b28ec8b2447b8a970864b0d6e7a09b02aa9ae61",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "before-approval.json",
+      "bytes": 367,
+      "sha256": "220719f17bee53a0347e723e0941b06af311eb8b1cf0dab7baefeb4fc68e5ff4",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "draft.json",
+      "bytes": 418,
+      "sha256": "ad5b00ddcf3a34a6800409f87d6f363f6929fd9a3f215af4d768b18b73991c28",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "hadden-industries-owlapi-0.1.0.cdx.json",
+      "bytes": 106335,
+      "sha256": "9c3f2109d7df59f2904e1560584ce4c2c795e526d0ada35a176c5a2c5606a825",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "operation.json",
+      "bytes": 509,
+      "sha256": "b4c0f004c29572fb4b68259cf1fd254204be9f6454f0e0c140954c2f05d7db6a",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "origin-46744828452-1-release-stage-46744828452-1.json",
+      "bytes": 22933,
+      "sha256": "b453609348d3bd119300e912915d7ed815dc168b23bbab9b1a72062fc1b69bab",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "private-check.json",
+      "bytes": 1456,
+      "sha256": "99d00b2e8d8d4dd97d7f933d72925f897851815d338c06a19d3ef214f0d8e2a3",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "release-notes.md",
+      "bytes": 6415,
+      "sha256": "eaa16560f382cd8fa9070d5a670fd58131703f2a7c936a2204333544bbd09f2f",
+      "disclosure": "PUBLIC"
+    }
+  ]
+}

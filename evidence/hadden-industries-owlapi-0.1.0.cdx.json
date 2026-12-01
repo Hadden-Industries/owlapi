@@ -1,0 +1,3089 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "metadata": {
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "name": "npm",
+          "version": "12.2.3"
+        },
+        {
+          "type": "library",
+          "name": "cyclonedx-library",
+          "group": "@cyclonedx",
+          "version": "10.5.1",
+          "author": "Jan Kowalleck",
+          "description": "Core functionality of CycloneDX for JavaScript (Node.js or WebBrowser).",
+          "licenses": [
+            {
+              "license": {
+                "id": "Apache-2.0"
+              }
+            }
+          ],
+          "externalReferences": [
+            {
+              "url": "https://github.com/CycloneDX/cyclonedx-javascript-library/issues",
+              "type": "issue-tracker",
+              "comment": "as detected from PackageJson property \"bugs.url\""
+            },
+            {
+              "url": "git+https://github.com/CycloneDX/cyclonedx-javascript-library.git",
+              "type": "vcs",
+              "comment": "as detected from PackageJson property \"repository.url\""
+            },
+            {
+              "url": "https://github.com/CycloneDX/cyclonedx-javascript-library#readme",
+              "type": "website",
+              "comment": "as detected from PackageJson property \"homepage\""
+            }
+          ],
+          "properties": [
+            {
+              "name": "cdx:npm:package:constraint:engine:node",
+              "value": ">=20.18.0"
+            }
+          ]
+        },
+        {
+          "type": "application",
+          "name": "cyclonedx-npm",
+          "group": "@cyclonedx",
+          "version": "7.0.1",
+          "author": "Jan Kowalleck",
+          "description": "Create CycloneDX Software Bill of Materials (SBOM) from NPM projects.",
+          "licenses": [
+            {
+              "license": {
+                "id": "Apache-2.0"
+              }
+            }
+          ],
+          "externalReferences": [
+            {
+              "url": "https://github.com/CycloneDX/cyclonedx-node-npm/issues",
+              "type": "issue-tracker",
+              "comment": "as detected from PackageJson property \"bugs.url\""
+            },
+            {
+              "url": "git+https://github.com/CycloneDX/cyclonedx-node-npm.git",
+              "type": "vcs",
+              "comment": "as detected from PackageJson property \"repository.url\""
+            },
+            {
+              "url": "https://github.com/CycloneDX/cyclonedx-node-npm#readme",
+              "type": "website",
+              "comment": "as detected from PackageJson property \"homepage\""
+            }
+          ],
+          "properties": [
+            {
+              "name": "cdx:npm:package:constraint:engine:node",
+              "value": ">=20.18.0"
+            },
+            {
+              "name": "cdx:npm:package:constraint:engine:npm",
+              "value": ">=9"
+            }
+          ]
+        }
+      ]
+    },
+    "component": {
+      "type": "library",
+      "name": "owlapi",
+      "group": "@hadden-industries",
+      "version": "0.1.0",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0",
+      "author": "Maksym Shostak",
+      "description": "OWL 2 ontology parsing and structural APIs for Node.js and browsers, designed for practical compatibility with Java OWLAPI concepts.",
+      "licenses": [
+        {
+          "license": {
+            "id": "AGPL-3.0-only",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40hadden-industries/owlapi@0.1.0?vcs_url=git%2Bhttps%3A%2F%2Fgithub.com%2FHadden-Industries%2Fowlapi.git",
+      "externalReferences": [
+        {
+          "url": "https://github.com/Hadden-Industries/owlapi/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git+https://github.com/Hadden-Industries/owlapi.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/Hadden-Industries/owlapi#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:constraint:engine:node",
+          "value": ">=22.0.0"
+        },
+        {
+          "name": "cdx:npm:package:path",
+          "value": ""
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "cdx:reproducible",
+        "value": "true"
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "library",
+      "name": "http-client",
+      "group": "@digitalbazaar",
+      "version": "4.4.0",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|@digitalbazaar/http-client@4.4.0",
+      "author": "Digital Bazaar, Inc.",
+      "description": "An opinionated, isomorphic HTTP client.",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40digitalbazaar/http-client@4.4.0",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/@digitalbazaar/http-client/-/http-client-4.4.0.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "3838421a612550f991dc847e2999813644401728c9d35af1be4d84fbfa90da1d8418f247e64e9bcf7376e329a919ce7e8b86021a4fe2a48a66930734fa24a646"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/digitalbazaar/http-client/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git+https://github.com/digitalbazaar/http-client.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/digitalbazaar/http-client",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:constraint:engine:node",
+          "value": ">=18.0"
+        },
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@digitalbazaar/http-client"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "uri",
+      "group": "@hyperjump",
+      "version": "1.4.1",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|@hyperjump/uri@1.4.1",
+      "author": "Jason Desrosiers",
+      "description": "A small and fast library for validating parsing and resolving URIs and IRIs",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40hyperjump/uri@1.4.1",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/@hyperjump/uri/-/uri-1.4.1.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "02fceb6616c05dcb5d31ed564172ad7f29a62be9d24d51377f679d7cc740b784302bcd78ec728f1febebe40cb38c48117857ad5f9c79346b48058cbf34ee2d35"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/hyperjump-io/uri/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git+https://github.com/hyperjump-io/uri.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/hyperjump-io/uri#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@hyperjump/uri"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "data-model",
+      "group": "@rdfjs",
+      "version": "2.1.2",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|@rdfjs/data-model@2.1.2",
+      "author": "Thomas Bergwinkl",
+      "description": "A basic implementation of the RDF/JS Data Model",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40rdfjs/data-model@2.1.2",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/@rdfjs/data-model/-/data-model-2.1.2.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "ca84959720a5b6a6da093b1edee49d7f9568deae14b247139bede495a5104f03aaed9e5a0992ed2cf65ab574cfcebf92d1611c8d366f0fef80fabdd09a06a6b0"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/rdfjs-base/data-model/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git+https://github.com/rdfjs-base/data-model.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/rdfjs-base/data-model",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@rdfjs/data-model"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "dataset",
+      "group": "@rdfjs",
+      "version": "2.0.3",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|@rdfjs/dataset@2.0.3",
+      "author": "Thomas Bergwinkl",
+      "description": "An indexed implementation of the RDF/JS Dataset",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40rdfjs/dataset@2.0.3",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/@rdfjs/dataset/-/dataset-2.0.3.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "52be8cd270c55cc2563587b52010c169057f9c8c116dedfe239f2cc8e1e7cd935b7bb647ba650e4bfd17435fbd598177d6d99053bc3be353119fa5b727e3937a"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/rdfjs-base/dataset/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git+https://github.com/rdfjs-base/dataset.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/rdfjs-base/dataset",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@rdfjs/dataset"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "types",
+      "group": "@rdfjs",
+      "version": "2.0.1",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|@rdfjs/types@2.0.1",
+      "author": "RDF/JS Representation Task Force",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40rdfjs/types@2.0.1",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/@rdfjs/types/-/types-2.0.1.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "bb2033a6e817eca7a4017007ab6ea6dc995421924e0b4b92061a6779f195e62d796debc3cb27a3a01ec8fbd30a794af35c3f0e394237fb815e575c3042be6284"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/rdfjs/types/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git+https://github.com/rdfjs/types.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "http://rdf.js.org/",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@rdfjs/types"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "saxes",
+      "group": "@rubensworks",
+      "version": "6.0.1",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|@rubensworks/saxes@6.0.1",
+      "author": "Louis-Dominique Dubeau",
+      "description": "An evented streaming XML parser in JavaScript",
+      "licenses": [
+        {
+          "license": {
+            "id": "ISC",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40rubensworks/saxes@6.0.1",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/@rubensworks/saxes/-/saxes-6.0.1.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "516e0e4c8b0eb49e4a497a364dc862e25859aaefad947ace02ce2736d8bb0abb41e77900665dff872ad38ba1e432287175b0ccea6d99737b3073f65ec047b5c7"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/rubensworks/saxes/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git+https://github.com/rubensworks/saxes.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/rubensworks/saxes#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:constraint:engine:node",
+          "value": ">=v12.22.12"
+        },
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@rubensworks/saxes"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "node",
+      "group": "@types",
+      "version": "26.6.11",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|@types/node@26.6.11",
+      "description": "TypeScript definitions for node",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40types/node@26.6.11",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/@types/node/-/node-26.6.11.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "b94c90d972c4cfe117877e25992dc684aae4aa7ffc154eca522291a64df8ec0b766e69cc556b2ce39cb3f1be051bfb54b66575b55ffe4d59084c8b4f44ec9e79"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/DefinitelyTyped/DefinitelyTyped/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git+https://github.com/DefinitelyTyped/DefinitelyTyped.git#types/node",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\" and \"repository.directory\""
+        },
+        {
+          "url": "https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/node",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@types/node"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "readable-stream",
+      "group": "@types",
+      "version": "4.0.25",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|@types/readable-stream@4.0.25",
+      "description": "TypeScript definitions for readable-stream",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40types/readable-stream@4.0.25",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/@types/readable-stream/-/readable-stream-4.0.25.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "ec6b312fc59de57de387bdffaa05bb5829db06f192743f14dc4e098aebacdfff08f8f376d03b65909b70161affb089977c30d0d99d378bff70362205dd3552b3"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/DefinitelyTyped/DefinitelyTyped/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git+https://github.com/DefinitelyTyped/DefinitelyTyped.git#types/readable-stream",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\" and \"repository.directory\""
+        },
+        {
+          "url": "https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/readable-stream",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@types/readable-stream"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "xmldom",
+      "group": "@xmldom",
+      "version": "0.9.12",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|@xmldom/xmldom@0.9.12",
+      "description": "A pure JavaScript W3C standard-based (XML DOM Level 2 Core) DOMParser and XMLSerializer module.",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40xmldom/xmldom@0.9.12",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/@xmldom/xmldom/-/xmldom-0.9.12.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "e405e3adc302953af23def4b819af2829075963eecd12f44d3e5be0076952805721da9da7caf3a88f4af1b9c47552a7f8c2f951f5517bb44c0126636efdc47ec"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/xmldom/xmldom/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git://github.com/xmldom/xmldom.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/xmldom/xmldom",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:constraint:engine:node",
+          "value": ">=14.6"
+        },
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@xmldom/xmldom"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "abort-controller",
+      "version": "3.0.0",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|abort-controller@3.0.0",
+      "author": "Toru Nagashima",
+      "description": "An implementation of WHATWG AbortController interface.",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/abort-controller@3.0.0",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/abort-controller/-/abort-controller-3.0.0.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "87c950f2d69c6589d1def3504e089b8feb4e0c7239ffe974e80bb63dcae2bff1a67add1e6a3e13c161f8d6c3bdc271c3890b048f5f6ad1daf375675e007b707a"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/mysticatea/abort-controller/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git+https://github.com/mysticatea/abort-controller.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/mysticatea/abort-controller#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:constraint:engine:node",
+          "value": ">=6.5"
+        },
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/abort-controller"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "base64-js",
+      "version": "1.5.1",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|base64-js@1.5.1",
+      "author": "T. Jameson Little",
+      "description": "Base64 encoding/decoding in pure JS",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/base64-js@1.5.1",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/base64-js/-/base64-js-1.5.1.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "00aa5a6251e7f2de1255b3870b2f9be7e28a82f478bebb03f2f6efadb890269b3b7ca0d3923903af2ea38b4ad42630b49336cd78f2f0cf1abc8b2a68e35a9e58"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/beatgammit/base64-js/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git://github.com/beatgammit/base64-js.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/beatgammit/base64-js",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/base64-js"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "bcp-47",
+      "version": "3.0.0",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|bcp-47@3.0.0",
+      "author": "Titus Wormer",
+      "description": "Parse and stringify BCP 47 language tags",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/bcp-47@3.0.0",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/bcp-47/-/bcp-47-3.0.0.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "c2d651aebe48d6792e4051f0d66fe8f6ae3a8a41c94d42f2ff19045b267377bde2fa79428937e8bb6d3a6658d8eac716727435077d190cd5033249ad398f5c09"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/wooorm/bcp-47/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git+https://github.com/wooorm/bcp-47.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/wooorm/bcp-47#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/bcp-47"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "buffer",
+      "version": "6.0.3",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|buffer@6.0.3",
+      "author": "Feross Aboukhadijeh",
+      "description": "Node.js Buffer API, for the browser",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/buffer@6.0.3",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/buffer/-/buffer-6.0.3.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "153882a4dc6dc226591c465b71b4c87198c44552029fdcaafe90c591397de7f031cc3d6768172d37b60eebcae233f80b48363bb1dacc6f2f21a1f00362ebaa38"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/feross/buffer/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git://github.com/feross/buffer.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/feross/buffer",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/buffer"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "canonicalize",
+      "version": "2.1.0",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|canonicalize@2.1.0",
+      "description": "JSON canonicalize function ",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/canonicalize@2.1.0",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/canonicalize/-/canonicalize-2.1.0.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "17bd393b7c6bb14b60b7df23ee579eb4d85358f7bee52ef6ae52f93b88c0d692aa05543f753d4ed43e8f1719925ef7344943a29d64b9ec32b1d08dc21eb5c91d"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/erdtman/canonicalize/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git+https://github.com/erdtman/canonicalize.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/erdtman/canonicalize#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/canonicalize"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "event-target-shim",
+      "version": "5.0.1",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|event-target-shim@5.0.1",
+      "author": "Toru Nagashima",
+      "description": "An implementation of WHATWG EventTarget interface.",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/event-target-shim@5.0.1",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/event-target-shim/-/event-target-shim-5.0.1.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "8bfd976e74b3feec51094ebe35d54980a5834cce36efe32a61b910cc3df6d43b8240952a3ae24a200d08336f96db1b581dd28e999e1d47a7c4c6c7784972fe59"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/mysticatea/event-target-shim/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git+https://github.com/mysticatea/event-target-shim.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/mysticatea/event-target-shim",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:constraint:engine:node",
+          "value": ">=6"
+        },
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/event-target-shim"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "events",
+      "version": "3.3.0",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|events@3.3.0",
+      "author": "Irakli Gozalishvili",
+      "description": "Node's event emitter for all engines.",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/events@3.3.0",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/events/-/events-3.3.0.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "990c3ed9f9106c02f343b574318d08a9d9d734e793b4fe2bd2537dcfb0006b009782a79aedb0e28b6d0062b201ac577f1f1d0cd8e733e92d75d4268591471bd1"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "http://github.com/Gozala/events/issues/",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git://github.com/Gozala/events.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/Gozala/events#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:constraint:engine:node",
+          "value": ">=0.8.x"
+        },
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/events"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "iconv-lite",
+      "version": "0.7.3",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|iconv-lite@0.7.3",
+      "author": "Alexander Shtuchkin",
+      "description": "Convert character encodings in pure javascript.",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/iconv-lite@0.7.3",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/iconv-lite/-/iconv-lite-0.7.3.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "20a5e9bc8ce39c2f574c051b54170c7c64b410f6885ed5babfecebf91469fa1a942c4a68d28c196b1eb0c91c0f3896d66f38d8b29430bac4ec7d5af489f878b9"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/pillarjs/iconv-lite/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git+https://github.com/pillarjs/iconv-lite.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/pillarjs/iconv-lite",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:constraint:engine:node",
+          "value": ">=0.10.0"
+        },
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/iconv-lite"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "ieee754",
+      "version": "1.2.1",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|ieee754@1.2.1",
+      "author": "Feross Aboukhadijeh",
+      "description": "Read/write IEEE754 floating point numbers from/to a Buffer or array-like object",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/ieee754@1.2.1",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/ieee754/-/ieee754-1.2.1.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "75ccaa843bd7d42e3a95765c56a0a92be16d31141574830debf0dfe63b36ce8b94b2a1bb23ab05c62b480beeca60adbd29d5ce2c776ef732f8b059e85509ea68"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/feross/ieee754/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git://github.com/feross/ieee754.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/feross/ieee754#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/ieee754"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "inherits",
+      "version": "2.0.4",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|inherits@2.0.4",
+      "description": "Browser-friendly inheritance fully compatible with standard node.js inherits()",
+      "licenses": [
+        {
+          "license": {
+            "id": "ISC",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/inherits@2.0.4",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/inherits/-/inherits-2.0.4.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "93fbc6697e3f6256b75b3c8c0af4d039761e207bea38ab67a8176ecd31e9ce9419cc0b2428c859d8af849c189233dcc64a820578ca572b16b8758799210a9ec1"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/isaacs/inherits/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git://github.com/isaacs/inherits.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/isaacs/inherits#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/inherits"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "is-alphabetical",
+      "version": "2.0.1",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|is-alphabetical@2.0.1",
+      "author": "Titus Wormer",
+      "description": "Check if a character is alphabetical",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/is-alphabetical@2.0.1",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/is-alphabetical/-/is-alphabetical-2.0.1.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "156cb263ad0c79337279246990cd88af2d06f61a6befff640f8d260ff706404ba295c6584b8a24cfc48dd90eab2c227c81b0ade9f37eac2fbab4c192f7d2dac5"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/wooorm/is-alphabetical/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git+https://github.com/wooorm/is-alphabetical.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/wooorm/is-alphabetical#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/is-alphabetical"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "is-alphanumerical",
+      "version": "2.0.1",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|is-alphanumerical@2.0.1",
+      "author": "Titus Wormer",
+      "description": "Check if a character is alphanumerical",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/is-alphanumerical@2.0.1",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/is-alphanumerical/-/is-alphanumerical-2.0.1.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "8666d8857ffd314305e6e87bb4e5f22bf9f466f5a969de5c681035ec6b02eafcae0aa696962446e4ad6a4bd8a799484431a381216effc210274b0bde5bf2ed67"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/wooorm/is-alphanumerical/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git+https://github.com/wooorm/is-alphanumerical.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/wooorm/is-alphanumerical#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/is-alphanumerical"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "is-decimal",
+      "version": "2.0.1",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|is-decimal@2.0.1",
+      "author": "Titus Wormer",
+      "description": "Check if a character is decimal",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/is-decimal@2.0.1",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/is-decimal/-/is-decimal-2.0.1.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "00007d862a2642ce435d6711075aeab31194b2d6d1ae814e3cf540a26364ff75c74792721190a13b24d67b6a1ac8a9ec4acaff91c1aa17ecfacae1fa1c7a4dd0"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/wooorm/is-decimal/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git+https://github.com/wooorm/is-decimal.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/wooorm/is-decimal#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/is-decimal"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "jsonld",
+      "version": "9.0.0",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|jsonld@9.0.0",
+      "author": "Digital Bazaar, Inc.",
+      "description": "A JSON-LD Processor and API implementation in JavaScript.",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/jsonld@9.0.0",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/jsonld/-/jsonld-9.0.0.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "a633087645df0b54f6c2b5fd07d8b6b978467720a681e737aa0321b7e4c38fe4b4a97ddb8d631051f2fb35ea8486e4538bc1b9112ce62fdb869524fb9f34845a"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/digitalbazaar/jsonld.js/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git+https://github.com/digitalbazaar/jsonld.js.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/digitalbazaar/jsonld.js",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:constraint:engine:node",
+          "value": ">=18"
+        },
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/jsonld"
+        }
+      ],
+      "components": [
+        {
+          "type": "library",
+          "name": "lru-cache",
+          "version": "6.0.0",
+          "bom-ref": "@hadden-industries/owlapi@0.1.0|jsonld@9.0.0|lru-cache@6.0.0",
+          "author": "Isaac Z. Schlueter",
+          "description": "A cache object that deletes the least-recently-used items.",
+          "licenses": [
+            {
+              "license": {
+                "id": "ISC",
+                "acknowledgement": "declared"
+              }
+            }
+          ],
+          "purl": "pkg:npm/lru-cache@6.0.0",
+          "externalReferences": [
+            {
+              "url": "https://registry.npmjs.org/lru-cache/-/lru-cache-6.0.0.tgz",
+              "type": "distribution",
+              "hashes": [
+                {
+                  "alg": "SHA-512",
+                  "content": "268e9d274e029928eece7c09492de951e5a677f1f47df4e59175e0c198be7aad540a6a90c0287e78bb183980b063df758b615a878875044302c78a938466ec88"
+                }
+              ],
+              "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+            },
+            {
+              "url": "https://github.com/isaacs/node-lru-cache/issues",
+              "type": "issue-tracker",
+              "comment": "as detected from PackageJson property \"bugs.url\""
+            },
+            {
+              "url": "git://github.com/isaacs/node-lru-cache.git",
+              "type": "vcs",
+              "comment": "as detected from PackageJson property \"repository.url\""
+            },
+            {
+              "url": "https://github.com/isaacs/node-lru-cache#readme",
+              "type": "website",
+              "comment": "as detected from PackageJson property \"homepage\""
+            }
+          ],
+          "properties": [
+            {
+              "name": "cdx:npm:package:constraint:engine:node",
+              "value": ">=10"
+            },
+            {
+              "name": "cdx:npm:package:path",
+              "value": "node_modules/jsonld/node_modules/lru-cache"
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "name": "yallist",
+          "version": "4.0.0",
+          "bom-ref": "@hadden-industries/owlapi@0.1.0|jsonld@9.0.0|yallist@4.0.0",
+          "author": "Isaac Z. Schlueter",
+          "description": "Yet Another Linked List",
+          "licenses": [
+            {
+              "license": {
+                "id": "ISC",
+                "acknowledgement": "declared"
+              }
+            }
+          ],
+          "purl": "pkg:npm/yallist@4.0.0",
+          "externalReferences": [
+            {
+              "url": "https://registry.npmjs.org/yallist/-/yallist-4.0.0.tgz",
+              "type": "distribution",
+              "hashes": [
+                {
+                  "alg": "SHA-512",
+                  "content": "df074689d672ab93c1d3ce172c44b94e9392440df08d7025216321ba6da445cbffe354a7d9e990d1dc9c416e2e6572de8f02af83a12cbdb76554bf8560472dec"
+                }
+              ],
+              "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+            },
+            {
+              "url": "https://github.com/isaacs/yallist/issues",
+              "type": "issue-tracker",
+              "comment": "as detected from PackageJson property \"bugs.url\""
+            },
+            {
+              "url": "git+https://github.com/isaacs/yallist.git",
+              "type": "vcs",
+              "comment": "as detected from PackageJson property \"repository.url\""
+            },
+            {
+              "url": "https://github.com/isaacs/yallist#readme",
+              "type": "website",
+              "comment": "as detected from PackageJson property \"homepage\""
+            }
+          ],
+          "properties": [
+            {
+              "name": "cdx:npm:package:path",
+              "value": "node_modules/jsonld/node_modules/yallist"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "ky",
+      "version": "1.14.3",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|ky@1.14.3",
+      "author": "Sindre Sorhus",
+      "description": "Tiny and elegant HTTP client based on the Fetch API",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/ky@1.14.3",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/ky/-/ky-1.14.3.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "f73cbd9648da73e4d1d5cdad1be9a4352565c8ea489e759d48c8ae7b817e92af13c094a0bfaa3c8e12d183c1e8e929d9f7039852aff2a33b6cf6a4027e4edb23"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/sindresorhus/ky/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git+https://github.com/sindresorhus/ky.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/sindresorhus/ky#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:constraint:engine:node",
+          "value": ">=18"
+        },
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/ky"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "lzma-native",
+      "version": "8.0.6",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|lzma-native@8.0.6",
+      "author": "Anna Henningsen",
+      "description": "Provides bindings to the native liblzma library (.xz file format, among others)",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/lzma-native@8.0.6",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/lzma-native/-/lzma-native-8.0.6.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "d3dc5f83aee690bd8bcf6d0faeb0de358671cde5bb003b696056f049087d53cfbbe91233c7942c241332f2a8a4bf785b50f7e9cba86ac31b7a15c18af3583d00"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/addaleax/lzma-native/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git+https://github.com/addaleax/lzma-native.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/addaleax/lzma-native",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:constraint:engine:node",
+          "value": ">=10.0.0"
+        },
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/lzma-native"
+        }
+      ],
+      "components": [
+        {
+          "type": "library",
+          "name": "node-addon-api",
+          "version": "3.2.1",
+          "bom-ref": "@hadden-industries/owlapi@0.1.0|lzma-native@8.0.6|node-addon-api@3.2.1",
+          "description": "Node.js API (Node-API)",
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT",
+                "acknowledgement": "declared"
+              }
+            }
+          ],
+          "purl": "pkg:npm/node-addon-api@3.2.1",
+          "externalReferences": [
+            {
+              "url": "https://registry.npmjs.org/node-addon-api/-/node-addon-api-3.2.1.tgz",
+              "type": "distribution",
+              "hashes": [
+                {
+                  "alg": "SHA-512",
+                  "content": "9a671e8bd26085534363276085099e0d7f0aa009b4140898c88714b7f3789e1c808a9075ee99656500ce243d9fa2dc40067b7831dcfe74a4ceede7ed2e0e1dd0"
+                }
+              ],
+              "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+            },
+            {
+              "url": "https://github.com/nodejs/node-addon-api/issues",
+              "type": "issue-tracker",
+              "comment": "as detected from PackageJson property \"bugs.url\""
+            },
+            {
+              "url": "git://github.com/nodejs/node-addon-api.git",
+              "type": "vcs",
+              "comment": "as detected from PackageJson property \"repository.url\""
+            },
+            {
+              "url": "https://github.com/nodejs/node-addon-api",
+              "type": "website",
+              "comment": "as detected from PackageJson property \"homepage\""
+            }
+          ],
+          "properties": [
+            {
+              "name": "cdx:npm:package:path",
+              "value": "node_modules/lzma-native/node_modules/node-addon-api"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "n3",
+      "version": "2.13.12",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|n3@2.13.12",
+      "author": "Ruben Verborgh",
+      "description": "Lightning fast, asynchronous, streaming Turtle / N3 / RDF library.",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/n3@2.13.12",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/n3/-/n3-2.13.12.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "cfde3836cc898b9f165dc61ebed36450bd89855af428fea7bc40fd020ca642ae55df94c368d9f537c90ef8e58993f923e0f4742ff8a5581dddeff6d671e83509"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/rdfjs/N3.js/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git+https://github.com/rdfjs/N3.js.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/rdfjs/N3.js#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:constraint:engine:node",
+          "value": ">=12.0"
+        },
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/n3"
+        }
+      ],
+      "components": [
+        {
+          "type": "library",
+          "name": "readable-stream",
+          "version": "4.8.0",
+          "bom-ref": "@hadden-industries/owlapi@0.1.0|n3@2.13.12|readable-stream@4.8.0",
+          "description": "Node.js Streams, a user-land copy of the stream library from Node.js",
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT",
+                "acknowledgement": "declared"
+              }
+            },
+            {
+              "license": {
+                "id": "MIT",
+                "acknowledgement": "declared",
+                "url": "https://choosealicense.com/licenses/mit/"
+              }
+            }
+          ],
+          "purl": "pkg:npm/readable-stream@4.8.0",
+          "externalReferences": [
+            {
+              "url": "https://registry.npmjs.org/readable-stream/-/readable-stream-4.8.0.tgz",
+              "type": "distribution",
+              "hashes": [
+                {
+                  "alg": "SHA-512",
+                  "content": "da38534d4dc48a5a7fd83313ef581b728a82df97901dab0c247d111e4631c25c48bf7f8547a639c401592301062f12a48d9604165b2230d21dc14aa32b694b1d"
+                }
+              ],
+              "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+            },
+            {
+              "url": "https://github.com/nodejs/readable-stream/issues",
+              "type": "issue-tracker",
+              "comment": "as detected from PackageJson property \"bugs.url\""
+            },
+            {
+              "url": "git+https://github.com/nodejs/readable-stream.git",
+              "type": "vcs",
+              "comment": "as detected from PackageJson property \"repository.url\""
+            },
+            {
+              "url": "https://github.com/nodejs/readable-stream",
+              "type": "website",
+              "comment": "as detected from PackageJson property \"homepage\""
+            }
+          ],
+          "properties": [
+            {
+              "name": "cdx:npm:package:constraint:engine:node",
+              "value": "^12.22.0 || ^14.17.0 || >=16.0.0"
+            },
+            {
+              "name": "cdx:npm:package:path",
+              "value": "node_modules/n3/node_modules/readable-stream"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "node-gyp-build",
+      "version": "4.8.4",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|node-gyp-build@4.8.4",
+      "author": "Mathias Buus",
+      "description": "Build tool and bindings loader for node-gyp that supports prebuilds",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/node-gyp-build@4.8.4",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/node-gyp-build/-/node-gyp-build-4.8.4.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "2c0e198f096751b947560ab4a01177265ffa87f36fb397f304bc1d105e27bb19c576c7da8dd7b859fc6d26bdc26a21fe17a7b070807fab88d0e14ccfca277e09"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/prebuild/node-gyp-build/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git+https://github.com/prebuild/node-gyp-build.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/prebuild/node-gyp-build",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/node-gyp-build"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "process",
+      "version": "0.11.10",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|process@0.11.10",
+      "author": "Roman Shtylman",
+      "description": "process information for node.js and browsers",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/process@0.11.10",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/process/-/process-0.11.10.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "71d19e7ff76b585a32743d49b0ccee15ff35d349d997e193fb269c7366c471e7797fd463938cfe5ad1544c1bbd3e13a2f63fe37e604fbb498c118e3021d005f0"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/shtylman/node-process/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git://github.com/shtylman/node-process.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/shtylman/node-process#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:constraint:engine:node",
+          "value": ">= 0.6.0"
+        },
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/process"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "rdf-canonize",
+      "version": "5.0.0",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|rdf-canonize@5.0.0",
+      "author": "Digital Bazaar, Inc.",
+      "description": "An implementation of the RDF Dataset Canonicalization algorithm in JavaScript",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/rdf-canonize@5.0.0",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/rdf-canonize/-/rdf-canonize-5.0.0.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "83c394ae0317011f72b3f66e2557c1af4e6c3cfa0c03b9c7215b3c544be0f50c0ce56e06476a921441078ecc8717579694169ff04bf8d1636340543e9c94cedf"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/digitalbazaar/rdf-canonize/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git+https://github.com/digitalbazaar/rdf-canonize.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/digitalbazaar/rdf-canonize",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:constraint:engine:node",
+          "value": ">=18"
+        },
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/rdf-canonize"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "rdf-data-factory",
+      "version": "2.1.0",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|rdf-data-factory@2.1.0",
+      "author": "Ruben Taelman",
+      "description": "A TypeScript/JavaScript implementation of the RDF/JS data factory.",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/rdf-data-factory@2.1.0",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/rdf-data-factory/-/rdf-data-factory-2.1.0.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "abcd59b89beb34b1c3e31eaa3e734a44a627d55a9893167dcc523c23827021f03195f76e34db2d98ef22d1d44865e98e4500dbb95103a0a0a8e1a3b020d994a9"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/rubensworks/rdf-data-factory.js/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git+ssh://git@github.com/rubensworks/rdf-data-factory.js.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/rubensworks/rdf-data-factory.js#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/rdf-data-factory"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "rdfxml-streaming-parser",
+      "version": "3.3.0",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|rdfxml-streaming-parser@3.3.0",
+      "author": "Ruben Taelman",
+      "description": "Streaming RDF/XML parser",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/rdfxml-streaming-parser@3.3.0",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/rdfxml-streaming-parser/-/rdfxml-streaming-parser-3.3.0.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "ca6dd13b44f82b834e176dc1a6cbeb37284875ebee66f63fd64615e60409eb3decd26e948bd647d5064803f5723445871b4c759d383543337fd22e0a31593710"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/rdfjs/rdfxml-streaming-parser.js/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git+ssh://git@github.com/rdfjs/rdfxml-streaming-parser.js.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/rdfjs/rdfxml-streaming-parser.js#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/rdfxml-streaming-parser"
+        }
+      ],
+      "components": [
+        {
+          "type": "library",
+          "name": "readable-stream",
+          "version": "4.8.0",
+          "bom-ref": "@hadden-industries/owlapi@0.1.0|rdfxml-streaming-parser@3.3.0|readable-stream@4.8.0",
+          "description": "Node.js Streams, a user-land copy of the stream library from Node.js",
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT",
+                "acknowledgement": "declared"
+              }
+            },
+            {
+              "license": {
+                "id": "MIT",
+                "acknowledgement": "declared",
+                "url": "https://choosealicense.com/licenses/mit/"
+              }
+            }
+          ],
+          "purl": "pkg:npm/readable-stream@4.8.0",
+          "externalReferences": [
+            {
+              "url": "https://registry.npmjs.org/readable-stream/-/readable-stream-4.8.0.tgz",
+              "type": "distribution",
+              "hashes": [
+                {
+                  "alg": "SHA-512",
+                  "content": "da38534d4dc48a5a7fd83313ef581b728a82df97901dab0c247d111e4631c25c48bf7f8547a639c401592301062f12a48d9604165b2230d21dc14aa32b694b1d"
+                }
+              ],
+              "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+            },
+            {
+              "url": "https://github.com/nodejs/readable-stream/issues",
+              "type": "issue-tracker",
+              "comment": "as detected from PackageJson property \"bugs.url\""
+            },
+            {
+              "url": "git+https://github.com/nodejs/readable-stream.git",
+              "type": "vcs",
+              "comment": "as detected from PackageJson property \"repository.url\""
+            },
+            {
+              "url": "https://github.com/nodejs/readable-stream",
+              "type": "website",
+              "comment": "as detected from PackageJson property \"homepage\""
+            }
+          ],
+          "properties": [
+            {
+              "name": "cdx:npm:package:constraint:engine:node",
+              "value": "^12.22.0 || ^14.17.0 || >=16.0.0"
+            },
+            {
+              "name": "cdx:npm:package:path",
+              "value": "node_modules/rdfxml-streaming-parser/node_modules/readable-stream"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "readable-stream",
+      "version": "3.6.2",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|readable-stream@3.6.2",
+      "description": "Streams3, a user-land copy of the stream library from Node.js",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/readable-stream@3.6.2",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/readable-stream/-/readable-stream-3.6.2.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "f6efec9e20ab6370f959db04447cc71381b66025eaa06e454c7522082e1221bafa5dc2d9058d39c9af442a361e93d3b9c4e0308c6abed497460404bb43d49ca0"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/nodejs/readable-stream/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git://github.com/nodejs/readable-stream.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/nodejs/readable-stream#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:constraint:engine:node",
+          "value": ">= 6"
+        },
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/readable-stream"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "relative-to-absolute-iri",
+      "version": "1.0.9",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|relative-to-absolute-iri@1.0.9",
+      "author": "Ruben Taelman",
+      "description": "Resolve relative IRIs to absolute IRIs given a base IRI",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/relative-to-absolute-iri@1.0.9",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/relative-to-absolute-iri/-/relative-to-absolute-iri-1.0.9.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "58c95442e9ba210bc377fabab72839573bbe605742bbcdc58f1222280fa1af33fb80636bc9d7a413c08ef72f22a3db5791e32294928c842baa53e8e3496916af"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/rubensworks/relative-to-absolute-iri.js/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git+ssh://git@github.com/rubensworks/relative-to-absolute-iri.js.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/rubensworks/relative-to-absolute-iri.js#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/relative-to-absolute-iri"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "safe-buffer",
+      "version": "5.2.1",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|safe-buffer@5.2.1",
+      "author": "Feross Aboukhadijeh",
+      "description": "Safer Node.js Buffer API",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/safe-buffer@5.2.1",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/safe-buffer/-/safe-buffer-5.2.1.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "ae9dd2a34eca71d9a629b1af81a37141226bedb1954959394bd12ad45fa9a5b468ef4f9879a0f1930e4377c34f37e183e9b8e7626d95b8fb825e6a6e62f9825d"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/feross/safe-buffer/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git://github.com/feross/safe-buffer.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/feross/safe-buffer",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/safe-buffer"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "safer-buffer",
+      "version": "2.1.2",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|safer-buffer@2.1.2",
+      "author": "Nikita Skovoroda",
+      "description": "Modern Buffer API polyfill without footguns",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/safer-buffer@2.1.2",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/safer-buffer/-/safer-buffer-2.1.2.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "619a372bcd920fb462ca2d04d4440fa232f3ee4a5ea6749023d2323db1c78355d75debdbe5d248eeda72376003c467106c71bbbdcc911e4d1c6f0a9c42b894b6"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/ChALkeR/safer-buffer/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git+https://github.com/ChALkeR/safer-buffer.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/ChALkeR/safer-buffer#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/safer-buffer"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "setimmediate",
+      "version": "1.0.5",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|setimmediate@1.0.5",
+      "author": "YuzuJS",
+      "description": "A shim for the setImmediate efficient script yielding API",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/setimmediate@1.0.5",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/setimmediate/-/setimmediate-1.0.5.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "3004c9759a7cb0ba8397febc2df4266cff3328f2d0355e81219a0882bb1c14343e46cbcafc1c5e0d03a0cb128aa21d32ffc87706a5459c2a90fe077eade8885c"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/YuzuJS/setImmediate/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git+https://github.com/YuzuJS/setImmediate.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/YuzuJS/setImmediate#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/setimmediate"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "string_decoder",
+      "version": "1.4.0",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|string_decoder@1.4.0",
+      "description": "The string_decoder module from Node core",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/string_decoder@1.4.0",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/string_decoder/-/string_decoder-1.4.0.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "afc6b3836d58ebb724466786d211e897909e0d732ce19164153e9e5cc3b7f615fb921bc9728a417184c2796674ad05e43283e1f2555d6e39ac38c18bf24af145"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/nodejs/string_decoder/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git+https://github.com/nodejs/string_decoder.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/nodejs/string_decoder",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/string_decoder"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "undici-types",
+      "version": "8.9.0",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|undici-types@8.9.0",
+      "description": "A stand-alone types package for Undici",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/undici-types@8.9.0",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/undici-types/-/undici-types-8.9.0.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "2930f2453617f2c5a629702290f1c74b273adc244f11331cb728ca16ea5c0ba3812d74f7c6c3747bd685ee6fa6217bad156a545ee79db68c06ee22cece9d2442"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/nodejs/undici/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git+https://github.com/nodejs/undici.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://undici.nodejs.org",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/undici-types"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "undici",
+      "version": "6.29.1",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|undici@6.29.1",
+      "description": "An HTTP/1.1 client, written from scratch for Node.js",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/undici@6.29.1",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/undici/-/undici-6.29.1.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "12f46552dfd0a8012f5dd41e44c6147f0390b1fce90f3b7292b1b6a3018413fac1381a18bfdb85dfd673b0d0e1e254c51e14ebd973998ca91882e783d7666618"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/nodejs/undici/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git+https://github.com/nodejs/undici.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://undici.nodejs.org",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:constraint:engine:node",
+          "value": ">=18.17"
+        },
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/undici"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "util-deprecate",
+      "version": "1.0.2",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|util-deprecate@1.0.2",
+      "author": "Nathan Rajlich",
+      "description": "The Node.js `util.deprecate()` function with browser support",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/util-deprecate@1.0.2",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/util-deprecate/-/util-deprecate-1.0.2.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "10f0f9ab5b97c85c49a42acb9c27359c79eade039ae83641a1c008888d93692080ed5089d5424331a802cc891736c5187c3d5d68afff2d3110f318886eb1ed73"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/TooTallNate/util-deprecate/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git://github.com/TooTallNate/util-deprecate.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/TooTallNate/util-deprecate",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/util-deprecate"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "validate-iri",
+      "version": "1.0.1",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|validate-iri@1.0.1",
+      "author": "Ruben Taelman",
+      "description": "Validates an IRI according to RFC 3987",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/validate-iri@1.0.1",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/validate-iri/-/validate-iri-1.0.1.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "80b5e2ef7e750a8c95550c3c5c4e6c82961ac1129ab7113b923ff1982c573994b590c76d72a0b420b22a2ee5445670144122ff7af3861b7790fbc5606dd9ecb4"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/comunica/validate-iri.js/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git+ssh://git@github.com/comunica/validate-iri.js.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/comunica/validate-iri.js#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/validate-iri"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "xmlchars",
+      "version": "2.2.0",
+      "bom-ref": "@hadden-industries/owlapi@0.1.0|xmlchars@2.2.0",
+      "author": "Louis-Dominique Dubeau",
+      "description": "Utilities for determining if characters belong to character classes defined by the XML specs.",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:npm/xmlchars@2.2.0",
+      "externalReferences": [
+        {
+          "url": "https://registry.npmjs.org/xmlchars/-/xmlchars-2.2.0.tgz",
+          "type": "distribution",
+          "hashes": [
+            {
+              "alg": "SHA-512",
+              "content": "2599c328af01d11083c3ce0535d0c022964af89b89c3eb3b2f3f2792c23b488b94dd45c926c954b61b22fae5815183b03c5c16ed6ecf44b45f50aa718ed8c50b"
+            }
+          ],
+          "comment": "as detected from npm-ls property \"resolved\" and property \"integrity\""
+        },
+        {
+          "url": "https://github.com/lddubeau/xmlchars/issues",
+          "type": "issue-tracker",
+          "comment": "as detected from PackageJson property \"bugs.url\""
+        },
+        {
+          "url": "git+https://github.com/lddubeau/xmlchars.git",
+          "type": "vcs",
+          "comment": "as detected from PackageJson property \"repository.url\""
+        },
+        {
+          "url": "https://github.com/lddubeau/xmlchars#readme",
+          "type": "website",
+          "comment": "as detected from PackageJson property \"homepage\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/xmlchars"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "internal/parsing/jsonld/provider/jsonld.js",
+      "bom-ref": "owlapi:embedded-jsonld:sha256:e18f9a01f163943cd3014ffad349dfb72e17c0e931a779343723196c3db90a38",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e18f9a01f163943cd3014ffad349dfb72e17c0e931a779343723196c3db90a38"
+        }
+      ],
+      "properties": [
+        {
+          "name": "owlapi:embedded-provider-manifest-sha256",
+          "value": "4700970722ac7dfb1f39de93680b067a607554463b0120382818e527717b9ede"
+        }
+      ],
+      "components": [
+        {
+          "type": "library",
+          "name": "canonicalize",
+          "version": "2.1.0",
+          "bom-ref": "owlapi:embedded-jsonld:sha256:e18f9a01f163943cd3014ffad349dfb72e17c0e931a779343723196c3db90a38:canonicalize@2.1.0",
+          "purl": "pkg:npm/canonicalize@2.1.0",
+          "licenses": [
+            {
+              "license": {
+                "id": "Apache-2.0"
+              }
+            }
+          ],
+          "properties": [
+            {
+              "name": "owlapi:embedded-provider-role",
+              "value": "bundled-source"
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "name": "jsonld",
+          "version": "9.0.0",
+          "bom-ref": "owlapi:embedded-jsonld:sha256:e18f9a01f163943cd3014ffad349dfb72e17c0e931a779343723196c3db90a38:jsonld@9.0.0",
+          "purl": "pkg:npm/jsonld@9.0.0",
+          "licenses": [
+            {
+              "license": {
+                "id": "BSD-3-Clause"
+              }
+            }
+          ],
+          "properties": [
+            {
+              "name": "owlapi:embedded-provider-role",
+              "value": "bundled-source"
+            }
+          ],
+          "modified": true,
+          "pedigree": {
+            "patches": [
+              {
+                "type": "unofficial",
+                "diff": {
+                  "text": {
+                    "contentType": "application/json",
+                    "content": "{\"path\":\"lib/ContextResolver.js\",\"originalSha256\":\"2f8e65f3d73c5309e4312e7e81da427533745b800030f591a55056c69d1d3bf6\",\"patchedSha256\":\"8a440b48c543ca6e2caa3e5e6256952bf40c03cb4573572f7f160c2fa4da827c\",\"replacements\":[[\"constructor({sharedCache}) {\",\"constructor({sharedCache, maxContextUrls = MAX_CONTEXT_URLS + 1}) {\\n    if(!Number.isSafeInteger(maxContextUrls) || maxContextUrls < 0) {\\n      throw new TypeError('maxContextUrls must be a nonnegative safe integer');\\n    }\\n    this.maxContextUrls = maxContextUrls;\"],[\"if(cycles.size > MAX_CONTEXT_URLS) {\",\"if(cycles.size >= this.maxContextUrls) {\"],[\"max: MAX_CONTEXT_URLS\",\"max: this.maxContextUrls\"]]}"
+                  }
+                }
+              },
+              {
+                "type": "unofficial",
+                "diff": {
+                  "text": {
+                    "contentType": "application/json",
+                    "content": "{\"path\":\"lib/jsonld.js\",\"originalSha256\":\"14fd60de8ce342f47c105e6fa4ceeae1278452536de5fa8b79332f0487c8f252\",\"patchedSha256\":\"11d4804f5d79f1b5bd7996f9a03d2a63a523e243904ca2812f7f2c85f447e439\",\"replacements\":[[\"{sharedCache: _resolvedContextCache})\",\"{sharedCache: _resolvedContextCache, maxContextUrls: options?.maxContextUrls})\"]]}"
+                  }
+                }
+              },
+              {
+                "type": "unofficial",
+                "diff": {
+                  "text": {
+                    "contentType": "application/json",
+                    "content": "{\"path\":\"lib/toRdf.js\",\"originalSha256\":\"569a8cc0cee3c06c8b217f0c7682c7c792a17c43e6e61301a5150022ee7f866c\",\"patchedSha256\":\"dbe530f465e1453b9fd29ad27f44f7ce3343fbd552217c25b2a359f54d024bdd\",\"replacements\":[[\"const dataset = [];\",\"const dataset = [];\\n  const maxQuads = options.maxQuads === undefined ? Infinity : options.maxQuads;\\n  if(maxQuads !== Infinity && (!Number.isSafeInteger(maxQuads) || maxQuads < 0)) {\\n    throw new RangeError('maxQuads must be a nonnegative safe integer or Infinity');\\n  }\\n  // All producers append to this destination. Unlimited conversions retain\\n  // the native array and its original push path.\\n  const output = maxQuads === Infinity ? dataset : {\\n    push(quad) {\\n      if(dataset.length >= maxQuads) {\\n        throw new JsonLdError('RDF statement limit exceeded', 'jsonld.QuadLimitExceeded',\\n          {limit: maxQuads, observed: dataset.length + 1});\\n      }\\n      dataset.push(quad);\\n    }\\n  };\"],[\"_graphToRDF(dataset, nodeMap[graphName]\",\"_graphToRDF(output, nodeMap[graphName]\"],[\"@param dataset the dataset to append RDF quads to.\",\"@param dataset the destination for admitted RDF quads.\"],[\"@param dataset the array of quads to append to.\",\"@param dataset the destination for admitted RDF quads.\"]]}"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "type": "library",
+          "name": "lru-cache",
+          "version": "6.0.0",
+          "bom-ref": "owlapi:embedded-jsonld:sha256:e18f9a01f163943cd3014ffad349dfb72e17c0e931a779343723196c3db90a38:lru-cache@6.0.0",
+          "purl": "pkg:npm/lru-cache@6.0.0",
+          "licenses": [
+            {
+              "license": {
+                "id": "ISC"
+              }
+            }
+          ],
+          "properties": [
+            {
+              "name": "owlapi:embedded-provider-role",
+              "value": "bundled-source"
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "name": "yallist",
+          "version": "4.0.0",
+          "bom-ref": "owlapi:embedded-jsonld:sha256:e18f9a01f163943cd3014ffad349dfb72e17c0e931a779343723196c3db90a38:yallist@4.0.0",
+          "purl": "pkg:npm/yallist@4.0.0",
+          "licenses": [
+            {
+              "license": {
+                "id": "ISC"
+              }
+            }
+          ],
+          "properties": [
+            {
+              "name": "owlapi:embedded-provider-role",
+              "value": "bundled-source"
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "name": "rdf-canonize",
+          "version": "5.0.0",
+          "bom-ref": "owlapi:embedded-jsonld:sha256:e18f9a01f163943cd3014ffad349dfb72e17c0e931a779343723196c3db90a38:rdf-canonize@5.0.0",
+          "purl": "pkg:npm/rdf-canonize@5.0.0",
+          "licenses": [
+            {
+              "license": {
+                "id": "BSD-3-Clause"
+              }
+            }
+          ],
+          "properties": [
+            {
+              "name": "owlapi:embedded-provider-role",
+              "value": "bundled-source"
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "name": "rolldown",
+          "version": "1.3.4",
+          "bom-ref": "owlapi:embedded-jsonld:sha256:e18f9a01f163943cd3014ffad349dfb72e17c0e931a779343723196c3db90a38:rolldown@1.3.4",
+          "purl": "pkg:npm/rolldown@1.3.4",
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT"
+              }
+            }
+          ],
+          "properties": [
+            {
+              "name": "owlapi:embedded-provider-role",
+              "value": "bundler-runtime"
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "name": "setimmediate",
+          "version": "1.0.5",
+          "bom-ref": "owlapi:embedded-jsonld:sha256:e18f9a01f163943cd3014ffad349dfb72e17c0e931a779343723196c3db90a38:setimmediate@1.0.5",
+          "purl": "pkg:npm/setimmediate@1.0.5",
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT"
+              }
+            }
+          ],
+          "properties": [
+            {
+              "name": "owlapi:embedded-provider-role",
+              "value": "bundled-source"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0",
+      "dependsOn": [
+        "@hadden-industries/owlapi@0.1.0|@hyperjump/uri@1.4.1",
+        "@hadden-industries/owlapi@0.1.0|@rdfjs/data-model@2.1.2",
+        "@hadden-industries/owlapi@0.1.0|@rdfjs/dataset@2.0.3",
+        "@hadden-industries/owlapi@0.1.0|@xmldom/xmldom@0.9.12",
+        "@hadden-industries/owlapi@0.1.0|bcp-47@3.0.0",
+        "@hadden-industries/owlapi@0.1.0|iconv-lite@0.7.3",
+        "@hadden-industries/owlapi@0.1.0|jsonld@9.0.0",
+        "@hadden-industries/owlapi@0.1.0|lzma-native@8.0.6",
+        "@hadden-industries/owlapi@0.1.0|n3@2.13.12",
+        "@hadden-industries/owlapi@0.1.0|rdfxml-streaming-parser@3.3.0",
+        "owlapi:embedded-jsonld:sha256:e18f9a01f163943cd3014ffad349dfb72e17c0e931a779343723196c3db90a38"
+      ]
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|@digitalbazaar/http-client@4.4.0",
+      "dependsOn": [
+        "@hadden-industries/owlapi@0.1.0|ky@1.14.3",
+        "@hadden-industries/owlapi@0.1.0|undici@6.29.1"
+      ]
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|@hyperjump/uri@1.4.1"
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|@rdfjs/data-model@2.1.2"
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|@rdfjs/dataset@2.0.3"
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|@rdfjs/types@2.0.1",
+      "dependsOn": [
+        "@hadden-industries/owlapi@0.1.0|@types/node@26.6.11"
+      ]
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|@rubensworks/saxes@6.0.1",
+      "dependsOn": [
+        "@hadden-industries/owlapi@0.1.0|xmlchars@2.2.0"
+      ]
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|@types/node@26.6.11",
+      "dependsOn": [
+        "@hadden-industries/owlapi@0.1.0|undici-types@8.9.0"
+      ]
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|@types/readable-stream@4.0.25",
+      "dependsOn": [
+        "@hadden-industries/owlapi@0.1.0|@types/node@26.6.11"
+      ]
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|@xmldom/xmldom@0.9.12"
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|abort-controller@3.0.0",
+      "dependsOn": [
+        "@hadden-industries/owlapi@0.1.0|event-target-shim@5.0.1"
+      ]
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|base64-js@1.5.1"
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|bcp-47@3.0.0",
+      "dependsOn": [
+        "@hadden-industries/owlapi@0.1.0|is-alphabetical@2.0.1",
+        "@hadden-industries/owlapi@0.1.0|is-alphanumerical@2.0.1",
+        "@hadden-industries/owlapi@0.1.0|is-decimal@2.0.1"
+      ]
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|buffer@6.0.3",
+      "dependsOn": [
+        "@hadden-industries/owlapi@0.1.0|base64-js@1.5.1",
+        "@hadden-industries/owlapi@0.1.0|ieee754@1.2.1"
+      ]
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|canonicalize@2.1.0"
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|event-target-shim@5.0.1"
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|events@3.3.0"
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|iconv-lite@0.7.3",
+      "dependsOn": [
+        "@hadden-industries/owlapi@0.1.0|safer-buffer@2.1.2"
+      ]
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|ieee754@1.2.1"
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|inherits@2.0.4"
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|is-alphabetical@2.0.1"
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|is-alphanumerical@2.0.1",
+      "dependsOn": [
+        "@hadden-industries/owlapi@0.1.0|is-alphabetical@2.0.1",
+        "@hadden-industries/owlapi@0.1.0|is-decimal@2.0.1"
+      ]
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|is-decimal@2.0.1"
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|jsonld@9.0.0",
+      "dependsOn": [
+        "@hadden-industries/owlapi@0.1.0|@digitalbazaar/http-client@4.4.0",
+        "@hadden-industries/owlapi@0.1.0|canonicalize@2.1.0",
+        "@hadden-industries/owlapi@0.1.0|jsonld@9.0.0|lru-cache@6.0.0",
+        "@hadden-industries/owlapi@0.1.0|rdf-canonize@5.0.0"
+      ]
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|jsonld@9.0.0|lru-cache@6.0.0",
+      "dependsOn": [
+        "@hadden-industries/owlapi@0.1.0|jsonld@9.0.0|yallist@4.0.0"
+      ]
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|jsonld@9.0.0|yallist@4.0.0"
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|ky@1.14.3"
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|lzma-native@8.0.6",
+      "dependsOn": [
+        "@hadden-industries/owlapi@0.1.0|lzma-native@8.0.6|node-addon-api@3.2.1",
+        "@hadden-industries/owlapi@0.1.0|node-gyp-build@4.8.4",
+        "@hadden-industries/owlapi@0.1.0|readable-stream@3.6.2"
+      ]
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|lzma-native@8.0.6|node-addon-api@3.2.1"
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|n3@2.13.12",
+      "dependsOn": [
+        "@hadden-industries/owlapi@0.1.0|buffer@6.0.3",
+        "@hadden-industries/owlapi@0.1.0|n3@2.13.12|readable-stream@4.8.0"
+      ]
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|n3@2.13.12|readable-stream@4.8.0",
+      "dependsOn": [
+        "@hadden-industries/owlapi@0.1.0|abort-controller@3.0.0",
+        "@hadden-industries/owlapi@0.1.0|buffer@6.0.3",
+        "@hadden-industries/owlapi@0.1.0|events@3.3.0",
+        "@hadden-industries/owlapi@0.1.0|process@0.11.10",
+        "@hadden-industries/owlapi@0.1.0|string_decoder@1.4.0"
+      ]
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|node-gyp-build@4.8.4"
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|process@0.11.10"
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|rdf-canonize@5.0.0",
+      "dependsOn": [
+        "@hadden-industries/owlapi@0.1.0|setimmediate@1.0.5"
+      ]
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|rdf-data-factory@2.1.0",
+      "dependsOn": [
+        "@hadden-industries/owlapi@0.1.0|@rdfjs/types@2.0.1"
+      ]
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|rdfxml-streaming-parser@3.3.0",
+      "dependsOn": [
+        "@hadden-industries/owlapi@0.1.0|@rubensworks/saxes@6.0.1",
+        "@hadden-industries/owlapi@0.1.0|@types/readable-stream@4.0.25",
+        "@hadden-industries/owlapi@0.1.0|buffer@6.0.3",
+        "@hadden-industries/owlapi@0.1.0|rdf-data-factory@2.1.0",
+        "@hadden-industries/owlapi@0.1.0|rdfxml-streaming-parser@3.3.0|readable-stream@4.8.0",
+        "@hadden-industries/owlapi@0.1.0|relative-to-absolute-iri@1.0.9",
+        "@hadden-industries/owlapi@0.1.0|validate-iri@1.0.1"
+      ]
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|rdfxml-streaming-parser@3.3.0|readable-stream@4.8.0",
+      "dependsOn": [
+        "@hadden-industries/owlapi@0.1.0|abort-controller@3.0.0",
+        "@hadden-industries/owlapi@0.1.0|buffer@6.0.3",
+        "@hadden-industries/owlapi@0.1.0|events@3.3.0",
+        "@hadden-industries/owlapi@0.1.0|process@0.11.10",
+        "@hadden-industries/owlapi@0.1.0|string_decoder@1.4.0"
+      ]
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|readable-stream@3.6.2",
+      "dependsOn": [
+        "@hadden-industries/owlapi@0.1.0|inherits@2.0.4",
+        "@hadden-industries/owlapi@0.1.0|string_decoder@1.4.0",
+        "@hadden-industries/owlapi@0.1.0|util-deprecate@1.0.2"
+      ]
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|relative-to-absolute-iri@1.0.9"
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|safe-buffer@5.2.1"
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|safer-buffer@2.1.2"
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|setimmediate@1.0.5"
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|string_decoder@1.4.0",
+      "dependsOn": [
+        "@hadden-industries/owlapi@0.1.0|safe-buffer@5.2.1"
+      ]
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|undici-types@8.9.0"
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|undici@6.29.1"
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|util-deprecate@1.0.2"
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|validate-iri@1.0.1"
+    },
+    {
+      "ref": "@hadden-industries/owlapi@0.1.0|xmlchars@2.2.0"
+    },
+    {
+      "ref": "owlapi:embedded-jsonld:sha256:e18f9a01f163943cd3014ffad349dfb72e17c0e931a779343723196c3db90a38",
+      "dependsOn": [
+        "owlapi:embedded-jsonld:sha256:e18f9a01f163943cd3014ffad349dfb72e17c0e931a779343723196c3db90a38:canonicalize@2.1.0",
+        "owlapi:embedded-jsonld:sha256:e18f9a01f163943cd3014ffad349dfb72e17c0e931a779343723196c3db90a38:jsonld@9.0.0",
+        "owlapi:embedded-jsonld:sha256:e18f9a01f163943cd3014ffad349dfb72e17c0e931a779343723196c3db90a38:lru-cache@6.0.0",
+        "owlapi:embedded-jsonld:sha256:e18f9a01f163943cd3014ffad349dfb72e17c0e931a779343723196c3db90a38:yallist@4.0.0",
+        "owlapi:embedded-jsonld:sha256:e18f9a01f163943cd3014ffad349dfb72e17c0e931a779343723196c3db90a38:rdf-canonize@5.0.0",
+        "owlapi:embedded-jsonld:sha256:e18f9a01f163943cd3014ffad349dfb72e17c0e931a779343723196c3db90a38:rolldown@1.3.4",
+        "owlapi:embedded-jsonld:sha256:e18f9a01f163943cd3014ffad349dfb72e17c0e931a779343723196c3db90a38:setimmediate@1.0.5"
+      ]
+    }
+  ]
+}

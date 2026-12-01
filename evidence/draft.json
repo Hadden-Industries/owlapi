@@ -1,0 +1,12 @@
+{
+  "state": "DRAFT_VERIFIED",
+  "releaseId": 465450099,
+  "tagObject": "18dba863017985d5176858b8530b8f91142422e4",
+  "stageId": "cbf49b5e-d5fd-4bfc-a688-dd6344fbf0da",
+  "manifestSha256": "a76627ea9e84de628fd43ea9ce37d2ace6afae14845e352690b1173b93411015",
+  "assetIds": {
+    "hadden-industries-owlapi-0.1.0.tgz": 819281109,
+    "hadden-industries-owlapi-0.1.0.cdx.json": 819281140,
+    "SHA256SUMS": 819281194
+  }
+}
