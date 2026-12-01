@@ -4,7 +4,7 @@
     "docs/release/artifact-transport-policy.json": "73f942dc1dfd93beab2131c3506e4b320fb217c514b8490ba641b3dbd2714fc4",
     "tooling/artifact-transport/package-lock.json": "6a7a2561a2dc4df167f0a8a41607065913d947aa59109339e34cc2050367373e",
     "tooling/artifact-transport/package.json": "1f6e0bb117936ce24082f2f364c4135d29b41cec1a9bf2f1a7729506b98206db",
-    "tooling/artifact-transport/rights-review.json": "afcb5a2d48192de120133f1b00c53b3d35007416bba96b52e09b8ac95c49c486",
+    "tooling/artifact-transport/rights-review.json": "18debf1ddb5f693261198458c0ca3a13a4c462edf8f14b70117fde58255aeca4",
     "tooling/artifact-transport/docs/provenance/npm-package-evidence.json": "025d1f202fdebc4ccf6adc54bb3afa589c7cf84aee0edca4f047fc3c5f032d52",
     "tooling/artifact-transport/docs/provenance/npm-package-evidence.schema.json": "ef7d6409fd2d501944b13f46571ed0cc632bf7fae7adb06bd77c85e6b9fee38d",
     "docs/provenance/npm-package-evidence.schema.json": "edf7adcc44a57a65fd956fb92c6448b6e8bcb96cfe90f51c18ce4315da509142",
