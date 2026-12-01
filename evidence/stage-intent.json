@@ -1,0 +1,36 @@
+{
+  "commit": "e2850685cc81cd434fc6b1a1bf0e6c47fbf4b9c7",
+  "version": "0.1.0",
+  "run": "46738754551",
+  "attempt": "1",
+  "manifestSha256": "a76627ea9e84de628fd43ea9ce37d2ace6afae14845e352690b1173b93411015",
+  "tarballSha256": "a0f5bc5a9f1bace3e56fd2e7d835a34dbb37f57844ee47824a7a4e38ecf58351",
+  "channel": "latest",
+  "before": {
+    "pilot": null,
+    "latest": "0.1.0-rc.3",
+    "next": "0.1.0-rc.3"
+  },
+  "githubLatestBefore": null,
+  "rights": "ACCEPTED",
+  "benchmark": "ACCEPTED",
+  "rightsInputs": {
+    "docs/provenance/rights-inventory.json": "8922e82993a80bf0e72b70ca1f1fbb65d97cc4fc65153e904ea9c2f0d6966f6f",
+    "docs/provenance/third-party-material.json": "caa5ce2aab1b3fb78cf838ae75fa4bf5e60569681ca9af2af96f0654c60ed847",
+    "docs/provenance/scoped-package-name-review.json": "3a0c11ce884d2dc42e420e47b499556d5066d04dff5d3a1a2a5a9fb48d6d19ef",
+    "tooling/artifact-transport/rights-review.json": "e3801b6056346173bc4e7fdc4042fd913210186ba2922eac52761e41612e308c"
+  },
+  "benchmarkEvidenceSha256": "51e475426c0ba325cf892c1ca026dda62c4dc44959eb3ab019fd0e16beae8159",
+  "privateInventory": {
+    "coordinate": "@hadden-industries/owlapi@0.1.0",
+    "observedAt": "2026-12-01T20:59:04.891Z",
+    "pendingCount": 0,
+    "inventorySha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+  },
+  "writerCutover": {
+    "directPublishDisabled": true,
+    "legacyWritersDisabled": true,
+    "stageBindingVerified": true,
+    "protectedEnvironmentVerified": true
+  }
+}
