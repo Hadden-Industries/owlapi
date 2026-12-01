@@ -64,6 +64,7 @@ describe("OWL datatype lexical and value constraints", () => {
     ["owl:real", "1", false],
     ["rdfs:Literal", "text", false],
     ["rdf:PlainLiteral", "a@b@en", true],
+    ["rdf:PlainLiteral", "text@SGN-be-Fr", true],
     ["rdf:PlainLiteral", "@", true],
     ["rdf:PlainLiteral", "missing", false],
     ["rdf:PlainLiteral", "a@en-x", false],
@@ -102,20 +103,24 @@ describe("OWL datatype lexical and value constraints", () => {
     );
   });
 
-  test.each(["en-US", "x-private", "i-klingon"])(
-    "accepts RDF language %s without lexical coercion",
-    async (language) => {
-      const value = factory.getOWLLiteral("verbatim\tvalue", language);
-      expect((await inspectLiteral(value)).status).toBe("valid");
-      expect(value.lexicalForm).toBe("verbatim\tvalue");
-    },
-  );
+  test.each([
+    "en-US",
+    "x-private",
+    "i-klingon",
+    "zh-min",
+    "sl-rozaj-rozaj",
+    "en-u-aa-u-bb",
+  ])("accepts RDF language %s without lexical coercion", async (language) => {
+    const value = factory.getOWLLiteral("verbatim\tvalue", language);
+    expect((await inspectLiteral(value)).status).toBe("valid");
+    expect(value.lexicalForm).toBe("verbatim\tvalue");
+  });
   test.each(["en-x", "en--US", "en-0123456789"])(
     "rejects malformed RDF language %s",
     async (language) => {
       expect(
-        (await inspectLiteral(factory.getOWLLiteral("text", language))).status,
-      ).toBe("invalid");
+        await inspectLiteral(factory.getOWLLiteral("text", language)),
+      ).toEqual({ status: "invalid", rule: "LITERAL_LANGUAGE" });
     },
   );
   it("leaves unsupported datatypes unverified", async () => {

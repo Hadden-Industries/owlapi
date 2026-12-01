@@ -85,6 +85,7 @@
     "release-registry.yml": [],
     "github-release.yml": [],
     "installed-diagnostic.yml": [],
+    "scancode-runtime-diagnostic.yml": [],
     "installed-qualification.yml": [],
     "stage-release.yml": [],
     "qualify-package.yml": [],
@@ -426,7 +427,18 @@
           "jobs",
           "third_party_evidence_shard",
           "steps",
-          8,
+          9,
+          "env",
+          "SCANCODE_COMMAND"
+        ],
+        "template": ".release/tools/scancode/scancode-toolkit-v{{runtime:scancodeVersion}}/venv/bin/scancode"
+      },
+      {
+        "path": [
+          "jobs",
+          "third_party_evidence_shard",
+          "steps",
+          10,
           "env",
           "SCANCODE_COMMAND"
         ],
@@ -467,6 +479,10 @@
     },
     "installed-diagnostic.yml": {
       "/jobs/installed/runs-on": "{{runtime:ubuntuRunner}}"
+    },
+    "scancode-runtime-diagnostic.yml": {
+      "/jobs/measure/strategy/matrix/include/0/runner": "{{runtime:ubuntuRunner}}",
+      "/jobs/measure/strategy/matrix/include/1/runner": "{{runtime:windowsRunner}}"
     },
     "installed-qualification.yml": {
       "/jobs/consumer_runtimes/runs-on": "{{runtime:ubuntuRunner}}"
@@ -564,7 +580,7 @@
       "/jobs/third_party_evidence_registry_keys/runs-on": "{{runtime:ubuntuRunner}}",
       "/jobs/third_party_evidence_registry_keys/steps/3/run": "npm run record:runner -- --expected-os Linux --expected-arch X64 --label {{runtime:ubuntuRunner}} --shell bash",
       "/jobs/third_party_evidence_shard/runs-on": "{{runtime:ubuntuRunner}}",
-      "/jobs/third_party_evidence_shard/steps/6/run": "npm run record:runner -- --expected-os Linux --expected-arch X64 --label {{runtime:ubuntuRunner}} --shell bash",
+      "/jobs/third_party_evidence_shard/steps/7/run": "npm run record:runner -- --expected-os Linux --expected-arch X64 --label {{runtime:ubuntuRunner}} --shell bash",
       "/jobs/third_party_evidence/runs-on": "{{runtime:ubuntuRunner}}",
       "/jobs/third_party_evidence/steps/3/run": "npm run record:runner -- --expected-os Linux --expected-arch X64 --label {{runtime:ubuntuRunner}} --shell bash",
       "/jobs/portability_windows_node_22/runs-on": "{{runtime:windowsRunner}}",

@@ -3,6 +3,11 @@ name: Release
 on:
   workflow_dispatch:
     inputs:
+      npm_evidence_checkpoint:
+        description: Signed npm measurement checkpoint object for read-only qualification
+        type: string
+        required: false
+        default: ""
       recipient_material_checkpoint:
         description: Signed recipient material checkpoint for fresh qualification
         type: string
@@ -313,6 +318,8 @@ jobs:
         shell: bash
     outputs:
       coverage: ${{ steps.coverage.outputs.coverage }}
+      ontology_proof_id: ${{ steps.ontology_proof.outputs.artifact-id }}
+      ontology_proof_digest: ${{ steps.ontology_proof.outputs.artifact-digest }}
     steps:
       - name: Check out the proposed source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -403,6 +410,16 @@ jobs:
         id: comparison_migration
         run: node scripts/verify-comparison-migration.mjs --jest "$GITHUB_WORKSPACE/.release/java-qualification/jest.json"
         timeout-minutes: 5
+      - name: Select the original ontology comparison observations
+        run: node scripts/retained-ontology-comparison.mjs
+        timeout-minutes: 1
+      - name: Retain the verified ontology comparison observations
+        id: ontology_proof
+        uses: ./.github/actions/retain-artifact
+        with:
+          name: ontology-comparison-proof-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .release/ontology-comparison-proof
+          retention-days: 90
       - name: Prepare ontology comparison diagnostics for upload
         id: ontology_comparison_diagnostics
         if: ${{ !cancelled() }}
@@ -485,6 +502,10 @@ jobs:
       - name: Snapshot and validate npm's signing keys once for this run
         run: node util/snapshot-npm-registry-keys.mjs --output=.release/registry-keys/npm-registry-keys.json
         timeout-minutes: 5
+      - name: Verify the candidate corpus before optional measurement reuse
+        if: inputs.npm_evidence_checkpoint != ''
+        run: node util/verify-npm-package-evidence.mjs
+        timeout-minutes: 10
       - name: Retain the exact same-run signing-key snapshot
         uses: ./.github/actions/retain-artifact
         with:
@@ -543,21 +564,19 @@ jobs:
             29,
             30,
             31,
+            32,
+            33,
           ]
     steps:
       - name: Check out the fixed release source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 1
+          fetch-depth: ${{ inputs.npm_evidence_checkpoint != '' && '0' || '1' }}
           persist-credentials: false
       - name: Select the policy-owned Node runtime
         uses: ./.github/actions/setup-producer
         with:
           phase: runtime
-      - name: Set up ScanCode prerequisites
-        id: scancode_python
-        uses: ./.github/actions/setup-scancode
-        timeout-minutes: 10
       - name: Provision the policy-owned npm
         uses: ./.github/actions/setup-producer
         with:
@@ -565,6 +584,20 @@ jobs:
       - name: Install the reviewed evidence tools
         run: npm ci
         timeout-minutes: 20
+      - name: Admit the signed npm measurement source and locate cold archives
+        id: measurements
+        if: inputs.npm_evidence_checkpoint != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NPM_EVIDENCE_CHECKPOINT: ${{ inputs.npm_evidence_checkpoint }}
+          EVIDENCE_SHARD_INDEX: ${{ matrix.shard }}
+        run: node scripts/release-npm-measurements.mjs plan
+        timeout-minutes: 5
+      - name: Set up ScanCode prerequisites
+        id: scancode_python
+        if: steps.measurements.outputs.scanner != 'false'
+        uses: ./.github/actions/setup-scancode
+        timeout-minutes: 10
       - name: Download the exact same-run npm signing-key snapshot
         uses: ./.github/actions/collect-artifacts
         with:
@@ -574,17 +607,28 @@ jobs:
         run: npm run record:runner -- --expected-os Linux --expected-arch X64 --label ubuntu-26.04 --shell bash
         timeout-minutes: 5
       - name: Prepare the locked ScanCode source build
+        if: steps.measurements.outputs.scanner != 'false'
         env:
           SCANCODE_PLATFORM: linux
           SCANCODE_PYTHON: ${{ steps.scancode_python.outputs.python-path }}
         run: node util/prepare-scancode.mjs --platform-env=SCANCODE_PLATFORM --output=.release/tools/scancode --python-env=SCANCODE_PYTHON
         timeout-minutes: 45
       - name: Acquire this deterministic evidence shard
+        if: steps.measurements.outputs.compact != 'true'
         env:
           EVIDENCE_SHARD_INDEX: ${{ matrix.shard }}
           SCANCODE_COMMAND: .release/tools/scancode/scancode-toolkit-v32.5.0/venv/bin/scancode
-        run: node util/acquire-npm-package-evidence.mjs --shard-count=32 --shard-index-env=EVIDENCE_SHARD_INDEX --output=.release/evidence-shard --scancode-env=SCANCODE_COMMAND --registry-keys=.release/registry-keys/npm-registry-keys.json
-        timeout-minutes: 60
+        run: node util/acquire-npm-package-evidence.mjs --shard-count=34 --shard-index-env=EVIDENCE_SHARD_INDEX --output=.release/evidence-shard --scancode-env=SCANCODE_COMMAND --registry-keys=.release/registry-keys/npm-registry-keys.json
+        timeout-minutes: 120
+      - name: Verify the current registry and measure cold archives
+        if: steps.measurements.outputs.compact == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NPM_EVIDENCE_CHECKPOINT: ${{ inputs.npm_evidence_checkpoint }}
+          EVIDENCE_SHARD_INDEX: ${{ matrix.shard }}
+          SCANCODE_COMMAND: .release/tools/scancode/scancode-toolkit-v32.5.0/venv/bin/scancode
+        run: node scripts/release-npm-measurements.mjs shard
+        timeout-minutes: 120
       - name: Retain the independently verifiable shard for aggregation
         uses: ./.github/actions/retain-artifact
         with:
@@ -600,7 +644,11 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
+      actions: read
       contents: read
+    outputs:
+      artifact_id: ${{ steps.measurement.outputs.artifact-id }}
+      artifact_digest: ${{ steps.measurement.outputs.artifact-digest }}
     defaults:
       run:
         shell: bash
@@ -608,7 +656,7 @@ jobs:
       - name: Check out the fixed release source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 1
+          fetch-depth: ${{ inputs.npm_evidence_checkpoint != '' && '0' || '1' }}
           persist-credentials: false
       - name: Set up the policy-owned Node/npm runtime
         uses: ./.github/actions/setup-producer
@@ -625,9 +673,25 @@ jobs:
         with:
           pattern: npm-evidence-release-*
           path: .release/evidence-shards
-      - name: Reconstruct and verify the canonical committed evidence corpus
-        run: node util/merge-npm-package-evidence.mjs --input=.release/evidence-shards --output=.release/evidence-aggregate --verify-committed
-        timeout-minutes: 15
+      - name: Download the signing keys used by this attempt
+        uses: ./.github/actions/collect-artifacts
+        with:
+          name: npm-evidence-registry-keys
+          path: .release/registry-keys
+      - name: Verify the complete shard roster against the committed corpus
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NPM_EVIDENCE_CHECKPOINT: ${{ inputs.npm_evidence_checkpoint }}
+          NPM_SHARDS_RESULT: ${{ needs.third_party_evidence_shard.result }}
+        run: node scripts/release-npm-measurements.mjs aggregate
+        timeout-minutes: 20
+      - name: Retain the verified npm measurement aggregate
+        id: measurement
+        uses: ./.github/actions/retain-artifact
+        with:
+          name: npm-measurement-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .release/npm-measurement/measurement.json
+          retention-days: 90
 
   candidate:
     name: Release / retained candidate
@@ -1558,6 +1622,7 @@ jobs:
           digest-mismatch: error
       - name: Bind exact managed CodeQL analyses and distributed inputs
         env:
+          NPM_EVIDENCE_CHECKPOINT: ${{ inputs.npm_evidence_checkpoint }}
           GH_TOKEN: ${{ github.token }}
           CORPUS_QUALIFICATION_ARTIFACT: ${{ inputs.corpus_qualification_artifact }}
           CORPUS_CURRENT_RUN_ARTIFACT: ${{ needs.corpus_aggregate.result == 'success' && format('{0}:{1}', needs.corpus_aggregate.outputs.artifact_id, needs.corpus_aggregate.outputs.artifact_digest) || '' }}

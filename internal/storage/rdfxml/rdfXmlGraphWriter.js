@@ -25,7 +25,7 @@ import {
   collectStorageText,
   failAfterStoragePrefix,
 } from "../storageFailureOutput.js";
-import { parse as parseLanguageTag } from "bcp-47";
+import { languageTagKind } from "../../parsing/languageTag.js";
 import {
   OWLOntologyStorageError,
   ResourceLimitError,
@@ -154,23 +154,7 @@ const notRepresentable = (message, details = {}) => {
 };
 
 const requireLanguageTag = (language) => {
-  let invalid = false;
-  const parsed = parseLanguageTag(language, {
-    normalize: false,
-    forgiving: false,
-    warning() {
-      invalid = true;
-    },
-  });
-  if (
-    invalid ||
-    !(
-      parsed.language ||
-      parsed.regular ||
-      parsed.irregular ||
-      parsed.privateuse.length
-    )
-  ) {
+  if (languageTagKind(language) === undefined) {
     notRepresentable(
       "RDF language literals require a valid BCP 47 language tag",
     );

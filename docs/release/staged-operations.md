@@ -6,8 +6,8 @@ Dispatch `release.yml` on the current protected `main` with its default inputs t
 The admission step stops on missing or stale evidence before any product jobs or release-only evidence shards start.
 To run a fresh read-only qualification, explicitly set `fresh_qualification=true` and leave `qualification_only=true`.
 The fresh route builds its own candidate, and the reuse route carries the original candidate and package-proof IDs through the compact manifest.
-Both routes require current ScanCode and managed CodeQL evidence, and neither waits for a protected publishing environment.
-Record the release run, attempt, manifest file SHA-256, original candidate artifact ID and server digest.
+Both routes require the current npm archive measurement aggregate and managed CodeQL evidence, and neither waits for a protected publishing environment.
+Record the release run, attempt, manifest file SHA-256, original candidate artifact ID and server digest, and the same-run npm measurement artifact ID and digest.
 Inspect the earliest expiry of all referenced artifacts.
 Download the qualification manifest and the original three candidate assets.
 Inspect the signed rights inventory and candidate-specific benchmark disposition before staging.
@@ -22,9 +22,59 @@ The original candidate and package-proof ZIPs bind the packed documentation, tar
 Retain the originating artifact IDs and earliest expiry.
 For an earlier promoted manifest that carries only the matrix digest, include the original frozen matrix as `runtime-matrix.json` in the signed checkpoint.
 The reader verifies it against the recorded digest while preserving the original manifest bytes.
-If any required original has expired or conflicts with the native job inventory, select fresh qualification explicitly.
-Release-time dependency advisory observations, managed CodeQL, ScanCode with committed reconciliation, and current rights and benchmark dispositions still need their owning release gates.
+If a required original CI artifact has expired or conflicts with the native job inventory, select fresh qualification explicitly.
+Release-time dependency advisory observations, managed CodeQL, npm archive measurements with committed reconciliation, and current rights and benchmark dispositions still need their owning release gates.
 CI reuse alone cannot stage or publish the package.
+
+### Reuse verified npm archive measurements
+
+Keep `qualification_only=true` and `rc3_recovery=false`.
+Set `fresh_qualification` according to which candidate bytes you need.
+The npm measurement selection works with either candidate route.
+An empty `npm_evidence_checkpoint` requests full Ubuntu archive acquisition.
+
+For 0.1.0, use `npm_evidence_checkpoint=429022b9a62657235a6435944c2a73e718853568`.
+This protected tag contains the signed 16,970-byte Ubuntu receipt for the 682 archives.
+[Original checkpoint](https://github.com/Hadden-Industries/owlapi/tree/owlapi-release-history/npm-measurement-ubuntu-46508977731-1/evidence)
+
+To establish a new baseline, capture its verified native witness while GitHub retains the original inventories.
+Use a checkout containing the producer commit in its ancestry and credentials that can read the original Actions records and artifacts.
+The 0.1.0 witness used this invocation.
+
+```text
+node scripts/npm-measurement-baseline.mjs capture ubuntu-archives 46508977731 1 e9d8633a4a81533bc89c17ce9bb8e27ba51b0f69 npm-measurement-baseline.json
+```
+
+Provide a new output path.
+An optional final argument supplies a directory of original ZIP copies named `final-ubuntu-RUN-ARTIFACT_ID.zip`.
+Capture checks their native metadata, digests and contents, reconstructs the complete Ubuntu shard roster and compares it with the original aggregate and the corpus at the producer commit.
+The witness represents the successful Ubuntu jobs within the failed run.
+Windows confirmed 637 of 682 canonical archives, with 45 unconfirmed and two three-hour archive timeouts.
+
+Index `npm-measurement-baseline.json` in the [signed checkpoint](#preserve-a-signed-checkpoint) and protect the owner-signed annotated tag `owlapi-release-history/npm-measurement-ubuntu-RUN-ATTEMPT`.
+Supply the 40-character annotated tag object ID in `npm_evidence_checkpoint`.
+The reader verifies the signer, protected live ref, original Git objects, source ancestry, scope and exact measurement recipe.
+A recipe change triggers full acquisition.
+Invalid custody, conflicting identity or modified evidence fails qualification.
+
+The release verifies current registry signatures for every archive against the same-attempt signing-key snapshot and verifies all advertised provenance predicates.
+The current lock graph, CAS, bundle and distribution relationships, notices, rights and advisory gates still apply.
+The archive source covers Windows-only tarballs.
+Windows runtime checks and native product lanes keep their own results.
+
+The checkpoint can serve later descendant releases while their measurement recipe matches.
+Each newly measured archive has a `FRESH` row in the Release aggregate.
+The current reader admits baselines captured from Extended tests.
+Until a later signed baseline covers that archive, a subsequent release measures it again.
+The aggregate preserves the original job, digest and execution observation needed to authenticate that first measurement independently.
+
+Download the native `npm-measurement-RUN-ATTEMPT` ZIP by the exact artifact ID in `npmMeasurement.artifact` and keep it as `artifact-ID.zip`.
+Save `origin-RUN-ATTEMPT-npm-measurement-RUN-ATTEMPT.json` with the original attempt-specific native REST `run` and `artifact` responses.
+Use `/repos/Hadden-Industries/owlapi/actions/runs/RUN/attempts/ATTEMPT` for `run` and `/repos/Hadden-Industries/owlapi/actions/artifacts/ID` for `artifact`.
+Preserve both files in signed recovery custody and off-platform backup before expiry.
+The ZIP contains the current verification results, including the fresh and reused archive counts.
+Keep it for both fresh candidate qualification and CI promotion, including full-acquisition outcomes.
+[Retain independent evidence and verify reuse](../development/evidence-retention.md)
 
 ### Recover a macOS-only archive observation
 
@@ -85,7 +135,8 @@ Pass its 40-character **tag object** to a dispatch.
 The index has `schemaVersion: 1`, `repository: "Hadden-Industries/owlapi"` and a `files` array of unique flat names, lengths in `bytes`, and hexadecimal SHA-256 values.
 Include only regular Git blobs.
 In `checkpoint.json`, retain the owner’s native `id`, `updated_at` and `bypass_actors` readback for the history rulesets in `rulesets`.
-The hosted reader checks the same live rule revision when GitHub omits bypass actors from its read-only response.
+When GitHub omits bypass actors from its read-only response, the hosted reader requires the same ruleset ID and revision instant as the signed readback.
+GitHub can present this instant in UTC or with a numeric offset while preserving its millisecond precision.
 The reader checks signer, protected live ref, exact tree inventory and every byte.
 Retain the Git objects and immutable assets in the existing off-platform backup.
 Credentials, private scanner details and OTPs do not belong in evidence.
@@ -240,7 +291,11 @@ Preserve `public-run-origin.json` with the final native `run`, `latestJobs`, ori
 Successful lanes from earlier attempts keep their original timed job execution and artifact identity when other lanes rerun.
 After expiry the reader checks those original identities and bytes in the owner-signed checkpoint.
 Include a disclosure-reviewed `public-inventory.json` with `manifestSha256` and a `files` list containing the cleared qualification evidence, rights dispositions and corresponding source material approved for public distribution.
-For a submitted legacy stage, list `artifact-ID-legacy-proof.json` in `files` for its original producer proof.
+For a qualification manifest carrying `npmMeasurement`, include the original compact `artifact-ID.zip` in `files`.
+Keep the matching `origin-RUN-ATTEMPT-npm-measurement-RUN-ATTEMPT.json` with the signed seal recovery inputs so the reader can recover the same artifact identity and digest across expiry.
+For fresh candidate qualification, also preserve the original `ontology-comparison-proof-RUN-ATTEMPT` ZIP listed by the manifest.
+Its checked observations bind the comparison recipe and the actual Java and JavaScript outcomes.
+[Qualification proof and diagnostic retention](artifact-transport.md#npm-archive-measurement-proof) For a submitted legacy stage, list `artifact-ID-legacy-proof.json` in `files` for its original producer proof.
 The signed qualification manifest binds the ID to the exact native ZIP digest.
 The writer reads the live ZIP by that ID, rechecks the original eligibility, and generates the cleared projection.
 Keep the raw legacy producer ZIP outside public Git and release assets.
@@ -340,6 +395,8 @@ Weekly maintenance retains its exact tarball bundle and per-lane receipts for on
 The weekly aggregate validates every lane and leaves its outcome in the run.
 Ordinary CI diagnostics for the Universal Ontology comparison expire after 14 days.
 Release-capable candidates and their required proof retain the 90-day ceiling.
+The same window applies to the compact npm measurement aggregate.
+Preserve the native ZIP and metadata used to replay it before expiry.
 The immutable completion workflow retains its exact completion receipt.
 
 The protected maintenance job reports compressed bytes, projected byte-days and retirement eligibility in the job summary.

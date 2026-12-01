@@ -7,17 +7,17 @@
     "repository": "https://github.com/Hadden-Industries/owlapi",
     "scopeAuthority": {
       "method": "npm pack --dry-run --json plus local source-byte hashing",
-      "fileCount": 227,
-      "sourceManifestSha256": "b0eb14fa5915292dad491ccea70e5c8e56f0fd59fbb65e3a7aa29cda476ac759"
+      "fileCount": 228,
+      "sourceManifestSha256": "a2d79d39cdcd37e65e7e4f4634c1aaa0f8602d3d9a922bc1ebd00d6b81ae5f8e"
     }
   },
   "review": {
     "status": "REVIEWED",
-    "factsSha256": "78385b6bb399195f881e4ca36a8eb9c568df5845cfa22b72b0e1baa654ffaa52",
+    "factsSha256": "9535aa1704827b65271796066bccf93e6600042dcfd6805e4e5d36c4723cb6b6",
     "reviewer": "Maksym Shostak",
-    "reviewedOn": "2026-11-30",
+    "reviewedOn": "2026-12-01",
     "capacity": "Project rights owner",
-    "conclusion": "Approved the refreshed 227-file OwlAPI 0.1.0 package scope and its binding to the reviewed third-party inventory containing string_decoder 1.4.0.",
+    "conclusion": "Approved the project rights and distribution scope for the 228 files of @hadden-industries/owlapi@0.1.0, including the project-owned language-tag adapter. The approval uses the verified Ubuntu archive findings in checkpoint 429022b9a62657235a6435944c2a73e718853568 and targeted native Windows reproduction of the representative scanner fixture and locked n3 archive.",
     "digestAlgorithm": "sha256-sorted-json-v1"
   },
   "contributors": [
@@ -152,7 +152,7 @@
   "externalDependencies": {
     "bundled": true,
     "authority": "docs/provenance/third-party-material.json",
-    "inventoryFactsSha256": "434d48027dd8e277f8f19b8e52a8f11876f09c87be4dfa8dd420bcdfc595ea90",
+    "inventoryFactsSha256": "80c7fb0a55aa462842eadb0228202c0a3e341e4debce6ce8f027ef9cf176e729",
     "noticeRule": "Ordinary npm dependencies are installed separately under their own licences. The generated JSON-LD provider embeds seven separately inventoried components and retains their complete original licences and notices under internal/parsing/jsonld/provider/licenses/. The provider manifest binds the incorporated source, approved modifications, generated runtime and output."
   },
   "unresolvedExternalContributions": [],

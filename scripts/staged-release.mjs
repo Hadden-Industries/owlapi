@@ -9,6 +9,12 @@ import {
   verifyPromotedAdmission,
 } from "./release-qualification-manifest.mjs";
 import { assertPromotedCi } from "./promoted-release-proof.mjs";
+import {
+  measurementArtifact,
+  measurementLogical,
+  replayMeasurementAuthority,
+  verifyMeasurementBinding,
+} from "./npm-measurement-binding.mjs";
 import { CI_WORKFLOW } from "./ci-verification.mjs";
 import { CI_JOB_NAMES } from "./ci-qualification.mjs";
 import assert from "node:assert/strict";
@@ -611,6 +617,32 @@ export async function originalManifest(client, env, checkpoint) {
     manifest.package.version,
     env.QUALIFIED_VERSION ?? PACKAGE_VERSION,
   );
+  if (Object.hasOwn(manifest, "npmMeasurement")) {
+    const descriptor = manifest.npmMeasurement.artifact;
+    const original = await originArtifact(
+      client,
+      {
+        runId: manifest.runId,
+        attempt: manifest.attempt,
+        filename: manifest.workflow,
+        commit: manifest.commit,
+        logical: measurementLogical(manifest),
+        artifactId: descriptor.id,
+      },
+      checkpoint,
+    );
+    assert.deepEqual(measurementArtifact(original), descriptor);
+    if (qualificationBaseSchema(manifest) === 1)
+      assert.deepEqual(
+        manifest.artifacts.filter((a) => a.id === descriptor.id),
+        [descriptor],
+      );
+    verifyMeasurementBinding(
+      manifest,
+      await originalBytes(client, original, 8 * 1024 * 1024),
+    );
+    await replayMeasurementAuthority(manifest);
+  }
   const ciProducer =
     qualificationBaseSchema(manifest) === 2 ? manifest.ci.build : undefined;
   const runId = ciProducer ? String(ciProducer.runId) : manifest.runId;

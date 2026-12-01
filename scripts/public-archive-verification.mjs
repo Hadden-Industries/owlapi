@@ -41,6 +41,10 @@ import {
 import { withAuditNpmClients } from "./release-audit-runtimes.mjs";
 import { validateRuntimePolicy } from "./runtime-policy.mjs";
 import { matchesLogicalArtifact } from "../tooling/artifact-transport/identity.mjs";
+import {
+  verifyMeasurementBinding,
+  replayMeasurementAuthority,
+} from "./npm-measurement-binding.mjs";
 
 const workflow = ".github/workflows/release-registry.yml";
 const keys = (object) => Object.keys(object).sort();
@@ -408,7 +412,15 @@ export async function verifyArchivedPublicRelease(
   );
   const manifestBytes = files.get("manifest.json");
   assert.equal(sha256Buffer(manifestBytes), record.stage.manifestSha256);
-  qualificationRuntimeMatrix(parse(manifestBytes), policy);
+  const manifest = parse(manifestBytes);
+  qualificationRuntimeMatrix(manifest, policy);
+  if (Object.hasOwn(manifest, "npmMeasurement")) {
+    verifyMeasurementBinding(
+      manifest,
+      files.get("artifact-" + manifest.npmMeasurement.artifact.id + ".zip"),
+    );
+    await replayMeasurementAuthority(manifest);
+  }
   const { operation, entries, evaluator, lastTestCompletion } =
     await withAuditNpmClients(
       npmCli,

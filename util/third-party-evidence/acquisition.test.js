@@ -3,6 +3,11 @@ import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { productionDependencyDeclarations } from "./recipient-material-inputs.mjs";
 import {
+  planReleaseMeasurements,
+  reconcileReleaseMeasurementShard,
+  verifyReleaseMeasurementShard,
+} from "./release-measurement-reuse.mjs";
+import {
   mkdir,
   cp,
   mkdtemp,
@@ -13,14 +18,17 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { performance } from "node:perf_hooks";
 import { once } from "node:events";
 import { gzipSync } from "node:zlib";
+import { jest } from "@jest/globals";
 
 import {
   AcquisitionError,
   acquireEvidence,
   compareCommittedEvidence,
   collectNativeScancodeReport,
+  executeWindowsScancode,
   fetchJsonWithRetry,
   parseAcquisitionArguments,
   publishEvidence,
@@ -908,6 +916,7 @@ const retainedNativeFixture = async ({
       ...options,
       scanArtifact: async (input) => {
         report = await fixtureScan(input);
+        report.headers[0].duration = 1.5;
         if (perFileTimeoutSeconds !== undefined)
           report.headers[0].options["--timeout"] = perFileTimeoutSeconds;
         changeReport(report);
@@ -935,57 +944,175 @@ const retainedNativeFixture = async ({
 };
 
 describe("acquireEvidence", () => {
-  it("passes the measured 600s native cap while keeping the 1h artifact deadline and checking the actual header", async () => {
-    const root = await mkdtemp(join(tmpdir(), "owlapi-native-budget-"));
-    temporaryRoots.push(root);
-    const outputPath = join(root, "native.json");
-    const inputRoot = join(root, "input");
-    const report = await fixtureScan({
-      inputRoot,
-      artifactId: "fixture",
-      inventory: { entries: [] },
-    });
-    const execute = async (_command, args, options) => {
-      expect(args).toEqual(expect.arrayContaining(["--timeout", "600"]));
-      expect(options.timeout).toBe(3600000);
-      report.headers[0].options["--timeout"] = "600.0";
-      await writeFile(outputPath, JSON.stringify(report));
-    };
-    await expect(
-      collectNativeScancodeReport(
-        { scancode: "scanner.exe", inputRoot, outputPath },
-        { execute },
-      ),
-    ).resolves.toEqual(report);
-    expect(
-      JSON.parse(await readFile(outputPath, "utf8")).headers[0].options[
-        "--timeout"
-      ],
-    ).toBe("600.0");
-    await expect(
-      collectNativeScancodeReport(
-        { scancode: "scanner.exe", inputRoot, outputPath },
-        {
-          execute: async () => {
-            report.headers[0].options["--timeout"] = "120.0";
-            await writeFile(outputPath, JSON.stringify(report));
+  it.each([
+    ["linux", 9_600, 3_600_000],
+    ["darwin", 9_600, 3_600_000],
+    ["win32", 28_800, 10_800_000],
+  ])(
+    "keeps the %s process deadline inside the analyzer soft timeout and checks the reported timeout",
+    async (platform, perFileTimeoutSeconds, processTimeoutMs) => {
+      const root = await mkdtemp(join(tmpdir(), "owlapi-native-budget-"));
+      temporaryRoots.push(root);
+      const outputPath = join(root, "native.json");
+      const inputRoot = join(root, "input");
+      const report = await fixtureScan({
+        inputRoot,
+        artifactId: "fixture",
+        inventory: { entries: [] },
+      });
+      const execute = async (_command, args, options) => {
+        const requestedTimeout = args[args.indexOf("--timeout") + 1];
+        expect(requestedTimeout).toBe(String(perFileTimeoutSeconds));
+        expect(options.timeout).toBe(processTimeoutMs);
+        // The pinned native scanner can return partial results at this deadline.
+        const analyzerTimeoutMs =
+          Math.trunc(Number(requestedTimeout) / 2.5) * 1_000;
+        expect(options.timeout).toBeLessThan(analyzerTimeoutMs);
+        report.headers[0].options["--timeout"] = `${requestedTimeout}.0`;
+        await writeFile(outputPath, JSON.stringify(report));
+      };
+      await expect(
+        collectNativeScancodeReport(
+          { scancode: "scanner.exe", inputRoot, outputPath },
+          { execute, platform },
+        ),
+      ).resolves.toEqual(report);
+      expect(
+        JSON.parse(await readFile(outputPath, "utf8")).headers[0].options[
+          "--timeout"
+        ],
+      ).toBe(`${perFileTimeoutSeconds}.0`);
+      await expect(
+        collectNativeScancodeReport(
+          { scancode: "scanner.exe", inputRoot, outputPath },
+          {
+            platform,
+            execute: async () => {
+              report.headers[0].options["--timeout"] = "600.0";
+              await writeFile(outputPath, JSON.stringify(report));
+            },
           },
-        },
-      ),
-    ).rejects.toMatchObject({ code: "SCANCODE_EXECUTION_FAILED" });
-  });
+        ),
+      ).rejects.toMatchObject({ code: "SCANCODE_EXECUTION_FAILED" });
+    },
+  );
 
   it.each([
-    [undefined, undefined],
-    [120, 120],
-    [600, 600],
-    ["120.0", 120],
-    ["600.0", 600],
+    ["linux", "9600.0"],
+    ["win32", "28800.0"],
+  ])(
+    "refuses an otherwise valid %s native report when elapsed process time reaches the deadline",
+    async (platform, rawTimeout) => {
+      const root = await mkdtemp(join(tmpdir(), "owlapi-native-budget-"));
+      temporaryRoots.push(root);
+      const outputPath = join(root, "native.json");
+      const inputRoot = join(root, "input");
+      const report = await fixtureScan({
+        inputRoot,
+        artifactId: "fixture",
+        inventory: { entries: [] },
+      });
+      report.headers[0].options["--timeout"] = rawTimeout;
+      await writeFile(outputPath, JSON.stringify(report));
+      let elapsed = 0;
+      const clock = jest
+        .spyOn(performance, "now")
+        .mockImplementation(() => elapsed);
+      try {
+        await expect(
+          collectNativeScancodeReport(
+            { scancode: "scanner.exe", inputRoot, outputPath },
+            {
+              platform,
+              execute: async (_command, _args, { timeout }) => {
+                elapsed = timeout;
+              },
+            },
+          ),
+        ).rejects.toMatchObject({
+          code: "SCANCODE_EXECUTION_FAILED",
+          message: expect.stringContaining("process deadline"),
+        });
+      } finally {
+        clock.mockRestore();
+      }
+    },
+  );
+
+  (process.platform === "win32" ? it : it.skip)(
+    "terminates the Windows launcher's child on watchdog expiry",
+    async () => {
+      const root = await mkdtemp(join(tmpdir(), "owlapi-windows-watchdog-"));
+      temporaryRoots.push(root);
+      const pidFile = join(root, "pids.json");
+      const launcher = `
+        const { spawn } = require("node:child_process");
+        const { writeFileSync } = require("node:fs");
+        const worker = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30_000)"], {
+          stdio: "inherit", windowsHide: true
+        });
+        writeFileSync(process.argv[1], JSON.stringify([process.pid, worker.pid]));
+      `;
+      await expect(
+        executeWindowsScancode(process.execPath, ["-e", launcher, pidFile], {
+          timeout: 3_000,
+          windowsHide: true,
+          shell: false,
+        }),
+      ).rejects.toThrow(
+        /^Native ScanCode exceeded its 3000 ms process deadline$/u,
+      );
+      const pids = JSON.parse(await readFile(pidFile, "utf8"));
+      for (const pid of pids) {
+        expect(() => process.kill(pid, 0)).toThrow(
+          expect.objectContaining({ code: "ESRCH" }),
+        );
+      }
+    },
+    20_000,
+  );
+
+  it.each([
+    ["2026-11-25T102406.781657", "2026-11-25T102454.781656"],
+    ["2026-11-25T10:24:06", "2026-11-25T10:24:53.999999"],
+  ])(
+    "reuses a default-budget report bounded by native timestamps %s and %s",
+    async (start, end) => {
+      const cached = await retainedNativeFixture({
+        changeReport: ({ headers: [header] }) => {
+          delete header.duration;
+          header.start_timestamp = start;
+          header.end_timestamp = end;
+        },
+      });
+      const result = await acquireEvidence({
+        ...cached.options,
+        ...cached.reuse,
+        write: true,
+        scanArtifact: async () => {
+          throw new Error("must reuse");
+        },
+      });
+      expect(result.manifest.artifacts[0].scan).not.toHaveProperty("execution");
+    },
+  );
+
+  it.each([
+    [undefined, undefined, 47.999999],
+    [120, 120, 47.999999],
+    [600, 600, 239.999999],
+    ["120.0", 120, 47.999999],
+    ["600.0", 600, 239.999999],
+    ["9600.0", 9_600, 3599.999999],
+    ["28800.0", 28_800, 10799.999999],
   ])(
     "reuses only complete originally bound native wire budget %j as stored budget %s",
-    async (rawTimeout, expectedBudget) => {
+    async (rawTimeout, expectedBudget, duration) => {
       const cached = await retainedNativeFixture({
         perFileTimeoutSeconds: rawTimeout,
+        changeReport: ({ headers: [header] }) => {
+          header.duration = duration;
+        },
       });
       const original = await readFile(cached.reportPath);
       let scans = 0;
@@ -1012,6 +1139,46 @@ describe("acquireEvidence", () => {
   );
 
   it.each([
+    [
+      "unobserved elapsed time",
+      ({ headers: [header] }) => {
+        delete header.duration;
+      },
+    ],
+    [
+      "default-budget cutoff",
+      ({ headers: [header] }) => {
+        header.duration = 48;
+      },
+    ],
+    [
+      "explicit 600-second budget at its silent cutoff",
+      ({ headers: [header] }) => {
+        header.options["--timeout"] = "600.0";
+        header.duration = 240;
+      },
+    ],
+    [
+      "process cap below the analyzer cutoff",
+      ({ headers: [header] }) => {
+        header.options["--timeout"] = "9600.0";
+        header.duration = 3600;
+      },
+    ],
+    [
+      "three-hour Windows process cap below the analyzer cutoff",
+      ({ headers: [header] }) => {
+        header.options["--timeout"] = "28800.0";
+        header.duration = 10800;
+      },
+    ],
+    [
+      "timestamp interval reaching the cutoff despite a short duration",
+      ({ headers: [header] }) => {
+        header.start_timestamp = "2026-11-25T102406.781657";
+        header.end_timestamp = "2026-11-25T102454.781657";
+      },
+    ],
     [
       "scanner errors",
       (report) => {
@@ -1053,6 +1220,12 @@ describe("acquireEvidence", () => {
 
   it.each([
     [
+      "elapsed duration",
+      (report) => {
+        report.headers[0].duration = 0.1;
+      },
+    ],
+    [
       "licensing text",
       (report) => {
         report.files.find(({ type }) => type === "file").copyrights = [
@@ -1081,6 +1254,25 @@ describe("acquireEvidence", () => {
   );
 
   it.each([
+    [
+      "string duration",
+      ({ headers: [header] }) => {
+        header.duration = "1.5";
+      },
+    ],
+    [
+      "invalid calendar date",
+      ({ headers: [header] }) => {
+        header.start_timestamp = "2026-02-31T120000";
+      },
+    ],
+    [
+      "reversed native timestamps",
+      ({ headers: [header] }) => {
+        header.start_timestamp = "2026-11-25T102406.781657";
+        header.end_timestamp = "2026-11-25T102406.781656";
+      },
+    ],
     [
       "partial one-file input root",
       (report) => {
@@ -1531,7 +1723,7 @@ describe("acquireEvidence", () => {
     ).resolves.toMatchObject({ artifactCount: 1 });
     expect(await readFile(manifestPath, "utf8")).toBe(stableJson(historical));
     const invalidObservation = structuredClone(result.manifest);
-    invalidObservation.artifacts[0].scan.execution.perFileTimeoutSeconds = 601;
+    invalidObservation.artifacts[0].scan.execution.perFileTimeoutSeconds = 9_601;
     await expect(
       compareCommittedEvidence({
         repositoryRoot,
@@ -2033,6 +2225,472 @@ describe("acquireEvidence", () => {
       name: "AcquisitionError",
       classification: "PRODUCT_FAILURE",
       code: "TARBALL_AUTHENTICATION_FAILED",
+    });
+  });
+
+  describe("npm provenance attestations", () => {
+    const publishType =
+      "https://github.com/npm/attestation/tree/main/specs/publish/v0.1";
+    const buildV1 = "https://slsa.dev/provenance/v1";
+    const buildV02 = "https://slsa.dev/provenance/v0.2";
+
+    // Exercise acquisition at the Pacote boundary. The synthetic bundles stand
+    // for native verifier successes; detached signature verification is Pacote's job.
+    const setup = async (
+      buildType = buildV1,
+      fixture = makeRegistryFixture(),
+    ) => {
+      const { name, version, dist } = fixture.versionManifest;
+      if (buildType) {
+        dist.attestations = {
+          url: `https://registry.npmjs.org/-/npm/v1/attestations/${name}@${version}`,
+          provenance: { predicateType: buildType },
+        };
+      }
+      const makeBundle = (predicateType) => {
+        const publish = predicateType === publishType;
+        const keyid = publish ? fixture.key.keyid : "";
+        const statement = {
+          predicateType,
+          subject: [
+            {
+              name: `pkg:npm/${name}@${version}`,
+              digest: {
+                sha512: Buffer.from(
+                  fixture.lockedIntegrity.slice(7),
+                  "base64",
+                ).toString("hex"),
+              },
+            },
+          ],
+          predicate: publish
+            ? { name, version, registry: "https://registry.npmjs.org" }
+            : {},
+        };
+        return {
+          predicateType,
+          bundle: {
+            dsseEnvelope: {
+              payloadType: "application/vnd.in-toto+json",
+              payload: Buffer.from(JSON.stringify(statement)).toString(
+                "base64",
+              ),
+              signatures: [{ keyid }],
+            },
+            verificationMaterial: publish
+              ? { publicKey: { hint: keyid } }
+              : {
+                  x509CertificateChain: {
+                    certificates: [{ rawBytes: "fixture" }],
+                  },
+                },
+          },
+        };
+      };
+      const registry = await startRegistryServer(fixture);
+      const repositoryRoot = await mkdtemp(
+        join(tmpdir(), "owlapi-provenance-"),
+      );
+      temporaryRoots.push(repositoryRoot);
+      await writeFile(
+        join(repositoryRoot, "package-lock.json"),
+        fixture.lockfileBytes,
+      );
+      const calls = [];
+      const options = {
+        repositoryRoot,
+        fetchImpl: mappedFetch(registry.origin),
+        downloadTarball: fixtureDownload,
+        scanArtifact: fixtureScan,
+        sleep: async () => {},
+        write: true,
+      };
+      const run = (...observations) =>
+        acquireEvidence({
+          ...options,
+          pacoteClient: {
+            manifest: async (spec, verification) => {
+              const observation = observations[calls.length];
+              calls.push(verification);
+              expect(spec).toBe(`${name}@${version}`);
+              expect(verification).toMatchObject({
+                resolved: fixture.resolved,
+                integrity: fixture.lockedIntegrity,
+                preferOnline: true,
+                verifySignatures: true,
+                verifyAttestations: Boolean(buildType),
+              });
+              if (observation instanceof Error) throw observation;
+              return {
+                _resolved: fixture.resolved,
+                _integrity: fixture.lockedIntegrity,
+                _signatures: dist.signatures,
+                _attestationBundles: observation,
+              };
+            },
+          },
+        });
+      const blobRoot = join(repositoryRoot, "docs/provenance/evidence/npm");
+      return { run, calls, makeBundle, blobRoot, options, fixture };
+    };
+
+    async function releaseFixture(buildType, registryOptions = {}) {
+      const { run, makeBundle, options, fixture, blobRoot } = await setup(
+        buildType,
+        makeRegistryFixture(registryOptions),
+      );
+      const complete = buildType
+        ? [buildType, publishType, "https://example.org/extra"].map(makeBundle)
+        : [];
+      const { manifest } = await run(complete);
+      const recipeSha256 = "a".repeat(64);
+      const release = {
+        subject: {
+          repository: "fixture/owlapi",
+          commit: "a".repeat(40),
+          runId: 1,
+          attempt: 1,
+        },
+        manifest,
+        graph: normalizeLockedRegistryGraph(fixture.lockfileBytes),
+        baseline: {
+          status: "admitted",
+          recipeSha256,
+          descriptor: { recipeSha256 },
+          manifest: structuredClone(manifest),
+          readBlob: (reference) => readFile(join(blobRoot, reference.path)),
+        },
+        registryKeySnapshot: {
+          schemaVersion: 1,
+          registryOrigin: "https://registry.npmjs.org",
+          keys: [fixture.key],
+        },
+        stagingRoot: join(options.repositoryRoot, "release"),
+        fetchImpl: options.fetchImpl,
+        sleep: jest.fn(async () => {}),
+        scanArtifact: jest.fn(options.scanArtifact),
+        downloadTarball: jest.fn(options.downloadTarball),
+      };
+      const observation = async (parameters, bundles = complete) => ({
+        ...(await fixtureMetadataVerification(parameters)),
+        _attestations: fixture.versionManifest.dist.attestations,
+        _attestationBundles: bundles,
+      });
+      release.verifyPackageMetadata = jest.fn(observation);
+      return { release, complete, fixture, observation };
+    }
+
+    it("release reuse reauthenticates scoped legacy provenance with one fresh-cache retry and retains extra bundles", async () => {
+      const { release, complete, observation } = await releaseFixture(
+        buildV02,
+        { name: "@scope/alpha" },
+      );
+      release.verifyPackageMetadata.mockImplementationOnce((parameters) =>
+        observation(parameters, [complete[0]]),
+      );
+      const receipt = await reconcileReleaseMeasurementShard(release);
+      expect(release.verifyPackageMetadata).toHaveBeenCalledTimes(2);
+      expect(receipt).not.toHaveProperty("baseline");
+      expect(receipt.baselineSha256).toBe(
+        createHash("sha256")
+          .update(stableJson(release.baseline.descriptor))
+          .digest("hex"),
+      );
+      const caches = release.verifyPackageMetadata.mock.calls.map(
+        ([{ cache }]) => cache,
+      );
+      expect(caches[0]).not.toBe(caches[1]);
+      expect(release.sleep).toHaveBeenCalledTimes(1);
+      expect(release.scanArtifact).not.toHaveBeenCalled();
+      expect(release.downloadTarball).not.toHaveBeenCalled();
+      expect(receipt.counters).toMatchObject({
+        reused: 1,
+        fresh: 0,
+        provenanceVerified: 1,
+      });
+      expect(verifyReleaseMeasurementShard({ ...release, receipt })).toEqual(
+        receipt,
+      );
+      release.verifyPackageMetadata.mockImplementation((p) =>
+        observation(p, complete.slice(0, 2)),
+      );
+      await expect(reconcileReleaseMeasurementShard(release)).rejects.toThrow(
+        /complete current provenance/iu,
+      );
+      release.verifyPackageMetadata.mockImplementation((p) =>
+        observation(p, [complete[0]]),
+      );
+      await expect(
+        reconcileReleaseMeasurementShard(release),
+      ).rejects.toMatchObject({ code: "PROVENANCE_ATTESTATIONS_INCOMPLETE" });
+    });
+
+    it("release reuse checks current key, packument, signature, absence of provenance and bundled lock claims", async () => {
+      const { release, fixture } = await releaseFixture(null, {
+        bundled: true,
+      });
+      const receipt = await reconcileReleaseMeasurementShard(release);
+      expect(receipt.counters).toMatchObject({
+        reused: 1,
+        fresh: 0,
+        provenanceNotPublished: 1,
+        occurrences: 2,
+      });
+      expect(release.verifyPackageMetadata).toHaveBeenCalledWith(
+        expect.objectContaining({ hasAttestations: false }),
+      );
+      const stale = structuredClone(receipt);
+      stale.subject.attempt++;
+      expect(() =>
+        verifyReleaseMeasurementShard({ ...release, receipt: stale }),
+      ).toThrow(/receipt/iu);
+      const wrongOrigin = structuredClone(receipt);
+      wrongOrigin.records[0].measurementOrigin = "FRESH";
+      expect(() =>
+        verifyReleaseMeasurementShard({ ...release, receipt: wrongOrigin }),
+      ).toThrow(/receipt/iu);
+      const changedKeys = structuredClone(release.registryKeySnapshot);
+      changedKeys.keys[0].expires = "2024-01-02T00:00:00Z";
+      await expect(
+        reconcileReleaseMeasurementShard({
+          ...release,
+          registryKeySnapshot: changedKeys,
+        }),
+      ).rejects.toThrow(/current registry key/iu);
+      const graph = JSON.parse(stableJson(release.graph));
+      graph.occurrences.find(({ bundled }) => bundled).bundled.version =
+        "999.0.0";
+      await expect(
+        reconcileReleaseMeasurementShard({ ...release, graph }),
+      ).rejects.toThrow(/bundled/iu);
+      const { dist } = fixture.versionManifest;
+      dist.signatures[0].sig = "AA==";
+      await expect(
+        reconcileReleaseMeasurementShard(release),
+      ).rejects.toMatchObject({ code: "REGISTRY_SIGNATURE_INVALID" });
+      dist.integrity = integrity(Buffer.from("different archive"));
+      await expect(
+        reconcileReleaseMeasurementShard(release),
+      ).rejects.toMatchObject({ code: "PACKUMENT_IDENTITY_MISMATCH" });
+    });
+
+    it.each(["new archive", "changed recipe"])(
+      "release reuse executes and checks a fresh measurement on %s",
+      async (reason) => {
+        const { release } = await releaseFixture(null);
+        if (reason === "new archive") release.baseline.manifest.artifacts = [];
+        else
+          release.baseline = {
+            status: "miss",
+            reason: "RECIPE_CHANGED",
+            recipeSha256: "b".repeat(64),
+          };
+        expect(planReleaseMeasurements(release)).toEqual({
+          fresh: 1,
+          reused: 0,
+        });
+        const receipt = await reconcileReleaseMeasurementShard(release);
+        expect(receipt.records[0].measurementOrigin).toBe("FRESH");
+        expect(release.scanArtifact).toHaveBeenCalledTimes(1);
+        expect(release.downloadTarball).toHaveBeenCalledTimes(1);
+        expect(verifyReleaseMeasurementShard({ ...release, receipt })).toBe(
+          receipt,
+        );
+        release.manifest.artifacts[0].tarball.bytes++;
+        release.stagingRoot += "-retry";
+        await expect(reconcileReleaseMeasurementShard(release)).rejects.toThrow(
+          /fresh tarball/iu,
+        );
+      },
+    );
+
+    it("release reuse fails closed on contradictory archive measurements and rejected current cryptographic evidence", async () => {
+      const { release } = await releaseFixture(buildV1);
+      release.verifyPackageMetadata.mockRejectedValueOnce(
+        new Error("invalid Sigstore signature"),
+      );
+      await expect(
+        reconcileReleaseMeasurementShard(release),
+      ).rejects.toMatchObject({ code: "PACKAGE_METADATA_VERIFICATION_FAILED" });
+      const readBlob = release.baseline.readBlob;
+      release.baseline.readBlob = async (ref) =>
+        Buffer.concat([await readBlob(ref), Buffer.from(" ")]);
+      await expect(reconcileReleaseMeasurementShard(release)).rejects.toThrow(
+        /baseline archive envelope/iu,
+      );
+      release.baseline.manifest.artifacts[0].scan.evidence.sha256 = "0".repeat(
+        64,
+      );
+      expect(() => planReleaseMeasurements(release)).toThrow(
+        /baseline findings/iu,
+      );
+    });
+
+    it("release reuse binds new lock occurrences without transplanting historical lock or rights facts", async () => {
+      const { release, fixture } = await releaseFixture(null);
+      const oldReceipt = await reconcileReleaseMeasurementShard(release);
+      const lock = JSON.parse(fixture.lockfileBytes);
+      const added = "node_modules/alias";
+      lock.packages[added] = {
+        ...lock.packages["node_modules/alpha"],
+        dev: true,
+        license: "SEE LICENSE IN LICENSE",
+      };
+      release.graph = normalizeLockedRegistryGraph(
+        Buffer.from(stableJson(lock)),
+      );
+      const target = release.manifest.artifacts[0];
+      Object.assign(target, release.graph.artifacts[0]);
+      release.manifest.lockfile.sha256 = release.graph.lockfileSha256;
+      release.manifest.occurrences = release.graph.occurrences;
+      release.manifest.summary.occurrenceCount = 2;
+      const receipt = await reconcileReleaseMeasurementShard(release);
+      expect(receipt.counters).toMatchObject({
+        reused: 1,
+        fresh: 0,
+        occurrences: 2,
+      });
+      expect(receipt.lockfileSha256).not.toBe(oldReceipt.lockfileSha256);
+      expect(receipt.occurrencesSha256).not.toBe(oldReceipt.occurrencesSha256);
+      expect(() =>
+        verifyReleaseMeasurementShard({ ...release, receipt: oldReceipt }),
+      ).toThrow(/receipt/iu);
+      expect(target.lockfileLicenses).toContain("SEE LICENSE IN LICENSE");
+      const original = release.baseline.manifest.artifacts[0];
+      original.artifactId = "0".repeat(64);
+      expect(() => planReleaseMeasurements(release)).toThrow(
+        /contradictory measured archive/iu,
+      );
+    });
+
+    it.each([buildV1, buildV02])(
+      "retains both signed predicates and extra verified bundles for %s",
+      async (type) => {
+        const { run, calls, blobRoot, makeBundle } = await setup(type);
+        const complete = [type, publishType, "https://example.org/extra"].map(
+          makeBundle,
+        );
+        const result = await run(complete);
+        expect(calls).toHaveLength(1);
+        const { provenance } = result.manifest.artifacts[0];
+        expect(provenance.state).toBe("VERIFIED");
+        const retained = JSON.parse(
+          await readFile(join(blobRoot, provenance.evidence.path)),
+        );
+        expect(retained.evidence.attestations).toEqual(complete);
+      },
+    );
+
+    it("retains an unadvertised package as NOT_PUBLISHED", async () => {
+      const { run, calls } = await setup(null);
+      const { manifest } = await run(undefined);
+      expect(calls).toHaveLength(1);
+      expect(manifest.artifacts[0].provenance.state).toBe("NOT_PUBLISHED");
+    });
+
+    it("reauthenticates a build-only observation in a fresh cache and retains the complete response", async () => {
+      const { run, calls, makeBundle, blobRoot } = await setup();
+      const build = makeBundle(buildV1);
+      const complete = [makeBundle(publishType), build];
+      const { manifest } = await run([build], complete);
+      expect(calls).toHaveLength(2);
+      expect(calls[0].cache).not.toBe(calls[1].cache);
+      const blob = manifest.artifacts[0].provenance.evidence;
+      expect(
+        JSON.parse(await readFile(join(blobRoot, blob.path))).evidence
+          .attestations,
+      ).toEqual(complete);
+    });
+
+    it("fails closed on two incomplete responses without combining their proofs", async () => {
+      const { run, calls, makeBundle } = await setup();
+      await expect(
+        run(
+          [makeBundle(buildV1)],
+          [makeBundle(publishType), makeBundle(buildV02)],
+        ),
+      ).rejects.toMatchObject({
+        classification: "EXTERNAL_BLOCKED",
+        code: "PROVENANCE_ATTESTATIONS_INCOMPLETE",
+        message: expect.stringContaining(buildV1),
+      });
+      expect(calls).toHaveLength(2);
+    });
+
+    it("rejects an unsigned wrapper disagreeing with its signed statement immediately", async () => {
+      const { run, calls, makeBundle } = await setup();
+      const mislabeled = { ...makeBundle(buildV1), predicateType: publishType };
+      await expect(
+        run([makeBundle(buildV1), mislabeled]),
+      ).rejects.toMatchObject({
+        classification: "PRODUCT_FAILURE",
+        code: "PROVENANCE_VERIFICATION_FAILED",
+      });
+      expect(calls).toHaveLength(1);
+    });
+
+    it("requires a registry-backed signer for the npm publish claim", async () => {
+      const { run, calls, makeBundle } = await setup();
+      const publish = makeBundle(publishType);
+      publish.bundle.verificationMaterial =
+        makeBundle(buildV1).bundle.verificationMaterial;
+      await expect(run([makeBundle(buildV1), publish])).rejects.toMatchObject({
+        classification: "PRODUCT_FAILURE",
+        code: "PROVENANCE_VERIFICATION_FAILED",
+      });
+      expect(calls).toHaveLength(1);
+    });
+
+    it("propagates a cryptographic rejection on the second observation", async () => {
+      const { run, calls, makeBundle } = await setup();
+      const invalid = Object.assign(new Error("invalid signature"), {
+        code: "EINTEGRITY",
+      });
+      await expect(run([makeBundle(buildV1)], invalid)).rejects.toMatchObject({
+        classification: "PRODUCT_FAILURE",
+        code: "PACKAGE_METADATA_VERIFICATION_FAILED",
+      });
+      expect(calls).toHaveLength(2);
+    });
+
+    it("rejects a previously retained build-only receipt even with matching corpus digests", async () => {
+      const { run, options, blobRoot, makeBundle } = await setup();
+      const { manifest } = await run([
+        makeBundle(publishType),
+        makeBundle(buildV1),
+      ]);
+      const artifact = manifest.artifacts[0];
+      const original = artifact.provenance.evidence;
+      const envelope = JSON.parse(
+        await readFile(join(blobRoot, original.path)),
+      );
+      envelope.evidence.attestations = [makeBundle(buildV1)];
+      const partial = {
+        ...(await retainBlob(blobRoot, stableJson(envelope))),
+        kind: original.kind,
+      };
+      artifact.provenance.evidence = partial;
+      manifest.blobs = manifest.blobs.map((blob) =>
+        blob.sha256 === original.sha256 ? partial : blob,
+      );
+      manifest.summary.retainedBytes += partial.bytes - original.bytes;
+      manifest.corpusRoot = computeCorpusRoot(manifest.blobs);
+      await writeFile(
+        join(
+          options.repositoryRoot,
+          "docs/provenance/npm-package-evidence.json",
+        ),
+        stableJson(manifest),
+      );
+      await expect(
+        acquireEvidence({
+          ...options,
+          reuseEvidenceFrom: options.repositoryRoot,
+        }),
+      ).rejects.toMatchObject({
+        code: "REUSE_PROVENANCE_INCOMPLETE",
+        message: expect.stringContaining(publishType),
+      });
     });
   });
 

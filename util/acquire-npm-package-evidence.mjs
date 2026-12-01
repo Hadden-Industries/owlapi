@@ -3,7 +3,7 @@ import {
   EVIDENCE_SHARD_NAME as SHARD_MANIFEST_NAME,
   EVIDENCE_MANIFEST_NAME,
 } from "./third-party-evidence/format.mjs";
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { createHash, createPublicKey, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import {
@@ -18,6 +18,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
+import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import { promisify, TextDecoder } from "node:util";
 import Ajv2020 from "ajv/dist/2020.js";
@@ -56,6 +57,8 @@ import {
 } from "./third-party-evidence/registry-signatures.mjs";
 import {
   IncompleteScanCoverageError,
+  DEFAULT_NATIVE_SCAN_BUDGET,
+  WINDOWS_NATIVE_SCAN_BUDGET,
   SCANCODE_PRE_SCAN_EXCLUDED_FILE_SUFFIXES,
   SCANCODE_TOOL,
   bindScanCoverage,
@@ -69,6 +72,8 @@ const UTF8_DECODER = new TextDecoder("utf-8", { fatal: true });
 
 const PUBLIC_REGISTRY = `${PUBLIC_REGISTRY_ORIGIN}/`;
 const REGISTRY_KEYS_URL = `${PUBLIC_REGISTRY_ORIGIN}/-/npm/v1/keys`;
+const NPM_PUBLISH_PREDICATE =
+  "https://github.com/npm/attestation/tree/main/specs/publish/v0.1";
 const DEFAULT_REPOSITORY_ROOT = fileURLToPath(new URL("../", import.meta.url));
 const MAX_JSON_BYTES = 64 * 1024 * 1024;
 
@@ -556,9 +561,54 @@ export const downloadLockedRegistryTarball = async ({
   );
 };
 
+// The Windows distlib launcher waits on a Python child. Node's execFile
+// timeout kills only the launcher. Keep it alive until taskkill can identify
+// its descendants, and bound the cleanup command independently.
+export const executeWindowsScancode = async (
+  command,
+  args,
+  { timeout, ...options },
+) => {
+  const running = executeFile(command, args, options);
+  const child = running.child;
+  let timer;
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const message = `Native ScanCode exceeded its ${timeout} ms process deadline`;
+      if (child.pid && child.exitCode === null && child.signalCode === null) {
+        try {
+          execFileSync(
+            join(process.env.SystemRoot, "System32", "taskkill.exe"),
+            ["/PID", String(child.pid), "/T", "/F"],
+            { timeout: 10_000, windowsHide: true, shell: false, stdio: "pipe" },
+          );
+        } catch (error) {
+          child.kill();
+          reject(
+            new Error(
+              `${message}; process-tree cleanup failed: ${error.message}`,
+              { cause: error },
+            ),
+          );
+          return;
+        }
+      }
+      reject(new Error(message));
+    }, timeout);
+  });
+  try {
+    await Promise.race([running, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 export const collectNativeScancodeReport = async (
   { scancode, inputRoot, outputPath },
-  { execute = executeFile } = {},
+  {
+    platform = process.platform,
+    execute = platform === "win32" ? executeWindowsScancode : executeFile,
+  } = {},
 ) => {
   if (typeof scancode !== "string" || scancode.length === 0) {
     controlFailure(
@@ -572,22 +622,35 @@ export const collectNativeScancodeReport = async (
       "ScanCode must be invoked through a native executable without a command shell",
     );
   }
+  const { perFileTimeoutSeconds, processTimeoutMs } =
+    platform === "win32"
+      ? WINDOWS_NATIVE_SCAN_BUDGET
+      : DEFAULT_NATIVE_SCAN_BUDGET;
   const arguments_ = buildScancodeArguments({
     outputPath,
     inputRoot,
-    perFileTimeoutSeconds: 600,
+    perFileTimeoutSeconds,
   });
   try {
+    const startedAt = performance.now();
     await execute(scancode, arguments_, {
-      timeout: 60 * 60 * 1_000,
+      timeout: processTimeoutMs,
       maxBuffer: 8 * 1024 * 1024,
       windowsHide: true,
       shell: false,
     });
-    const report = JSON.parse(await readFile(outputPath, "utf8"));
-    if (scanExecutionObservation(report)?.perFileTimeoutSeconds !== 600)
+    // Reject a late completion even if the child-process timer was delayed.
+    if (performance.now() - startedAt >= processTimeoutMs)
       throw new Error(
-        "Native ScanCode report does not confirm the requested 600-second per-file budget",
+        `Native ScanCode exceeded its ${processTimeoutMs} ms process deadline`,
+      );
+    const report = JSON.parse(await readFile(outputPath, "utf8"));
+    if (
+      scanExecutionObservation(report)?.perFileTimeoutSeconds !==
+      perFileTimeoutSeconds
+    )
+      throw new Error(
+        `Native ScanCode report does not confirm the requested ${perFileTimeoutSeconds}-second per-file budget`,
       );
     return report;
   } catch (error) {
@@ -681,17 +744,136 @@ const validatePacoteVerification = ({
       `Pacote did not verify the exact locked identity for ${identity.artifactId}`,
     );
   }
-  const hasAttestations = Boolean(versionManifest.dist.attestations);
+};
+
+// Pacote authenticates each returned bundle and its package subject. Its
+// predicateType wrapper is unsigned, and it does not check for missing bundles.
+const missingProvenancePredicates = (
+  identity,
+  advertisement,
+  attestations = [],
+) => {
+  const buildPredicate = advertisement?.provenance?.predicateType;
   if (
-    hasAttestations &&
-    (!Array.isArray(metadata._attestationBundles) ||
-      metadata._attestationBundles.length === 0)
+    typeof buildPredicate !== "string" ||
+    !/^https:\/\/slsa\.dev\/provenance\/v\d+(?:\.\d+)*$/u.test(buildPredicate)
   ) {
     productFailure(
       "PROVENANCE_VERIFICATION_FAILED",
-      `Published provenance was not verified for ${identity.artifactId}`,
+      `Missing or invalid advertised SLSA predicate for ${identity.artifactId}`,
     );
   }
+  const missing = new Set([buildPredicate, NPM_PUBLISH_PREDICATE]);
+  if (!Array.isArray(attestations)) {
+    productFailure(
+      "PROVENANCE_VERIFICATION_FAILED",
+      `Invalid attestation collection for ${identity.artifactId}`,
+    );
+  }
+  for (const attestation of attestations) {
+    const envelope = attestation?.bundle?.dsseEnvelope;
+    const material = attestation?.bundle?.verificationMaterial;
+    let statement;
+    try {
+      statement = JSON.parse(
+        UTF8_DECODER.decode(Buffer.from(envelope.payload, "base64")),
+      );
+    } catch {
+      productFailure(
+        "PROVENANCE_VERIFICATION_FAILED",
+        `Invalid signed attestation payload for ${identity.artifactId}`,
+      );
+    }
+    const predicateType = statement?.predicateType;
+    if (
+      envelope.payloadType !== "application/vnd.in-toto+json" ||
+      typeof predicateType !== "string" ||
+      predicateType !== attestation.predicateType
+    ) {
+      productFailure(
+        "PROVENANCE_VERIFICATION_FAILED",
+        `Signed attestation type disagrees with registry metadata for ${identity.artifactId}`,
+      );
+    }
+    const certificate =
+      material?.certificate ??
+      material?.x509CertificateChain?.certificates?.[0];
+    if (
+      predicateType === buildPredicate &&
+      (!certificate?.rawBytes || material.publicKey)
+    ) {
+      productFailure(
+        "PROVENANCE_VERIFICATION_FAILED",
+        `Missing build signing certificate for ${identity.artifactId}`,
+      );
+    }
+    if (predicateType === NPM_PUBLISH_PREDICATE) {
+      const keyid = envelope.signatures?.[0]?.keyid;
+      const publish = statement.predicate;
+      if (
+        !keyid ||
+        certificate ||
+        material?.publicKey?.hint !== keyid ||
+        publish?.registry !== PUBLIC_REGISTRY_ORIGIN ||
+        publish.name !== identity.name ||
+        publish.version !== identity.version
+      ) {
+        productFailure(
+          "PROVENANCE_VERIFICATION_FAILED",
+          `Invalid npm publish attestation for ${identity.artifactId}`,
+        );
+      }
+    }
+    missing.delete(predicateType);
+  }
+  return [...missing];
+};
+
+// commoncode.timeutils.time2tstamp emits UTC ISO datetimes, normally with
+// path-safe (colonless) times. Python omits the fraction at an exact second.
+const scanTimestampMicroseconds = (value) => {
+  const match =
+    typeof value === "string" &&
+    /^(\d{4}-\d{2}-\d{2})T(\d{2})(:?)(\d{2})\3(\d{2})(?:\.(\d{6}))?$/u.exec(
+      value,
+    );
+  if (!match || match[0] !== value)
+    throw new Error("Malformed retained native scan timestamp");
+  const [, date, hour, , minute, second, fraction] = match;
+  const iso = `${date}T${hour}:${minute}:${second}.000Z`;
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms) || new Date(ms).toISOString() !== iso)
+    throw new Error("Invalid retained native scan timestamp");
+  return BigInt(ms) * 1_000n + BigInt(fraction ?? "0");
+};
+
+const retainedScanFinishedWithinBudget = (header, execution) => {
+  // ScanCode 32.5.0 omits the --timeout option at its 120-second default.
+  const timeout = execution?.perFileTimeoutSeconds ?? 120;
+  // Replay binds the guard to the original reported option, independent of
+  // the platform performing recovery. Historical Windows scans also used 9600.
+  const originalBudget =
+    timeout === WINDOWS_NATIVE_SCAN_BUDGET.perFileTimeoutSeconds
+      ? WINDOWS_NATIVE_SCAN_BUDGET
+      : DEFAULT_NATIVE_SCAN_BUDGET;
+  const limitMs = Math.min(
+    Math.trunc(timeout / 2.5) * 1_000,
+    originalBudget.processTimeoutMs,
+  );
+  const { duration, start_timestamp: start, end_timestamp: end } = header;
+  if (duration !== undefined && (!Number.isFinite(duration) || duration < 0))
+    throw new Error("Malformed retained native scan duration");
+  const startUs =
+    start === undefined ? undefined : scanTimestampMicroseconds(start);
+  const endUs = end === undefined ? undefined : scanTimestampMicroseconds(end);
+  if (startUs !== undefined && endUs !== undefined) {
+    if (endUs < startUs)
+      throw new Error("Reversed retained native scan timestamps");
+    if (endUs - startUs >= BigInt(limitMs) * 1_000n) return false;
+  } else if (duration === undefined) {
+    return false;
+  }
+  return duration === undefined || duration * 1_000 < limitMs;
 };
 
 /** Raw-report replay uses the original input root and the current authenticated
@@ -763,6 +945,10 @@ const reusableScanReport = async ({
         "Retained native report does not name its exact original input root",
       );
     const execution = scanExecutionObservation(report);
+    const finishedWithinBudget = retainedScanFinishedWithinBudget(
+      header,
+      execution,
+    );
     let failed = false;
     const inspectErrors = (value) => {
       if (!value || typeof value !== "object") return;
@@ -824,7 +1010,7 @@ const reusableScanReport = async ({
       inventory,
       identity.artifactId,
     );
-    return { report, normalized, execution };
+    return finishedWithinBudget ? { report, normalized, execution } : null;
   } catch (error) {
     controlFailure(
       "REUSED_SCAN_REPORT_INVALID",
@@ -867,31 +1053,48 @@ const acquireArtifact = async ({
     publishedAt,
     keyById,
   });
+  const advertisement = versionManifest.dist.attestations;
   let metadata;
-  try {
-    metadata = await verifyPackageMetadata({
-      identity,
-      versionManifest,
-      hasAttestations: Boolean(versionManifest.dist.attestations),
-      registryKeys,
-      cache,
-      pacoteClient,
-    });
-  } catch (error) {
-    if (isTransientRegistryError(error)) {
-      externalBlocked(
-        "PACKAGE_METADATA_UNAVAILABLE",
-        `Pacote metadata transport remained unavailable for ${identity.artifactId}`,
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      metadata = await verifyPackageMetadata({
+        identity,
+        versionManifest,
+        hasAttestations: Boolean(advertisement),
+        registryKeys,
+        cache: attempt === 1 ? cache : join(cache, identity.artifactId),
+        pacoteClient,
+      });
+    } catch (error) {
+      if (isTransientRegistryError(error)) {
+        externalBlocked(
+          "PACKAGE_METADATA_UNAVAILABLE",
+          `Pacote metadata transport remained unavailable for ${identity.artifactId}`,
+          error,
+        );
+      }
+      productFailure(
+        "PACKAGE_METADATA_VERIFICATION_FAILED",
+        `Pacote metadata verification failed for ${identity.artifactId}`,
         error,
       );
     }
-    productFailure(
-      "PACKAGE_METADATA_VERIFICATION_FAILED",
-      `Pacote metadata verification failed for ${identity.artifactId}`,
-      error,
+    validatePacoteVerification({ metadata, identity, versionManifest });
+    if (!advertisement) break;
+    const missing = missingProvenancePredicates(
+      identity,
+      advertisement,
+      metadata._attestationBundles,
     );
+    if (!missing.length) break;
+    if (attempt === 2) {
+      externalBlocked(
+        "PROVENANCE_ATTESTATIONS_INCOMPLETE",
+        `Registry did not return required attestations for ${identity.artifactId}: ${missing.join(", ")}`,
+      );
+    }
+    await sleep(REGISTRY_RETRY_MINIMUM_MS);
   }
-  validatePacoteVerification({ metadata, identity, versionManifest });
 
   const tarballPath = join(
     stagingRoot,
@@ -1387,10 +1590,8 @@ const retainReusableArtifact = async (
     ...(archive.evidence.bundledPackages ?? []).map(({ blob }) => blob),
   );
   for (const reference of references) {
-    const retained = await retainBlob(
-      destinationRoot,
-      await readFile(join(sourceRoot, reference.path)),
-    );
+    const bytes = await readFile(join(sourceRoot, reference.path));
+    const retained = await retainBlob(destinationRoot, bytes);
     if (
       retained.sha256 !== reference.sha256 ||
       retained.bytes !== reference.bytes
@@ -1399,6 +1600,22 @@ const retainReusableArtifact = async (
         "REUSE_BLOB_CHANGED",
         "Reusable evidence changed after verification",
       );
+    }
+    if (reference.kind === "NPM_PROVENANCE") {
+      const { advertisement, attestations } = JSON.parse(bytes).evidence;
+      if (!advertisement && artifact.provenance.state === "NOT_PUBLISHED")
+        continue;
+      const missing = missingProvenancePredicates(
+        artifact,
+        advertisement,
+        attestations,
+      );
+      if (missing.length) {
+        controlFailure(
+          "REUSE_PROVENANCE_INCOMPLETE",
+          `Reusable provenance lacks required attestations for ${artifact.artifactId}: ${missing.join(", ")}`,
+        );
+      }
     }
   }
   return {
@@ -1834,3 +2051,14 @@ if (isMain) {
     process.exitCode = 1;
   }
 }
+
+export {
+  REGISTRY_RETRY_MINIMUM_MS,
+  authenticatePackument,
+  defaultVerifyPackageMetadata,
+  isTransientRegistryError,
+  missingProvenancePredicates,
+  packumentUrl,
+  selectPackumentVersion,
+  validatePacoteVerification,
+};

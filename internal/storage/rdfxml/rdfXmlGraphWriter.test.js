@@ -270,7 +270,8 @@ describe("RDF/XML default-graph writer", () => {
       quad(shared, predicate, literal("literal <&> \" ' ]]> 🚀")),
       quad(shared, predicate, literal("bonjour", "fr-ca")),
       quad(shared, predicate, literal("private language", "x-example")),
-      quad(shared, predicate, literal("grandfathered", "i-klingon")),
+      quad(shared, predicate, literal("irregular grandfathered", "i-klingon")),
+      quad(shared, predicate, literal("regular grandfathered", "zh-min-nan")),
       quad(shared, predicate, literal("01", named(`${XSD_NAMESPACE}integer`))),
       quad(
         shared,

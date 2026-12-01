@@ -1,8 +1,8 @@
 {
-  "artifactId": "64c63ef890a07c28c7e8c4a18c3790ea476d52b6e5f23814aaad72b82970875a",
+  "artifactId": "c57cac76cd2b49ece0af9d943ff486967f768c6569eb8024f4e74d4531514133",
   "evidence": {
     "archiveRoot": "package",
-    "compressedBytes": 15295,
+    "compressedBytes": 15319,
     "duplicateEntries": [],
     "entries": [
       {
@@ -13,8 +13,8 @@
       },
       {
         "path": "package/README.md",
-        "sha256": "769c4a162f9faf92db08ef114203c154810d95e182bec8e7ee650804c102b403",
-        "size": 31419,
+        "sha256": "5656ec5d64b0875710a215878293779ced578542f4f82ab94f425cfe5b21e771",
+        "size": 31475,
         "type": "FILE"
       },
       {
@@ -25,8 +25,8 @@
       },
       {
         "path": "package/bin/validators.js",
-        "sha256": "775962ae6f5bee24fca2454b5dc8e8d897986763e1a5445c28bcf4ca0a945456",
-        "size": 2141,
+        "sha256": "7d65d5adc92899a134c2006de241a35a4fb2ba3c6708de260f5225e12ee55476",
+        "size": 2129,
         "type": "FILE"
       },
       {
@@ -49,13 +49,13 @@
       },
       {
         "path": "package/index.js",
-        "sha256": "ac1f817d3e03ac5a0ad119aa04e0935815a2b7756fc3f63151b484d88cca4b8d",
-        "size": 15461,
+        "sha256": "2703087d16e1ddf64c54c96b832ce003f2396c3e01d0d1947fdfc5df2b3193ae",
+        "size": 15495,
         "type": "FILE"
       },
       {
         "path": "package/package.json",
-        "sha256": "386eca0aabeab05b7d8547311688b807b6e93474f1b1f3896b5ca58bc900b5c8",
+        "sha256": "d58fcedba782308e4b4cf93f2743a7ca98b08d6f9bfaa65a6d09a5f1c0d66c93",
         "size": 1178,
         "type": "FILE"
       },
@@ -87,25 +87,25 @@
       },
       {
         "blob": {
-          "bytes": 31419,
+          "bytes": 31475,
           "kind": "PACKAGE_EVIDENCE_FILE",
-          "path": "blobs/sha256/76/769c4a162f9faf92db08ef114203c154810d95e182bec8e7ee650804c102b403",
-          "sha256": "769c4a162f9faf92db08ef114203c154810d95e182bec8e7ee650804c102b403"
+          "path": "blobs/sha256/56/5656ec5d64b0875710a215878293779ced578542f4f82ab94f425cfe5b21e771",
+          "sha256": "5656ec5d64b0875710a215878293779ced578542f4f82ab94f425cfe5b21e771"
         },
         "kind": "README_ATTRIBUTION",
         "path": "package/README.md",
-        "sha256": "769c4a162f9faf92db08ef114203c154810d95e182bec8e7ee650804c102b403",
-        "size": 31419
+        "sha256": "5656ec5d64b0875710a215878293779ced578542f4f82ab94f425cfe5b21e771",
+        "size": 31475
       }
     ],
-    "expandedBytes": 59021,
+    "expandedBytes": 59099,
     "packageIdentity": {
       "author": "Simon Lydell",
       "homepage": "https://github.com/prettier/eslint-config-prettier#readme",
       "license": "MIT",
       "name": "eslint-config-prettier",
       "repository": "prettier/eslint-config-prettier",
-      "version": "10.1.8"
+      "version": "10.1.9"
     },
     "packageMetadata": {
       "author": "Simon Lydell",
@@ -156,12 +156,12 @@
       "repository": "prettier/eslint-config-prettier",
       "type": "commonjs",
       "types": "index.d.ts",
-      "version": "10.1.8"
+      "version": "10.1.9"
     },
     "physicalEntryCount": 11,
     "tarball": {
-      "bytes": 15295,
-      "sha256": "de290c23fe9e565adf2dfceb5929e98668d6570b7c25b8c5fe1af0fc401ebd8e"
+      "bytes": 15319,
+      "sha256": "14149c3374aa7a3d2836b42055810e1c2944d664ce3b8997aa9c151ca721fed6"
     }
   },
   "kind": "ARCHIVE_INVENTORY",

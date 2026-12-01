@@ -46,7 +46,17 @@ export const SCANCODE_PRE_SCAN_EXCLUDED_FILE_SUFFIXES = Object.freeze([
 // regression when it fans out across many workers. A single worker also makes
 // release-evidence acquisition resource-bounded and repeatable across hosts.
 export const SCANCODE_EXECUTION_OPTIONS = Object.freeze(["--processes", "1"]);
-export const SCANCODE_MAX_PER_FILE_TIMEOUT_SECONDS = 600;
+// ScanCode 32.5.0 can return partial analyzer results after its internal soft
+// deadline of int(timeout / 2.5) seconds. Keep the native process deadline
+// below that allowance so a successful collection cannot reach it.
+export const DEFAULT_NATIVE_SCAN_BUDGET = Object.freeze({
+  perFileTimeoutSeconds: 9_600,
+  processTimeoutMs: 60 * 60 * 1_000,
+});
+export const WINDOWS_NATIVE_SCAN_BUDGET = Object.freeze({
+  perFileTimeoutSeconds: 28_800,
+  processTimeoutMs: 3 * 60 * 60 * 1_000,
+});
 
 /** A partial, byte-consistent native report may be replaced by a fresh scan. */
 export class IncompleteScanCoverageError extends Error {
@@ -175,10 +185,13 @@ export function validateScanExecutionObservation(execution) {
     !Object.hasOwn(execution, "perFileTimeoutSeconds") ||
     !Number.isSafeInteger(execution.perFileTimeoutSeconds) ||
     execution.perFileTimeoutSeconds < 1 ||
-    execution.perFileTimeoutSeconds > SCANCODE_MAX_PER_FILE_TIMEOUT_SECONDS
+    (execution.perFileTimeoutSeconds >
+      DEFAULT_NATIVE_SCAN_BUDGET.perFileTimeoutSeconds &&
+      execution.perFileTimeoutSeconds !==
+        WINDOWS_NATIVE_SCAN_BUDGET.perFileTimeoutSeconds)
   )
     throw new TypeError(
-      "ScanCode execution requires a finite per-file timeout from 1 to 600 seconds",
+      `ScanCode execution requires a finite per-file timeout from 1 to ${DEFAULT_NATIVE_SCAN_BUDGET.perFileTimeoutSeconds} seconds or the Windows budget of ${WINDOWS_NATIVE_SCAN_BUDGET.perFileTimeoutSeconds} seconds`,
     );
 }
 

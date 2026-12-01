@@ -1,5 +1,5 @@
 import { parseIri } from "@hyperjump/uri";
-import { parse as parseLanguageTag } from "bcp-47";
+import { languageTagKind } from "../../parsing/languageTag.js";
 import { defaultDocumentStoragePolicy } from "../../behavior/ontologyBehaviorContext.js";
 import { utf8Length } from "../../utf8Length.js";
 import {
@@ -111,18 +111,9 @@ const renderLiteral = (literal, render, _labels, { forceXsdString }) => {
       literal.datatype.iri.value === `${XSD_NAMESPACE}string`
       ? quoted
       : joined([quoted, "^^", render(literal.datatype)]);
-  let invalid = false;
-  const parsed = parseLanguageTag(language, {
-    normalize: false,
-    forgiving: false,
-    warning() {
-      invalid = true;
-    },
-  });
-  // OWL names the BCP 47 langtag production, not the separate privateuse or
-  // irregular grandfathered alternatives. Regular grandfathered tags already
-  // satisfy langtag and must retain their original spelling.
-  if (invalid || !(parsed.language || parsed.regular)) {
+  // OWL Functional Syntax uses the BCP 47 langtag production.
+  const kind = languageTagKind(language);
+  if (kind !== "language" && kind !== "regular") {
     notRepresentable("The literal language does not match BCP 47 langtag");
   }
   return joined([quoted, "@", language]);

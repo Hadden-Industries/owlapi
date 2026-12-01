@@ -16,20 +16,20 @@
     "version": "0.1.0",
     "lockfile": "package-lock.json",
     "lockfileVersion": 3,
-    "lockfileSha256": "b5a344cbf0f56bf56f2caea54a5c24f5268d7d513f9c2f776a1366c7fad1fd93",
+    "lockfileSha256": "1340142e153cb10af59aa85ffc26e45f93cc4a872f85ff2120303d87d71fb705",
     "evidenceManifest": "docs/provenance/npm-package-evidence.json",
-    "evidenceManifestSha256": "25d117179a64107ffc073f6aa464f15a7829d6afc11b429bcbffbc12b9d28ea6",
-    "evidenceCorpusRoot": "4385b44541cbe3b23b54abd0262a5102a9e69b19de4dde6589adfb9f3baac1d2",
+    "evidenceManifestSha256": "2b75f0ec8ab97ce8774142f1d04371b174ffa0c1f6baef90fd8e0d755f8e1485",
+    "evidenceCorpusRoot": "fc3a47a56abf273379ce3e99e0a4b8794112004f806f4e618418a07b430b67f7",
     "tarballDependenciesBundled": false
   },
   "review": {
     "status": "REVIEWED",
     "digestAlgorithm": "sha256-sorted-json-v1",
-    "factsSha256": "434d48027dd8e277f8f19b8e52a8f11876f09c87be4dfa8dd420bcdfc595ea90",
+    "factsSha256": "80c7fb0a55aa462842eadb0228202c0a3e341e4debce6ce8f027ef9cf176e729",
     "reviewer": "Maksym Shostak",
-    "reviewedOn": "2026-11-30",
+    "reviewedOn": "2026-12-01",
     "capacity": "Project rights owner",
-    "conclusion": "Approved the refreshed OwlAPI 0.1.0 third-party inventory, including the verified MIT-licensed string_decoder 1.4.0 archive and its licence evidence."
+    "conclusion": "Approved the recorded third-party material, licences, notices and distribution relationships for 0.1.0. All 682 npm archives across 707 lock placements matched the verified Ubuntu evidence in checkpoint 429022b9a62657235a6435944c2a73e718853568. Targeted native Windows scanner checks reproduced both reference cases. The original Windows crawl confirmed 637 archives and timed out on two shards."
   },
   "summary": {
     "componentCount": 707,
@@ -42,7 +42,7 @@
     "provenanceNotPublishedArtifactCount": 479,
     "scanVerifiedArtifactCount": 682,
     "evidenceBlobCount": 3364,
-    "evidenceRetainedBytes": 134702749,
+    "evidenceRetainedBytes": 135852717,
     "inspectedLicenceFileCount": 670,
     "inspectedNoticeFileCount": 348,
     "productionInspectedLicenceFileCount": 47,
@@ -3495,9 +3495,9 @@
     },
     {
       "dependencyPath": "node_modules/@eslint/config-array",
-      "artifactId": "6a54923678fe22c7f5e9f25973eb21ea89cb63c15a078559fea54b25bc2a2927",
+      "artifactId": "aed091c2e55d6d8af3919ca300b2a28f025a87ef4bb7e55a7fc0caeb77dfdcc0",
       "name": "@eslint/config-array",
-      "version": "0.23.6",
+      "version": "0.23.7",
       "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "Apache-2.0"
@@ -3525,9 +3525,9 @@
         {
           "path": "package/README.md",
           "kind": "README_ATTRIBUTION",
-          "sha256": "1ebb318cc856d8299bf6f80d2a38fb8ef2764a7d9d06b40c07278cc5edc01b12",
-          "blobSha256": "1ebb318cc856d8299bf6f80d2a38fb8ef2764a7d9d06b40c07278cc5edc01b12",
-          "blobPath": "blobs/sha256/1e/1ebb318cc856d8299bf6f80d2a38fb8ef2764a7d9d06b40c07278cc5edc01b12"
+          "sha256": "42e7a1a2fd09ea3f98d57e869248d6cc2d554d596d8f6357dce156ed1cafd583",
+          "blobSha256": "42e7a1a2fd09ea3f98d57e869248d6cc2d554d596d8f6357dce156ed1cafd583",
+          "blobPath": "blobs/sha256/42/42e7a1a2fd09ea3f98d57e869248d6cc2d554d596d8f6357dce156ed1cafd583"
         }
       ],
       "externalLicenseEvidence": [],
@@ -3538,12 +3538,12 @@
         "scan": "VERIFIED"
       },
       "artifactEvidence": {
-        "archiveSha256": "4059621ad3a82ac6deba893219bcd6fb39156b8723dc1722f7f725ca23079a3a",
-        "provenanceSha256": "ea35f86f3f359709cf4f8c698ce92bffbd8cb91a0e9abd5d85290fddfb4429e8",
-        "registrySignatureSha256": "1fc368be9949462182c9a96a75413a6ec75be6928afd203554427f82df4b2821",
-        "scanSha256": "9a7156ad5faa5bf35c9f9683bc202fb3402f9f752ac0024fdb301f2ec81bb4e6"
+        "archiveSha256": "3184596e5c8a4a0a135bffdeff292d3084735967591961940b99ec62214a2a72",
+        "provenanceSha256": "0cf147955338945d5548e0e6b7e7e29b758a35fe16eb62442ab784af140194f1",
+        "registrySignatureSha256": "e30c38e2ac140e57e22a02ebedfb41c0c4af9ff1b5c01ecaab38773b8f99973a",
+        "scanSha256": "312ffe59c5dd1c725464f24a6c54e5b7b74ccaa8f684bd6942290684bbbecf38"
       },
-      "registryUrl": "https://registry.npmjs.org/@eslint/config-array/-/config-array-0.23.6.tgz",
+      "registryUrl": "https://registry.npmjs.org/@eslint/config-array/-/config-array-0.23.7.tgz",
       "sourceReference": "git+https://github.com/eslint/rewrite.git",
       "sourceUrl": "https://github.com/eslint/rewrite",
       "packageAuthor": "Nicholas C. Zakas",
@@ -4497,13 +4497,13 @@
       "scanObservedLicenseExpressions": [
         "((MIT OR Apache-2.0) AND LicenseRef-scancode-unknown) AND (Apache-2.0 OR MIT) AND (BSD-2-Clause AND (Apache-2.0 OR MIT)) AND ((MIT OR Unlicense) AND Unlicense) AND MIT AND Unlicense AND (MIT OR Apache-2.0) AND Apache-2.0 AND (MIT AND (MIT OR LicenseRef-scancode-commercial-license)) AND (LicenseRef-scancode-gtpl-v3 AND (MIT OR Apache-2.0)) AND (MIT OR LicenseRef-scancode-commercial-license) AND (Apache-2.0 AND LicenseRef-scancode-unknown) AND ((MIT OR LicenseRef-scancode-commercial-license) AND MIT) AND Zlib AND ((MIT OR LicenseRef-scancode-commercial-license) AND (MIT OR Apache-2.0)) AND (Apache-2.0 AND LLVM-exception AND (Apache-2.0 OR MIT)) AND (Apache-2.0 AND LLVM-exception) AND (LicenseRef-scancode-unknown AND Apache-2.0 AND LicenseRef-scancode-gtpl-v3 AND LLVM-exception AND MIT) AND (Apache-2.0 AND LLVM-exception AND LicenseRef-scancode-unknown AND GPL-2.0-only) AND ((MIT OR LicenseRef-scancode-commercial-license) AND Unlicense) AND ((MIT OR LicenseRef-scancode-commercial-license) AND (MIT OR Apache-2.0) AND LGPL-2.1-or-later) AND (MIT AND Apache-2.0 AND LGPL-2.0-or-later) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND LGPL-2.0-or-later AND LGPL-2.1-or-later) AND ((MIT OR Apache-2.0) AND LGPL-2.1-or-later) AND ((Apache-2.0 OR GPL-2.0-or-later) AND MIT AND LGPL-2.0-or-later AND Apache-2.0 AND LicenseRef-scancode-unknown AND LGPL-2.1-or-later) AND ((MIT OR Unlicense) AND (MIT OR Apache-2.0) AND LGPL-2.1-or-later) AND (LicenseRef-scancode-unknown AND Apache-2.0 AND MIT AND (MIT OR Apache-2.0)) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND LicenseRef-scancode-gtpl-v3) AND (LicenseRef-scancode-unknown AND (MIT OR Unlicense)) AND (MIT OR Unlicense) AND (LicenseRef-scancode-unknown AND Apache-2.0 AND MIT) AND (MIT AND LicenseRef-scancode-unknown AND (MIT OR Unlicense)) AND (MIT AND (MIT OR Unlicense)) AND (LicenseRef-scancode-gtpl-v3 AND (Apache-2.0 OR MIT)) AND (LicenseRef-scancode-unknown AND Apache-2.0 AND LLVM-exception AND MIT) AND (Apache-2.0 AND BSL-1.0) AND (Apache-2.0 AND LicenseRef-scancode-gtpl-v3 AND BSL-1.0 AND LicenseRef-scancode-unknown AND (MIT OR Unlicense)) AND ((MIT OR Unlicense) AND MIT) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND LicenseRef-scancode-gtpl-v3 AND (MIT OR Unlicense)) AND BSD-2-Clause AND (BSD-2-Clause AND LicenseRef-scancode-unknown) AND (Unlicense AND LicenseRef-scancode-public-domain AND LicenseRef-scancode-unknown AND LicenseRef-scancode-proprietary-license) AND (LicenseRef-scancode-unknown AND Unlicense) AND (Apache-2.0 AND LicenseRef-scancode-gtpl-v3 AND (MIT OR Unlicense)) AND LicenseRef-scancode-unicode AND (LicenseRef-scancode-unknown AND LicenseRef-scancode-unicode) AND (Apache-2.0 AND MIT) AND (MIT AND (MIT OR Unlicense) AND Unlicense) AND (MIT AND LicenseRef-scancode-unicode AND (MIT OR Unlicense)) AND (BSD-3-Clause AND LicenseRef-scancode-unknown) AND (MIT AND LicenseRef-scancode-other-permissive AND LicenseRef-scancode-unknown) AND (MIT AND LicenseRef-scancode-other-permissive)",
         "((MIT OR LicenseRef-scancode-commercial-license) AND Apache-2.0) AND (MIT AND Apache-2.0) AND (Apache-2.0 AND MIT) AND Apache-2.0 AND MIT AND (SHL-0.5 AND Apache-2.0) AND (Apache-2.0 AND BSD-2-Clause AND LicenseRef-scancode-protobuf) AND LicenseRef-scancode-unknown AND (Apache-2.0 AND LicenseRef-scancode-unknown) AND LicenseRef-scancode-public-domain AND (MIT AND Apache-2.0 AND CC-BY-4.0) AND CC-BY-4.0 AND (MIT AND LicenseRef-scancode-proprietary-license AND Apache-2.0) AND LicenseRef-scancode-unicode",
-        "(0BSD AND (MIT OR Apache-2.0)) AND (0BSD AND Apache-2.0 AND MIT) AND (0BSD AND LicenseRef-scancode-unknown AND Apache-2.0 AND LicenseRef-scancode-other-permissive AND MIT) AND MIT AND Unlicense AND (MIT AND Unlicense) AND ((MIT OR Unlicense) AND MIT AND MIT-0) AND (MIT OR Apache-2.0) AND (Apache-2.0 AND MIT) AND (Apache-2.0 AND LicenseRef-scancode-beri-hw-sw-1.0 AND MIT) AND (Apache-2.0 OR MIT) AND (Apache-2.0 AND LicenseRef-scancode-unknown) AND (Apache-2.0 AND MIT AND LicenseRef-scancode-proprietary-license) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND JSON) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND MIT) AND (Unlicense AND MIT AND JSON) AND (Apache-2.0 AND SHL-0.5 AND MIT) AND ((Apache-2.0 OR MIT) AND MIT AND Apache-2.0) AND Apache-2.0 AND (Apache-2.0 AND MIT AND (MIT OR LicenseRef-scancode-commercial-license)) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND (MIT OR LicenseRef-scancode-commercial-license)) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND LicenseRef-scancode-proprietary-license) AND (MIT AND JSON) AND (MIT AND LicenseRef-scancode-proprietary-license) AND (LicenseRef-scancode-proprietary-license AND MIT) AND (Apache-2.0 AND SHL-0.5 AND JSON) AND (Apache-2.0 AND SHL-0.5 AND MIT AND LicenseRef-scancode-proprietary-license) AND (Apache-2.0 AND SHL-0.5 AND LicenseRef-scancode-proprietary-license) AND Zlib AND LicenseRef-scancode-unknown AND (LicenseRef-scancode-other-permissive AND MIT) AND ((MIT OR Apache-2.0) AND LicenseRef-scancode-other-permissive AND Apache-2.0 AND MIT AND LicenseRef-scancode-unknown) AND LicenseRef-scancode-unicode AND (LicenseRef-scancode-unknown AND Unicode-3.0) AND (MIT AND LicenseRef-scancode-unknown) AND (Apache-2.0 AND MIT AND LicenseRef-scancode-unknown) AND ISC AND BSD-3-Clause AND (Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND NCSA) AND (LicenseRef-scancode-unknown AND MIT) AND (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT) AND (Apache-2.0 AND LLVM-exception AND MIT) AND (Apache-2.0 AND LLVM-exception) AND (Apache-2.0 AND LLVM-exception AND MIT AND LicenseRef-scancode-unknown) AND (LicenseRef-scancode-unknown AND Apache-2.0) AND (Apache-2.0 AND LLVM-exception AND LicenseRef-scancode-unknown) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND GPL-2.0-only AND MIT) AND (Unlicense AND MIT AND LicenseRef-scancode-unknown) AND ((Apache-2.0 OR LicenseRef-scancode-free-unknown) AND MIT AND Apache-2.0 AND BSD-3-Clause AND LicenseRef-scancode-unknown) AND (MIT AND Apache-2.0) AND (Apache-2.0 AND MIT AND Zlib) AND (MIT AND LicenseRef-scancode-unknown AND Apache-2.0) AND (LicenseRef-scancode-unknown AND MIT AND Zlib) AND (ISC AND LicenseRef-scancode-unknown) AND CC0-1.0 AND (CC0-1.0 AND LicenseRef-scancode-unknown) AND CC-BY-SA-4.0 AND (LicenseRef-scancode-unknown AND Apache-2.0 AND MIT) AND (MIT AND LicenseRef-scancode-unknown AND LicenseRef-scancode-unicode) AND LicenseRef-scancode-unknown-license-reference AND (ISC AND Apache-2.0 AND MIT AND AGPL-3.0-only) AND (BSD-3-Clause AND LicenseRef-scancode-unknown AND LicenseRef-scancode-unknown-license-reference) AND (Apache-2.0 AND ISC AND MIT) AND (ISC AND LicenseRef-scancode-unknown AND MIT) AND (MIT OR Unlicense) AND (Apache-2.0 AND MIT AND ISC AND (Apache-2.0 OR MIT) AND LicenseRef-scancode-unknown) AND (MIT AND LicenseRef-scancode-unknown AND Vim) AND (Zlib AND (Apache-2.0 OR MIT)) AND (MIT AND LicenseRef-scancode-unknown AND Zlib) AND (Apache-2.0 AND MIT AND LicenseRef-scancode-unknown-license-reference AND LicenseRef-scancode-unknown) AND (MIT AND LicenseRef-scancode-unknown AND ICU AND BSD-3-Clause AND LicenseRef-scancode-unknown-license-reference) AND (BSD-3-Clause AND LicenseRef-scancode-unknown AND LicenseRef-scancode-warranty-disclaimer AND BSD-2-Clause AND LicenseRef-scancode-public-domain) AND ((MIT OR Apache-2.0) AND Apache-2.0 AND LicenseRef-scancode-unknown) AND (Apache-2.0 AND MIT AND LicenseRef-scancode-unicode) AND (LicenseRef-scancode-unknown AND MIT AND LicenseRef-scancode-unicode) AND (LicenseRef-scancode-public-domain AND Apache-2.0 AND MIT AND LicenseRef-scancode-unknown) AND MPL-2.0 AND (MPL-1.0 AND MPL-2.0) AND ((BSD-2-Clause OR Apache-2.0) AND (Apache-2.0 OR MIT)) AND (Apache-2.0 AND BSD-3-Clause AND MIT) AND (BSD-3-Clause AND LicenseRef-scancode-unknown AND MIT)",
+        "(0BSD AND (MIT OR Apache-2.0)) AND (0BSD AND Apache-2.0 AND MIT) AND (0BSD AND LicenseRef-scancode-unknown AND Apache-2.0 AND LicenseRef-scancode-other-permissive AND MIT) AND MIT AND Unlicense AND (MIT AND Unlicense) AND ((MIT OR Unlicense) AND MIT AND MIT-0) AND (MIT OR Apache-2.0) AND (Apache-2.0 AND MIT) AND (Apache-2.0 AND LicenseRef-scancode-beri-hw-sw-1.0 AND MIT) AND (Apache-2.0 OR MIT) AND (Apache-2.0 AND LicenseRef-scancode-unknown) AND (Apache-2.0 AND MIT AND LicenseRef-scancode-proprietary-license) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND JSON) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND MIT) AND (Unlicense AND MIT AND JSON) AND (Apache-2.0 AND SHL-0.5 AND MIT) AND ((Apache-2.0 OR MIT) AND MIT AND Apache-2.0) AND Apache-2.0 AND (Apache-2.0 AND MIT AND (MIT OR LicenseRef-scancode-commercial-license)) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND (MIT OR LicenseRef-scancode-commercial-license)) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND LicenseRef-scancode-proprietary-license) AND (MIT AND JSON) AND (MIT AND LicenseRef-scancode-proprietary-license) AND (LicenseRef-scancode-proprietary-license AND MIT) AND (Apache-2.0 AND SHL-0.5 AND JSON) AND (Apache-2.0 AND SHL-0.5 AND MIT AND LicenseRef-scancode-proprietary-license) AND (Apache-2.0 AND SHL-0.5 AND LicenseRef-scancode-proprietary-license) AND Zlib AND LicenseRef-scancode-unknown AND (LicenseRef-scancode-other-permissive AND MIT) AND ((MIT OR Apache-2.0) AND LicenseRef-scancode-other-permissive AND Apache-2.0 AND MIT AND LicenseRef-scancode-unknown) AND LicenseRef-scancode-unicode AND (LicenseRef-scancode-unknown AND Unicode-3.0) AND (MIT AND LicenseRef-scancode-unknown) AND (Apache-2.0 AND MIT AND LicenseRef-scancode-unknown) AND ISC AND BSD-3-Clause AND (Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND NCSA) AND (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT) AND (Apache-2.0 AND LLVM-exception AND MIT) AND (Apache-2.0 AND LLVM-exception) AND (LicenseRef-scancode-beri-hw-sw-1.0 AND LLVM-exception AND Apache-2.0 AND MIT AND LicenseRef-scancode-unknown AND GPL-2.0-only) AND (Apache-2.0 AND LLVM-exception AND MIT AND LicenseRef-scancode-unknown AND GPL-2.0-only AND LicenseRef-scancode-proprietary-license) AND (MIT AND LicenseRef-scancode-unicode AND X11) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND X11) AND (Apache-2.0 AND MIT AND NCSA) AND ((Apache-2.0 OR LicenseRef-scancode-free-unknown) AND MIT AND Apache-2.0 AND BSD-3-Clause AND LicenseRef-scancode-unknown) AND (MIT AND Apache-2.0) AND (Apache-2.0 AND MIT AND Zlib) AND (LicenseRef-scancode-proprietary-license AND MIT AND Apache-2.0 AND Zlib AND LicenseRef-scancode-unknown) AND (ISC AND LicenseRef-scancode-unknown) AND LicenseRef-scancode-proprietary-license AND X11 AND CC0-1.0 AND (MIT AND LicenseRef-scancode-unknown AND LicenseRef-scancode-proprietary-license) AND CC-BY-SA-4.0 AND (Apache-2.0 AND LicenseRef-scancode-gcel-2022 AND MIT) AND (MIT AND X11) AND (LicenseRef-scancode-unknown AND Apache-2.0 AND MIT) AND (Apache-2.0 AND MIT AND X11) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND LicenseRef-scancode-unicode AND Unicode-3.0) AND LicenseRef-scancode-unknown-license-reference AND (ISC AND Apache-2.0 AND MIT AND AGPL-3.0-only) AND (Apache-2.0 AND BSD-3-Clause AND LicenseRef-scancode-unknown AND LicenseRef-scancode-bsd-plus-mod-notice AND LicenseRef-scancode-unknown-license-reference AND MIT) AND (Apache-2.0 AND LLVM-exception AND LicenseRef-scancode-unknown) AND (Apache-2.0 AND LLVM-exception AND MIT AND LicenseRef-scancode-unknown AND GPL-2.0-only) AND (Apache-2.0 AND ISC AND MIT) AND (Apache-2.0 AND ISC AND LicenseRef-scancode-unknown AND MIT) AND (MIT OR Unlicense) AND (MIT AND (MIT OR LicenseRef-scancode-commercial-license)) AND (Apache-2.0 AND MIT AND ISC AND (Apache-2.0 OR MIT) AND LicenseRef-scancode-unknown) AND ((MIT OR LicenseRef-scancode-commercial-license) AND MIT) AND ((MIT OR LicenseRef-scancode-commercial-license) AND MIT AND Vim) AND (Zlib AND (Apache-2.0 OR MIT)) AND (Apache-2.0 AND MIT AND X11 AND Zlib AND LicenseRef-scancode-unknown) AND (Apache-2.0 AND MIT AND X11-swapped AND Zlib AND LicenseRef-scancode-unknown) AND (X11-distribute-modifications-variant AND MIT) AND (LicenseRef-scancode-unknown AND MIT) AND (Apache-2.0 AND MIT AND LicenseRef-scancode-unknown-license-reference AND LicenseRef-scancode-unknown) AND (SHL-0.5 AND Apache-2.0 AND MIT AND LicenseRef-scancode-unknown-license-reference) AND (MIT AND (ICU AND LicenseRef-scancode-other-permissive) AND LicenseRef-scancode-unknown AND Unicode-3.0 AND ICU AND BSD-3-Clause AND LicenseRef-scancode-unknown-license-reference) AND (BSD-3-Clause AND LicenseRef-scancode-s-lab-1.0 AND LicenseRef-scancode-unknown AND NAIST-2003 AND BSD-2-Clause AND LicenseRef-scancode-proprietary-license AND LicenseRef-scancode-public-domain) AND (LicenseRef-scancode-unknown AND BSD-3-Clause) AND (MIT AND LicenseRef-scancode-other-permissive AND LicenseRef-scancode-unknown) AND (MIT AND (ICU AND LicenseRef-scancode-other-permissive)) AND ((MIT OR Apache-2.0) AND Apache-2.0 AND MIT) AND (Apache-2.0 AND MIT AND LicenseRef-scancode-unicode) AND (Apache-2.0 AND MIT AND X11-distribute-modifications-variant AND LicenseRef-scancode-unicode AND LicenseRef-scancode-unknown) AND Unicode-3.0 AND (LicenseRef-scancode-unknown AND LicenseRef-scancode-unicode) AND (LicenseRef-scancode-public-domain AND Apache-2.0 AND MIT AND LicenseRef-scancode-unknown) AND (MIT AND LicenseRef-scancode-unknown AND X11) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND X11-distribute-modifications-variant) AND (Unlicense AND MIT AND X11-swapped) AND MPL-2.0 AND (MPL-1.0 AND MPL-2.0) AND (MIT AND X11-distribute-modifications-variant) AND (LicenseRef-scancode-unknown AND X11-distribute-modifications-variant) AND ((BSD-2-Clause OR Apache-2.0) AND (Apache-2.0 OR MIT)) AND (Apache-2.0 AND BSD-3-Clause AND MIT) AND (Apache-2.0 AND BSD-3-Clause AND LicenseRef-scancode-unknown AND BSD-2-Clause AND MIT) AND (Apache-2.0 AND BSD-3-Clause AND LicenseRef-scancode-unknown AND MIT AND LicenseRef-scancode-other-permissive) AND (LicenseRef-scancode-unknown AND LicenseRef-scancode-other-permissive)",
         "(AGPL-3.0-only AND MIT AND Apache-2.0) AND (MIT AND Apache-2.0) AND (Apache-2.0 AND MIT) AND Apache-2.0 AND MIT AND (Apache-2.0 AND AGPL-3.0-only) AND (Apache-2.0 AND BSD-2-Clause AND LicenseRef-scancode-protobuf AND AGPL-3.0-only) AND ISC AND (ISC AND LicenseRef-scancode-public-domain) AND (ISC AND LicenseRef-scancode-other-permissive) AND (ISC AND MIT AND Apache-2.0 AND CC-BY-4.0) AND (Apache-2.0 AND MIT AND CC-BY-4.0) AND (MIT AND Apache-2.0 AND CC-BY-4.0) AND (MIT AND CC-BY-4.0 AND Apache-2.0) AND LicenseRef-scancode-unicode",
         "(Apache-2.0 OR GPL-2.0-or-later) AND MIT AND LGPL-2.0-or-later AND Apache-2.0 AND LicenseRef-scancode-unknown AND LGPL-2.1-or-later",
         "(Apache-2.0 OR LicenseRef-scancode-free-unknown) AND MIT AND Apache-2.0 AND BSD-3-Clause AND LicenseRef-scancode-unknown",
         "(Apache-2.0 OR MIT) AND MIT AND Apache-2.0",
+        "(Apache-2.0 OR MIT) AND Zlib",
         "(BSD-2-Clause OR Apache-2.0) AND (Apache-2.0 OR MIT)",
-        "(MIT OR Apache-2.0) AND Apache-2.0 AND LicenseRef-scancode-unknown",
         "(MIT OR Apache-2.0) AND Apache-2.0 AND LicenseRef-scancode-unknown AND MIT",
         "(MIT OR Apache-2.0) AND Apache-2.0 AND MIT",
         "(MIT OR Apache-2.0) AND Apache-2.0 AND MIT AND LicenseRef-scancode-unicode AND Unicode-DFS-2016 AND ISC AND AGPL-3.0-only",
@@ -4515,6 +4515,7 @@
         "(MIT OR LicenseRef-scancode-commercial-license) AND (MIT OR Apache-2.0) AND LGPL-2.1-or-later",
         "(MIT OR LicenseRef-scancode-commercial-license) AND Apache-2.0",
         "(MIT OR LicenseRef-scancode-commercial-license) AND MIT",
+        "(MIT OR LicenseRef-scancode-commercial-license) AND MIT AND Vim",
         "(MIT OR LicenseRef-scancode-commercial-license) AND Unlicense",
         "(MIT OR Unlicense) AND (MIT OR Apache-2.0) AND LGPL-2.1-or-later",
         "(MIT OR Unlicense) AND MIT",
@@ -4532,10 +4533,14 @@
         "Apache-2.0 AND BSD-2-Clause AND LicenseRef-scancode-protobuf",
         "Apache-2.0 AND BSD-2-Clause AND LicenseRef-scancode-protobuf AND AGPL-3.0-only",
         "Apache-2.0 AND BSD-3-Clause AND BSD-2-Clause AND MIT AND LicenseRef-scancode-unicode",
+        "Apache-2.0 AND BSD-3-Clause AND LicenseRef-scancode-unknown AND BSD-2-Clause AND MIT",
         "Apache-2.0 AND BSD-3-Clause AND LicenseRef-scancode-unknown AND CC0-1.0 AND MPL-2.0",
+        "Apache-2.0 AND BSD-3-Clause AND LicenseRef-scancode-unknown AND LicenseRef-scancode-bsd-plus-mod-notice AND LicenseRef-scancode-unknown-license-reference AND MIT",
+        "Apache-2.0 AND BSD-3-Clause AND LicenseRef-scancode-unknown AND MIT AND LicenseRef-scancode-other-permissive",
         "Apache-2.0 AND BSD-3-Clause AND MIT",
         "Apache-2.0 AND BSL-1.0",
         "Apache-2.0 AND ISC",
+        "Apache-2.0 AND ISC AND LicenseRef-scancode-unknown AND MIT",
         "Apache-2.0 AND ISC AND MIT",
         "Apache-2.0 AND LLVM-exception",
         "Apache-2.0 AND LLVM-exception AND (Apache-2.0 OR MIT)",
@@ -4545,14 +4550,15 @@
         "Apache-2.0 AND LLVM-exception AND LicenseRef-scancode-unknown",
         "Apache-2.0 AND LLVM-exception AND LicenseRef-scancode-unknown AND GPL-2.0-only",
         "Apache-2.0 AND LLVM-exception AND MIT",
-        "Apache-2.0 AND LLVM-exception AND MIT AND LicenseRef-scancode-unknown",
+        "Apache-2.0 AND LLVM-exception AND MIT AND LicenseRef-scancode-unknown AND GPL-2.0-only",
+        "Apache-2.0 AND LLVM-exception AND MIT AND LicenseRef-scancode-unknown AND GPL-2.0-only AND LicenseRef-scancode-proprietary-license",
         "Apache-2.0 AND LicenseRef-scancode-beri-hw-sw-1.0 AND MIT",
+        "Apache-2.0 AND LicenseRef-scancode-gcel-2022 AND MIT",
         "Apache-2.0 AND LicenseRef-scancode-gtpl-v3",
         "Apache-2.0 AND LicenseRef-scancode-gtpl-v3 AND (MIT OR Unlicense)",
         "Apache-2.0 AND LicenseRef-scancode-gtpl-v3 AND BSD-3-Clause AND LicenseRef-scancode-unknown",
         "Apache-2.0 AND LicenseRef-scancode-gtpl-v3 AND BSL-1.0 AND LicenseRef-scancode-unknown AND (MIT OR Unlicense)",
         "Apache-2.0 AND LicenseRef-scancode-unknown",
-        "Apache-2.0 AND LicenseRef-scancode-unknown AND GPL-2.0-only AND MIT",
         "Apache-2.0 AND LicenseRef-scancode-unknown AND LGPL-2.0-or-later AND LGPL-2.1-or-later",
         "Apache-2.0 AND LicenseRef-scancode-unknown AND LicenseRef-scancode-gtpl-v3",
         "Apache-2.0 AND LicenseRef-scancode-unknown AND LicenseRef-scancode-gtpl-v3 AND (MIT OR Unlicense)",
@@ -4560,7 +4566,10 @@
         "Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND (MIT OR LicenseRef-scancode-commercial-license)",
         "Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND JSON",
         "Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND LicenseRef-scancode-proprietary-license",
+        "Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND LicenseRef-scancode-unicode AND Unicode-3.0",
         "Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND NCSA",
+        "Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND X11",
+        "Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND X11-distribute-modifications-variant",
         "Apache-2.0 AND LicenseRef-scancode-unknown-license-reference AND MIT AND (Apache-2.0 OR MIT)",
         "Apache-2.0 AND LicenseRef-scancode-unknown-license-reference AND MIT AND LicenseRef-scancode-unicode",
         "Apache-2.0 AND MIT",
@@ -4575,6 +4584,11 @@
         "Apache-2.0 AND MIT AND LicenseRef-scancode-unknown",
         "Apache-2.0 AND MIT AND LicenseRef-scancode-unknown-license-reference AND LicenseRef-scancode-unknown",
         "Apache-2.0 AND MIT AND LicenseRef-scancode-warranty-disclaimer AND LicenseRef-scancode-public-domain",
+        "Apache-2.0 AND MIT AND NCSA",
+        "Apache-2.0 AND MIT AND X11",
+        "Apache-2.0 AND MIT AND X11 AND Zlib AND LicenseRef-scancode-unknown",
+        "Apache-2.0 AND MIT AND X11-distribute-modifications-variant AND LicenseRef-scancode-unicode AND LicenseRef-scancode-unknown",
+        "Apache-2.0 AND MIT AND X11-swapped AND Zlib AND LicenseRef-scancode-unknown",
         "Apache-2.0 AND MIT AND Zlib",
         "Apache-2.0 AND SHL-0.5 AND JSON",
         "Apache-2.0 AND SHL-0.5 AND LicenseRef-scancode-proprietary-license",
@@ -4588,10 +4602,8 @@
         "BSD-2-Clause AND LicenseRef-scancode-unknown AND MIT",
         "BSD-3-Clause",
         "BSD-3-Clause AND Apache-2.0 AND BSD-2-Clause AND LicenseRef-scancode-unknown AND CC0-1.0",
+        "BSD-3-Clause AND LicenseRef-scancode-s-lab-1.0 AND LicenseRef-scancode-unknown AND NAIST-2003 AND BSD-2-Clause AND LicenseRef-scancode-proprietary-license AND LicenseRef-scancode-public-domain",
         "BSD-3-Clause AND LicenseRef-scancode-unknown",
-        "BSD-3-Clause AND LicenseRef-scancode-unknown AND LicenseRef-scancode-unknown-license-reference",
-        "BSD-3-Clause AND LicenseRef-scancode-unknown AND LicenseRef-scancode-warranty-disclaimer AND BSD-2-Clause AND LicenseRef-scancode-public-domain",
-        "BSD-3-Clause AND LicenseRef-scancode-unknown AND MIT",
         "BSD-3-Clause AND LicenseRef-scancode-unknown-license-reference AND ISC AND Apache-2.0 AND MIT AND LicenseRef-scancode-unknown",
         "BSD-3-Clause AND MIT",
         "BSD-3-Clause AND MIT AND (MIT OR Apache-2.0) AND Apache-2.0 AND LicenseRef-scancode-unicode",
@@ -4600,7 +4612,6 @@
         "CC-BY-SA-4.0",
         "CC-BY-SA-4.0 AND Apache-2.0 AND MIT",
         "CC0-1.0",
-        "CC0-1.0 AND LicenseRef-scancode-unknown",
         "ICU",
         "ICU AND BSD-3-Clause",
         "ISC",
@@ -4610,39 +4621,43 @@
         "ISC AND LicenseRef-scancode-other-permissive",
         "ISC AND LicenseRef-scancode-public-domain",
         "ISC AND LicenseRef-scancode-unknown",
-        "ISC AND LicenseRef-scancode-unknown AND MIT",
         "ISC AND LicenseRef-scancode-unknown-license-reference",
         "ISC AND LicenseRef-scancode-x11-acer",
         "ISC AND MIT AND Apache-2.0 AND CC-BY-4.0",
+        "LicenseRef-scancode-beri-hw-sw-1.0 AND LLVM-exception AND Apache-2.0 AND MIT AND LicenseRef-scancode-unknown AND GPL-2.0-only",
         "LicenseRef-scancode-gtpl-v3 AND (Apache-2.0 OR MIT)",
         "LicenseRef-scancode-gtpl-v3 AND (MIT OR Apache-2.0)",
         "LicenseRef-scancode-gtpl-v3 AND Apache-2.0",
         "LicenseRef-scancode-other-permissive AND MIT",
+        "LicenseRef-scancode-proprietary-license",
         "LicenseRef-scancode-proprietary-license AND MIT",
+        "LicenseRef-scancode-proprietary-license AND MIT AND Apache-2.0 AND Zlib AND LicenseRef-scancode-unknown",
         "LicenseRef-scancode-protobuf AND MIT AND Apache-2.0",
         "LicenseRef-scancode-public-domain",
         "LicenseRef-scancode-public-domain AND Apache-2.0 AND MIT AND LicenseRef-scancode-unknown",
         "LicenseRef-scancode-unicode",
         "LicenseRef-scancode-unknown",
         "LicenseRef-scancode-unknown AND (MIT OR Unlicense)",
-        "LicenseRef-scancode-unknown AND Apache-2.0",
         "LicenseRef-scancode-unknown AND Apache-2.0 AND (MIT OR Apache-2.0) AND MIT",
         "LicenseRef-scancode-unknown AND Apache-2.0 AND LLVM-exception AND MIT",
         "LicenseRef-scancode-unknown AND Apache-2.0 AND LicenseRef-scancode-gtpl-v3 AND LLVM-exception AND MIT",
         "LicenseRef-scancode-unknown AND Apache-2.0 AND MIT",
         "LicenseRef-scancode-unknown AND Apache-2.0 AND MIT AND (MIT OR Apache-2.0)",
+        "LicenseRef-scancode-unknown AND BSD-3-Clause",
+        "LicenseRef-scancode-unknown AND LicenseRef-scancode-other-permissive",
         "LicenseRef-scancode-unknown AND LicenseRef-scancode-unicode",
         "LicenseRef-scancode-unknown AND LicenseRef-scancode-x11-xconsortium-veillard",
         "LicenseRef-scancode-unknown AND MIT",
-        "LicenseRef-scancode-unknown AND MIT AND LicenseRef-scancode-unicode",
-        "LicenseRef-scancode-unknown AND MIT AND Zlib",
         "LicenseRef-scancode-unknown AND Unicode-3.0",
         "LicenseRef-scancode-unknown AND Unlicense",
         "LicenseRef-scancode-unknown AND X11",
+        "LicenseRef-scancode-unknown AND X11-distribute-modifications-variant",
         "LicenseRef-scancode-unknown-license-reference",
         "MIT",
         "MIT AND (Apache-2.0 OR MIT)",
-        "MIT AND (MIT AND ISC) AND LicenseRef-scancode-unknown AND (Apache-2.0 AND LicenseRef-scancode-gtpl-v3) AND (Apache-2.0 AND BSD-3-Clause AND LicenseRef-scancode-unknown AND CC0-1.0 AND MPL-2.0) AND (MPL-2.0 AND LicenseRef-scancode-free-unknown) AND (MPL-2.0 AND LicenseRef-scancode-unknown AND Zlib) AND (Apache-2.0 AND LicenseRef-scancode-gtpl-v3 AND BSD-3-Clause AND LicenseRef-scancode-unknown) AND (Apache-2.0 AND ISC) AND Apache-2.0 AND (LicenseRef-scancode-gtpl-v3 AND Apache-2.0) AND BSD-3-Clause AND CC0-1.0 AND ISC AND (ISC AND (ISC AND LicenseRef-scancode-proprietary-license)) AND (ISC AND LicenseRef-scancode-unknown-license-reference) AND (ISC AND LicenseRef-scancode-x11-acer) AND (pkgconf AND LicenseRef-scancode-unknown AND LicenseRef-scancode-warranty-disclaimer) AND (MIT OR Apache-2.0) AND (MIT AND LicenseRef-scancode-proprietary-license) AND (Apache-2.0 OR MIT) AND (MIT AND LicenseRef-scancode-unknown) AND (Apache-2.0 AND MIT) AND ((MIT OR Apache-2.0) AND Zlib) AND (MIT AND Apache-2.0) AND (0BSD AND (MIT OR Apache-2.0) AND Apache-2.0) AND (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT) AND (Zlib AND (Apache-2.0 OR MIT)) AND (Unlicense AND MIT) AND (MPL-2.0 AND (MPL-2.0 AND LicenseRef-scancode-free-unknown)) AND (MPL-2.0 AND LicenseRef-scancode-unknown) AND MPL-2.0 AND (LicenseRef-scancode-unknown AND X11) AND (Unicode-3.0 AND LicenseRef-scancode-unicode) AND (LicenseRef-scancode-unknown AND Unicode-3.0) AND LicenseRef-scancode-unicode AND Zlib AND (0BSD AND (MIT OR Apache-2.0)) AND Unlicense",
+        "MIT AND (ICU AND LicenseRef-scancode-other-permissive)",
+        "MIT AND (ICU AND LicenseRef-scancode-other-permissive) AND LicenseRef-scancode-unknown AND Unicode-3.0 AND ICU AND BSD-3-Clause AND LicenseRef-scancode-unknown-license-reference",
+        "MIT AND (MIT AND ISC) AND LicenseRef-scancode-unknown AND (Apache-2.0 AND LicenseRef-scancode-gtpl-v3) AND (Apache-2.0 AND BSD-3-Clause AND LicenseRef-scancode-unknown AND CC0-1.0 AND MPL-2.0) AND (MPL-2.0 AND LicenseRef-scancode-free-unknown) AND (MPL-2.0 AND LicenseRef-scancode-unknown AND Zlib) AND (Apache-2.0 AND LicenseRef-scancode-gtpl-v3 AND BSD-3-Clause AND LicenseRef-scancode-unknown) AND (Apache-2.0 AND ISC) AND Apache-2.0 AND (LicenseRef-scancode-gtpl-v3 AND Apache-2.0) AND BSD-3-Clause AND CC0-1.0 AND ISC AND (ISC AND (ISC AND LicenseRef-scancode-proprietary-license)) AND (ISC AND LicenseRef-scancode-unknown-license-reference) AND (ISC AND LicenseRef-scancode-x11-acer) AND (pkgconf AND LicenseRef-scancode-unknown AND LicenseRef-scancode-warranty-disclaimer) AND (MIT OR Apache-2.0) AND (MIT AND LicenseRef-scancode-proprietary-license) AND (Apache-2.0 OR MIT) AND (MIT AND LicenseRef-scancode-unknown) AND (Apache-2.0 AND MIT) AND ((MIT OR Apache-2.0) AND Zlib) AND (MIT AND Apache-2.0) AND (0BSD AND (MIT OR Apache-2.0) AND Apache-2.0) AND (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT) AND (Zlib AND (Apache-2.0 OR MIT)) AND (Unlicense AND MIT) AND (MPL-2.0 AND (MPL-2.0 AND LicenseRef-scancode-free-unknown)) AND (MPL-2.0 AND LicenseRef-scancode-unknown) AND MPL-2.0 AND (LicenseRef-scancode-unknown AND X11) AND (Unicode-3.0 AND LicenseRef-scancode-unicode) AND (LicenseRef-scancode-unknown AND Unicode-3.0) AND LicenseRef-scancode-unicode AND Zlib AND (0BSD AND (MIT OR Apache-2.0)) AND Unlicense AND ((Apache-2.0 OR MIT) AND Zlib)",
         "MIT AND (MIT OR LicenseRef-scancode-commercial-license)",
         "MIT AND (MIT OR Unlicense)",
         "MIT AND (MIT OR Unlicense) AND Apache-2.0 AND (Apache-2.0 OR LicenseRef-scancode-free-unknown)",
@@ -4663,15 +4678,15 @@
         "MIT AND LicenseRef-scancode-proprietary-license AND Apache-2.0",
         "MIT AND LicenseRef-scancode-unicode",
         "MIT AND LicenseRef-scancode-unicode AND (MIT OR Unlicense)",
+        "MIT AND LicenseRef-scancode-unicode AND X11",
         "MIT AND LicenseRef-scancode-unknown",
         "MIT AND LicenseRef-scancode-unknown AND (MIT OR Unlicense)",
-        "MIT AND LicenseRef-scancode-unknown AND Apache-2.0",
-        "MIT AND LicenseRef-scancode-unknown AND ICU AND BSD-3-Clause AND LicenseRef-scancode-unknown-license-reference",
-        "MIT AND LicenseRef-scancode-unknown AND LicenseRef-scancode-unicode",
-        "MIT AND LicenseRef-scancode-unknown AND Vim",
-        "MIT AND LicenseRef-scancode-unknown AND Zlib",
+        "MIT AND LicenseRef-scancode-unknown AND LicenseRef-scancode-proprietary-license",
+        "MIT AND LicenseRef-scancode-unknown AND X11",
         "MIT AND MPL-2.0",
         "MIT AND Unlicense",
+        "MIT AND X11",
+        "MIT AND X11-distribute-modifications-variant",
         "MIT AND Zlib",
         "MIT OR Apache-2.0",
         "MIT OR LicenseRef-scancode-commercial-license",
@@ -4685,13 +4700,16 @@
         "MPL-2.0 AND LicenseRef-scancode-unknown AND Zlib",
         "NAIST-2003",
         "SHL-0.5 AND Apache-2.0",
+        "SHL-0.5 AND Apache-2.0 AND MIT AND LicenseRef-scancode-unknown-license-reference",
         "Unicode-3.0",
         "Unicode-3.0 AND LicenseRef-scancode-unicode",
         "Unlicense",
         "Unlicense AND LicenseRef-scancode-public-domain AND LicenseRef-scancode-unknown AND LicenseRef-scancode-proprietary-license",
         "Unlicense AND MIT",
         "Unlicense AND MIT AND JSON",
-        "Unlicense AND MIT AND LicenseRef-scancode-unknown",
+        "Unlicense AND MIT AND X11-swapped",
+        "X11",
+        "X11-distribute-modifications-variant AND MIT",
         "Zlib",
         "Zlib AND (Apache-2.0 OR MIT)",
         "Zlib AND Apache-2.0 AND MIT",
@@ -4747,7 +4765,7 @@
         "archiveSha256": "c05032e375d36057c147f034d07724147b340fd3a6d45b56c8d8661b7f43f137",
         "provenanceSha256": "f95d5936144d865f6d1defdbbd06354f11fa1fa737f04c188c751a5e6b22af72",
         "registrySignatureSha256": "b832c4d0f777c19b4a28ecd46b79235627dcdf0a71df28527def0f94c30590ec",
-        "scanSha256": "d6f18f5df5fac4474af8f6b62bc9255cdda1a46df93c4e6c00160c08f6f7a82f"
+        "scanSha256": "a5652727eb99093dd1014fbf27219450890553b3de83e08948b5624cf2084d72"
       },
       "registryUrl": "https://registry.npmjs.org/@hadden-industries/markdown-quality-linux-x64/-/markdown-quality-linux-x64-3.0.4.tgz",
       "sourceReference": "https://github.com/Hadden-Industries/markdown-quality.git",
@@ -4782,17 +4800,18 @@
       "scanObservedLicenseExpressions": [
         "((MIT OR Apache-2.0) AND LicenseRef-scancode-unknown) AND (Apache-2.0 OR MIT) AND (BSD-2-Clause AND (Apache-2.0 OR MIT)) AND ((MIT OR Unlicense) AND Unlicense) AND MIT AND Unlicense AND (MIT OR Apache-2.0) AND Apache-2.0 AND (MIT AND (MIT OR LicenseRef-scancode-commercial-license)) AND (LicenseRef-scancode-gtpl-v3 AND (MIT OR Apache-2.0)) AND (MIT OR LicenseRef-scancode-commercial-license) AND (Apache-2.0 AND LicenseRef-scancode-unknown) AND ((MIT OR LicenseRef-scancode-commercial-license) AND MIT) AND Zlib AND ((MIT OR LicenseRef-scancode-commercial-license) AND (MIT OR Apache-2.0)) AND (Apache-2.0 AND LLVM-exception AND (Apache-2.0 OR MIT)) AND (Apache-2.0 AND LLVM-exception) AND (LicenseRef-scancode-unknown AND Apache-2.0 AND LicenseRef-scancode-gtpl-v3 AND LLVM-exception AND MIT) AND (Apache-2.0 AND LLVM-exception AND LicenseRef-scancode-unknown AND GPL-2.0-only) AND ((MIT OR LicenseRef-scancode-commercial-license) AND Unlicense) AND ((MIT OR LicenseRef-scancode-commercial-license) AND (MIT OR Apache-2.0) AND LGPL-2.1-or-later) AND (MIT AND Apache-2.0 AND LGPL-2.0-or-later) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND LGPL-2.0-or-later AND LGPL-2.1-or-later) AND ((MIT OR Apache-2.0) AND LGPL-2.1-or-later) AND ((Apache-2.0 OR GPL-2.0-or-later) AND MIT AND LGPL-2.0-or-later AND Apache-2.0 AND LicenseRef-scancode-unknown AND LGPL-2.1-or-later) AND ((MIT OR Unlicense) AND (MIT OR Apache-2.0) AND LGPL-2.1-or-later) AND (LicenseRef-scancode-unknown AND Apache-2.0 AND MIT AND (MIT OR Apache-2.0)) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND LicenseRef-scancode-gtpl-v3) AND (LicenseRef-scancode-unknown AND (MIT OR Unlicense)) AND (MIT OR Unlicense) AND (LicenseRef-scancode-unknown AND Apache-2.0 AND MIT) AND (MIT AND LicenseRef-scancode-unknown AND (MIT OR Unlicense)) AND (MIT AND (MIT OR Unlicense)) AND (LicenseRef-scancode-gtpl-v3 AND (Apache-2.0 OR MIT)) AND (LicenseRef-scancode-unknown AND Apache-2.0 AND LLVM-exception AND MIT) AND (Apache-2.0 AND BSL-1.0) AND (Apache-2.0 AND LicenseRef-scancode-gtpl-v3 AND BSL-1.0 AND LicenseRef-scancode-unknown AND (MIT OR Unlicense)) AND ((MIT OR Unlicense) AND MIT) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND LicenseRef-scancode-gtpl-v3 AND (MIT OR Unlicense)) AND BSD-2-Clause AND (BSD-2-Clause AND LicenseRef-scancode-unknown) AND (Unlicense AND LicenseRef-scancode-public-domain AND LicenseRef-scancode-unknown AND LicenseRef-scancode-proprietary-license) AND (LicenseRef-scancode-unknown AND Unlicense) AND (Apache-2.0 AND LicenseRef-scancode-gtpl-v3 AND (MIT OR Unlicense)) AND LicenseRef-scancode-unicode AND (LicenseRef-scancode-unknown AND LicenseRef-scancode-unicode) AND (Apache-2.0 AND MIT) AND (MIT AND (MIT OR Unlicense) AND Unlicense) AND (MIT AND LicenseRef-scancode-unicode AND (MIT OR Unlicense)) AND (BSD-3-Clause AND LicenseRef-scancode-unknown) AND (MIT AND LicenseRef-scancode-other-permissive AND LicenseRef-scancode-unknown) AND (MIT AND LicenseRef-scancode-other-permissive)",
         "((MIT OR LicenseRef-scancode-commercial-license) AND Apache-2.0) AND (MIT AND Apache-2.0) AND (Apache-2.0 AND MIT) AND Apache-2.0 AND MIT AND (SHL-0.5 AND Apache-2.0) AND (Apache-2.0 AND BSD-2-Clause AND LicenseRef-scancode-protobuf) AND LicenseRef-scancode-unknown AND (Apache-2.0 AND LicenseRef-scancode-unknown) AND LicenseRef-scancode-public-domain AND (MIT AND Apache-2.0 AND CC-BY-4.0) AND CC-BY-4.0 AND (MIT AND LicenseRef-scancode-proprietary-license AND Apache-2.0) AND LicenseRef-scancode-unicode",
-        "(0BSD AND (MIT OR Apache-2.0)) AND (0BSD AND Apache-2.0 AND MIT) AND (0BSD AND LicenseRef-scancode-unknown AND Apache-2.0 AND LicenseRef-scancode-other-permissive AND MIT) AND MIT AND Unlicense AND (Unlicense AND MIT AND MIT-0) AND (MIT OR Apache-2.0) AND (Apache-2.0 AND MIT) AND (Apache-2.0 AND LicenseRef-scancode-beri-hw-sw-1.0 AND MIT) AND (Apache-2.0 OR MIT) AND (Apache-2.0 AND LicenseRef-scancode-unknown) AND (Apache-2.0 AND MIT AND LicenseRef-scancode-proprietary-license) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND MIT) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND JSON) AND (Unlicense AND MIT AND JSON) AND (Apache-2.0 AND SHL-0.5 AND MIT) AND ((Apache-2.0 OR MIT) AND MIT AND Apache-2.0) AND Apache-2.0 AND (Apache-2.0 AND MIT AND (MIT OR LicenseRef-scancode-commercial-license)) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND (MIT OR LicenseRef-scancode-commercial-license)) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND LicenseRef-scancode-proprietary-license) AND (MIT AND JSON) AND (MIT AND LicenseRef-scancode-proprietary-license) AND (LicenseRef-scancode-proprietary-license AND MIT) AND (Apache-2.0 AND SHL-0.5 AND JSON) AND (Apache-2.0 AND SHL-0.5 AND MIT AND LicenseRef-scancode-proprietary-license) AND (Apache-2.0 AND SHL-0.5 AND LicenseRef-scancode-proprietary-license) AND Zlib AND LicenseRef-scancode-unknown AND (Apache-2.0 AND LicenseRef-scancode-unknown AND LicenseRef-scancode-defold-1.0 AND MIT AND LicenseRef-scancode-proprietary-license) AND (Apache-2.0 AND LicenseRef-scancode-beri-hw-sw-1.0 AND MIT AND LicenseRef-scancode-unknown) AND ((MIT OR Apache-2.0) AND LicenseRef-scancode-other-permissive AND Apache-2.0 AND MIT AND LicenseRef-scancode-unknown) AND (Apache-2.0 AND LicenseRef-scancode-beri-hw-sw-1.0 AND MIT AND JSON) AND LicenseRef-scancode-unicode AND (LicenseRef-scancode-unknown AND Unicode-3.0) AND (LicenseRef-scancode-unknown AND LicenseRef-scancode-unicode) AND (MIT AND LicenseRef-scancode-unicode AND X11) AND (MIT AND X11) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND X11) AND (Apache-2.0 AND MIT AND LicenseRef-scancode-unknown) AND BSD-3-Clause AND (MIT AND LicenseRef-scancode-unknown) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND NCSA) AND (LicenseRef-scancode-other-permissive AND MIT AND LicenseRef-scancode-proprietary-license) AND ISC AND (LicenseRef-scancode-unknown AND Apache-2.0) AND (Unlicense AND MIT AND LicenseRef-scancode-unknown) AND ((Apache-2.0 OR LicenseRef-scancode-free-unknown) AND MIT AND Apache-2.0 AND BSD-3-Clause AND LicenseRef-scancode-unknown) AND (MIT AND Apache-2.0) AND (Apache-2.0 AND MIT AND Zlib) AND (MIT AND LicenseRef-scancode-unknown AND Apache-2.0) AND (LicenseRef-scancode-unknown AND MIT AND Zlib) AND (ISC AND LicenseRef-scancode-unknown) AND CC0-1.0 AND (CC0-1.0 AND LicenseRef-scancode-unknown) AND (LicenseRef-scancode-unknown AND MIT) AND CC-BY-SA-4.0 AND (LicenseRef-scancode-unknown AND Apache-2.0 AND MIT) AND (MIT AND LicenseRef-scancode-unknown AND LicenseRef-scancode-unicode) AND LicenseRef-scancode-unknown-license-reference AND (ISC AND Apache-2.0 AND MIT AND AGPL-3.0-only) AND (BSD-3-Clause AND LicenseRef-scancode-unknown AND LicenseRef-scancode-unknown-license-reference) AND (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT) AND (Apache-2.0 AND LLVM-exception AND MIT) AND (Apache-2.0 AND LLVM-exception AND LicenseRef-scancode-unknown) AND (Apache-2.0 AND LLVM-exception AND MIT AND LicenseRef-scancode-unknown) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND GPL-2.0-only AND MIT) AND (Apache-2.0 AND ISC AND MIT) AND (ISC AND LicenseRef-scancode-unknown AND MIT) AND (MIT OR Unlicense) AND (Apache-2.0 AND MIT AND ISC AND (Apache-2.0 OR MIT) AND LicenseRef-scancode-unknown) AND (MIT AND LicenseRef-scancode-unknown AND Vim) AND (Zlib AND (Apache-2.0 OR MIT)) AND (MIT AND LicenseRef-scancode-unknown AND Zlib) AND (Apache-2.0 AND MIT AND LicenseRef-scancode-unknown-license-reference AND LicenseRef-scancode-unknown) AND (MIT AND LicenseRef-scancode-unknown AND ICU AND BSD-3-Clause AND LicenseRef-scancode-unknown-license-reference) AND (BSD-3-Clause AND LicenseRef-scancode-unknown AND LicenseRef-scancode-warranty-disclaimer AND BSD-2-Clause AND LicenseRef-scancode-public-domain) AND ((MIT OR Apache-2.0) AND Apache-2.0 AND LicenseRef-scancode-unknown) AND (Apache-2.0 AND MIT AND LicenseRef-scancode-unicode) AND (LicenseRef-scancode-unknown AND MIT AND LicenseRef-scancode-unicode) AND (LicenseRef-scancode-public-domain AND Apache-2.0 AND MIT AND LicenseRef-scancode-unknown) AND MPL-2.0 AND (MPL-1.0 AND MPL-2.0) AND ((BSD-2-Clause OR Apache-2.0) AND (Apache-2.0 OR MIT)) AND (Apache-2.0 AND BSD-3-Clause AND MIT) AND (BSD-3-Clause AND LicenseRef-scancode-unknown AND MIT)",
+        "(0BSD AND (MIT OR Apache-2.0)) AND (0BSD AND Apache-2.0 AND MIT) AND (0BSD AND LicenseRef-scancode-unknown AND Apache-2.0 AND LicenseRef-scancode-other-permissive AND MIT) AND MIT AND Unlicense AND (Unlicense AND MIT AND MIT-0) AND (MIT OR Apache-2.0) AND (Apache-2.0 AND MIT) AND (Apache-2.0 AND LicenseRef-scancode-beri-hw-sw-1.0 AND MIT) AND (Apache-2.0 OR MIT) AND (Apache-2.0 AND LicenseRef-scancode-unknown) AND (Apache-2.0 AND MIT AND LicenseRef-scancode-proprietary-license) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND MIT) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND JSON) AND (Unlicense AND MIT AND JSON) AND (Apache-2.0 AND SHL-0.5 AND MIT) AND ((Apache-2.0 OR MIT) AND MIT AND Apache-2.0) AND Apache-2.0 AND (Apache-2.0 AND MIT AND (MIT OR LicenseRef-scancode-commercial-license)) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND (MIT OR LicenseRef-scancode-commercial-license)) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND LicenseRef-scancode-proprietary-license) AND (MIT AND JSON) AND (MIT AND LicenseRef-scancode-proprietary-license) AND (LicenseRef-scancode-proprietary-license AND MIT) AND (Apache-2.0 AND SHL-0.5 AND JSON) AND (Apache-2.0 AND SHL-0.5 AND MIT AND LicenseRef-scancode-proprietary-license) AND (Apache-2.0 AND SHL-0.5 AND LicenseRef-scancode-proprietary-license) AND Zlib AND LicenseRef-scancode-unknown AND (Apache-2.0 AND LicenseRef-scancode-unknown AND LicenseRef-scancode-defold-1.0 AND MIT AND LicenseRef-scancode-proprietary-license) AND (Apache-2.0 AND LicenseRef-scancode-beri-hw-sw-1.0 AND MIT AND LicenseRef-scancode-unknown) AND ((MIT OR Apache-2.0) AND LicenseRef-scancode-other-permissive AND Apache-2.0 AND MIT AND LicenseRef-scancode-unknown) AND (Apache-2.0 AND LicenseRef-scancode-beri-hw-sw-1.0 AND MIT AND JSON) AND LicenseRef-scancode-unicode AND (LicenseRef-scancode-unknown AND Unicode-3.0) AND (LicenseRef-scancode-unknown AND LicenseRef-scancode-unicode) AND (MIT AND LicenseRef-scancode-unicode AND X11) AND (MIT AND X11) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND X11) AND (Apache-2.0 AND MIT AND LicenseRef-scancode-unknown) AND BSD-3-Clause AND (MIT AND LicenseRef-scancode-unknown) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND NCSA) AND (LicenseRef-scancode-other-permissive AND MIT AND LicenseRef-scancode-proprietary-license) AND ISC AND (X11-distribute-modifications-variant AND MIT) AND (LicenseRef-scancode-unknown AND LicenseRef-scancode-proprietary-license) AND Unicode-3.0 AND (MIT AND LicenseRef-scancode-unicode AND X11-swapped) AND (Apache-2.0 AND MIT AND NCSA) AND ((Apache-2.0 OR LicenseRef-scancode-free-unknown) AND MIT AND Apache-2.0 AND BSD-3-Clause AND LicenseRef-scancode-unknown) AND (MIT AND Apache-2.0) AND (Apache-2.0 AND MIT AND Zlib) AND ((MIT OR LicenseRef-scancode-commercial-license) AND Apache-2.0 AND MIT AND Zlib AND LicenseRef-scancode-unknown) AND (ISC AND LicenseRef-scancode-unknown) AND X11 AND CC0-1.0 AND (MIT AND LicenseRef-scancode-unknown AND LicenseRef-scancode-proprietary-license) AND ((MIT OR LicenseRef-scancode-commercial-license) AND MIT) AND (LicenseRef-scancode-other-permissive AND MIT) AND CC-BY-SA-4.0 AND (Apache-2.0 AND LicenseRef-scancode-gcel-2022 AND MIT) AND (LicenseRef-scancode-unknown AND Apache-2.0 AND MIT) AND (Apache-2.0 AND MIT AND X11) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND LicenseRef-scancode-unicode AND Unicode-3.0) AND LicenseRef-scancode-unknown-license-reference AND (ISC AND Apache-2.0 AND MIT AND AGPL-3.0-only) AND (Apache-2.0 AND BSD-3-Clause AND LicenseRef-scancode-unknown AND LicenseRef-scancode-bsd-plus-mod-notice AND LicenseRef-scancode-unknown-license-reference AND MIT) AND (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT) AND (Apache-2.0 AND LLVM-exception AND MIT) AND (Apache-2.0 AND LLVM-exception AND LicenseRef-scancode-unknown) AND (Apache-2.0 AND LLVM-exception AND MIT AND LicenseRef-scancode-unknown AND GPL-2.0-only) AND (Apache-2.0 AND ISC AND MIT) AND (Apache-2.0 AND ISC AND LicenseRef-scancode-unknown AND MIT) AND (MIT OR Unlicense) AND (MIT AND (MIT OR LicenseRef-scancode-commercial-license)) AND (Apache-2.0 AND MIT AND ISC AND (Apache-2.0 OR MIT) AND LicenseRef-scancode-unknown) AND LicenseRef-scancode-proprietary-license AND ((MIT OR LicenseRef-scancode-commercial-license) AND MIT AND Vim) AND (Apache-2.0 AND MIT AND X11-distribute-modifications-variant) AND (Zlib AND (Apache-2.0 OR MIT)) AND (Apache-2.0 AND MIT AND X11 AND Zlib AND LicenseRef-scancode-unknown) AND (Apache-2.0 AND MIT AND X11-swapped AND Zlib AND LicenseRef-scancode-unknown) AND (LicenseRef-scancode-unknown AND MIT) AND (Apache-2.0 AND MIT AND LicenseRef-scancode-unknown-license-reference AND LicenseRef-scancode-unknown) AND (LicenseRef-scancode-beri-hw-sw-1.0 AND MIT AND Apache-2.0 AND LicenseRef-scancode-unknown-license-reference) AND (SHL-0.5 AND Apache-2.0 AND MIT AND LicenseRef-scancode-unknown-license-reference) AND (MIT AND (ICU AND LicenseRef-scancode-other-permissive) AND LicenseRef-scancode-unknown AND Unicode-3.0 AND ICU AND BSD-3-Clause AND LicenseRef-scancode-unknown-license-reference) AND (BSD-3-Clause AND LicenseRef-scancode-s-lab-1.0 AND LicenseRef-scancode-unknown AND NAIST-2003 AND BSD-2-Clause AND LicenseRef-scancode-proprietary-license AND LicenseRef-scancode-public-domain) AND (LicenseRef-scancode-unknown AND BSD-3-Clause) AND (MIT AND LicenseRef-scancode-other-permissive AND LicenseRef-scancode-unknown) AND (MIT AND (ICU AND LicenseRef-scancode-other-permissive)) AND ((MIT OR Apache-2.0) AND Apache-2.0 AND MIT AND X11) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND X11-swapped) AND (Apache-2.0 AND MIT AND LicenseRef-scancode-unicode) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND X11-distribute-modifications-variant AND LicenseRef-scancode-unicode) AND (LicenseRef-scancode-public-domain AND Apache-2.0 AND MIT AND LicenseRef-scancode-unknown) AND (Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND X11-distribute-modifications-variant) AND (Unlicense AND MIT AND X11-swapped) AND MPL-2.0 AND (MPL-1.0 AND MPL-2.0) AND (Unlicense AND MIT AND LicenseRef-scancode-proprietary-license) AND (MIT AND X11-distribute-modifications-variant) AND (LicenseRef-scancode-unknown AND LicenseRef-scancode-proprietary-license AND Unicode-3.0) AND (MIT AND LicenseRef-scancode-unknown AND X11) AND ((BSD-2-Clause OR Apache-2.0) AND (Apache-2.0 OR MIT)) AND (Apache-2.0 AND BSD-3-Clause AND MIT) AND (Apache-2.0 AND BSD-3-Clause AND LicenseRef-scancode-unknown AND BSD-2-Clause AND MIT) AND (Apache-2.0 AND BSD-3-Clause AND LicenseRef-scancode-unknown AND MIT AND LicenseRef-scancode-other-permissive) AND (LicenseRef-scancode-unknown AND LicenseRef-scancode-other-permissive)",
         "(AGPL-3.0-only AND MIT AND Apache-2.0) AND (MIT AND Apache-2.0) AND (Apache-2.0 AND MIT) AND Apache-2.0 AND MIT AND (Apache-2.0 AND AGPL-3.0-only) AND (Apache-2.0 AND BSD-2-Clause AND LicenseRef-scancode-protobuf AND AGPL-3.0-only) AND ISC AND (ISC AND LicenseRef-scancode-public-domain) AND (ISC AND LicenseRef-scancode-other-permissive) AND (ISC AND MIT AND Apache-2.0 AND CC-BY-4.0) AND (Apache-2.0 AND MIT AND CC-BY-4.0) AND (MIT AND Apache-2.0 AND CC-BY-4.0) AND (MIT AND CC-BY-4.0 AND Apache-2.0) AND LicenseRef-scancode-unicode",
         "(Apache-2.0 OR GPL-2.0-or-later) AND MIT AND LGPL-2.0-or-later AND Apache-2.0 AND LicenseRef-scancode-unknown AND LGPL-2.1-or-later",
         "(Apache-2.0 OR LicenseRef-scancode-free-unknown) AND MIT AND Apache-2.0 AND BSD-3-Clause AND LicenseRef-scancode-unknown",
         "(Apache-2.0 OR MIT) AND MIT AND Apache-2.0",
+        "(Apache-2.0 OR MIT) AND Zlib",
         "(BSD-2-Clause OR Apache-2.0) AND (Apache-2.0 OR MIT)",
         "(MIT OR Apache-2.0) AND AGPL-3.0-only",
-        "(MIT OR Apache-2.0) AND Apache-2.0 AND LicenseRef-scancode-unknown",
         "(MIT OR Apache-2.0) AND Apache-2.0 AND LicenseRef-scancode-unknown AND MIT",
         "(MIT OR Apache-2.0) AND Apache-2.0 AND MIT",
         "(MIT OR Apache-2.0) AND Apache-2.0 AND MIT AND LicenseRef-scancode-unicode AND Unicode-DFS-2016 AND ISC AND AGPL-3.0-only",
+        "(MIT OR Apache-2.0) AND Apache-2.0 AND MIT AND X11",
         "(MIT OR Apache-2.0) AND LGPL-2.1-or-later",
         "(MIT OR Apache-2.0) AND LicenseRef-scancode-other-permissive AND Apache-2.0 AND MIT AND LicenseRef-scancode-unknown",
         "(MIT OR Apache-2.0) AND LicenseRef-scancode-unknown",
@@ -4800,7 +4819,9 @@
         "(MIT OR LicenseRef-scancode-commercial-license) AND (MIT OR Apache-2.0)",
         "(MIT OR LicenseRef-scancode-commercial-license) AND (MIT OR Apache-2.0) AND LGPL-2.1-or-later",
         "(MIT OR LicenseRef-scancode-commercial-license) AND Apache-2.0",
+        "(MIT OR LicenseRef-scancode-commercial-license) AND Apache-2.0 AND MIT AND Zlib AND LicenseRef-scancode-unknown",
         "(MIT OR LicenseRef-scancode-commercial-license) AND MIT",
+        "(MIT OR LicenseRef-scancode-commercial-license) AND MIT AND Vim",
         "(MIT OR LicenseRef-scancode-commercial-license) AND Unlicense",
         "(MIT OR Unlicense) AND (MIT OR Apache-2.0) AND LGPL-2.1-or-later",
         "(MIT OR Unlicense) AND MIT",
@@ -4817,10 +4838,14 @@
         "Apache-2.0 AND BSD-2-Clause AND LicenseRef-scancode-protobuf",
         "Apache-2.0 AND BSD-2-Clause AND LicenseRef-scancode-protobuf AND AGPL-3.0-only",
         "Apache-2.0 AND BSD-3-Clause AND BSD-2-Clause AND MIT AND LicenseRef-scancode-unicode",
+        "Apache-2.0 AND BSD-3-Clause AND LicenseRef-scancode-unknown AND BSD-2-Clause AND MIT",
         "Apache-2.0 AND BSD-3-Clause AND LicenseRef-scancode-unknown AND CC0-1.0 AND MPL-2.0",
+        "Apache-2.0 AND BSD-3-Clause AND LicenseRef-scancode-unknown AND LicenseRef-scancode-bsd-plus-mod-notice AND LicenseRef-scancode-unknown-license-reference AND MIT",
+        "Apache-2.0 AND BSD-3-Clause AND LicenseRef-scancode-unknown AND MIT AND LicenseRef-scancode-other-permissive",
         "Apache-2.0 AND BSD-3-Clause AND MIT",
         "Apache-2.0 AND BSL-1.0",
         "Apache-2.0 AND ISC",
+        "Apache-2.0 AND ISC AND LicenseRef-scancode-unknown AND MIT",
         "Apache-2.0 AND ISC AND MIT",
         "Apache-2.0 AND LLVM-exception",
         "Apache-2.0 AND LLVM-exception AND (Apache-2.0 OR MIT)",
@@ -4828,16 +4853,16 @@
         "Apache-2.0 AND LLVM-exception AND LicenseRef-scancode-unknown",
         "Apache-2.0 AND LLVM-exception AND LicenseRef-scancode-unknown AND GPL-2.0-only",
         "Apache-2.0 AND LLVM-exception AND MIT",
-        "Apache-2.0 AND LLVM-exception AND MIT AND LicenseRef-scancode-unknown",
+        "Apache-2.0 AND LLVM-exception AND MIT AND LicenseRef-scancode-unknown AND GPL-2.0-only",
         "Apache-2.0 AND LicenseRef-scancode-beri-hw-sw-1.0 AND MIT",
         "Apache-2.0 AND LicenseRef-scancode-beri-hw-sw-1.0 AND MIT AND JSON",
         "Apache-2.0 AND LicenseRef-scancode-beri-hw-sw-1.0 AND MIT AND LicenseRef-scancode-unknown",
+        "Apache-2.0 AND LicenseRef-scancode-gcel-2022 AND MIT",
         "Apache-2.0 AND LicenseRef-scancode-gtpl-v3",
         "Apache-2.0 AND LicenseRef-scancode-gtpl-v3 AND (MIT OR Unlicense)",
         "Apache-2.0 AND LicenseRef-scancode-gtpl-v3 AND BSD-3-Clause AND LicenseRef-scancode-unknown",
         "Apache-2.0 AND LicenseRef-scancode-gtpl-v3 AND BSL-1.0 AND LicenseRef-scancode-unknown AND (MIT OR Unlicense)",
         "Apache-2.0 AND LicenseRef-scancode-unknown",
-        "Apache-2.0 AND LicenseRef-scancode-unknown AND GPL-2.0-only AND MIT",
         "Apache-2.0 AND LicenseRef-scancode-unknown AND LGPL-2.0-or-later AND LGPL-2.1-or-later",
         "Apache-2.0 AND LicenseRef-scancode-unknown AND LicenseRef-scancode-defold-1.0 AND MIT AND LicenseRef-scancode-proprietary-license",
         "Apache-2.0 AND LicenseRef-scancode-unknown AND LicenseRef-scancode-gtpl-v3",
@@ -4846,8 +4871,12 @@
         "Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND (MIT OR LicenseRef-scancode-commercial-license)",
         "Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND JSON",
         "Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND LicenseRef-scancode-proprietary-license",
+        "Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND LicenseRef-scancode-unicode AND Unicode-3.0",
         "Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND NCSA",
         "Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND X11",
+        "Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND X11-distribute-modifications-variant",
+        "Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND X11-distribute-modifications-variant AND LicenseRef-scancode-unicode",
+        "Apache-2.0 AND LicenseRef-scancode-unknown AND MIT AND X11-swapped",
         "Apache-2.0 AND LicenseRef-scancode-unknown-license-reference AND MIT AND (Apache-2.0 OR MIT)",
         "Apache-2.0 AND LicenseRef-scancode-unknown-license-reference AND MIT AND LicenseRef-scancode-unicode",
         "Apache-2.0 AND MIT",
@@ -4862,6 +4891,11 @@
         "Apache-2.0 AND MIT AND LicenseRef-scancode-unknown",
         "Apache-2.0 AND MIT AND LicenseRef-scancode-unknown-license-reference AND LicenseRef-scancode-unknown",
         "Apache-2.0 AND MIT AND LicenseRef-scancode-warranty-disclaimer AND LicenseRef-scancode-public-domain",
+        "Apache-2.0 AND MIT AND NCSA",
+        "Apache-2.0 AND MIT AND X11",
+        "Apache-2.0 AND MIT AND X11 AND Zlib AND LicenseRef-scancode-unknown",
+        "Apache-2.0 AND MIT AND X11-distribute-modifications-variant",
+        "Apache-2.0 AND MIT AND X11-swapped AND Zlib AND LicenseRef-scancode-unknown",
         "Apache-2.0 AND MIT AND Zlib",
         "Apache-2.0 AND SHL-0.5 AND JSON",
         "Apache-2.0 AND SHL-0.5 AND LicenseRef-scancode-proprietary-license",
@@ -4875,10 +4909,8 @@
         "BSD-2-Clause AND LicenseRef-scancode-unknown AND MIT",
         "BSD-3-Clause",
         "BSD-3-Clause AND Apache-2.0 AND BSD-2-Clause AND LicenseRef-scancode-unknown AND CC0-1.0",
+        "BSD-3-Clause AND LicenseRef-scancode-s-lab-1.0 AND LicenseRef-scancode-unknown AND NAIST-2003 AND BSD-2-Clause AND LicenseRef-scancode-proprietary-license AND LicenseRef-scancode-public-domain",
         "BSD-3-Clause AND LicenseRef-scancode-unknown",
-        "BSD-3-Clause AND LicenseRef-scancode-unknown AND LicenseRef-scancode-unknown-license-reference",
-        "BSD-3-Clause AND LicenseRef-scancode-unknown AND LicenseRef-scancode-warranty-disclaimer AND BSD-2-Clause AND LicenseRef-scancode-public-domain",
-        "BSD-3-Clause AND LicenseRef-scancode-unknown AND MIT",
         "BSD-3-Clause AND LicenseRef-scancode-unknown-license-reference AND ISC AND Apache-2.0 AND MIT AND LicenseRef-scancode-unknown",
         "BSD-3-Clause AND MIT",
         "BSD-3-Clause AND MIT AND (MIT OR Apache-2.0) AND Apache-2.0 AND LicenseRef-scancode-unicode",
@@ -4887,7 +4919,6 @@
         "CC-BY-SA-4.0",
         "CC-BY-SA-4.0 AND Apache-2.0 AND MIT",
         "CC0-1.0",
-        "CC0-1.0 AND LicenseRef-scancode-unknown",
         "ICU",
         "ICU AND BSD-3-Clause",
         "ISC",
@@ -4897,15 +4928,17 @@
         "ISC AND LicenseRef-scancode-other-permissive",
         "ISC AND LicenseRef-scancode-public-domain",
         "ISC AND LicenseRef-scancode-unknown",
-        "ISC AND LicenseRef-scancode-unknown AND MIT",
         "ISC AND LicenseRef-scancode-unknown-license-reference",
         "ISC AND LicenseRef-scancode-x11-acer",
         "ISC AND MIT AND Apache-2.0 AND CC-BY-4.0",
         "ISC AND MIT AND Apache-2.0 AND LicenseRef-scancode-unicode",
+        "LicenseRef-scancode-beri-hw-sw-1.0 AND MIT AND Apache-2.0 AND LicenseRef-scancode-unknown-license-reference",
         "LicenseRef-scancode-gtpl-v3 AND (Apache-2.0 OR MIT)",
         "LicenseRef-scancode-gtpl-v3 AND (MIT OR Apache-2.0)",
         "LicenseRef-scancode-gtpl-v3 AND Apache-2.0",
+        "LicenseRef-scancode-other-permissive AND MIT",
         "LicenseRef-scancode-other-permissive AND MIT AND LicenseRef-scancode-proprietary-license",
+        "LicenseRef-scancode-proprietary-license",
         "LicenseRef-scancode-proprietary-license AND MIT",
         "LicenseRef-scancode-protobuf AND MIT AND Apache-2.0",
         "LicenseRef-scancode-public-domain",
@@ -4913,24 +4946,27 @@
         "LicenseRef-scancode-unicode",
         "LicenseRef-scancode-unknown",
         "LicenseRef-scancode-unknown AND (MIT OR Unlicense)",
-        "LicenseRef-scancode-unknown AND Apache-2.0",
         "LicenseRef-scancode-unknown AND Apache-2.0 AND (MIT OR Apache-2.0) AND MIT",
         "LicenseRef-scancode-unknown AND Apache-2.0 AND LLVM-exception AND MIT",
         "LicenseRef-scancode-unknown AND Apache-2.0 AND LicenseRef-scancode-gtpl-v3 AND LLVM-exception AND MIT",
         "LicenseRef-scancode-unknown AND Apache-2.0 AND MIT",
         "LicenseRef-scancode-unknown AND Apache-2.0 AND MIT AND (MIT OR Apache-2.0)",
+        "LicenseRef-scancode-unknown AND BSD-3-Clause",
+        "LicenseRef-scancode-unknown AND LicenseRef-scancode-other-permissive",
+        "LicenseRef-scancode-unknown AND LicenseRef-scancode-proprietary-license",
+        "LicenseRef-scancode-unknown AND LicenseRef-scancode-proprietary-license AND Unicode-3.0",
         "LicenseRef-scancode-unknown AND LicenseRef-scancode-unicode",
         "LicenseRef-scancode-unknown AND LicenseRef-scancode-x11-xconsortium-veillard",
         "LicenseRef-scancode-unknown AND MIT",
-        "LicenseRef-scancode-unknown AND MIT AND LicenseRef-scancode-unicode",
-        "LicenseRef-scancode-unknown AND MIT AND Zlib",
         "LicenseRef-scancode-unknown AND Unicode-3.0",
         "LicenseRef-scancode-unknown AND Unlicense",
         "LicenseRef-scancode-unknown AND X11",
         "LicenseRef-scancode-unknown-license-reference",
         "MIT",
         "MIT AND (Apache-2.0 OR MIT)",
-        "MIT AND (MIT AND ISC) AND LicenseRef-scancode-unknown AND (Apache-2.0 AND LicenseRef-scancode-gtpl-v3) AND (Apache-2.0 AND BSD-3-Clause AND LicenseRef-scancode-unknown AND CC0-1.0 AND MPL-2.0) AND (MPL-2.0 AND LicenseRef-scancode-free-unknown) AND (MPL-2.0 AND LicenseRef-scancode-unknown AND Zlib) AND (Apache-2.0 AND LicenseRef-scancode-gtpl-v3 AND BSD-3-Clause AND LicenseRef-scancode-unknown) AND (Apache-2.0 AND ISC) AND Apache-2.0 AND (LicenseRef-scancode-gtpl-v3 AND Apache-2.0) AND BSD-3-Clause AND CC0-1.0 AND ISC AND (ISC AND (ISC AND LicenseRef-scancode-proprietary-license)) AND (ISC AND LicenseRef-scancode-unknown-license-reference) AND (ISC AND LicenseRef-scancode-x11-acer) AND (pkgconf AND LicenseRef-scancode-unknown AND LicenseRef-scancode-warranty-disclaimer) AND (MIT OR Apache-2.0) AND (MIT AND LicenseRef-scancode-proprietary-license) AND (Apache-2.0 OR MIT) AND (MIT AND LicenseRef-scancode-unknown) AND (Apache-2.0 AND MIT) AND ((MIT OR Apache-2.0) AND Zlib) AND ((MIT OR Apache-2.0) AND AGPL-3.0-only) AND (MIT AND Apache-2.0) AND (0BSD AND (MIT OR Apache-2.0) AND Apache-2.0) AND (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT) AND (Zlib AND (Apache-2.0 OR MIT)) AND (Unlicense AND MIT) AND (MPL-2.0 AND (MPL-2.0 AND LicenseRef-scancode-free-unknown)) AND (MPL-2.0 AND LicenseRef-scancode-unknown) AND MPL-2.0 AND (LicenseRef-scancode-unknown AND X11) AND (Unicode-3.0 AND LicenseRef-scancode-unicode) AND (LicenseRef-scancode-unknown AND Unicode-3.0) AND LicenseRef-scancode-unicode AND Zlib AND (0BSD AND (MIT OR Apache-2.0)) AND Unlicense",
+        "MIT AND (ICU AND LicenseRef-scancode-other-permissive)",
+        "MIT AND (ICU AND LicenseRef-scancode-other-permissive) AND LicenseRef-scancode-unknown AND Unicode-3.0 AND ICU AND BSD-3-Clause AND LicenseRef-scancode-unknown-license-reference",
+        "MIT AND (MIT AND ISC) AND LicenseRef-scancode-unknown AND (Apache-2.0 AND LicenseRef-scancode-gtpl-v3) AND (Apache-2.0 AND BSD-3-Clause AND LicenseRef-scancode-unknown AND CC0-1.0 AND MPL-2.0) AND (MPL-2.0 AND LicenseRef-scancode-free-unknown) AND (MPL-2.0 AND LicenseRef-scancode-unknown AND Zlib) AND (Apache-2.0 AND LicenseRef-scancode-gtpl-v3 AND BSD-3-Clause AND LicenseRef-scancode-unknown) AND (Apache-2.0 AND ISC) AND Apache-2.0 AND (LicenseRef-scancode-gtpl-v3 AND Apache-2.0) AND BSD-3-Clause AND CC0-1.0 AND ISC AND (ISC AND (ISC AND LicenseRef-scancode-proprietary-license)) AND (ISC AND LicenseRef-scancode-unknown-license-reference) AND (ISC AND LicenseRef-scancode-x11-acer) AND (pkgconf AND LicenseRef-scancode-unknown AND LicenseRef-scancode-warranty-disclaimer) AND (MIT OR Apache-2.0) AND (MIT AND LicenseRef-scancode-proprietary-license) AND (Apache-2.0 OR MIT) AND (MIT AND LicenseRef-scancode-unknown) AND (Apache-2.0 AND MIT) AND ((MIT OR Apache-2.0) AND Zlib) AND ((MIT OR Apache-2.0) AND AGPL-3.0-only) AND (MIT AND Apache-2.0) AND (0BSD AND (MIT OR Apache-2.0) AND Apache-2.0) AND (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT) AND (Zlib AND (Apache-2.0 OR MIT)) AND (Unlicense AND MIT) AND (MPL-2.0 AND (MPL-2.0 AND LicenseRef-scancode-free-unknown)) AND (MPL-2.0 AND LicenseRef-scancode-unknown) AND MPL-2.0 AND (LicenseRef-scancode-unknown AND X11) AND (Unicode-3.0 AND LicenseRef-scancode-unicode) AND (LicenseRef-scancode-unknown AND Unicode-3.0) AND LicenseRef-scancode-unicode AND Zlib AND (0BSD AND (MIT OR Apache-2.0)) AND Unlicense AND ((Apache-2.0 OR MIT) AND Zlib)",
         "MIT AND (MIT OR LicenseRef-scancode-commercial-license)",
         "MIT AND (MIT OR Unlicense)",
         "MIT AND (MIT OR Unlicense) AND Apache-2.0 AND (Apache-2.0 OR LicenseRef-scancode-free-unknown)",
@@ -4952,15 +4988,14 @@
         "MIT AND LicenseRef-scancode-proprietary-license AND Apache-2.0",
         "MIT AND LicenseRef-scancode-unicode AND (MIT OR Unlicense)",
         "MIT AND LicenseRef-scancode-unicode AND X11",
+        "MIT AND LicenseRef-scancode-unicode AND X11-swapped",
         "MIT AND LicenseRef-scancode-unknown",
         "MIT AND LicenseRef-scancode-unknown AND (MIT OR Unlicense)",
-        "MIT AND LicenseRef-scancode-unknown AND Apache-2.0",
-        "MIT AND LicenseRef-scancode-unknown AND ICU AND BSD-3-Clause AND LicenseRef-scancode-unknown-license-reference",
-        "MIT AND LicenseRef-scancode-unknown AND LicenseRef-scancode-unicode",
-        "MIT AND LicenseRef-scancode-unknown AND Vim",
-        "MIT AND LicenseRef-scancode-unknown AND Zlib",
+        "MIT AND LicenseRef-scancode-unknown AND LicenseRef-scancode-proprietary-license",
+        "MIT AND LicenseRef-scancode-unknown AND X11",
         "MIT AND MPL-2.0",
         "MIT AND X11",
+        "MIT AND X11-distribute-modifications-variant",
         "MIT AND Zlib",
         "MIT OR Apache-2.0",
         "MIT OR LicenseRef-scancode-commercial-license",
@@ -4974,14 +5009,18 @@
         "MPL-2.0 AND LicenseRef-scancode-unknown AND Zlib",
         "NAIST-2003",
         "SHL-0.5 AND Apache-2.0",
+        "SHL-0.5 AND Apache-2.0 AND MIT AND LicenseRef-scancode-unknown-license-reference",
         "Unicode-3.0",
         "Unicode-3.0 AND LicenseRef-scancode-unicode",
         "Unlicense",
         "Unlicense AND LicenseRef-scancode-public-domain AND LicenseRef-scancode-unknown AND LicenseRef-scancode-proprietary-license",
         "Unlicense AND MIT",
         "Unlicense AND MIT AND JSON",
-        "Unlicense AND MIT AND LicenseRef-scancode-unknown",
+        "Unlicense AND MIT AND LicenseRef-scancode-proprietary-license",
         "Unlicense AND MIT AND MIT-0",
+        "Unlicense AND MIT AND X11-swapped",
+        "X11",
+        "X11-distribute-modifications-variant AND MIT",
         "Zlib",
         "Zlib AND (Apache-2.0 OR MIT)",
         "Zlib AND Apache-2.0 AND MIT",
@@ -5037,7 +5076,7 @@
         "archiveSha256": "1e943a2ea9e589a19c6f5e80ac1c8fda287050914f93e45e7e7b0ee2a247324a",
         "provenanceSha256": "f004954dcc2b6510fa69e0134cb4866160f2a0113c4a67b79f0aade5a9b47618",
         "registrySignatureSha256": "9347c515c2ecae9379c5b6c4fb13f4f9c4a5b4c7930164eb646fe40c9554d4e6",
-        "scanSha256": "141531445be89cb9d93105e0ea9350c46368f4764479c5e2fae3403d14a00c6f"
+        "scanSha256": "bc9d4b35fb4f4140239c69692b80acf34e9dba2241b1d0085d32b40298aa0576"
       },
       "registryUrl": "https://registry.npmjs.org/@hadden-industries/markdown-quality-win32-x64/-/markdown-quality-win32-x64-3.0.4.tgz",
       "sourceReference": "https://github.com/Hadden-Industries/markdown-quality.git",
@@ -16045,9 +16084,9 @@
     },
     {
       "dependencyPath": "node_modules/bcp-47",
-      "artifactId": "3d422b18d63d85b9f10864537af0fad6e26860a3fd842ab90599c9e8fdeb8baa",
+      "artifactId": "a3f9420271eebfd16d9f5120b2db6f58058d1ff5a872de2b9668bc3e48ef0c50",
       "name": "bcp-47",
-      "version": "2.1.2",
+      "version": "3.0.0",
       "relationship": "EXTERNAL_RUNTIME_DEPENDENCY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
@@ -16074,9 +16113,9 @@
         {
           "path": "package/readme.md",
           "kind": "README_ATTRIBUTION",
-          "sha256": "19acbb6f776030043df4243ffbe3785af943378663a4dcd92898c857c8b57e3f",
-          "blobSha256": "19acbb6f776030043df4243ffbe3785af943378663a4dcd92898c857c8b57e3f",
-          "blobPath": "blobs/sha256/19/19acbb6f776030043df4243ffbe3785af943378663a4dcd92898c857c8b57e3f"
+          "sha256": "9fd363456c572bd09fefa14251ea86c8f42a9e083df9ce354be3a795f462bc48",
+          "blobSha256": "9fd363456c572bd09fefa14251ea86c8f42a9e083df9ce354be3a795f462bc48",
+          "blobPath": "blobs/sha256/9f/9fd363456c572bd09fefa14251ea86c8f42a9e083df9ce354be3a795f462bc48"
         }
       ],
       "externalLicenseEvidence": [],
@@ -16087,12 +16126,12 @@
         "scan": "VERIFIED"
       },
       "artifactEvidence": {
-        "archiveSha256": "7d0bdba1c8b8c8d73e4450240d2cb9aeee3365c3f0032b2a4272d7eff1e63ba4",
-        "provenanceSha256": "dea8a195563407a3975b5e7d0cca48f4b9a21c18380de9b26cdfedee64fca42f",
-        "registrySignatureSha256": "3ad96570dd85eab88d1b0bdd4c9a75cd9c244d2935a993499d8d3cea3b0834f1",
-        "scanSha256": "2a93d79be7331c2f403cbaa450903ad7622a92b5ebc16bb037b3a194b02f8d3e"
+        "archiveSha256": "f80228d46a2368f4a53a503c5f7cffcae630e1863839c38f980944d1bc8f9796",
+        "provenanceSha256": "3c70d6728de4374206817378afe7dc9526f9596d0c3189be0ed8a59108a07417",
+        "registrySignatureSha256": "14b494684a3050af4f577acbbaeee002c7ee1efa01b11dd15de82c0cdd9385c2",
+        "scanSha256": "26af3502737ab4a4ef621cfab724a25b46783e33c2d3f1588f2d425c968f4f47"
       },
-      "registryUrl": "https://registry.npmjs.org/bcp-47/-/bcp-47-2.1.2.tgz",
+      "registryUrl": "https://registry.npmjs.org/bcp-47/-/bcp-47-3.0.0.tgz",
       "sourceReference": "wooorm/bcp-47",
       "sourceUrl": "https://github.com/wooorm/bcp-47",
       "packageAuthor": "Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)",
@@ -19237,9 +19276,9 @@
     },
     {
       "dependencyPath": "node_modules/eslint",
-      "artifactId": "9fcc796b391fd6f996d9d3b693d9dc5a3526265b997e972553c8f21f801fda8a",
+      "artifactId": "c711acc7d40c48729f7bfe037be34b6a3175422972e6e2de6ed1ac6d0549b5f9",
       "name": "eslint",
-      "version": "10.15.0",
+      "version": "10.16.0",
       "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
@@ -19267,9 +19306,9 @@
         {
           "path": "package/README.md",
           "kind": "README_ATTRIBUTION",
-          "sha256": "53b7d752a5b3b5d6f0cac95af9e49e10b7a9808c2ad7d811e05aecfc484d38a4",
-          "blobSha256": "53b7d752a5b3b5d6f0cac95af9e49e10b7a9808c2ad7d811e05aecfc484d38a4",
-          "blobPath": "blobs/sha256/53/53b7d752a5b3b5d6f0cac95af9e49e10b7a9808c2ad7d811e05aecfc484d38a4"
+          "sha256": "2512e393ec6610427a3534d757a6730febaf5a13e8794c862f5f047c40c21554",
+          "blobSha256": "2512e393ec6610427a3534d757a6730febaf5a13e8794c862f5f047c40c21554",
+          "blobPath": "blobs/sha256/25/2512e393ec6610427a3534d757a6730febaf5a13e8794c862f5f047c40c21554"
         }
       ],
       "externalLicenseEvidence": [],
@@ -19280,12 +19319,12 @@
         "scan": "VERIFIED"
       },
       "artifactEvidence": {
-        "archiveSha256": "d9ff7ff3dc2bb37eeb552b4680160788fe48717507654bc7eca89f97161c9f31",
-        "provenanceSha256": "fe6f0c2fd905227f47b5c18ab3d1ed1d54057fb01dec718fc82599c57edb72dc",
-        "registrySignatureSha256": "565f22de3eb703a09f7ba6321e782889c4b1ad1d10dce18bb35ca9e8bca63710",
-        "scanSha256": "9126b89e602360efed539120ff3ef65f6059be713ace85b36cf509cb7514bcde"
+        "archiveSha256": "b919048c47790fc2e0c2f9e7bf8929b679907157c555b82c2bb285730d728816",
+        "provenanceSha256": "f627816a5bf338363ddd6c003b99194f3f38e6aa580881d0c7f3e7ed5688bbd3",
+        "registrySignatureSha256": "aff092f423d12b4440857b1e4703fbf717e3465ed5f13037b6bfa04b50c17dd3",
+        "scanSha256": "6ae543286b6d5a9e4907244a6711d7e2e31ca4d7f4d9ae7756c1f0eb97dec1d6"
       },
-      "registryUrl": "https://registry.npmjs.org/eslint/-/eslint-10.15.0.tgz",
+      "registryUrl": "https://registry.npmjs.org/eslint/-/eslint-10.16.0.tgz",
       "sourceReference": "eslint/eslint",
       "sourceUrl": "https://github.com/eslint/eslint",
       "packageAuthor": "Nicholas C. Zakas <nicholas+npm@nczconsulting.com>",
@@ -19301,9 +19340,9 @@
     },
     {
       "dependencyPath": "node_modules/eslint-config-prettier",
-      "artifactId": "64c63ef890a07c28c7e8c4a18c3790ea476d52b6e5f23814aaad72b82970875a",
+      "artifactId": "c57cac76cd2b49ece0af9d943ff486967f768c6569eb8024f4e74d4531514133",
       "name": "eslint-config-prettier",
-      "version": "10.1.8",
+      "version": "10.1.9",
       "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
@@ -19330,9 +19369,9 @@
         {
           "path": "package/README.md",
           "kind": "README_ATTRIBUTION",
-          "sha256": "769c4a162f9faf92db08ef114203c154810d95e182bec8e7ee650804c102b403",
-          "blobSha256": "769c4a162f9faf92db08ef114203c154810d95e182bec8e7ee650804c102b403",
-          "blobPath": "blobs/sha256/76/769c4a162f9faf92db08ef114203c154810d95e182bec8e7ee650804c102b403"
+          "sha256": "5656ec5d64b0875710a215878293779ced578542f4f82ab94f425cfe5b21e771",
+          "blobSha256": "5656ec5d64b0875710a215878293779ced578542f4f82ab94f425cfe5b21e771",
+          "blobPath": "blobs/sha256/56/5656ec5d64b0875710a215878293779ced578542f4f82ab94f425cfe5b21e771"
         }
       ],
       "externalLicenseEvidence": [],
@@ -19343,12 +19382,12 @@
         "scan": "VERIFIED"
       },
       "artifactEvidence": {
-        "archiveSha256": "00418907fba7ac8601a91107eb8aa11dce1b6e4cd5082f92e4adb80f7b70a281",
-        "provenanceSha256": "d6936c57b2211746a703d92fd2d49f9169a84752fe95474a4b5ccc99146851b0",
-        "registrySignatureSha256": "bc3e7defb37334e9e3d677f0a5ee68663deb530e41da1a0e2c0b5a871a2a40bb",
-        "scanSha256": "82606c0058d0281c3a25903ca82c635b66028a5c7c6b4da3715ba11e6b3e8c87"
+        "archiveSha256": "9456fd87ec407d2bd37036430fbec947eac35f6bc9446af43390f39d66d62248",
+        "provenanceSha256": "d55a38c1f54f1dbe391813cce3bf241b215882f58a3416d60750eb17acd2d3d1",
+        "registrySignatureSha256": "76266fed4e9089c9a58f7d9c78e9f5132c7bb950ebb69ade680086cd4d92fe1e",
+        "scanSha256": "e79edbb1b80ef202e044c097d938269a001c842dada61e1152f80499e6d5c7e7"
       },
-      "registryUrl": "https://registry.npmjs.org/eslint-config-prettier/-/eslint-config-prettier-10.1.8.tgz",
+      "registryUrl": "https://registry.npmjs.org/eslint-config-prettier/-/eslint-config-prettier-10.1.9.tgz",
       "sourceReference": "prettier/eslint-config-prettier",
       "sourceUrl": "https://github.com/prettier/eslint-config-prettier",
       "packageAuthor": "Simon Lydell",
@@ -43548,7 +43587,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "04f25b704b40836014e678e8cd3bd91507661f69ee959f109792b5fa136ff205"
+          "sha256": "050f383a5a57c2225811ff4dccc931c0b079e4c55a103533fc6313f6ddc6820b"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -43586,7 +43625,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "04f25b704b40836014e678e8cd3bd91507661f69ee959f109792b5fa136ff205"
+          "sha256": "050f383a5a57c2225811ff4dccc931c0b079e4c55a103533fc6313f6ddc6820b"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -43624,7 +43663,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "04f25b704b40836014e678e8cd3bd91507661f69ee959f109792b5fa136ff205"
+          "sha256": "050f383a5a57c2225811ff4dccc931c0b079e4c55a103533fc6313f6ddc6820b"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -43662,7 +43701,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "04f25b704b40836014e678e8cd3bd91507661f69ee959f109792b5fa136ff205"
+          "sha256": "050f383a5a57c2225811ff4dccc931c0b079e4c55a103533fc6313f6ddc6820b"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -43700,7 +43739,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "04f25b704b40836014e678e8cd3bd91507661f69ee959f109792b5fa136ff205"
+          "sha256": "050f383a5a57c2225811ff4dccc931c0b079e4c55a103533fc6313f6ddc6820b"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -43738,7 +43777,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "04f25b704b40836014e678e8cd3bd91507661f69ee959f109792b5fa136ff205"
+          "sha256": "050f383a5a57c2225811ff4dccc931c0b079e4c55a103533fc6313f6ddc6820b"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -43776,7 +43815,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "04f25b704b40836014e678e8cd3bd91507661f69ee959f109792b5fa136ff205"
+          "sha256": "050f383a5a57c2225811ff4dccc931c0b079e4c55a103533fc6313f6ddc6820b"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -44602,11 +44641,11 @@
         },
         {
           "path": "package.json",
-          "sha256": "46dd6c503145e611d7de4779563c3cfd53237603d630c7122c3a88c15ce5e407"
+          "sha256": "dcfb5dabc4bc3dd05b20298ed68f3d0114c16e8e797a1d28f4d2b6e7388077e3"
         },
         {
           "path": "package-lock.json",
-          "sha256": "b5a344cbf0f56bf56f2caea54a5c24f5268d7d513f9c2f776a1366c7fad1fd93"
+          "sha256": "1340142e153cb10af59aa85ffc26e45f93cc4a872f85ff2120303d87d71fb705"
         }
       ],
       "treeEvidence": null,

@@ -51,7 +51,7 @@ jobs:
     if: ${{ github.event_name == 'workflow_dispatch' }}
     needs: third_party_evidence_registry_keys
     runs-on: ${{ matrix.os.runner }}
-    timeout-minutes: 120
+    timeout-minutes: ${{ matrix.os.job_timeout }}
     permissions:
       contents: read
     defaults:
@@ -66,11 +66,15 @@ jobs:
             runner: ubuntu-26.04
             shell: bash
             platform: linux
+            job_timeout: 120
+            acquisition_timeout: 120
             scancode_command: .release/tools/scancode/scancode-toolkit-v32.5.0/venv/bin/scancode
           - id: windows
             runner: windows-2025-vs2026
             shell: pwsh
             platform: windows
+            job_timeout: 240
+            acquisition_timeout: 210
             scancode_command: .release/tools/scancode/scancode-toolkit-v32.5.0/venv/Scripts/scancode.exe
         shard:
           [
@@ -106,6 +110,8 @@ jobs:
             29,
             30,
             31,
+            32,
+            33,
           ]
     steps:
       - name: Check out the default branch
@@ -151,8 +157,8 @@ jobs:
         env:
           EVIDENCE_SHARD_INDEX: ${{ matrix.shard }}
           SCANCODE_COMMAND: ${{ matrix.os.scancode_command }}
-        run: node util/acquire-npm-package-evidence.mjs --shard-count=32 --shard-index-env=EVIDENCE_SHARD_INDEX --output=.release/evidence-shard --scancode-env=SCANCODE_COMMAND --registry-keys=.release/registry-keys/npm-registry-keys.json
-        timeout-minutes: 60
+        run: node util/acquire-npm-package-evidence.mjs --shard-count=34 --shard-index-env=EVIDENCE_SHARD_INDEX --output=.release/evidence-shard --scancode-env=SCANCODE_COMMAND --registry-keys=.release/registry-keys/npm-registry-keys.json
+        timeout-minutes: ${{ matrix.os.acquisition_timeout }}
       - name: Retain the independently verifiable shard for aggregation
         uses: ./.github/actions/retain-artifact
         with:

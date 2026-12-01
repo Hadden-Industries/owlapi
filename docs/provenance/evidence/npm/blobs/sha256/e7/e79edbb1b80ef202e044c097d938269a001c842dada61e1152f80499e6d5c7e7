@@ -1,5 +1,5 @@
 {
-  "artifactId": "64c63ef890a07c28c7e8c4a18c3790ea476d52b6e5f23814aaad72b82970875a",
+  "artifactId": "c57cac76cd2b49ece0af9d943ff486967f768c6569eb8024f4e74d4531514133",
   "evidence": {
     "archiveCoverage": {
       "authenticatedFileCount": 11,
@@ -8,14 +8,14 @@
       "omittedFiles": [],
       "reportedFileCount": 11
     },
-    "artifactId": "64c63ef890a07c28c7e8c4a18c3790ea476d52b6e5f23814aaad72b82970875a",
+    "artifactId": "c57cac76cd2b49ece0af9d943ff486967f768c6569eb8024f4e74d4531514133",
     "dependencies": [
       {
         "datafile_path": "package/package.json",
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": ">=7.0.0",
-        "for_package_purl": "pkg:npm/eslint-config-prettier@10.1.8",
+        "for_package_purl": "pkg:npm/eslint-config-prettier@10.1.9",
         "is_direct": true,
         "is_optional": false,
         "is_pinned": false,
@@ -42,7 +42,7 @@
         "extension": ".json",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/eslint-config-prettier@10.1.8"
+          "pkg:npm/eslint-config-prettier@10.1.9"
         ],
         "holders": [],
         "is_archive": false,
@@ -60,7 +60,7 @@
             "matches": [
               {
                 "end_line": 13,
-                "from_file": "64c63ef890a07c28c7e8c4a18c3790ea476d52b6e5f23814aaad72b82970875a/package/package.json",
+                "from_file": "c57cac76cd2b49ece0af9d943ff486967f768c6569eb8024f4e74d4531514133/package/package.json",
                 "license_expression": "mit",
                 "license_expression_spdx": "MIT",
                 "match_coverage": 100,
@@ -76,11 +76,11 @@
             ]
           }
         ],
-        "md5": "9115ec83256f61b1aa2b11f9f0baf836",
+        "md5": "4b53417f0aae2a9d6c28cb4a5be603d7",
         "name": "package.json",
         "package_data": [
           {
-            "api_data_url": "https://registry.npmjs.org/eslint-config-prettier/10.1.8",
+            "api_data_url": "https://registry.npmjs.org/eslint-config-prettier/10.1.9",
             "bug_tracking_url": null,
             "code_view_url": null,
             "copyright": null,
@@ -101,7 +101,7 @@
               }
             ],
             "description": "Turns off all rules that are unnecessary or might conflict with Prettier.",
-            "download_url": "https://registry.npmjs.org/eslint-config-prettier/-/eslint-config-prettier-10.1.8.tgz",
+            "download_url": "https://registry.npmjs.org/eslint-config-prettier/-/eslint-config-prettier-10.1.9.tgz",
             "extra_data": {},
             "extracted_license_statement": "- MIT\n",
             "file_references": [],
@@ -124,7 +124,7 @@
                 "matches": [
                   {
                     "end_line": 1,
-                    "from_file": "64c63ef890a07c28c7e8c4a18c3790ea476d52b6e5f23814aaad72b82970875a/package/package.json",
+                    "from_file": "c57cac76cd2b49ece0af9d943ff486967f768c6569eb8024f4e74d4531514133/package/package.json",
                     "license_expression": "mit",
                     "license_expression_spdx": "MIT",
                     "match_coverage": 100,
@@ -164,10 +164,10 @@
               }
             ],
             "primary_language": "JavaScript",
-            "purl": "pkg:npm/eslint-config-prettier@10.1.8",
+            "purl": "pkg:npm/eslint-config-prettier@10.1.9",
             "qualifiers": {},
             "release_date": null,
-            "repository_download_url": "https://registry.npmjs.org/eslint-config-prettier/-/eslint-config-prettier-10.1.8.tgz",
+            "repository_download_url": "https://registry.npmjs.org/eslint-config-prettier/-/eslint-config-prettier-10.1.9.tgz",
             "repository_homepage_url": "https://www.npmjs.com/package/eslint-config-prettier",
             "sha1": null,
             "sha256": null,
@@ -177,16 +177,16 @@
             "subpath": null,
             "type": "npm",
             "vcs_url": "https://github.com/prettier/eslint-config-prettier",
-            "version": "10.1.8"
+            "version": "10.1.9"
           }
         ],
         "path": "package/package.json",
         "percentage_of_license_text": 1.57,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "6a8e3d323bcd66ce15bdf565bd5e08634758077d",
-        "sha1_git": "20fd2b8b336f8c75916b0e74fd2edd53ebeb177d",
-        "sha256": "386eca0aabeab05b7d8547311688b807b6e93474f1b1f3896b5ca58bc900b5c8",
+        "sha1": "154577bc42e5add0a54d396feab7ba105c4dedee",
+        "sha1_git": "4d1923e09063cdcb585e886dbf4cd0b38fa2dbb6",
+        "sha256": "d58fcedba782308e4b4cf93f2743a7ca98b08d6f9bfaa65a6d09a5f1c0d66c93",
         "size": 1178,
         "size_count": 0,
         "type": "file"
@@ -207,7 +207,7 @@
         "extension": "",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/eslint-config-prettier@10.1.8"
+          "pkg:npm/eslint-config-prettier@10.1.9"
         ],
         "holders": [
           {
@@ -231,7 +231,7 @@
             "matches": [
               {
                 "end_line": 1,
-                "from_file": "64c63ef890a07c28c7e8c4a18c3790ea476d52b6e5f23814aaad72b82970875a/package/LICENSE",
+                "from_file": "c57cac76cd2b49ece0af9d943ff486967f768c6569eb8024f4e74d4531514133/package/LICENSE",
                 "license_expression": "mit",
                 "license_expression_spdx": "MIT",
                 "match_coverage": 100,
@@ -246,7 +246,7 @@
               },
               {
                 "end_line": 21,
-                "from_file": "64c63ef890a07c28c7e8c4a18c3790ea476d52b6e5f23814aaad72b82970875a/package/LICENSE",
+                "from_file": "c57cac76cd2b49ece0af9d943ff486967f768c6569eb8024f4e74d4531514133/package/LICENSE",
                 "license_expression": "mit",
                 "license_expression_spdx": "MIT",
                 "match_coverage": 100,
@@ -286,7 +286,7 @@
         "extension": ".md",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/eslint-config-prettier@10.1.8"
+          "pkg:npm/eslint-config-prettier@10.1.9"
         ],
         "holders": [],
         "is_archive": false,
@@ -304,7 +304,7 @@
             "matches": [
               {
                 "end_line": 875,
-                "from_file": "64c63ef890a07c28c7e8c4a18c3790ea476d52b6e5f23814aaad72b82970875a/package/README.md",
+                "from_file": "c57cac76cd2b49ece0af9d943ff486967f768c6569eb8024f4e74d4531514133/package/README.md",
                 "license_expression": "mit",
                 "license_expression_spdx": "MIT",
                 "match_coverage": 100,
@@ -320,17 +320,17 @@
             ]
           }
         ],
-        "md5": "1a66a02b1589599fc8b33c3bafc95e09",
+        "md5": "d6851e5b2ccf4c45f0148e973639f103",
         "name": "README.md",
         "package_data": [],
         "path": "package/README.md",
         "percentage_of_license_text": 0.07,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "663e23aadf9a344a4234f019781eee6f9d73637b",
-        "sha1_git": "2bdb30c30ebc4ec51c2108ed1c6b5256af412b6c",
-        "sha256": "769c4a162f9faf92db08ef114203c154810d95e182bec8e7ee650804c102b403",
-        "size": 31419,
+        "sha1": "418728f1557fdd6d254ee10db1dca446be472722",
+        "sha1_git": "4bc33f2211efe240c4e55217bb39d6c38aecc7e8",
+        "sha256": "5656ec5d64b0875710a215878293779ced578542f4f82ab94f425cfe5b21e771",
+        "size": 31475,
         "size_count": 0,
         "type": "file"
       },
@@ -344,7 +344,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/eslint-config-prettier@10.1.8"
+          "pkg:npm/eslint-config-prettier@10.1.9"
         ],
         "holders": [],
         "is_archive": false,
@@ -379,7 +379,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/eslint-config-prettier@10.1.8"
+          "pkg:npm/eslint-config-prettier@10.1.9"
         ],
         "holders": [],
         "is_archive": false,
@@ -414,7 +414,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/eslint-config-prettier@10.1.8"
+          "pkg:npm/eslint-config-prettier@10.1.9"
         ],
         "holders": [],
         "is_archive": false,
@@ -449,7 +449,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/eslint-config-prettier@10.1.8"
+          "pkg:npm/eslint-config-prettier@10.1.9"
         ],
         "holders": [],
         "is_archive": false,
@@ -460,17 +460,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "f2cb3a4c2fa9f8e88129571ab5729d6c",
+        "md5": "48853c060bac19edd1c99630b41ecd7b",
         "name": "index.js",
         "package_data": [],
         "path": "package/index.js",
         "percentage_of_license_text": 0,
         "programming_language": "JavaScript",
         "scan_errors": [],
-        "sha1": "8bd844329de5dfb5ef75b290b79db633d21e71f8",
-        "sha1_git": "dc39bee2999f3de532c56f16734d24a3e678d956",
-        "sha256": "ac1f817d3e03ac5a0ad119aa04e0935815a2b7756fc3f63151b484d88cca4b8d",
-        "size": 15461,
+        "sha1": "5ebf7e20500ff288dc881134bccbb8cfec516291",
+        "sha1_git": "4b53e89ba5d1b7e5624f0acfcd9249d142d636c9",
+        "sha256": "2703087d16e1ddf64c54c96b832ce003f2396c3e01d0d1947fdfc5df2b3193ae",
+        "size": 15495,
         "size_count": 0,
         "type": "file"
       },
@@ -484,7 +484,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/eslint-config-prettier@10.1.8"
+          "pkg:npm/eslint-config-prettier@10.1.9"
         ],
         "holders": [],
         "is_archive": false,
@@ -519,7 +519,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/eslint-config-prettier@10.1.8"
+          "pkg:npm/eslint-config-prettier@10.1.9"
         ],
         "holders": [],
         "is_archive": false,
@@ -554,7 +554,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/eslint-config-prettier@10.1.8"
+          "pkg:npm/eslint-config-prettier@10.1.9"
         ],
         "holders": [],
         "is_archive": false,
@@ -589,7 +589,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/eslint-config-prettier@10.1.8"
+          "pkg:npm/eslint-config-prettier@10.1.9"
         ],
         "holders": [],
         "is_archive": false,
@@ -600,17 +600,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "ca5e47e65a56fc39ce706b690c515870",
+        "md5": "11e61a0190eea23305f5a45ac95ba483",
         "name": "validators.js",
         "package_data": [],
         "path": "package/bin/validators.js",
         "percentage_of_license_text": 0,
         "programming_language": "JavaScript",
         "scan_errors": [],
-        "sha1": "64f27031e6fa6352b36d9af5c948dbabb9d4082b",
-        "sha1_git": "175d67a11196bef9cd0e4d8834fb5fa656d9d016",
-        "sha256": "775962ae6f5bee24fca2454b5dc8e8d897986763e1a5445c28bcf4ca0a945456",
-        "size": 2141,
+        "sha1": "cf9258757828da92bfd272b3a7c2744ccaf1a790",
+        "sha1_git": "fbd57b3623e138240f5ca47e4e1e19094e1ebed0",
+        "sha256": "7d65d5adc92899a134c2006de241a35a4fb2ba3c6708de260f5225e12ee55476",
+        "size": 2129,
         "size_count": 0,
         "type": "file"
       }
@@ -624,7 +624,7 @@
         "reference_matches": [
           {
             "end_line": 13,
-            "from_file": "64c63ef890a07c28c7e8c4a18c3790ea476d52b6e5f23814aaad72b82970875a/package/package.json",
+            "from_file": "c57cac76cd2b49ece0af9d943ff486967f768c6569eb8024f4e74d4531514133/package/package.json",
             "license_expression": "mit",
             "license_expression_spdx": "MIT",
             "match_coverage": 100,
@@ -647,7 +647,7 @@
         "reference_matches": [
           {
             "end_line": 1,
-            "from_file": "64c63ef890a07c28c7e8c4a18c3790ea476d52b6e5f23814aaad72b82970875a/package/LICENSE",
+            "from_file": "c57cac76cd2b49ece0af9d943ff486967f768c6569eb8024f4e74d4531514133/package/LICENSE",
             "license_expression": "mit",
             "license_expression_spdx": "MIT",
             "match_coverage": 100,
@@ -662,7 +662,7 @@
           },
           {
             "end_line": 21,
-            "from_file": "64c63ef890a07c28c7e8c4a18c3790ea476d52b6e5f23814aaad72b82970875a/package/LICENSE",
+            "from_file": "c57cac76cd2b49ece0af9d943ff486967f768c6569eb8024f4e74d4531514133/package/LICENSE",
             "license_expression": "mit",
             "license_expression_spdx": "MIT",
             "match_coverage": 100,
@@ -685,7 +685,7 @@
         "reference_matches": [
           {
             "end_line": 1,
-            "from_file": "64c63ef890a07c28c7e8c4a18c3790ea476d52b6e5f23814aaad72b82970875a/package/package.json",
+            "from_file": "c57cac76cd2b49ece0af9d943ff486967f768c6569eb8024f4e74d4531514133/package/package.json",
             "license_expression": "mit",
             "license_expression_spdx": "MIT",
             "match_coverage": 100,
@@ -708,7 +708,7 @@
         "reference_matches": [
           {
             "end_line": 875,
-            "from_file": "64c63ef890a07c28c7e8c4a18c3790ea476d52b6e5f23814aaad72b82970875a/package/README.md",
+            "from_file": "c57cac76cd2b49ece0af9d943ff486967f768c6569eb8024f4e74d4531514133/package/README.md",
             "license_expression": "mit",
             "license_expression_spdx": "MIT",
             "match_coverage": 100,
@@ -919,7 +919,7 @@
     ],
     "packages": [
       {
-        "api_data_url": "https://registry.npmjs.org/eslint-config-prettier/10.1.8",
+        "api_data_url": "https://registry.npmjs.org/eslint-config-prettier/10.1.9",
         "bug_tracking_url": null,
         "code_view_url": null,
         "copyright": null,
@@ -932,7 +932,7 @@
         "declared_license_expression": "mit",
         "declared_license_expression_spdx": "MIT",
         "description": "Turns off all rules that are unnecessary or might conflict with Prettier.",
-        "download_url": "https://registry.npmjs.org/eslint-config-prettier/-/eslint-config-prettier-10.1.8.tgz",
+        "download_url": "https://registry.npmjs.org/eslint-config-prettier/-/eslint-config-prettier-10.1.9.tgz",
         "extra_data": {},
         "extracted_license_statement": "- MIT\n",
         "holder": null,
@@ -954,7 +954,7 @@
             "matches": [
               {
                 "end_line": 1,
-                "from_file": "64c63ef890a07c28c7e8c4a18c3790ea476d52b6e5f23814aaad72b82970875a/package/package.json",
+                "from_file": "c57cac76cd2b49ece0af9d943ff486967f768c6569eb8024f4e74d4531514133/package/package.json",
                 "license_expression": "mit",
                 "license_expression_spdx": "MIT",
                 "match_coverage": 100,
@@ -994,10 +994,10 @@
           }
         ],
         "primary_language": "JavaScript",
-        "purl": "pkg:npm/eslint-config-prettier@10.1.8",
+        "purl": "pkg:npm/eslint-config-prettier@10.1.9",
         "qualifiers": {},
         "release_date": null,
-        "repository_download_url": "https://registry.npmjs.org/eslint-config-prettier/-/eslint-config-prettier-10.1.8.tgz",
+        "repository_download_url": "https://registry.npmjs.org/eslint-config-prettier/-/eslint-config-prettier-10.1.9.tgz",
         "repository_homepage_url": "https://www.npmjs.com/package/eslint-config-prettier",
         "sha1": null,
         "sha256": null,
@@ -1007,7 +1007,7 @@
         "subpath": null,
         "type": "npm",
         "vcs_url": "https://github.com/prettier/eslint-config-prettier",
-        "version": "10.1.8"
+        "version": "10.1.9"
       }
     ],
     "scanner": {

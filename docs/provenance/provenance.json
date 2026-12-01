@@ -50,7 +50,8 @@
     "JAVA-PEAK-MEMORY-AND-STREAM-IO-2026-11-24": "The repository owner's 24 November 2026 plan confirms the streaming API cutover (DEC-002), memory and latency targets (DEC-001), and architectural review condition (DEC-007). The implementation slices, acceptance requirements and verification scopes are recorded in docs/plans/2026-11-24-java-peak-memory-parity-and-stream-io-implementation-plan.md.",
     "RDFXML-CORPUS-STREAMING-2026-11-23": "Commit 5135af93b4677ece6ebe2e26d2abafdea1a7be33 introduced the original RDF/XML byte preparation, XML lexical framing, and compact default-graph implementation for inputs exceeding the JavaScript string limit.",
     "RDF-REPEATED-EXPRESSIONS-2026-11-23": "Commit 97b452d454e5a6a0204af9448cc2968a56235a1e introduced the repeated-expression RDF mapping for Java OWLAPI corpus parity, with the focused structural examples in model/rdfConsumerCompatibility.test.js.",
-    "OWLAPI-AUDIT-REMEDIATION-2026-11-29": "Owner-approved remediation plan at docs/plans/2026-11-29-owlapi-security-audit-remediation-implementation-plan.md. The planned profile boundaries, narrow jsonld emission change, and paired benchmark were confirmed on 29 November 2026."
+    "OWLAPI-AUDIT-REMEDIATION-2026-11-29": "Owner-approved remediation plan at docs/plans/2026-11-29-owlapi-security-audit-remediation-implementation-plan.md. The planned profile boundaries, narrow jsonld emission change, and paired benchmark were confirmed on 29 November 2026.",
+    "BCP47-DEPENDENCY-UPDATE-2026-11-30": "Owner instruction on 30 November 2026 to integrate the bcp-47 3.0.0 dependency update and its required compatibility and evidence changes. The dependency proposal is https://github.com/Hadden-Industries/owlapi/pull/112."
   },
   "provenanceCategories": {
     "A_PROJECT_ORIGINAL": "Project-authored implementation with no identified upstream-derived semantic implementation",
@@ -6808,6 +6809,37 @@
       "decisionRef": "OWLAPI-AUDIT-REMEDIATION-2026-11-29",
       "recordedOn": "2026-11-29",
       "origin": "Extracted from the project-authored XML storage token utilities."
+    },
+    {
+      "id": "INTERNAL-PARSING-LANGUAGE-TAG",
+      "path": "internal/parsing/languageTag.js",
+      "phase": 25,
+      "scope": "Project adapter to the public bcp-47 parser for grammar-level language-tag checks in Functional Syntax and RDF/XML storage and in OWL 2 datatype validation. Disable normalization, preserve the regular, irregular or private-use tag kind, and return undefined for malformed tags. Each caller selects the kinds it accepts.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "B_STANDARDS_ADAPTER",
+      "normativePublicSources": [
+        "https://www.rfc-editor.org/rfc/rfc5646#section-2.2.9",
+        "https://www.w3.org/TR/owl2-syntax/#Literals",
+        "https://registry.npmjs.org/bcp-47/-/bcp-47-3.0.0.tgz (public parse API; exact archive integrity in package-lock.json)"
+      ],
+      "compatibilityReferences": [
+        "docs/compatibility/behavior-profiles.md",
+        "docs/compatibility/canonical-vowl-prerequisites.md"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/profiles/datatypes.test.js",
+        "internal/storage/functional/functionalSyntaxRenderer.test.js",
+        "internal/storage/rdfxml/rdfXmlGraphWriter.test.js",
+        "model/behaviorStorage.test.js"
+      ],
+      "thirdPartyDependencies": [
+        "bcp-47"
+      ],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "BCP47-DEPENDENCY-UPDATE-2026-11-30",
+      "recordedOn": "2026-11-30",
+      "origin": "Centralizes language-tag checks already owned by the project across datatype validation and two syntax writers."
     }
   ],
   "compatibilityResearch": [

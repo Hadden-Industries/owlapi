@@ -1,8 +1,5 @@
 import { isXmlName, isNcName, isXmlNmToken } from "../parsing/xml/xmlNames.js";
-import {
-  parse as parseLanguageTag,
-  stringify as stringifyLanguageTag,
-} from "bcp-47";
+import { languageTagKind } from "../parsing/languageTag.js";
 import { XmlParseError } from "../../io/errors.js";
 import { xmlParserAdapter } from "../parsing/xml/xmlParserAdapter.js";
 import { isCanonicalXmlContent } from "./xmlLiteral.js";
@@ -69,26 +66,7 @@ const xmlCharacters = (value) => {
   }
   return true;
 };
-export const validLanguageTag = (tag) => {
-  let invalid = false;
-  const parsed = parseLanguageTag(tag, {
-    forgiving: false,
-    normalize: false,
-    warning() {
-      invalid = true;
-    },
-  });
-  return (
-    !invalid &&
-    Boolean(
-      parsed.language ||
-      parsed.regular ||
-      parsed.irregular ||
-      parsed.privateuse?.length,
-    ) &&
-    stringifyLanguageTag(parsed).toLowerCase() === tag.toLowerCase()
-  );
-};
+export const validLanguageTag = (tag) => languageTagKind(tag) !== undefined;
 
 const integerParts = (lexical) => {
   if (!/^[+-]?[0-9]+$/u.test(lexical)) return undefined;

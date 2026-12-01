@@ -18,6 +18,7 @@ import { isStrictDescendantPath } from "./release-file-utils.mjs";
 const digest = (value) => createHash("sha256").update(value).digest("hex");
 const npmCli = process.env.npm_execpath;
 
+// Allow time for two native npm installs and a replay of the captured lock.
 test("refuses eligibility cleared for another real npm recipient graph before execution", async () => {
   const root = mkdtempSync(join(tmpdir(), "owlapi-ci-attribution-"));
   expect(isStrictDescendantPath(tmpdir(), root)).toBe(true);
@@ -161,4 +162,4 @@ test("refuses eligibility cleared for another real npm recipient graph before ex
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-});
+}, 60000);
