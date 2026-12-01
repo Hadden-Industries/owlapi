@@ -1,0 +1,384 @@
+{
+  "aggregates": [
+    {
+      "archiveSha256": "acb764a92bf9e8b557e48d8797a54e084a2f05aae9be2e2599965b3f9d432138",
+      "artifactId": 15438084409,
+      "completedAt": "2026-12-01T00:37:34Z",
+      "jobId": 142298300038,
+      "manifestSha256": "24c18b9f65f4c50b8a980bc299dc3ce00c55b1907e3e9ecda3bd3a03a8a18251",
+      "platform": "ubuntu",
+      "shardJobsSha256": "4836ba424e08d5db7c719990a70abcba28c29c25c6bff50c915af425d496172f",
+      "startedAt": "2026-12-01T00:35:29Z"
+    }
+  ],
+  "corpusRoot": "fc3a47a56abf273379ce3e99e0a4b8794112004f806f4e618418a07b430b67f7",
+  "manifestSha256": "2b75f0ec8ab97ce8774142f1d04371b174ffa0c1f6baef90fd8e0d755f8e1485",
+  "recipeSha256": "e88d5f7d0b739dddedc5b8678efc99b8e7c14c18561dc584fc2d263486c71455",
+  "registry": {
+    "completedAt": "2026-11-30T20:43:01Z",
+    "jobId": 142166850927,
+    "startedAt": "2026-11-30T20:42:33Z"
+  },
+  "schemaVersion": 2,
+  "scope": "ubuntu-archives",
+  "shardCount": 34,
+  "shardJobsSha256": "4836ba424e08d5db7c719990a70abcba28c29c25c6bff50c915af425d496172f",
+  "source": {
+    "actorId": 6131830,
+    "attempt": 1,
+    "branch": "release/0.1.0-evidence-reconciliation",
+    "commit": "e9d8633a4a81533bc89c17ce9bb8e27ba51b0f69",
+    "completedAt": "2026-12-01T00:38:07Z",
+    "event": "workflow_dispatch",
+    "repository": "Hadden-Industries/owlapi",
+    "repositoryId": 1347610640,
+    "runId": 46508977731,
+    "startedAt": "2026-11-30T20:42:29Z",
+    "triggeringActorId": 6131830,
+    "workflow": ".github/workflows/extended-tests.yml",
+    "workflowId": 343432003
+  },
+  "sourceConclusion": "failure",
+  "ubuntuShards": [
+    {
+      "archiveSha256": "fda151e2426dc93a7f3fd0a543738e74d10b4729c863d7a71bb2470dbf874295",
+      "artifactId": 15423250806,
+      "completedAt": "2026-11-30T20:48:42Z",
+      "corpusRoot": "52bc77b2ed547313c33f72e43543b3d9de8ee9841b73f0098639306ad1a937a8",
+      "index": 0,
+      "jobId": 142167175898,
+      "manifestSha256": "93ac091d2c845838e595e6228ac37978929b1597eab0acd3a7062c078860b727",
+      "startedAt": "2026-11-30T20:43:04Z"
+    },
+    {
+      "archiveSha256": "e6a2ed3e57e1438b0c56ad24fc8d026f0539fcf935eebac1531877d385dd8802",
+      "artifactId": 15421588296,
+      "completedAt": "2026-11-30T20:49:51Z",
+      "corpusRoot": "47ac280a735d675f35eac527378f7ee0e0da2775a999e4169c1b156908782b87",
+      "index": 1,
+      "jobId": 142167175915,
+      "manifestSha256": "bd03b867d5fa0ee3a3ecd9b256429de1491828b4485e3653a89beefcadaccba7",
+      "startedAt": "2026-11-30T20:43:04Z"
+    },
+    {
+      "archiveSha256": "9e0acbeb5089d6a4fd8e2cc5461f798e2c967f636be8546518a5215856242616",
+      "artifactId": 15423705150,
+      "completedAt": "2026-11-30T20:50:14Z",
+      "corpusRoot": "b28f5adf66c1e4007cb12d05973943a4219ef8d582d62521713058d9e3d33531",
+      "index": 2,
+      "jobId": 142167175952,
+      "manifestSha256": "e016def9dc11479831e8bdc50a950f746dffb06ccf18c86777cebcbdcf8f3fb8",
+      "startedAt": "2026-11-30T20:43:04Z"
+    },
+    {
+      "archiveSha256": "a700e23321476251f5506cc5663cc791c9cc43c20677b1362067a83253ba2aa2",
+      "artifactId": 15424871269,
+      "completedAt": "2026-11-30T21:17:13Z",
+      "corpusRoot": "e3e46280ff016c428369c35f762b4abb72bcbca66e749cbd16de4e2bd93e52c4",
+      "index": 3,
+      "jobId": 142167175901,
+      "manifestSha256": "c6dad7d307f8dfd6470720afbf602122af64f3b355907052e259bbe17364483b",
+      "startedAt": "2026-11-30T20:43:04Z"
+    },
+    {
+      "archiveSha256": "395bab88632e8eea9fcf305f0080464fb6a99be000f13d6c7fe8eec94ba29b3a",
+      "artifactId": 15423106363,
+      "completedAt": "2026-11-30T20:51:47Z",
+      "corpusRoot": "97f54f6337dc1d6f2d690580f75cbe29a7e2219f85104064798c72790f4d0483",
+      "index": 4,
+      "jobId": 142167175968,
+      "manifestSha256": "7e0db777d8721ee4a5b99b70a482205c0210faee82f6ae4672ce48c5588d1f07",
+      "startedAt": "2026-11-30T20:43:04Z"
+    },
+    {
+      "archiveSha256": "3f516c6d23b6ae87280e57c7e436932f5d595a519d3953d2756bea27985a0b4f",
+      "artifactId": 15422656263,
+      "completedAt": "2026-11-30T20:48:40Z",
+      "corpusRoot": "dcbb229b570a08c21a4b115f88f0e7b5b0f7f17f906c80a9d52f0eb97dbdd538",
+      "index": 5,
+      "jobId": 142167175793,
+      "manifestSha256": "697757a5fdbb1b0d214518021912fdd3306747b84ed4ade836615076f4ddc99b",
+      "startedAt": "2026-11-30T20:43:04Z"
+    },
+    {
+      "archiveSha256": "428a0c3249d1ce2579a88bf9808f05e091e265aecc85f542aafe4659b57340b7",
+      "artifactId": 15422796204,
+      "completedAt": "2026-11-30T20:49:05Z",
+      "corpusRoot": "b2295285c807e17cbff30c9466f83456bb74a4589c1ace8817fd9ecf5fda89dd",
+      "index": 6,
+      "jobId": 142167175900,
+      "manifestSha256": "767d2defda8f1f8517fadbbbbf5aa8755d0c0dc65ec1be9941c244db3f45b62b",
+      "startedAt": "2026-11-30T20:43:04Z"
+    },
+    {
+      "archiveSha256": "23519b09c378671cd6abd49b4af124b5b01d10572d98ec9c0d74bb0bf7480710",
+      "artifactId": 15422581700,
+      "completedAt": "2026-11-30T20:50:20Z",
+      "corpusRoot": "cd14968567bf050ec48c589a3f8866153738acba5e95d2957e420865ff99052e",
+      "index": 7,
+      "jobId": 142167175829,
+      "manifestSha256": "5d6ce0735d6a1d0432f1928df5a7a2e9c26c5c0842532086fe4c038ce87f4e23",
+      "startedAt": "2026-11-30T20:43:04Z"
+    },
+    {
+      "archiveSha256": "683661145ecf80d3917adc60f816507d535cfa818fc360425088245c6a337eae",
+      "artifactId": 15422567113,
+      "completedAt": "2026-11-30T20:52:47Z",
+      "corpusRoot": "2141ed1b7e713555899e8a6859e44d12c2c2b77552ec8af441fb95da78ba0a5b",
+      "index": 8,
+      "jobId": 142167175840,
+      "manifestSha256": "9b0a14f4552bbfb48b41ab74f4c175e34854a96d1853df0145d5ddf00efcbe5b",
+      "startedAt": "2026-11-30T20:48:43Z"
+    },
+    {
+      "archiveSha256": "f3e83c534d14329397a16ec775d496aab759dd4e5721846dcc0b207b16688e81",
+      "artifactId": 15425810861,
+      "completedAt": "2026-11-30T21:18:46Z",
+      "corpusRoot": "ba412b2fd5d593bdc887b722e66d4a47f9ff1ab450e56cfb2e14969cca4dded9",
+      "index": 9,
+      "jobId": 142167175989,
+      "manifestSha256": "ea2991a8c27573053727aa19fffad18f4d074c835ba4d9d6bf951f503a2d209e",
+      "startedAt": "2026-11-30T20:48:45Z"
+    },
+    {
+      "archiveSha256": "d51323114d2a8f2fbcb471378febdca822f8ecf26606c166cf0c8424d9edd3ef",
+      "artifactId": 15422892093,
+      "completedAt": "2026-11-30T20:54:43Z",
+      "corpusRoot": "e55c0b4c88f83e56fd6fae2c52252bfea4aa53e5c8a5a15f4c738a2e22f31911",
+      "index": 10,
+      "jobId": 142167176039,
+      "manifestSha256": "4f4d15a7948ac2051bc59076cb3498a4b94484ad6086745894d6de2ec2d948a7",
+      "startedAt": "2026-11-30T20:49:08Z"
+    },
+    {
+      "archiveSha256": "344bdcfc2c3eb6caf35b94a946cc2bff18a79e6c2578cb91f62b382f8c611be6",
+      "artifactId": 15422437752,
+      "completedAt": "2026-11-30T20:57:04Z",
+      "corpusRoot": "ab9c856126224bdb68a1bceb8d258d12994e5fadf8662fadfbbe95f67f23bead",
+      "index": 11,
+      "jobId": 142167175783,
+      "manifestSha256": "98e414cd30bc3044ac3718ecfd481f28c4b864ee0080c2fd2912f258bc954e8a",
+      "startedAt": "2026-11-30T20:49:53Z"
+    },
+    {
+      "archiveSha256": "2bbd1d358ff78268a43e90ab5877939825d3a44ab1c5f8d4f89e73b500f754c4",
+      "artifactId": 15423247003,
+      "completedAt": "2026-11-30T20:55:21Z",
+      "corpusRoot": "8d295e1d540772334ae3c32f45be24b3b483df14a2eb6016eee3c2ebf56b8639",
+      "index": 12,
+      "jobId": 142167175910,
+      "manifestSha256": "b89008033c42d0d700879448fef04747685cb286a3165c4dae00829044e770aa",
+      "startedAt": "2026-11-30T20:50:16Z"
+    },
+    {
+      "archiveSha256": "0da77979879efd93f34e617058b1724b4183f5d0f409f839917b6d12f15d84a2",
+      "artifactId": 15421784318,
+      "completedAt": "2026-11-30T20:58:14Z",
+      "corpusRoot": "f752ae1a6c189cdb3e84487d00f3ed3a75d10c6aa443f99dee8174a0ec039354",
+      "index": 13,
+      "jobId": 142167175930,
+      "manifestSha256": "f428e60688edb5312a3e82e51148383dcccef0905caf9207fb6908d8c47661ff",
+      "startedAt": "2026-11-30T20:50:22Z"
+    },
+    {
+      "archiveSha256": "0bce4015faed8807cb03babc14ca5924e5efd858def166859e92b16bc765800d",
+      "artifactId": 15422793945,
+      "completedAt": "2026-11-30T21:01:56Z",
+      "corpusRoot": "6ba999be6c7cdf4795e7850102502b267a64ec8079a541d64c40bc45730de913",
+      "index": 14,
+      "jobId": 142167175958,
+      "manifestSha256": "4e862b52a243bd2b941a20f5961c519d1732f95f85707cd8c7d021a7c88ef6cf",
+      "startedAt": "2026-11-30T20:51:49Z"
+    },
+    {
+      "archiveSha256": "8b2053e6bfc8cf72fbf5d9b8ecb5af54808407efe242e18c2e1622b1be8dc3f5",
+      "artifactId": 15423313027,
+      "completedAt": "2026-11-30T21:01:24Z",
+      "corpusRoot": "65c4de60adcf91c7708d85c8f317b6fdebb94e547459ab905ec49843f22572a5",
+      "index": 15,
+      "jobId": 142167176029,
+      "manifestSha256": "a10a72ce9ff0fb46e500a7bb155476413277ebd2a69b7c4eb3372ed04f71bdc9",
+      "startedAt": "2026-11-30T20:52:50Z"
+    },
+    {
+      "archiveSha256": "feebcdd849d22d22c3bb954586af949fc6b346f37642439884325ebf8f52b242",
+      "artifactId": 15422758592,
+      "completedAt": "2026-11-30T21:02:45Z",
+      "corpusRoot": "8b9b105c5fba38d56bf6cd75cc131edf68d15e8d820031c1b113595b03a9ebb3",
+      "index": 16,
+      "jobId": 142167175932,
+      "manifestSha256": "4d6e03620ad2219955e35e05083589123cf95a7171f71e1f70d01844359b97e3",
+      "startedAt": "2026-11-30T20:54:45Z"
+    },
+    {
+      "archiveSha256": "002852e8760e6aab5855cfe3bcd232579b529cbf665ee484478ddda10af5d6f8",
+      "artifactId": 15422648342,
+      "completedAt": "2026-11-30T21:00:15Z",
+      "corpusRoot": "49ad08065a7f91f3eeeec41bead43a48eb167ac3e2b2d00c82ee6f97244cdf0c",
+      "index": 17,
+      "jobId": 142167175973,
+      "manifestSha256": "88ee94d365c2f674c3f68e37bee2bd88bede18332881c39150dea3bf168494ba",
+      "startedAt": "2026-11-30T20:55:24Z"
+    },
+    {
+      "archiveSha256": "21445f9ae1ce8daccc5dd493e85cb28f6a5f05411b3c0c9a72c8bc69598d3555",
+      "artifactId": 15423847079,
+      "completedAt": "2026-11-30T21:02:20Z",
+      "corpusRoot": "72cfe1a80b1eef3310fd368df75036579c4f5bc3e39119f70755ed08a05458af",
+      "index": 18,
+      "jobId": 142167178663,
+      "manifestSha256": "366fee236a2f5deaef8937e83ffd6b30c9e35132d5cb7bdddc18d5772efe9015",
+      "startedAt": "2026-11-30T20:57:07Z"
+    },
+    {
+      "archiveSha256": "669eebbb467fea07e8c57a6e9634087252f747d7916415fa18feb9c17d19f95f",
+      "artifactId": 15424255366,
+      "completedAt": "2026-11-30T21:05:30Z",
+      "corpusRoot": "3965280b502a4cfc5f26b664af80c19ff830ec7f7e6b2df9ceef4a3c24375980",
+      "index": 19,
+      "jobId": 142167178854,
+      "manifestSha256": "5a9c43abdf08778773a113b3e6005a066d3a422362634a572713c6a005767d0e",
+      "startedAt": "2026-11-30T20:58:17Z"
+    },
+    {
+      "archiveSha256": "9f9273e7ab7279ef50150852df59611724f216011d1737f13bf45ca43dd55713",
+      "artifactId": 15424380659,
+      "completedAt": "2026-11-30T21:09:45Z",
+      "corpusRoot": "007cbec8a66b81644c9bb3a06418643dfb5652fdf3d0f9c1e5f5933a9ed1a114",
+      "index": 20,
+      "jobId": 142167178789,
+      "manifestSha256": "868e3bb984ae837024ffdb9ffc9365b5f65f988d1048e51312572ef7b8a84f20",
+      "startedAt": "2026-11-30T21:00:17Z"
+    },
+    {
+      "archiveSha256": "e7ffe98dc3da053bc111dd38c1b64c1dc5e30c3f154366d764db9b20f01ec8e2",
+      "artifactId": 15423154906,
+      "completedAt": "2026-11-30T21:12:04Z",
+      "corpusRoot": "816c45b4d484900e239231c1b3d69f94620f3c6803263394e0250203d631deb3",
+      "index": 21,
+      "jobId": 142167178859,
+      "manifestSha256": "01a605bd363f4da18b2e8f2824011be7caf62105cd9e2900380fd2e5ae7ea9d1",
+      "startedAt": "2026-11-30T21:01:27Z"
+    },
+    {
+      "archiveSha256": "2e33ac37831c9a1ab04644a5e65febbad7bb56c145b6582329cbd27df7ee7880",
+      "artifactId": 15423653747,
+      "completedAt": "2026-11-30T21:10:10Z",
+      "corpusRoot": "d927adbb44f5638a66aaaf052aaea62c8694d972c9b2beea2dbae706add95a5d",
+      "index": 22,
+      "jobId": 142167179040,
+      "manifestSha256": "3832dea3c396bf7b3c47e6b4a5189e40b2f16731339268a74588a11417dd4840",
+      "startedAt": "2026-11-30T21:01:59Z"
+    },
+    {
+      "archiveSha256": "3d9b6a160dc47b9a2bc4cba840cf1e9e94b8c98e2ee04c7ad976ce06109a24c0",
+      "artifactId": 15423965962,
+      "completedAt": "2026-11-30T21:07:55Z",
+      "corpusRoot": "10e533e66b426246f28868561afa9e01858faf84ba722a9cad24f079f619e0f6",
+      "index": 23,
+      "jobId": 142167179379,
+      "manifestSha256": "991e45f8d88a54a64248f881d42095bfa3988cba590d355fb01ff491610b7ffb",
+      "startedAt": "2026-11-30T21:02:22Z"
+    },
+    {
+      "archiveSha256": "a26b9208273512a15b6963561836da604185dec1e0fed49b850d71587e6a4b2d",
+      "artifactId": 15424060885,
+      "completedAt": "2026-11-30T21:08:19Z",
+      "corpusRoot": "fea60541ae8c944f8ad027fd135f6318940a7aea09328f02b9a664dbde666499",
+      "index": 24,
+      "jobId": 142167179281,
+      "manifestSha256": "e333c313ce69f883c4147a87b9316bcae454fe97f969f392aa9782e6c784ddd7",
+      "startedAt": "2026-11-30T21:02:48Z"
+    },
+    {
+      "archiveSha256": "dc3849ae6a0579fbdeab548edb57de892da11f38441ac76e0d9877387d3fa74e",
+      "artifactId": 15424031197,
+      "completedAt": "2026-11-30T21:10:05Z",
+      "corpusRoot": "5d64ea54ca793301cdb292073f0a3aa831c8f3c8bf63f95e1f7ad157c525da7b",
+      "index": 25,
+      "jobId": 142167179485,
+      "manifestSha256": "2ad02f7b43af81418dcad9c710abd0bce08d91310023ca0a7640928987f663d5",
+      "startedAt": "2026-11-30T21:05:32Z"
+    },
+    {
+      "archiveSha256": "5eaa041ea53f70901ab22c75b266ba4142728ca91357ae491f8a1fc8f03ba6a2",
+      "artifactId": 15426230040,
+      "completedAt": "2026-11-30T21:18:35Z",
+      "corpusRoot": "1ada3e9325c33b62d0413e93024beaff89afbde55a266f329f8fd878297ccaaa",
+      "index": 26,
+      "jobId": 142167179511,
+      "manifestSha256": "38607b1c6c483a0e7967c737667fd2b1c701501980ebb619b71127d9e0c6f3c9",
+      "startedAt": "2026-11-30T21:07:58Z"
+    },
+    {
+      "archiveSha256": "9c4d67cae98eccaec2e40b318a03557924d2885077b1ecbfb2b9ad65aa930ff0",
+      "artifactId": 15425361143,
+      "completedAt": "2026-11-30T21:18:48Z",
+      "corpusRoot": "22fb13439a3883a3dcc6cfd5f143d9712afb0a005035b56e74f051ef7db18998",
+      "index": 27,
+      "jobId": 142167179912,
+      "manifestSha256": "1e123cf508332910e49d40c2721e5e8ed44ebdcc300a1d2cc2c9690a5a164f0d",
+      "startedAt": "2026-11-30T21:08:21Z"
+    },
+    {
+      "archiveSha256": "cdef1cfe9ffcbfabbca103abe4c95fd95e1ed229f59621a68450cdc25ce52645",
+      "artifactId": 15425091407,
+      "completedAt": "2026-11-30T21:19:23Z",
+      "corpusRoot": "7bd7461a8c2eb09f889506372457db244edd7cbc737dd6a82719a041cfbc6f6d",
+      "index": 28,
+      "jobId": 142167181715,
+      "manifestSha256": "101b54c55cda428b2a1edadfd70538bd5e043573ae92842744a88e6b1931d017",
+      "startedAt": "2026-11-30T21:09:47Z"
+    },
+    {
+      "archiveSha256": "af6110810e3702dc756fe5f883ae2de1fbbd2638aab9e3bf34a823cc93138f19",
+      "artifactId": 15425595793,
+      "completedAt": "2026-11-30T21:17:02Z",
+      "corpusRoot": "495d348662d527b3513ca5c970e2a54fdf003189abc12cf5bed042b2ff847afd",
+      "index": 29,
+      "jobId": 142167182127,
+      "manifestSha256": "090c82e3f85e53c6f55b38ba0922ac2ff64d5ff3f8ef07583b06795b807e2a01",
+      "startedAt": "2026-11-30T21:10:07Z"
+    },
+    {
+      "archiveSha256": "aa44f93f4db29d467bfa35a9e810ba96b668f5c9af72a3962fa6d5bc75c060fd",
+      "artifactId": 15425855475,
+      "completedAt": "2026-11-30T21:17:54Z",
+      "corpusRoot": "8516024cf192600d521b4b2b576077f5894b10885ef3d7becd0665839a5c3289",
+      "index": 30,
+      "jobId": 142167182405,
+      "manifestSha256": "df5d6113d95dadb8e4ffbb2b378422b11de0d9f687a3921b1def3b6fe35f65ff",
+      "startedAt": "2026-11-30T21:10:13Z"
+    },
+    {
+      "archiveSha256": "65e363f8e5538bfddbb9afb4f5024dbc9df9a3f3ac86e9af3066c8f46894fde8",
+      "artifactId": 15424403980,
+      "completedAt": "2026-11-30T21:25:46Z",
+      "corpusRoot": "9817723a297ba7182320904eb03437ceb61ae364c6c039c4ba63a338ea83d0fa",
+      "index": 31,
+      "jobId": 142167182356,
+      "manifestSha256": "46d6708462b321c1bec4fe9b405d363c88cafbc7a3d0cfdd8bcba1e2b2ff812b",
+      "startedAt": "2026-11-30T21:12:07Z"
+    },
+    {
+      "archiveSha256": "d97d978fac53b84b0b31ca780a88e166a0935855702ebccc94cdd0d47d54fb87",
+      "artifactId": 15424867142,
+      "completedAt": "2026-11-30T21:20:50Z",
+      "corpusRoot": "304587fa1e69450177c758271b03c0003e705663a0ee8d1d68895b54f2b63390",
+      "index": 32,
+      "jobId": 142167182391,
+      "manifestSha256": "334b6f4e29d2f12d194bff70c152235434b2b2ea307dd9d5f2621b429b89e3e2",
+      "startedAt": "2026-11-30T21:17:04Z"
+    },
+    {
+      "archiveSha256": "8a7051f604244e5b81bdb0fa6bdcf1a6a9f68b8c5810cab4f3b98eca76699f34",
+      "artifactId": 15425967439,
+      "completedAt": "2026-11-30T21:28:45Z",
+      "corpusRoot": "00ba330315279604b57367c9e09017686c0d97af13e1d52e5e3d733895ce5f31",
+      "index": 33,
+      "jobId": 142167182652,
+      "manifestSha256": "a0a0d63f32f372ce36a2697276cc5845cdb0d3091e4774146569b07a7e449537",
+      "startedAt": "2026-11-30T21:17:16Z"
+    }
+  ]
+}
