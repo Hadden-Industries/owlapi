@@ -372,10 +372,13 @@ test.each([false, true, "all"])(
         NPM_SHARDS_RESULT: "success",
         GITHUB_OUTPUT: output,
       });
-      expect(readFileSync(output, "utf8")).toBe(
-        "shards=" +
-          JSON.stringify(blocked === "all" ? indexes : blocked ? [index] : []) +
-          "\n",
+      const [assignment, ...trailingLines] = readFileSync(output, "utf8").split(
+        "\n",
+      );
+      expect(trailingLines).toEqual([""]);
+      expect(assignment).toMatch(/^shards=\[[0-9,]*\]$/u);
+      expect(JSON.parse(assignment.slice("shards=".length))).toEqual(
+        blocked === "all" ? indexes : blocked ? [index] : [],
       );
       expect(downloaded.sort((a, b) => a - b)).toEqual(
         blocked === "all"
