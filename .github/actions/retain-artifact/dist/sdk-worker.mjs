@@ -58730,8 +58730,9 @@ var require_index_min = /* @__PURE__ */ __commonJSMin(((exports) => {
 			platform;
 			mmopts;
 			slashRoot;
-			constructor(t, { nobrace: e, nocase: s, noext: i, noglobstar: n, normalize: o, platform: h = ur, root: a, windowsPathsNoEscape: l, allowWindowsEscape: c }, u) {
+			constructor(t, { nobrace: e, nocase: s, noext: i, noglobstar: n, normalize: o, platform: h = ur, root: a, windowsPathsNoEscape: l, allowWindowsEscape: c, braceExpandMax: u = 1e4 }, f) {
 				this.relative = [], this.absolute = [], this.relativeChildren = [], this.absoluteChildren = [], this.platform = h, l = !!l || c === !1, this.mmopts = {
+					braceExpandMax: u,
 					dot: !0,
 					nobrace: e,
 					nocase: s,
@@ -58744,9 +58745,12 @@ var require_index_min = /* @__PURE__ */ __commonJSMin(((exports) => {
 					nonegate: !0,
 					windowsPathsNoEscape: l
 				};
-				let f = u?.resolve(a ?? "/").fullpath() ?? "/";
-				this.slashRoot = (0, es.escape)(f.replace(/\\/g, "/").replace(/\/$/, ""), { windowsPathsNoEscape: l });
-				for (let p of t) this.add(p);
+				let p = f?.resolve(a ?? "/").fullpath() ?? "/";
+				this.slashRoot = (0, es.escape)(p.replace(/\\/g, "/").replace(/\/$/, ""), {
+					magicalBraces: !0,
+					windowsPathsNoEscape: l
+				});
+				for (let g of t) this.add(g);
 			}
 			add(t) {
 				let e = new es.Minimatch(t, this.mmopts);

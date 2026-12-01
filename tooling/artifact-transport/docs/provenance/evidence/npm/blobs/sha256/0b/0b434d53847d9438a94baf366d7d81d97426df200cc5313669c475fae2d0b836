@@ -1,5 +1,5 @@
 {
-  "artifactId": "b523e29db6b3d3606d044a2e757a3279593f4429d778966024773d929754a4b2",
+  "artifactId": "d1ff7d457af89a5d4dccee456103a8fe6c8f7ce08e64cebcc78761764ca47ef4",
   "evidence": {
     "archiveCoverage": {
       "authenticatedFileCount": 72,
@@ -8,14 +8,14 @@
       "omittedFiles": [],
       "reportedFileCount": 72
     },
-    "artifactId": "b523e29db6b3d3606d044a2e757a3279593f4429d778966024773d929754a4b2",
+    "artifactId": "d1ff7d457af89a5d4dccee456103a8fe6c8f7ce08e64cebcc78761764ca47ef4",
     "dependencies": [
       {
         "datafile_path": "package/package.json",
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^0.28.2",
-        "for_package_purl": "pkg:npm/glob@14.0.4",
+        "for_package_purl": "pkg:npm/glob@14.0.6",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -29,7 +29,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^0.28.20",
-        "for_package_purl": "pkg:npm/glob@14.0.4",
+        "for_package_purl": "pkg:npm/glob@14.0.6",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -43,7 +43,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^1.90.0",
-        "for_package_purl": "pkg:npm/glob@14.0.4",
+        "for_package_purl": "pkg:npm/glob@14.0.6",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -57,7 +57,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^11.0.5",
-        "for_package_purl": "pkg:npm/glob@14.0.4",
+        "for_package_purl": "pkg:npm/glob@14.0.6",
         "is_direct": true,
         "is_optional": false,
         "is_pinned": false,
@@ -71,7 +71,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^21.8.0",
-        "for_package_purl": "pkg:npm/glob@14.0.4",
+        "for_package_purl": "pkg:npm/glob@14.0.6",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -85,7 +85,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^26.6.5",
-        "for_package_purl": "pkg:npm/glob@14.0.4",
+        "for_package_purl": "pkg:npm/glob@14.0.6",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -99,7 +99,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^3.0.0",
-        "for_package_purl": "pkg:npm/glob@14.0.4",
+        "for_package_purl": "pkg:npm/glob@14.0.6",
         "is_direct": true,
         "is_optional": false,
         "is_pinned": false,
@@ -113,7 +113,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^3.0.1",
-        "for_package_purl": "pkg:npm/glob@14.0.4",
+        "for_package_purl": "pkg:npm/glob@14.0.6",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -127,7 +127,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^3.9.10",
-        "for_package_purl": "pkg:npm/glob@14.0.4",
+        "for_package_purl": "pkg:npm/glob@14.0.6",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -141,7 +141,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^4.1.3",
-        "for_package_purl": "pkg:npm/glob@14.0.4",
+        "for_package_purl": "pkg:npm/glob@14.0.6",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -155,7 +155,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^4.80.0",
-        "for_package_purl": "pkg:npm/glob@14.0.4",
+        "for_package_purl": "pkg:npm/glob@14.0.6",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -169,7 +169,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^6.1.3",
-        "for_package_purl": "pkg:npm/glob@14.0.4",
+        "for_package_purl": "pkg:npm/glob@14.0.6",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -183,7 +183,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^7.0.2005",
-        "for_package_purl": "pkg:npm/glob@14.0.4",
+        "for_package_purl": "pkg:npm/glob@14.0.6",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -197,7 +197,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^7.1.3",
-        "for_package_purl": "pkg:npm/glob@14.0.4",
+        "for_package_purl": "pkg:npm/glob@14.0.6",
         "is_direct": true,
         "is_optional": false,
         "is_pinned": false,
@@ -224,7 +224,7 @@
         "extension": ".json",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -241,8 +241,8 @@
             "license_expression_spdx": "BlueOak-1.0.0",
             "matches": [
               {
-                "end_line": 100,
-                "from_file": "b523e29db6b3d3606d044a2e757a3279593f4429d778966024773d929754a4b2/package/package.json",
+                "end_line": 99,
+                "from_file": "d1ff7d457af89a5d4dccee456103a8fe6c8f7ce08e64cebcc78761764ca47ef4/package/package.json",
                 "license_expression": "blueoak-1.0.0",
                 "license_expression_spdx": "BlueOak-1.0.0",
                 "match_coverage": 100,
@@ -253,16 +253,16 @@
                 "rule_relevance": 100,
                 "rule_url": "https://github.com/nexB/scancode-toolkit/tree/develop/src/licensedcode/data/rules/blueoak-1.0.0_5.RULE",
                 "score": 100,
-                "start_line": 100
+                "start_line": 99
               }
             ]
           }
         ],
-        "md5": "b76eebebb2624e23dfda359186209d60",
+        "md5": "cf9c703825096ec32cb2f609cb2084aa",
         "name": "package.json",
         "package_data": [
           {
-            "api_data_url": "https://registry.npmjs.org/glob/14.0.4",
+            "api_data_url": "https://registry.npmjs.org/glob/14.0.6",
             "bug_tracking_url": null,
             "code_view_url": null,
             "copyright": null,
@@ -426,7 +426,7 @@
               }
             ],
             "description": "the most correct and second fastest glob implementation in JavaScript",
-            "download_url": "https://registry.npmjs.org/glob/-/glob-14.0.4.tgz",
+            "download_url": "https://registry.npmjs.org/glob/-/glob-14.0.6.tgz",
             "extra_data": {
               "engines": {
                 "node": "18 || 20 || >=22"
@@ -447,7 +447,7 @@
                 "matches": [
                   {
                     "end_line": 1,
-                    "from_file": "b523e29db6b3d3606d044a2e757a3279593f4429d778966024773d929754a4b2/package/package.json",
+                    "from_file": "d1ff7d457af89a5d4dccee456103a8fe6c8f7ce08e64cebcc78761764ca47ef4/package/package.json",
                     "license_expression": "blueoak-1.0.0",
                     "license_expression_spdx": "BlueOak-1.0.0",
                     "match_coverage": 100,
@@ -480,10 +480,10 @@
               }
             ],
             "primary_language": "JavaScript",
-            "purl": "pkg:npm/glob@14.0.4",
+            "purl": "pkg:npm/glob@14.0.6",
             "qualifiers": {},
             "release_date": null,
-            "repository_download_url": "https://registry.npmjs.org/glob/-/glob-14.0.4.tgz",
+            "repository_download_url": "https://registry.npmjs.org/glob/-/glob-14.0.6.tgz",
             "repository_homepage_url": "https://www.npmjs.com/package/glob",
             "sha1": null,
             "sha256": null,
@@ -493,17 +493,17 @@
             "subpath": null,
             "type": "npm",
             "vcs_url": "git+https://github.com/isaacs/node-glob.git",
-            "version": "14.0.4"
+            "version": "14.0.6"
           }
         ],
         "path": "package/package.json",
-        "percentage_of_license_text": 1.39,
+        "percentage_of_license_text": 1.41,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "ebbc6c38b3635c427e05c6ae38a7e3d36261259d",
-        "sha1_git": "57b16cf83151ff13445e857a7660637d7f48ec03",
-        "sha256": "bc2d9152d5f4721fe778b2e33570b06695081e973f78a7aba5a2eab2051e7bc0",
-        "size": 3106,
+        "sha1": "ea34246a8639d03b428bfbf5cdbe5436c3fe1235",
+        "sha1_git": "1e5ab2fde8682ea9680ca91b1b1f61e6dba56e40",
+        "sha256": "46065b223266140254eb17d347469ab824681beaa843516bc1e0008eec612157",
+        "size": 3049,
         "size_count": 0,
         "type": "file"
       },
@@ -523,7 +523,7 @@
         "extension": ".md",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -541,7 +541,7 @@
             "matches": [
               {
                 "end_line": 890,
-                "from_file": "b523e29db6b3d3606d044a2e757a3279593f4429d778966024773d929754a4b2/package/README.md",
+                "from_file": "d1ff7d457af89a5d4dccee456103a8fe6c8f7ce08e64cebcc78761764ca47ef4/package/README.md",
                 "license_expression": "cc-by-sa-4.0",
                 "license_expression_spdx": "CC-BY-SA-4.0",
                 "match_coverage": 86.36,
@@ -581,7 +581,7 @@
         "extension": ".md",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -599,7 +599,7 @@
             "matches": [
               {
                 "end_line": 5,
-                "from_file": "b523e29db6b3d3606d044a2e757a3279593f4429d778966024773d929754a4b2/package/LICENSE.md",
+                "from_file": "d1ff7d457af89a5d4dccee456103a8fe6c8f7ce08e64cebcc78761764ca47ef4/package/LICENSE.md",
                 "license_expression": "gpl-2.0 WITH classpath-exception-2.0 OR cddl-1.1",
                 "license_expression_spdx": "GPL-2.0-only WITH Classpath-exception-2.0 OR CDDL-1.1",
                 "match_coverage": 50,
@@ -614,7 +614,7 @@
               },
               {
                 "end_line": 63,
-                "from_file": "b523e29db6b3d3606d044a2e757a3279593f4429d778966024773d929754a4b2/package/LICENSE.md",
+                "from_file": "d1ff7d457af89a5d4dccee456103a8fe6c8f7ce08e64cebcc78761764ca47ef4/package/LICENSE.md",
                 "license_expression": "blueoak-1.0.0",
                 "license_expression_spdx": "BlueOak-1.0.0",
                 "match_coverage": 100,
@@ -654,7 +654,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -689,7 +689,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -724,7 +724,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -759,7 +759,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -794,7 +794,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -829,7 +829,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -864,7 +864,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -899,7 +899,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -934,7 +934,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -969,7 +969,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -1004,7 +1004,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -1039,7 +1039,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -1074,7 +1074,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -1109,7 +1109,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -1144,7 +1144,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -1179,7 +1179,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -1214,7 +1214,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -1249,7 +1249,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -1284,7 +1284,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -1295,17 +1295,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "9380005dfa96f9ef5b95f0936f25223f",
+        "md5": "201768c53173259c554277caea6c09e4",
         "name": "ignore.js",
         "package_data": [],
-        "path": "package/dist/esm/ignore.js",
+        "path": "package/dist/commonjs/ignore.js",
         "percentage_of_license_text": 0,
         "programming_language": "JavaScript",
         "scan_errors": [],
-        "sha1": "fe879ab45ea32bbd40d9657e3b8e9283b6445970",
-        "sha1_git": "1f2a5965591668d1dffc20e74b4380ca0f3fd0a9",
-        "sha256": "90cfb2be460c3bc42df26e468eea58647ccea84de0c90618f21f299ae3e194db",
-        "size": 5063,
+        "sha1": "bc72aa2ae0222d1fa7edf8824bda64b7281bace6",
+        "sha1_git": "50ed77d6779602a6558687879679e2f8a27dbb47",
+        "sha256": "4b6bb754221c3ee351730ff87eb6544ed52aa5b268e5632f9b30b51556bcf512",
+        "size": 5312,
         "size_count": 0,
         "type": "file"
       },
@@ -1319,7 +1319,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -1330,17 +1330,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "eb824c2da0fbbac07cd95bde5ea2b057",
+        "md5": "f1161ac42b078c8c2cad5cb94c794d16",
         "name": "ignore.js",
         "package_data": [],
-        "path": "package/dist/commonjs/ignore.js",
+        "path": "package/dist/esm/ignore.js",
         "percentage_of_license_text": 0,
         "programming_language": "JavaScript",
         "scan_errors": [],
-        "sha1": "bc08d5c0245bb0f67734def16aef5a56460ae993",
-        "sha1_git": "bcab06ff084655f6951c0fc3e72e1a5360d1896e",
-        "sha256": "4f67a9c6fef8cad9233f4a4e67b6d92c3688a93f8be16838ab7266af8c617759",
-        "size": 5238,
+        "sha1": "b9ee1fe6e3b110c2a98a567387de6b43b80efdc4",
+        "sha1_git": "2ce6c425555cfcfdfb425cdd9aa4319807569f2d",
+        "sha256": "77c93689ac2fe357cfab6c7a5745512da49d09fec39c0028978e4ca73db93f79",
+        "size": 5137,
         "size_count": 0,
         "type": "file"
       },
@@ -1354,7 +1354,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -1365,17 +1365,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "dd4f5bc55474a5c2aebc16ebb96307ed",
+        "md5": "96ac0edf42bdab029f8d6e924af009eb",
         "name": "ignore.ts",
         "package_data": [],
         "path": "package/src/ignore.ts",
         "percentage_of_license_text": 0,
         "programming_language": "TypeScript",
         "scan_errors": [],
-        "sha1": "32da27608beef0b299aa3292058f9b042dbba46b",
-        "sha1_git": "ddc8db7edba9defa8149ca3ae0e195c08d4a1674",
-        "sha256": "d5d9605388cda60ad0d10f3f184d7df1fca99ede9446dc2a86cb133b38b168ab",
-        "size": 4954,
+        "sha1": "e2c530d42637e83a8bce73c4ca9feeedbb290598",
+        "sha1_git": "5e3b95ae6c2fb464e6092ce62eb9af372bcbc5fd",
+        "sha256": "3acd827183ccead010d0cc5a21a8baaf3f01599c5fc48d1fc5ad1c6b4bdb8b93",
+        "size": 5028,
         "size_count": 0,
         "type": "file"
       },
@@ -1389,7 +1389,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -1400,17 +1400,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "67ef6946393c17747e733c2a702ae080",
+        "md5": "b7864c1212bc6ced310a13be088ad1d3",
         "name": "ignore.d.ts",
         "package_data": [],
         "path": "package/dist/commonjs/ignore.d.ts",
         "percentage_of_license_text": 0,
         "programming_language": "TypeScript",
         "scan_errors": [],
-        "sha1": "8ffd3d437f26233d65cb7e4aa42050cbbce8b24d",
-        "sha1_git": "99e041a9484222030949cf5500b53cc8619d2c8d",
-        "sha256": "5db854a1d1f4c73c857cabf11aab73e19a911fa48532244e79604448ef14e645",
-        "size": 1355,
+        "sha1": "ebee4cf09494eebe7b327fe31ec495a0e27e9955",
+        "sha1_git": "59f0bdbb8fe637b5ba791474140b2ec27b74d52f",
+        "sha256": "60f4b7932aba4d7c5b5df071c66348bf73b1a3b595dd2bded9a46ad564edc96e",
+        "size": 1371,
         "size_count": 0,
         "type": "file"
       },
@@ -1424,7 +1424,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -1435,17 +1435,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "67ef6946393c17747e733c2a702ae080",
+        "md5": "b7864c1212bc6ced310a13be088ad1d3",
         "name": "ignore.d.ts",
         "package_data": [],
         "path": "package/dist/esm/ignore.d.ts",
         "percentage_of_license_text": 0,
         "programming_language": "TypeScript",
         "scan_errors": [],
-        "sha1": "8ffd3d437f26233d65cb7e4aa42050cbbce8b24d",
-        "sha1_git": "99e041a9484222030949cf5500b53cc8619d2c8d",
-        "sha256": "5db854a1d1f4c73c857cabf11aab73e19a911fa48532244e79604448ef14e645",
-        "size": 1355,
+        "sha1": "ebee4cf09494eebe7b327fe31ec495a0e27e9955",
+        "sha1_git": "59f0bdbb8fe637b5ba791474140b2ec27b74d52f",
+        "sha256": "60f4b7932aba4d7c5b5df071c66348bf73b1a3b595dd2bded9a46ad564edc96e",
+        "size": 1371,
         "size_count": 0,
         "type": "file"
       },
@@ -1459,7 +1459,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -1470,17 +1470,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "a7e431edb94ca05cf7085604c856c3ea",
+        "md5": "2b28d60775f90a19309858d6568ef09b",
         "name": "ignore.d.ts.map",
         "package_data": [],
         "path": "package/dist/commonjs/ignore.d.ts.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "ed20f3243e9ec84b4cc526968cb2f4a48cf277ea",
-        "sha1_git": "efaff9b661bc53ac09f01081dca89680130a767f",
-        "sha256": "845e878321ca8492482a400200bcd2bf0fe57a4c1a05c3330a943cfe20817285",
-        "size": 1055,
+        "sha1": "935e2afb57f9ae227908e6e2796791cbdc596311",
+        "sha1_git": "7be6090bed2836ff447303b85bc1168bb9afa0e6",
+        "sha256": "21d82ae823e567aca29a3e5bc995da2cad9393ac533f17225aeff51f22cccbd5",
+        "size": 1067,
         "size_count": 0,
         "type": "file"
       },
@@ -1494,7 +1494,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -1505,17 +1505,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "a7e431edb94ca05cf7085604c856c3ea",
+        "md5": "2b28d60775f90a19309858d6568ef09b",
         "name": "ignore.d.ts.map",
         "package_data": [],
         "path": "package/dist/esm/ignore.d.ts.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "ed20f3243e9ec84b4cc526968cb2f4a48cf277ea",
-        "sha1_git": "efaff9b661bc53ac09f01081dca89680130a767f",
-        "sha256": "845e878321ca8492482a400200bcd2bf0fe57a4c1a05c3330a943cfe20817285",
-        "size": 1055,
+        "sha1": "935e2afb57f9ae227908e6e2796791cbdc596311",
+        "sha1_git": "7be6090bed2836ff447303b85bc1168bb9afa0e6",
+        "sha256": "21d82ae823e567aca29a3e5bc995da2cad9393ac533f17225aeff51f22cccbd5",
+        "size": 1067,
         "size_count": 0,
         "type": "file"
       },
@@ -1529,7 +1529,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -1540,17 +1540,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "3cd266ab1d489a67dbc9005ab5e254ac",
+        "md5": "4e902f872992d53cc59ac8f3b0ee2b14",
         "name": "ignore.js.map",
         "package_data": [],
         "path": "package/dist/commonjs/ignore.js.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "328afd90aeb87530a984414931ec84c3bb8a3c49",
-        "sha1_git": "343e31dbb0652f90250a6cb93bced8e41ca494e7",
-        "sha256": "e894d31f234666a4bc82cc25aee8a7899b351a455aeb39adcb0587b488145a26",
-        "size": 9087,
+        "sha1": "b6e3f0728eedf0bc50f902582a06140b03ca363b",
+        "sha1_git": "c67ca26aa7888c7406f4592d148aa0110c415caa",
+        "sha256": "041b4afed5a9749589cc059058d4dbb02c924f25b741bc9fafee206d01eb2913",
+        "size": 9214,
         "size_count": 0,
         "type": "file"
       },
@@ -1564,7 +1564,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -1575,17 +1575,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "59c06ccfcc67d737a48f4993d7787ae1",
+        "md5": "6e1311c96777f9fd9db8a5a471466192",
         "name": "ignore.js.map",
         "package_data": [],
         "path": "package/dist/esm/ignore.js.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "30a8cfa1fbec13608593a0d2d2755b8972b4fc21",
-        "sha1_git": "ef4f63c7bcddb670d60d6fe6cb2a0499f530194e",
-        "sha256": "37a5069298a74801e09d176547d7c4c3ed92f77ee5dbfd5256ad0a5574dcdef4",
-        "size": 9133,
+        "sha1": "13649f689a66eafd7540f0c276464b2c32b320dc",
+        "sha1_git": "0ab5378e491d8a5e0eb94b14fc668c32b6f67c54",
+        "sha256": "1acf9bd353b99469967c6c682112e23ffc3827ee8e1bbb0fc698064ddda7dd19",
+        "size": 9260,
         "size_count": 0,
         "type": "file"
       },
@@ -1599,7 +1599,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -1634,7 +1634,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -1669,7 +1669,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -1704,7 +1704,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -1739,7 +1739,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -1774,7 +1774,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -1809,7 +1809,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -1844,7 +1844,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -1879,7 +1879,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -1914,7 +1914,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -1925,17 +1925,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "6a817d8710cd266898af91cf6d53bbf9",
+        "md5": "44ad46f6ab77a0893e2a235ef9e2814e",
         "name": "index.min.js",
         "package_data": [],
         "path": "package/dist/esm/index.min.js",
         "percentage_of_license_text": 0,
         "programming_language": "JavaScript",
         "scan_errors": [],
-        "sha1": "39f75c05ce8b123dbc6a1a4a26f19d12ad18468a",
-        "sha1_git": "13626846a642d974f104f8ce7ff81c44274f4287",
-        "sha256": "0c68cd0080e9d8b24503ea10b5658cbda32447e0d8945f1963691c854806a423",
-        "size": 95426,
+        "sha1": "63f22cca35ed72df822f83cca13302fb592d8421",
+        "sha1_git": "4aa37645b7d639a9bce05b70310346aa8ae2b016",
+        "sha256": "a5989630a475688aeb4aa6c015e953f6694215ef5d403760ed931f0a24a00ee4",
+        "size": 95481,
         "size_count": 0,
         "type": "file"
       },
@@ -1949,7 +1949,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -1960,17 +1960,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "abe656982e400c88c72e2d69a2229661",
+        "md5": "ceaeb7a70b39675409b5cbdf3fcd609b",
         "name": "index.min.js",
         "package_data": [],
         "path": "package/dist/commonjs/index.min.js",
         "percentage_of_license_text": 0,
         "programming_language": "JavaScript",
         "scan_errors": [],
-        "sha1": "4b405972ad73b39815eb549c4a6bd80e7b3a742b",
-        "sha1_git": "f3eaace1ae4092a304ddeaffb20e73c3374ecc8d",
-        "sha256": "2b58ef2bf08a358c701ce0516c0ac44b7fb3e5ed1729cd842dcd021011acd93b",
-        "size": 102117,
+        "sha1": "3696613a81d21d4c8e7f0edd0994b567f51c86e8",
+        "sha1_git": "df030d445f520acb4b4ed090455f5bb8ec730cb0",
+        "sha256": "af628972a0c7868f99d08fe9ca05ebe84680044b2d92baea7e9c6c174d7d2640",
+        "size": 102172,
         "size_count": 0,
         "type": "file"
       },
@@ -1984,7 +1984,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -1995,17 +1995,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "d418dbd762f20d6e0ece103f45fec455",
+        "md5": "b4072fd6422a2cb7352154559a47fd41",
         "name": "index.min.js.map",
         "package_data": [],
         "path": "package/dist/esm/index.min.js.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "d94eef37c54ef28e31b1340a83b905b0fb1135f5",
-        "sha1_git": "a52fbc3e00ae889653cbb844971fd5affc67c221",
-        "sha256": "10581a6b020a9258c75ea7c14979707396cc04babae5fde6cb13a6211b5167a6",
-        "size": 575017,
+        "sha1": "21e8583eac2be0f32c82d03ebbf5e14357ef38b9",
+        "sha1_git": "2bd5817cd0cb9da50fda99aa3c62db94854c8a86",
+        "sha256": "9fa641159363dcf734dc2c226599c94653c8ff433374f203f6f824be557e4f94",
+        "size": 575175,
         "size_count": 0,
         "type": "file"
       },
@@ -2019,7 +2019,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -2030,17 +2030,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "e69b42f2748d27d0d7c2ec8897aed46b",
+        "md5": "be561c12b31a4921c212f353593dc201",
         "name": "index.min.js.map",
         "package_data": [],
         "path": "package/dist/commonjs/index.min.js.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "1c50adefdfe9f059b39811fca6657aaddacaaec4",
-        "sha1_git": "1daaa08d748727726fd472c91143d0ed864b053b",
-        "sha256": "fb2708cf5b52ad1df5adb4d2329bd2e83a0098c27d1d4875607d1788a3858318",
-        "size": 577849,
+        "sha1": "87c50e94bde47b26a715955986b76b1a96b24832",
+        "sha1_git": "94db77f8b6e051a621623509b76d6035cdb9d338",
+        "sha256": "ff8eeb694c256b4736f8d6b8ffdb1d1b3c427c84f3ecc432e364a455434a8d45",
+        "size": 578008,
         "size_count": 0,
         "type": "file"
       },
@@ -2054,7 +2054,7 @@
         "extension": ".json",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -2134,7 +2134,7 @@
         "extension": ".json",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -2214,7 +2214,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -2249,7 +2249,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -2284,7 +2284,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -2319,7 +2319,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -2354,7 +2354,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -2389,7 +2389,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -2424,7 +2424,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -2459,7 +2459,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -2494,7 +2494,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -2529,7 +2529,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -2564,7 +2564,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -2599,7 +2599,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -2634,7 +2634,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -2669,7 +2669,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -2704,7 +2704,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -2739,7 +2739,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -2774,7 +2774,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -2809,7 +2809,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -2844,7 +2844,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -2879,7 +2879,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -2914,7 +2914,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -2925,17 +2925,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "c1dea11839c18151696ad9b3e431988d",
+        "md5": "375ee8e45d242b9066356af22749a507",
         "name": "walker.ts",
         "package_data": [],
         "path": "package/src/walker.ts",
         "percentage_of_license_text": 0,
         "programming_language": "TypeScript",
         "scan_errors": [],
-        "sha1": "96621b98a054acf21ebac26cbb35485d5ca316a6",
-        "sha1_git": "34f076653684c3c2bc64c2ddc9ceeb8ca340a7a9",
-        "sha256": "22adee340137e4f0636701c99bb5f75fb572d38c91ff5de0b77b80f453c18e4a",
-        "size": 14577,
+        "sha1": "997229b05e431e2b3e7f251dce83b8df2ceaeba4",
+        "sha1_git": "205263d161760be16bbdb1c3f17d106923638c1d",
+        "sha256": "03f379bcc6633b97a3292b4b9d0cc837bee0633eab0ff0bfdb1bb0ccc6c1f99e",
+        "size": 14603,
         "size_count": 0,
         "type": "file"
       },
@@ -2949,7 +2949,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -2960,17 +2960,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "3464c3ff3a99fa2d174dc7e3cb62669d",
+        "md5": "776d1d4ef0a8814e5b8e9532861971a8",
         "name": "walker.d.ts",
         "package_data": [],
         "path": "package/dist/commonjs/walker.d.ts",
         "percentage_of_license_text": 0,
         "programming_language": "TypeScript",
         "scan_errors": [],
-        "sha1": "0479c9e9ccb0e11c568c92bdf38dc13503feaa81",
-        "sha1_git": "d185255701bd42c0b5f19f5229b60f2984fb0f57",
-        "sha256": "7a928f0850fd99b9dfa11d8f2978bdff726e8d716b160a155e04819b06c9845a",
-        "size": 3924,
+        "sha1": "1638f84193e91560ac4b66c4e5f602e4addab405",
+        "sha1_git": "120871e839fd7a4f004aa4415fd80c10142c9656",
+        "sha256": "1f307766fd80256fe6fa917f088a8a97ed36ab75d05f7b31e76c1de75c447b4f",
+        "size": 3953,
         "size_count": 0,
         "type": "file"
       },
@@ -2984,7 +2984,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -2995,17 +2995,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "3464c3ff3a99fa2d174dc7e3cb62669d",
+        "md5": "776d1d4ef0a8814e5b8e9532861971a8",
         "name": "walker.d.ts",
         "package_data": [],
         "path": "package/dist/esm/walker.d.ts",
         "percentage_of_license_text": 0,
         "programming_language": "TypeScript",
         "scan_errors": [],
-        "sha1": "0479c9e9ccb0e11c568c92bdf38dc13503feaa81",
-        "sha1_git": "d185255701bd42c0b5f19f5229b60f2984fb0f57",
-        "sha256": "7a928f0850fd99b9dfa11d8f2978bdff726e8d716b160a155e04819b06c9845a",
-        "size": 3924,
+        "sha1": "1638f84193e91560ac4b66c4e5f602e4addab405",
+        "sha1_git": "120871e839fd7a4f004aa4415fd80c10142c9656",
+        "sha256": "1f307766fd80256fe6fa917f088a8a97ed36ab75d05f7b31e76c1de75c447b4f",
+        "size": 3953,
         "size_count": 0,
         "type": "file"
       },
@@ -3019,7 +3019,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -3030,17 +3030,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "e0045316c146a2055ab714b6bd9f5e4d",
+        "md5": "627d1febec474d48ce89d1c6182f60b4",
         "name": "walker.d.ts.map",
         "package_data": [],
         "path": "package/dist/commonjs/walker.d.ts.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "2cd2b78838d32260e9e440f665d7240aec4d17cc",
-        "sha1_git": "8cb5d16012d87e7893016cb378d1af5c892fe597",
-        "sha256": "6f90b8d50c60d3ace1a03caf75893831d83410ee75d817c057dd0db0f37c3a62",
-        "size": 4302,
+        "sha1": "c885812d70c38967ed391da7fbb8d51130c9484e",
+        "sha1_git": "8fe892e33fb0f4985939cb08d18cf12e47852eac",
+        "sha256": "b388937fc52cc7b58935891f6f071af7e43f9194b366b297f3bc4b7848745238",
+        "size": 4333,
         "size_count": 0,
         "type": "file"
       },
@@ -3054,7 +3054,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -3065,17 +3065,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "e0045316c146a2055ab714b6bd9f5e4d",
+        "md5": "627d1febec474d48ce89d1c6182f60b4",
         "name": "walker.d.ts.map",
         "package_data": [],
         "path": "package/dist/esm/walker.d.ts.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "2cd2b78838d32260e9e440f665d7240aec4d17cc",
-        "sha1_git": "8cb5d16012d87e7893016cb378d1af5c892fe597",
-        "sha256": "6f90b8d50c60d3ace1a03caf75893831d83410ee75d817c057dd0db0f37c3a62",
-        "size": 4302,
+        "sha1": "c885812d70c38967ed391da7fbb8d51130c9484e",
+        "sha1_git": "8fe892e33fb0f4985939cb08d18cf12e47852eac",
+        "sha256": "b388937fc52cc7b58935891f6f071af7e43f9194b366b297f3bc4b7848745238",
+        "size": 4333,
         "size_count": 0,
         "type": "file"
       },
@@ -3089,7 +3089,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -3100,17 +3100,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "09325f4da8d7b20e6c30b2380cc9004f",
+        "md5": "3034df7b94ded65ee1d09d5c82ca8022",
         "name": "walker.js.map",
         "package_data": [],
         "path": "package/dist/commonjs/walker.js.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "b080ec64a2768ddf83c9351d1629c0d90940505f",
-        "sha1_git": "84f127cb7d550875d8f972b947eb0fd9db22a45f",
-        "sha256": "cf961e6f6c2862d50afad7c425b4a8e4445916704a593ea954c1000280054cd1",
-        "size": 29288,
+        "sha1": "556e11adf520ff7788caceec941ff43d454361b5",
+        "sha1_git": "d88ff08fff93ec2b5bce7568eb970de4f6d9f999",
+        "sha256": "9895e7d902cb41872dc297397fde0fdc396065109beb061c1147545037b956cd",
+        "size": 29315,
         "size_count": 0,
         "type": "file"
       },
@@ -3124,7 +3124,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/glob@14.0.4"
+          "pkg:npm/glob@14.0.6"
         ],
         "holders": [],
         "is_archive": false,
@@ -3135,17 +3135,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "1b7402e57c65aac33367ee6bbc8a6dc9",
+        "md5": "d9954562c67e212b1842555f1d270407",
         "name": "walker.js.map",
         "package_data": [],
         "path": "package/dist/esm/walker.js.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "a491efaae6d169765eb2263507a8e44dc36508e6",
-        "sha1_git": "68dfe799514407486009c0ae40efc3d0ad2bf936",
-        "sha256": "87410ff4257c5b08591adcf22e6469bccf9857f40700a6b4e74f5018a74463ac",
-        "size": 29351,
+        "sha1": "aea6ed324161da710cab016bfc20be26f0965185",
+        "sha1_git": "1cc987f90cddd3d154ea452e627f14581095ea60",
+        "sha256": "bb929db2de28dc61d3ad85247866ac6e8f9b12ed589ca8992e327d38443e0ff3",
+        "size": 29378,
         "size_count": 0,
         "type": "file"
       }
@@ -3159,7 +3159,7 @@
         "reference_matches": [
           {
             "end_line": 1,
-            "from_file": "b523e29db6b3d3606d044a2e757a3279593f4429d778966024773d929754a4b2/package/package.json",
+            "from_file": "d1ff7d457af89a5d4dccee456103a8fe6c8f7ce08e64cebcc78761764ca47ef4/package/package.json",
             "license_expression": "blueoak-1.0.0",
             "license_expression_spdx": "BlueOak-1.0.0",
             "match_coverage": 100,
@@ -3181,8 +3181,8 @@
         "license_expression_spdx": "BlueOak-1.0.0",
         "reference_matches": [
           {
-            "end_line": 100,
-            "from_file": "b523e29db6b3d3606d044a2e757a3279593f4429d778966024773d929754a4b2/package/package.json",
+            "end_line": 99,
+            "from_file": "d1ff7d457af89a5d4dccee456103a8fe6c8f7ce08e64cebcc78761764ca47ef4/package/package.json",
             "license_expression": "blueoak-1.0.0",
             "license_expression_spdx": "BlueOak-1.0.0",
             "match_coverage": 100,
@@ -3193,7 +3193,7 @@
             "rule_relevance": 100,
             "rule_url": "https://github.com/nexB/scancode-toolkit/tree/develop/src/licensedcode/data/rules/blueoak-1.0.0_5.RULE",
             "score": 100,
-            "start_line": 100
+            "start_line": 99
           }
         ]
       },
@@ -3205,7 +3205,7 @@
         "reference_matches": [
           {
             "end_line": 890,
-            "from_file": "b523e29db6b3d3606d044a2e757a3279593f4429d778966024773d929754a4b2/package/README.md",
+            "from_file": "d1ff7d457af89a5d4dccee456103a8fe6c8f7ce08e64cebcc78761764ca47ef4/package/README.md",
             "license_expression": "cc-by-sa-4.0",
             "license_expression_spdx": "CC-BY-SA-4.0",
             "match_coverage": 86.36,
@@ -3228,7 +3228,7 @@
         "reference_matches": [
           {
             "end_line": 5,
-            "from_file": "b523e29db6b3d3606d044a2e757a3279593f4429d778966024773d929754a4b2/package/LICENSE.md",
+            "from_file": "d1ff7d457af89a5d4dccee456103a8fe6c8f7ce08e64cebcc78761764ca47ef4/package/LICENSE.md",
             "license_expression": "gpl-2.0 WITH classpath-exception-2.0 OR cddl-1.1",
             "license_expression_spdx": "GPL-2.0-only WITH Classpath-exception-2.0 OR CDDL-1.1",
             "match_coverage": 50,
@@ -3243,7 +3243,7 @@
           },
           {
             "end_line": 63,
-            "from_file": "b523e29db6b3d3606d044a2e757a3279593f4429d778966024773d929754a4b2/package/LICENSE.md",
+            "from_file": "d1ff7d457af89a5d4dccee456103a8fe6c8f7ce08e64cebcc78761764ca47ef4/package/LICENSE.md",
             "license_expression": "blueoak-1.0.0",
             "license_expression_spdx": "BlueOak-1.0.0",
             "match_coverage": 100,
@@ -3620,7 +3620,7 @@
     ],
     "packages": [
       {
-        "api_data_url": "https://registry.npmjs.org/glob/14.0.4",
+        "api_data_url": "https://registry.npmjs.org/glob/14.0.6",
         "bug_tracking_url": null,
         "code_view_url": null,
         "copyright": null,
@@ -3633,7 +3633,7 @@
         "declared_license_expression": "blueoak-1.0.0",
         "declared_license_expression_spdx": "BlueOak-1.0.0",
         "description": "the most correct and second fastest glob implementation in JavaScript",
-        "download_url": "https://registry.npmjs.org/glob/-/glob-14.0.4.tgz",
+        "download_url": "https://registry.npmjs.org/glob/-/glob-14.0.6.tgz",
         "extra_data": {
           "engines": {
             "node": "18 || 20 || >=22"
@@ -3653,7 +3653,7 @@
             "matches": [
               {
                 "end_line": 1,
-                "from_file": "b523e29db6b3d3606d044a2e757a3279593f4429d778966024773d929754a4b2/package/package.json",
+                "from_file": "d1ff7d457af89a5d4dccee456103a8fe6c8f7ce08e64cebcc78761764ca47ef4/package/package.json",
                 "license_expression": "blueoak-1.0.0",
                 "license_expression_spdx": "BlueOak-1.0.0",
                 "match_coverage": 100,
@@ -3686,10 +3686,10 @@
           }
         ],
         "primary_language": "JavaScript",
-        "purl": "pkg:npm/glob@14.0.4",
+        "purl": "pkg:npm/glob@14.0.6",
         "qualifiers": {},
         "release_date": null,
-        "repository_download_url": "https://registry.npmjs.org/glob/-/glob-14.0.4.tgz",
+        "repository_download_url": "https://registry.npmjs.org/glob/-/glob-14.0.6.tgz",
         "repository_homepage_url": "https://www.npmjs.com/package/glob",
         "sha1": null,
         "sha256": null,
@@ -3699,7 +3699,7 @@
         "subpath": null,
         "type": "npm",
         "vcs_url": "git+https://github.com/isaacs/node-glob.git",
-        "version": "14.0.4"
+        "version": "14.0.6"
       }
     ],
     "scanner": {

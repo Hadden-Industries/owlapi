@@ -2,15 +2,15 @@
   "schemaVersion": 1,
   "inputs": {
     "docs/release/artifact-transport-policy.json": "73f942dc1dfd93beab2131c3506e4b320fb217c514b8490ba641b3dbd2714fc4",
-    "tooling/artifact-transport/package-lock.json": "a816fc74dd05f6f5efb299c62288a01f0c604998a70fb027150e9537895d8ead",
-    "tooling/artifact-transport/package.json": "fbee208b7e795c9f815bf513cf3e9447c90d184e1f91aaf65d977cf447e3f230",
+    "tooling/artifact-transport/package-lock.json": "6a7a2561a2dc4df167f0a8a41607065913d947aa59109339e34cc2050367373e",
+    "tooling/artifact-transport/package.json": "1f6e0bb117936ce24082f2f364c4135d29b41cec1a9bf2f1a7729506b98206db",
     "tooling/artifact-transport/rights-review.json": "afcb5a2d48192de120133f1b00c53b3d35007416bba96b52e09b8ac95c49c486",
-    "tooling/artifact-transport/docs/provenance/npm-package-evidence.json": "f7ac1e0380d044acb1886fde46465f0db9e9718fb5ba2fe941c8c47dcfb81f86",
+    "tooling/artifact-transport/docs/provenance/npm-package-evidence.json": "025d1f202fdebc4ccf6adc54bb3afa589c7cf84aee0edca4f047fc3c5f032d52",
     "tooling/artifact-transport/docs/provenance/npm-package-evidence.schema.json": "ef7d6409fd2d501944b13f46571ed0cc632bf7fae7adb06bd77c85e6b9fee38d",
     "docs/provenance/npm-package-evidence.schema.json": "edf7adcc44a57a65fd956fb92c6448b6e8bcb96cfe90f51c18ce4315da509142",
     ".github/actions/retain-artifact/action.yml": "a5e7adc8efa443f8438409068d889ff0e0de3f1245872115a59ffea4c72734f9",
     ".github/actions/collect-artifacts/action.yml": "a9cf39f65db3adadbb9c6fce40717e97df0753deda9273e4964156a81d77ea66",
-    "package-lock.json": "1340142e153cb10af59aa85ffc26e45f93cc4a872f85ff2120303d87d71fb705",
+    "package-lock.json": "ef78227668e8fde76dbd84b922f531a73755a2cd83f25402bac1008e3ce8aa61",
     "scripts/release-zip-core.mjs": "c776a557d26bb7c40612528fe24c7c1906d25eb7824c1feb3e1205c12b53412d",
     "scripts/build-artifact-action.mjs": "c8e790a10026d0e1ac8374cba97e8399baf9f45b79af9f028291e7fd3d3e2eee",
     "scripts/artifact-tool-evidence.mjs": "a206d0a50274f927aeb00e072480e1a5425fb2eefc1b401eae87e4786ffefb77",
@@ -26,8 +26,8 @@
   },
   "outputs": {
     "action.mjs": "663ed9d887767e9a501fc1d70e5757fab2fe989bc77b1977283719d0a0fdd8f8",
-    "sdk-worker.mjs": "0bf6cb8b82af6e25c656655eb4492b0c5cbc82f83e834c0b668e784e639584b6",
+    "sdk-worker.mjs": "def712601ff3e72046d49f085a0142938c08e5b44b69bc7b8b21ece963a6bf9f",
     "transport.mjs": "472f4bca0322a69f96364d31a098e353ac6cff561d7d56e05be43b0c95993b83",
-    "third-party-licenses.txt": "0824ea9f33b3e6f166ce6315b27c3faef5a24e1700a64a051a9c655563fb70a5"
+    "third-party-licenses.txt": "41bf54c94143de177b14f66c7d608ac33d4337dee51fb2e98b0be9c652504378"
   }
 }
