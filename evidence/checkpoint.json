@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "repository": "Hadden-Industries/owlapi",
+  "disclosure": "APPROVED_FOR_PUBLIC_GIT",
+  "rulesets": [
+    {
+      "id": 28395821,
+      "updated_at": "2026-11-30T15:43:53.373+02:00",
+      "bypass_actors": []
+    },
+    {
+      "id": 28395826,
+      "updated_at": "2026-11-30T15:43:54.572+02:00",
+      "bypass_actors": [
+        {
+          "actor_id": 6131830,
+          "actor_type": "User",
+          "bypass_mode": "always"
+        }
+      ]
+    }
+  ],
+  "files": [
+    {
+      "name": "SHA256SUMS",
+      "bytes": 207,
+      "sha256": "7796526857043a506ab78f90eb3e9efae6675d556b5e2c3e1f90a290afa7ff9c",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "artifact-15538214664.zip",
+      "bytes": 2270,
+      "sha256": "4b0fc43ac70ae22d0535dfba4b28ec8b2447b8a970864b0d6e7a09b02aa9ae61",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "artifact-15540348229.zip",
+      "bytes": 338,
+      "sha256": "fca21a45a67970c2704f065079fead92ec851886c513a25b774c80366ab73f1f",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "draft-46746837936-1.json",
+      "bytes": 72,
+      "sha256": "9d21e58ca453b4919936850d763f9ef0efff1eaa0bfebad0a0a369b4d70f4e39",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "hadden-industries-owlapi-0.1.0.cdx.json",
+      "bytes": 106335,
+      "sha256": "9c3f2109d7df59f2904e1560584ce4c2c795e526d0ada35a176c5a2c5606a825",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "hadden-industries-owlapi-0.1.0.tgz",
+      "bytes": 580700,
+      "sha256": "a0f5bc5a9f1bace3e56fd2e7d835a34dbb37f57844ee47824a7a4e38ecf58351",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "operation.json",
+      "bytes": 509,
+      "sha256": "02ffe913b3731c2bd9897d89c11793fd6772bd1a1f42462e48acbaa24531c4fb",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "origin-46744828452-1-release-stage-46744828452-1.json",
+      "bytes": 22933,
+      "sha256": "b453609348d3bd119300e912915d7ed815dc168b23bbab9b1a72062fc1b69bab",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "origin-46746837936-1-github-release-46746837936-1.json",
+      "bytes": 22644,
+      "sha256": "8afb78dc116f7c5eeafd7fa2226ac5c56c6bd7b61faa39b4a7202528939efd13",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "private-check.json",
+      "bytes": 1456,
+      "sha256": "99d00b2e8d8d4dd97d7f933d72925f897851815d338c06a19d3ef214f0d8e2a3",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "release-notes.md",
+      "bytes": 6415,
+      "sha256": "eaa16560f382cd8fa9070d5a670fd58131703f2a7c936a2204333544bbd09f2f",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "reservation-draft-1.json",
+      "bytes": 312,
+      "sha256": "f60c9884b492502558201b6b21cb92f1a0710c52077cad023d19d531804ab16a",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "reservation-stage-1.json",
+      "bytes": 122,
+      "sha256": "2685259d84968fce3cd862c20a695466eebba9209b4b6e6fb869c4d24d172953",
+      "disclosure": "PUBLIC"
+    }
+  ]
+}
