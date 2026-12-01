@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import {
+  readCorpusCandidate,
   readCorpusQualificationInput,
   reconcileHostedCorpus,
 } from "./release-corpus-artifacts.mjs";
@@ -439,6 +440,38 @@ function fixture(
     verify: () => reconcileHostedCorpus(request()),
   };
 }
+
+test("corpus reads a bound candidate and package proof from the exact native check", async () => {
+  const model = fixture("promoted", [shard], PACKAGE_VERSION, true);
+  Object.assign(model.candidateJob, {
+    name: "Renamed candidate producer",
+    check_run_url: `https://api.github.com/repos/${REPOSITORY}/check-runs/199`,
+    runner_id: 199,
+  });
+  const { input, ...options } = model.request();
+  const source = { ...input.source, candidateCheckRunId: 199 };
+  const read = async (path, request) => {
+    const record = await options.read(path, request);
+    if (path === "/actions/artifacts/14" || path === "/actions/artifacts/15")
+      return {
+        ...record,
+        name: "Renamed artifact",
+        created_at: "2026-11-23T04:05:00Z",
+      };
+    return record;
+  };
+  await expect(
+    readCorpusCandidate({ ...options, read, source, subject: input.subject }),
+  ).resolves.toMatchObject({ tarballSha256: input.subject.tarballSha256 });
+  await expect(
+    readCorpusCandidate({
+      ...options,
+      read,
+      source: { ...source, candidateCheckRunId: 198 },
+      subject: input.subject,
+    }),
+  ).rejects.toThrow(/bound execution/u);
+});
 
 test("the aggregate derives platform byte identities only under the independently retained lock", async () => {
   const pair = plannedShards

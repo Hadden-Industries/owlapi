@@ -14,6 +14,7 @@ import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { zipArchive } from "./fixtures/zip-archive.mjs";
 import {
+  readBoundPackageOrigin,
   verifyReleaseCiPackage,
   readQualifiedZip,
 } from "./release-ci-package.mjs";
@@ -24,6 +25,7 @@ import {
 } from "./package-identity.mjs";
 import { CANONICAL_NODE, CI_RUNTIME } from "./runtime-policy.mjs";
 import { UBUNTU } from "./ubuntu-runner.mjs";
+import { REPOSITORY, REPOSITORY_ID } from "./release-identity.mjs";
 import { QUALIFICATION_POLICY_SHA256 } from "./ci-qualification.mjs";
 import {
   packProducerResolutions,
@@ -46,7 +48,6 @@ import {
   readLiveLegacyProducerProof,
 } from "./release-legacy-proof-disclosure.mjs";
 import { physicalName } from "../tooling/artifact-transport/identity.mjs";
-import { REPOSITORY } from "./release-identity.mjs";
 import {
   appendQualificationDisclosure,
   readStagedArchive,
@@ -248,6 +249,122 @@ function fixture() {
   };
   return { admit, evidence, files, integrity, job };
 }
+
+function boundProducerFixture() {
+  const run = { id: 101, run_attempt: 2, head_sha: "a".repeat(40) };
+  const producer = { checkRunId: 112, attempt: 1 };
+  const job = {
+    id: 112,
+    check_run_url: `https://api.github.com/repos/${REPOSITORY}/check-runs/112`,
+    name: "Unrelated display spelling",
+    run_attempt: 1,
+    run_id: run.id,
+    head_sha: run.head_sha,
+    runner_id: 14,
+    status: "completed",
+    conclusion: "success",
+    labels: [UBUNTU.label],
+    steps: [],
+  };
+  const nativeArtifact = (id, hash) => ({
+    id,
+    name: "Different physical label " + id,
+    digest: "sha256:" + hash.repeat(64),
+    size_in_bytes: 123,
+    expired: false,
+    expires_at: "2027-02-01T10:00:00Z",
+    created_at: "2026-11-26T10:02:00Z",
+    workflow_run: {
+      id: run.id,
+      head_sha: run.head_sha,
+      repository_id: REPOSITORY_ID,
+      head_repository_id: REPOSITORY_ID,
+    },
+  });
+  const bundle = nativeArtifact(123, "b");
+  const proof = nativeArtifact(124, "c");
+  const references = {
+    candidate: { id: bundle.id, digest: bundle.digest },
+    packageProof: { id: proof.id, digest: proof.digest },
+  };
+  const reads = [];
+  const read = async (path) => {
+    reads.push(path);
+    if (path === "/actions/jobs/112") return job;
+    if (
+      path ===
+      "/actions/runs/" + run.id + "/attempts/1/jobs?per_page=100&page=1"
+    )
+      return { total_count: 1, jobs: [job] };
+    if (path === "/actions/artifacts/123") return bundle;
+    if (path === "/actions/artifacts/124") return proof;
+    throw new Error("Unexpected native read " + path);
+  };
+  return {
+    job,
+    bundle,
+    proof,
+    reads,
+    references,
+    invoke: () =>
+      readBoundPackageOrigin({
+        read,
+        run,
+        producer,
+        ...references,
+        now: Date.parse("2026-11-26T10:00:04Z"),
+      }),
+  };
+}
+
+test("reads candidate and proof from the same bound producer without upload-step identity or timing", async () => {
+  const f = boundProducerFixture();
+  await expect(f.invoke()).resolves.toEqual({
+    attempt: 1,
+    job: f.job,
+    candidate: f.bundle,
+    proof: f.proof,
+  });
+  expect(f.reads).toEqual([
+    "/actions/jobs/112",
+    "/actions/artifacts/123",
+    "/actions/artifacts/124",
+  ]);
+});
+
+test.each([
+  [
+    (f) => {
+      f.job.check_run_url += "1";
+    },
+    /Missing or ambiguous original native producer job/u,
+  ],
+  [
+    (f) => {
+      f.proof.workflow_run.head_repository_id++;
+    },
+    /another run or source/u,
+  ],
+  [
+    (f) => {
+      f.bundle.id++;
+    },
+    /producer acknowledgement/u,
+  ],
+  [
+    (f) => {
+      f.proof.digest = f.bundle.digest;
+    },
+    /producer acknowledgement/u,
+  ],
+])(
+  "rejects contradictory native package provenance",
+  async (mutate, reason) => {
+    const f = boundProducerFixture();
+    mutate(f);
+    await expect(f.invoke()).rejects.toThrow(reason);
+  },
+);
 
 test("current CI admission refuses a correctly authenticated legacy proof", async () => {
   const f = fixture();

@@ -38,6 +38,164 @@ const mutateWorkflow = (fileName, mutate) => {
 describe("repository workflow governance", () => {
   test.each([
     [
+      "release.yml",
+      ["jobs", "required", "outputs", "check_run_id"],
+      "${{ github.run_id }}",
+      /manifest writer and finalized archive/u,
+    ],
+    [
+      "release.yml",
+      ["jobs", "advisory", "with", "qualification_manifest_origin"],
+      "{}",
+      /approved audit workload/u,
+    ],
+    [
+      "release-registry.yml",
+      ["jobs", "advisory", "with", "qualification_manifest_origin"],
+      "{}",
+      /approved audit workload/u,
+    ],
+    [
+      "release-audit-evaluator.yml",
+      [
+        "on",
+        "workflow_call",
+        "inputs",
+        "qualification_manifest_origin",
+        "default",
+      ],
+      "{}",
+      /reviewed reusable advisory entry/u,
+    ],
+    [
+      "release-audit-evaluator.yml",
+      ["jobs", "evaluate", "steps", 2, "env", "QUALIFICATION_MANIFEST_ORIGIN"],
+      "${{ inputs.history_object }}",
+      /scoped inputs/u,
+    ],
+    [
+      "ci.yml",
+      ["jobs", "portability_windows_node_22", "outputs", "artifact_id"],
+      "${{ steps.upload.outputs.artifact-url }}",
+      /native check identity and exact finalized/u,
+    ],
+    [
+      "release.yml",
+      ["jobs", "browser_webkit", "outputs", "check_run_id"],
+      "${{ github.run_id }}",
+      /native check identity and exact finalized/u,
+    ],
+    [
+      "qualify-package.yml",
+      ["jobs", "produce", "outputs", "proof_id"],
+      "${{ steps.upload.outputs.artifact-id }}",
+      /candidate and proof must share/u,
+    ],
+    [
+      "installed-qualification.yml",
+      ["jobs", "consumer_runtime", "outputs", "lane_26"],
+      "${{ steps.binding.outputs.lane_0 }}",
+      /unique native output slot/u,
+    ],
+    [
+      "installed-qualification.yml",
+      ["on", "workflow_call", "outputs", "producer_rows", "value"],
+      "${{ jobs.consumer_runtimes.outputs.coverage }}",
+      /close all native matrix slots/u,
+    ],
+    [
+      "ci.yml",
+      ["jobs", "verification", "permissions", "checks"],
+      "write",
+      /permissions/u,
+    ],
+    [
+      "release.yml",
+      ["jobs", "required", "permissions", "checks"],
+      "none",
+      /required must exist and remain read-only/u,
+    ],
+    [
+      "stage-release.yml",
+      ["jobs", "admit", "permissions", "checks"],
+      "none",
+      /admit operation authority/u,
+    ],
+  ])(
+    "closes native producer transport in %s at %j",
+    (file, path, value, expected) => {
+      expect(
+        mutateWorkflow(file, (doc) => doc.setIn(path, value)).join("\n"),
+      ).toMatch(expected);
+    },
+  );
+
+  test.each(["env", "reorder", "duplicate"])(
+    "rejects an invalid release qualification manifest writer (%s)",
+    (mutation) => {
+      const violations = mutateWorkflow("release.yml", (doc) => {
+        const { items } = doc.getIn(["jobs", "required", "steps"]);
+        const index = items.findIndex(
+          (step) =>
+            step.get("run") ===
+            "node scripts/release-qualification-manifest.mjs",
+        );
+        const writer = items[index];
+        if (mutation === "env")
+          writer.setIn(
+            ["env", "QUALIFICATION_CHECK_RUN_ID"],
+            "${{ github.run_id }}",
+          );
+        if (mutation === "reorder") items.push(items.splice(index, 1)[0]);
+        if (mutation === "duplicate") items.splice(index, 0, writer.clone());
+      });
+      expect(violations.join("\n")).toMatch(
+        /manifest writer and finalized archive/u,
+      );
+    },
+  );
+
+  test.each([
+    ["ci.yml", "required", "receipt_upload"],
+    ["ci.yml", "portability_windows_node_22", "upload"],
+    ["release.yml", "required", "upload"],
+    ["release.yml", "browser_webkit", "upload"],
+    ["qualify-package.yml", "produce", "proof"],
+    ["installed-qualification.yml", "consumer_runtime", "upload"],
+    ["installed-qualification.yml", "consumer_runtime", "binding"],
+    ["installed-qualification.yml", "consumer_runtimes", "bindings"],
+  ])("allows changing the display name for %s:%s:%s", (file, job, id) => {
+    expect(
+      mutateWorkflow(file, (doc) => {
+        const steps = doc.getIn(["jobs", job, "steps"]);
+        steps.items
+          .find((step) => step.get("id") === id)
+          .set("name", "Updated display label");
+      }),
+    ).toEqual([]);
+  });
+
+  test.each(["if", "output", "duplicate"])(
+    "rejects a replaced or ambiguous native CI receipt notice (%s)",
+    (mutation) => {
+      expect(
+        mutateWorkflow("ci.yml", (doc) => {
+          const steps = doc.getIn(["jobs", "required", "steps"]);
+          const notice = steps.items.find(
+            (s) =>
+              s.get("run") ===
+              "node scripts/native-producer-outputs.mjs receipt-notice",
+          );
+          if (mutation === "if") notice.set("if", "always()");
+          if (mutation === "output")
+            notice.setIn(["env", "PR_ARTIFACT_ID"], "${{ github.run_id }}");
+          if (mutation === "duplicate") steps.add(notice.clone());
+        }).join("\n"),
+      ).toMatch(/one native receipt notice/u);
+    },
+  );
+  test.each([
+    [
       ["on", "pull_request", "types"],
       ["synchronize"],
       /scoped same-repository PR or default-branch dispatch/u,
@@ -1183,6 +1341,7 @@ describe("repository workflow governance", () => {
     ["ci.yml", "quality_windows"],
     ["ci.yml", "source_canonical"],
     ["release.yml", "third_party_evidence_shard"],
+    ["release.yml", "third_party_evidence_retry"],
     ["extended-tests.yml", "third_party_evidence_shard"],
   ])("requires scanner setup before use in %s/%s", (file, job) => {
     for (const mutation of ["remove", "skip", "path", "late"]) {
@@ -1619,11 +1778,7 @@ describe("repository workflow governance", () => {
       mutateWorkflow("release.yml", (doc) => {
         const step = doc
           .getIn(["jobs", "browser_chromium", "steps"])
-          .items.find(
-            (item) =>
-              item.get("name") ===
-              "Retain exact browser consumer qualification",
-          );
+          .items.find((item) => item.get("id") === "upload");
         step.setIn(["with", "path"], ".release/browser/qualified");
       }),
     ).toContain(
@@ -2085,7 +2240,11 @@ describe("repository workflow governance", () => {
             .items.find((step) =>
               step
                 .get("run")
-                ?.startsWith("node util/acquire-npm-package-evidence.mjs"),
+                ?.startsWith(
+                  fileName === "release.yml"
+                    ? "node scripts/release-npm-measurements.mjs acquire"
+                    : "node util/acquire-npm-package-evidence.mjs",
+                ),
             );
           acquisition.set("timeout-minutes", 60);
         }),
@@ -2120,6 +2279,146 @@ describe("repository workflow governance", () => {
       "release.yml: signed npm measurement selection, complete current registry checks and the native aggregate receipt must be bound",
     );
   });
+
+  test.each([
+    [
+      "third_party_evidence_shard",
+      "Retain the incomplete provenance diagnostic for retry",
+      "if",
+      "always()",
+      /typed incomplete observation/u,
+    ],
+    [
+      "third_party_evidence_shard",
+      "Retain the independently verifiable shard for aggregation",
+      "continue-on-error",
+      true,
+      /typed incomplete observation/u,
+    ],
+    [
+      "third_party_evidence_retry_plan",
+      "Authenticate the primary observations and select incomplete shards",
+      "run",
+      "echo all",
+      /planner must authenticate/u,
+    ],
+    [
+      "third_party_evidence_retry",
+      "Download this shard's original observation",
+      "with",
+      { pattern: "npm-evidence-release-*", path: ".release/evidence-primary" },
+      /original keys and primary observation/u,
+    ],
+    [
+      "third_party_evidence_retry",
+      "Verify the current registry and measure cold archives",
+      "run",
+      "node scripts/release-npm-measurements.mjs shard",
+      /original keys and primary observation/u,
+    ],
+    [
+      "third_party_evidence",
+      "Download the authenticated retry shards",
+      "if",
+      "false",
+      /exact selected retry result/u,
+    ],
+  ])(
+    "closes the native retry boundary in %s at %s",
+    (job, name, key, value, expected) => {
+      expect(
+        mutateWorkflow("release.yml", (doc) => {
+          doc
+            .getIn(["jobs", job, "steps"])
+            .items.find((s) => s.get("name") === name)
+            .set(key, value);
+        }).join("\n"),
+      ).toMatch(expected);
+    },
+  );
+
+  test.each([
+    [
+      "third_party_evidence_retry",
+      ["strategy", "matrix", "shard"],
+      [0, 1],
+      /only planned shards/u,
+    ],
+    [
+      "third_party_evidence_retry",
+      ["if"],
+      "${{ !inputs.rc3_recovery }}",
+      /only planned shards|mutually exclusive/u,
+    ],
+    [
+      "third_party_evidence",
+      ["if"],
+      "${{ !inputs.rc3_recovery && (!cancelled() && needs.release_admission.result == 'success') }}",
+      /mutually exclusive/u,
+    ],
+    [
+      "third_party_evidence",
+      ["needs"],
+      ["release_admission", "third_party_evidence_shard"],
+      /wait for all shards/u,
+    ],
+  ])(
+    "requires the selected retry topology at %s %j",
+    (id, path, value, expected) => {
+      expect(
+        mutateWorkflow("release.yml", (doc) =>
+          doc.setIn(["jobs", id, ...path], value),
+        ).join("\n"),
+      ).toMatch(expected);
+    },
+  );
+
+  test.each([
+    [
+      "release-audit-evaluator.yml",
+      "evaluate",
+      "checks",
+      "none",
+      /protected GitHub-hosted evaluator/u,
+    ],
+    [
+      "release.yml",
+      "advisory",
+      "pull-requests",
+      "none",
+      /approved audit workload/u,
+    ],
+    [
+      "release-registry.yml",
+      "advisory",
+      "checks",
+      "write",
+      /approved audit workload/u,
+    ],
+    [
+      "stage-release.yml",
+      "stage",
+      "pull-requests",
+      "write",
+      /operation authority or environment changed/u,
+    ],
+    [
+      "stage-release.yml",
+      "admit",
+      "checks",
+      "write",
+      /operation authority or environment changed/u,
+    ],
+  ])(
+    "limits release-origin reads to the exact authority of %s %s",
+    (file, job, permission, grant, expected) => {
+      expect(
+        mutateWorkflow(file, (doc) =>
+          doc.setIn(["jobs", job, "permissions", permission], grant),
+        ).join("\n"),
+      ).toMatch(expected);
+    },
+  );
 
   test("candidate selectors cannot add cross-run authority", () => {
     expect(

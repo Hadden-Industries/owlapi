@@ -10,9 +10,14 @@ import {
 } from "./consumer-runtime-matrix.mjs";
 import { verifyDownloadedCandidateBundle } from "./candidate-bundle.mjs";
 import {
-  QUALIFICATION_POLICY_SHA256,
   assertQualificationRecord,
+  ciQualificationSchemaVersion,
+  qualificationPolicySha256,
 } from "./ci-qualification.mjs";
+import {
+  assertNativeProducers,
+  releaseUsesDirectProducers,
+} from "./ci-producer-bindings.mjs";
 import { verifyReleaseCi } from "./ci-verification.mjs";
 import { qualificationBaseSchema } from "./corpus-qualification-manifest.mjs";
 import { readRunArtifacts } from "./github-evidence-reader.mjs";
@@ -26,11 +31,13 @@ import {
   releaseJobs,
 } from "./release-audit-job.mjs";
 import {
+  readBoundPackageOrigin,
   readProducerPackageProof,
   readQualifiedZip,
   verifyReleaseCiPackage,
 } from "./release-ci-package.mjs";
 import { readCiRecipientAuditInputs } from "./release-ci-recipient-audits.mjs";
+import { readNativeProducerArtifact } from "./release-native-producer.mjs";
 import { sha256Buffer } from "./release-file-utils.mjs";
 import { REPOSITORY, REPOSITORY_ID } from "./release-identity.mjs";
 import { producerResolutionUploadStep } from "./release-resolution-proof.mjs";
@@ -82,7 +89,6 @@ function dispatchMode(manifest) {
       2,
       "Promoted qualification requires current CI evidence",
     );
-    assert.equal(manifest.ci.policySha256, QUALIFICATION_POLICY_SHA256);
   }
   return mode;
 }
@@ -98,7 +104,7 @@ function expectedOrigin(job, artifact, commit) {
   };
 }
 
-function assertPointer(actual, expected) {
+function assertPointer(actual, expected, direct = false) {
   assert.equal(
     actual.id,
     expected.id,
@@ -109,7 +115,8 @@ function assertPointer(actual, expected) {
     expected.digest,
     "Qualification selected different native artifact bytes",
   );
-  if (expected.name !== undefined) assert.equal(actual.name, expected.name);
+  if (!direct && expected.name !== undefined)
+    assert.equal(actual.name, expected.name);
   if (expected.bytes !== undefined)
     assert.equal(actual.size_in_bytes, expected.bytes);
 }
@@ -165,12 +172,22 @@ function makeUploadReader(client, run, latest, inventory) {
 }
 
 function manifestMatrix(manifest, mode) {
-  const matrix = validateFrozenMatrix(
+  const runtimeMatrix =
     manifest.runtimeMatrix ??
-      JSON.parse(manifest.qualification.runtime_matrix.outputs.matrix),
+    JSON.parse(
+      manifest.qualification.runtime_matrix?.outputs?.matrix ?? "null",
+    );
+  assert.ok(
+    runtimeMatrix,
+    "Retain the original frozen matrix for this qualification",
   );
+  const matrix = validateFrozenMatrix(runtimeMatrix);
   if (mode === "reuse")
-    assert.equal(runtimeDigest(matrix), manifest.ci.matrixSha256);
+    assert.equal(
+      runtimeDigest(matrix),
+      manifest.ci.matrixSha256,
+      "Promoted CI matrix differs from the retained qualification",
+    );
   return matrix;
 }
 
@@ -219,10 +236,13 @@ async function freshProducer({
   upload,
   readZip,
   manifest,
+  matrix,
+  directProducers,
   run,
   npmCli,
   download,
   materialOptions,
+  now,
 }) {
   const candidateAck = manifest.qualification.candidate?.outputs;
   assert.equal(manifest.qualification.candidate?.result, "success");
@@ -230,39 +250,47 @@ async function freshProducer({
   assert.equal(candidateAck.artifact_digest, manifest.candidateDigest);
   assert.match(candidateAck.proof_id, /^[1-9]\d*$/u);
   assert.match(candidateAck.proof_digest, hex);
-  const jobName = "Release / retained candidate / Produce";
-  const candidate = await upload(
-    jobName,
-    `${manifest.assets.tarball.name.slice(0, -4)}-candidate-${run.id}-`,
-    "Upload the exact same-run candidate",
-    {
-      id: Number(candidateAck.artifact_id),
-      digest: `sha256:${candidateAck.artifact_digest}`,
-    },
-  );
-  const proof = await upload(
-    jobName,
-    `package-proof-${run.id}-`,
-    producerResolutionUploadStep,
-    {
-      id: Number(candidateAck.proof_id),
-      digest: `sha256:${candidateAck.proof_digest}`,
-    },
-  );
-  assert.equal(
-    proof.job.id,
-    candidate.job.id,
-    "Candidate and package proof came from different native jobs",
-  );
+  const candidatePointer = {
+    id: Number(candidateAck.artifact_id),
+    digest: `sha256:${candidateAck.artifact_digest}`,
+  };
+  const packageProof = {
+    id: Number(candidateAck.proof_id),
+    digest: `sha256:${candidateAck.proof_digest}`,
+  };
+  if (directProducers)
+    assertNativeProducers(manifest.nativeProducers, {
+      runtimeMatrix: matrix,
+      runAttempt: Number(manifest.attempt),
+      candidate: candidatePointer,
+      packageProof,
+    });
+  else assert.equal(manifest.nativeProducers, undefined);
+  const { job, candidate, proof } = directProducers
+    ? await readBoundPackageOrigin({
+        read: (path, options) => client.read(path, options),
+        run,
+        producer: manifest.nativeProducers.candidate,
+        candidate: candidatePointer,
+        packageProof,
+        now,
+      })
+    : await readLegacyFreshPackageOrigin(
+        upload,
+        manifest,
+        run,
+        candidatePointer,
+        packageProof,
+      );
   const { tarball, sbom, verified } = await readNativeBundle(
     readZip,
-    candidate.artifact,
+    candidate,
     manifest.assets,
   );
-  assertCandidateBinding(manifest, verified, tarball, candidate.artifact);
+  assertCandidateBinding(manifest, verified, tarball, candidate);
   const { subjects } = await readProducerPackageProof({
     download,
-    artifact: proof.artifact,
+    artifact: proof,
     tarball,
     sbom,
     candidate: verified,
@@ -278,8 +306,41 @@ async function freshProducer({
     testedCommit: manifest.commit,
     tarball,
     subjects,
-    candidateArtifact: candidate.artifact,
-    producerSource: expectedOrigin(proof.job, proof.artifact, manifest.commit),
+    nativeProducers: manifest.nativeProducers,
+    candidateArtifact: candidate,
+    producerSource: expectedOrigin(job, proof, manifest.commit),
+  };
+}
+
+async function readLegacyFreshPackageOrigin(
+  upload,
+  manifest,
+  run,
+  candidatePointer,
+  packageProof,
+) {
+  const jobName = "Release / retained candidate / Produce";
+  const candidate = await upload(
+    jobName,
+    `${manifest.assets.tarball.name.slice(0, -4)}-candidate-${run.id}-`,
+    "Upload the exact same-run candidate",
+    candidatePointer,
+  );
+  const proof = await upload(
+    jobName,
+    `package-proof-${run.id}-`,
+    producerResolutionUploadStep,
+    packageProof,
+  );
+  assert.equal(
+    proof.job.id,
+    candidate.job.id,
+    "Candidate and package proof came from different native jobs",
+  );
+  return {
+    job: proof.job,
+    candidate: candidate.artifact,
+    proof: proof.artifact,
   };
 }
 
@@ -287,7 +348,9 @@ async function reusedProducer({
   client,
   readZip,
   manifest,
-  releaseRun,
+  matrix,
+  policySha256,
+  receiptSchemaVersion,
   npmCli,
   download,
   materialOptions,
@@ -295,8 +358,17 @@ async function reusedProducer({
 }) {
   const { ci } = manifest;
   const read = (path, options) => client.read(path, options);
+  // The Actions run's abbreviated repository has no default_branch.
+  const repository = await read("");
+  assert.ok(
+    repository?.id === REPOSITORY_ID &&
+      repository.full_name === REPOSITORY &&
+      repository.default_branch === "main",
+    "Promoted CI requires the native repository and default main branch",
+  );
   const mainArtifact = await read(`/actions/artifacts/${ci.main.receipt.id}`);
-  assertPointer(mainArtifact, ci.main.receipt);
+  const direct = receiptSchemaVersion === 7;
+  assertPointer(mainArtifact, ci.main.receipt, direct);
   const downloadReceipt = async ({ artifact }) =>
     decode(
       (await readZip(artifact, 64 * 1024, ["verification.json"])).get(
@@ -305,6 +377,8 @@ async function reusedProducer({
     );
   const mainReceipt = assertQualificationRecord(
     await downloadReceipt({ artifact: mainArtifact }),
+    policySha256,
+    { schemaVersion: receiptSchemaVersion, runtimeMatrix: matrix },
   );
   const result = await verifyReleaseCi({
     context: {
@@ -312,7 +386,7 @@ async function reusedProducer({
       ref: "refs/heads/main",
       repository: REPOSITORY,
       repositoryId: REPOSITORY_ID,
-      event: { repository: releaseRun.repository },
+      event: { repository },
       sha: manifest.commit,
       snapshot: ci.landed,
       host: mainReceipt.host,
@@ -320,6 +394,7 @@ async function reusedProducer({
     },
     read,
     downloadReceipt,
+    runtimeMatrix: matrix,
     now,
     verifyPackage: (source) =>
       verifyReleaseCiPackage({
@@ -327,6 +402,7 @@ async function reusedProducer({
         client,
         read,
         download,
+        runtimeMatrix: matrix,
         npmCli,
         materialOptions,
         expectedSourceLockSha256: manifest.inputs["package-lock.json"],
@@ -335,8 +411,8 @@ async function reusedProducer({
   });
   const { source, qualifiedPackage: pack } = result;
   assert.ok(jsonEquals(result.landed, ci.landed));
-  assertPointer(result.main.artifact, ci.main.receipt);
-  assertPointer(source.artifact, ci.build.receipt);
+  assertPointer(result.main.artifact, ci.main.receipt, direct);
+  assertPointer(source.artifact, ci.build.receipt, direct);
   assert.ok(
     jsonEquals(
       [
@@ -361,13 +437,18 @@ async function reusedProducer({
     "Promoted CI execution differs from qualification",
   );
   assert.ok(jsonEquals(source.receipt.snapshot, ci.build.snapshot));
+  assert.equal(
+    source.receipt.nativeProducers?.candidate?.checkRunId,
+    ci.build.producerCheckRunId,
+    "Original candidate check run differs from qualification",
+  );
   for (const [check, { original }] of Object.entries(source.receipt.checks))
     assert.ok(
       jsonEquals(original, ci.build.checks[check]),
       "Original CI check differs from qualification",
     );
-  assertPointer(pack.candidate, ci.candidate);
-  assertPointer(pack.proof, ci.packageProof);
+  assertPointer(pack.candidate, ci.candidate, direct);
+  assertPointer(pack.proof, ci.packageProof, direct);
   const { tarball, verified } = await readNativeBundle(
     readZip,
     pack.candidate,
@@ -380,6 +461,7 @@ async function reusedProducer({
     testedCommit: source.receipt.snapshot.commit,
     tarball,
     subjects: pack.subjects,
+    nativeProducers: source.receipt.nativeProducers,
     candidateArtifact: pack.candidate,
     producerSource: {
       repositoryId: REPOSITORY_ID,
@@ -490,6 +572,7 @@ export async function loadQualificationAuditBatch(
     checkpoint,
     expectedManifestSha256,
     manifest: expectedManifest,
+    manifestProducer,
     candidateArtifact,
     now = Date.now(),
     materialOptions,
@@ -528,22 +611,48 @@ export async function loadQualificationAuditBatch(
       ids.controller,
       "Protected main moved before audit issuance",
     );
-  const latest = await releaseJobs(client, run.id);
-  const dispatch = checkedNativeJob(latest, "Release / validate dispatch", run);
-  assert.ok(jsonEquals(dispatch.labels, [UBUNTU.label]));
-  const dispatchSteps = dispatch.steps.filter(
-    (step) => step.name === "Validate the native release inputs",
-  );
-  assert.equal(dispatchSteps.length, 1);
-  assert.equal(dispatchSteps[0].status, "completed");
-  assert.equal(dispatchSteps[0].conclusion, "success");
-  const inventory = await readRunArtifacts((path) => client.read(path), run.id);
-  const upload = makeUploadReader(client, run, latest, inventory);
-  const { job: qualificationJob, artifact: manifestArtifact } = await upload(
-    "Release / qualified",
-    `release-qualification-${run.id}-`,
-    "Retain release qualification manifest",
-  );
+  const producer = manifestProducer;
+  let legacyUpload;
+  const upload = async (...args) => {
+    if (!legacyUpload) {
+      const latest = await releaseJobs(client, run.id);
+      if (producer === undefined) {
+        const dispatch = checkedNativeJob(
+          latest,
+          "Release / validate dispatch",
+          run,
+        );
+        assert.ok(jsonEquals(dispatch.labels, [UBUNTU.label]));
+        const dispatchSteps = dispatch.steps.filter(
+          (step) => step.name === "Validate the native release inputs",
+        );
+        assert.equal(dispatchSteps.length, 1);
+        assert.equal(dispatchSteps[0].status, "completed");
+        assert.equal(dispatchSteps[0].conclusion, "success");
+      }
+      const inventory = await readRunArtifacts(
+        (path) => client.read(path),
+        run.id,
+      );
+      legacyUpload = makeUploadReader(client, run, latest, inventory);
+    }
+    return legacyUpload(...args);
+  };
+  const { job: qualificationJob, artifact: manifestArtifact } =
+    producer === undefined
+      ? await upload(
+          "Release / qualified",
+          `release-qualification-${run.id}-`,
+          "Retain release qualification manifest",
+        )
+      : await readNativeProducerArtifact({
+          read: (path, options) => client.read(path, options),
+          run,
+          binding: producer,
+          runner: UBUNTU.label,
+          checkpoint,
+          now,
+        });
   const archiveByIdentity = new Map();
   const download = async (artifact, limit) => {
     assert.ok(artifact.size_in_bytes <= limit);
@@ -574,10 +683,19 @@ export async function loadQualificationAuditBatch(
       expectedManifestSha256,
       "Original release qualification manifest bytes differ",
     );
-  const manifest = decode(manifestBytes);
+  const nativeManifest = decode(manifestBytes);
+  const retainedMatrix =
+    qualificationBaseSchema(nativeManifest) === 2 &&
+    nativeManifest.runtimeMatrix === undefined
+      ? checkpoint?.files?.get("runtime-matrix.json")
+      : undefined;
+  const manifest = retainedMatrix
+    ? { ...nativeManifest, runtimeMatrix: decode(retainedMatrix) }
+    : nativeManifest;
   if (expectedManifest)
     assert.ok(
-      jsonEquals(manifest, expectedManifest),
+      jsonEquals(nativeManifest, expectedManifest) ||
+        jsonEquals(manifest, expectedManifest),
       "Supplied qualification manifest differs from the timed original",
     );
   assert.ok(
@@ -601,6 +719,44 @@ export async function loadQualificationAuditBatch(
   );
   const mode = dispatchMode(manifest);
   const matrix = manifestMatrix(manifest, mode);
+  const receiptSchemaVersion =
+    mode === "reuse"
+      ? ciQualificationSchemaVersion(manifest.ci.build.snapshot.workflow)
+      : undefined;
+  const policySha256 = receiptSchemaVersion
+    ? qualificationPolicySha256(matrix, receiptSchemaVersion)
+    : undefined;
+  if (mode === "reuse")
+    assert.equal(
+      manifest.ci.policySha256,
+      policySha256,
+      "Promoted CI policy differs from the retained qualification matrix",
+    );
+  if (mode === "fresh")
+    assert.equal(
+      manifest.consumerResolutionPolicy,
+      2,
+      "Fresh advisory requires current consumer resolution",
+    );
+  const directProducers =
+    mode === "fresh"
+      ? releaseUsesDirectProducers(manifest.commit, readBlob)
+      : receiptSchemaVersion === 7;
+  if (
+    directProducers ||
+    producer !== undefined ||
+    Object.hasOwn(manifest, "qualificationCheckRunId")
+  ) {
+    assert.ok(
+      producer,
+      "Missing trusted native qualification manifest producer",
+    );
+    assert.equal(
+      manifest.qualificationCheckRunId,
+      producer.checkRunId,
+      "Qualification manifest belongs to a different producer check run",
+    );
+  }
   const original =
     mode === "fresh"
       ? await freshProducer({
@@ -608,23 +764,32 @@ export async function loadQualificationAuditBatch(
           upload,
           readZip,
           manifest,
+          matrix,
+          directProducers,
           run,
           npmCli,
           download,
           materialOptions,
+          now,
         })
       : await reusedProducer({
           client,
           readZip,
           manifest,
-          releaseRun: run,
+          matrix,
+          policySha256,
+          receiptSchemaVersion,
           npmCli,
           download,
           materialOptions,
           now,
         });
   if (candidateArtifact)
-    assertPointer(original.candidateArtifact, candidateArtifact);
+    assertPointer(
+      original.candidateArtifact,
+      candidateArtifact,
+      directProducers,
+    );
   const candidate = {
     id: original.candidateArtifact.id,
     digest: original.candidateArtifact.digest,
@@ -670,6 +835,7 @@ export async function loadQualificationAuditBatch(
       workflow: original.workflow,
       matrix,
       candidate,
+      nativeProducers: original.nativeProducers,
       source: {
         runId: original.run.id,
         attempt: original.run.run_attempt,

@@ -19,6 +19,7 @@ import {
 } from "../util/owlapi-reference/comparison-release-evidence.mjs";
 import { REPOSITORY, REPOSITORY_ID } from "./release-identity.mjs";
 import { CI_RUNTIME } from "./runtime-policy.mjs";
+import { UBUNTU } from "./ubuntu-runner.mjs";
 import {
   PACKAGE_FILE_STEM,
   PACKAGE_NAME,
@@ -80,6 +81,36 @@ test("fresh planning binds the same-attempt candidate and its producer lock", ()
   expect(() =>
     corpusProducerOrigin(env, freshNeeds(), [{ ...job, run_attempt: 1 }]),
   ).toThrow("same-run candidate job");
+});
+
+test("direct fresh planning binds an original prior-attempt check without its display name", () => {
+  const needs = freshNeeds();
+  Object.assign(needs.candidate.outputs, {
+    check_run_id: "88",
+    producing_attempt: "1",
+  });
+  const original = {
+    ...job,
+    name: "Renamed producer",
+    run_attempt: 1,
+    check_run_url: `https://api.github.com/repos/${REPOSITORY}/check-runs/88`,
+    runner_id: 24,
+    labels: [UBUNTU.label],
+    status: "completed",
+  };
+  expect(
+    corpusProducerOrigin(env, needs, [original], { directFresh: true }).source,
+  ).toMatchObject({
+    candidateAttempt: 1,
+    candidateJobId: original.id,
+    candidateCheckRunId: 88,
+    candidateProofId: 91,
+  });
+  expect(() =>
+    corpusProducerOrigin(env, needs, [{ ...original, run_attempt: 2 }], {
+      directFresh: true,
+    }),
+  ).toThrow(/bound execution/u);
 });
 
 test("promoted planning retains the producer of the admitted CI archive and lock", () => {

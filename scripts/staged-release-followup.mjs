@@ -1,4 +1,8 @@
-import { PACKAGE_FILE_STEM, REPOSITORY as repo } from "./release-identity.mjs";
+import {
+  PACKAGE_FILE_STEM,
+  REPOSITORY as repo,
+  REPOSITORY_ID,
+} from "./release-identity.mjs";
 import {
   assertImmutableQualificationAssets,
   validateStagedReleaseEvidence,
@@ -38,6 +42,7 @@ import {
   originArtifact,
   originalBytes,
   originalManifest,
+  originalQualificationPackage,
   readStageJournal,
 } from "./staged-release.mjs";
 import {
@@ -814,7 +819,161 @@ async function readSealRenewal(
   );
   return { ...renewal, checkpoint: checkpoint.objectId, authority: checkpoint };
 }
-async function verifyQualificationDisclosure(
+/** The signed qualification already authenticated the protected CI check and
+ * its upload notice. Reopen that historical receipt instead of today's check. */
+async function verifyPromotedReceipt(
+  client,
+  checkpoint,
+  ci,
+  source,
+  bytes,
+  mode,
+) {
+  const { runId, attempt, event, providerHead, receipt: descriptor } = source;
+  assert.equal(ci.repositoryId, REPOSITORY_ID);
+  assert.ok([runId, attempt, descriptor.id].every(positive));
+  assert.ok(["push", "workflow_dispatch", "pull_request"].includes(event));
+  const role = event === "pull_request" ? "PR" : "MAIN";
+  const prefix = role === "PR" ? "ci-verification" : "ci-main-qualification";
+  const retained = checkpoint.files.get(
+    `origin-${runId}-${attempt}-${prefix}-${runId}-${attempt}.json`,
+  );
+  const saved = retained && parse(retained);
+  const reopen = async (path, original, options) => {
+    try {
+      return await client.read(path, options);
+    } catch (error) {
+      if (original && [404, 410].includes(error.httpStatus)) return original;
+      throw error;
+    }
+  };
+  const [run, artifact] = await Promise.all([
+    reopen(`/actions/runs/${runId}/attempts/${attempt}`, saved?.run),
+    reopen(`/actions/artifacts/${descriptor.id}`, saved?.artifact, {
+      retryArtifact404: true,
+    }),
+  ]);
+  for (const original of [run, ...(saved ? [saved.run] : [])]) {
+    assert.deepEqual(
+      [
+        original.id,
+        original.run_attempt,
+        original.path,
+        original.event,
+        original.head_sha,
+        original.status,
+        original.conclusion,
+        original.repository?.id,
+        original.head_repository?.id,
+        original.repository?.full_name,
+        original.head_repository?.full_name,
+      ],
+      [
+        runId,
+        attempt,
+        CI_WORKFLOW,
+        event,
+        providerHead,
+        "completed",
+        "success",
+        REPOSITORY_ID,
+        REPOSITORY_ID,
+        repo,
+        repo,
+      ],
+      "Original CI receipt run differs from qualification",
+    );
+    if (role === "MAIN") assert.equal(original.head_branch, "main");
+  }
+  for (const original of [artifact, ...(saved ? [saved.artifact] : [])])
+    assert.deepEqual(
+      [
+        original.id,
+        original.digest,
+        original.size_in_bytes,
+        original.workflow_run?.id,
+        original.workflow_run?.head_sha,
+        original.workflow_run?.repository_id,
+        original.workflow_run?.head_repository_id,
+      ],
+      [
+        descriptor.id,
+        descriptor.digest,
+        descriptor.bytes,
+        runId,
+        providerHead,
+        REPOSITORY_ID,
+        REPOSITORY_ID,
+      ],
+      "Original CI receipt artifact differs from qualification",
+    );
+  assert.ok(bytes.length <= 64 * 1024);
+  const [member] = readZipArchiveFilesWith(bytes, {
+    crc32,
+    expectedNames: new Set(["verification.json"]),
+    maximumUncompressedBytes: 64 * 1024,
+  });
+  const receipt = parse(member.content);
+  assert.deepEqual(
+    [
+      receipt.schemaVersion,
+      receipt.role,
+      receipt.mode,
+      receipt.sourceMode,
+      receipt.repository,
+      receipt.repositoryId,
+      receipt.runId,
+      receipt.runAttempt,
+      receipt.snapshot,
+      receipt.policySha256,
+      receipt.candidate,
+      receipt.packageProof,
+    ],
+    [
+      7,
+      role,
+      mode,
+      "FULL",
+      repo,
+      REPOSITORY_ID,
+      runId,
+      attempt,
+      source.snapshot,
+      ci.policySha256,
+      { id: ci.candidate.id, digest: ci.candidate.digest },
+      { id: ci.packageProof.id, digest: ci.packageProof.digest },
+    ],
+    "Original CI receipt contents differ from qualification",
+  );
+  const { build } = ci;
+  if (mode === "FULL") {
+    assert.equal(receipt.source, null);
+    assert.deepEqual(receipt.nativeProducers?.candidate, {
+      checkRunId: build.producerCheckRunId,
+      attempt: build.producingAttempt,
+    });
+  } else {
+    assert.deepEqual(
+      [
+        receipt.source?.role,
+        receipt.source?.runId,
+        receipt.source?.runAttempt,
+        receipt.source?.commit,
+        receipt.source?.receipt,
+      ],
+      [
+        "PR",
+        build.runId,
+        build.attempt,
+        build.snapshot.commit,
+        { id: build.receipt.id, digest: build.receipt.digest },
+      ],
+      "Reused main receipt points to another original CI receipt",
+    );
+  }
+}
+
+export async function verifyQualificationDisclosure(
   client,
   ctx,
   checkpoint,
@@ -853,7 +1012,7 @@ async function verifyQualificationDisclosure(
     });
     projections.set(projection.name, projection);
   };
-  const verify = (artifact) => {
+  const verify = (artifact, directProof = false) => {
     const name = "artifact-" + artifact.id + ".zip";
     assert.ok(
       publicIndex.files.includes(name),
@@ -864,7 +1023,7 @@ async function verifyQualificationDisclosure(
     assert.equal(original.length, artifact.bytes);
     if (
       ctx.recipientPolicy === 2 &&
-      artifact.id === manifest.ci?.packageProof?.id
+      (directProof || artifact.id === manifest.ci?.packageProof?.id)
     ) {
       const allowed = ["candidate-manifest.json", "consumer-resolutions.json"];
       const members = readZipArchiveFilesWith(original, {
@@ -874,10 +1033,41 @@ async function verifyQualificationDisclosure(
       });
       assert.deepEqual(members.map(({ path }) => path).sort(), allowed);
     }
+    return original;
+  };
+  const verifyDirectProof = async (descriptor) => {
+    assert.equal(ctx.recipientPolicy, 2);
+    verify(descriptor, true);
+    const original = await originalQualificationPackage(
+      client,
+      manifest,
+      descriptor,
+      "proof",
+      checkpoint,
+    );
+    assert.equal(original.size_in_bytes, descriptor.bytes);
   };
   if (qualificationBaseSchema(manifest) === 1) {
     const logical = `package-proof-${manifest.runId}-${manifest.attempt}`;
+    let directProof;
+    if (manifest.nativeProducers?.candidate) {
+      const { proof_id: proofId, proof_digest: proofDigest } =
+        manifest.qualification.candidate.outputs;
+      assert.equal(candidate.id, Number(manifest.candidateId));
+      assert.notEqual(Number(proofId), candidate.id);
+      directProof = single(
+        manifest.artifacts.filter(
+          (artifact) => artifact.id === Number(proofId),
+        ),
+        "Missing or ambiguous original qualification package proof",
+      );
+      assert.equal(directProof.digest, `sha256:${proofDigest}`);
+    }
     for (const artifact of manifest.artifacts) {
+      if (artifact === directProof) {
+        await verifyDirectProof(artifact);
+        continue;
+      }
       if (
         !legacy ||
         !matchesLogicalArtifact(artifact.name, logical, {
@@ -907,6 +1097,56 @@ async function verifyQualificationDisclosure(
   verify(ci.candidate);
   assert.equal(candidate.id, ci.candidate.id);
   const build = ci.build;
+  if (build.producerCheckRunId !== undefined) {
+    const shared = ci.main.receipt.id === build.receipt.id;
+    assert.equal(
+      new Set([
+        candidate.id,
+        ci.packageProof.id,
+        ci.main.receipt.id,
+        build.receipt.id,
+      ]).size,
+      shared ? 3 : 4,
+      "CI package and receipt artifacts must be distinct",
+    );
+    assert.ok(["push", "workflow_dispatch"].includes(ci.main.event));
+    if (shared) {
+      assert.deepEqual(
+        [
+          ci.main.runId,
+          ci.main.attempt,
+          ci.main.event,
+          ci.main.providerHead,
+          ci.main.snapshot,
+          ci.main.receipt.digest,
+          ci.main.receipt.bytes,
+        ],
+        [
+          build.runId,
+          build.attempt,
+          build.event,
+          build.providerHead,
+          build.snapshot,
+          build.receipt.digest,
+          build.receipt.bytes,
+        ],
+        "Shared CI receipt has contradictory bindings",
+      );
+    } else assert.equal(build.event, "pull_request");
+    const readReceipt = (source, mode) =>
+      verifyPromotedReceipt(
+        client,
+        checkpoint,
+        ci,
+        source,
+        verify(source.receipt),
+        mode,
+      );
+    await readReceipt(ci.main, shared ? "FULL" : "REUSED");
+    if (!shared) await readReceipt(build, "FULL");
+    await verifyDirectProof(ci.packageProof);
+    return projections;
+  }
   const distinct = new Set([candidate.id]);
   for (const [run, descriptor, attempt, logical, producer] of [
     ...[ci.main, build].map((record) => [
@@ -1045,6 +1285,24 @@ async function seal(client, ctx, checkpoint, renewal, execution) {
     ctx.receipt.controller ?? manifest.commit,
   );
   assert.equal(report.publication.stageId, operation.stageId);
+  const npmCli = reconciled ? producerNpm() : undefined;
+  // Authenticate the qualification admitted at stage before opening its CI evidence.
+  const qualification = reconciled
+    ? await reopenStageQualificationAdvisory(client, {
+        checkpoint,
+        manifest,
+        stage: receipt,
+        npmCli,
+      })
+    : undefined;
+  if (reconciled) {
+    assert.deepEqual(
+      qualificationAdvisoryMarker(qualification),
+      receipt.qualificationAdvisory,
+      "Qualification changed after staging",
+    );
+    assertAdvisoryCasesCurrent(qualification.decision);
+  }
   const archiveEntries = new Map();
   for (const name of [
     "private-check.json",
@@ -1074,21 +1332,6 @@ async function seal(client, ctx, checkpoint, renewal, execution) {
   archiveEntries.set("public-inventory.json", read("public-inventory.json"));
   let publicAdvisory, checkCurrentAdvisory;
   if (reconciled) {
-    // Reopen the exact qualification that the protected stage actually admitted. A public
-    // registry decision is a later observation and cannot substitute for that admission.
-    const npmCli = producerNpm();
-    const qualification = await reopenStageQualificationAdvisory(client, {
-      checkpoint,
-      manifest,
-      stage: receipt,
-      npmCli,
-    });
-    assert.deepEqual(
-      qualificationAdvisoryMarker(qualification),
-      receipt.qualificationAdvisory,
-      "Qualification changed after staging",
-    );
-    assertAdvisoryCasesCurrent(qualification.decision);
     archiveAdvisory(archiveEntries, "qualification", qualification);
     const runtimeBytes = readControllerBlob(
       manifest.commit,

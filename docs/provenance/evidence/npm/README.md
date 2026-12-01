@@ -120,7 +120,12 @@ The protected signed source identifies the original producer and its verified ou
 Follow the [staged release procedure](../../../release/staged-operations.md#qualify-the-committed-version) to capture and supply that source.
 
 Every release qualification freshly checks the complete current graph, including reused archives.
-It verifies current package identity, same-attempt signing keys, registry signatures and all advertised provenance predicates, with a bounded retry for an incomplete predicate set.
+It verifies current package identity, same-attempt signing keys, registry signatures and both required signed statements when npm advertises provenance.
+The statements bind npm publication and the advertised SLSA build to the locked package.
+An incomplete response gets one retry with an empty cache.
+If it is still incomplete, the release workflow can repeat the affected shard once on a different Ubuntu runner in the same attempt.
+Both signatures must verify there.
+The aggregate binds the original diagnostic and successful replacement receipt to their native producers and counts each archive once.
 It reconciles the complete occurrence roster, bundle relationships, evidence references, legal files and corpus closure against the committed evidence.
 A new archive is scanned on Ubuntu.
 An absent checkpoint or unqualified recipe change uses full Ubuntu acquisition.

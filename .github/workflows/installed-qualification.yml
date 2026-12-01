@@ -21,6 +21,8 @@ on:
         required: true
         type: boolean
     outputs:
+      producer_rows:
+        value: ${{ jobs.consumer_runtimes.outputs.producer_rows }}
       coverage:
         value: ${{ jobs.consumer_runtimes.outputs.coverage }}
       artifact_id:
@@ -50,6 +52,34 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(inputs.matrix).include }}
+    outputs:
+      lane_0: ${{ steps.binding.outputs.lane_0 }}
+      lane_1: ${{ steps.binding.outputs.lane_1 }}
+      lane_2: ${{ steps.binding.outputs.lane_2 }}
+      lane_3: ${{ steps.binding.outputs.lane_3 }}
+      lane_4: ${{ steps.binding.outputs.lane_4 }}
+      lane_5: ${{ steps.binding.outputs.lane_5 }}
+      lane_6: ${{ steps.binding.outputs.lane_6 }}
+      lane_7: ${{ steps.binding.outputs.lane_7 }}
+      lane_8: ${{ steps.binding.outputs.lane_8 }}
+      lane_9: ${{ steps.binding.outputs.lane_9 }}
+      lane_10: ${{ steps.binding.outputs.lane_10 }}
+      lane_11: ${{ steps.binding.outputs.lane_11 }}
+      lane_12: ${{ steps.binding.outputs.lane_12 }}
+      lane_13: ${{ steps.binding.outputs.lane_13 }}
+      lane_14: ${{ steps.binding.outputs.lane_14 }}
+      lane_15: ${{ steps.binding.outputs.lane_15 }}
+      lane_16: ${{ steps.binding.outputs.lane_16 }}
+      lane_17: ${{ steps.binding.outputs.lane_17 }}
+      lane_18: ${{ steps.binding.outputs.lane_18 }}
+      lane_19: ${{ steps.binding.outputs.lane_19 }}
+      lane_20: ${{ steps.binding.outputs.lane_20 }}
+      lane_21: ${{ steps.binding.outputs.lane_21 }}
+      lane_22: ${{ steps.binding.outputs.lane_22 }}
+      lane_23: ${{ steps.binding.outputs.lane_23 }}
+      lane_24: ${{ steps.binding.outputs.lane_24 }}
+      lane_25: ${{ steps.binding.outputs.lane_25 }}
+      lane_26: ${{ steps.binding.outputs.lane_26 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -69,6 +99,7 @@ jobs:
           path: .release/runtime-report/pending-recipient-material.json
           retention-days: 30
       - name: Retain the actual consumer lane evidence
+        id: upload
         uses: ./.github/actions/retain-artifact
         with:
           name: consumer-runtime-${{ matrix.runner }}-${{ matrix.node }}-attempt-${{ github.run_attempt }}
@@ -78,6 +109,18 @@ jobs:
             .release/runtime-report/eligibility/material
           retention-days: ${{ inputs.release_evidence && 90 || 1 }}
           compression-level: 6
+      - name: Bind this native check run to its retained consumer evidence
+        id: binding
+        if: inputs.release_evidence
+        env:
+          PRODUCER_SLOT: ${{ strategy.job-index }}
+          PRODUCER_RUNNER: ${{ matrix.runner }}
+          PRODUCER_NODE: ${{ matrix.node }}
+          PRODUCER_CHECK_RUN_ID: ${{ job.check_run_id }}
+          PRODUCER_ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+          PRODUCER_ARTIFACT_DIGEST: ${{ steps.upload.outputs.artifact-digest }}
+        run: node scripts/native-producer-outputs.mjs lane
+        timeout-minutes: 1
 
   consumer_runtimes:
     name: Complete
@@ -91,6 +134,7 @@ jobs:
       run:
         shell: bash
     outputs:
+      producer_rows: ${{ steps.bindings.outputs.producer_rows }}
       coverage: ${{ steps.require.outputs.coverage }}
       artifact_id: ${{ steps.require.outputs.artifact-id }}
     steps:
@@ -105,3 +149,11 @@ jobs:
           candidate-id: ${{ inputs.artifact_id }}
           candidate-digest: sha256:${{ inputs.artifact_digest }}
           retain-evidence: ${{ inputs.release_evidence && 'true' || 'false' }}
+      - name: Bind all frozen consumer lanes to their native producers
+        id: bindings
+        if: inputs.release_evidence
+        env:
+          OWLAPI_RUNTIME_MATRIX: ${{ inputs.matrix }}
+          PRODUCER_SLOTS: ${{ toJSON(needs.consumer_runtime.outputs) }}
+        run: node scripts/native-producer-outputs.mjs collect
+        timeout-minutes: 1

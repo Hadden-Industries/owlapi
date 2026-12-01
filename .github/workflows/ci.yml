@@ -58,6 +58,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      checks: read
       pull-requests: read
     defaults:
       run:
@@ -652,6 +653,11 @@ jobs:
     defaults:
       run:
         shell: pwsh
+    outputs:
+      check_run_id: ${{ job.check_run_id }}
+      producing_attempt: ${{ github.run_attempt }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
     steps:
       - name: Check out the proposed source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -666,6 +672,7 @@ jobs:
           candidate-id: ${{ needs.candidate.outputs.artifact_id }}
           candidate-digest: sha256:${{ needs.candidate.outputs.artifact_digest }}
       - name: Retain exact standalone portability proof
+        id: upload
         uses: ./.github/actions/retain-artifact
         with:
           name: standalone-portability-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -683,6 +690,11 @@ jobs:
     defaults:
       run:
         shell: pwsh
+    outputs:
+      check_run_id: ${{ job.check_run_id }}
+      producing_attempt: ${{ github.run_attempt }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
     steps:
       - name: Check out the proposed source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -697,6 +709,7 @@ jobs:
           candidate-id: ${{ needs.candidate.outputs.artifact_id }}
           candidate-digest: sha256:${{ needs.candidate.outputs.artifact_digest }}
       - name: Retain exact standalone portability proof
+        id: upload
         uses: ./.github/actions/retain-artifact
         with:
           name: standalone-portability-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -714,6 +727,11 @@ jobs:
     defaults:
       run:
         shell: bash
+    outputs:
+      check_run_id: ${{ job.check_run_id }}
+      producing_attempt: ${{ github.run_attempt }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
     steps:
       - name: Check out the proposed source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -759,6 +777,7 @@ jobs:
           path: .release/download/recipient-material-cases
           retention-days: 30
       - name: Retain exact standalone portability proof
+        id: upload
         uses: ./.github/actions/retain-artifact
         with:
           name: standalone-portability-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -776,6 +795,11 @@ jobs:
     defaults:
       run:
         shell: pwsh
+    outputs:
+      check_run_id: ${{ job.check_run_id }}
+      producing_attempt: ${{ github.run_attempt }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
     steps:
       - name: Check out the proposed source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -821,6 +845,7 @@ jobs:
           path: .release/download/recipient-material-cases
           retention-days: 30
       - name: Retain exact standalone portability proof
+        id: upload
         uses: ./.github/actions/retain-artifact
         with:
           name: standalone-portability-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -838,6 +863,11 @@ jobs:
     defaults:
       run:
         shell: bash
+    outputs:
+      check_run_id: ${{ job.check_run_id }}
+      producing_attempt: ${{ github.run_attempt }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
     steps:
       - name: Check out the proposed source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -859,6 +889,7 @@ jobs:
           path: .release/runtime-report/pending-recipient-material.json
           retention-days: 30
       - name: Retain exact standalone portability proof
+        id: upload
         uses: ./.github/actions/retain-artifact
         with:
           name: standalone-portability-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -876,6 +907,11 @@ jobs:
     defaults:
       run:
         shell: bash
+    outputs:
+      check_run_id: ${{ job.check_run_id }}
+      producing_attempt: ${{ github.run_attempt }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
     steps:
       - name: Check out the proposed source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -897,6 +933,7 @@ jobs:
           path: .release/runtime-report/pending-recipient-material.json
           retention-days: 30
       - name: Retain exact standalone portability proof
+        id: upload
         uses: ./.github/actions/retain-artifact
         with:
           name: standalone-portability-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -914,6 +951,11 @@ jobs:
     defaults:
       run:
         shell: bash
+    outputs:
+      check_run_id: ${{ job.check_run_id }}
+      producing_attempt: ${{ github.run_attempt }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
     steps:
       - name: Check out the proposed source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -962,6 +1004,7 @@ jobs:
           path: .release/download/pending-recipient-material.json
           retention-days: 30
       - name: Retain exact standalone portability proof
+        id: upload
         uses: ./.github/actions/retain-artifact
         with:
           name: standalone-portability-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -980,6 +1023,8 @@ jobs:
       run:
         shell: bash
     outputs:
+      check_run_id: ${{ job.check_run_id }}
+      producing_attempt: ${{ github.run_attempt }}
       artifact_id: ${{ steps.upload.outputs.artifact-id }}
       artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
     steps:
@@ -1055,6 +1100,8 @@ jobs:
       run:
         shell: bash
     outputs:
+      check_run_id: ${{ job.check_run_id }}
+      producing_attempt: ${{ github.run_attempt }}
       artifact_id: ${{ steps.upload.outputs.artifact-id }}
       artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
     steps:
@@ -1130,6 +1177,8 @@ jobs:
       run:
         shell: bash
     outputs:
+      check_run_id: ${{ job.check_run_id }}
+      producing_attempt: ${{ github.run_attempt }}
       artifact_id: ${{ steps.upload.outputs.artifact-id }}
       artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
     steps:
@@ -1205,6 +1254,8 @@ jobs:
       run:
         shell: bash
     outputs:
+      check_run_id: ${{ job.check_run_id }}
+      producing_attempt: ${{ github.run_attempt }}
       coverage: ${{ steps.coverage.outputs.coverage }}
       artifact_id: ${{ steps.upload.outputs.artifact-id }}
       artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
@@ -1388,6 +1439,16 @@ jobs:
           name: ci-main-qualification-${{ github.run_id }}-${{ github.run_attempt }}
           path: .release/ci-main-qualification/verification.json
           retention-days: 90
+      - name: Identify the retained CI receipt on this check run
+        if: steps.receipt_upload.outcome == 'success' || steps.main_receipt_upload.outcome == 'success'
+        env:
+          PRODUCER_CHECK_RUN_ID: ${{ job.check_run_id }}
+          PR_ARTIFACT_ID: ${{ steps.receipt_upload.outputs.artifact-id }}
+          PR_ARTIFACT_DIGEST: ${{ steps.receipt_upload.outputs.artifact-digest }}
+          MAIN_ARTIFACT_ID: ${{ steps.main_receipt_upload.outputs.artifact-id }}
+          MAIN_ARTIFACT_DIGEST: ${{ steps.main_receipt_upload.outputs.artifact-digest }}
+        run: node scripts/native-producer-outputs.mjs receipt-notice
+        timeout-minutes: 1
   quality_windows:
     name: CI / Windows / quality tools
     needs: [verification, metadata]

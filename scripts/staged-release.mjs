@@ -1,4 +1,4 @@
-import { REPOSITORY as repo } from "./release-identity.mjs";
+import { REPOSITORY as repo, REPOSITORY_ID } from "./release-identity.mjs";
 import {
   assertCorpusQualificationBinding,
   qualificationBaseSchema,
@@ -44,6 +44,14 @@ import { GitHubReleaseClient } from "./github-release.mjs";
 import { downloadReleaseArtifact } from "./release-approvals.mjs";
 import { readZipArchiveFilesWith } from "./release-zip-core.mjs";
 import {
+  assertNativeProducerArtifact,
+  assertNativeProducerJob,
+  bindNativeProducerArtifact,
+  readNativeProducerJob,
+} from "./release-native-producer.mjs";
+import { readControllerBlob } from "./release-controller-blob.mjs";
+import { ubuntuRunner } from "./ubuntu-runner.mjs";
+import {
   readCheckpoint,
   verifyControllerDelta,
   verifyReservations,
@@ -76,6 +84,7 @@ import {
 
 const registry = NPM_REGISTRY;
 const stageWorkflow = ".github/workflows/stage-release.yml";
+const releaseWorkflow = ".github/workflows/release.yml";
 const id = (value) => {
   assert.match(String(value), /^[1-9]\d{0,15}$/u);
   return String(value);
@@ -569,13 +578,189 @@ export async function originalBytes(
   assert.equal("sha256:" + hash(bytes), artifact.digest);
   return bytes;
 }
+
+/** Reopen a receipt-backed upload by native IDs. The logical coordinate only locates
+ * its signed origin when GitHub no longer serves the run, job or artifact. */
+async function originalBoundArtifact(
+  client,
+  {
+    runId,
+    attempt,
+    filename,
+    commit,
+    logical,
+    event = "workflow_dispatch",
+    jobId,
+    binding,
+  },
+  checkpoint,
+) {
+  assert.ok(
+    Number.isSafeInteger(binding.attempt) &&
+      binding.attempt > 0 &&
+      binding.attempt <= Number(attempt),
+    "Original native producer belongs to a different attempt",
+  );
+  const retained = checkpoint?.files.get(
+    `origin-${runId}-${binding.attempt}-${logical}.json`,
+  );
+  const saved = retained && json(retained);
+  const archivedBytes = checkpoint?.files.get(
+    `artifact-${binding.artifactId}.zip`,
+  );
+  const reopen = async (fetchOriginal, savedOriginal) => {
+    try {
+      return await fetchOriginal();
+    } catch (error) {
+      if (savedOriginal && [404, 410].includes(error.httpStatus))
+        return savedOriginal;
+      throw error;
+    }
+  };
+  const run = await reopen(
+    () => client.read(`/actions/runs/${id(runId)}/attempts/${binding.attempt}`),
+    saved?.run,
+  );
+  const assertRun = (origin) => {
+    assert.deepEqual(
+      [
+        origin.id,
+        origin.run_attempt,
+        origin.path,
+        origin.event,
+        origin.head_sha,
+        origin.status,
+        origin.repository?.full_name,
+        origin.repository?.id,
+        origin.head_repository?.full_name,
+        origin.head_repository?.id,
+      ],
+      [
+        Number(runId),
+        binding.attempt,
+        filename,
+        event,
+        commit,
+        "completed",
+        repo,
+        REPOSITORY_ID,
+        repo,
+        REPOSITORY_ID,
+      ],
+      "Original native producer belongs to another workflow execution",
+    );
+    if (event !== "pull_request") assert.equal(origin.head_branch, "main");
+    const conclusions =
+      binding.attempt < Number(attempt)
+        ? ["success", "failure", "cancelled"]
+        : ["success"];
+    assert.ok(
+      conclusions.includes(origin.conclusion),
+      "Unqualified original run or attempt",
+    );
+  };
+  assertRun(run);
+  if (saved) {
+    assertRun(saved.run);
+    assert.deepEqual(
+      [saved.run.conclusion, saved.run.head_branch],
+      [run.conclusion, run.head_branch],
+      "Conflicting signed original native run",
+    );
+  }
+  const { label: runner } = ubuntuRunner(
+    json(readControllerBlob(commit, "docs/release/runtime-policy.json")),
+  );
+  const read = (path, options) => client.read(path, options);
+  const [job, artifact] = await Promise.all([
+    reopen(
+      () => readNativeProducerJob({ read, run, binding, runner }),
+      saved?.producer,
+    ),
+    reopen(
+      () =>
+        read(`/actions/artifacts/${id(binding.artifactId)}`, {
+          retryArtifact404: true,
+        }),
+      archivedBytes && saved?.artifact,
+    ),
+  ]);
+  assertNativeProducerJob(job, run, binding, runner);
+  if (jobId !== undefined)
+    assert.equal(job.id, jobId, "Original native job ID changed");
+  if (saved?.producer)
+    assert.equal(
+      assertNativeProducerJob(saved.producer, run, binding, runner).id,
+      job.id,
+    );
+  const now = Date.now();
+  assertNativeProducerArtifact(artifact, run, binding, now, archivedBytes);
+  if (saved?.artifact) {
+    assertNativeProducerArtifact(
+      saved.artifact,
+      run,
+      binding,
+      now,
+      archivedBytes,
+    );
+    assert.equal(saved.artifact.size_in_bytes, artifact.size_in_bytes);
+  }
+  if (
+    artifact !== saved?.artifact &&
+    artifact.expired === false &&
+    Date.parse(artifact.expires_at) > now
+  )
+    return artifact;
+  assert.ok(
+    Buffer.isBuffer(archivedBytes) &&
+      archivedBytes.length === artifact.size_in_bytes &&
+      `sha256:${hash(archivedBytes)}` === artifact.digest,
+    "Missing or altered retained original ZIP",
+  );
+  return { ...artifact, archivedBytes };
+}
+
+/** Both native package uploads have the same trusted producing execution. */
+export function originalQualificationPackage(
+  client,
+  manifest,
+  pointer,
+  role,
+  checkpoint,
+) {
+  const build =
+    qualificationBaseSchema(manifest) === 2 ? manifest.ci.build : undefined;
+  const producer = build
+    ? { checkRunId: build.producerCheckRunId, attempt: build.producingAttempt }
+    : manifest.nativeProducers.candidate;
+  const runId = build?.runId ?? manifest.runId;
+  const prefix =
+    role === "candidate"
+      ? `${PACKAGE_FILE_STEM}-${manifest.package.version}-candidate`
+      : "package-proof";
+  return originalBoundArtifact(
+    client,
+    {
+      runId,
+      attempt: build?.attempt ?? manifest.attempt,
+      filename: build ? CI_WORKFLOW : manifest.workflow,
+      commit: build?.providerHead ?? manifest.commit,
+      event: build?.event,
+      jobId: build?.producerJob,
+      logical: `${prefix}-${runId}-${producer.attempt}`,
+      binding: bindNativeProducerArtifact(producer, pointer),
+    },
+    checkpoint,
+  );
+}
+
 export async function originalManifest(client, env, checkpoint) {
   const a = await originArtifact(
     client,
     {
       runId: env.QUALIFICATION_RUN,
       attempt: env.QUALIFICATION_ATTEMPT,
-      filename: ".github/workflows/release.yml",
+      filename: releaseWorkflow,
       commit: env.GITHUB_SHA,
       logical:
         "release-qualification-" +
@@ -617,6 +802,29 @@ export async function originalManifest(client, env, checkpoint) {
     manifest.package.version,
     env.QUALIFIED_VERSION ?? PACKAGE_VERSION,
   );
+  let manifestProducer;
+  if (Object.hasOwn(manifest, "qualificationCheckRunId")) {
+    const binding = bindNativeProducerArtifact(
+      {
+        checkRunId: manifest.qualificationCheckRunId,
+        attempt: Number(manifest.attempt),
+      },
+      a,
+    );
+    await originalBoundArtifact(
+      client,
+      {
+        runId: manifest.runId,
+        attempt: manifest.attempt,
+        filename: releaseWorkflow,
+        commit: manifest.commit,
+        logical: `release-qualification-${manifest.runId}-${binding.attempt}`,
+        binding,
+      },
+      checkpoint,
+    );
+    manifestProducer = binding;
+  }
   if (Object.hasOwn(manifest, "npmMeasurement")) {
     const descriptor = manifest.npmMeasurement.artifact;
     const original = await originArtifact(
@@ -645,37 +853,78 @@ export async function originalManifest(client, env, checkpoint) {
   }
   const ciProducer =
     qualificationBaseSchema(manifest) === 2 ? manifest.ci.build : undefined;
+  if (!ciProducer)
+    assert.equal(
+      Object.hasOwn(manifest.nativeProducers ?? {}, "candidate"),
+      manifestProducer !== undefined,
+      "Missing native qualification or candidate producer binding",
+    );
   const runId = ciProducer ? String(ciProducer.runId) : manifest.runId;
   const attempt = ciProducer
     ? String(ciProducer.producingAttempt)
     : manifest.attempt;
-  const candidate = await originArtifact(
-    client,
-    {
-      runId,
-      attempt,
-      filename: ciProducer ? CI_WORKFLOW : manifest.workflow,
-      commit: ciProducer?.providerHead ?? manifest.commit,
-      ciProducer,
-      logical: `${PACKAGE_FILE_STEM}-${manifest.package.version}-candidate-${runId}-${attempt}`,
-      artifactId: manifest.candidateId,
-    },
-    checkpoint,
-  );
+  const direct = ciProducer
+    ? ciProducer.producerCheckRunId !== undefined
+    : manifestProducer !== undefined;
+  const candidate = direct
+    ? await originalQualificationPackage(
+        client,
+        manifest,
+        {
+          id: Number(manifest.candidateId),
+          digest: `sha256:${manifest.candidateDigest}`,
+        },
+        "candidate",
+        checkpoint,
+      )
+    : await originArtifact(
+        client,
+        {
+          runId,
+          attempt,
+          filename: ciProducer ? CI_WORKFLOW : manifest.workflow,
+          commit: ciProducer?.providerHead ?? manifest.commit,
+          ciProducer,
+          logical: `${PACKAGE_FILE_STEM}-${manifest.package.version}-candidate-${runId}-${attempt}`,
+          artifactId: manifest.candidateId,
+        },
+        checkpoint,
+      );
   assert.equal(candidate.digest, "sha256:" + manifest.candidateDigest);
-  if (ciProducer) {
-    assert.equal(
-      candidate.name,
-      manifest.ci.candidate.name,
-      "Promoted physical candidate name changed",
+  if (direct && !ciProducer) {
+    const descriptors = manifest.artifacts.filter(
+      (item) => item.id === candidate.id,
     );
+    assert.equal(
+      descriptors.length,
+      1,
+      "Missing or ambiguous qualification candidate",
+    );
+    const [descriptor] = descriptors;
+    assert.deepEqual(
+      [candidate.digest, candidate.size_in_bytes],
+      [descriptor.digest, descriptor.bytes],
+    );
+  }
+  if (ciProducer) {
+    if (!direct)
+      assert.equal(
+        candidate.name,
+        manifest.ci.candidate.name,
+        "Promoted physical candidate name changed",
+      );
     assert.equal(
       candidate.size_in_bytes,
       manifest.ci.candidate.bytes,
       "Promoted candidate size changed",
     );
   }
-  return { manifest, candidate, manifestBytes: bytes };
+  return {
+    manifest,
+    candidate,
+    manifestBytes: bytes,
+    ...(manifestProducer ? { manifestProducer } : {}),
+  };
 }
 export async function stageOnce({
   qualificationAdvisory,
@@ -1068,7 +1317,15 @@ export async function runStagedRelease() {
 /** Complete advisory readback before admitting or submitting one new npm stage request. */
 export async function verifyNewStageAdvisories(
   client,
-  { env, checkpoint, manifest, manifestBytes, candidate, now = Date.now() },
+  {
+    env,
+    checkpoint,
+    manifest,
+    manifestBytes,
+    manifestProducer,
+    candidate,
+    now = Date.now(),
+  },
 ) {
   assert.equal(
     manifest.consumerResolutionPolicy,
@@ -1090,6 +1347,13 @@ export async function verifyNewStageAdvisories(
     env.MANIFEST_SHA256,
     "Different stage admission manifest",
   );
+  if (Object.hasOwn(manifest, "qualificationCheckRunId")) {
+    assert.equal(
+      manifestProducer?.checkRunId,
+      manifest.qualificationCheckRunId,
+    );
+    assert.equal(manifestProducer.attempt, Number(manifest.attempt));
+  } else assert.equal(manifestProducer, undefined);
   const { loadQualificationAuditBatch } =
     await import("./qualification-audit-batch.mjs");
   const { verifyHostedAdvisoryReceipt } =
@@ -1109,6 +1373,7 @@ export async function verifyNewStageAdvisories(
         checkpoint,
         expectedManifestSha256: env.MANIFEST_SHA256,
         manifest,
+        manifestProducer,
         candidateArtifact: candidate,
         now,
         npmCliForVersion,
@@ -1137,11 +1402,12 @@ async function executeStage(mode, env, beginRequest) {
   const intent = json(checkpoint.files.get("stage-intent.json"));
   assert.equal(intent.controller ?? intent.commit, env.GITHUB_SHA);
   verifyControllerDelta(intent.commit, env.GITHUB_SHA, checkpoint.files);
-  const { manifest, candidate, manifestBytes } = await originalManifest(
-    client,
-    { ...env, GITHUB_SHA: intent.commit },
-    checkpoint,
-  );
+  const { manifest, candidate, manifestBytes, manifestProducer } =
+    await originalManifest(
+      client,
+      { ...env, GITHUB_SHA: intent.commit },
+      checkpoint,
+    );
   assert.ok(
     !candidate.archivedBytes && !candidate.expired,
     "Staging needs the downloadable original candidate",
@@ -1165,6 +1431,7 @@ async function executeStage(mode, env, beginRequest) {
     checkpoint,
     manifest,
     manifestBytes,
+    manifestProducer,
     candidate,
   });
   if (mode !== "stage") {

@@ -191,6 +191,28 @@ test("hosted production is available on both read-only routes and exclusive of r
   expect(workflow.jobs.corpus_shard.strategy["fail-fast"]).toBe(false);
 });
 
+test.each(["fresh", "reuse"])(
+  "requires an exact native qualification check ID before reading %s inputs",
+  async (mode) => {
+    for (const id of [undefined, "0", "01", "9007199254740992"]) {
+      await expect(
+        recordQualification({
+          GITHUB_REPOSITORY: "Hadden-Industries/owlapi",
+          GITHUB_REF: "refs/heads/main",
+          GITHUB_EVENT_NAME: "workflow_dispatch",
+          GITHUB_RUN_ID: "14",
+          GITHUB_RUN_ATTEMPT: "1",
+          GH_TOKEN: "synthetic",
+          QUALIFICATION_CHECK_RUN_ID: id,
+          REQUIRED_JOB_RESULTS_JSON: JSON.stringify({
+            release_admission: { outputs: { mode } },
+          }),
+        }),
+      ).rejects.toThrow("Invalid native ID output");
+    }
+  },
+);
+
 test.each([
   ["legacy", "CORPUS_QUALIFICATION_ARTIFACT", "promoted qualification"],
   ["reuse", "CORPUS_QUALIFICATION_INPUT", "fresh qualification"],

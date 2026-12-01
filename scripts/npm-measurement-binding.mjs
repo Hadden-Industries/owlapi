@@ -9,15 +9,29 @@ import { readZipArchiveFilesWith } from "./release-zip-core.mjs";
 import { readControllerBlob } from "./release-controller-blob.mjs";
 import { REPOSITORY } from "./release-identity.mjs";
 import { stableJson } from "./canonical-json.mjs";
+import { releaseTime } from "./release-native-time.mjs";
+import { ubuntuRunner } from "./ubuntu-runner.mjs";
 import {
   assertMeasurementCompatibility,
   censusRootSha256,
   originalCensusHashes,
 } from "./npm-measurement-census.mjs";
 
+import {
+  measurementArtifact,
+  measurementShardCount,
+  verifyProducerRoster,
+  assertProducer,
+  nativeProducer,
+  currentOriginals,
+  shardRole,
+} from "./npm-measurement-producer.mjs";
+import { validateScanExecutionObservation } from "../util/third-party-evidence/scancode.mjs";
+import { artifactShardIndex } from "../util/third-party-evidence/evidence-shards.mjs";
+
 export const measurementManifestPath =
   "docs/provenance/npm-package-evidence.json";
-export const measurementShardCount = 34;
+export { measurementArtifact, measurementShardCount };
 export const measurementLogical = ({ runId, attempt }) =>
   "npm-measurement-" + runId + "-" + attempt;
 const hex = /^[a-f0-9]{64}$/u;
@@ -30,19 +44,35 @@ export function measurementSubject({ repository, commit, runId, attempt }) {
   return { repository, commit, runId: Number(runId), attempt: Number(attempt) };
 }
 
-export function measurementArtifact({ id, name, digest, size_in_bytes }) {
-  assert.ok(
-    Number.isSafeInteger(id) &&
-      id > 0 &&
-      Number.isSafeInteger(size_in_bytes) &&
-      size_in_bytes > 0,
+// These are the only two historical controller blobs that issued schema 1 (08e3eb5c and
+// 31d5acb7). A new or renamed producer can never implicitly select the legacy contract.
+const legacyProducers = new Set([
+  "0ce2bb85493046892209ba4cbc85b0ae75fe50cfcd1ff07bd75aa3620452ae29",
+  "3a7dd17f5567ed5d56284c483af0f9575b70b763b149f7a6756c94b1f7eb15c9",
+]);
+const producerDigest = (commit) =>
+  sha256Buffer(
+    readControllerBlob(commit, "scripts/release-npm-measurements.mjs"),
   );
-  assert.match(digest, /^sha256:[a-f0-9]{64}$/u);
-  return { id, name, digest, bytes: size_in_bytes };
-}
 
+export function aggregateRole(subject) {
+  return {
+    logical: measurementLogical(subject),
+    workflowJob: "third_party_evidence",
+    name: "Release / third-party evidence",
+    steps: [
+      "Verify the complete shard roster against the committed corpus",
+      "Retain the verified npm measurement aggregate",
+    ],
+  };
+}
 /** Bind the original native ZIP and its operation-specific payload to the signed qualification. */
-export function readMeasurementArchive(bytes, descriptor, subject) {
+export function readMeasurementArchive(
+  bytes,
+  descriptor,
+  subject,
+  { authority, aggregateProducer, readProducerDigest = producerDigest } = {},
+) {
   assert.equal(bytes.length, descriptor.bytes);
   assert.equal("sha256:" + sha256Buffer(bytes), descriptor.digest);
   assert.ok(
@@ -62,9 +92,13 @@ export function readMeasurementArchive(bytes, descriptor, subject) {
     ["measurement.json"],
   );
   const content = members[0].content;
-  const { summary, shards, registryKeySnapshot, keyOriginals } =
-    JSON.parse(content);
-  assert.equal(summary.schemaVersion, 1);
+  const data = JSON.parse(content);
+  const { summary, shards, registryKeySnapshot, keyOriginals } = data;
+  const supportsRetry = !legacyProducers.has(
+    readProducerDigest(subject.commit),
+  );
+  assert.equal(summary.schemaVersion, supportsRetry ? 2 : 1);
+
   assert.equal(summary.verdict, "VERIFIED");
   assert.deepEqual(summary.subject, measurementSubject(subject));
   assert.ok(["FULL_ACQUISITION", "VERIFIED_REUSE"].includes(summary.mode));
@@ -141,11 +175,75 @@ export function readMeasurementArchive(bytes, descriptor, subject) {
     shards.map((s) => s.index),
     Array.from({ length: measurementShardCount }, (_, i) => i),
   );
+  if (supportsRetry) {
+    const role = aggregateRole(subject);
+    if (authority) {
+      const expected = currentOriginals(
+        authority.inventory,
+        summary.subject,
+        role.logical,
+      );
+      assert.ok(
+        expected.some((a) => a.id === descriptor.id),
+        "Aggregate is absent from original native inventory",
+      );
+      aggregateProducer = nativeProducer(authority, [descriptor], role);
+    }
+    const runner = ubuntuRunner(
+      JSON.parse(
+        readControllerBlob(subject.commit, "docs/release/runtime-policy.json"),
+      ),
+    );
+    assertProducer(
+      aggregateProducer,
+      [descriptor],
+      summary.subject,
+      role,
+      runner.label,
+    );
+    for (const predecessor of [
+      { producer: data.keyProducer, originals: data.keyOriginals },
+      ...shards.flatMap((shard) =>
+        shard.primaryBlock ? [shard, shard.primaryBlock] : [shard],
+      ),
+    ]) {
+      assert.notEqual(predecessor.producer.jobId, aggregateProducer.jobId);
+      assert.ok(
+        predecessor.originals.every(
+          (original) => original.id !== descriptor.id,
+        ),
+      );
+      assert.ok(
+        releaseTime(predecessor.producer.completedAt) <=
+          releaseTime(aggregateProducer.startedAt),
+        "Aggregate precedes successful measurements",
+      );
+    }
+    verifyProducerRoster(data, target, authority, runner.label);
+  }
   const ids = [];
   const censuses = new Map();
   let reused = 0;
   for (const shard of shards) {
-    assertOriginals(shard.originals, "npm-evidence-release-" + shard.index);
+    if (!supportsRetry) assert.equal(shard.primaryBlock, undefined);
+    assertOriginals(
+      shard.originals,
+      shardRole(
+        shard.index,
+        summary.mode === "VERIFIED_REUSE",
+        Boolean(shard.primaryBlock),
+      ).logical,
+    );
+    const members =
+      summary.mode === "FULL_ACQUISITION"
+        ? shard.acquisition.artifacts
+        : shard.receipt.records;
+    for (const { artifactId } of members)
+      assert.equal(
+        artifactShardIndex(artifactId, measurementShardCount),
+        shard.index,
+      );
+
     if (summary.mode === "FULL_ACQUISITION") {
       assert.equal(
         sha256Buffer(stableJson(shard.acquisition)),
@@ -155,6 +253,20 @@ export function readMeasurementArchive(bytes, descriptor, subject) {
         [shard.acquisition.shard.index, shard.acquisition.shard.count],
         [shard.index, measurementShardCount],
       );
+      if (supportsRetry) {
+        for (const artifact of members) {
+          const frozen = artifacts.get(artifact.artifactId);
+          assert.ok(frozen, "Unknown full-acquisition archive");
+          // ScanCode's per-file timeout is an observation of this particular host.
+          const observed = { ...artifact, scan: { ...artifact.scan } };
+          const expected = { ...frozen, scan: { ...frozen.scan } };
+          const { execution } = observed.scan;
+          delete observed.scan.execution;
+          delete expected.scan.execution;
+          assert.deepEqual(observed, expected);
+          validateScanExecutionObservation(execution);
+        }
+      }
       ids.push(...shard.acquisition.artifacts.map((a) => a.artifactId));
     } else {
       const { receipt } = shard;
@@ -192,6 +304,11 @@ export function readMeasurementArchive(bytes, descriptor, subject) {
           artifact.provenance.evidence.sha256,
         );
         assert.equal(record.provenanceState, artifact.provenance.state);
+        if (supportsRetry) {
+          validateScanExecutionObservation(record.execution);
+          if (record.measurementOrigin === "BASELINE")
+            assert.equal(record.execution, undefined);
+        }
         if (summary.compatibility && record.measurementOrigin === "BASELINE") {
           assert.match(record.archiveCensusSha256, hex);
           censuses.set(record.artifactId, record.archiveCensusSha256);
@@ -206,6 +323,28 @@ export function readMeasurementArchive(bytes, descriptor, subject) {
         receipt.counters.fresh,
         receipt.records.length - reusedInShard,
       );
+      if (supportsRetry) {
+        const occurrences = target.occurrences.filter(
+          (o) =>
+            artifactShardIndex(o.artifactId, measurementShardCount) ===
+            shard.index,
+        );
+        const verified = receipt.records.filter(
+          (r) => r.provenanceState === "VERIFIED",
+        ).length;
+        assert.equal(
+          receipt.occurrencesSha256,
+          sha256Buffer(stableJson(occurrences)),
+        );
+        assert.deepEqual(receipt.counters, {
+          reused: reusedInShard,
+          fresh: receipt.records.length - reusedInShard,
+          registrySignatureVerified: receipt.records.length,
+          provenanceVerified: verified,
+          provenanceNotPublished: receipt.records.length - verified,
+          occurrences: occurrences.length,
+        });
+      }
       reused += reusedInShard;
     }
   }
@@ -221,15 +360,20 @@ export function readMeasurementArchive(bytes, descriptor, subject) {
   return {
     ...summary,
     artifact: descriptor,
+    ...(supportsRetry ? { aggregateProducer } : {}),
     receiptSha256: sha256Buffer(content),
   };
 }
 
-export function verifyMeasurementBinding(manifest, zip) {
+export function verifyMeasurementBinding(manifest, zip, options) {
   const binding = readMeasurementArchive(
     zip,
     manifest.npmMeasurement.artifact,
     manifest,
+    {
+      ...options,
+      aggregateProducer: manifest.npmMeasurement.aggregateProducer,
+    },
   );
   assert.deepEqual(binding, manifest.npmMeasurement);
   assert.equal(binding.lockfileSha256, manifest.inputs["package-lock.json"]);
@@ -291,10 +435,17 @@ export async function readQualificationMeasurement({
     token,
     reader: read,
   });
+  const { readRunArtifacts } = await import("./github-evidence-reader.mjs");
+  const inventory = !legacyProducers.has(producerDigest(subject.commit))
+    ? await readRunArtifacts(read, Number(subject.runId))
+    : undefined;
   return readMeasurementArchive(
     await downloadReleaseArtifact(client, original, 8 * 1024 * 1024),
     measurementArtifact(original),
     subject,
+    {
+      authority: { subject: measurementSubject(subject), jobs, run, inventory },
+    },
   );
 }
 
@@ -360,7 +511,7 @@ export function selectFreshMeasurementOriginals(
     if (selected.has(item.id)) return true;
     const { logical } = parseArtifactName(item.name, { legacy: true });
     if (
-      /^(?:npm-evidence-(?:registry-keys|release-(?:[0-9]|[12][0-9]|3[0-3]))|ontology-comparison-(?:\d+|proof-\d+-\d+)|owl-contract-failure-\d+-\d+)$/u.test(
+      /^(?:npm-evidence-(?:registry-keys|(?:release|retry)-(?:[0-9]|[12][0-9]|3[0-3]))|ontology-comparison-(?:\d+|proof-\d+-\d+)|owl-contract-failure-\d+-\d+)$/u.test(
         logical,
       )
     )

@@ -7,6 +7,7 @@ import {
   draft,
   reconcilePublishedSeal,
   readStagedArchive,
+  verifyQualificationDisclosure,
 } from "./staged-release-followup.mjs";
 import {
   assertHistoryNamespaceProtection,
@@ -43,7 +44,7 @@ import {
   rmSync,
 } from "node:fs";
 import { createServer } from "node:http";
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
 import { findNpmCliCandidates } from "./assert-workflow-runtime.mjs";
 import { join } from "node:path";
@@ -56,6 +57,7 @@ import {
   originArtifact,
   originalBytes,
   originalManifest,
+  originalQualificationPackage,
   stageOnce,
   verifyPrivateStage,
 } from "./staged-release.mjs";
@@ -69,6 +71,8 @@ import {
   verifyPilotRefusalLog,
 } from "./release-channel-operation.mjs";
 import { RegistryReadError } from "./public-registry-read.mjs";
+import { REPOSITORY, REPOSITORY_ID } from "./release-identity.mjs";
+import { UBUNTU } from "./ubuntu-runner.mjs";
 import {
   assertQualificationCandidate,
   readReleaseSecurity,
@@ -98,6 +102,343 @@ const stageScratch = [];
 afterEach(() => {
   for (const directory of stageScratch.splice(0))
     rmSync(directory, { recursive: true, force: true });
+});
+
+function directStageFixture() {
+  const head = execFileSync("git", ["rev-parse", "HEAD"], {
+    encoding: "utf8",
+  }).trim();
+  const repo = { id: REPOSITORY_ID, full_name: REPOSITORY };
+  const nativeRun = {
+    id: 10,
+    run_attempt: 2,
+    path: ".github/workflows/release.yml",
+    event: "workflow_dispatch",
+    head_branch: "main",
+    head_sha: head,
+    status: "completed",
+    conclusion: "success",
+    repository: repo,
+    head_repository: repo,
+  };
+  const previous = { ...nativeRun, run_attempt: 1, conclusion: "failure" };
+  const job = (id, check, run, name) => ({
+    id,
+    check_run_url: `https://api.github.com/repos/${REPOSITORY}/check-runs/${check}`,
+    run_id: run.id,
+    run_attempt: run.run_attempt,
+    head_sha: run.head_sha,
+    runner_id: 725,
+    status: "completed",
+    conclusion: "success",
+    labels: [UBUNTU.label],
+    name,
+    started_at: "2030-01-02T00:00:00Z",
+    completed_at: "2030-01-01T00:00:00Z",
+    steps: [],
+  });
+  const qualifier = job(911, 211, nativeRun, "Renamed manifest worker");
+  const candidateJob = job(912, 212, previous, "Renamed candidate worker");
+  const artifact = (id, name, content, expired = false) => ({
+    id,
+    name,
+    digest: "sha256:" + hash(content),
+    size_in_bytes: content.length,
+    expires_at: expired ? "2025-01-01T00:00:00Z" : "2099-01-01T00:00:00Z",
+    created_at: "2020-01-01T00:00:00Z",
+    expired,
+    workflow_run: {
+      id: nativeRun.id,
+      head_sha: head,
+      repository_id: REPOSITORY_ID,
+      head_repository_id: REPOSITORY_ID,
+    },
+  });
+  const describe = ({ id, digest, size_in_bytes: bytes }) => ({
+    id,
+    digest,
+    bytes,
+    name: "Original transport label " + id,
+  });
+  const candidateZip = zipArchive([{ path: "package.tgz", content: bytes }]);
+  const proofZip = zipArchive([
+    { path: "candidate-manifest.json", content: "{}" },
+    { path: "consumer-resolutions.json", content: "{}" },
+  ]);
+  const candidate = artifact(93, "Renamed candidate upload", candidateZip);
+  const proof = artifact(94, "Renamed package proof upload", proofZip);
+  const record = {
+    ...manifest("0.1.0"),
+    commit: head,
+    attempt: "2",
+    qualificationCheckRunId: 211,
+    candidateId: "93",
+    candidateDigest: candidate.digest.slice(7),
+    artifacts: [describe(proof), describe(candidate)],
+    nativeProducers: { candidate: { checkRunId: 212, attempt: 1 } },
+    qualification: {
+      candidate: {
+        outputs: { proof_id: "94", proof_digest: proof.digest.slice(7) },
+      },
+    },
+  };
+  const raw = Buffer.from(canonicalJson(record));
+  const manifestZip = zipArchive([{ path: "manifest.json", content: raw }]);
+  const manifestArtifact = artifact(
+    91,
+    physicalName({
+      logical: "release-qualification-10-2",
+      run: 10,
+      attempt: 2,
+      producer: "b".repeat(16),
+      invocation: "9".repeat(32),
+      ordinal: 0,
+    }),
+    manifestZip,
+    true,
+  );
+  const requests = [];
+  const readback = new Map([
+    ["/actions/runs/10/attempts/2", nativeRun],
+    ["/actions/runs/10/attempts/1", previous],
+    [
+      "/actions/runs/10/artifacts?per_page=100&page=1",
+      { total_count: 1, artifacts: [manifestArtifact] },
+    ],
+    [
+      "/actions/runs/10/attempts/2/jobs?per_page=100&page=1",
+      { total_count: 2, jobs: [candidateJob, qualifier] },
+    ],
+    ["/actions/jobs/911", qualifier],
+    [
+      "/actions/runs/10/attempts/1/jobs?per_page=100&page=1",
+      { total_count: 1, jobs: [candidateJob] },
+    ],
+    ["/actions/jobs/912", candidateJob],
+    ["/actions/artifacts/91", manifestArtifact],
+    ["/actions/artifacts/93", candidate],
+    ["/actions/artifacts/94", proof],
+  ]);
+  const client = {
+    async read(path) {
+      requests.push(path);
+      if (readback.has(path)) return readback.get(path);
+      throw Object.assign(new Error("Native resource unavailable"), {
+        httpStatus: 404,
+      });
+    },
+  };
+  const files = new Map([
+    ["artifact-91.zip", manifestZip],
+    ["artifact-93.zip", candidateZip],
+    ["artifact-94.zip", proofZip],
+  ]);
+  const env = {
+    QUALIFICATION_RUN: record.runId,
+    QUALIFICATION_ATTEMPT: record.attempt,
+    GITHUB_SHA: head,
+    QUALIFIED_VERSION: "0.1.0",
+    MANIFEST_SHA256: hash(raw),
+  };
+  return {
+    record,
+    raw,
+    files,
+    client,
+    env,
+    requests,
+    readback,
+    nativeRun,
+    previous,
+    qualifier,
+    candidateJob,
+    manifestArtifact,
+    candidate,
+    proof,
+  };
+}
+
+test("direct staging and sealing use exact producer and upload identities despite renamed jobs, inputs and clocks", async () => {
+  const f = directStageFixture();
+  const checkpoint = { files: f.files };
+  const result = await originalManifest(f.client, f.env, checkpoint);
+  expect(result.manifestBytes).toEqual(f.raw);
+  expect(result.candidate).toEqual(f.candidate);
+  expect(result.manifestProducer).toEqual({
+    checkRunId: 211,
+    attempt: 2,
+    artifactId: f.manifestArtifact.id,
+    artifactDigest: f.manifestArtifact.digest,
+  });
+  expect(f.requests).toContain("/actions/jobs/911");
+  await expect(
+    verifyQualificationDisclosure(
+      f.client,
+      { ...result, recipientPolicy: 2, read: (name) => f.files.get(name) },
+      checkpoint,
+      { files: ["artifact-94.zip", "artifact-93.zip"] },
+    ),
+  ).resolves.toEqual(new Map());
+  expect(f.requests).toContain("/actions/artifacts/94");
+});
+
+test.each([
+  [
+    "candidate ID",
+    (f) => {
+      f.candidate.id = 95;
+    },
+  ],
+  [
+    "candidate digest",
+    (f) => {
+      f.candidate.digest = "sha256:" + "a".repeat(64);
+    },
+  ],
+  [
+    "candidate source",
+    (f) => {
+      f.candidate.workflow_run.head_sha = "b".repeat(40);
+    },
+  ],
+  [
+    "candidate job",
+    (f) => {
+      f.candidateJob.check_run_url = f.qualifier.check_run_url;
+    },
+  ],
+  [
+    "candidate attempt",
+    (f) => {
+      f.candidateJob.run_attempt = 2;
+    },
+  ],
+  [
+    "candidate job result",
+    (f) => {
+      f.candidateJob.conclusion = "failure";
+    },
+  ],
+  [
+    "qualification result",
+    (f) => {
+      f.qualifier.conclusion = "failure";
+    },
+  ],
+  [
+    "qualification run outcome",
+    (f) => {
+      f.nativeRun.conclusion = "failure";
+    },
+  ],
+  [
+    "owner manifest digest",
+    (f) => {
+      f.env.MANIFEST_SHA256 = "b".repeat(64);
+    },
+  ],
+])("direct staging rejects a substituted %s", async (_label, mutate) => {
+  const f = directStageFixture();
+  mutate(f);
+  await expect(
+    originalManifest(f.client, f.env, { files: f.files }),
+  ).rejects.toThrow();
+});
+
+test("direct follow-up recovers the exact retained package proof with original signed metadata", async () => {
+  const f = directStageFixture();
+  const checkpoint = { files: f.files };
+  const result = await originalManifest(f.client, f.env, checkpoint);
+  f.files.set(
+    "origin-10-1-package-proof-10-1.json",
+    Buffer.from(
+      canonicalJson({
+        run: f.previous,
+        producer: f.candidateJob,
+        artifact: f.proof,
+      }),
+    ),
+  );
+  f.readback.delete("/actions/runs/10/attempts/1");
+  f.readback.delete("/actions/jobs/912");
+  f.readback.delete("/actions/artifacts/94");
+  const verify = () =>
+    verifyQualificationDisclosure(
+      f.client,
+      { ...result, recipientPolicy: 2, read: (name) => f.files.get(name) },
+      checkpoint,
+      { files: ["artifact-93.zip", "artifact-94.zip"] },
+    );
+  await expect(verify()).resolves.toEqual(new Map());
+  f.files.set("artifact-94.zip", Buffer.from("unrelated package proof"));
+  await expect(verify()).rejects.toThrow();
+});
+
+test("direct staging reopens retained qualification and candidate origins after native metadata expires", async () => {
+  const f = directStageFixture();
+  for (const [logical, run, producer, artifact] of [
+    [
+      "release-qualification-10-2",
+      f.nativeRun,
+      f.qualifier,
+      f.manifestArtifact,
+    ],
+    [
+      "hadden-industries-owlapi-0.1.0-candidate-10-1",
+      f.previous,
+      f.candidateJob,
+      f.candidate,
+    ],
+  ])
+    f.files.set(
+      `origin-${run.id}-${run.run_attempt}-${logical}.json`,
+      Buffer.from(canonicalJson({ run, producer, artifact })),
+    );
+  f.readback.clear();
+  const result = await originalManifest(f.client, f.env, { files: f.files });
+  expect(result.manifestProducer.artifactDigest).toBe(
+    f.manifestArtifact.digest,
+  );
+  expect(result.candidate.archivedBytes).toEqual(
+    f.files.get("artifact-93.zip"),
+  );
+});
+
+test("direct promoted staging keeps job ID distinct from check-run ID", async () => {
+  const f = directStageFixture();
+  f.previous.path = ".github/workflows/ci.yml";
+  f.previous.event = "pull_request";
+  f.previous.head_branch = "topic";
+  const record = {
+    ...f.record,
+    schemaVersion: 2,
+    ci: {
+      build: {
+        event: f.previous.event,
+        runId: f.previous.id,
+        providerHead: f.previous.head_sha,
+        attempt: 2,
+        producingAttempt: f.previous.run_attempt,
+        producerJob: f.candidateJob.id,
+        producerCheckRunId: f.record.nativeProducers.candidate.checkRunId,
+      },
+    },
+  };
+  const original = (role, artifact) =>
+    originalQualificationPackage(
+      f.client,
+      record,
+      { id: artifact.id, digest: artifact.digest },
+      role,
+    );
+  await expect(original("candidate", f.candidate)).resolves.toEqual(
+    f.candidate,
+  );
+  await expect(original("proof", f.proof)).resolves.toEqual(f.proof);
+  record.ci.build.producerJob = record.ci.build.producerCheckRunId;
+  await expect(original("proof", f.proof)).rejects.toThrow(
+    "Original native job ID changed",
+  );
 });
 
 test("a cold publisher import failure retains NO_REQUEST without loading npm", async () => {

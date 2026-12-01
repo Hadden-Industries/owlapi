@@ -26,6 +26,12 @@ import { REPOSITORY, REPOSITORY_ID } from "./release-identity.mjs";
 import { requireSameUpload } from "./release-ci-package.mjs";
 import { readRunArtifacts } from "./github-evidence-reader.mjs";
 import { assertPromotedCi } from "./promoted-release-proof.mjs";
+import { releaseUsesDirectProducers } from "./ci-producer-bindings.mjs";
+import {
+  assertNativeProducerJob,
+  readNativeProducerJob,
+} from "./release-native-producer.mjs";
+import { UBUNTU } from "./ubuntu-runner.mjs";
 import {
   runtimeDigest,
   validateFrozenMatrix,
@@ -104,7 +110,32 @@ export function corpusProducerMatrix(
   };
 }
 
-export function corpusProducerOrigin(env, needs, jobs) {
+function freshCandidateBinding(outputs) {
+  assert.ok(
+    typeof outputs?.check_run_id === "string" &&
+      typeof outputs.producing_attempt === "string" &&
+      /^[1-9]\d*$/u.test(outputs.check_run_id) &&
+      /^[1-9]\d*$/u.test(outputs?.producing_attempt),
+    "Missing fresh candidate producer acknowledgement",
+  );
+  return {
+    checkRunId: Number(outputs.check_run_id),
+    attempt: Number(outputs.producing_attempt),
+  };
+}
+
+const releaseNativeRun = (run) => ({
+  id: run.runId,
+  run_attempt: run.attempt,
+  head_sha: run.commit,
+});
+
+export function corpusProducerOrigin(
+  env,
+  needs,
+  jobs,
+  { directFresh = false } = {},
+) {
   const run = workflowRun(env);
   assert.equal(needs.release_dispatch?.outputs?.corpus_shadow, "true");
   const admission = needs.release_admission?.outputs;
@@ -125,6 +156,9 @@ export function corpusProducerOrigin(env, needs, jobs) {
         candidateAttempt: ci.build.producingAttempt,
         candidateCommit: ci.build.providerHead,
         candidateJobId: ci.build.producerJob,
+        ...(ci.build.producerCheckRunId === undefined
+          ? {}
+          : { candidateCheckRunId: ci.build.producerCheckRunId }),
         candidateProofId: ci.packageProof.id,
         candidateProofSha256: digest.exec(ci.packageProof.digest)?.[1],
       },
@@ -139,27 +173,38 @@ export function corpusProducerOrigin(env, needs, jobs) {
   assert.equal(admission.mode, "fresh");
   assert.equal(needs.candidate?.result, "success");
   const candidate = needs.candidate.outputs;
-  const producers = jobs.filter(
-    (job) =>
-      job.name === freshJobName &&
-      job.conclusion === "success" &&
-      job.run_id === run.runId &&
-      job.run_attempt === run.attempt &&
-      job.head_sha === run.commit,
-  );
+  const binding = directFresh ? freshCandidateBinding(candidate) : undefined;
+  const producers = directFresh
+    ? jobs
+    : jobs.filter(
+        (job) =>
+          job.name === freshJobName &&
+          job.conclusion === "success" &&
+          job.run_id === run.runId &&
+          job.run_attempt === run.attempt &&
+          job.head_sha === run.commit,
+      );
   assert.equal(
     producers.length,
     1,
     "The original same-run candidate job is absent or ambiguous",
   );
+  if (binding)
+    assertNativeProducerJob(
+      producers[0],
+      releaseNativeRun(run),
+      binding,
+      UBUNTU.label,
+    );
   return {
     source: {
       ...run,
       route: "fresh",
       candidateRunId: run.runId,
-      candidateAttempt: run.attempt,
+      candidateAttempt: binding?.attempt ?? run.attempt,
       candidateCommit: run.commit,
       candidateJobId: producers[0].id,
+      ...(binding && { candidateCheckRunId: binding.checkRunId }),
       candidateProofId: Number(candidate.proof_id),
       candidateProofSha256: candidate.proof_digest,
     },
@@ -272,11 +317,24 @@ async function plan(env) {
   const needs = JSON.parse(env.CORPUS_NEEDS);
   const transport = corpusArtifactTransport(env);
   const run = workflowRun(env);
-  const jobs =
-    needs.release_admission.outputs.mode === "fresh"
-      ? await readAttemptJobs(transport.read, run)
-      : [];
-  const { source, subject } = corpusProducerOrigin(env, needs, jobs);
+  const fresh = needs.release_admission.outputs.mode === "fresh";
+  const directFresh = fresh && releaseUsesDirectProducers(run.commit);
+  let jobs = [];
+  if (directFresh) {
+    jobs = [
+      await readNativeProducerJob({
+        read: transport.read,
+        run: releaseNativeRun(run),
+        binding: freshCandidateBinding(needs.candidate?.outputs),
+        runner: UBUNTU.label,
+      }),
+    ];
+  } else if (fresh) {
+    jobs = await readAttemptJobs(transport.read, run);
+  }
+  const { source, subject } = corpusProducerOrigin(env, needs, jobs, {
+    directFresh,
+  });
   const original = await readCorpusCandidate({ source, subject, ...transport });
   assert.ok(
     original.consumerLock,

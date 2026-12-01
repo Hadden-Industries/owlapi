@@ -51,14 +51,28 @@ import {
   REVIEWED_CONSUMER_SOURCES,
 } from "./owl-contract-evidence.mjs";
 import { contractReport } from "./fixtures/owl-contract-report.mjs";
-import { CI_JOB_NAMES, hostedCiJobNames } from "./ci-qualification.mjs";
-import { assertQualificationRecord } from "./ci-qualification.mjs";
+import {
+  CI_JOB_NAMES,
+  FROZEN_RUNTIME_MATRIX,
+  assertQualificationRecord,
+  hostedCiJobNames,
+  qualificationPolicySha256,
+} from "./ci-qualification.mjs";
+import { consumerRuntimeFixture } from "./consumer-runtime-fixture.mjs";
 import { CANONICAL_NODE } from "./runtime-policy.mjs";
 import {
   JAVA_REFERENCE_POLICY,
   JAVA_REFERENCE_POLICY_SHA256,
 } from "./java-reference-state.mjs";
 
+// These fixtures exercise the v6 GitHub Actions protocol from the last pre-binding controller.
+const legacyWorkflow = "d39ad77108bb38dd28450ef156e20599b917e388";
+const checkLegacyRecord = (record) =>
+  assertQualificationRecord(
+    record,
+    qualificationPolicySha256(FROZEN_RUNTIME_MATRIX, 6),
+    { schemaVersion: 6 },
+  );
 const hash = (letter) => letter.repeat(40);
 const jsonClone = (value) => JSON.parse(JSON.stringify(value));
 const now = Date.parse("2026-09-29T18:00:00Z");
@@ -133,7 +147,7 @@ const fixture = () => {
   const snapshot = {
     commit: hash("c"),
     tree: hash("e"),
-    workflow: hash("f"),
+    workflow: legacyWorkflow,
     parents: [hash("a"), hash("b")],
   };
   const common = {
@@ -416,7 +430,7 @@ const mainFixture = async (reused, partialOrigin = false) => {
     [`/git/trees/${hash("5")}`]: {
       sha: hash("5"),
       truncated: false,
-      tree: [{ path: "ci.yml", type: "blob", sha: hash("f") }],
+      tree: [{ path: "ci.yml", type: "blob", sha: legacyWorkflow }],
     },
     "/actions/runs/200/jobs?filter=latest&per_page=100": {
       total_count: hostedCiJobNames(reused ? "REUSED" : "FULL").length,
@@ -736,7 +750,7 @@ describe("exact landed-main qualification and direct original execution", () => 
     for (const check of Object.values(f.record.checks))
       check.inputs.hostSha256 = evidenceFingerprint(f.record.source.host);
     // The local envelope is consistent; only original readback exposes the forgery.
-    expect(() => assertQualificationRecord(f.record)).not.toThrow();
+    expect(() => checkLegacyRecord(f.record)).not.toThrow();
     await expect(validateBase(f)).rejects.toThrow(/original/u);
   });
   test("reused main keeps direct check-producing attempts from a partial PR rerun", async () => {
@@ -944,13 +958,14 @@ describe("read-only release dispatch CI admission", () => {
     }
     return f;
   };
-  const admit = (f, read = f.read, verify = verifyReleaseCi) =>
+  const admit = (f, read = f.read, verify = verifyReleaseCi, runtimeMatrix) =>
     verify({
       context: f.context,
       read,
       downloadReceipt: async ({ artifact }) =>
         jsonClone(artifact.id === 800 ? f.record : f.receipt),
       captureSources: async () => REVIEWED_CONSUMER_SOURCES,
+      runtimeMatrix,
       now,
     });
   test.each([false, true])(
@@ -974,6 +989,49 @@ describe("read-only release dispatch CI admission", () => {
       expect(result.source.receipt.checks.java.original.runAttempt).toBe(1);
     },
   );
+  test("release readback uses the explicit matrix for receipt policy and original native lanes", async () => {
+    const f = await dispatch(true, true);
+    const { matrix } = consumerRuntimeFixture();
+    const policySha256 = qualificationPolicySha256(matrix, 6);
+    for (const record of [f.record, f.receipt]) {
+      record.policySha256 = policySha256;
+      for (const check of Object.values(record.checks))
+        check.policySha256 = policySha256;
+    }
+
+    // Both the latest and original attempt inventories include the full matrix.
+    const prefix = CI_JOB_NAMES.consumer_runtimes + " / Consumer / ";
+    const paths = [
+      "/actions/runs/100/jobs?filter=latest&per_page=100",
+      "/actions/runs/100/attempts/1/jobs?per_page=100",
+    ];
+    for (const path of paths) {
+      const { jobs } = f.responses[path];
+      const original = jobs.filter(({ name }) => !name.startsWith(prefix));
+      const lanes = matrix.include.map(({ runner, node }, index) => ({
+        ...original[0],
+        id: 4000 + index,
+        name: `${prefix}${runner} / Node ${node}`,
+        labels: [runner],
+      }));
+      f.responses[path] = {
+        total_count: original.length + lanes.length,
+        jobs: [...original, ...lanes],
+      };
+    }
+    await expect(
+      admit(f, f.read, verifyReleaseCi, matrix),
+    ).resolves.toMatchObject({ source: { receipt: { policySha256 } } });
+    await expect(admit(f, f.read, verifyReleaseCi, null)).rejects.toThrow(
+      /unsupported state, inputs or execution identity/u,
+    );
+    f.responses[paths[0]].jobs.find(({ name }) =>
+      name.startsWith(prefix),
+    ).labels = ["different-runner"];
+    await expect(admit(f, f.read, verifyReleaseCi, matrix)).rejects.toThrow(
+      /native CI runner labels/iu,
+    );
+  });
   test("scheduled maintenance can inspect a verified successor without gaining release dispatch authority", async () => {
     const f = await dispatch(true);
     f.context.eventName = "schedule";
@@ -1510,9 +1568,7 @@ describe("reuse of complete PR integration", () => {
     );
     expect(record.javaReference).toEqual(f.receipt.javaReference);
     delete record.source.host;
-    expect(() => assertQualificationRecord(record)).toThrow(
-      /original PR proof/u,
-    );
+    expect(() => checkLegacyRecord(record)).toThrow(/original PR proof/u);
   });
   test.each([
     ["os", "Windows"],
@@ -1937,6 +1993,19 @@ describe("native evidence boundaries", () => {
     });
     return { read, calls, waits };
   };
+
+  test("GET resolves the exact repository metadata endpoint", async () => {
+    const { read, calls } = evidenceReader([Response.json(repository)]);
+    await expect(read("")).resolves.toEqual(repository);
+    expect(calls[0][0]).toBe(
+      `https://api.github.com/repos/${repository.full_name}`,
+    );
+    expect(calls[0][1].headers.Authorization).toBe("Bearer test-token");
+    await expect(read("?other=scope")).rejects.toThrow(
+      "Unexpected GitHub evidence path",
+    );
+    expect(calls).toHaveLength(1);
+  });
 
   test.each([408, 502, 503, 504])(
     "recovers transient HTTP %i",

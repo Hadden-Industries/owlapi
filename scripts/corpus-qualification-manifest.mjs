@@ -25,6 +25,8 @@ function assertCandidateBinding(manifest, input) {
   assert.ok([1, 2].includes(base), "Unknown corpus qualification base schema");
   const { source, subject } = input;
   const build = base === 2 ? manifest.ci.build : undefined;
+  const freshProducer =
+    base === 1 ? manifest.nativeProducers?.candidate : undefined;
   assert.equal(source.route, build ? "promoted" : "fresh");
   assert.equal(
     source.commit,
@@ -35,17 +37,32 @@ function assertCandidateBinding(manifest, input) {
     [source.candidateRunId, source.candidateAttempt, source.candidateCommit],
     [
       Number(build?.runId ?? manifest.runId),
-      Number(build?.producingAttempt ?? manifest.attempt),
+      Number(
+        build?.producingAttempt ?? freshProducer?.attempt ?? manifest.attempt,
+      ),
       build?.providerHead ?? manifest.commit,
     ],
     "Corpus candidate origin differs from qualification",
   );
   if (build) assert.equal(source.candidateJobId, build.producerJob);
+  assert.equal(
+    source.candidateCheckRunId,
+    build?.producerCheckRunId ?? freshProducer?.checkRunId,
+    "Corpus candidate check run differs from qualification",
+  );
   if (input.schemaVersion === 2 && build) {
     assert.deepEqual(
       [source.candidateProofId, `sha256:${source.candidateProofSha256}`],
       [manifest.ci.packageProof.id, manifest.ci.packageProof.digest],
       "Corpus consumer lock differs from the admitted CI package proof",
+    );
+  }
+  if (freshProducer) {
+    const candidate = manifest.qualification.candidate.outputs;
+    assert.deepEqual(
+      [source.candidateProofId, source.candidateProofSha256],
+      [Number(candidate.proof_id), candidate.proof_digest],
+      "Corpus consumer lock differs from the acknowledged fresh package proof",
     );
   }
   assert.deepEqual(
@@ -129,6 +146,9 @@ export async function sealCorpusQualification(manifest, input, options = {}) {
           "candidateRunId",
           "candidateAttempt",
           "candidateJobId",
+          ...(input.source.candidateCheckRunId === undefined
+            ? []
+            : ["candidateCheckRunId"]),
           "candidateCommit",
           ...(input.schemaVersion === 2
             ? ["candidateProofId", "candidateProofSha256"]

@@ -28,6 +28,24 @@ import { CI_RUNTIME } from "./runtime-policy.mjs";
 import { isStrictDescendantPath } from "./release-file-utils.mjs";
 import { withAuditNpmClients } from "./release-audit-runtimes.mjs";
 import { readAdvisoryCases } from "./release-audit-cases.mjs";
+import { assertNativeProducerBinding } from "./release-native-producer.mjs";
+
+/** Reopen the protected caller's exact required-job output. */
+export function parseQualificationManifestOrigin(value, run) {
+  if (value === undefined || value === "") return undefined;
+  const producer = JSON.parse(value);
+  assert.ok(
+    producer && typeof producer === "object" && !Array.isArray(producer),
+  );
+  assert.deepEqual(Object.keys(producer).sort(), [
+    "artifactDigest",
+    "artifactId",
+    "attempt",
+    "checkRunId",
+  ]);
+  assertNativeProducerBinding(producer, run);
+  return producer;
+}
 
 export async function runProtectedAdvisoryJob(
   env = process.env,
@@ -81,6 +99,10 @@ export async function runProtectedAdvisoryJob(
         await import("./qualification-audit-batch.mjs");
       batch = await loadQualificationAuditBatch(client, env, npmCli, {
         issuing: true,
+        manifestProducer: parseQualificationManifestOrigin(
+          env.QUALIFICATION_MANIFEST_ORIGIN,
+          run,
+        ),
         npmCliForVersion,
       });
     } else {

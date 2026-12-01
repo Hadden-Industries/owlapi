@@ -14,6 +14,11 @@ import {
   requireSameUpload,
 } from "./release-ci-package.mjs";
 import { CI_JOB_NAMES, QUALIFICATION_POLICY } from "./ci-qualification.mjs";
+import {
+  assertNativeProducerArtifact,
+  assertNativeProducerJob,
+  bindNativeProducerArtifact,
+} from "./release-native-producer.mjs";
 import { verifyDownloadedCandidateBundle } from "./candidate-bundle.mjs";
 import {
   artifactProducingAttempt,
@@ -125,11 +130,26 @@ export async function readCorpusCandidate({
       positive(Number(subject.artifactId)),
     "Incomplete hosted corpus shadow authority",
   );
-  if (source.route === "fresh")
-    assert.deepEqual(
-      [source.candidateRunId, source.candidateAttempt, source.candidateCommit],
-      [source.runId, source.attempt, source.commit],
+  const nativeProducer =
+    source.candidateCheckRunId === undefined
+      ? undefined
+      : {
+          checkRunId: source.candidateCheckRunId,
+          attempt: source.candidateAttempt,
+        };
+  if (nativeProducer)
+    assert.ok(
+      positive(source.candidateProofId) && digest(source.candidateProofSha256),
+      "Missing native candidate package proof",
     );
+  if (source.route === "fresh") {
+    assert.deepEqual(
+      [source.candidateRunId, source.candidateCommit],
+      [source.runId, source.commit],
+    );
+    if (nativeProducer) assert.ok(source.candidateAttempt <= source.attempt);
+    else assert.equal(source.candidateAttempt, source.attempt);
+  }
   const readRun = async (
     id,
     attempt,
@@ -176,48 +196,68 @@ export async function readCorpusCandidate({
   const candidate = await read(`/actions/artifacts/${subject.artifactId}`, {
     retryArtifact404: true,
   });
-  assert.ok(
-    candidate.id === Number(subject.artifactId) &&
-      candidate.digest === `sha256:${subject.artifactSha256}` &&
-      artifactProducingAttempt(
-        candidate.name,
-        `${packageStem}-candidate-${origin.id}-`,
-        {
-          run: origin.id,
-          attempt: origin.run_attempt,
-        },
-      ) === source.candidateAttempt &&
-      candidate.expired === false &&
-      Date.parse(candidate.expires_at) > now &&
-      candidate.workflow_run?.id === origin.id &&
-      candidate.workflow_run.head_sha === origin.head_sha &&
-      candidate.workflow_run.repository_id === source.repositoryId &&
-      candidate.workflow_run.head_repository_id === source.repositoryId,
-    "Corpus candidate differs from the admitted original artifact",
-  );
-  const candidateJob = await read(`/actions/jobs/${source.candidateJobId}`);
-  const candidateJobName =
-    origin.path === ciWorkflow
-      ? CI_JOB_NAMES.candidate
-      : "Release / retained candidate";
-  assert.ok(
-    candidateJob.id === source.candidateJobId &&
-      candidateJob.name === candidateJobName + " / Produce" &&
-      candidateJob.run_id === origin.id &&
-      candidateJob.run_attempt === source.candidateAttempt &&
-      candidateJob.head_sha === origin.head_sha &&
-      candidateJob.status === "completed" &&
-      candidateJob.conclusion === "success" &&
-      candidateJob.labels?.includes(UBUNTU.label),
-    "Corpus candidate job disagrees with the original producing attempt",
-  );
-  requireSameUpload(
-    candidate,
-    origin,
-    candidateJob,
-    "Upload the exact same-run candidate",
-    now,
-  );
+  let candidateJob;
+  if (nativeProducer) {
+    assertNativeProducerArtifact(
+      candidate,
+      origin,
+      bindNativeProducerArtifact(nativeProducer, {
+        id: Number(subject.artifactId),
+        digest: `sha256:${subject.artifactSha256}`,
+      }),
+      now,
+    );
+    candidateJob = await read(`/actions/jobs/${source.candidateJobId}`);
+    assert.equal(
+      candidateJob.id,
+      source.candidateJobId,
+      "Corpus candidate job changed",
+    );
+    assertNativeProducerJob(candidateJob, origin, nativeProducer, UBUNTU.label);
+  } else {
+    assert.ok(
+      candidate.id === Number(subject.artifactId) &&
+        candidate.digest === `sha256:${subject.artifactSha256}` &&
+        artifactProducingAttempt(
+          candidate.name,
+          `${packageStem}-candidate-${origin.id}-`,
+          {
+            run: origin.id,
+            attempt: origin.run_attempt,
+          },
+        ) === source.candidateAttempt &&
+        candidate.expired === false &&
+        Date.parse(candidate.expires_at) > now &&
+        candidate.workflow_run?.id === origin.id &&
+        candidate.workflow_run.head_sha === origin.head_sha &&
+        candidate.workflow_run.repository_id === source.repositoryId &&
+        candidate.workflow_run.head_repository_id === source.repositoryId,
+      "Corpus candidate differs from the admitted original artifact",
+    );
+    candidateJob = await read(`/actions/jobs/${source.candidateJobId}`);
+    const candidateJobName =
+      origin.path === ciWorkflow
+        ? CI_JOB_NAMES.candidate
+        : "Release / retained candidate";
+    assert.ok(
+      candidateJob.id === source.candidateJobId &&
+        candidateJob.name === candidateJobName + " / Produce" &&
+        candidateJob.run_id === origin.id &&
+        candidateJob.run_attempt === source.candidateAttempt &&
+        candidateJob.head_sha === origin.head_sha &&
+        candidateJob.status === "completed" &&
+        candidateJob.conclusion === "success" &&
+        candidateJob.labels?.includes(UBUNTU.label),
+      "Corpus candidate job disagrees with the original producing attempt",
+    );
+    requireSameUpload(
+      candidate,
+      origin,
+      candidateJob,
+      "Upload the exact same-run candidate",
+      now,
+    );
+  }
   const retained = await readQualifiedZip(
     download,
     candidate,
@@ -269,6 +309,7 @@ export async function readCorpusCandidate({
       now,
       run: origin,
       job: candidateJob,
+      nativeProducer,
       artifactId: source.candidateProofId,
       artifactSha256: source.candidateProofSha256,
       candidate: proofCandidate,

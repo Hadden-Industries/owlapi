@@ -1,4 +1,5 @@
 import { pathToFileURL } from "node:url";
+import { execFileSync } from "node:child_process";
 import { isDeepStrictEqual } from "node:util";
 import { assertCheckCoverage } from "./ci-check-coverage.mjs";
 import { FROZEN_RUNTIME_MATRIX } from "./ci-qualification.mjs";
@@ -117,15 +118,18 @@ const assertCandidateContractBinding = (needs, evidence) => {
 };
 
 /** The live aggregate binds complete runtime reports to the admitted candidate. */
-const assertRuntimeCoverage = (needs) => {
-  if (!FROZEN_RUNTIME_MATRIX) return; // Synthetic non-hosted callers supply no live matrix.
+const assertRuntimeCoverage = (
+  needs,
+  runtimeMatrix = FROZEN_RUNTIME_MATRIX,
+) => {
+  if (!runtimeMatrix) return; // Synthetic non-hosted callers supply no live matrix.
   const coverage = JSON.parse(
     needs.consumer_runtimes?.outputs?.coverage ?? "null",
   );
   if (
     !coverage ||
-    coverage.matrixSha256 !== runtimeDigest(FROZEN_RUNTIME_MATRIX) ||
-    coverage.lanes !== FROZEN_RUNTIME_MATRIX.include.length ||
+    coverage.matrixSha256 !== runtimeDigest(runtimeMatrix) ||
+    coverage.lanes !== runtimeMatrix.include.length ||
     !/^[a-f0-9]{64}$/u.test(coverage.reportsSha256) ||
     !isDeepStrictEqual(coverage.candidateArtifact, {
       id: Number(needs.candidate.outputs.artifact_id),
@@ -139,7 +143,15 @@ const assertRuntimeCoverage = (needs) => {
 
 export const requireCiJobs = (
   needs,
-  { eventName, ref, runId, runAttempt, sha } = {},
+  {
+    eventName,
+    ref,
+    runId,
+    runAttempt,
+    sha,
+    runtimeMatrix = FROZEN_RUNTIME_MATRIX,
+    expectedWorkflow,
+  } = {},
 ) => {
   if (needs?.verification?.outputs?.reuse !== "true") {
     const requiredJobs = requireSuccessfulJobs("ci", needs);
@@ -150,7 +162,7 @@ export const requireCiJobs = (
       commit: sha,
     });
     assertCandidateContractBinding(needs, evidence.owl_contract);
-    assertRuntimeCoverage(needs);
+    assertRuntimeCoverage(needs, runtimeMatrix);
     return { mode: "FULL", requiredJobs };
   }
   const source = needs.verification.outputs;
@@ -171,7 +183,7 @@ export const requireCiJobs = (
       "CI reuse requires verified main-push evidence and the exact skipped full-job inventory.",
     );
   }
-  qualifiedSourceFromOutputs(source);
+  qualifiedSourceFromOutputs(source, runtimeMatrix, expectedWorkflow);
   return {
     mode: "REUSED",
     source,
@@ -267,9 +279,28 @@ const main = () => {
   }
   const needs = JSON.parse(rawNeeds);
   const mode = needs.release_admission?.outputs?.mode ?? "invalid";
+  const expectedWorkflow =
+    workflow === "ci" && needs.verification?.outputs?.reuse === "true"
+      ? execFileSync(
+          "git",
+          [
+            "--no-replace-objects",
+            "--no-lazy-fetch",
+            "rev-parse",
+            "--verify",
+            "HEAD:.github/workflows/ci.yml",
+          ],
+          {
+            encoding: "utf8",
+            windowsHide: true,
+            timeout: 10000,
+          },
+        ).trim()
+      : undefined;
   const accepted =
     workflow === "ci"
       ? requireCiJobs(needs, {
+          expectedWorkflow,
           eventName: process.env.GITHUB_EVENT_NAME,
           ref: process.env.GITHUB_REF,
           runId: Number(process.env.GITHUB_RUN_ID),
