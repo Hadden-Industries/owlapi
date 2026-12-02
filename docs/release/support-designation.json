@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
-  "stable": null,
+  "stable": "0.1.0",
   "preview": null,
   "supportedRc": "0.1.0-rc.3",
-  "releaseId": 428624178,
-  "tagObject": "ce92b4820910b079b98c402aa03032ff18a4b923",
-  "source": "17cdb60b3a2920b7cb4da0000e87b374dedb578a",
-  "tarballSha256": "f7ef57825eb0edc9d08f32a93c891d605757a4408c4b51a53d20b3be6290b0df",
+  "releaseId": 465450099,
+  "tagObject": "18dba863017985d5176858b8530b8f91142422e4",
+  "source": "e2850685cc81cd434fc6b1a1bf0e6c47fbf4b9c7",
+  "tarballSha256": "a0f5bc5a9f1bace3e56fd2e7d835a34dbb37f57844ee47824a7a4e38ecf58351",
   "tags": {
     "pilot": null,
-    "latest": "0.1.0-rc.3",
+    "latest": "0.1.0",
     "next": "0.1.0-rc.3"
   }
 }
