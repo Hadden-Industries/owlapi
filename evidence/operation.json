@@ -1,0 +1,14 @@
+{
+  "type": "registry",
+  "source": "e2850685cc81cd434fc6b1a1bf0e6c47fbf4b9c7",
+  "controller": "3b3b4c70cea064576a2f3f2f99c58eff1707b486",
+  "version": "0.1.0",
+  "qualificationRun": "46738754551",
+  "qualificationAttempt": "1",
+  "manifestSha256": "a76627ea9e84de628fd43ea9ce37d2ace6afae14845e352690b1173b93411015",
+  "stageRun": "46744828452",
+  "stageAttempt": "1",
+  "stageId": "cbf49b5e-d5fd-4bfc-a688-dd6344fbf0da",
+  "tagObject": "18dba863017985d5176858b8530b8f91142422e4",
+  "releaseId": 465450099
+}

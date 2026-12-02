@@ -1,0 +1,35 @@
+{
+  "qualificationAdvisory": {
+    "verifiedAt": "2026-12-01T21:06:56.798Z",
+    "policySha256": "bd026836def36651f23e42b1487638f21815a3b395a329545260066aff5f9c15",
+    "subjectsSha256": "83dcb6a1c09bb21022e0f0f3ad9113bb465e6112fcd3f4f73279c7b0c11fa94d",
+    "descriptor": {
+      "jobId": 142976621423,
+      "artifactId": 15538630931,
+      "artifactDigest": "sha256:b05fe800dcf3d5596231592b206fda87658c9f46a685c0e2a6abf5b705fc1c2e",
+      "statementSha256": "254dec5402ca1c306fd4edc456d40d086b06d265902bfa6b1918e81925b5abbb",
+      "signatureSha256": "e765951dc4581b74e3dabc2e03263bedc83135226f045c5546cdfc3919b61b49"
+    }
+  },
+  "schemaVersion": 1,
+  "package": "@hadden-industries/owlapi",
+  "version": "0.1.0",
+  "channel": "latest",
+  "before": {
+    "pilot": null,
+    "latest": "0.1.0-rc.3",
+    "next": "0.1.0-rc.3"
+  },
+  "githubLatestBefore": null,
+  "commit": "e2850685cc81cd434fc6b1a1bf0e6c47fbf4b9c7",
+  "manifestSha256": "a76627ea9e84de628fd43ea9ce37d2ace6afae14845e352690b1173b93411015",
+  "qualificationRun": "46738754551",
+  "qualificationAttempt": "1",
+  "workflow": ".github/workflows/stage-release.yml",
+  "runId": "46744828452",
+  "attempt": "1",
+  "state": "PRIVATE_BYTES_VERIFIED",
+  "stageId": "cbf49b5e-d5fd-4bfc-a688-dd6344fbf0da",
+  "sha256": "a0f5bc5a9f1bace3e56fd2e7d835a34dbb37f57844ee47824a7a4e38ecf58351",
+  "integrity": "sha512-H3RE0lCQ3bDx6rLldQrINtmle4uX4IowGeu7oAKqITk6HtX2rgBeNr8MYkRisbtxD7d7WfJ594mQbSGRzWdehQ=="
+}
