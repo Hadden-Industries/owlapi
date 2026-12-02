@@ -7,6 +7,7 @@ import { REPOSITORY, REPOSITORY_ID } from "./release-identity.mjs";
 import { physicalName } from "../tooling/artifact-transport/identity.mjs";
 import { zipArchive } from "./fixtures/zip-archive.mjs";
 import {
+  assertProductSupportChange,
   readCiSupportChange,
   readSupportDesignationChange,
   refreshSupportPublication,
@@ -418,6 +419,73 @@ test("a failed preliminary Git fetch selects full CI and the required check fail
   expect(() => readCiSupportChange({ base, candidate, head }, git)).toThrow(
     "Unable to resolve the exact Git support change",
   );
+});
+
+test("full CI checks support claims locally even after the preliminary lookup fails", () => {
+  const { input } = verifiedArtifact();
+  const previous = input.change.designation;
+  const comparison = { base, candidate, head };
+  const oldBlob = "3".repeat(40);
+  const newBlob = "4".repeat(40);
+  let candidateBlob = newBlob;
+  let candidateMode = "100644";
+  let designation = { ...previous, tarballSha256: "9".repeat(64) };
+  const git = (...args) => {
+    if (args[0] === "rev-parse") return Buffer.from(candidate);
+    if (args[0] === "cat-file")
+      return Buffer.from(`tree ${source}\nparent ${base}\nparent ${head}\n\n`);
+    expect(args).toEqual(["ls-tree", "-z", args[2], "--", designationPath]);
+    const [mode, blob] =
+      args[2] === base ? ["100644", oldBlob] : [candidateMode, candidateBlob];
+    return Buffer.from(`${mode} blob ${blob}\t${designationPath}\0`);
+  };
+  const reads = [];
+  const read = (tree, path) => {
+    expect(path).toBe(designationPath);
+    reads.push(tree);
+    return tree === base ? json(previous) : json(designation);
+  };
+
+  expect(
+    readCiSupportChange(
+      comparison,
+      () => {
+        throw new Error("preliminary fetch timed out");
+      },
+      { preliminary: true },
+    ),
+  ).toBeNull();
+  expect(() => assertProductSupportChange(comparison, git, read)).toThrow(
+    "A changed release identity requires",
+  );
+  candidateMode = "100755";
+  expect(() => assertProductSupportChange(comparison, git, read)).toThrow(
+    "A changed release identity requires",
+  );
+  candidateMode = "120000";
+  expect(() => assertProductSupportChange(comparison, git, read)).toThrow(
+    "The support designation must be a regular file",
+  );
+  candidateMode = "100644";
+  designation = {
+    ...previous,
+    classificationVerification: {
+      ...previous.classificationVerification,
+      runId: "73",
+    },
+  };
+  expect(() => assertProductSupportChange(comparison, git, read)).toThrow(
+    "A new classification verification requires the support-only CI check",
+  );
+  designation = { ...previous, supportedRc: null };
+  expect(() => assertProductSupportChange(comparison, git, read)).not.toThrow();
+  designation = { ...previous, stable: "0.3.0" };
+  delete designation.classificationVerification;
+  expect(() => assertProductSupportChange(comparison, git, read)).not.toThrow();
+  reads.length = 0;
+  candidateBlob = oldBlob;
+  assertProductSupportChange(comparison, git, read);
+  expect(reads).toEqual([]);
 });
 
 test("the exact proposal passes protected run and live release readback", async () => {

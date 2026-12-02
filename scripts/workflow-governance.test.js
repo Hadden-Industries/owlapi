@@ -92,6 +92,18 @@ describe("repository workflow governance", () => {
       /required check must independently confirm/u,
     ],
     [
+      "ci.yml",
+      ["jobs", "source_portable", "steps", 0, "with", "fetch-depth"],
+      1,
+      /ordinary CI must check support proof claims/u,
+    ],
+    [
+      "ci.yml",
+      ["jobs", "source_portable", "steps", 4, "if"],
+      "false",
+      /ordinary CI must check support proof claims/u,
+    ],
+    [
       "release.yml",
       ["jobs", "required", "outputs", "check_run_id"],
       "${{ github.run_id }}",

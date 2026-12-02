@@ -319,6 +319,9 @@ jobs:
       - name: Record the hosted runner identity
         run: npm run record:runner -- --expected-os Linux --expected-arch X64 --label ubuntu-26.04 --shell bash
         timeout-minutes: 5
+      - name: Check support proof claims in the product checkout
+        run: node scripts/ci-support-designation.mjs --check-ordinary-change
+        timeout-minutes: 1
       - name: Verify formatting
         run: npm run format:source:check
         timeout-minutes: 45

@@ -442,6 +442,8 @@ It retains a separate support verification receipt.
 `CI / required` independently checks the exact Git diff from the trusted base.
 On a partial rerun, it refreshes the live release checks before accepting proof from an earlier attempt.
 For a manual stable release change, remove the old classification coordinate or use a fresh signed proposal.
+Ordinary CI checks any changed support record from its existing Git checkout.
+If the preliminary lookup fails, retry the support check before adding a new classification coordinate.
 Product qualification and release reuse continue to require their own receipts.
 Candidate retirement holds existing artifacts until `main` has a qualified successor package.
 Legacy records, mixed changes, and manual full runs use the normal qualification path.

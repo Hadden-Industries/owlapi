@@ -51,8 +51,8 @@ const signedReleaseFields = [
   "tags",
 ];
 
-/** Use the event's exact candidate and base. Unrelated or manual events use full CI. */
-export function supportComparison(env, event) {
+/** Use the comparison captured by the native CI event. */
+function workflowComparison(env, event) {
   const candidate = env.GITHUB_SHA;
   if (
     env.GITHUB_ACTIONS !== "true" ||
@@ -66,7 +66,6 @@ export function supportComparison(env, event) {
   if (
     env.GITHUB_EVENT_NAME === "push" &&
     env.GITHUB_REF === "refs/heads/main" &&
-    env.GITHUB_REF_PROTECTED === "true" &&
     event.ref === env.GITHUB_REF &&
     event.after === candidate &&
     event.deleted === false &&
@@ -84,21 +83,31 @@ export function supportComparison(env, event) {
     env.GITHUB_REF === `refs/pull/${event.number}/merge` &&
     pr?.base?.ref === "main" &&
     sameRepository(pr.base.repo) &&
-    sameRepository(pr.head?.repo) &&
     sha.test(pr.base.sha ?? "") &&
-    sha.test(pr.head.sha ?? "") &&
-    (pr.changed_files === undefined || pr.changed_files === 1)
+    sha.test(pr.head?.sha ?? "")
   )
     return { base: pr.base.sha, candidate, head: pr.head.sha };
   return null;
 }
 
-/** Inspect Git blobs without checking out or executing candidate code. */
-export function readSupportDesignationChange({ base, candidate, head }, git) {
+/** The support shortcut is limited to an exact protected push or same-repo PR. */
+export function supportComparison(env, event) {
+  const comparison = workflowComparison(env, event);
+  if (!comparison) return null;
+  if (env.GITHUB_EVENT_NAME === "push")
+    return env.GITHUB_REF_PROTECTED === "true" ? comparison : null;
+  const pr = event.pull_request;
+  return sameRepository(pr.head?.repo) &&
+    (pr.changed_files === undefined || pr.changed_files === 1)
+    ? comparison
+    : null;
+}
+
+function assertComparisonCheckout({ base, candidate, head }, git, checkout) {
   assert.equal(
     git("rev-parse", "HEAD").toString().trim(),
-    base,
-    "The support verifier must run from the exact base checkout",
+    checkout,
+    "The support record check requires the exact CI checkout",
   );
   if (head) {
     const header = git("cat-file", "-p", candidate)
@@ -110,6 +119,86 @@ export function readSupportDesignationChange({ base, candidate, head }, git) {
       "Unexpected PR merge parents",
     );
   }
+}
+
+function designationBlob(
+  tree,
+  git,
+  { allowExecutable = false, requireRegular = false } = {},
+) {
+  const [entry, tail, ...others] = git(
+    "ls-tree",
+    "-z",
+    tree,
+    "--",
+    designationPath,
+  )
+    .toString()
+    .split("\0");
+  const [metadata, path] = entry.split("\t");
+  const [mode, type, object] = metadata.split(" ");
+  const regular =
+    type === "blob" &&
+    (mode === "100644" || (allowExecutable && mode === "100755"));
+  if (requireRegular && path === designationPath)
+    assert.ok(regular, "The support designation must be a regular file");
+  if (
+    tail === "" &&
+    others.length === 0 &&
+    regular &&
+    sha.test(object ?? "") &&
+    path === designationPath
+  )
+    return object;
+  return null;
+}
+
+function hasNewClassificationProof(previous, designation) {
+  if (
+    !isDeepStrictEqual(
+      designation.classificationVerification,
+      previous.classificationVerification,
+    )
+  )
+    return true;
+  assert.ok(
+    signedReleaseFields.every((field) =>
+      isDeepStrictEqual(designation[field], previous[field]),
+    ),
+    "A changed release identity requires a new or removed classification verification",
+  );
+  return false;
+}
+
+/** Full CI checks the claim using its existing full-history checkout. */
+export function assertProductSupportChange(
+  comparison,
+  git,
+  readBlob = readControllerBlob,
+) {
+  if (!comparison) return;
+  const { base, candidate } = comparison;
+  assertComparisonCheckout(comparison, git, candidate);
+  const blobOptions = { allowExecutable: true };
+  const baseBlob = designationBlob(base, git, blobOptions);
+  const candidateBlob = designationBlob(candidate, git, {
+    ...blobOptions,
+    requireRegular: true,
+  });
+  if (!candidateBlob || candidateBlob === baseBlob) return;
+  const designation = JSON.parse(readBlob(candidate, designationPath));
+  if (!Object.hasOwn(designation, "classificationVerification")) return;
+  const previous = baseBlob ? JSON.parse(readBlob(base, designationPath)) : {};
+  assert.ok(
+    !hasNewClassificationProof(previous, designation),
+    "A new classification verification requires the support-only CI check",
+  );
+}
+
+/** Inspect Git blobs without checking out or executing candidate code. */
+export function readSupportDesignationChange(comparison, git) {
+  const { base, candidate } = comparison;
+  assertComparisonCheckout(comparison, git, base);
   // Select full CI without allocating an unrelated change's path inventory.
   try {
     git(
@@ -127,31 +216,8 @@ export function readSupportDesignationChange({ base, candidate, head }, git) {
     if (error.status === 1) return null;
     throw error;
   }
-  const designationBlob = (tree) => {
-    const [entry, tail, ...others] = git(
-      "ls-tree",
-      "-z",
-      tree,
-      "--",
-      designationPath,
-    )
-      .toString()
-      .split("\0");
-    const [metadata, path] = entry.split("\t");
-    const [mode, type, object] = metadata.split(" ");
-    if (
-      tail === "" &&
-      others.length === 0 &&
-      mode === "100644" &&
-      type === "blob" &&
-      sha.test(object ?? "") &&
-      path === designationPath
-    )
-      return object;
-    return null;
-  };
-  const baseBlob = designationBlob(base);
-  const candidateBlob = designationBlob(candidate);
+  const baseBlob = designationBlob(base, git);
+  const candidateBlob = designationBlob(candidate, git);
   if (!baseBlob || !candidateBlob || baseBlob === candidateBlob) return null;
   for (const blob of [baseBlob, candidateBlob]) {
     const size = Number(git("cat-file", "-s", blob).toString().trim());
@@ -161,22 +227,11 @@ export function readSupportDesignationChange({ base, candidate, head }, git) {
   const candidateBytes = git("cat-file", "blob", candidateBlob);
   const baseBytes = git("cat-file", "blob", baseBlob);
   const designation = JSON.parse(candidateBytes);
-  if (!Object.hasOwn(designation, "classificationVerification")) return null;
-  const previous = JSON.parse(baseBytes);
   if (
-    isDeepStrictEqual(
-      designation.classificationVerification,
-      previous.classificationVerification,
-    )
-  ) {
-    assert.ok(
-      signedReleaseFields.every((field) =>
-        isDeepStrictEqual(designation[field], previous[field]),
-      ),
-      "A changed release identity requires a new or removed classification verification",
-    );
+    !Object.hasOwn(designation, "classificationVerification") ||
+    !hasNewClassificationProof(JSON.parse(baseBytes), designation)
+  )
     return null;
-  }
   return { baseBytes, candidateBytes, designation };
 }
 
@@ -440,16 +495,21 @@ async function main(env = process.env, mode = process.argv[2]) {
   assert.ok(
     mode === undefined ||
       mode === "--select-change" ||
-      mode === "--check-change",
+      mode === "--check-change" ||
+      mode === "--check-ordinary-change",
   );
   const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH));
-  const comparison = supportComparison(env, event);
   const git = (...args) =>
     execFileSync("git", args, {
       timeout: 45_000,
       maxBuffer: 1024 * 1024,
       windowsHide: true,
     });
+  if (mode === "--check-ordinary-change") {
+    assertProductSupportChange(workflowComparison(env, event), git);
+    return;
+  }
+  const comparison = supportComparison(env, event);
   const change = readCiSupportChange(comparison, git, {
     preliminary: mode === "--select-change",
   });

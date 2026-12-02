@@ -2757,6 +2757,20 @@ function validateCiSupportDesignation(jobs, violations) {
       aggregate?.run === "node scripts/require-job-success.mjs --workflow ci",
     "ci.yml: the required check must independently confirm the support-only Git change from its base",
   );
+  const [productCheckout, , , , productGuard] = steps(jobs.source_portable);
+  add(
+    violations,
+    productCheckout?.uses === actionReference("actions/checkout") &&
+      productCheckout?.with?.["fetch-depth"] === 0 &&
+      !productCheckout.if &&
+      !productCheckout["continue-on-error"] &&
+      isDeepStrictEqual(productGuard, {
+        name: "Check support proof claims in the product checkout",
+        run: "node scripts/ci-support-designation.mjs --check-ordinary-change",
+        "timeout-minutes": 1,
+      }),
+    "ci.yml: ordinary CI must check support proof claims from its full-history checkout",
+  );
 }
 
 const validateCiVerification = (workflow, violations) => {
