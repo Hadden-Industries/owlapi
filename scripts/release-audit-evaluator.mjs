@@ -18,6 +18,7 @@ import {
   validateAdvisoryCases,
 } from "./release-audit-cases.mjs";
 import { sha256Buffer } from "./release-file-utils.mjs";
+import { readReleaseSourcePatches } from "./release-source-patches.mjs";
 import {
   NPM_REGISTRY,
   PACKAGE_NAME,
@@ -157,8 +158,7 @@ export function buildReleaseAuditSubject({
   const lock = parseObject(lockBytes, invalid);
   const root = lock.packages?.[""];
   assertValid(
-    lock.lockfileVersion === 3 &&
-      record(lock.packages) &&
+    record(lock.packages) &&
       record(root) &&
       typeof manifest.name === "string" &&
       (typeof manifest.version === "string" ||
@@ -167,6 +167,7 @@ export function buildReleaseAuditSubject({
       !root.workspaces,
     invalid,
   );
+  readReleaseSourcePatches(manifest, lock, role === "producer");
   for (const field of [
     "name",
     "version",

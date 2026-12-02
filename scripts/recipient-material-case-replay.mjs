@@ -62,7 +62,9 @@ import {
 } from "./assert-workflow-runtime.mjs";
 import { assertConsumerNpm } from "./consumer-runtime-tools.mjs";
 import { qualificationMatrix } from "./consumer-runtime-matrix.mjs";
+import { readControllerBlob } from "./release-controller-blob.mjs";
 import { isStrictDescendantPath, sha256Buffer } from "./release-file-utils.mjs";
+import { writeReleaseSourcePatches } from "./release-source-patches.mjs";
 import { jsonEquals, stableJson } from "./canonical-json.mjs";
 import {
   openRecipientMaterialCase,
@@ -499,8 +501,21 @@ export async function replayRecipientMaterialObservation({
     writeFileSync(join(directory, "package-lock.json"), evidence.lock, {
       flag: "wx",
     });
-    if (dependencyName)
+    if (dependencyName) {
       writeFileSync(join(directory, "candidate.tgz"), tarball, { flag: "wx" });
+    } else if (JSON.parse(evidence.lock).lockfileVersion === 4) {
+      const readSource = (path) =>
+        readControllerBlob(packet.origin.commit, path);
+      for (const [path, original] of [
+        ["package.json", evidence.manifest],
+        ["package-lock.json", evidence.lock],
+      ])
+        assert.ok(
+          readSource(path).equals(Buffer.from(original)),
+          "Original producer inputs differ from the admitted source commit",
+        );
+      writeReleaseSourcePatches(directory, readSource);
+    }
     const normal = role === "candidate-normal";
     if (normal) {
       const scripts = productionInstallScriptPolicy();

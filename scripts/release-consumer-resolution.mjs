@@ -9,6 +9,7 @@ import { findNpmCliCandidates } from "./assert-workflow-runtime.mjs";
 import { PACKAGE_NAME, assertRegistryTarballUrl } from "./package-identity.mjs";
 import { readGzipTarEntries } from "./release-artifacts.mjs";
 import { isStrictDescendantPath, sha256Buffer } from "./release-file-utils.mjs";
+import { readReleaseSourcePatches } from "./release-source-patches.mjs";
 import { indexRegistryOccurrences } from "../util/third-party-evidence/lock-graph.mjs";
 
 const utf8 = new TextDecoder("utf-8", { fatal: true });
@@ -73,7 +74,8 @@ function readInputs(directory, { tarball, dependencyName, registryTarball }) {
   assert.equal(packed.length, 1);
   const subject = parse(packed[0].content);
   assert.equal(subject.name, PACKAGE_NAME);
-  assert.equal(lock.lockfileVersion, 3);
+  const patches = readReleaseSourcePatches(manifest, lock, !dependencyName);
+  assert.equal(subject.patchedDependencies, undefined);
   const location = dependencyName ? "node_modules/" + dependencyName : "";
   const root = lock.packages[location];
   assert.ok(
@@ -127,7 +129,14 @@ function readInputs(directory, { tarball, dependencyName, registryTarball }) {
     );
     delete registryEntries[location];
   } else {
-    assert.deepEqual(manifest, subject, "Packed producer manifest differs");
+    const packedManifest = { ...manifest };
+    // npm excludes source-root patch declarations from the published manifest.
+    delete packedManifest.patchedDependencies;
+    assert.deepEqual(
+      packedManifest,
+      subject,
+      "Packed producer manifest differs",
+    );
   }
   for (const field of [
     "dependencies",
@@ -174,6 +183,7 @@ function readInputs(directory, { tarball, dependencyName, registryTarball }) {
     location,
     integrity,
     origins,
+    patchedProducer: patches.size > 0,
   };
 }
 
@@ -489,7 +499,11 @@ export async function replayConsumerResolution(directory, options, observed) {
     assert.match(digest, /^[a-f0-9]{64}$/u);
   assert.equal(
     observed.manifests["."],
-    sha256Buffer(inputs.entries.find((e) => e.path === "package.json").content),
+    sha256Buffer(
+      inputs.patchedProducer
+        ? inputs.manifestBytes
+        : inputs.entries.find((e) => e.path === "package.json").content,
+    ),
   );
 }
 

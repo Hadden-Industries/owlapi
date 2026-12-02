@@ -33,6 +33,7 @@ import {
 } from "./release-resolution-proof.mjs";
 import { publicRegistryEnvironment } from "./public-registry-consumer.mjs";
 import { preflightFullReleaseAudit } from "./release-audit-evaluator.mjs";
+import { copyReleaseSourcePatches } from "./release-source-patches.mjs";
 import { stableJson as canonicalOutput } from "./canonical-json.mjs";
 import { sha256Buffer } from "./release-file-utils.mjs";
 import {
@@ -206,6 +207,7 @@ try {
       join(subjectDirectory, fileName),
     );
   }
+  copyReleaseSourcePatches(REPOSITORY_ROOT, subjectDirectory);
   const subjectCache = join(temporaryRoot, "sbom-npm-cache");
   runNpm(
     [

@@ -198,7 +198,11 @@ export function observedArchives(resolution, lockfileBytes) {
     "Recipient lock digest differs",
   );
   const { packages, lockfileVersion } = JSON.parse(lockfileBytes);
-  assert.equal(lockfileVersion, 3);
+  assert.ok(
+    lockfileVersion === 3 ||
+      (lockfileVersion === 4 && resolution.dependencyName === null),
+    "Expected a version 3 recipient lock or a version 4 producer lock",
+  );
   assert.ok(
     packages?.[""] && Object.keys(packages).length <= MAX_OCCURRENCES,
     "Invalid bounded recipient lock packages",

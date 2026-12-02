@@ -19,7 +19,10 @@ import { cpus } from "node:os";
 import { basename, dirname, join, posix, resolve } from "node:path";
 import { readControllerBlob } from "../../scripts/release-controller-blob.mjs";
 import { readGzipTarEntries } from "../../scripts/release-artifacts.mjs";
-import { inspectPackageTarball } from "../third-party-evidence/archive-evidence.mjs";
+import {
+  inspectPackageTarball,
+  materializePackageForScan,
+} from "../third-party-evidence/archive-evidence.mjs";
 import {
   acquireComparisonLock,
   comparisonIdentity,
@@ -409,6 +412,8 @@ export async function assertCampaignResolutions(repository, edges, present) {
 }
 
 const archiveInventories = new WeakMap();
+const runtimeInventoryKey = ({ integrity, patched }) =>
+  `${integrity}\0${patched?.integrity ?? ""}`;
 /** Compare the installed bytes with the integrity-checked npm archives without creating a second installation. */
 async function verifySourceRuntime(repository, locked, locations, options) {
   const present = new Set(locations);
@@ -485,7 +490,8 @@ async function verifySourceRuntime(repository, locked, locations, options) {
     try {
       for (const location of locations) {
         const entry = locked.entries[location];
-        if (distinct.has(entry.integrity)) continue;
+        const key = runtimeInventoryKey(entry);
+        if (distinct.has(key)) continue;
         const bytes = await pacote.tarball(entry.resolved, {
           integrity: entry.integrity,
           offline: options.offline,
@@ -505,8 +511,41 @@ async function verifySourceRuntime(repository, locked, locations, options) {
           { name, version: entry.version },
           { list: tar.list },
         );
+        if (entry.patched) {
+          const patch = readControllerBlob(
+            options.campaignRevision,
+            entry.patched.path,
+            repository,
+          );
+          // Replay the pinned patch with the same implementation npm installs.
+          const { applyPatchToDir, patchIntegrity } = npm(
+            "@npmcli/arborist/lib/patch.js",
+          );
+          assert.equal(
+            patchIntegrity(patch),
+            entry.patched.integrity,
+            "Pinned runtime patch integrity mismatch",
+          );
+          const destination = "patched-" + distinct.size;
+          const packageRoot = await materializePackageForScan(
+            archive,
+            inspected,
+            join(scratch, destination),
+          );
+          await applyPatchToDir({ patch, cwd: packageRoot });
+          const relativeRoot = destination + "/" + inspected.archiveRoot;
+          const files = await installedContentFiles(scratch, [relativeRoot]);
+          distinct.set(
+            key,
+            files.map(([path, digest]) => [
+              path.slice(relativeRoot.length + 1),
+              digest,
+            ]),
+          );
+          continue;
+        }
         distinct.set(
-          entry.integrity,
+          key,
           inspected.entries
             .filter((file) => file.type === "FILE")
             .map((file) => [
@@ -524,7 +563,7 @@ async function verifySourceRuntime(repository, locked, locations, options) {
   }
   const expected = locations.flatMap((location) =>
     inventories
-      .get(locked.entries[location].integrity)
+      .get(runtimeInventoryKey(locked.entries[location]))
       .map(([path, sha]) => [location + "/" + path, sha]),
   );
   return assertInstalledCampaignFiles(actual, expected);
@@ -562,6 +601,13 @@ export function pinnedConsumerLock({ manifest, entries }, integrity) {
     "The local package alias conflicts with a pinned runtime dependency",
   );
   const root = { name: "owlapi-release-consumer", version: "0.0.0" };
+  const consumerEntries = Object.fromEntries(
+    Object.entries(entries).map(([location, entry]) => {
+      const consumerEntry = { ...entry };
+      delete consumerEntry.patched;
+      return [location, consumerEntry];
+    }),
+  );
   return {
     ...root,
     lockfileVersion: 3,
@@ -583,7 +629,7 @@ export function pinnedConsumerLock({ manifest, entries }, integrity) {
           ? { peerDependencies: manifest.peerDependencies }
           : {}),
       },
-      ...entries,
+      ...consumerEntries,
     },
   };
 }
@@ -593,9 +639,8 @@ async function verifyPackedCommit(repository, commit, bytes) {
   const { shippedInventory } =
     await import("../../scripts/dependency-graph.mjs");
   const { files, manifest } = shippedInventory(repository);
-  const pinnedManifest = JSON.parse(
-    readControllerBlob(commit, "package.json", repository),
-  );
+  const sourceManifest = readControllerBlob(commit, "package.json", repository);
+  const pinnedManifest = JSON.parse(sourceManifest);
   assert.deepEqual(
     manifest,
     pinnedManifest,
@@ -663,6 +708,27 @@ async function verifyPackedCommit(repository, commit, bytes) {
       );
     }
   for (const { path, content } of archive) {
+    if (
+      path === "package.json" &&
+      Object.hasOwn(pinnedManifest, "patchedDependencies")
+    ) {
+      // npm strips the source-root patch declaration when it packs the package.
+      const npm = createRequire(resolve(process.env.npm_execpath));
+      const published = npm("json-parse-even-better-errors")(sourceManifest);
+      delete published.patchedDependencies;
+      const indentation = published[Symbol.for("indent")];
+      const newline = published[Symbol.for("newline")];
+      const expected =
+        `${JSON.stringify(published, null, indentation)}\n`.replaceAll(
+          "\n",
+          newline,
+        );
+      assert.ok(
+        content.equals(Buffer.from(expected)),
+        "Packed manifest differs from its Git source after npm normalization",
+      );
+      continue;
+    }
     const blob = createHash(algorithm)
       .update("blob " + content.length + "\0")
       .update(content)

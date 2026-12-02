@@ -62677,8 +62677,8 @@
   },
   "lockfile": {
     "path": "package-lock.json",
-    "sha256": "dde028c975f7ab7407b86ba8a6f5ce13a86bb1e9ca1523c026fff022068e27c3",
-    "version": 3
+    "sha256": "bd152a6d496cf961e1082b101e504bd503bd2bfce32dfca109d9cc53cfb6142c",
+    "version": 4
   },
   "occurrences": [
     {

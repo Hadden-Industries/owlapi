@@ -10,7 +10,7 @@ export function readControllerBlob(
   assert.match(commit, /^[a-f0-9]{40}$/u);
   assert.ok(
     typeof path === "string" &&
-      /^[a-zA-Z0-9._/-]+$/u.test(path) &&
+      /^[a-zA-Z0-9._/@-]+$/u.test(path) &&
       !path.split("/").some((part) => !part || part === ".." || part === "."),
   );
   return execFileSync(

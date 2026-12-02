@@ -72,7 +72,10 @@
           "const": "package-lock.json"
         },
         "version": {
-          "const": 3
+          "enum": [
+            3,
+            4
+          ]
         },
         "sha256": {
           "$ref": "#/$defs/sha256"

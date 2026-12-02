@@ -12,12 +12,12 @@
     }
   },
   "review": {
-    "status": "REVIEWED",
-    "factsSha256": "2a7c8638b89a16708b0947290d47dc284690c5d7878f035b824cf7d0913cf2e9",
-    "reviewer": "Maksym Shostak",
-    "reviewedOn": "2026-12-01",
-    "capacity": "Project rights owner",
-    "conclusion": "Approved the 228-file OwlAPI 0.1.0 package scope with the updated JSON-LD input lock digest. Approval requires hosted qualification to verify the 680 archives shared with the signed Ubuntu baseline and reproduce the fresh findings for glob@14.0.6 and cross-spawn@7.1.2.",
+    "status": "PENDING_HUMAN_REVIEW",
+    "factsSha256": "f593dec5711a5122322a4f7268ed71782ac25e4108e552ee19d4a305ed184fab",
+    "reviewer": null,
+    "reviewedOn": null,
+    "capacity": null,
+    "conclusion": null,
     "digestAlgorithm": "sha256-sorted-json-v1"
   },
   "contributors": [
@@ -152,7 +152,7 @@
   "externalDependencies": {
     "bundled": true,
     "authority": "docs/provenance/third-party-material.json",
-    "inventoryFactsSha256": "8fbea6871e16d65bc3c85d4f2b5f5baae646c88480ba66b4dd6be9979584ace8",
+    "inventoryFactsSha256": "4f7dd90f14bc0d283eab4a95563ff46c0bcd3365a13861f2dd6c327f5d0449eb",
     "noticeRule": "Ordinary npm dependencies are installed separately under their own licences. The generated JSON-LD provider embeds seven separately inventoried components and retains their complete original licences and notices under internal/parsing/jsonld/provider/licenses/. The provider manifest binds the incorporated source, approved modifications, generated runtime and output."
   },
   "unresolvedExternalContributions": [],

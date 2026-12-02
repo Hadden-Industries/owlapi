@@ -15,21 +15,21 @@
     "name": "@hadden-industries/owlapi",
     "version": "0.1.0",
     "lockfile": "package-lock.json",
-    "lockfileVersion": 3,
-    "lockfileSha256": "dde028c975f7ab7407b86ba8a6f5ce13a86bb1e9ca1523c026fff022068e27c3",
+    "lockfileVersion": 4,
+    "lockfileSha256": "bd152a6d496cf961e1082b101e504bd503bd2bfce32dfca109d9cc53cfb6142c",
     "evidenceManifest": "docs/provenance/npm-package-evidence.json",
-    "evidenceManifestSha256": "db5e91783a24909d7ea9f0d6d1c3e71568e69b51e25fc89b8f7c9b1e6b972e32",
+    "evidenceManifestSha256": "60ef584337e88750feecc9f835c3398bbf577808db0bf18665b62bb1158ead93",
     "evidenceCorpusRoot": "ce502c9d9c2d932a9a75ee4a0bc0455b5ba37d97bcabfa2545cc1804e8046a18",
     "tarballDependenciesBundled": false
   },
   "review": {
-    "status": "REVIEWED",
+    "status": "PENDING_HUMAN_REVIEW",
     "digestAlgorithm": "sha256-sorted-json-v1",
-    "factsSha256": "8fbea6871e16d65bc3c85d4f2b5f5baae646c88480ba66b4dd6be9979584ace8",
-    "reviewer": "Maksym Shostak",
-    "reviewedOn": "2026-12-01",
-    "capacity": "Project rights owner",
-    "conclusion": "Approved the OwlAPI 0.1.0 third-party materials and notices, including development-only cross-spawn@7.1.2 under MIT and glob@14.0.6 under BlueOak-1.0.0. Approval requires hosted qualification to verify the 680 archives shared with the signed Ubuntu baseline and reproduce the fresh findings for both replacements."
+    "factsSha256": "4f7dd90f14bc0d283eab4a95563ff46c0bcd3365a13861f2dd6c327f5d0449eb",
+    "reviewer": null,
+    "reviewedOn": null,
+    "capacity": null,
+    "conclusion": null
   },
   "summary": {
     "componentCount": 707,
@@ -44641,11 +44641,11 @@
         },
         {
           "path": "package.json",
-          "sha256": "2a920cf3777a39328506bb78e713dd42d15d75e6f8dbb6e4c3ac84f02a97183c"
+          "sha256": "c20a814603cdc40c4b26e4c887aac3412ae4aabe447ab6b0a5a3d1062742c2cf"
         },
         {
           "path": "package-lock.json",
-          "sha256": "dde028c975f7ab7407b86ba8a6f5ce13a86bb1e9ca1523c026fff022068e27c3"
+          "sha256": "bd152a6d496cf961e1082b101e504bd503bd2bfce32dfca109d9cc53cfb6142c"
         }
       ],
       "treeEvidence": null,

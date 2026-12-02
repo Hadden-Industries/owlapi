@@ -119,6 +119,10 @@ describe("checkout-local benchmark campaigns", () => {
         version: "1.3.0",
         resolved: "https://registry.example/probe.tgz",
         integrity: "sha512-probe",
+        patched: {
+          path: "patches/probe.patch",
+          integrity: "sha512-local-patch",
+        },
       },
     };
     const manifest = {
@@ -128,8 +132,13 @@ describe("checkout-local benchmark campaigns", () => {
       dependencies: { probe: "^1.2.0" },
     };
     const lock = pinnedConsumerLock({ entries, manifest }, "sha512-subject");
-    expect(lock.packages["node_modules/probe"]).toEqual(
-      entries["node_modules/probe"],
+    expect(lock.packages["node_modules/probe"]).toEqual({
+      version: "1.3.0",
+      resolved: "https://registry.example/probe.tgz",
+      integrity: "sha512-probe",
+    });
+    expect(entries["node_modules/probe"].patched.path).toBe(
+      "patches/probe.patch",
     );
     expect(lock.packages["node_modules/owlapi"]).toMatchObject({
       name: manifest.name,
