@@ -1,0 +1,27 @@
+{
+  "operationId": "promote-0-1-0",
+  "type": "promote",
+  "version": "0.1.0",
+  "support": {
+    "stable": null,
+    "preview": null
+  },
+  "before": {
+    "pilot": null,
+    "latest": "0.1.0",
+    "next": "0.1.0-rc.3"
+  },
+  "after": {
+    "pilot": null,
+    "latest": "0.1.0",
+    "next": "0.1.0-rc.3"
+  },
+  "githubBefore": {
+    "prerelease": true,
+    "latest": null
+  },
+  "githubAfter": {
+    "prerelease": false,
+    "latest": 465450099
+  }
+}
