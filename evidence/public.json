@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 2,
+  "result": "PASS",
+  "verifiedAt": "2026-12-02T00:01:28.999Z",
+  "registry": "https://registry.npmjs.org/",
+  "coordinate": "@hadden-industries/owlapi@0.1.0",
+  "channel": "latest",
+  "distTags": {
+    "next": "0.1.0-rc.3",
+    "latest": "0.1.0"
+  },
+  "integrity": "sha512-H3RE0lCQ3bDx6rLldQrINtmle4uX4IowGeu7oAKqITk6HtX2rgBeNr8MYkRisbtxD7d7WfJ594mQbSGRzWdehQ==",
+  "tarballSha256": "a0f5bc5a9f1bace3e56fd2e7d835a34dbb37f57844ee47824a7a4e38ecf58351",
+  "documentation": {
+    "result": "PASS",
+    "contract": "owlapi-release-documentation-v1",
+    "coordinate": "@hadden-industries/owlapi@0.1.0",
+    "notes": "0.1.0 is the target for OwlAPI's first stable release.\nThese changes build on rc.3.\n\n### Changes\n\n- Load, query, edit, and save OWL 2 ontologies in Node.js and modern browsers.\n  Work with import closures, merge ontologies, render Manchester Syntax, and configure RDF/XML output.\n- Choose between OWL defaults and the documented Java OWLAPI 5.5.1 behavior.\n  The Node document loader supports file and network access with authorization that you supply.\n- Load UTF-8 bytes directly from a `Uint8Array`, or supply a `StreamDocumentSource` that can open a fresh reader for each parser attempt.\n  Save to a `StreamDocumentTarget` to consume output in chunks.\n  Multiline RDF/XML with a relative IRI now reports the missing base when the caller omits a format hint.\n- In compatible RDF loads, both profiles keep separate annotated axioms when the document contains separate `owl:Axiom` nodes.\n  The Java profile also reproduces the property domains in FOAF and SIOC and the detached self annotation in OntoViBe.\n  These distinctions affect axiom lookup, removal and round trips.\n- The Java profile preserves one-operand unions and intersections in compatible RDF loads, retains annotations on repeated property chains and subclass restrictions, and renders standalone Manchester intersections with inline `and`.\n  The [profile guide](docs/compatibility/behavior-profiles.md#failure-metadata-and-query-contracts) also documents Java’s namespace, `getPunnedIRIs()` and RDF metadata behavior.\n- Read and save the supported structural SWRL rules with the Java profile, including same-individual and different-individuals atoms.\n  Applications can opt into rule-aware dispatch with `AXIOM_KINDS_WITH_SWRL` or `OWL_OBJECT_KINDS_WITH_SWRL`.\n- Use the [shared Java and JavaScript report](README.md#compare-java-and-javascript) to compare complete ontology loads and individual API workloads.\n  On the four measured Universal Ontology roots, the installed JS build completed warm Java-profile loads 35–36% sooner than the pre-change source checkout on the same Windows host.\n  The chooser study records the change from decoded text to streamed input, sample sizes and peak memory.\n- Query large models with compact axiom indexes.\n  Profile checks and locality extraction also reuse traversal work and keep their documented limits and cancellation behavior.\n- Normative merges snapshot the source axioms before target creation.\n  RDF/XML saves charge the output byte budget for complete closing tags.\n- Check OWL 2 DL, EL, QL, and RL profiles and extract modules with syntactic locality.\n  DL source assessment covers the retained structures described in the [behavior profile contract](docs/compatibility/behavior-profiles.md).\n- Prevent a Node.js 24.0.0 stack overflow when saving large OWL/XML and Turtle documents.\n  Refresh the runtime dependency graph.\n- Find exact install commands, a runnable first example, and browser deployment options in the [README](README.md).\n  The API reference uses the same `owlapi` imports.\n\n### Migration\n\n- From rc.3, update the exact version in your manifest and lockfile.\n  The public import paths and default `normative-v1` profile carry over.\n  Check your application's loading and storage workflows after upgrading.\n- From an earlier prerelease or Java OWLAPI, review mutation results, storage targets, and resource defaults in the [migration guide](README.md#upgrade-or-migrate).\n  Choose `java-owlapi-5.5.1` explicitly if you rely on Java's `ChangeApplied` results, sequential changes, or append behavior.\n\n### Limitations\n\nJava compatibility covers the members and behavior listed in the [Java compatibility reference](docs/compatibility/java-api-surface.md).\nThe report retains refusals and diagnostic measurements alongside qualified comparisons.\nIts main strict-mode rows compare strict JavaScript parsing with native Java’s default `setStrict(false)`.\nThe [profile contract](docs/compatibility/behavior-profiles.md#failure-metadata-and-query-contracts) also documents separate native strict controls.\nThe package covers structural OWL APIs and profile checks.\nWith the named Java profile, compatible RDF/XML and Functional Syntax preserve the supported rule atoms with variables and direct literal rule annotations across edits and saves.\nUnsupported rules reject the entire document.\nGeneral rule authoring, rule execution, reasoning and browser transport through `owlapi/io/node` remain outside the release scope.\n\n### Contributor tooling\n\n- Development installs enforce the npm minimum declared in the [package manifest](package.json).\n  Release builds use the exact producer toolchain.\n  Refresh locked development dependencies.\n- Install Markdown Quality and its matching native package from the root npm lockfile.\n  Keep read-only Markdown checks and previews separate from explicit formatting writes.\n- Use JSON Quality's complete repository check and newline-delimited JSON diagnostics.\n  Formatting and normalization preflight the full corpus before writing selected files.\n- Authenticate packages bundled inside dependency archives through the owning archive.\n  Reuse verified evidence for unchanged artifacts and bound recovery from native scanner failures.\n- Run the early source checks before native candidate qualification.\n  The aggregate lint command runs the combined source and JSON identity ESLint checks once.\n\n### Release checks\n\n- Check the documentation inside the package against its identity, exports, runnable examples, and release notes.\n- Verify the pinned ontology corpus and consumer-facing OWL operations on the installed candidate.\n  Browser qualification checks the complete JSPM module closure against its reviewed SHA-384 pins.\n  Release verification also checks the runtime dependency graphs of the original npm installations.\n- Stage the tarball that passed qualification and tie registry verification and recovery to the original npm write attempt.",
+    "tarballSha256": "a0f5bc5a9f1bace3e56fd2e7d835a34dbb37f57844ee47824a7a4e38ecf58351"
+  },
+  "packageReadmeObservation": {
+    "state": "MATCH",
+    "version": "0.1.0"
+  },
+  "tarballUrl": "https://registry.npmjs.org/@hadden-industries/owlapi/-/owlapi-0.1.0.tgz",
+  "npmPublishedAt": null,
+  "provenance": {
+    "sourceCommit": "e2850685cc81cd434fc6b1a1bf0e6c47fbf4b9c7",
+    "sourceRef": "refs/heads/main",
+    "workflow": ".github/workflows/stage-release.yml",
+    "subjectSha256": "a0f5bc5a9f1bace3e56fd2e7d835a34dbb37f57844ee47824a7a4e38ecf58351",
+    "runId": "46744828452",
+    "runAttempt": 1
+  },
+  "publication": {
+    "qualificationAdvisory": {
+      "verifiedAt": "2026-12-01T21:06:56.798Z",
+      "policySha256": "bd026836def36651f23e42b1487638f21815a3b395a329545260066aff5f9c15",
+      "subjectsSha256": "83dcb6a1c09bb21022e0f0f3ad9113bb465e6112fcd3f4f73279c7b0c11fa94d",
+      "descriptor": {
+        "jobId": 142976621423,
+        "artifactId": 15538630931,
+        "artifactDigest": "sha256:b05fe800dcf3d5596231592b206fda87658c9f46a685c0e2a6abf5b705fc1c2e",
+        "statementSha256": "254dec5402ca1c306fd4edc456d40d086b06d265902bfa6b1918e81925b5abbb",
+        "signatureSha256": "e765951dc4581b74e3dabc2e03263bedc83135226f045c5546cdfc3919b61b49"
+      }
+    },
+    "schemaVersion": 1,
+    "package": "@hadden-industries/owlapi",
+    "version": "0.1.0",
+    "channel": "latest",
+    "before": {
+      "pilot": null,
+      "latest": "0.1.0-rc.3",
+      "next": "0.1.0-rc.3"
+    },
+    "githubLatestBefore": null,
+    "commit": "e2850685cc81cd434fc6b1a1bf0e6c47fbf4b9c7",
+    "manifestSha256": "a76627ea9e84de628fd43ea9ce37d2ace6afae14845e352690b1173b93411015",
+    "qualificationRun": "46738754551",
+    "qualificationAttempt": "1",
+    "workflow": ".github/workflows/stage-release.yml",
+    "runId": "46744828452",
+    "attempt": "1",
+    "state": "STAGED",
+    "stageId": "cbf49b5e-d5fd-4bfc-a688-dd6344fbf0da",
+    "acceptedAt": "2026-12-01T21:23:28.408Z"
+  },
+  "availability": {
+    "startedAt": "2026-12-02T00:01:27.588Z",
+    "acceptedToAvailableMs": 9479722,
+    "observations": [
+      {
+        "state": "AVAILABILITY_WINDOW_ELAPSED",
+        "elapsedSinceApproval": 9479180
+      },
+      {
+        "state": "REGISTRY_AVAILABLE",
+        "stage": "channels",
+        "attempt": 1,
+        "elapsedMs": 543
+      },
+      {
+        "state": "VERIFICATION_PASSED",
+        "verifiedAt": "2026-12-02T00:01:28.999Z"
+      }
+    ]
+  }
+}

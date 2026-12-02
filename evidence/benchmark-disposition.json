@@ -1,0 +1,194 @@
+{
+  "schemaVersion": 1,
+  "package": "@hadden-industries/owlapi@0.1.0",
+  "decision": "ACCEPTED",
+  "reviewer": "Maksym Shostak",
+  "reviewedOn": "2026-12-01",
+  "tarballSha256": "a0f5bc5a9f1bace3e56fd2e7d835a34dbb37f57844ee47824a7a4e38ecf58351",
+  "condition": "Signed source and protected hosted release qualification must yield this exact tarball. The protected Ubuntu npm measurement must verify 680 reused and exactly two fresh archives, glob@14.0.6 and cross-spawn@7.1.2. These release conditions are pending.",
+  "conclusion": "Accepted this tarball on verified local packed and installed continuity. Benchmark measurements retain their original subjects.",
+  "continuity": {
+    "receiptSha256": "77e9a2f36f2f49ca48161d97c52167cc6db6627ec3dcca085fb3e028f912a270",
+    "previousDispositionSha256": "787bbc0560ca3461397a2cd30a284a250904e87b71e977db7d6e4ec2ca1433b2",
+    "verifiedLocalTarballSha256": "a0f5bc5a9f1bace3e56fd2e7d835a34dbb37f57844ee47824a7a4e38ecf58351",
+    "producerLock": {
+      "changedEntry": "node_modules/cross-spawn",
+      "developmentOnly": true,
+      "previousVersion": "7.0.6",
+      "candidateVersion": "7.1.2",
+      "previousSha256": "ef78227668e8fde76dbd84b922f531a73755a2cd83f25402bac1008e3ce8aa61",
+      "candidateSha256": "dde028c975f7ab7407b86ba8a6f5ce13a86bb1e9ca1523c026fff022068e27c3"
+    },
+    "packed": {
+      "fileCount": 228,
+      "byteIdenticalFileCount": 227,
+      "previousContentManifestSha256": "7cdb9ab28b0a7e2f4ffbeefb32d95a445ccf13073929dffd9742e9a0b6e4a1e3",
+      "candidateContentManifestSha256": "b592c1239e183ac086c6d6b28eba2560f700a76e97fa1ff6f55abe768dd3af7a",
+      "changedFiles": [
+        {
+          "path": "internal/parsing/jsonld/provider/build-manifest.json",
+          "previousSha256": "d6f5d2051d210a4fc9f66e81df4b52dba4241f070fecb325e7a369a737364409",
+          "candidateSha256": "4700970722ac7dfb1f39de93680b067a607554463b0120382818e527717b9ede",
+          "onlyChangedJsonField": "builder.packageLockSha256"
+        }
+      ]
+    },
+    "executableBytesIdentical": true,
+    "installed": {
+      "candidateFilesVerifiedAgainstTarball": 228,
+      "identicalResolutionCount": 47,
+      "resolutionManifestSha256": "db083f5d381cc91e426f99d0ff4f6a98ea57431ec69e4dfd148a781296c1f63b",
+      "identicalDependencyFileCount": 1014,
+      "dependencyContentManifestSha256": "976cf08d5141fea2e83bff1fe4ec986225eb7f234203cb3f8468dc10c9c189c1"
+    }
+  },
+  "candidateBenchmarkStatus": "NO_FRESH_TIMINGS",
+  "originalOntologyMeasurements": {
+    "sourceCommit": "332628312ee3ec173238fb2db8fdec3854371cee",
+    "tarballSha256": "9fe2bc5c15237cb41d0c6f55eeff94121ee83727b6709878e936bd496a25e258",
+    "evidence": {
+      "targetedObservationSha256": "afaea94ab5c79bfbc0792558c4d5e8f101bb904d56f6ffe6c978ba1eab5d14e4",
+      "gregorianTimingReviewSha256": "2aa075fa9c4ea782f444714562b8eef858ff72df14dfd2037d2f13768e518430",
+      "installedScopeSha256": "a8eabbc20eacdd3e12980535234ba17b035955c551050d19079b15f236b70ec9",
+      "priorDispositionSha256": "2c1e0eb54958a4ea44a9e8e535b1987ccbea189921803b481c94c1e2c239adbf",
+      "priorObservationsSha256": "9fe7b2f9b35f0a4dd8545c483b0b03ef321535ae0981d82466dabef5c3a73bc7"
+    },
+    "observations": [
+      {
+        "input": "goodrelations",
+        "documents": {
+          "root": {
+            "byteLength": 186478,
+            "documentIRI": "http://purl.org/goodrelations/v1.owl",
+            "id": "goodrelations",
+            "sha256": "f4605fa84dc63355ec792220cdeb4c89e11eb6a9afdbe964d58fc5337535a009",
+            "syntax": "rdfxml"
+          },
+          "imports": []
+        },
+        "executionId": "bc79dbbb0399214e97de5cd4eb7afdd66c5122ddc7a0a6c2334399e32ae5e1b2",
+        "reportSha256": "4c64bacb840e5bc7c69f0da24dc0fd41e2acc1d2c4399157c9982013bc251403",
+        "verificationSha256": "8d06405a8c0788d0c5eec6ecff1fad5fc86c1baa40faf8727ef6ef8c3869fe8a",
+        "structuralMatches": 4,
+        "cases": [
+          {
+            "caseId": "c5beab8832f529d70946916185be2a20db601b39823a3ea120972757378c24f5",
+            "profile": "java-owlapi-5.5.1",
+            "parsing": "compatible",
+            "structure": "match"
+          },
+          {
+            "caseId": "de2d8b83048a89c5dd8e91125e1f73ca30cfb17dac1085028d9df59c445a8551",
+            "profile": "normative-v1",
+            "parsing": "compatible",
+            "structure": "match"
+          },
+          {
+            "caseId": "157a8576c8dc5dd6381ed60a37a5879199e6d48d78428da97d559b8fc666817b",
+            "profile": "normative-v1",
+            "parsing": "strict",
+            "structure": "match"
+          },
+          {
+            "caseId": "195c29f039fd0b5092f2ff3a70f7cf721069a1d61963e5157970b2fbeb358839",
+            "profile": "java-owlapi-5.5.1",
+            "parsing": "strict",
+            "structure": "match"
+          }
+        ]
+      },
+      {
+        "input": "w3c-time-gregorian",
+        "documents": {
+          "root": {
+            "byteLength": 7221,
+            "documentIRI": "http://www.w3.org/ns/time/gregorian",
+            "id": "w3c-time-gregorian",
+            "sha256": "90ba0b3298ed7dddc56f623c82e820c775a5a20c59e8bbd4af8b2bef62e54162",
+            "syntax": "turtle"
+          },
+          "imports": [
+            {
+              "byteLength": 125817,
+              "documentIRI": "http://www.w3.org/2006/time",
+              "id": "w3c-owl-time-rdfxml",
+              "ontologyIRI": "http://www.w3.org/2006/time",
+              "sha256": "df7f9f0b7bb6465fb91c5ac4ccc0d122447886cfd8b9e9a26b5c30b5af9c3927",
+              "syntax": "rdfxml"
+            }
+          ]
+        },
+        "executionId": "2926f1d260b868c0bd61f9cae55d258d091bcdde9471439a4f71d745a7190679",
+        "reportSha256": "47819eef68dd3bee19091f6ad235862107de97e87c0567dcbb74f0036b976440",
+        "verificationSha256": "e7da5b5f8e2956a13d1e867860a326074258e7a7a17424b6b4392bcf3865755f",
+        "structuralMatches": 2,
+        "cases": [
+          {
+            "caseId": "27b1358c17a82abeb3fa9385051ce3cb72f09e86a3de21e35a6c4b8d590eeffd",
+            "profile": "java-owlapi-5.5.1",
+            "parsing": "compatible",
+            "structure": "match"
+          },
+          {
+            "caseId": "437463313100ee147586274ce60fdee298d5086ee7b4413287017c52a250994f",
+            "profile": "normative-v1",
+            "parsing": "compatible",
+            "structure": "match"
+          },
+          {
+            "caseId": "8d5e59253f750cecd3a996e1a7a8fc7abc7554b0dec94984e337a17a964f5095",
+            "profile": "normative-v1",
+            "parsing": "strict",
+            "structure": "blocked",
+            "refusal": "UNSUPPORTED_CONSTRUCT"
+          },
+          {
+            "caseId": "abb4e7e2c0af3ecb6183120bbe651be9aad0fedc3b32fa329b57bfb77e1ef1d8",
+            "profile": "java-owlapi-5.5.1",
+            "parsing": "strict",
+            "structure": "blocked",
+            "refusal": "UNSUPPORTED_CONSTRUCT"
+          }
+        ],
+        "strictRefusalDetail": "The RDF graph presented for OWL reconstruction contains an unconsumed statement",
+        "javaProfileCompatibleTiming": {
+          "unit": "ms",
+          "metric": "warm wall-clock median",
+          "contendedDiagnostic": {
+            "javascript": 138.2252,
+            "java": 49.1466,
+            "performanceSha256": "76caa0d9bf05454450aaa62ef34cdc6cb540d3ba2906b9e7e4810c4f3bdc9cd1"
+          },
+          "isolatedReplay": {
+            "executionId": "af56e3ae41d6dcf8351a258200a0ea3df8a63baf8d143754f242919de61e84a7",
+            "verificationSha256": "6c4755065ffd0aaa44e054dee3be7091dcb13474a8f81c12ce8abcf9448a99de",
+            "performanceSha256": "e2c3da41933f23eeb8f4ac391a169f7125303f5fa42478827e2e46fc2c1fbeb9",
+            "javascript": 32.7297,
+            "java": 56.9792,
+            "rootAxioms": 184,
+            "networkRequests": 0
+          }
+        }
+      }
+    ]
+  },
+  "historicalFactoryEntities": {
+    "sourceCommit": "e9d8633a4a81533bc89c17ce9bb8e27ba51b0f69",
+    "tarballSha256": "92f0c118ac501eec78c81faca19b43b88518222f154044776791c8fb33532da2",
+    "evidenceStatus": "HISTORICAL_OBSERVATION",
+    "qualifiedChecksPerEnginePerProfile": 5000,
+    "profiles": [
+      {
+        "profile": "java-owlapi-5.5.1",
+        "caseId": "9e964f07e08e83ebf25e4840b59b57c061bf1c83540c53d631e3050ffc164e47"
+      },
+      {
+        "profile": "normative-v1",
+        "caseId": "b55f20aeb4bc7335452170db7c4ccade8296bde226fde798f2a3d4a49e364360"
+      }
+    ],
+    "reportSha256": "a6f3c308516e433a3499b3a6c6e402b5268901648c9278f3e53eda73840fc3b8",
+    "verificationSha256": "efd6dcc5591f99994f0f97ac2d86139a985068009c5d11a669c897190e7bbfd7",
+    "witnessSha256": "d609e95e527781684718b692e24834007e270cbe622a871661d5aabf94b655d8"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "source": "e2850685cc81cd434fc6b1a1bf0e6c47fbf4b9c7",
+  "controller": "3b3b4c70cea064576a2f3f2f99c58eff1707b486",
+  "paths": [
+    ".github/workflows/github-release.yml",
+    ".github/workflows/recipient-material-replay.yml",
+    ".github/workflows/release-audit-evaluator.yml",
+    ".github/workflows/release-registry.yml",
+    "docs/release/dependency-advisory-cases.json",
+    "docs/release/staged-operations.md",
+    "scripts/public-reconciliation-proof.mjs",
+    "scripts/public-reconciliation-proof.test.js",
+    "scripts/release-audit-job.mjs",
+    "scripts/release-audit-job.test.js",
+    "scripts/release-history-checkpoint.mjs",
+    "scripts/release-public-producer.mjs",
+    "scripts/release-public-producer.test.js",
+    "scripts/release-public-proof.mjs",
+    "scripts/staged-release.test.js",
+    "scripts/workflow-governance.mjs",
+    "scripts/workflow-governance.test.js"
+  ],
+  "decision": "OWNER_REVIEWED_CONTROL_ONLY"
+}

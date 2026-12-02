@@ -1,0 +1,25 @@
+{
+  "type": "seal",
+  "source": "e2850685cc81cd434fc6b1a1bf0e6c47fbf4b9c7",
+  "controller": "3b3b4c70cea064576a2f3f2f99c58eff1707b486",
+  "version": "0.1.0",
+  "qualificationRun": "46738754551",
+  "qualificationAttempt": "1",
+  "manifestSha256": "a76627ea9e84de628fd43ea9ce37d2ace6afae14845e352690b1173b93411015",
+  "stageRun": "46744828452",
+  "stageAttempt": "1",
+  "stageId": "cbf49b5e-d5fd-4bfc-a688-dd6344fbf0da",
+  "tagObject": "18dba863017985d5176858b8530b8f91142422e4",
+  "releaseId": 465450099,
+  "publicRun": "46775092644",
+  "publicAttempt": "2",
+  "publicController": "3b3b4c70cea064576a2f3f2f99c58eff1707b486",
+  "immutableReleases": {
+    "responseJson": "{\"enabled\":true,\"enforced_by_owner\":false}",
+    "checkedAt": "2026-12-02T00:13:21.874Z",
+    "evidence": {
+      "url": "https://api.github.com/repos/Hadden-Industries/owlapi/immutable-releases",
+      "sha256": "f4b2b8919d556de186d7b4afe009126b30c99e3edefb005e4e56ab17069b52dd"
+    }
+  }
+}

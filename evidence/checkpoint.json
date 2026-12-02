@@ -1,0 +1,265 @@
+{
+  "schemaVersion": 1,
+  "repository": "Hadden-Industries/owlapi",
+  "disclosure": "APPROVED_FOR_PUBLIC_GIT",
+  "rulesets": [
+    {
+      "id": 28395821,
+      "updated_at": "2026-11-30T15:43:53.373+02:00",
+      "bypass_actors": []
+    },
+    {
+      "id": 28395826,
+      "updated_at": "2026-11-30T15:43:54.572+02:00",
+      "bypass_actors": [
+        {
+          "actor_id": 6131830,
+          "actor_type": "User",
+          "bypass_mode": "always"
+        }
+      ]
+    }
+  ],
+  "files": [
+    {
+      "name": "approval.json",
+      "bytes": 240,
+      "sha256": "1601cb301e62f5dd2ad18a0eec240ecc0feecd5600281a72c44311afb2cad3d2",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "artifact-15536003358.zip",
+      "bytes": 31832,
+      "sha256": "1dc1e746c29d3677ba074a2fba82af16aa2905ae49b4746c8c67b96eaa76897a",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "artifact-15536209266.zip",
+      "bytes": 23984,
+      "sha256": "fedd0e526f09bb43e5bf6dadc8fa4edae67ec7754a0292fd4124aae346b4515b",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "artifact-15536501548.zip",
+      "bytes": 687706,
+      "sha256": "12f906f8a9cc6f4a83e689727318ee5071f0d64f836cc959d7e22ae4ed9acda4",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "artifact-15536751186.zip",
+      "bytes": 264412,
+      "sha256": "899ebfb35ac1dfa6b1ac538889c4d6290ca41ac51169224dacd80bff4a2a81b9",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "artifact-15536958217.zip",
+      "bytes": 556632,
+      "sha256": "5f600acabe035563b52001fadddf476b05b037952c0d7faefd7bae148a896325",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "artifact-15538214664.zip",
+      "bytes": 2270,
+      "sha256": "4b0fc43ac70ae22d0535dfba4b28ec8b2447b8a970864b0d6e7a09b02aa9ae61",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "artifact-15538630931.zip",
+      "bytes": 10027,
+      "sha256": "b05fe800dcf3d5596231592b206fda87658c9f46a685c0e2a6abf5b705fc1c2e",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "artifact-15539135957.zip",
+      "bytes": 36517,
+      "sha256": "6cc19fb894e622477c9cced50e593db814e3282b10bc3c5c5d00076ae145f29e",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "audit-origin-46738754551-1.json",
+      "bytes": 19704,
+      "sha256": "4839fcb0c616bc0c0e6af295f7d369617c22895fd0aedd184dba7657c3d3a45d",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "before-approval.json",
+      "bytes": 367,
+      "sha256": "220719f17bee53a0347e723e0941b06af311eb8b1cf0dab7baefeb4fc68e5ff4",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "benchmark-disposition.json",
+      "bytes": 8755,
+      "sha256": "51e475426c0ba325cf892c1ca026dda62c4dc44959eb3ab019fd0e16beae8159",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "controller-delta.json",
+      "bytes": 943,
+      "sha256": "744f416a4dc30f361d31fbf3ed46a6da8c40edd5bbbe08ab369718dc66935c97",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "draft-46746837936-1.json",
+      "bytes": 72,
+      "sha256": "9d21e58ca453b4919936850d763f9ef0efff1eaa0bfebad0a0a369b4d70f4e39",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "draft-46747638034-1.json",
+      "bytes": 69,
+      "sha256": "9fe7467dbc85f9c72a89efabdf783d986aa1473b2c7ab151e4926510591ce24b",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "draft.json",
+      "bytes": 418,
+      "sha256": "ad5b00ddcf3a34a6800409f87d6f363f6929fd9a3f215af4d768b18b73991c28",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "hadden-industries-owlapi-0.1.0.cdx.json",
+      "bytes": 106335,
+      "sha256": "9c3f2109d7df59f2904e1560584ce4c2c795e526d0ada35a176c5a2c5606a825",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "hadden-industries-owlapi-0.1.0.tgz",
+      "bytes": 580700,
+      "sha256": "a0f5bc5a9f1bace3e56fd2e7d835a34dbb37f57844ee47824a7a4e38ecf58351",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "operation.json",
+      "bytes": 966,
+      "sha256": "6ac15692f29bae6aa7fe06a78e0709f9c66d2572eab6ecc62b23cd113b68b4de",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "origin-46732806271-1-ci-verification-46732806271-1.json",
+      "bytes": 18127,
+      "sha256": "9b7d499e06a474891fb0519d126a179854f1ea3f034a06064821279ee993e95e",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "origin-46732806271-1-hadden-industries-owlapi-0.1.0-candidate-46732806271-1.json",
+      "bytes": 23094,
+      "sha256": "4180cada314d8137c115b9d71d38c8c75a83fa39062c4eedca782ad96e27f789",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "origin-46732806271-1-package-proof-46732806271-1.json",
+      "bytes": 23067,
+      "sha256": "f1e31a4d16741ecaa7c47c99885527f5ea4fbc81cc0e303e30a8ee03242355b2",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "origin-46738084202-1-ci-main-qualification-46738084202-1.json",
+      "bytes": 16393,
+      "sha256": "7500f24b4b8539b56caa407dd3821b3a5dad10a5cd5ab75d499010c001691039",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "origin-46738754551-1-npm-measurement-46738754551-1.json",
+      "bytes": 16585,
+      "sha256": "1efb782c657fd9f8136d3b79bad7ef73cadc08ad9dba5d242c9369644633291a",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "origin-46738754551-1-release-qualification-46738754551-1.json",
+      "bytes": 20468,
+      "sha256": "ae247126f18ac6757cadc3fcc0dd7b4e854fbceeb40bca13fcda0e951f6528dc",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "origin-46744828452-1-release-stage-46744828452-1.json",
+      "bytes": 22933,
+      "sha256": "b453609348d3bd119300e912915d7ed815dc168b23bbab9b1a72062fc1b69bab",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "private-check.json",
+      "bytes": 1456,
+      "sha256": "99d00b2e8d8d4dd97d7f933d72925f897851815d338c06a19d3ef214f0d8e2a3",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "public-inventory.json",
+      "bytes": 454,
+      "sha256": "917bdfde7864cbc5982c56a1201b8e8db4b3d7607ce451108370e15a1c853c04",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "public-run-origin.json",
+      "bytes": 1129470,
+      "sha256": "158159f8136ab3e82ca468006196cd7cc2a61da2fdf486858ad6dd8b3a2cbebf",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "public.json",
+      "bytes": 9100,
+      "sha256": "15a6ca332cdddf3fb99445e929fd28c73f10c01c99501a2713dee10be571086c",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "release-notes.md",
+      "bytes": 6415,
+      "sha256": "eaa16560f382cd8fa9070d5a670fd58131703f2a7c936a2204333544bbd09f2f",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "reservation-draft-1.json",
+      "bytes": 312,
+      "sha256": "f60c9884b492502558201b6b21cb92f1a0710c52077cad023d19d531804ab16a",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "reservation-draft-2.json",
+      "bytes": 81,
+      "sha256": "cf7562234d35ac00c10ff0f218d2d3bd0692fe15e90ca03422816aea315030fa",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "reservation-stage-1.json",
+      "bytes": 122,
+      "sha256": "2685259d84968fce3cd862c20a695466eebba9209b4b6e6fb869c4d24d172953",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "rights-inventory.json",
+      "bytes": 9776,
+      "sha256": "8922e82993a80bf0e72b70ca1f1fbb65d97cc4fc65153e904ea9c2f0d6966f6f",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "rights-review.json",
+      "bytes": 1804,
+      "sha256": "e3801b6056346173bc4e7fdc4042fd913210186ba2922eac52761e41612e308c",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "scoped-package-name-review.json",
+      "bytes": 3854,
+      "sha256": "3a0c11ce884d2dc42e420e47b499556d5066d04dff5d3a1a2a5a9fb48d6d19ef",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "SHA256SUMS",
+      "bytes": 207,
+      "sha256": "7796526857043a506ab78f90eb3e9efae6675d556b5e2c3e1f90a290afa7ff9c",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "stage-intent.json",
+      "bytes": 1500,
+      "sha256": "80f3925681dd0d91415a66997a619268ef0760983ab01a33bd0f83e9cae1a2e3",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "third-party-material.json",
+      "bytes": 2545239,
+      "sha256": "caa5ce2aab1b3fb78cf838ae75fa4bf5e60569681ca9af2af96f0654c60ed847",
+      "disclosure": "PUBLIC"
+    }
+  ]
+}

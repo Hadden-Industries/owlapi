@@ -1,0 +1,16 @@
+{
+  "manifestSha256": "a76627ea9e84de628fd43ea9ce37d2ace6afae14845e352690b1173b93411015",
+  "files": [
+    "artifact-15536003358.zip",
+    "artifact-15536209266.zip",
+    "artifact-15536501548.zip",
+    "artifact-15536751186.zip",
+    "artifact-15536958217.zip",
+    "benchmark-disposition.json",
+    "rights-inventory.json",
+    "rights-review.json",
+    "scoped-package-name-review.json",
+    "stage-intent.json",
+    "third-party-material.json"
+  ]
+}
