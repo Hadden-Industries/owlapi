@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "repository": "Hadden-Industries/owlapi",
+  "disclosure": "APPROVED_FOR_PUBLIC_GIT",
+  "rulesets": [
+    {
+      "id": 28395821,
+      "updated_at": "2026-11-30T15:43:53.373+02:00",
+      "bypass_actors": []
+    },
+    {
+      "id": 28395826,
+      "updated_at": "2026-11-30T15:43:54.572+02:00",
+      "bypass_actors": [
+        {
+          "actor_id": 6131830,
+          "actor_type": "User",
+          "bypass_mode": "always"
+        }
+      ]
+    }
+  ],
+  "files": [
+    {
+      "name": "channel-operation.json",
+      "bytes": 470,
+      "sha256": "4d20778496a071d97171e48e5a7c9b5756908e45bdd22f7c2a9c7719238753ca",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "classification-46778143637-1.json",
+      "bytes": 158,
+      "sha256": "4daaa29e2533f65900af73e3a07b1fcf46ed6d5063f353b0a7f5c39e42028ab0",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "draft-46746837936-1.json",
+      "bytes": 72,
+      "sha256": "9d21e58ca453b4919936850d763f9ef0efff1eaa0bfebad0a0a369b4d70f4e39",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "draft-46747638034-1.json",
+      "bytes": 69,
+      "sha256": "9fe7467dbc85f9c72a89efabdf783d986aa1473b2c7ab151e4926510591ce24b",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "immutable-0.1.0.json",
+      "bytes": 2140,
+      "sha256": "5230cfef1f63336f3cf5def8a624cf8cd70806741a9ca9d80f2a02825ebbc9f4",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "labels-46777843608-1.json",
+      "bytes": 158,
+      "sha256": "c21b0c6afdf301747b82208f70ffdccc0b2781663fe2f710001c31fa3979e7d6",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "reservation-classification-1.json",
+      "bytes": 81,
+      "sha256": "435e7933a8fd80a8cd408ac2d817ad006ec533814e838f9af11689d0ecf2fc47",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "reservation-draft-1.json",
+      "bytes": 312,
+      "sha256": "f60c9884b492502558201b6b21cb92f1a0710c52077cad023d19d531804ab16a",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "reservation-draft-2.json",
+      "bytes": 81,
+      "sha256": "cf7562234d35ac00c10ff0f218d2d3bd0692fe15e90ca03422816aea315030fa",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "reservation-labels-1.json",
+      "bytes": 81,
+      "sha256": "eaa9270ebf1a6106e98c4752727a837edf213ea98328c11404899373b6f1b30d",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "reservation-seal-3.json",
+      "bytes": 81,
+      "sha256": "74485fe89a883d0d050efe21c611328eabaeb7bf5420ec442064b946f000aa9a",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "reservation-stage-1.json",
+      "bytes": 122,
+      "sha256": "2685259d84968fce3cd862c20a695466eebba9209b4b6e6fb869c4d24d172953",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "seal-46777030468-1.json",
+      "bytes": 69,
+      "sha256": "0b95b78f4b9b0e20170a0b34daacd8fdd7d37b2d47f988fe46d860146416dd99",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "stage-46744828452-1.json",
+      "bytes": 194,
+      "sha256": "0cfe588fcdca349e197c8637502ca9511f3f5bf25824dd67bf081fe6dd60f607",
+      "disclosure": "PUBLIC"
+    }
+  ]
+}
