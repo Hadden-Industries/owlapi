@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "repository": "Hadden-Industries/owlapi",
+  "disclosure": "APPROVED_FOR_PUBLIC_GIT",
+  "rulesets": [
+    {
+      "id": 28395821,
+      "updated_at": "2026-11-30T15:43:53.373+02:00",
+      "bypass_actors": []
+    },
+    {
+      "id": 28395826,
+      "updated_at": "2026-11-30T15:43:54.572+02:00",
+      "bypass_actors": [
+        {
+          "actor_id": 6131830,
+          "actor_type": "User",
+          "bypass_mode": "always"
+        }
+      ]
+    }
+  ],
+  "files": [
+    {
+      "name": "channel-operation.json",
+      "bytes": 452,
+      "sha256": "9205960244ee24396ea6923d363985e7191ed9af415c7f2253bfd5de4d53636d",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "classification-origin.json",
+      "bytes": 103,
+      "sha256": "82ba1ada2a5040147ecd885c4e4c8363a49fcb8b226affac2496c3f0ec902604",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "immutable-0.1.0.json",
+      "bytes": 2140,
+      "sha256": "5230cfef1f63336f3cf5def8a624cf8cd70806741a9ca9d80f2a02825ebbc9f4",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "label-origin.json",
+      "bytes": 85,
+      "sha256": "124fe16ffd4b64d997fb4cd9fc57df1a9e83302cded0cc464fa00e00f8036c73",
+      "disclosure": "PUBLIC"
+    }
+  ]
+}
