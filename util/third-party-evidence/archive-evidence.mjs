@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
-import { mkdir, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, open, rm, stat, writeFile } from "node:fs/promises";
 import { createReadStream } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { basename } from "node:path/posix";
+import { pipeline } from "node:stream/promises";
 import { isDeepStrictEqual, TextDecoder } from "node:util";
+import { createGunzip } from "node:zlib";
 import { compareCodeUnits } from "./digests.mjs";
 
 export const ARCHIVE_LIMITS = Object.freeze({
@@ -103,13 +105,15 @@ const namedEvidenceKind = (path) => {
   return null;
 };
 
+const isReadme = (path) => /^readme(?:[._ -].*)?$/iu.test(basename(path));
+
 const classifyEvidence = (path, bytes) => {
   const named = namedEvidenceKind(path);
   if (named) {
     return named;
   }
   if (
-    /^readme(?:[._ -].*)?$/iu.test(basename(path)) &&
+    isReadme(path) &&
     (() => {
       try {
         return /\b(?:copyright|licen[cs](?:e|ed|ing)|spdx|third[ -]?party)\b/iu.test(
@@ -241,36 +245,193 @@ export function validateBundledPackageClaims(inventory, occurrences = []) {
   }
 }
 
-/** Native tar can ignore unsupported metadata without emitting an entry. Such
- * omissions cannot qualify a complete inventory or materialized evidence tree.
- * The filtered metadata identity pass below has a separate, deliberate purpose.
- */
-const readCompleteArchive = (tarballPath, options, list) =>
-  new Promise((resolve, reject) => {
-    const parser = list(options);
-    const input = createReadStream(tarballPath, { signal: options.signal });
-    const fail = (error) => {
+const ignoredArchiveEntry = () =>
+  new Error("Unsupported or oversized ignored archive entry");
+
+// Parser consumes plain chunks. Keep the v8 reader's default expansion ratio
+// when providing its gzip input ourselves.
+const TAR_DECOMPRESSION_RATIO = 1000;
+
+async function withArchiveInput(path, limits, read) {
+  const file = await open(path, "r");
+  try {
+    const { size } = await file.stat();
+    assertLimit(size, limits.compressedBytes, "compressed byte limit");
+    const magic = Buffer.alloc(2);
+    const { bytesRead } = await file.read(magic, 0, magic.length, 0);
+    const input = file.createReadStream({ start: 0, autoClose: false });
+    if (bytesRead !== 2 || magic[0] !== 0x1f || magic[1] !== 0x8b) {
+      try {
+        await read(input, size);
+      } finally {
+        input.destroy();
+      }
+      return;
+    }
+
+    const decompressed = createGunzip();
+    const decoding = pipeline(input, decompressed);
+    const reading = read(decompressed, size * TAR_DECOMPRESSION_RATIO);
+    try {
+      await Promise.all([decoding, reading]);
+    } finally {
       input.destroy();
+      decompressed.destroy();
+      await Promise.allSettled([decoding, reading]);
+    }
+  } finally {
+    await file.close();
+  }
+}
+
+/** Consume native parser events, including entries that list() skips. */
+async function readProducerArchive(path, visit, limits) {
+  const { Parser } = await import("tar");
+  const parser = new Parser({ strict: true, platform: "posix" });
+  let member;
+  let ended = false;
+  let suppliedBytes = 0;
+  const drain = async () => {
+    for (let event = parser.next(); event; event = parser.next()) {
+      switch (event.type) {
+        case "entry":
+          if (event.entry.ignore) throw ignoredArchiveEntry();
+          member = visit(event.entry);
+          break;
+        case "body":
+          member.write(event.data);
+          break;
+        case "entryEnd":
+          await member.finish();
+          member = undefined;
+          break;
+        case "end":
+          ended = true;
+          return;
+        default:
+          throw new Error("Unexpected native archive parser event");
+      }
+    }
+  };
+
+  await withArchiveInput(path, limits, async (input, byteLimit) => {
+    for await (const chunk of input) {
+      const start = suppliedBytes;
+      suppliedBytes += chunk.length;
+      assertLimit(suppliedBytes, byteLimit, "archive stream byte limit");
+      if (!ended) {
+        parser.push(chunk);
+        await drain();
+      }
+      // The native parser ends at the first null header. Only padding may follow.
+      if (
+        ended &&
+        chunk
+          .subarray(Math.max(0, parser.offset - start))
+          .some((byte) => byte !== 0)
+      ) {
+        throw new Error("Archive contains data after its end marker");
+      }
+    }
+    if (!ended) {
+      parser.end();
+      await drain();
+      if (parser.offset !== suppliedBytes)
+        throw new Error("Archive contains a truncated header");
+    }
+    if (member || !ended)
+      throw new Error("Archive ended before inventory completion");
+  });
+}
+
+/** The recipient workflow supplies the v7 list parser bundled with its admitted npm. */
+export const npmTarArchiveReader = (list) => (path, visit) =>
+  new Promise((resolve, reject) => {
+    const input = createReadStream(path);
+    const parser = list({ strict: true, noResume: true, win32: false });
+    const pending = [];
+    let failed = false;
+    const fail = (error) => {
+      if (failed) return;
+      failed = true;
+      input.destroy();
+      parser.abort(error);
       reject(error);
     };
+    parser.on("entry", (entry) => {
+      try {
+        const member = visit(entry);
+        const completed = new Promise((resolveEntry, rejectEntry) => {
+          entry.on("data", (chunk) => {
+            try {
+              member.write(chunk);
+            } catch (error) {
+              rejectEntry(error);
+              fail(error);
+            }
+          });
+          entry.once("error", rejectEntry);
+          entry.once("end", () => {
+            try {
+              resolveEntry(member.finish());
+            } catch (error) {
+              rejectEntry(error);
+            }
+          });
+        });
+        completed.catch(fail);
+        pending.push(completed);
+        entry.resume();
+      } catch (error) {
+        fail(error);
+      }
+    });
     parser.on("error", fail);
     input.on("error", fail);
-    parser.on("end", resolve);
-    parser.on("ignoredEntry", () => {
-      const error = new Error("Unsupported or oversized ignored archive entry");
-      parser.abort(error);
-      fail(error);
-    });
+    parser.on("end", () => Promise.all(pending).then(resolve, fail));
+    parser.on("ignoredEntry", () => fail(ignoredArchiveEntry()));
     input.pipe(parser);
   });
+
+function consumeMember(
+  path,
+  size,
+  retain,
+  onComplete,
+  identity = "Archive entry",
+) {
+  const hash = createHash("sha256");
+  const chunks = [];
+  let received = 0;
+  return {
+    write(chunk) {
+      received += chunk.length;
+      if (received > size)
+        throw new Error(`${identity} size mismatch for ${path}`);
+      hash.update(chunk);
+      if (retain) chunks.push(Buffer.from(chunk));
+    },
+    finish() {
+      if (received !== size)
+        throw new Error(`${identity} size mismatch for ${path}`);
+      return onComplete({
+        sha256: hash.digest("hex"),
+        bytes: retain ? Buffer.concat(chunks, received) : undefined,
+      });
+    },
+  };
+}
 
 /** Inspect exact archive members with the release caller's admitted tar parser. */
 export const inspectPackageTarball = async (
   tarballPath,
   expected,
-  { limits = ARCHIVE_LIMITS, retainMembers, tarList } = {},
+  {
+    limits = ARCHIVE_LIMITS,
+    retainMembers,
+    readArchive = readProducerArchive,
+  } = {},
 ) => {
-  const list = tarList ?? (await import("tar")).list;
   const selected = new Set(retainMembers ?? []);
   if (
     retainMembers !== undefined &&
@@ -288,198 +449,116 @@ export const inspectPackageTarball = async (
   const physicalEntries = [];
   const evidenceFiles = [];
   const bundledPackages = new Map();
-  const pendingEntries = [];
-  const exactPaths = new Set();
   const foldedPaths = new Map();
-  const abortController = new AbortController();
-  let controlError;
   let physicalEntryCount = 0;
   let expandedBytes = 0;
   let retainedEvidenceBytes = 0;
   let retainedMemberBytes = 0;
   let archiveRoot;
+  let packageBytes;
 
-  try {
-    await readCompleteArchive(
-      tarballPath,
-      {
-        strict: true,
-        noResume: true,
-        win32: false,
-        signal: abortController.signal,
-        onReadEntry: (entry) => {
+  await readArchive(
+    tarballPath,
+    (entry) => {
+      // The pinned npm parser can normalize an entry path before exposing it.
+      // Validate its decoded header too.
+      const rawPath = validatePath(entry.header?.path, limits);
+      const path = validatePath(entry.path, limits);
+      if (rawPath !== path) {
+        throw new Error(`Unsafe archive path representation: ${rawPath}`);
+      }
+      const entryRoot = path.split("/", 1)[0];
+      if (archiveRoot && entryRoot !== archiveRoot) {
+        throw new Error(
+          `Archive entries do not share a single package root: ${archiveRoot} and ${entryRoot}`,
+        );
+      }
+      archiveRoot ??= entryRoot;
+      const folded = path.toLocaleLowerCase("en-US");
+      const collision = foldedPaths.get(folded);
+      if (collision && collision !== path) {
+        throw new Error(
+          `Archive path case-folding collision: ${collision} and ${path}`,
+        );
+      }
+      foldedPaths.set(folded, path);
+
+      physicalEntryCount += 1;
+      assertLimit(physicalEntryCount, limits.entries, "entry count limit");
+      const size = Number(entry.size || 0);
+      if (!Number.isSafeInteger(size) || size < 0) {
+        throw new Error(`Invalid archive entry size for ${path}`);
+      }
+      assertLimit(size, limits.entryBytes, "entry byte limit");
+      expandedBytes += size;
+      assertLimit(expandedBytes, limits.expandedBytes, "expanded byte limit");
+
+      const regular = REGULAR_FILE_TYPES.has(entry.type);
+      if (!regular && !DIRECTORY_TYPES.has(entry.type)) {
+        throw new Error(
+          `Unsupported archive entry type ${entry.type} at ${path}`,
+        );
+      }
+      const manifest = regular && path === `${archiveRoot}/package.json`;
+      const bundled = regular && bundledManifestPath(path, archiveRoot);
+      const retained = regular && selected.has(path);
+      const possibleEvidence =
+        regular && (namedEvidenceKind(path) !== null || isReadme(path));
+      const retain = manifest || bundled || retained || possibleEvidence;
+      return consumeMember(path, size, retain, ({ sha256, bytes }) => {
+        physicalEntries.push({
+          path,
+          type: regular ? "FILE" : "DIRECTORY",
+          size,
+          sha256,
+        });
+        if (manifest) packageBytes = bytes;
+        if (retained) {
+          retainedMemberBytes += size;
+          assertLimit(
+            retainedMemberBytes,
+            limits.retainedEvidenceBytes,
+            "retained member byte limit",
+          );
+          retainedMembers.set(path, { path, size, sha256, bytes });
+        }
+        if (bundled) {
+          retainedEvidenceBytes += size;
+          assertLimit(
+            retainedEvidenceBytes,
+            limits.retainedEvidenceBytes,
+            "retained evidence byte limit",
+          );
+          let packageMetadata;
           try {
-            // node-tar normalizes backslashes on every platform before exposing
-            // ReadEntry.path. Validate the decoded header/PAX path as well so a
-            // Windows-shaped archive cannot become indistinguishable from a POSIX one.
-            const rawPath = validatePath(entry.header?.path, limits);
-            const path = validatePath(entry.path, limits);
-            if (rawPath !== path) {
-              throw new Error(`Unsafe archive path representation: ${rawPath}`);
-            }
-            // Current npm tooling writes `package/`, but npm still installs older
-            // registry artifacts after stripping whichever first component they
-            // contain. Treat one root plus exact root-level package identity as
-            // authoritative; the historical directory name is not an identity.
-            const entryRoot = path.split("/", 1)[0];
-            if (archiveRoot && entryRoot !== archiveRoot) {
-              throw new Error(
-                `Archive entries do not share a single package root: ${archiveRoot} and ${entryRoot}`,
-              );
-            }
-            archiveRoot ??= entryRoot;
-            const folded = path.toLocaleLowerCase("en-US");
-            const collision = foldedPaths.get(folded);
-            if (collision && collision !== path) {
-              throw new Error(
-                `Archive path case-folding collision: ${collision} and ${path}`,
-              );
-            }
-            exactPaths.add(path);
-            foldedPaths.set(folded, path);
-
-            // Count physical tar members, including exact-path duplicates, so a
-            // valid canonical inventory cannot hide an archive-bombing primitive.
-            physicalEntryCount += 1;
-            assertLimit(
-              physicalEntryCount,
-              limits.entries,
-              "entry count limit",
-            );
-            const size = Number(entry.size || 0);
-            if (!Number.isSafeInteger(size) || size < 0) {
-              throw new Error(`Invalid archive entry size for ${path}`);
-            }
-            assertLimit(size, limits.entryBytes, "entry byte limit");
-            expandedBytes += size;
-            assertLimit(
-              expandedBytes,
-              limits.expandedBytes,
-              "expanded byte limit",
-            );
-
-            if (
-              !REGULAR_FILE_TYPES.has(entry.type) &&
-              !DIRECTORY_TYPES.has(entry.type)
-            ) {
-              throw new Error(
-                `Unsupported archive entry type ${entry.type} at ${path}`,
-              );
-            }
-
-            const pending = new Promise((resolve, reject) => {
-              const hash = createHash("sha256");
-              const chunks = [];
-              let received = 0;
-              entry.on("data", (chunk) => {
-                received += chunk.length;
-                hash.update(chunk);
-                if (REGULAR_FILE_TYPES.has(entry.type)) {
-                  chunks.push(Buffer.from(chunk));
-                }
-              });
-              entry.once("error", reject);
-              entry.once("end", () => {
-                try {
-                  if (received !== size) {
-                    throw new Error(
-                      `Archive entry size mismatch for ${path}: expected ${size}, received ${received}`,
-                    );
-                  }
-                  const bytes = Buffer.concat(chunks, received);
-                  const digest = hash.digest("hex");
-                  physicalEntries.push({
-                    path,
-                    type: DIRECTORY_TYPES.has(entry.type)
-                      ? "DIRECTORY"
-                      : "FILE",
-                    size,
-                    sha256: digest,
-                  });
-                  if (REGULAR_FILE_TYPES.has(entry.type)) {
-                    if (selected.has(path)) {
-                      retainedMemberBytes += bytes.length;
-                      assertLimit(
-                        retainedMemberBytes,
-                        limits.retainedEvidenceBytes,
-                        "retained member byte limit",
-                      );
-                      retainedMembers.set(path, {
-                        path,
-                        size,
-                        sha256: digest,
-                        bytes,
-                      });
-                    }
-                    const kind = classifyEvidence(path, bytes);
-                    if (bundledManifestPath(path, archiveRoot)) {
-                      retainedEvidenceBytes += bytes.length;
-                      assertLimit(
-                        retainedEvidenceBytes,
-                        limits.retainedEvidenceBytes,
-                        "retained evidence byte limit",
-                      );
-                      let packageMetadata;
-                      try {
-                        packageMetadata = JSON.parse(
-                          UTF8_DECODER.decode(bytes),
-                        );
-                      } catch (error) {
-                        throw new Error(
-                          `Invalid bundled package JSON: ${path}`,
-                          {
-                            cause: error,
-                          },
-                        );
-                      }
-                      bundledPackages.set(path, {
-                        path,
-                        size,
-                        sha256: digest,
-                        packageMetadata,
-                        bytes,
-                      });
-                    }
-                    if (kind) {
-                      retainedEvidenceBytes += bytes.length;
-                      assertLimit(
-                        retainedEvidenceBytes,
-                        limits.retainedEvidenceBytes,
-                        "retained evidence byte limit",
-                      );
-                      evidenceFiles.push({
-                        path,
-                        kind,
-                        size,
-                        sha256: digest,
-                        bytes,
-                      });
-                    }
-                  }
-                  resolve();
-                } catch (error) {
-                  reject(error);
-                }
-              });
-              entry.resume();
-            });
-            pendingEntries.push(pending);
+            packageMetadata = JSON.parse(UTF8_DECODER.decode(bytes));
           } catch (error) {
-            controlError = error;
-            entry.resume();
-            abortController.abort(error);
+            throw new Error(`Invalid bundled package JSON: ${path}`, {
+              cause: error,
+            });
           }
-        },
-      },
-      list,
-    );
-  } catch (error) {
-    throw controlError || error;
-  }
-  if (controlError) {
-    throw controlError;
-  }
-  await Promise.all(pendingEntries);
+          bundledPackages.set(path, {
+            path,
+            size,
+            sha256,
+            packageMetadata,
+            bytes,
+          });
+        }
+        const kind = possibleEvidence ? classifyEvidence(path, bytes) : null;
+        if (kind) {
+          retainedEvidenceBytes += size;
+          assertLimit(
+            retainedEvidenceBytes,
+            limits.retainedEvidenceBytes,
+            "retained evidence byte limit",
+          );
+          evidenceFiles.push({ path, kind, size, sha256, bytes });
+        }
+      });
+    },
+    limits,
+  );
 
   if (!archiveRoot) {
     throw new Error("Archive contains no package entries");
@@ -533,23 +612,6 @@ export const inspectPackageTarball = async (
   if (!packageEntry) {
     throw new Error(`Archive is missing ${packageMetadataPath}`);
   }
-  // package.json is always needed for identity even though it is not classified
-  // as legal evidence. Read it in one bounded second pass to avoid retaining all
-  // ordinary source files in memory during the inventory pass.
-  let packageBytes;
-  await list({
-    file: tarballPath,
-    strict: true,
-    win32: false,
-    filter: (path) => validatePath(path, limits) === packageMetadataPath,
-    onReadEntry: (entry) => {
-      const chunks = [];
-      entry.on("data", (chunk) => chunks.push(Buffer.from(chunk)));
-      entry.once("end", () => {
-        packageBytes = Buffer.concat(chunks);
-      });
-    },
-  });
   if (
     !packageBytes ||
     packageBytes.length !== packageEntry.size ||
@@ -806,7 +868,6 @@ export const materializePackageForScan = async (
   destinationRoot,
   { limits = ARCHIVE_LIMITS, excludedFileSuffixes = [] } = {},
 ) => {
-  const { list } = await import("tar");
   const excludedSuffixes = normalizeExcludedFileSuffixes(excludedFileSuffixes);
   const { expectedByPath, expectedOccurrences } = analyzeArchiveInventory(
     inventory,
@@ -828,150 +889,88 @@ export const materializePackageForScan = async (
   }
 
   const seenCounts = new Map();
-  const pendingEntries = [];
-  const abortController = new AbortController();
-  let controlError;
   let physicalEntryCount = 0;
   let expandedBytes = 0;
 
   try {
-    try {
-      await readCompleteArchive(
-        tarballPath,
-        {
-          strict: true,
-          noResume: true,
-          win32: false,
-          signal: abortController.signal,
-          onReadEntry: (entry) => {
-            try {
-              const rawPath = validatePath(entry.header?.path, limits);
-              const path = validatePath(entry.path, limits);
-              if (rawPath !== path) {
-                throw new Error(
-                  `Tarball no longer matches the validated inventory: ${path}`,
-                );
-              }
-              const expected = expectedByPath.get(path);
-              const type = DIRECTORY_TYPES.has(entry.type)
-                ? "DIRECTORY"
-                : "FILE";
-              if (
-                !expected ||
-                expected.type !== type ||
-                (!REGULAR_FILE_TYPES.has(entry.type) &&
-                  !DIRECTORY_TYPES.has(entry.type))
-              ) {
-                throw new Error(
-                  `Tarball no longer matches the validated inventory: ${path}`,
-                );
-              }
-              const size = Number(entry.size || 0);
-              if (
-                !Number.isSafeInteger(size) ||
-                size < 0 ||
-                size !== expected.size
-              ) {
-                throw new Error(
-                  `Tarball no longer matches the validated inventory: ${path}`,
-                );
-              }
-              assertLimit(size, limits.entryBytes, "entry byte limit");
-              physicalEntryCount += 1;
-              assertLimit(
-                physicalEntryCount,
-                limits.entries,
-                "entry count limit",
-              );
-              expandedBytes += size;
-              assertLimit(
-                expandedBytes,
-                limits.expandedBytes,
-                "expanded byte limit",
-              );
-              const occurrenceCount = (seenCounts.get(path) || 0) + 1;
-              if (occurrenceCount > expectedOccurrences.get(path)) {
-                throw new Error(
-                  `Tarball no longer matches the validated inventory: ${path}`,
-                );
-              }
-              seenCounts.set(path, occurrenceCount);
+    await readProducerArchive(
+      tarballPath,
+      (entry) => {
+        const rawPath = validatePath(entry.header?.path, limits);
+        const path = validatePath(entry.path, limits);
+        const expected = expectedByPath.get(path);
+        const directory = DIRECTORY_TYPES.has(entry.type);
+        const type = directory ? "DIRECTORY" : "FILE";
+        const size = Number(entry.size || 0);
+        if (
+          rawPath !== path ||
+          !expected ||
+          expected.type !== type ||
+          (!directory && !REGULAR_FILE_TYPES.has(entry.type)) ||
+          !Number.isSafeInteger(size) ||
+          size < 0 ||
+          size !== expected.size
+        ) {
+          throw new Error(
+            `Tarball no longer matches the validated inventory: ${path}`,
+          );
+        }
+        assertLimit(size, limits.entryBytes, "entry byte limit");
+        physicalEntryCount += 1;
+        assertLimit(physicalEntryCount, limits.entries, "entry count limit");
+        expandedBytes += size;
+        assertLimit(expandedBytes, limits.expandedBytes, "expanded byte limit");
+        const occurrenceCount = (seenCounts.get(path) || 0) + 1;
+        if (occurrenceCount > expectedOccurrences.get(path)) {
+          throw new Error(
+            `Tarball no longer matches the validated inventory: ${path}`,
+          );
+        }
+        seenCounts.set(path, occurrenceCount);
 
-              // Exclusions apply only to authenticated regular files. Checking
-              // the entry type prevents a package directory such as
-              // `_optPlug.node` from hiding otherwise scannable descendants.
-              const excludedFromScan =
-                type === "FILE" &&
-                excludedSuffixes.some((suffix) =>
-                  path.toLowerCase().endsWith(suffix),
-                );
-
-              const pending = new Promise((resolveEntry, rejectEntry) => {
-                const hash = createHash("sha256");
-                const chunks = [];
-                let received = 0;
-                entry.on("data", (chunk) => {
-                  received += chunk.length;
-                  hash.update(chunk);
-                  if (type === "FILE" && !excludedFromScan) {
-                    chunks.push(Buffer.from(chunk));
-                  }
-                });
-                entry.once("error", rejectEntry);
-                entry.once("end", () => {
-                  void (async () => {
-                    const digest = hash.digest("hex");
-                    if (received !== size || digest !== expected.sha256) {
-                      throw new Error(
-                        `Tarball content no longer matches the validated inventory: ${path}`,
-                      );
-                    }
-                    const target = materializedPath(destinationRoot, path);
-                    if (occurrenceCount > 1) {
-                      return;
-                    }
-                    if (type === "DIRECTORY") {
-                      await mkdir(target, { recursive: true });
-                    } else if (!excludedFromScan) {
-                      await mkdir(dirname(target), { recursive: true });
-                      await writeFile(target, Buffer.concat(chunks, received), {
-                        flag: "wx",
-                        mode: 0o600,
-                      });
-                    }
-                  })().then(resolveEntry, rejectEntry);
-                });
-                entry.resume();
-              });
-              pendingEntries.push(pending);
-            } catch (error) {
-              controlError = error;
-              entry.resume();
-              abortController.abort(error);
+        // Exclusions apply only to authenticated files, even when a directory
+        // name ends in a native add-on suffix.
+        const copyFile =
+          !directory &&
+          occurrenceCount === 1 &&
+          !excludedSuffixes.some((suffix) =>
+            path.toLowerCase().endsWith(suffix),
+          );
+        return consumeMember(
+          path,
+          size,
+          copyFile,
+          async ({ sha256, bytes }) => {
+            if (sha256 !== expected.sha256) {
+              throw new Error(
+                `Tarball content no longer matches the validated inventory: ${path}`,
+              );
+            }
+            if (occurrenceCount > 1) return;
+            const target = materializedPath(destinationRoot, path);
+            if (directory) {
+              await mkdir(target, { recursive: true });
+            } else if (copyFile) {
+              await mkdir(dirname(target), { recursive: true });
+              await writeFile(target, bytes, { flag: "wx", mode: 0o600 });
             }
           },
-        },
-        list,
-      );
-    } catch (error) {
-      throw controlError || error;
-    }
-    await Promise.all(pendingEntries);
+          "Tarball content",
+        );
+      },
+      limits,
+    );
+
     if (
-      controlError ||
       physicalEntryCount !== inventory.physicalEntryCount ||
       [...expectedOccurrences].some(
         ([path, count]) => seenCounts.get(path) !== count,
       )
     ) {
-      throw (
-        controlError ||
-        new Error("Tarball no longer matches the validated inventory")
-      );
+      throw new Error("Tarball no longer matches the validated inventory");
     }
     return join(destinationRoot, inventory.archiveRoot);
   } catch (error) {
-    await Promise.allSettled(pendingEntries);
     await rm(destinationRoot, { recursive: true, force: true });
     throw error;
   }

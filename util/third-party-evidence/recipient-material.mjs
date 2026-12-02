@@ -9,6 +9,7 @@ import { archiveEvidencePolicy } from "./archive-evidence-policy.mjs";
 import {
   ARCHIVE_LIMITS,
   inspectPackageTarball,
+  npmTarArchiveReader,
   validateBundledPackageClaims,
 } from "./archive-evidence.mjs";
 import { readVerifiedBlob } from "./blob-store.mjs";
@@ -201,7 +202,11 @@ async function reopenRecipientArchive({
     const path = join(temporary, "archive.tgz");
     await writeFile(path, tarballBytes, { flag: "wx" });
     return inspectPackageTarball(path, artifact, {
-      ...(npmCli ? { tarList: createRequire(npmCli)("tar").list } : {}),
+      ...(npmCli
+        ? {
+            readArchive: npmTarArchiveReader(createRequire(npmCli)("tar").list),
+          }
+        : {}),
     });
   });
   const authenticFileFacts = ({ bytes: _bytes, ...facts }) => facts;

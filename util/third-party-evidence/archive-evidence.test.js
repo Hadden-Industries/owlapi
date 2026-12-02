@@ -1,7 +1,7 @@
 import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import {
   ARCHIVE_LIMITS,
   inspectPackageTarball,
@@ -62,19 +62,40 @@ const baseEntries = () => [
   { path: "package/package.json", body: packageJson() },
 ];
 
-const inspect = async (
-  entries,
+const inspectBytes = async (
+  bytes,
   { expected = { name: "alpha", version: "1.0.0" }, ...options } = {},
 ) => {
   const directory = await mkdtemp(join(tmpdir(), "owlapi-archive-test-"));
   const path = join(directory, "fixture.tgz");
   try {
-    await writeFile(path, tar(entries));
+    await writeFile(path, bytes);
     return await inspectPackageTarball(path, expected, options);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
 };
+const inspect = (entries, options) => inspectBytes(tar(entries), options);
+
+test("the producer reads plain tar and rejects non-padding data after its end", async () => {
+  const plain = gunzipSync(tar(baseEntries()));
+  await expect(inspectBytes(plain)).resolves.toMatchObject({
+    physicalEntryCount: 1,
+  });
+  const trailing = gzipSync(Buffer.concat([plain, Buffer.from("trailer")]));
+  await expect(inspectBytes(trailing)).rejects.toThrow(
+    "Archive contains data after its end marker",
+  );
+});
+
+test("the producer rejects extended metadata over the native parser limit", async () => {
+  await expect(
+    inspect([
+      { path: "metadata", type: "x", body: "x".repeat(1024 * 1024 + 1) },
+      ...baseEntries(),
+    ]),
+  ).rejects.toThrow(/maxMetaEntrySize/iu);
+});
 
 test.each(["A", "S"])(
   "native archive inventory rejects ignored metadata type %s",
