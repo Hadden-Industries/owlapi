@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "repository": "Hadden-Industries/owlapi",
+  "disclosure": "APPROVED_FOR_PUBLIC_GIT",
+  "rulesets": [
+    {
+      "id": 28395821,
+      "updated_at": "2026-11-30T15:43:53.373+02:00",
+      "bypass_actors": []
+    },
+    {
+      "id": 28395826,
+      "updated_at": "2026-11-30T15:43:54.572+02:00",
+      "bypass_actors": [
+        {
+          "actor_id": 6131830,
+          "actor_type": "User",
+          "bypass_mode": "always"
+        }
+      ]
+    }
+  ],
+  "files": [
+    {
+      "name": "artifact-15554547942.zip",
+      "bytes": 4170,
+      "sha256": "80bbf9401d3b0de9336df9ff2d218da1112687831110168cc0c6f7ff710c7732",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "origin-46777030468-1-github-release-46777030468-1.json",
+      "bytes": 22639,
+      "sha256": "32679b1fa1fba49df726842ba016ab800d4d0cce49d68ce9ecbf55a1e0614a0c",
+      "disclosure": "PUBLIC"
+    },
+    {
+      "name": "seal.json",
+      "bytes": 2128,
+      "sha256": "a4a04240bca57924bb06ae8fa4280db5570a720502c7c370f4cdbe0ac71e88ff",
+      "disclosure": "PUBLIC"
+    }
+  ]
+}

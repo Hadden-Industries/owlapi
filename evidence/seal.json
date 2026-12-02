@@ -1,0 +1,60 @@
+{
+  "state": "SEALED",
+  "authorizedAt": "2026-12-02T00:16:19.548Z",
+  "releaseEvidenceSchema": 8,
+  "publicAdvisory": {
+    "runId": "46775092644",
+    "attempt": "2",
+    "controller": "3b3b4c70cea064576a2f3f2f99c58eff1707b486",
+    "policySha256": "b0a9b9e87b3dca21024e29cc28a022c90aeb27fb1e801fe5c8976d2a3dcb746c",
+    "descriptor": {
+      "jobId": 143100441413,
+      "artifactId": 15555111881,
+      "artifactDigest": "sha256:6c5de3931b6d9b7eb81c9b568ca6e2bc83a45d4c711d71e0e571a3470e0e8dcd",
+      "statementSha256": "866f1e4aa95c559234706bbaa62065ecb83faf5de2ab1787db37edbebaa5ddb7",
+      "signatureSha256": "8f5db9d8b64c8cfe0508a6509641794f143b9c70f1c4708c626357c8c2fa1e15"
+    }
+  },
+  "checkpoint": "0b9b4115a46542d6951af8b201940facf6bbb6fb",
+  "controller": "3b3b4c70cea064576a2f3f2f99c58eff1707b486",
+  "notesSha256": "eaa16560f382cd8fa9070d5a670fd58131703f2a7c936a2204333544bbd09f2f",
+  "version": "0.1.0",
+  "prerelease": true,
+  "releaseId": 465450099,
+  "tagObject": "18dba863017985d5176858b8530b8f91142422e4",
+  "source": "e2850685cc81cd434fc6b1a1bf0e6c47fbf4b9c7",
+  "runId": "46777030468",
+  "attempt": "1",
+  "assets": [
+    {
+      "name": "hadden-industries-owlapi-0.1.0.tgz",
+      "sha256": "a0f5bc5a9f1bace3e56fd2e7d835a34dbb37f57844ee47824a7a4e38ecf58351",
+      "bytes": 580700,
+      "id": 819281109
+    },
+    {
+      "name": "hadden-industries-owlapi-0.1.0.cdx.json",
+      "sha256": "9c3f2109d7df59f2904e1560584ce4c2c795e526d0ada35a176c5a2c5606a825",
+      "bytes": 106335,
+      "id": 819281140
+    },
+    {
+      "name": "SHA256SUMS",
+      "sha256": "7796526857043a506ab78f90eb3e9efae6675d556b5e2c3e1f90a290afa7ff9c",
+      "bytes": 207,
+      "id": 819281194
+    },
+    {
+      "name": "hadden-industries-owlapi-0.1.0.evidence.json.gz",
+      "bytes": 2629567,
+      "sha256": "e7b024a59c90e8d120c506f19eebe28662b8bd1f7eb8f27727bcd54d1d93fd27",
+      "id": 819856759
+    },
+    {
+      "name": "hadden-industries-owlapi-0.1.0.release-evidence.json",
+      "bytes": 12113,
+      "sha256": "304b078129d1343fd4455aa222aa3b27e09920b568510c3945804f7c49fdb2ae",
+      "id": 819856819
+    }
+  ]
+}
