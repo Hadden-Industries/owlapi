@@ -291,8 +291,8 @@ export const indexRegistryOccurrences = (packages) => {
 
 export const normalizeLockedRegistryGraph = (lockfileBytes) => {
   const lockfile = readLockfile(lockfileBytes);
-  if (lockfile?.lockfileVersion !== 3) {
-    throw new TypeError("Expected npm lockfile version 3");
+  if (![3, 4].includes(lockfile?.lockfileVersion)) {
+    throw new TypeError("Expected npm lockfile version 3 or 4");
   }
   if (
     !lockfile.packages ||
@@ -311,6 +311,7 @@ export const normalizeLockedRegistryGraph = (lockfileBytes) => {
     "root package exact version",
   );
 
+  // The graph identifies registry archives. The lockfile digest also covers patch metadata.
   return {
     lockfileSha256: sha256(Buffer.from(lockfileBytes)),
     lockfileVersion: lockfile.lockfileVersion,

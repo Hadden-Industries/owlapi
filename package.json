@@ -1,6 +1,9 @@
 {
   "name": "@hadden-industries/owlapi",
   "version": "0.1.0",
+  "patchedDependencies": {
+    "bcp-47@3.0.0": "patches/bcp-47@3.0.0.patch"
+  },
   "description": "OWL 2 ontology parsing and structural APIs for Node.js and browsers, designed for practical compatibility with Java OWLAPI concepts.",
   "keywords": [
     "owl",

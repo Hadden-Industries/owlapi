@@ -33,6 +33,26 @@ const alpha = (overrides = {}) => ({
 });
 
 describe("normalizeLockedRegistryGraph", () => {
+  it("retains the original registry archive identity from a patched v4 lock", () => {
+    const bytes = lockfile({
+      lockfileVersion: 4,
+      entries: {
+        "node_modules/alpha": alpha({
+          patched: {
+            path: "patches/alpha@1.0.0.patch",
+            integrity: BRAVO_INTEGRITY,
+          },
+        }),
+      },
+    });
+    const graph = normalizeLockedRegistryGraph(bytes);
+    expect(graph.lockfileVersion).toBe(4);
+    expect(graph.lockfileSha256).toBe(
+      createHash("sha256").update(bytes).digest("hex"),
+    );
+    expect(graph.artifacts[0].integrity).toBe(ALPHA_INTEGRITY);
+  });
+
   it("binds scoped, alias and nested bundles to their nearest real archive without inventing tarballs", () => {
     const graph = normalizeLockedRegistryGraph(
       lockfile({
@@ -194,9 +214,9 @@ describe("normalizeLockedRegistryGraph", () => {
 
   it.each([
     [
-      "non-v3 lockfile",
+      "unsupported lockfile version",
       lockfile({ lockfileVersion: 2 }),
-      /lockfile version 3/iu,
+      /lockfile version 3 or 4/iu,
     ],
     [
       "HTTP registry URL",
