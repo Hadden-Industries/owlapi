@@ -1,0 +1,14 @@
+{
+  "object": "cb2a372c8d3a5d4c7bd3194f82d86c8cd32d4bac",
+  "state": "RECONCILED_NO_PENDING_EFFECT",
+  "lastWriteAt": "2026-12-02T22:29:58Z",
+  "origin": {
+    "runId": "46985289051",
+    "attempt": "1",
+    "controller": "79cc099ecf99268ee3bb5394cc0655896284427d",
+    "checkpoint": "cb2a372c8d3a5d4c7bd3194f82d86c8cd32d4bac",
+    "artifactId": "15662805112",
+    "artifactDigest": "sha256:c237224177615f94e3e24d818887527067964a8a280d0b69f06507804d5ba7d0",
+    "operationSha256": "4d20778496a071d97171e48e5a7c9b5756908e45bdd22f7c2a9c7719238753ca"
+  }
+}

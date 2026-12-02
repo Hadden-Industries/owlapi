@@ -1,0 +1,17 @@
+{
+  "tool": "npm dist-tag rm",
+  "registry": "https://registry.npmjs.org/",
+  "package": "@hadden-industries/owlapi",
+  "tag": "next",
+  "from": "0.1.0-rc.3",
+  "to": null,
+  "authority": "npm-maintainer-session",
+  "operationSha256": "4d20778496a071d97171e48e5a7c9b5756908e45bdd22f7c2a9c7719238753ca",
+  "verifiedPreimage": {
+    "pilot": null,
+    "latest": "0.1.0",
+    "next": "0.1.0-rc.3"
+  },
+  "observedAt": "2026-12-02T22:55:27.007Z",
+  "preservedGitHubRelease": 465450099
+}
