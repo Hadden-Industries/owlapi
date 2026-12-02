@@ -28,7 +28,76 @@ env:
   npm_config_fetch_timeout: "300000"
 
 jobs:
+  support_designation:
+    name: CI / support designation
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+    outputs:
+      qualified: ${{ steps.support.outputs.qualified }}
+      candidate: ${{ steps.support.outputs.candidate }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the trusted base for support verification
+        id: base
+        # GitHub's file count is an optional prefilter. The verifier checks the actual Git diff.
+        if: ${{ github.repository == 'Hadden-Industries/owlapi' && (github.event_name == 'push' && !github.event.created || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (!github.event.pull_request.changed_files || github.event.pull_request.changed_files == 1)) }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before || github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Select the policy-owned Node runtime
+        if: steps.base.outcome == 'success'
+        uses: ./.github/actions/setup-producer
+        with:
+          phase: runtime
+      - name: Select the exact support-only change
+        id: proposal
+        env:
+          BASE_CHECKOUT: ${{ steps.base.outcome }}
+        run: |
+          if [[ "$BASE_CHECKOUT" == success && -f scripts/ci-support-designation.mjs ]]; then
+            node scripts/ci-support-designation.mjs --select-change
+          else
+            printf 'selected=false\n' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Provision npm for classification signature verification
+        if: steps.proposal.outputs.selected == 'true'
+        uses: ./.github/actions/setup-producer
+        with:
+          phase: npm
+          npm-timeout-minutes: "2"
+      - name: Verify the exact support designation against its release receipt
+        id: support
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUPPORT_SELECTED: ${{ steps.proposal.outputs.selected }}
+        run: |
+          if [[ "$SUPPORT_SELECTED" == true ]]; then
+            node scripts/ci-support-designation.mjs
+          else
+            printf 'qualified=false\n' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Retain the support-only verification receipt
+        id: upload
+        if: steps.support.outputs.qualified == 'true'
+        uses: ./.github/actions/retain-artifact
+        with:
+          name: ci-support-designation-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .release/ci-support-designation/verification.json
+          retention-days: 90
+
   runtime_matrix:
+    needs: support_designation
+    if: needs.support_designation.outputs.qualified != 'true'
     name: CI / frozen consumer matrix
     runs-on: ubuntu-26.04
     timeout-minutes: 25
@@ -1354,6 +1423,7 @@ jobs:
       OWLAPI_RUNTIME_MATRIX: ${{ needs.runtime_matrix.outputs.matrix }}
     if: ${{ always() }}
     needs:
+      - support_designation
       - verification
       - runtime_matrix
       - consumer_runtimes
@@ -1383,23 +1453,38 @@ jobs:
       run:
         shell: bash
     steps:
+      - name: Confirm the support claim has an eligible base
+        id: support_base
+        if: needs.support_designation.outputs.qualified == 'true'
+        env:
+          SUPPORT_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event_name == 'push' && github.event.before || '' }}
+        run: |
+          if [[ ! "$SUPPORT_BASE" =~ ^[a-f0-9]{40}$ || "$SUPPORT_BASE" =~ ^0+$ ]]; then
+            echo 'Support-only CI requires the native PR or main-push base.' >&2
+            exit 1
+          fi
+          printf 'sha=%s\n' "$SUPPORT_BASE" >> "$GITHUB_OUTPUT"
       - name: Check out the aggregate evaluator
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ steps.support_base.outputs.sha }}
           fetch-depth: 1
           persist-credentials: false
       - name: Select the policy-owned Node runtime
         uses: ./.github/actions/setup-producer
         with:
           phase: runtime
-      - name: Require full qualification or verified reuse
+      - name: Independently confirm the support-only Git change
+        if: needs.support_designation.outputs.qualified == 'true'
+        run: node scripts/ci-support-designation.mjs --check-change
+      - name: Require the applicable CI evidence
         env:
           REQUIRED_JOB_RESULTS_JSON: ${{ toJSON(needs) }}
         run: node scripts/require-job-success.mjs --workflow ci
         timeout-minutes: 5
       - name: Record successful full PR qualification
         id: receipt
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && needs.support_designation.outputs.qualified != 'true'
         env:
           REQUIRED_JOB_RESULTS_JSON: ${{ toJSON(needs) }}
         run: node scripts/ci-verification-command.mjs record
@@ -1423,7 +1508,7 @@ jobs:
         timeout-minutes: 1
       - name: Record successful landed-main qualification
         id: main_receipt
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.support_designation.outputs.qualified != 'true'
         env:
           REQUIRED_JOB_RESULTS_JSON: ${{ toJSON(needs) }}
         run: node scripts/ci-verification-command.mjs record-main

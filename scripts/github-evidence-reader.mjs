@@ -3,6 +3,8 @@ import { setTimeout as delay } from "node:timers/promises";
 // Retirement reads the complete list of open PRs and rechecks the original PR by number.
 const retirementPullPath =
   /^\/pulls(?:\/[1-9]\d*|\?state=open&per_page=100&page=[1-9]\d*)$/u;
+const commitComparisonPath =
+  /^\/compare\/[a-f0-9]{40}\.\.\.[a-f0-9]{40}\?per_page=1$/u;
 
 const transientReadCodes = new Set([
   "ECONNRESET",
@@ -105,12 +107,13 @@ export const createRepositoryReader = ({
       now() + (operationBudget ?? Infinity),
     );
     if (
-      (path !== "" &&
+      !commitComparisonPath.test(path) &&
+      ((path !== "" &&
         !retirementPullPath.test(path) &&
         !/^(?:\/immutable-releases|\/(?:commits|actions|git|attestations|releases|deployments|code-scanning|rulesets|branches|check-runs)(?:\/|\?)[A-Za-z0-9_./?=&%-]+)$/u.test(
           path,
         )) ||
-      path.includes("..")
+        path.includes(".."))
     ) {
       throw new Error("Unexpected GitHub evidence path.");
     }

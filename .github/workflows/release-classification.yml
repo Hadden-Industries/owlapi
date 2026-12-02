@@ -72,9 +72,17 @@ jobs:
           HISTORY_OBJECT: ${{ inputs.history_object }}
         run: node scripts/release-channel-operation.mjs verify
       - name: Retain original operation evidence
+        id: retain
         if: ${{ !cancelled() }}
         uses: ./.github/actions/retain-artifact
         with:
           name: release-classification-${{ github.run_id }}-${{ github.run_attempt }}
           path: .release/followup
           retention-days: 90
+      - name: Identify the retained support proposal on this check run
+        if: steps.retain.outcome == 'success' && hashFiles('.release/followup/support-designation.json') != ''
+        env:
+          PRODUCER_CHECK_RUN_ID: ${{ job.check_run_id }}
+          PRODUCER_ARTIFACT_ID: ${{ steps.retain.outputs.artifact-id }}
+          PRODUCER_ARTIFACT_DIGEST: ${{ steps.retain.outputs.artifact-digest }}
+        run: node scripts/release-public-producer.mjs classification-support

@@ -744,6 +744,16 @@ test.each(["integration", "base"])(
 );
 
 describe("exact landed-main qualification and direct original execution", () => {
+  test("neither product writer can turn a qualified support record into a product receipt", () => {
+    const needs = {
+      support_designation: {
+        result: "success",
+        outputs: { qualified: "true" },
+      },
+    };
+    for (const writer of [createVerificationReceipt, createMainQualification])
+      expect(() => writer({ needs })).toThrow("ordinary CI admission");
+  });
   test("rejects a rewritten original collector even when its local fingerprints agree", async () => {
     const f = await mainFixture(true);
     f.record.source.host.imageVersion = "20260929.315.1";
@@ -784,7 +794,13 @@ describe("exact landed-main qualification and direct original execution", () => 
         runId: 200,
         runAttempt: 2,
       },
-      needs: successfulNeeds({ runId: 200, runAttempt: 1, commit: hash("d") }),
+      needs: {
+        ...successfulNeeds({ runId: 200, runAttempt: 1, commit: hash("d") }),
+        support_designation: {
+          result: "success",
+          outputs: { qualified: "false" },
+        },
+      },
       now,
     });
     f.mainArtifact.name = "ci-main-qualification-200-2";

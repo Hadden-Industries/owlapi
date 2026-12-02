@@ -16,7 +16,19 @@ import {
 export const publicRegistryWorkflow = ".github/workflows/release-registry.yml";
 export const publicArtifactNoticeCommand =
   "node scripts/release-public-producer.mjs";
-const noticeTitle = "owlapi-public-artifact-v1";
+export const classificationWorkflow =
+  ".github/workflows/release-classification.yml";
+export const classificationSupportNoticeCommand =
+  publicArtifactNoticeCommand + " classification-support";
+const publicNotice = {
+  path: publicRegistryWorkflow,
+  title: "owlapi-public-artifact-v1",
+};
+const supportNotice = {
+  path: classificationWorkflow,
+  title: "owlapi-support-classification-artifact-v1",
+};
+const supportRole = "support-designation";
 const noticeRole =
   /^(?:registry|material|advisory|(?:observation|recipient):[a-z0-9][a-z0-9.-]+\/\d+\.\d+\.\d+)$/u;
 const positive = (value) => Number.isSafeInteger(value) && value > 0;
@@ -43,18 +55,27 @@ function nativeNumber(text) {
   return value;
 }
 
-export function publicArtifactNotice(env) {
-  assert.match(env.PUBLIC_ARTIFACT_ROLE, noticeRole);
+function artifactNotice(env, role, { path, title }) {
   assert.match(env.PRODUCER_ARTIFACT_DIGEST, /^[a-f0-9]{64}$/u);
   const pointer = {
-    role: env.PUBLIC_ARTIFACT_ROLE,
+    role,
     runId: nativeNumber(env.GITHUB_RUN_ID),
     attempt: nativeNumber(env.GITHUB_RUN_ATTEMPT),
     checkRunId: nativeNumber(env.PRODUCER_CHECK_RUN_ID),
     artifactId: nativeNumber(env.PRODUCER_ARTIFACT_ID),
     artifactDigest: `sha256:${env.PRODUCER_ARTIFACT_DIGEST}`,
   };
-  return `::notice file=${publicRegistryWorkflow},line=1,title=${noticeTitle}::${JSON.stringify(pointer)}`;
+  return `::notice file=${path},line=1,title=${title}::${JSON.stringify(pointer)}`;
+}
+
+export function publicArtifactNotice(env) {
+  assert.match(env.PUBLIC_ARTIFACT_ROLE, noticeRole);
+  return artifactNotice(env, env.PUBLIC_ARTIFACT_ROLE, publicNotice);
+}
+
+export function classificationSupportArtifactNotice(env) {
+  assert.equal(env.GITHUB_JOB, "verify");
+  return artifactNotice(env, supportRole, supportNotice);
 }
 
 /** Later attempts can copy earlier successful jobs under new job and check IDs. */
@@ -85,7 +106,15 @@ async function readOrRetained(read, path, retained, options) {
   }
 }
 
-async function readNotice(read, run, job, checkRunId, role, retained) {
+async function readNotice(
+  read,
+  run,
+  job,
+  checkRunId,
+  role,
+  retained,
+  identity,
+) {
   const check = await readOrRetained(
     read,
     `/check-runs/${checkRunId}`,
@@ -125,7 +154,7 @@ async function readNotice(read, run, job, checkRunId, role, retained) {
     assert.ok(
       Array.isArray(rows) && rows.length === Math.min(100, total - offset),
     );
-    notices.push(...rows.filter((row) => row.title === noticeTitle));
+    notices.push(...rows.filter((row) => row.title === identity.title));
   }
   assert.equal(
     notices.length,
@@ -135,7 +164,7 @@ async function readNotice(read, run, job, checkRunId, role, retained) {
   const [notice] = notices;
   assert.ok(
     notice.annotation_level === "notice" &&
-      notice.path === publicRegistryWorkflow &&
+      notice.path === identity.path &&
       notice.start_line === 1 &&
       notice.end_line === 1 &&
       (notice.start_column ?? null) === null &&
@@ -163,20 +192,18 @@ async function readNotice(read, run, job, checkRunId, role, retained) {
   return binding;
 }
 
-/** Resolve the producer check before opening its exact native artifact ID. */
-export async function readBoundPublicArtifact({
+async function readBoundJobArtifact({
   read,
   run,
-  latest,
-  attemptJobs,
+  job,
   role,
   runner,
   prefix,
   checkpoint,
   saved,
-  now = Date.now(),
+  now,
+  identity,
 }) {
-  const job = await originalExecution(run, latest, attemptJobs);
   assert.ok(job.check_run_url?.startsWith(checkUrl));
   const checkRunId = nativeNumber(job.check_run_url.slice(checkUrl.length));
   const binding = await readNotice(
@@ -186,6 +213,7 @@ export async function readBoundPublicArtifact({
     checkRunId,
     role,
     saved?.checks?.[checkRunId],
+    identity,
   );
   assertNativeProducerJob(job, run, binding, runner);
   const artifact = await readOrRetained(
@@ -209,9 +237,55 @@ export async function readBoundPublicArtifact({
   return { artifact, job, attempt: binding.attempt, archivedBytes };
 }
 
+/** Resolve the original public producer before opening its acknowledged artifact. */
+export async function readBoundPublicArtifact({
+  run,
+  latest,
+  attemptJobs,
+  now = Date.now(),
+  ...options
+}) {
+  const job = await originalExecution(run, latest, attemptJobs);
+  return readBoundJobArtifact({
+    ...options,
+    run,
+    job,
+    now,
+    identity: publicNotice,
+  });
+}
+
+/** Reopen the support proposal acknowledged by the exact classification job. */
+export async function readBoundClassificationArtifact({
+  read,
+  run,
+  job,
+  runner,
+}) {
+  assert.equal(
+    job.run_attempt,
+    run.run_attempt,
+    "Unexpected classification job attempt",
+  );
+  return readBoundJobArtifact({
+    read,
+    run,
+    job,
+    role: supportRole,
+    runner,
+    prefix: `release-classification-${run.id}-`,
+    now: Date.now(),
+    identity: supportNotice,
+  });
+}
+
 if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(resolve(process.argv[1])).href
 ) {
-  process.stdout.write(publicArtifactNotice(process.env) + "\n");
+  const notice =
+    process.argv[2] === "classification-support"
+      ? classificationSupportArtifactNotice
+      : publicArtifactNotice;
+  process.stdout.write(notice(process.env) + "\n");
 }

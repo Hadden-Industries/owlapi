@@ -29,14 +29,13 @@ export function maintenanceTarget(designation, observed) {
     releaseId: designation.releaseId,
   };
 }
-async function main() {
-  const designation = JSON.parse(
-    readFileSync(
-      new URL("../docs/release/support-designation.json", import.meta.url),
-    ),
-  );
+/** Read the designated immutable release and its current registry identity. */
+export async function verifyPublishedSupport(
+  designation,
+  { read, readRegistry = readPublicRegistry } = {},
+) {
   const tags = JSON.parse(
-    await readPublicRegistry(
+    await readRegistry(
       new URL(
         "-/package/" + encodeURIComponent(PACKAGE_NAME) + "/dist-tags",
         NPM_REGISTRY,
@@ -44,38 +43,44 @@ async function main() {
     ),
   );
   const target = maintenanceTarget(designation, tags);
-  if (target.action === "QUERY") {
-    const read = createRepositoryReader({
+  if (target.action !== "QUERY") return { target, tags };
+  const lookup =
+    read ??
+    createRepositoryReader({
       repository: REPOSITORY,
       token: process.env.GH_TOKEN,
     });
-    const release = await read("/releases/" + designation.releaseId);
-    assert.equal(release.immutable, true);
-    assert.equal(release.tag_name, "v" + target.version);
-    const ref = await read("/git/ref/tags/" + release.tag_name);
-    assert.equal(ref.object.sha, designation.tagObject);
-    assert.equal(
-      (await read("/git/tags/" + ref.object.sha)).object.sha,
-      designation.source,
-    );
-    assert.ok(
-      release.assets.some(
-        (a) =>
-          a.name === `${PACKAGE_FILE_STEM}-${target.version}.tgz` &&
-          a.digest === "sha256:" + designation.tarballSha256,
+  const release = await lookup("/releases/" + designation.releaseId);
+  assert.equal(release.immutable, true);
+  assert.equal(release.tag_name, "v" + target.version);
+  const ref = await lookup("/git/ref/tags/" + release.tag_name);
+  assert.equal(ref.object.sha, designation.tagObject);
+  const tag = await lookup("/git/tags/" + ref.object.sha);
+  assert.equal(tag.object.sha, designation.source);
+  const packageAsset = release.assets.find(
+    (asset) => asset.name === `${PACKAGE_FILE_STEM}-${target.version}.tgz`,
+  );
+  assert.equal(packageAsset?.digest, "sha256:" + designation.tarballSha256);
+  const metadata = JSON.parse(
+    await readRegistry(
+      new URL(
+        encodeURIComponent(PACKAGE_NAME) + "/" + target.version,
+        NPM_REGISTRY,
       ),
-    );
-    const metadata = JSON.parse(
-      await readPublicRegistry(
-        new URL(
-          encodeURIComponent(PACKAGE_NAME) + "/" + target.version,
-          NPM_REGISTRY,
-        ),
-      ),
-    );
-    assert.equal(metadata.name, PACKAGE_NAME);
-    assert.equal(metadata.version, target.version);
-  }
+    ),
+  );
+  assert.equal(metadata.name, PACKAGE_NAME);
+  assert.equal(metadata.version, target.version);
+  return { target, tags, release, tag, packageAsset, metadata };
+}
+
+async function main() {
+  const designation = JSON.parse(
+    readFileSync(
+      new URL("../docs/release/support-designation.json", import.meta.url),
+    ),
+  );
+  const { target, tags } = await verifyPublishedSupport(designation);
   process.stdout.write(JSON.stringify({ ...target, tags }, null, 2) + "\n");
 }
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url)

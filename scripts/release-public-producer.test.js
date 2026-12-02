@@ -5,6 +5,7 @@ import { parse } from "yaml";
 import { physicalName } from "../tooling/artifact-transport/identity.mjs";
 import { REPOSITORY, REPOSITORY_ID } from "./release-identity.mjs";
 import {
+  classificationSupportArtifactNotice,
   publicArtifactNotice,
   publicArtifactNoticeCommand,
   publicRegistryWorkflow,
@@ -129,6 +130,32 @@ test("trusts the acknowledged native artifact across an upload clock offset and 
     "/check-runs/84/annotations?per_page=100&page=1",
     "/actions/artifacts/130",
   ]);
+});
+
+test("the classification verifier acknowledges the exact finalized support upload", () => {
+  const digest = "d".repeat(64);
+  const env = {
+    GITHUB_JOB: "verify",
+    GITHUB_RUN_ID: "72",
+    GITHUB_RUN_ATTEMPT: "1",
+    PRODUCER_CHECK_RUN_ID: "657",
+    PRODUCER_ARTIFACT_ID: "94",
+    PRODUCER_ARTIFACT_DIGEST: digest,
+  };
+  expect(classificationSupportArtifactNotice(env)).toBe(
+    "::notice file=.github/workflows/release-classification.yml,line=1,title=owlapi-support-classification-artifact-v1::" +
+      JSON.stringify({
+        role: "support-designation",
+        runId: 72,
+        attempt: 1,
+        checkRunId: 657,
+        artifactId: 94,
+        artifactDigest: "sha256:" + digest,
+      }),
+  );
+  expect(() =>
+    classificationSupportArtifactNotice({ ...env, GITHUB_JOB: "github" }),
+  ).toThrow();
 });
 
 test("only known historical workflow bytes select timed proof lookup", () => {

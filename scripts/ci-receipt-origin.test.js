@@ -298,6 +298,48 @@ test("only absent notices on an authenticated current check have the legacy abse
   expect(f.calls).not.toContain(artifactPath);
 });
 
+test("retention recognizes a support-only main check without admitting product evidence", async () => {
+  const f = fixture("main");
+  f.run.event = "push";
+  f.run.head_branch = "main";
+  f.check.output.annotations_count = 0;
+  const support = {
+    ...nativeJob(339, 342, 2, UBUNTU.label),
+    name: "CI / support designation",
+    steps: [
+      {
+        name: "Retain the support-only verification receipt",
+        status: "completed",
+        conclusion: "success",
+      },
+    ],
+  };
+  const matrix = {
+    ...nativeJob(343, 346, 2, UBUNTU.label),
+    name: "CI / frozen consumer matrix",
+    conclusion: "skipped",
+  };
+  f.readbacks.set(jobsPath(2, 1), { total_count: 2, jobs: [support, matrix] });
+  const options = { context, read: f.read, sha, role: "main", now };
+  await expect(readDirectCiReceipt(options)).rejects.toMatchObject({
+    code: "CI_RECEIPT_NOTICE_ABSENT",
+  });
+  const retention = { ...options, allowSupportDesignation: true };
+  await expect(readDirectCiReceipt(retention)).resolves.toEqual({
+    run: f.run,
+    mode: "SUPPORT_DESIGNATION",
+  });
+  matrix.conclusion = "success";
+  await expect(readDirectCiReceipt(retention)).rejects.toMatchObject({
+    code: "CI_RECEIPT_NOTICE_ABSENT",
+  });
+  matrix.conclusion = "skipped";
+  support.steps[0].conclusion = "skipped";
+  await expect(readDirectCiReceipt(retention)).rejects.toMatchObject({
+    code: "CI_RECEIPT_NOTICE_ABSENT",
+  });
+});
+
 test("the current-run read authenticates the status and job without opening the receipt", async () => {
   const f = fixture("main");
   const options = { context, read: f.read, sha, role: "main" };

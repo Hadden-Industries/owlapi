@@ -500,6 +500,23 @@ function preview(f, env = f.args.env) {
     summary: log,
   });
 }
+test("support-only CI retains candidates in the automatic and preview paths", async () => {
+  const f = fixture();
+  f.args.qualifySuccessor = async () => ({
+    mode: "SUPPORT_DESIGNATION",
+    main: { run: f.main },
+  });
+  await expect(retireSupersededCandidates(f.args)).resolves.toEqual([]);
+  await expect(
+    preview(f, { ...f.args.env, GITHUB_EVENT_NAME: "schedule" }),
+  ).resolves.toEqual({
+    eligibleIds: [],
+    reason:
+      "Support-only CI produced no successor package. Existing artifacts are retained.",
+  });
+  expect(f.write).not.toHaveBeenCalled();
+});
+
 test("ordinary retirement removes superseded CI originals without a custody checkpoint", async () => {
   const f = fixture();
 

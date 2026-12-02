@@ -29,10 +29,17 @@ import { jsonEquals } from "./canonical-json.mjs";
 import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import { parseDocument } from "yaml";
-import { REQUIRED_JOB_IDS } from "./require-job-success.mjs";
+import {
+  CI_AGGREGATE_JOB_IDS,
+  REQUIRED_JOB_IDS,
+} from "./require-job-success.mjs";
 import { CI_JOB_NAMES } from "./ci-qualification.mjs";
 import { producerSlotCount } from "./native-producer-outputs.mjs";
-import { publicArtifactNoticeCommand } from "./release-public-producer.mjs";
+import {
+  classificationSupportNoticeCommand,
+  publicArtifactNoticeCommand,
+} from "./release-public-producer.mjs";
+import { supportCiJobName, supportCiUploadStep } from "./ci-receipt-origin.mjs";
 import {
   ordinaryReleaseWorkflow,
   npmAggregateCondition,
@@ -1500,7 +1507,7 @@ function validateOperationJobs(file, workflow, violations) {
     if (!job || !Object.values(permissions).includes("write")) continue;
     if (file === "release-registry.yml" && name === "advisory") continue;
     if (file === "release-classification.yml" && name === "verify") {
-      const [checkout, , verify] = job.steps;
+      const [checkout, , verify, retain, notice] = job.steps;
       add(
         violations,
         job.if ===
@@ -1512,6 +1519,7 @@ function validateOperationJobs(file, workflow, violations) {
               SHARED_SETUP,
               "node scripts/release-channel-operation.mjs verify",
               RETAIN_ARTIFACT,
+              classificationSupportNoticeCommand,
             ],
           ) &&
           isDeepStrictEqual(checkout?.with, {
@@ -1523,6 +1531,18 @@ function validateOperationJobs(file, workflow, violations) {
           isDeepStrictEqual(verify?.env, {
             GH_TOKEN: "${{ github.token }}",
             HISTORY_OBJECT: "${{ inputs.history_object }}",
+          }) &&
+          retain?.id === "retain" &&
+          isDeepStrictEqual(notice, {
+            name: "Identify the retained support proposal on this check run",
+            if: "steps.retain.outcome == 'success' && hashFiles('.release/followup/support-designation.json') != ''",
+            env: {
+              PRODUCER_CHECK_RUN_ID: "${{ job.check_run_id }}",
+              PRODUCER_ARTIFACT_ID: "${{ steps.retain.outputs.artifact-id }}",
+              PRODUCER_ARTIFACT_DIGEST:
+                "${{ steps.retain.outputs.artifact-digest }}",
+            },
+            run: classificationSupportNoticeCommand,
           }) &&
           !JSON.stringify(job).includes("secrets."),
         file + ": verify must sign from the exact dispatch checkout",
@@ -1981,7 +2001,10 @@ const validateAggregate = (fileName, workflow, registry, violations) => {
   );
   add(
     violations,
-    sameInventory(needs(job), REQUIRED_JOB_IDS[registry]),
+    sameInventory(
+      needs(job),
+      registry === "ci" ? CI_AGGREGATE_JOB_IDS : REQUIRED_JOB_IDS[registry],
+    ),
     `${fileName}: aggregate needs inventory differs from the executable registry`,
   );
 };
@@ -2576,13 +2599,162 @@ const validateJavaReferenceBoundary = (job, violations) => {
   );
 };
 
+function validateCiSupportDesignation(jobs, violations) {
+  const support = jobs.support_designation;
+  const [checkout, setup, select, npm, admission, upload] = steps(support);
+  const full = "needs.support_designation.outputs.qualified != 'true'";
+  const selectCommand = [
+    'if [[ "$BASE_CHECKOUT" == success && -f scripts/ci-support-designation.mjs ]]; then',
+    "  node scripts/ci-support-designation.mjs --select-change",
+    "else",
+    `  printf 'selected=false\\n' >> "$GITHUB_OUTPUT"`,
+    "fi",
+    "",
+  ].join("\n");
+  const admissionCommand = [
+    'if [[ "$SUPPORT_SELECTED" == true ]]; then',
+    "  node scripts/ci-support-designation.mjs",
+    "else",
+    `  printf 'qualified=false\\n' >> "$GITHUB_OUTPUT"`,
+    "fi",
+    "",
+  ].join("\n");
+  add(
+    violations,
+    support &&
+      support.name === supportCiJobName &&
+      isDeepStrictEqual(support.permissions, {
+        ...readAuthority,
+        checks: "read",
+      }) &&
+      sameInventory(Object.keys(support), [
+        "name",
+        "runs-on",
+        "timeout-minutes",
+        "permissions",
+        "outputs",
+        "defaults",
+        "steps",
+      ]) &&
+      support["runs-on"] === UBUNTU.label &&
+      support["timeout-minutes"] === 5 &&
+      isDeepStrictEqual(support.defaults, { run: { shell: "bash" } }) &&
+      isDeepStrictEqual(support.outputs, {
+        qualified: "${{ steps.support.outputs.qualified }}",
+        candidate: "${{ steps.support.outputs.candidate }}",
+        artifact_id: "${{ steps.upload.outputs.artifact-id }}",
+        artifact_digest: "${{ steps.upload.outputs.artifact-digest }}",
+      }) &&
+      steps(support).length === 6 &&
+      isDeepStrictEqual(checkout, {
+        name: "Check out the trusted base for support verification",
+        id: "base",
+        if: "${{ github.repository == 'Hadden-Industries/owlapi' && (github.event_name == 'push' && !github.event.created || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (!github.event.pull_request.changed_files || github.event.pull_request.changed_files == 1)) }}",
+        uses: actionReference("actions/checkout"),
+        with: {
+          ref: "${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before || github.sha }}",
+          "fetch-depth": 1,
+          "persist-credentials": false,
+        },
+      }) &&
+      isDeepStrictEqual(setup, {
+        name: "Select the policy-owned Node runtime",
+        if: "steps.base.outcome == 'success'",
+        uses: SHARED_SETUP,
+        with: { phase: "runtime" },
+      }) &&
+      isDeepStrictEqual(select, {
+        name: "Select the exact support-only change",
+        id: "proposal",
+        env: { BASE_CHECKOUT: "${{ steps.base.outcome }}" },
+        run: selectCommand,
+      }) &&
+      isDeepStrictEqual(npm, {
+        name: "Provision npm for classification signature verification",
+        if: "steps.proposal.outputs.selected == 'true'",
+        uses: SHARED_SETUP,
+        with: { phase: "npm", "npm-timeout-minutes": "2" },
+      }) &&
+      isDeepStrictEqual(admission, {
+        name: "Verify the exact support designation against its release receipt",
+        id: "support",
+        env: {
+          GH_TOKEN: "${{ github.token }}",
+          SUPPORT_SELECTED: "${{ steps.proposal.outputs.selected }}",
+        },
+        run: admissionCommand,
+      }) &&
+      isDeepStrictEqual(upload, {
+        name: supportCiUploadStep,
+        id: "upload",
+        if: "steps.support.outputs.qualified == 'true'",
+        uses: RETAIN_ARTIFACT,
+        with: {
+          name: "ci-support-designation-${{ github.run_id }}-${{ github.run_attempt }}",
+          path: ".release/ci-support-designation/verification.json",
+          "retention-days": 90,
+        },
+      }),
+    "ci.yml: support admission must inspect the trusted base and retain its separate read-only proof",
+  );
+  add(
+    violations,
+    jobs.runtime_matrix?.needs === "support_designation" &&
+      jobs.runtime_matrix.if === full,
+    "ci.yml: only verified support admission may skip the product runtime matrix",
+  );
+  const [supportBase, aggregateCheckout, , guard, aggregate] = steps(
+    jobs.required,
+  );
+  add(
+    violations,
+    isDeepStrictEqual(supportBase, {
+      name: "Confirm the support claim has an eligible base",
+      id: "support_base",
+      if: "needs.support_designation.outputs.qualified == 'true'",
+      env: {
+        SUPPORT_BASE:
+          "${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event_name == 'push' && github.event.before || '' }}",
+      },
+      run: [
+        'if [[ ! "$SUPPORT_BASE" =~ ^[a-f0-9]{40}$ || "$SUPPORT_BASE" =~ ^0+$ ]]; then',
+        "  echo 'Support-only CI requires the native PR or main-push base.' >&2",
+        "  exit 1",
+        "fi",
+        `printf 'sha=%s\\n' "$SUPPORT_BASE" >> "$GITHUB_OUTPUT"`,
+        "",
+      ].join("\n"),
+    }) &&
+      isDeepStrictEqual(aggregateCheckout, {
+        name: "Check out the aggregate evaluator",
+        uses: actionReference("actions/checkout"),
+        with: {
+          ref: "${{ steps.support_base.outputs.sha }}",
+          "fetch-depth": 1,
+          "persist-credentials": false,
+        },
+      }) &&
+      isDeepStrictEqual(guard, {
+        name: "Independently confirm the support-only Git change",
+        if: "needs.support_designation.outputs.qualified == 'true'",
+        run: "node scripts/ci-support-designation.mjs --check-change",
+      }) &&
+      aggregate?.run === "node scripts/require-job-success.mjs --workflow ci",
+    "ci.yml: the required check must independently confirm the support-only Git change from its base",
+  );
+}
+
 const validateCiVerification = (workflow, violations) => {
   const label = "ci.yml: CI verification";
   const jobs = workflow.jobs ?? {};
   validateJavaReferenceBoundary(jobs.source_canonical, violations);
+  validateCiSupportDesignation(jobs, violations);
   add(
     violations,
-    sameInventory(Object.keys(jobs), Object.keys(CI_JOB_NAMES)) &&
+    sameInventory(Object.keys(jobs), [
+      ...Object.keys(CI_JOB_NAMES),
+      "support_designation",
+    ]) &&
       Object.entries(CI_JOB_NAMES).every(
         ([id, name]) => jobs[id]?.name === name,
       ),
@@ -2945,7 +3117,7 @@ const validateCiVerification = (workflow, violations) => {
     receipt,
     {
       run: "node scripts/ci-verification-command.mjs record",
-      if: "github.event_name == 'pull_request'",
+      if: "github.event_name == 'pull_request' && needs.support_designation.outputs.qualified != 'true'",
       env: { REQUIRED_JOB_RESULTS_JSON: "${{ toJSON(needs) }}" },
     },
     label,
@@ -2977,7 +3149,7 @@ const validateCiVerification = (workflow, violations) => {
     mainReceipt,
     {
       run: "node scripts/ci-verification-command.mjs record-main",
-      if: "github.event_name == 'push' || github.event_name == 'workflow_dispatch'",
+      if: "(github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.support_designation.outputs.qualified != 'true'",
       env: { REQUIRED_JOB_RESULTS_JSON: "${{ toJSON(needs) }}" },
       "timeout-minutes": 1,
     },
@@ -5658,7 +5830,7 @@ const validateArtifactTransportControls = (
           "./approval-tools/.github/actions/retain-artifact",
         ].includes(step.uses),
     ).length ===
-      46 +
+      47 +
         2 *
           (BROWSER_PROJECTS.length +
             Object.keys(standalonePortabilityRuntimes).length +
@@ -5666,7 +5838,7 @@ const validateArtifactTransportControls = (
               (runtime) => runtime.platform.os === "darwin",
             ).length) +
         9,
-    "Artifact transport must cover the complete producer recovery inventory, including CI and release browser proofs, public observations, material decisions, and the signed advisory decision",
+    "Artifact transport must cover the complete producer recovery inventory, including support verification, browser proofs, public observations, material decisions, and the signed advisory decision",
   );
   add(
     violations,

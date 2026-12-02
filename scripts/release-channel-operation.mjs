@@ -22,7 +22,6 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { createRequire } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { GitHubReleaseClient, assertReleaseAssets } from "./github-release.mjs";
@@ -57,14 +56,16 @@ import {
   selectNpmCliForVersion,
 } from "./assert-workflow-runtime.mjs";
 import { CI_RUNTIME } from "./runtime-policy.mjs";
+import { classificationWorkflow } from "./release-public-producer.mjs";
 import {
+  signClassificationReceipt,
+  verifyClassificationReceiptSignature,
+} from "./release-classification-signature.mjs";
+import {
+  PACKAGE_FILE_STEM,
   REPOSITORY as repository,
-  REPOSITORY_ID,
-  REPOSITORY_URL,
-  githubWorkflowIdentityPattern,
 } from "./release-identity.mjs";
 
-const classificationWorkflow = ".github/workflows/release-classification.yml";
 const labels = ["pilot", "latest", "next"];
 const isRc = (v) => /^\d+\.\d+\.\d+-rc\.\d+$/u.test(v);
 const line = (v) => v.split("-")[0];
@@ -74,6 +75,67 @@ const valid = (v) =>
   (/^\d+\.\d+\.\d+$/u.test(v) || isRc(v));
 const tagsOnly = (tags) =>
   Object.fromEntries(labels.map((k) => [k, tags[k] ?? null]));
+
+/** Project a stable support record from the settled classification and immutable completion. */
+export function supportDesignationFromReceipt({
+  previous,
+  version,
+  receipt,
+  completion,
+  controller,
+  previousSha256,
+}) {
+  assert.ok(
+    previous.schemaVersion === 1 &&
+      valid(version) &&
+      !isRc(version) &&
+      receipt.state === "SETTLED" &&
+      completion.state === "IMMUTABLE_VERIFIED" &&
+      completion.version === version &&
+      Number.isSafeInteger(receipt.releaseId) &&
+      receipt.releaseId > 0 &&
+      receipt.releaseId === completion.releaseId &&
+      receipt.github?.latest === receipt.releaseId &&
+      receipt.github.prerelease === false &&
+      receipt.tags?.latest === version,
+    "The support designation requires the same verified stable release",
+  );
+  assert.deepEqual(receipt.tags, tagsOnly(receipt.tags));
+  for (const sha of [completion.tagObject, completion.source, controller])
+    assert.match(sha, /^[a-f0-9]{40}$/u);
+  assert.match(receipt.runId, /^[1-9]\d{0,15}$/u);
+  assert.match(receipt.attempt, /^[1-9]\d{0,2}$/u);
+  assert.match(receipt.operationSha256, /^[a-f0-9]{64}$/u);
+  assert.match(previousSha256, /^[a-f0-9]{64}$/u);
+  const tarballs = completion.assets.filter(
+    ({ name }) => name === `${PACKAGE_FILE_STEM}-${version}.tgz`,
+  );
+  assert.equal(
+    tarballs.length,
+    1,
+    "Expected the exact immutable release tarball",
+  );
+  assert.match(tarballs[0].sha256, /^[a-f0-9]{64}$/u);
+  return {
+    schemaVersion: 1,
+    stable: version,
+    preview: previous.preview,
+    supportedRc: previous.supportedRc,
+    releaseId: receipt.releaseId,
+    tagObject: completion.tagObject,
+    source: completion.source,
+    tarballSha256: tarballs[0].sha256,
+    tags: receipt.tags,
+    classificationVerification: {
+      runId: receipt.runId,
+      attempt: receipt.attempt,
+      controller,
+      operationSha256: receipt.operationSha256,
+      previousSha256,
+    },
+  };
+}
+
 export function planChannels(op) {
   assert.ok(
     [
@@ -450,16 +512,6 @@ function refusalOutcome(disposition) {
 }
 
 const maxRefusalReceipt = 64 * 1024;
-const signatureNetwork = { timeout: 5000, retry: { retries: 0 } };
-
-function bundledSigstore() {
-  const { npmCli } = selectNpmCliForVersion({
-    expectedNpm: CI_RUNTIME.npm,
-    candidates: findNpmCliCandidates(),
-    observeVersion: observeNpmVersion,
-  });
-  return createRequire(npmCli)("sigstore");
-}
 
 async function readLegacyRefusalReceipt(
   client,
@@ -608,39 +660,13 @@ async function readSignedRefusalReceipt(
     signature?.messageSignature && !signature.dsseEnvelope,
     "The archived refusal needs a direct signature of its receipt bytes",
   );
-  // Fulcio's provider claims are DER UTF8Strings.
-  // https://github.com/sigstore/fulcio/blob/main/docs/oid-info.md
-  const extensions = {
-    10: controller, // Build signer digest
-    11: "github-hosted", // Runner environment
-    13: controller, // Source repository digest
-    14: "refs/heads/main", // Source repository ref
-    15: String(REPOSITORY_ID), // Source repository identifier
-    20: "workflow_dispatch", // Build trigger
-    21: REPOSITORY_URL + "/actions/runs/" + runId + "/attempts/" + attempt,
-  };
-  const certificateOIDs = Object.fromEntries(
-    Object.entries(extensions).map(([suffix, text]) => {
-      const value = Buffer.from(text);
-      assert.ok(value.length < 128);
-      return [
-        "1.3.6.1.4.1.57264.1." + suffix,
-        Buffer.concat([Buffer.from([0x0c, value.length]), value]),
-      ];
-    }),
-  );
   try {
-    await verify(signature, receipt, {
-      timeout: 5000,
-      certificateIssuer: "https://token.actions.githubusercontent.com",
-      certificateIdentityURI: githubWorkflowIdentityPattern(
-        classificationWorkflow,
-        "refs/heads/main",
-      ),
-      certificateOIDs,
-      ctLogThreshold: 1,
-      tlogThreshold: 1,
-    });
+    await verifyClassificationReceiptSignature(
+      signature,
+      receipt,
+      { runId, attempt, controller },
+      verify,
+    );
   } catch {
     throw new Error(
       "The refusal signature or original verifier identity could not be verified",
@@ -655,10 +681,7 @@ export async function readRefusalVerification(
   client,
   checkpoint,
   disposition,
-  {
-    download = originalBytes,
-    verify = (...args) => bundledSigstore().verify(...args),
-  } = {},
+  { download = originalBytes, verify } = {},
 ) {
   const verification = disposition?.verification;
   const expected = refusalOutcome(disposition);
@@ -858,11 +881,10 @@ async function main() {
         retirementSha: op.type === "retire-pilot" ? hash(bytes) : undefined,
       },
     );
-  const designation = JSON.parse(
-    readFileSync(
-      new URL("../docs/release/support-designation.json", import.meta.url),
-    ),
+  const designationBytes = readFileSync(
+    new URL("../docs/release/support-designation.json", import.meta.url),
   );
+  const designation = JSON.parse(designationBytes);
   assert.deepEqual(op.support, {
     stable: designation.stable,
     preview: designation.preview,
@@ -952,15 +974,11 @@ async function main() {
     assert.equal(env.RUNNER_ENVIRONMENT, "github-hosted");
     assert.ok(env.ACTIONS_ID_TOKEN_REQUEST_TOKEN);
     const receipt = Buffer.from(JSON.stringify(observed) + "\n");
-    let signature;
-    try {
-      signature = await bundledSigstore().sign(receipt, signatureNetwork);
-    } catch {
-      // Signing errors can contain short-lived identity material.
+    const signature = await signClassificationReceipt(receipt).catch(() => {
       throw new Error(
         "Unable to obtain a Sigstore signature for the refusal receipt",
       );
-    }
+    });
     writeFileSync(join(dir, "verify.json"), receipt, { flag: "wx" });
     writeFileSync(
       join(dir, "verify.sigstore.json"),
@@ -1241,19 +1259,41 @@ async function main() {
       "Guarded npm labels moved during completion",
     );
   }
-  writeFileSync(
-    join(dir, mode + ".json"),
-    JSON.stringify({
-      state: "SETTLED",
-      runId: env.GITHUB_RUN_ID,
-      attempt: env.GITHUB_RUN_ATTEMPT,
-      operationSha256,
-      tags: observedTags,
-      releaseId: target.id,
-      github: await githubState(),
-    }) + "\n",
-    { flag: "wx" },
-  );
+  const receipt = {
+    state: "SETTLED",
+    runId: env.GITHUB_RUN_ID,
+    attempt: env.GITHUB_RUN_ATTEMPT,
+    operationSha256,
+    tags: observedTags,
+    releaseId: target.id,
+    github: await githubState(),
+  };
+  const proposal =
+    mode === "verify" && op.type === "promote"
+      ? supportDesignationFromReceipt({
+          previous: designation,
+          version: op.version,
+          receipt,
+          completion: JSON.parse(
+            checkpoint.files.get(`immutable-${op.version}.json`),
+          ),
+          controller: env.GITHUB_SHA,
+          previousSha256: hash(designationBytes),
+        })
+      : undefined;
+  writeFileSync(join(dir, mode + ".json"), JSON.stringify(receipt) + "\n", {
+    flag: "wx",
+  });
+  if (proposal) {
+    const bytes = Buffer.from(JSON.stringify(proposal, null, 2) + "\n");
+    const signature = await signClassificationReceipt(bytes);
+    writeFileSync(join(dir, "support-designation.json"), bytes, { flag: "wx" });
+    writeFileSync(
+      join(dir, "support-designation.sigstore.json"),
+      JSON.stringify(signature) + "\n",
+      { flag: "wx" },
+    );
+  }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
   await main();

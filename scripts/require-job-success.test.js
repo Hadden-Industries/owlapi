@@ -2,11 +2,14 @@ import { describe, expect, test } from "@jest/globals";
 
 import {
   REQUIRED_JOB_IDS,
+  requireCiJobs,
   requireSuccessfulJobs,
   requireReleaseJobs,
 } from "./require-job-success.mjs";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { summarizeJavaExecution } from "./ci-check-coverage.mjs";
 import { summarizeOwlContractExecution } from "./owl-contract-evidence.mjs";
 import { contractReport } from "./fixtures/owl-contract-report.mjs";
@@ -23,6 +26,72 @@ const successfulNeeds = (workflow) =>
   );
 
 describe("required workflow aggregation", () => {
+  test.each([
+    ["pull_request", "refs/pull/201/merge"],
+    ["push", "refs/heads/main"],
+  ])("admits a support-only %s from its separate receipt", (eventName, ref) => {
+    const sha = "c".repeat(40);
+    const needs = successfulNeeds("ci");
+    for (const job of Object.values(needs)) job.result = "skipped";
+    needs.support_designation = {
+      result: "success",
+      outputs: {
+        qualified: "true",
+        candidate: sha,
+        artifact_id: "731",
+        artifact_digest: "7".repeat(64),
+      },
+    };
+    expect(requireCiJobs(needs, { eventName, ref, sha })).toEqual({
+      mode: "SUPPORT_DESIGNATION",
+      requiredJobs: ["support_designation"],
+    });
+    const aggregate = execFileSync(
+      process.execPath,
+      [
+        fileURLToPath(new URL("./require-job-success.mjs", import.meta.url)),
+        "--workflow",
+        "ci",
+      ],
+      {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          GITHUB_EVENT_NAME: eventName,
+          GITHUB_REF: ref,
+          GITHUB_SHA: sha,
+          OWLAPI_RUNTIME_MATRIX: "",
+          REQUIRED_JOB_RESULTS_JSON: JSON.stringify(needs),
+        },
+      },
+    );
+    expect(JSON.parse(aggregate)).toEqual({
+      workflow: "ci",
+      result: "PASS",
+      mode: "SUPPORT_DESIGNATION",
+      requiredJobs: ["support_designation"],
+    });
+    for (const fault of [
+      "foreign-candidate",
+      "missing-proof",
+      "failed-job",
+      "missing-product-job",
+    ]) {
+      const changed = structuredClone(needs);
+      if (fault === "foreign-candidate")
+        changed.support_designation.outputs.candidate = "a".repeat(40);
+      if (fault === "missing-proof")
+        delete changed.support_designation.outputs.artifact_id;
+      if (fault === "failed-job")
+        changed.support_designation.result = "failure";
+      if (fault === "missing-product-job") delete changed.candidate;
+      expect(() => requireCiJobs(changed, { eventName, ref, sha })).toThrow();
+    }
+    expect(() =>
+      requireCiJobs(needs, { eventName: "workflow_dispatch", ref, sha }),
+    ).toThrow();
+  });
+
   test("a release reuse verdict accepts only the original CI route and successful release obligations", () => {
     const needs = successfulNeeds("release");
     const required = [

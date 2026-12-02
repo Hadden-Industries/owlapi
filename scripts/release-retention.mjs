@@ -97,6 +97,8 @@ export function artifactStorage(inventory, now = Date.now()) {
 }
 
 const hold = (reason) => ({ eligibleIds: [], reason });
+const supportRetentionHold =
+  "Support-only CI produced no successor package. Existing artifacts are retained.";
 const validIdList = (ids) =>
   Array.isArray(ids) &&
   new Set(ids).size === ids.length &&
@@ -564,14 +566,17 @@ export async function reportReleaseRetention(
     true,
   );
   const proof = await qualifySuccessor(env);
-  const outcome = await readRetirementSnapshot({
-    client,
-    head: env.GITHUB_SHA,
-    ...authority,
-    proof,
-    now,
-    inventory,
-  });
+  const outcome =
+    proof.mode === "SUPPORT_DESIGNATION"
+      ? hold(supportRetentionHold)
+      : await readRetirementSnapshot({
+          client,
+          head: env.GITHUB_SHA,
+          ...authority,
+          proof,
+          now,
+          inventory,
+        });
   summary(
     "\nDry-run: " +
       outcome.reason +
@@ -621,6 +626,10 @@ export async function retireSupersededCandidates({
         proof.main.run.head_sha === head,
       "Different qualified successor from the upstream trigger",
     );
+  if (proof.mode === "SUPPORT_DESIGNATION") {
+    log(supportRetentionHold);
+    return [];
+  }
   assert.equal(proof.landed.commit, head);
   assert.equal(proof.source.run.repository.id, REPOSITORY_ID);
   return retireSelectedCandidates({

@@ -11,6 +11,9 @@ import { UBUNTU } from "./ubuntu-runner.mjs";
 
 const workflowPath = ".github/workflows/ci.yml";
 const requiredContext = "CI / required";
+export const supportCiJobName = "CI / support designation";
+export const supportCiUploadStep =
+  "Retain the support-only verification receipt";
 const actionsApp = 15368;
 const receiptSizeLimit = 64 * 1024;
 const pageLimit = 20;
@@ -170,6 +173,7 @@ export async function readDirectCiReceipt({
   sha,
   role,
   now = Date.now(),
+  allowSupportDesignation = false,
 }) {
   const { repositoryId } = context;
   const { run, check, job } = await readRequiredCiCheck({
@@ -178,11 +182,25 @@ export async function readDirectCiReceipt({
     sha,
     role,
   });
-  const pointer = await readReceiptPointer(read, check, {
-    role,
-    runId: run.id,
-    attempt: run.run_attempt,
-  });
+  let pointer;
+  try {
+    pointer = await readReceiptPointer(read, check, {
+      role,
+      runId: run.id,
+      attempt: run.run_attempt,
+    });
+  } catch (error) {
+    if (
+      allowSupportDesignation &&
+      role === "main" &&
+      run.event === "push" &&
+      run.head_branch === "main" &&
+      error.code === "CI_RECEIPT_NOTICE_ABSENT" &&
+      (await hasSupportDesignationUpload(read, run))
+    )
+      return { run, mode: "SUPPORT_DESIGNATION" };
+    throw error;
+  }
   const artifact = await read(`/actions/artifacts/${pointer.artifactId}`, {
     retryArtifact404: true,
   });
@@ -231,6 +249,42 @@ async function readAttemptJobs(read, runId, attempt) {
     }
   }
   throw new Error("CI attempt job inventory exceeds its read bound");
+}
+
+/** A support-only success can justify a retention hold without product evidence. */
+async function hasSupportDesignationUpload(read, run) {
+  const jobs = await readAttemptJobs(read, run.id, run.run_attempt);
+  const support = jobs.filter((job) => job.name === supportCiJobName);
+  const matrices = jobs.filter(
+    (job) => job.name === "CI / frozen consumer matrix",
+  );
+  const [job] = support;
+  const [matrix] = matrices;
+  if (
+    support.length !== 1 ||
+    matrices.length !== 1 ||
+    !successful(job) ||
+    matrix.status !== "completed" ||
+    matrix.conclusion !== "skipped" ||
+    matrix.run_id !== run.id ||
+    matrix.run_attempt !== run.run_attempt ||
+    matrix.head_sha !== run.head_sha
+  )
+    return false;
+  const uploads = job.steps?.filter(
+    (step) => step.name === supportCiUploadStep,
+  );
+  if (uploads?.length !== 1 || !successful(uploads[0])) return false;
+  assertNativeProducerJob(
+    job,
+    run,
+    {
+      checkRunId: Number(job.check_run_url?.split("/").at(-1)),
+      attempt: run.run_attempt,
+    },
+    UBUNTU.label,
+  );
+  return true;
 }
 
 /** Reopen the original successful attempt for each semantic producer role. */

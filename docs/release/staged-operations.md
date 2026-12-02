@@ -430,6 +430,20 @@ For pilot retirement, use only `verify` and keep the existing support designatio
 When GitHub classification changes, include the original `github` writer’s `runId`, `attempt` and controller `commit` in `classification-origin.json` so completion can check its acknowledged journal.
 Record the verified support and label values in `support-designation.json` when the operation completes.
 The pre-stable RC and promoted stable support designations have independent lifetimes.
+
+For a verified stable promotion, take the generated `support-designation.json` from the protected classification artifact.
+The verification job retains the proposal, its Sigstore signature, and `verify.json` together.
+Commit that exact file as the sole change to `docs/release/support-designation.json`.
+The classification coordinate identifies the completed run.
+The previous-record digest binds the proposal to the support record that run reviewed.
+For the PR and landed `main`, CI verifies the original job's upload and signature.
+It confirms the GitHub release and the live npm labels and tarball.
+It retains a separate support verification receipt.
+`CI / required` independently checks the exact Git diff from the trusted base.
+Product qualification and release reuse continue to require their own receipts.
+Candidate retirement holds existing artifacts until `main` has a qualified successor package.
+Legacy records, mixed changes, and manual full runs use the normal qualification path.
+
 A lost acknowledgement, third registry value or conflicting prior request requires reconciliation in signed history.
 Never recreate a version or move a signed release tag to repair publication.
 

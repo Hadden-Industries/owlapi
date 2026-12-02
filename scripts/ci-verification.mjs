@@ -19,6 +19,7 @@ import {
   readDirectCiRun,
 } from "./ci-receipt-origin.mjs";
 import {
+  productCiJobResults,
   requireSuccessfulJobs,
   requireCiJobs,
 } from "./require-job-success.mjs";
@@ -164,10 +165,11 @@ export const readJobInventory = async ({
 
 export const createVerificationReceipt = ({
   context,
-  needs,
+  needs: results,
   now = Date.now(),
   runtimeMatrix = FROZEN_RUNTIME_MATRIX,
 }) => {
+  const needs = productCiJobResults(results);
   requireSuccessfulJobs("ci", needs);
   const { event, snapshot } = context;
   requireFact(
@@ -263,10 +265,11 @@ function finishCiRecord(record, { context, needs, runtimeMatrix, evidence }) {
 /** Seed exact landed-main lineage after fresh FULL execution or verified ordinary reuse. */
 export const createMainQualification = ({
   context,
-  needs,
+  needs: results,
   now = Date.now(),
   runtimeMatrix = FROZEN_RUNTIME_MATRIX,
 }) => {
+  const needs = productCiJobResults(results);
   const accepted = requireCiJobs(needs, {
     eventName: context.eventName,
     ref: context.ref,
@@ -922,7 +925,13 @@ export async function selectExactMainRun({
   return run;
 }
 
-async function selectExactMainQualification({ context, base, read, now }) {
+async function selectExactMainQualification({
+  context,
+  base,
+  read,
+  now,
+  allowSupportDesignation,
+}) {
   const workflow = await baseWorkflow(context, base, read);
   if (ciQualificationSchemaVersion(workflow) === 7) {
     const selection = await readDirectCiReceipt({
@@ -931,6 +940,7 @@ async function selectExactMainQualification({ context, base, read, now }) {
       sha: base,
       role: "main",
       now,
+      allowSupportDesignation,
     });
     assertMainRun(selection.run, context, base, now, true);
     return { base, workflow, ...selection };
@@ -1246,7 +1256,7 @@ export async function verifyRetentionCi(options) {
     options.context.eventName === "schedule"
       ? null
       : retirementTrigger(options.context);
-  const result = await verifyProtectedMainCi(options);
+  const result = await verifyProtectedMainCi(options, true);
   if (trigger)
     requireFact(
       result.main.run.id === trigger.id &&
@@ -1257,16 +1267,19 @@ export async function verifyRetentionCi(options) {
   return result;
 }
 
-async function verifyProtectedMainCi({
-  context,
-  read,
-  downloadReceipt,
-  verifyPackage,
-  captureSources,
-  jobObservation,
-  runtimeMatrix = FROZEN_RUNTIME_MATRIX,
-  now = Date.now(),
-}) {
+async function verifyProtectedMainCi(
+  {
+    context,
+    read,
+    downloadReceipt,
+    verifyPackage,
+    captureSources,
+    jobObservation,
+    runtimeMatrix = FROZEN_RUNTIME_MATRIX,
+    now = Date.now(),
+  },
+  allowSupportDesignation = false,
+) {
   const started = performance.now();
   requireFact(
     context.ref === "refs/heads/main" &&
@@ -1293,7 +1306,12 @@ async function verifyProtectedMainCi({
     base: context.sha,
     read,
     now,
+    allowSupportDesignation,
   });
+  if (selection.mode === "SUPPORT_DESIGNATION") {
+    await checkHead();
+    return { mode: selection.mode, main: { run: selection.run } };
+  }
   const record = await downloadReceipt(selection);
   const result = await verifyExactMainQualification(
     {

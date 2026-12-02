@@ -9,6 +9,8 @@ import {
   selectVerificationProof,
   verifyBaseQualification,
   verifyIntegrationProof,
+  verifyReleaseCi,
+  verifyRetentionCi,
 } from "./ci-verification.mjs";
 import { consumerRuntimeRole } from "./ci-producer-bindings.mjs";
 import { consumerRuntimeFixture } from "./consumer-runtime-fixture.mjs";
@@ -419,11 +421,77 @@ function fixture() {
     receipt,
     prNative,
     calls,
+    read,
     responses,
     verifyPr,
     verifyBase,
   };
 }
+
+test("a support-only main check can pause retirement without qualifying a release", async () => {
+  const { main, read, responses } = fixture();
+  const { nativeCheck } = addNativeRun(responses, main, {}, 801);
+  nativeCheck.output.annotations_count = 0;
+  const run = responses.get(`/actions/runs/${main.runId}`);
+  const support = {
+    id: 901,
+    name: "CI / support designation",
+    run_id: run.id,
+    run_attempt: run.run_attempt,
+    head_sha: run.head_sha,
+    check_run_url: `https://api.github.com/repos/${REPOSITORY}/check-runs/822`,
+    runner_id: 53,
+    labels: [UBUNTU.label],
+    status: "completed",
+    conclusion: "success",
+    steps: [
+      {
+        name: "Retain the support-only verification receipt",
+        status: "completed",
+        conclusion: "success",
+      },
+    ],
+  };
+  responses.set(attemptPath(run.id, run.run_attempt), {
+    total_count: 2,
+    jobs: [
+      support,
+      {
+        ...support,
+        id: 902,
+        name: "CI / frozen consumer matrix",
+        conclusion: "skipped",
+      },
+    ],
+  });
+  responses.set("/branches/main", {
+    name: "main",
+    protected: true,
+    commit: { sha: main.sha },
+  });
+  const options = { read, now, runtimeMatrix };
+  await expect(
+    verifyRetentionCi({
+      ...options,
+      context: {
+        ...main,
+        eventName: "workflow_run",
+        event: { repository, action: "completed", workflow_run: run },
+      },
+    }),
+  ).resolves.toEqual({ mode: "SUPPORT_DESIGNATION", main: { run } });
+  await expect(
+    verifyReleaseCi({
+      ...options,
+      context: {
+        ...main,
+        eventName: "workflow_dispatch",
+        event: { repository },
+      },
+      allowSupportDesignation: true,
+    }),
+  ).rejects.toMatchObject({ code: "CI_RECEIPT_NOTICE_ABSENT" });
+});
 
 test("v7 PR FULL verifies despite renamed artifacts, shuffled original jobs and different upload clocks", async () => {
   const f = fixture();

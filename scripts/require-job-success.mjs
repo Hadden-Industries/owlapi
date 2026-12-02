@@ -76,6 +76,26 @@ const expectsCorpus = (needs) =>
   needs.release_dispatch?.outputs?.corpus_shadow === "true";
 const corpusResult = (needs) => (expectsCorpus(needs) ? "success" : "skipped");
 
+// The live gate adds admission without changing the historical product receipt inventory.
+export const CI_AGGREGATE_JOB_IDS = Object.freeze([
+  "support_designation",
+  ...REQUIRED_JOB_IDS.ci,
+]);
+
+export function productCiJobResults(needs) {
+  if (!needs || !Object.hasOwn(needs, "support_designation")) return needs;
+  if (
+    needs.support_designation?.result !== "success" ||
+    needs.support_designation.outputs?.qualified !== "false"
+  )
+    throw new Error(
+      "Product qualification requires a completed ordinary CI admission.",
+    );
+  const productJobs = { ...needs };
+  delete productJobs.support_designation;
+  return productJobs;
+}
+
 export const requireSuccessfulJobs = (workflow, needs) => {
   const required = REQUIRED_JOB_IDS[workflow];
   if (
@@ -142,7 +162,7 @@ const assertRuntimeCoverage = (
 };
 
 export const requireCiJobs = (
-  needs,
+  results,
   {
     eventName,
     ref,
@@ -153,6 +173,32 @@ export const requireCiJobs = (
     expectedWorkflow,
   } = {},
 ) => {
+  const support = results?.support_designation;
+  if (support?.outputs?.qualified === "true") {
+    const outputs = support.outputs;
+    const permitted =
+      (eventName === "pull_request" &&
+        /^refs\/pull\/[1-9]\d*\/merge$/u.test(ref)) ||
+      (eventName === "push" && ref === "refs/heads/main");
+    if (
+      !permitted ||
+      support.result !== "success" ||
+      !/^[a-f0-9]{40}$/u.test(sha) ||
+      outputs.candidate !== sha ||
+      !/^[1-9]\d*$/u.test(outputs.artifact_id ?? "") ||
+      !/^[a-f0-9]{64}$/u.test(outputs.artifact_digest ?? "") ||
+      Object.keys(results).length !== CI_AGGREGATE_JOB_IDS.length ||
+      REQUIRED_JOB_IDS.ci.some((id) => results[id]?.result !== "skipped")
+    )
+      throw new Error(
+        "Support designation CI requires its exact candidate, receipt and skipped product jobs.",
+      );
+    return {
+      mode: "SUPPORT_DESIGNATION",
+      requiredJobs: ["support_designation"],
+    };
+  }
+  const needs = productCiJobResults(results);
   if (needs?.verification?.outputs?.reuse !== "true") {
     const requiredJobs = requireSuccessfulJobs("ci", needs);
     // The receipt writer also binds these reports to its actual Git snapshot.
@@ -270,14 +316,20 @@ const valueAfter = (name) => {
 };
 
 const main = () => {
-  if (!FROZEN_RUNTIME_MATRIX)
-    throw new Error("Hosted aggregation requires the frozen runtime matrix.");
   const workflow = valueAfter("--workflow");
   const rawNeeds = process.env.REQUIRED_JOB_RESULTS_JSON;
   if (!rawNeeds) {
     throw new Error("REQUIRED_JOB_RESULTS_JSON is required.");
   }
   const needs = JSON.parse(rawNeeds);
+  if (
+    !FROZEN_RUNTIME_MATRIX &&
+    (workflow !== "ci" ||
+      needs?.support_designation?.outputs?.qualified !== "true")
+  )
+    throw new Error(
+      "Hosted product aggregation requires the frozen runtime matrix.",
+    );
   const mode = needs.release_admission?.outputs?.mode ?? "invalid";
   const expectedWorkflow =
     workflow === "ci" && needs.verification?.outputs?.reuse === "true"

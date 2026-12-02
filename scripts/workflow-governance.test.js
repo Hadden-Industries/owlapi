@@ -38,6 +38,42 @@ const mutateWorkflow = (fileName, mutate) => {
 describe("repository workflow governance", () => {
   test.each([
     [
+      "ci.yml",
+      ["jobs", "support_designation", "steps", 0, "with", "ref"],
+      "${{ github.sha }}",
+      /support admission must inspect the trusted base/u,
+    ],
+    [
+      "ci.yml",
+      ["jobs", "support_designation", "permissions", "contents"],
+      "write",
+      /support admission must inspect the trusted base/u,
+    ],
+    [
+      "ci.yml",
+      ["jobs", "runtime_matrix", "if"],
+      "false",
+      /only verified support admission may skip/u,
+    ],
+    [
+      "ci.yml",
+      ["jobs", "required", "steps", 1, "with", "ref"],
+      "${{ github.sha }}",
+      /required check must independently confirm/u,
+    ],
+    [
+      "ci.yml",
+      ["jobs", "required", "steps", 3, "if"],
+      "false",
+      /required check must independently confirm/u,
+    ],
+    [
+      "ci.yml",
+      ["jobs", "required", "steps", 0, "env", "SUPPORT_BASE"],
+      "${{ github.sha }}",
+      /required check must independently confirm/u,
+    ],
+    [
       "release.yml",
       ["jobs", "required", "outputs", "check_run_id"],
       "${{ github.run_id }}",
