@@ -1,8 +1,9 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import semver from "semver";
 import { normalizeLockedRegistryGraph } from "../util/third-party-evidence/lock-graph.mjs";
@@ -47,21 +48,34 @@ describe("development dependency security boundaries", () => {
     expect(vulnerable).toEqual([]);
   });
 
-  test("Jest resolves the registry replacement and no original deepmerge remains locked", () => {
-    const lock = JSON.parse(readFileSync(join(root, "package-lock.json")));
+  test("Jest resolves Deepmerge with the native patch pinned in the lockfile", () => {
+    const lock = JSON.parse(
+      readFileSync(join(root, "package-lock.json"), "utf8"),
+    );
+    const { patchedDependencies } = JSON.parse(
+      readFileSync(join(root, "package.json"), "utf8"),
+    );
     const entries = Object.entries(lock.packages).filter(
       ([path, entry]) =>
         entry.name === "deepmerge" || path.endsWith("/deepmerge"),
     );
+    const packagePath = requireJestConfig.resolve("deepmerge/package.json");
+    const { name, version } = JSON.parse(readFileSync(packagePath, "utf8"));
+    const location = relative(root, dirname(packagePath)).split(sep).join("/");
+
     expect(entries).toHaveLength(1);
-    expect(entries[0][1]).toMatchObject({
-      name: "@stackline/deepmerge",
-      version: "1.1.2",
-      dev: true,
+    expect(entries[0][0]).toBe(location);
+    expect(name).toBe("deepmerge");
+    expect(entries[0][1]).toMatchObject({ version, dev: true });
+    const path = patchedDependencies[`${name}@${version}`];
+    expect(path).toBeDefined();
+    const integrity = createHash("sha512")
+      .update(readFileSync(join(root, path)))
+      .digest("base64");
+    expect(entries[0][1].patched).toEqual({
+      path,
+      integrity: `sha512-${integrity}`,
     });
-    expect(requireJestConfig("deepmerge/package.json").name).toBe(
-      "@stackline/deepmerge",
-    );
   });
 
   test.each([

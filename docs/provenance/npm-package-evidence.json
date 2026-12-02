@@ -2488,6 +2488,69 @@
     {
       "archive": {
         "evidence": {
+          "bytes": 5145,
+          "kind": "ARCHIVE_INVENTORY",
+          "path": "blobs/sha256/c2/c29eb9837fceacd31c10da6566d91a3f68adbdfee8d48fd5abf95f5bee7bd0a9",
+          "sha256": "c29eb9837fceacd31c10da6566d91a3f68adbdfee8d48fd5abf95f5bee7bd0a9"
+        },
+        "state": "VERIFIED"
+      },
+      "artifactId": "110b5545606256303168abd627bbe733bd485742832d3d6714c6f04aaacabd80",
+      "integrity": "sha512-3sUqbMEc77XqpdNO7FRyRog+eW3ph+GYCbj+rK+uYyRMuwsVy0rMiVtPn+QJlKFvWP/1PYpapqYn0Me2knFn+A==",
+      "lockfileLicenses": [
+        "MIT"
+      ],
+      "name": "deepmerge",
+      "occurrencePaths": [
+        "node_modules/jest-config/node_modules/deepmerge"
+      ],
+      "provenance": {
+        "evidence": {
+          "bytes": 238,
+          "kind": "NPM_PROVENANCE",
+          "path": "blobs/sha256/7b/7b90b441b5f7bb1e488c1f5dba3702bae6f97752e8d990165cb06f22d7b74ec7",
+          "sha256": "7b90b441b5f7bb1e488c1f5dba3702bae6f97752e8d990165cb06f22d7b74ec7"
+        },
+        "state": "NOT_PUBLISHED"
+      },
+      "registrySignature": {
+        "evidence": {
+          "bytes": 518,
+          "kind": "REGISTRY_SIGNATURE",
+          "path": "blobs/sha256/a8/a863c191513fc917d663bc50fbfa7a5b465a275c1a93b0aea578819e348f240e",
+          "sha256": "a863c191513fc917d663bc50fbfa7a5b465a275c1a93b0aea578819e348f240e"
+        },
+        "publishedAt": "2023-03-16T22:58:56.511Z",
+        "signatures": [
+          {
+            "keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA",
+            "sig": "MEUCIQDN993WZ4bZkA9ji9rC0yXDb/eFJLDqMXftQaUQp3hA9AIgOqjV7vLLdNtIfYCLlcugHmhK6t3rgYR+AbGZf0GzGPI="
+          }
+        ],
+        "state": "VERIFIED"
+      },
+      "resolved": "https://registry.npmjs.org/deepmerge/-/deepmerge-4.3.1.tgz",
+      "scan": {
+        "evidence": {
+          "bytes": 45933,
+          "kind": "SCANCODE_FINDINGS",
+          "path": "blobs/sha256/73/736dc0fdfff81b34efb879636c042138a170cdbf8d4250060f96896b567d8c86",
+          "sha256": "736dc0fdfff81b34efb879636c042138a170cdbf8d4250060f96896b567d8c86"
+        },
+        "execution": {
+          "perFileTimeoutSeconds": 28800
+        },
+        "state": "VERIFIED"
+      },
+      "tarball": {
+        "bytes": 8452,
+        "sha256": "4003a0a348276a95543fa969f561f6b5968629acbbb59d66018dd23e7b8f1d5c"
+      },
+      "version": "4.3.1"
+    },
+    {
+      "archive": {
+        "evidence": {
           "bytes": 3708,
           "kind": "ARCHIVE_INVENTORY",
           "path": "blobs/sha256/0e/0e3c9e78310bc438648f8c528f38b374b89853446759c9d30ed30052483080ee",
@@ -7316,7 +7379,8 @@
       ],
       "name": "tar",
       "occurrencePaths": [
-        "node_modules/tar"
+        "node_modules/node-gyp/node_modules/tar",
+        "node_modules/pacote/node_modules/tar"
       ],
       "provenance": {
         "evidence": {
@@ -20918,7 +20982,8 @@
       ],
       "name": "yallist",
       "occurrencePaths": [
-        "node_modules/tar/node_modules/yallist"
+        "node_modules/node-gyp/node_modules/yallist",
+        "node_modules/pacote/node_modules/yallist"
       ],
       "provenance": {
         "evidence": {
@@ -21893,73 +21958,6 @@
         "sha256": "26b0d55dc7784e8046c12792c99cf548d0896c796f51d98998f16f02326f5523"
       },
       "version": "0.5.3"
-    },
-    {
-      "archive": {
-        "evidence": {
-          "bytes": 11960,
-          "kind": "ARCHIVE_INVENTORY",
-          "path": "blobs/sha256/a8/a8984b02cc772dea93dea21b7edc70edebcc8c34efc3a52a0596a4c753c9d3da",
-          "sha256": "a8984b02cc772dea93dea21b7edc70edebcc8c34efc3a52a0596a4c753c9d3da"
-        },
-        "state": "VERIFIED"
-      },
-      "artifactId": "848ccd03631f0ff7d933c0dd420af6a5634c03777b9ce41e1b7f4c035892410c",
-      "integrity": "sha512-jJIukhO8oDuqYZ/LEcnfB3gFem15gv+0jxSWVWad+c9bEP2pL5SzU2PAlQKHHGKw0qddTGpclgnZUaY3CMukxg==",
-      "lockfileLicenses": [
-        "MIT"
-      ],
-      "name": "@stackline/deepmerge",
-      "occurrencePaths": [
-        "node_modules/deepmerge"
-      ],
-      "provenance": {
-        "evidence": {
-          "bytes": 17396,
-          "kind": "NPM_PROVENANCE",
-          "path": "blobs/sha256/7b/7b190651cf5e7ef94e7f5e0fbeb7279e0ff8d46bdbc9c426c4a70cedb10631d8",
-          "sha256": "7b190651cf5e7ef94e7f5e0fbeb7279e0ff8d46bdbc9c426c4a70cedb10631d8"
-        },
-        "state": "VERIFIED"
-      },
-      "registrySignature": {
-        "evidence": {
-          "bytes": 780,
-          "kind": "REGISTRY_SIGNATURE",
-          "path": "blobs/sha256/4d/4d2f4d8ed858dc78a911acc408d02bbc3db8fe777ce7f186161fa44a199cf151",
-          "sha256": "4d2f4d8ed858dc78a911acc408d02bbc3db8fe777ce7f186161fa44a199cf151"
-        },
-        "publishedAt": "2026-11-04T21:24:17.792Z",
-        "signatures": [
-          {
-            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
-            "sig": "MEQCICCdmrjeZv+Aoz3hLbIifAs8ezbkQYXL6utgFZ4HlbtRAiBcmQun7FbOc9Ksr71KAIB0ITHMlCQbYKYH5Lbdl/IDMA=="
-          },
-          {
-            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
-            "sig": "MEQCIF57ehSUftJt11fiRAFeeF+cHN5G5tSg+px+I2K/N6oEAiAQiAw9O0UpB13DFiLFOguHc4kQ4uUKJoa94cPzm4xzqg=="
-          }
-        ],
-        "state": "VERIFIED"
-      },
-      "resolved": "https://registry.npmjs.org/@stackline/deepmerge/-/deepmerge-1.1.2.tgz",
-      "scan": {
-        "evidence": {
-          "bytes": 76838,
-          "kind": "SCANCODE_FINDINGS",
-          "path": "blobs/sha256/ed/edc738f7803f48857de730b1ac465278d101a138c90a088d61cff277bfe37830",
-          "sha256": "edc738f7803f48857de730b1ac465278d101a138c90a088d61cff277bfe37830"
-        },
-        "execution": {
-          "perFileTimeoutSeconds": 600
-        },
-        "state": "VERIFIED"
-      },
-      "tarball": {
-        "bytes": 65724,
-        "sha256": "d9aed7ee9b4f836b87332e7907b5fe6c840a743b7add44bb67b4b196c4bb6024"
-      },
-      "version": "1.1.2"
     },
     {
       "archive": {
@@ -29941,6 +29939,69 @@
         "sha256": "0bf4965e24b7a1fb84035480035642719189fcb0c29bfe66b5ca266c962706e4"
       },
       "version": "30.5.2"
+    },
+    {
+      "archive": {
+        "evidence": {
+          "bytes": 72895,
+          "kind": "ARCHIVE_INVENTORY",
+          "path": "blobs/sha256/37/37570de0e8ef66d40931564ed331da31bac794215e80bfe54fd5413df0630255",
+          "sha256": "37570de0e8ef66d40931564ed331da31bac794215e80bfe54fd5413df0630255"
+        },
+        "state": "VERIFIED"
+      },
+      "artifactId": "b8b3dc689df3ca9d6bb4d074c771f788b3fed541bfee0b53a78155aad87dfd9d",
+      "integrity": "sha512-iYroSHv/iVs5Bfy7uXCZVTye64oecqEETP3jvxksDcJlf8E3hreHYyhT+Qu7b+JgniditLaQbk4ZujNAnPEX9w==",
+      "lockfileLicenses": [
+        "BlueOak-1.0.0"
+      ],
+      "name": "tar",
+      "occurrencePaths": [
+        "node_modules/tar"
+      ],
+      "provenance": {
+        "evidence": {
+          "bytes": 16641,
+          "kind": "NPM_PROVENANCE",
+          "path": "blobs/sha256/83/83d6247cc0ce1b6dd5a6dbe92072e9a5b9fb1f6d7daebc2db4e6b5724541fe87",
+          "sha256": "83d6247cc0ce1b6dd5a6dbe92072e9a5b9fb1f6d7daebc2db4e6b5724541fe87"
+        },
+        "state": "VERIFIED"
+      },
+      "registrySignature": {
+        "evidence": {
+          "bytes": 518,
+          "kind": "REGISTRY_SIGNATURE",
+          "path": "blobs/sha256/67/674354deaf0ddc6b2eda2072c79be138d8f442cfffd5861af9efc70d9af3cfe3",
+          "sha256": "674354deaf0ddc6b2eda2072c79be138d8f442cfffd5861af9efc70d9af3cfe3"
+        },
+        "publishedAt": "2026-12-02T00:05:33.721Z",
+        "signatures": [
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEUCIQCSurmhysl6ywA6e1QMDyiPafBjM5W2XLGlTTb49preBQIgIGAfqpagiwY1u3n8f9VVunMk+SJVM3rJol/cLp6R+qA="
+          }
+        ],
+        "state": "VERIFIED"
+      },
+      "resolved": "https://registry.npmjs.org/tar/-/tar-8.0.5.tgz",
+      "scan": {
+        "evidence": {
+          "bytes": 419245,
+          "kind": "SCANCODE_FINDINGS",
+          "path": "blobs/sha256/ce/ce4322c05354723c2507112a5804d55800871ecdb64df889436a166d947a3074",
+          "sha256": "ce4322c05354723c2507112a5804d55800871ecdb64df889436a166d947a3074"
+        },
+        "execution": {
+          "perFileTimeoutSeconds": 28800
+        },
+        "state": "VERIFIED"
+      },
+      "tarball": {
+        "bytes": 705966,
+        "sha256": "0105d40ba4e9add00bff55c5f55cfad7a678b8f614dcb4af59c04078d96f41c3"
+      },
+      "version": "8.0.5"
     },
     {
       "archive": {
@@ -43494,6 +43555,12 @@
       "sha256": "371d0689a8d552e2488aa80dffe7a31f1d19898261d8cd1c5b238bd758daefef"
     },
     {
+      "bytes": 72895,
+      "kind": "ARCHIVE_INVENTORY",
+      "path": "blobs/sha256/37/37570de0e8ef66d40931564ed331da31bac794215e80bfe54fd5413df0630255",
+      "sha256": "37570de0e8ef66d40931564ed331da31bac794215e80bfe54fd5413df0630255"
+    },
+    {
       "bytes": 16430,
       "kind": "ARCHIVE_INVENTORY",
       "path": "blobs/sha256/37/3771fabf03f1fb8d3f6118bc7069340e4208a6150e3e9ba1bd23748584606fa3",
@@ -45228,12 +45295,6 @@
       "sha256": "a8587d3caee2e59ea4da55e505f34c05cb3c8d1bb0604760fa70a9d064d2dae4"
     },
     {
-      "bytes": 11960,
-      "kind": "ARCHIVE_INVENTORY",
-      "path": "blobs/sha256/a8/a8984b02cc772dea93dea21b7edc70edebcc8c34efc3a52a0596a4c753c9d3da",
-      "sha256": "a8984b02cc772dea93dea21b7edc70edebcc8c34efc3a52a0596a4c753c9d3da"
-    },
-    {
       "bytes": 5620,
       "kind": "ARCHIVE_INVENTORY",
       "path": "blobs/sha256/a9/a903ea3ba3bfdb79b0d6563365f469e37af98314ffecbbe473d2c76a3598e3fd",
@@ -45586,6 +45647,12 @@
       "kind": "ARCHIVE_INVENTORY",
       "path": "blobs/sha256/c1/c195f58404f7d63df978f514f3be16c2990d4e0f1fc38fefcd381e4586981a70",
       "sha256": "c195f58404f7d63df978f514f3be16c2990d4e0f1fc38fefcd381e4586981a70"
+    },
+    {
+      "bytes": 5145,
+      "kind": "ARCHIVE_INVENTORY",
+      "path": "blobs/sha256/c2/c29eb9837fceacd31c10da6566d91a3f68adbdfee8d48fd5abf95f5bee7bd0a9",
+      "sha256": "c29eb9837fceacd31c10da6566d91a3f68adbdfee8d48fd5abf95f5bee7bd0a9"
     },
     {
       "bytes": 3812,
@@ -48552,12 +48619,6 @@
       "sha256": "7a195b2d24315f70627acf6eee2fa5ee54aec24383705feb668b7e7a7276e1c3"
     },
     {
-      "bytes": 17396,
-      "kind": "NPM_PROVENANCE",
-      "path": "blobs/sha256/7b/7b190651cf5e7ef94e7f5e0fbeb7279e0ff8d46bdbc9c426c4a70cedb10631d8",
-      "sha256": "7b190651cf5e7ef94e7f5e0fbeb7279e0ff8d46bdbc9c426c4a70cedb10631d8"
-    },
-    {
       "bytes": 238,
       "kind": "NPM_PROVENANCE",
       "path": "blobs/sha256/7b/7b3c635f798ccf9a3ba969c921c59f2ead797a64d63074ba183f039aba36bc48",
@@ -48568,6 +48629,12 @@
       "kind": "NPM_PROVENANCE",
       "path": "blobs/sha256/7b/7b7656b8986284e8fa85f347609cb6054836c5674d3295984d31955796da6eea",
       "sha256": "7b7656b8986284e8fa85f347609cb6054836c5674d3295984d31955796da6eea"
+    },
+    {
+      "bytes": 238,
+      "kind": "NPM_PROVENANCE",
+      "path": "blobs/sha256/7b/7b90b441b5f7bb1e488c1f5dba3702bae6f97752e8d990165cb06f22d7b74ec7",
+      "sha256": "7b90b441b5f7bb1e488c1f5dba3702bae6f97752e8d990165cb06f22d7b74ec7"
     },
     {
       "bytes": 17114,
@@ -48694,6 +48761,12 @@
       "kind": "NPM_PROVENANCE",
       "path": "blobs/sha256/83/839ae61649c254cd922b908f51423182c7144cb9426ee429d3a3015e94338870",
       "sha256": "839ae61649c254cd922b908f51423182c7144cb9426ee429d3a3015e94338870"
+    },
+    {
+      "bytes": 16641,
+      "kind": "NPM_PROVENANCE",
+      "path": "blobs/sha256/83/83d6247cc0ce1b6dd5a6dbe92072e9a5b9fb1f6d7daebc2db4e6b5724541fe87",
+      "sha256": "83d6247cc0ce1b6dd5a6dbe92072e9a5b9fb1f6d7daebc2db4e6b5724541fe87"
     },
     {
       "bytes": 238,
@@ -51078,6 +51151,12 @@
       "sha256": "1fa6ee8bb95a81ae3d73a5bd074a3ac380ffec13697051063ca1a601921b91db"
     },
     {
+      "bytes": 5682,
+      "kind": "PACKAGE_EVIDENCE_FILE",
+      "path": "blobs/sha256/20/202430923abee498512b2f9cbab686a1e7d64759314a503ca0d5aaa29007fc0f",
+      "sha256": "202430923abee498512b2f9cbab686a1e7d64759314a503ca0d5aaa29007fc0f"
+    },
+    {
       "bytes": 731,
       "kind": "PACKAGE_EVIDENCE_FILE",
       "path": "blobs/sha256/20/2034cce3b6fafcddd642c4175e01d3ddfc332a53b9f20fdc46b1466dc89ac469",
@@ -52116,12 +52195,6 @@
       "sha256": "6178bf3a45f28ad836af3b0ca8811143a6c360ad62a5f0798b294565612cdac1"
     },
     {
-      "bytes": 17960,
-      "kind": "PACKAGE_EVIDENCE_FILE",
-      "path": "blobs/sha256/61/61a108d7df26a40de4537f69508c83be5a234a288cde69bd222eba254c1b6c61",
-      "sha256": "61a108d7df26a40de4537f69508c83be5a234a288cde69bd222eba254c1b6c61"
-    },
-    {
       "bytes": 34774,
       "kind": "PACKAGE_EVIDENCE_FILE",
       "path": "blobs/sha256/61/61a6b16951ca3fc088369f9c54e92a391fb98a0f7a8cf616f6b67080ad11bae0",
@@ -52330,6 +52403,12 @@
       "kind": "PACKAGE_EVIDENCE_FILE",
       "path": "blobs/sha256/6c/6cb0631f71c7749763fd3dd1d5bee52dd1070ec17f2edc1710079ad070bd2fbd",
       "sha256": "6cb0631f71c7749763fd3dd1d5bee52dd1070ec17f2edc1710079ad070bd2fbd"
+    },
+    {
+      "bytes": 1116,
+      "kind": "PACKAGE_EVIDENCE_FILE",
+      "path": "blobs/sha256/6c/6cfc4687cb2f2d86f4a77e6b526290d3878e5e512f3fec2f4cb36a9cb36f798b",
+      "sha256": "6cfc4687cb2f2d86f4a77e6b526290d3878e5e512f3fec2f4cb36a9cb36f798b"
     },
     {
       "bytes": 254,
@@ -52636,12 +52715,6 @@
       "kind": "PACKAGE_EVIDENCE_FILE",
       "path": "blobs/sha256/83/830fccd0d0e78b1607c2018c774bc2e857521035d5f481a59af9249c52fce532",
       "sha256": "830fccd0d0e78b1607c2018c774bc2e857521035d5f481a59af9249c52fce532"
-    },
-    {
-      "bytes": 637,
-      "kind": "PACKAGE_EVIDENCE_FILE",
-      "path": "blobs/sha256/83/8328a4e80cfe9f0e6ca18748aee98c343fb473a8f157902d25064d6e26855b35",
-      "sha256": "8328a4e80cfe9f0e6ca18748aee98c343fb473a8f157902d25064d6e26855b35"
     },
     {
       "bytes": 2566,
@@ -53098,12 +53171,6 @@
       "kind": "PACKAGE_EVIDENCE_FILE",
       "path": "blobs/sha256/a0/a07bc24468b9654ce76a547d47a2db282d07733b715db4c73a98bd63961f9550",
       "sha256": "a07bc24468b9654ce76a547d47a2db282d07733b715db4c73a98bd63961f9550"
-    },
-    {
-      "bytes": 1098,
-      "kind": "PACKAGE_EVIDENCE_FILE",
-      "path": "blobs/sha256/a0/a0c02bc804b9712284ed4047f865a6d5439ab05d5612575db77a077a5a919ffe",
-      "sha256": "a0c02bc804b9712284ed4047f865a6d5439ab05d5612575db77a077a5a919ffe"
     },
     {
       "bytes": 533,
@@ -55752,12 +55819,6 @@
       "sha256": "4d216792b552ca522cb1c4dbdca983cf6d4b952e72922f74b3a9792ec31f09b1"
     },
     {
-      "bytes": 780,
-      "kind": "REGISTRY_SIGNATURE",
-      "path": "blobs/sha256/4d/4d2f4d8ed858dc78a911acc408d02bbc3db8fe777ce7f186161fa44a199cf151",
-      "sha256": "4d2f4d8ed858dc78a911acc408d02bbc3db8fe777ce7f186161fa44a199cf151"
-    },
-    {
       "bytes": 518,
       "kind": "REGISTRY_SIGNATURE",
       "path": "blobs/sha256/4d/4d3c8ad6317eb7e88ab486cdbe8d55e477aeb659ac0a9dff8a2de4b1c18e0877",
@@ -56122,6 +56183,12 @@
       "kind": "REGISTRY_SIGNATURE",
       "path": "blobs/sha256/66/66dce62a6e04fb8f55bb026b2ce3fbf9ff44e96ed1f0ae7a1163dad355743349",
       "sha256": "66dce62a6e04fb8f55bb026b2ce3fbf9ff44e96ed1f0ae7a1163dad355743349"
+    },
+    {
+      "bytes": 518,
+      "kind": "REGISTRY_SIGNATURE",
+      "path": "blobs/sha256/67/674354deaf0ddc6b2eda2072c79be138d8f442cfffd5861af9efc70d9af3cfe3",
+      "sha256": "674354deaf0ddc6b2eda2072c79be138d8f442cfffd5861af9efc70d9af3cfe3"
     },
     {
       "bytes": 518,
@@ -57184,6 +57251,12 @@
       "kind": "REGISTRY_SIGNATURE",
       "path": "blobs/sha256/a7/a7e572dd32826206033df1b9e42d9a64ce937859ca422c5ebec03863447c1f99",
       "sha256": "a7e572dd32826206033df1b9e42d9a64ce937859ca422c5ebec03863447c1f99"
+    },
+    {
+      "bytes": 518,
+      "kind": "REGISTRY_SIGNATURE",
+      "path": "blobs/sha256/a8/a863c191513fc917d663bc50fbfa7a5b465a275c1a93b0aea578819e348f240e",
+      "sha256": "a863c191513fc917d663bc50fbfa7a5b465a275c1a93b0aea578819e348f240e"
     },
     {
       "bytes": 780,
@@ -60504,6 +60577,12 @@
       "sha256": "7369dc9fae8dfde652ab4a562244e8d2bdd71c84eb812c9f1dec5f52d1102bdd"
     },
     {
+      "bytes": 45933,
+      "kind": "SCANCODE_FINDINGS",
+      "path": "blobs/sha256/73/736dc0fdfff81b34efb879636c042138a170cdbf8d4250060f96896b567d8c86",
+      "sha256": "736dc0fdfff81b34efb879636c042138a170cdbf8d4250060f96896b567d8c86"
+    },
+    {
       "bytes": 16888,
       "kind": "SCANCODE_FINDINGS",
       "path": "blobs/sha256/73/73788e65edaa2c904db974264561cfc57ddb7d600e7fe79676decace1020e776",
@@ -61914,6 +61993,12 @@
       "sha256": "ce36451fe67f24252d98e4929e4761ee90b515994e986943bb44125f4427ec93"
     },
     {
+      "bytes": 419245,
+      "kind": "SCANCODE_FINDINGS",
+      "path": "blobs/sha256/ce/ce4322c05354723c2507112a5804d55800871ecdb64df889436a166d947a3074",
+      "sha256": "ce4322c05354723c2507112a5804d55800871ecdb64df889436a166d947a3074"
+    },
+    {
       "bytes": 60501,
       "kind": "SCANCODE_FINDINGS",
       "path": "blobs/sha256/ce/ce4ef136adc2d6f828a0d3c1d01922d20d4295bf24d37c17b1b5ea5be9967d79",
@@ -62388,12 +62473,6 @@
       "sha256": "edae708ff73a3c038d821b8c2a0db42f3b4538a063bdb28b742a30625872e708"
     },
     {
-      "bytes": 76838,
-      "kind": "SCANCODE_FINDINGS",
-      "path": "blobs/sha256/ed/edc738f7803f48857de730b1ac465278d101a138c90a088d61cff277bfe37830",
-      "sha256": "edc738f7803f48857de730b1ac465278d101a138c90a088d61cff277bfe37830"
-    },
-    {
       "bytes": 59698,
       "kind": "SCANCODE_FINDINGS",
       "path": "blobs/sha256/ee/ee13bee650f4cf6052b3b3da72b2fe13650b4bf92d192fd406eae33f02335ef8",
@@ -62670,14 +62749,14 @@
       "sha256": "ffbc20b0fff385f75b337760bd14b7fd66380c9e0ff5b0186a65f08255c279e9"
     }
   ],
-  "corpusRoot": "ce502c9d9c2d932a9a75ee4a0bc0455b5ba37d97bcabfa2545cc1804e8046a18",
+  "corpusRoot": "ea293224203303ccf33f56dee058d7f805d5f6c397e7b62fd289250f947e005b",
   "generatedBy": {
     "path": "util/acquire-npm-package-evidence.mjs",
     "version": "1.0.0"
   },
   "lockfile": {
     "path": "package-lock.json",
-    "sha256": "bd152a6d496cf961e1082b101e504bd503bd2bfce32dfca109d9cc53cfb6142c",
+    "sha256": "de1a55d1a1a64da43d5fad2b78e65775e09800cf0e9253ad799404fb80f1adda",
     "version": 4
   },
   "occurrences": [
@@ -66480,18 +66559,6 @@
       }
     },
     {
-      "artifactId": "848ccd03631f0ff7d933c0dd420af6a5634c03777b9ce41e1b7f4c035892410c",
-      "dependencyName": "deepmerge",
-      "dependencyPath": "node_modules/deepmerge",
-      "development": true,
-      "optional": false,
-      "platformSelectors": {
-        "cpu": [],
-        "libc": [],
-        "os": []
-      }
-    },
-    {
       "artifactId": "db0a37dd0604647b8fabdd5c5f6942ee078751a414195acb8829c9f9c023b1bf",
       "dependencyName": "dependency-cruiser",
       "dependencyPath": "node_modules/dependency-cruiser",
@@ -67805,6 +67872,18 @@
       "artifactId": "b8630654a78ff43a16dcb8f584aaf98c511d9305030d0a5cf33a348e3eb45ecd",
       "dependencyName": "jest-config",
       "dependencyPath": "node_modules/jest-config",
+      "development": true,
+      "optional": false,
+      "platformSelectors": {
+        "cpu": [],
+        "libc": [],
+        "os": []
+      }
+    },
+    {
+      "artifactId": "110b5545606256303168abd627bbe733bd485742832d3d6714c6f04aaacabd80",
+      "dependencyName": "deepmerge",
+      "dependencyPath": "node_modules/jest-config/node_modules/deepmerge",
       "development": true,
       "optional": false,
       "platformSelectors": {
@@ -69551,6 +69630,18 @@
       }
     },
     {
+      "artifactId": "2936823cd5728d0700c9162b98feec66aa0cd518604320f718588bad7b55e54d",
+      "dependencyName": "tar",
+      "dependencyPath": "node_modules/node-gyp/node_modules/tar",
+      "development": true,
+      "optional": false,
+      "platformSelectors": {
+        "cpu": [],
+        "libc": [],
+        "os": []
+      }
+    },
+    {
       "artifactId": "7157babf8c6313ab8d5c24bf21cd1fcdee1c0b9c769b6d08356e7308c40471e2",
       "dependencyName": "undici",
       "dependencyPath": "node_modules/node-gyp/node_modules/undici",
@@ -69566,6 +69657,18 @@
       "artifactId": "95ef2c36d516fac102eda6472fdc4c49eca50288de32abfc1c21a9dd55b4cea8",
       "dependencyName": "which",
       "dependencyPath": "node_modules/node-gyp/node_modules/which",
+      "development": true,
+      "optional": false,
+      "platformSelectors": {
+        "cpu": [],
+        "libc": [],
+        "os": []
+      }
+    },
+    {
+      "artifactId": "7f2b67ec9289b51bc6b9324d2bf769802ffda2095803ed5c072e2df6118a31f8",
+      "dependencyName": "yallist",
+      "dependencyPath": "node_modules/node-gyp/node_modules/yallist",
       "development": true,
       "optional": false,
       "platformSelectors": {
@@ -69854,6 +69957,30 @@
       "artifactId": "e9fcc78bfcb92d618dea136cb5f7914a5620355996a25f1131c146a3eb6c678c",
       "dependencyName": "pacote",
       "dependencyPath": "node_modules/pacote",
+      "development": true,
+      "optional": false,
+      "platformSelectors": {
+        "cpu": [],
+        "libc": [],
+        "os": []
+      }
+    },
+    {
+      "artifactId": "2936823cd5728d0700c9162b98feec66aa0cd518604320f718588bad7b55e54d",
+      "dependencyName": "tar",
+      "dependencyPath": "node_modules/pacote/node_modules/tar",
+      "development": true,
+      "optional": false,
+      "platformSelectors": {
+        "cpu": [],
+        "libc": [],
+        "os": []
+      }
+    },
+    {
+      "artifactId": "7f2b67ec9289b51bc6b9324d2bf769802ffda2095803ed5c072e2df6118a31f8",
+      "dependencyName": "yallist",
+      "dependencyPath": "node_modules/pacote/node_modules/yallist",
       "development": true,
       "optional": false,
       "platformSelectors": {
@@ -70931,7 +71058,7 @@
       }
     },
     {
-      "artifactId": "2936823cd5728d0700c9162b98feec66aa0cd518604320f718588bad7b55e54d",
+      "artifactId": "b8b3dc689df3ca9d6bb4d074c771f788b3fed541bfee0b53a78155aad87dfd9d",
       "dependencyName": "tar",
       "dependencyPath": "node_modules/tar",
       "development": true,
@@ -70946,18 +71073,6 @@
       "artifactId": "4ae40f125ccb8c36260576219c38e9f3446505e3ee0f082211d0a57e4b29f767",
       "dependencyName": "tar-stream",
       "dependencyPath": "node_modules/tar-stream",
-      "development": true,
-      "optional": false,
-      "platformSelectors": {
-        "cpu": [],
-        "libc": [],
-        "os": []
-      }
-    },
-    {
-      "artifactId": "7f2b67ec9289b51bc6b9324d2bf769802ffda2095803ed5c072e2df6118a31f8",
-      "dependencyName": "yallist",
-      "dependencyPath": "node_modules/tar/node_modules/yallist",
       "development": true,
       "optional": false,
       "platformSelectors": {
@@ -71533,14 +71648,14 @@
   ],
   "schemaVersion": 1,
   "summary": {
-    "archiveVerifiedCount": 682,
-    "artifactCount": 682,
-    "blobCount": 3364,
-    "occurrenceCount": 707,
-    "provenanceNotPublishedCount": 478,
+    "archiveVerifiedCount": 683,
+    "artifactCount": 683,
+    "blobCount": 3367,
+    "occurrenceCount": 710,
+    "provenanceNotPublishedCount": 479,
     "provenanceVerifiedCount": 204,
-    "registrySignatureVerifiedCount": 682,
-    "retainedBytes": 135869344,
-    "scanVerifiedCount": 682
+    "registrySignatureVerifiedCount": 683,
+    "retainedBytes": 136310606,
+    "scanVerifiedCount": 683
   }
 }
