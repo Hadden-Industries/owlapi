@@ -38,11 +38,13 @@ describe("required workflow aggregation", () => {
       outputs: {
         qualified: "true",
         candidate: sha,
+        producing_attempt: "2",
         artifact_id: "731",
         artifact_digest: "7".repeat(64),
       },
     };
-    expect(requireCiJobs(needs, { eventName, ref, sha })).toEqual({
+    const context = { eventName, ref, sha, runAttempt: 2 };
+    expect(requireCiJobs(needs, context)).toEqual({
       mode: "SUPPORT_DESIGNATION",
       requiredJobs: ["support_designation"],
     });
@@ -60,6 +62,7 @@ describe("required workflow aggregation", () => {
           GITHUB_EVENT_NAME: eventName,
           GITHUB_REF: ref,
           GITHUB_SHA: sha,
+          GITHUB_RUN_ATTEMPT: "2",
           OWLAPI_RUNTIME_MATRIX: "",
           REQUIRED_JOB_RESULTS_JSON: JSON.stringify(needs),
         },
@@ -85,11 +88,23 @@ describe("required workflow aggregation", () => {
       if (fault === "failed-job")
         changed.support_designation.result = "failure";
       if (fault === "missing-product-job") delete changed.candidate;
-      expect(() => requireCiJobs(changed, { eventName, ref, sha })).toThrow();
+      expect(() => requireCiJobs(changed, context)).toThrow();
     }
     expect(() =>
-      requireCiJobs(needs, { eventName: "workflow_dispatch", ref, sha }),
+      requireCiJobs(needs, { ...context, eventName: "workflow_dispatch" }),
     ).toThrow();
+
+    expect(() => requireCiJobs(needs, { ...context, runAttempt: 1 })).toThrow(
+      "fresh release evidence",
+    );
+    const rerun = { ...context, runAttempt: 3 };
+    expect(() => requireCiJobs(needs, rerun)).toThrow("fresh release evidence");
+    expect(() =>
+      requireCiJobs(needs, { ...rerun, refreshedSupportAttempt: "2" }),
+    ).toThrow("fresh release evidence");
+    expect(
+      requireCiJobs(needs, { ...rerun, refreshedSupportAttempt: "3" }).mode,
+    ).toBe("SUPPORT_DESIGNATION");
   });
 
   test("a release reuse verdict accepts only the original CI route and successful release obligations", () => {

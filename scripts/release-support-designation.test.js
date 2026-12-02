@@ -77,3 +77,29 @@ test("a mismatched immutable release or missing stable designation cannot genera
     /release/u,
   );
 });
+
+test("the proposal signer requires the native protected-ref flag", async () => {
+  const proposal =
+    classification.supportDesignationFromReceipt(verifiedPromotion());
+  const observed = [];
+  const sign = async (value) => {
+    observed.push(value);
+    return { signed: true };
+  };
+  await expect(
+    classification.signSupportDesignation(
+      proposal,
+      { GITHUB_REF_PROTECTED: "false" },
+      sign,
+    ),
+  ).rejects.toThrow("Support designation signing requires protected main");
+  expect(observed).toEqual([]);
+  const signed = await classification.signSupportDesignation(
+    proposal,
+    { GITHUB_REF_PROTECTED: "true" },
+    sign,
+  );
+  expect(signed.signature).toEqual({ signed: true });
+  expect(observed).toEqual([signed.bytes]);
+  expect(JSON.parse(signed.bytes)).toEqual(proposal);
+});

@@ -41,6 +41,15 @@ const id = /^[1-9]\d{0,15}$/u;
 const attemptNumber = /^[1-9]\d{0,2}$/u;
 const sameRepository = (repository) =>
   repository?.id === REPOSITORY_ID && repository.full_name === REPOSITORY;
+const signedReleaseFields = [
+  "schemaVersion",
+  "stable",
+  "releaseId",
+  "tagObject",
+  "source",
+  "tarballSha256",
+  "tags",
+];
 
 /** Use the event's exact candidate and base. Unrelated or manual events use full CI. */
 export function supportComparison(env, event) {
@@ -152,15 +161,64 @@ export function readSupportDesignationChange({ base, candidate, head }, git) {
   const candidateBytes = git("cat-file", "blob", candidateBlob);
   const baseBytes = git("cat-file", "blob", baseBlob);
   const designation = JSON.parse(candidateBytes);
+  if (!Object.hasOwn(designation, "classificationVerification")) return null;
+  const previous = JSON.parse(baseBytes);
   if (
-    !Object.hasOwn(designation, "classificationVerification") ||
     isDeepStrictEqual(
       designation.classificationVerification,
-      JSON.parse(baseBytes).classificationVerification,
+      previous.classificationVerification,
     )
-  )
+  ) {
+    assert.ok(
+      signedReleaseFields.every((field) =>
+        isDeepStrictEqual(designation[field], previous[field]),
+      ),
+      "A changed release identity requires a new or removed classification verification",
+    );
     return null;
+  }
   return { baseBytes, candidateBytes, designation };
+}
+
+function fetchSupportCommit(git, commit) {
+  git(
+    "fetch",
+    "--no-tags",
+    "--no-write-fetch-head",
+    "--depth=1",
+    REPOSITORY_GIT_URL,
+    commit,
+  );
+}
+
+class SupportGitLookupError extends Error {
+  constructor(cause) {
+    super("Unable to resolve the exact Git support change", { cause });
+    this.status = cause.status;
+  }
+}
+
+/** Unavailable preliminary Git observations select ordinary CI. */
+export function readCiSupportChange(
+  comparison,
+  git,
+  { preliminary = false } = {},
+) {
+  if (!comparison) return null;
+  const query = (...args) => {
+    try {
+      return git(...args);
+    } catch (error) {
+      throw new SupportGitLookupError(error);
+    }
+  };
+  try {
+    fetchSupportCommit(query, comparison.candidate);
+    return readSupportDesignationChange(comparison, query);
+  } catch (error) {
+    if (preliminary && error instanceof SupportGitLookupError) return null;
+    throw error;
+  }
 }
 
 /** Independently verify the originating run, archive, candidate preimage, and live release. */
@@ -194,8 +252,9 @@ export async function verifySupportDesignationChange({
 
   // The run's branch label cannot by itself prove a trusted Git ancestry.
   if (proof.controller !== base) {
+    // GitHub attaches changed-file patches only to the first comparison page.
     const lineage = await client.read(
-      `/compare/${proof.controller}...${base}?per_page=1`,
+      `/compare/${proof.controller}...${base}?per_page=1&page=2`,
     );
     assert.ok(
       lineage.status === "ahead" &&
@@ -302,7 +361,19 @@ export async function verifySupportDesignationChange({
     },
     "Support designation differs from the settled classification",
   );
+  await verifySupportPublication(designation, client, readRegistry);
+  return {
+    checkRunId: Number(job.check_run_url.split("/").at(-1)),
+    artifactId: artifact.id,
+    artifactDigest: artifact.digest,
+  };
+}
 
+async function verifySupportPublication(
+  designation,
+  client,
+  readRegistry = readPublicRegistry,
+) {
   const { release, tag, packageAsset, metadata } = await verifyPublishedSupport(
     designation,
     {
@@ -338,11 +409,31 @@ export async function verifySupportDesignationChange({
     retainedSha256: designation.tarballSha256,
     integrity: metadata.dist.integrity,
   });
-  return {
-    checkRunId: Number(job.check_run_url.split("/").at(-1)),
-    artifactId: artifact.id,
-    artifactDigest: artifact.digest,
-  };
+}
+
+function ciAttempt(value) {
+  const attempt = Number(value);
+  assert.ok(
+    typeof value === "string" &&
+      String(attempt) === value &&
+      Number.isSafeInteger(attempt) &&
+      attempt > 0,
+    "Invalid support CI attempt",
+  );
+  return attempt;
+}
+
+/** A partial rerun inherits proof only after reading publication state again. */
+export async function refreshSupportPublication(
+  designation,
+  { currentAttempt, producingAttempt, client, readRegistry },
+) {
+  const current = ciAttempt(currentAttempt);
+  const producing = ciAttempt(producingAttempt);
+  assert.ok(producing <= current, "Support proof belongs to a later attempt");
+  if (producing === current) return null;
+  await verifySupportPublication(designation, client, readRegistry);
+  return current;
 }
 
 async function main(env = process.env, mode = process.argv[2]) {
@@ -359,29 +450,19 @@ async function main(env = process.env, mode = process.argv[2]) {
       maxBuffer: 1024 * 1024,
       windowsHide: true,
     });
-  const fetchCommit = (commit) =>
-    git(
-      "fetch",
-      "--no-tags",
-      "--no-write-fetch-head",
-      "--depth=1",
-      REPOSITORY_GIT_URL,
-      commit,
-    );
-  if (comparison) fetchCommit(comparison.candidate);
-  const change = comparison && readSupportDesignationChange(comparison, git);
+  const change = readCiSupportChange(comparison, git, {
+    preliminary: mode === "--select-change",
+  });
   if (mode === "--select-change") {
     appendFileSync(env.GITHUB_OUTPUT, `selected=${Boolean(change)}\n`);
     return;
   }
-  if (mode === "--check-change") {
-    assert.ok(
-      change,
+  if (!change) {
+    assert.notEqual(
+      mode,
+      "--check-change",
       "Support admission requires the exact one-file Git change",
     );
-    return;
-  }
-  if (!change) {
     appendFileSync(env.GITHUB_OUTPUT, "qualified=false\n");
     return;
   }
@@ -389,12 +470,29 @@ async function main(env = process.env, mode = process.argv[2]) {
     repository: REPOSITORY,
     token: env.GH_TOKEN,
   });
+  if (mode === "--check-change") {
+    const refreshedAttempt = await refreshSupportPublication(
+      change.designation,
+      {
+        currentAttempt: env.GITHUB_RUN_ATTEMPT,
+        producingAttempt: env.SUPPORT_PRODUCING_ATTEMPT,
+        client,
+      },
+    );
+    if (refreshedAttempt)
+      appendFileSync(
+        env.GITHUB_OUTPUT,
+        `refreshed_attempt=${refreshedAttempt}\n`,
+      );
+    return;
+  }
+  const runAttempt = ciAttempt(env.GITHUB_RUN_ATTEMPT);
   const origin = await verifySupportDesignationChange({
     base: comparison.base,
     change,
     client,
     readBlob: (controller, path) => {
-      if (controller !== comparison.base) fetchCommit(controller);
+      if (controller !== comparison.base) fetchSupportCommit(git, controller);
       return readControllerBlob(controller, path);
     },
   });
@@ -407,6 +505,7 @@ async function main(env = process.env, mode = process.argv[2]) {
         kind: "SUPPORT_DESIGNATION",
         candidate: comparison.candidate,
         base: comparison.base,
+        runAttempt,
         recordSha256: sha256Buffer(change.candidateBytes),
         classificationVerification: {
           ...change.designation.classificationVerification,
@@ -420,7 +519,7 @@ async function main(env = process.env, mode = process.argv[2]) {
   );
   appendFileSync(
     env.GITHUB_OUTPUT,
-    `qualified=true\ncandidate=${comparison.candidate}\n`,
+    `qualified=true\ncandidate=${comparison.candidate}\nproducing_attempt=${runAttempt}\n`,
   );
 }
 

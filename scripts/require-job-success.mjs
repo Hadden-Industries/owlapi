@@ -169,6 +169,7 @@ export const requireCiJobs = (
     runId,
     runAttempt,
     sha,
+    refreshedSupportAttempt,
     runtimeMatrix = FROZEN_RUNTIME_MATRIX,
     expectedWorkflow,
   } = {},
@@ -176,6 +177,7 @@ export const requireCiJobs = (
   const support = results?.support_designation;
   if (support?.outputs?.qualified === "true") {
     const outputs = support.outputs;
+    const producingAttempt = Number(outputs.producing_attempt);
     const permitted =
       (eventName === "pull_request" &&
         /^refs\/pull\/[1-9]\d*\/merge$/u.test(ref)) ||
@@ -187,11 +189,17 @@ export const requireCiJobs = (
       outputs.candidate !== sha ||
       !/^[1-9]\d*$/u.test(outputs.artifact_id ?? "") ||
       !/^[a-f0-9]{64}$/u.test(outputs.artifact_digest ?? "") ||
+      !/^[1-9]\d*$/u.test(outputs.producing_attempt ?? "") ||
+      !Number.isSafeInteger(producingAttempt) ||
+      !Number.isSafeInteger(runAttempt) ||
+      producingAttempt > runAttempt ||
+      (producingAttempt !== runAttempt &&
+        refreshedSupportAttempt !== String(runAttempt)) ||
       Object.keys(results).length !== CI_AGGREGATE_JOB_IDS.length ||
       REQUIRED_JOB_IDS.ci.some((id) => results[id]?.result !== "skipped")
     )
       throw new Error(
-        "Support designation CI requires its exact candidate, receipt and skipped product jobs.",
+        "Support designation CI requires its exact candidate, fresh release evidence, receipt and skipped product jobs.",
       );
     return {
       mode: "SUPPORT_DESIGNATION",
@@ -358,6 +366,7 @@ const main = () => {
           runId: Number(process.env.GITHUB_RUN_ID),
           runAttempt: Number(process.env.GITHUB_RUN_ATTEMPT),
           sha: process.env.GITHUB_SHA,
+          refreshedSupportAttempt: process.env.SUPPORT_REFRESHED_ATTEMPT,
         })
       : requireReleaseJobs(needs, {
           runId: Number(process.env.GITHUB_RUN_ID),

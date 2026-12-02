@@ -136,6 +136,20 @@ export function supportDesignationFromReceipt({
   };
 }
 
+export async function signSupportDesignation(
+  proposal,
+  env,
+  sign = signClassificationReceipt,
+) {
+  assert.equal(
+    env.GITHUB_REF_PROTECTED,
+    "true",
+    "Support designation signing requires protected main",
+  );
+  const bytes = Buffer.from(JSON.stringify(proposal, null, 2) + "\n");
+  return { bytes, signature: await sign(bytes) };
+}
+
 export function planChannels(op) {
   assert.ok(
     [
@@ -1285,8 +1299,7 @@ async function main() {
     flag: "wx",
   });
   if (proposal) {
-    const bytes = Buffer.from(JSON.stringify(proposal, null, 2) + "\n");
-    const signature = await signClassificationReceipt(bytes);
+    const { bytes, signature } = await signSupportDesignation(proposal, env);
     writeFileSync(join(dir, "support-designation.json"), bytes, { flag: "wx" });
     writeFileSync(
       join(dir, "support-designation.sigstore.json"),

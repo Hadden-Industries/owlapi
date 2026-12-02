@@ -757,10 +757,15 @@ const validateActionUses = (fileName, workflow, document, violations) => {
 
 const isOptionalCiEvidenceStep = (fileName, jobId, step) =>
   fileName === "ci.yml" &&
-  ((jobId === "verification" &&
-    step.id === "seed_tools" &&
-    step.uses === SHARED_SETUP &&
-    !step.run) ||
+  ((jobId === "support_designation" &&
+    !step.run &&
+    ((step.id === "base" &&
+      step.uses === actionReference("actions/checkout")) ||
+      (step.id === "support_node" && step.uses === SHARED_SETUP))) ||
+    (jobId === "verification" &&
+      step.id === "seed_tools" &&
+      step.uses === SHARED_SETUP &&
+      !step.run) ||
     (jobId === "verification" &&
       ["proof", "seed_download"].includes(step.id) &&
       step.uses === DOWNLOAD_ARTIFACT) ||
@@ -2604,7 +2609,7 @@ function validateCiSupportDesignation(jobs, violations) {
   const [checkout, setup, select, npm, admission, upload] = steps(support);
   const full = "needs.support_designation.outputs.qualified != 'true'";
   const selectCommand = [
-    'if [[ "$BASE_CHECKOUT" == success && -f scripts/ci-support-designation.mjs ]]; then',
+    'if [[ "$SUPPORT_NODE" == success && -f scripts/ci-support-designation.mjs ]]; then',
     "  node scripts/ci-support-designation.mjs --select-change",
     "else",
     `  printf 'selected=false\\n' >> "$GITHUB_OUTPUT"`,
@@ -2642,6 +2647,7 @@ function validateCiSupportDesignation(jobs, violations) {
       isDeepStrictEqual(support.outputs, {
         qualified: "${{ steps.support.outputs.qualified }}",
         candidate: "${{ steps.support.outputs.candidate }}",
+        producing_attempt: "${{ steps.support.outputs.producing_attempt }}",
         artifact_id: "${{ steps.upload.outputs.artifact-id }}",
         artifact_digest: "${{ steps.upload.outputs.artifact-digest }}",
       }) &&
@@ -2649,6 +2655,7 @@ function validateCiSupportDesignation(jobs, violations) {
       isDeepStrictEqual(checkout, {
         name: "Check out the trusted base for support verification",
         id: "base",
+        "continue-on-error": true,
         if: "${{ github.repository == 'Hadden-Industries/owlapi' && (github.event_name == 'push' && !github.event.created || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (!github.event.pull_request.changed_files || github.event.pull_request.changed_files == 1)) }}",
         uses: actionReference("actions/checkout"),
         with: {
@@ -2659,14 +2666,16 @@ function validateCiSupportDesignation(jobs, violations) {
       }) &&
       isDeepStrictEqual(setup, {
         name: "Select the policy-owned Node runtime",
+        id: "support_node",
         if: "steps.base.outcome == 'success'",
+        "continue-on-error": true,
         uses: SHARED_SETUP,
         with: { phase: "runtime" },
       }) &&
       isDeepStrictEqual(select, {
         name: "Select the exact support-only change",
         id: "proposal",
-        env: { BASE_CHECKOUT: "${{ steps.base.outcome }}" },
+        env: { SUPPORT_NODE: "${{ steps.support_node.outcome }}" },
         run: selectCommand,
       }) &&
       isDeepStrictEqual(npm, {
@@ -2736,7 +2745,13 @@ function validateCiSupportDesignation(jobs, violations) {
       }) &&
       isDeepStrictEqual(guard, {
         name: "Independently confirm the support-only Git change",
+        id: "support_check",
         if: "needs.support_designation.outputs.qualified == 'true'",
+        env: {
+          GH_TOKEN: "${{ github.token }}",
+          SUPPORT_PRODUCING_ATTEMPT:
+            "${{ needs.support_designation.outputs.producing_attempt }}",
+        },
         run: "node scripts/ci-support-designation.mjs --check-change",
       }) &&
       aggregate?.run === "node scripts/require-job-success.mjs --workflow ci",
@@ -3050,7 +3065,13 @@ const validateCiVerification = (workflow, violations) => {
   );
   requireFields(
     aggregate,
-    { env: { REQUIRED_JOB_RESULTS_JSON: "${{ toJSON(needs) }}" } },
+    {
+      env: {
+        REQUIRED_JOB_RESULTS_JSON: "${{ toJSON(needs) }}",
+        SUPPORT_REFRESHED_ATTEMPT:
+          "${{ steps.support_check.outputs.refreshed_attempt }}",
+      },
+    },
     label,
     violations,
   );

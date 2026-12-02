@@ -51,6 +51,18 @@ describe("repository workflow governance", () => {
     ],
     [
       "ci.yml",
+      ["jobs", "support_designation", "outputs", "producing_attempt"],
+      "${{ github.run_attempt }}",
+      /support admission must inspect the trusted base/u,
+    ],
+    [
+      "ci.yml",
+      ["jobs", "support_designation", "steps", 4, "continue-on-error"],
+      true,
+      /forbidden workflow construct continue-on-error/u,
+    ],
+    [
+      "ci.yml",
       ["jobs", "runtime_matrix", "if"],
       "false",
       /only verified support admission may skip/u,
@@ -65,6 +77,12 @@ describe("repository workflow governance", () => {
       "ci.yml",
       ["jobs", "required", "steps", 3, "if"],
       "false",
+      /required check must independently confirm/u,
+    ],
+    [
+      "ci.yml",
+      ["jobs", "required", "steps", 3, "env", "SUPPORT_PRODUCING_ATTEMPT"],
+      "${{ github.run_attempt }}",
       /required check must independently confirm/u,
     ],
     [

@@ -4,7 +4,7 @@ import { setTimeout as delay } from "node:timers/promises";
 const retirementPullPath =
   /^\/pulls(?:\/[1-9]\d*|\?state=open&per_page=100&page=[1-9]\d*)$/u;
 const commitComparisonPath =
-  /^\/compare\/[a-f0-9]{40}\.\.\.[a-f0-9]{40}\?per_page=1$/u;
+  /^\/compare\/[a-f0-9]{40}\.\.\.[a-f0-9]{40}\?per_page=1&page=2$/u;
 
 const transientReadCodes = new Set([
   "ECONNRESET",

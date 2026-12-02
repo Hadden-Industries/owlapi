@@ -7,7 +7,9 @@ import { REPOSITORY, REPOSITORY_ID } from "./release-identity.mjs";
 import { physicalName } from "../tooling/artifact-transport/identity.mjs";
 import { zipArchive } from "./fixtures/zip-archive.mjs";
 import {
+  readCiSupportChange,
   readSupportDesignationChange,
+  refreshSupportPublication,
   supportComparison,
   verifySupportDesignationChange,
 } from "./ci-support-designation.mjs";
@@ -27,7 +29,7 @@ const tarballUrl =
 const operationSha256 = "2".repeat(64);
 const designationPath = "docs/release/support-designation.json";
 const runPath = "/actions/runs/72/attempts/1";
-const comparisonPath = `/compare/${controller}...${base}?per_page=1`;
+const comparisonPath = `/compare/${controller}...${base}?per_page=1&page=2`;
 const controllerRunner = "ubuntu-24.04";
 const json = (value) => Buffer.from(JSON.stringify(value) + "\n");
 
@@ -386,6 +388,36 @@ test("Git tree admission selects only a regular one-file proposal and leaves leg
   expect(
     readSupportDesignationChange({ base, candidate, head }, git),
   ).toBeNull();
+  for (const [field, value] of [
+    ["stable", "0.2.1"],
+    ["releaseId", 56],
+    ["tarballSha256", "9".repeat(64)],
+    ["tags", { ...change.designation.tags, latest: "0.2.1" }],
+  ]) {
+    replies.set(
+      `cat-file blob ${candidateBlob}`,
+      json({ ...change.designation, [field]: value }),
+    );
+    expect(() =>
+      readCiSupportChange(
+        { base, candidate, head },
+        (...args) => (args[0] === "fetch" ? Buffer.alloc(0) : git(...args)),
+        { preliminary: true },
+      ),
+    ).toThrow("A changed release identity requires");
+  }
+});
+
+test("a failed preliminary Git fetch selects full CI and the required check fails closed", () => {
+  const git = () => {
+    throw Object.assign(new Error("fetch timeout"), { code: "ETIMEDOUT" });
+  };
+  expect(
+    readCiSupportChange({ base, candidate, head }, git, { preliminary: true }),
+  ).toBeNull();
+  expect(() => readCiSupportChange({ base, candidate, head }, git)).toThrow(
+    "Unable to resolve the exact Git support change",
+  );
 });
 
 test("the exact proposal passes protected run and live release readback", async () => {
@@ -489,24 +521,53 @@ test("admission checks the signed protected ref and actual npm tarball", async (
   );
 });
 
+test("a partial rerun refreshes live publication before reusing support proof", async () => {
+  const { input, reads } = verifiedArtifact();
+  const { designation } = input.change;
+  const options = {
+    producingAttempt: "2",
+    currentAttempt: "2",
+    client: input.client,
+    readRegistry: input.readRegistry,
+  };
+  await expect(
+    refreshSupportPublication(designation, options),
+  ).resolves.toBeNull();
+  expect(reads).toEqual([]);
+  await expect(
+    refreshSupportPublication(designation, { ...options, currentAttempt: "3" }),
+  ).resolves.toBe(3);
+  expect(reads).toContain("/releases/latest");
+  const moved = {
+    ...options,
+    currentAttempt: "3",
+    readRegistry: async () => json({ latest: "0.2.1", next: "0.3.0-rc.1" }),
+  };
+  await expect(refreshSupportPublication(designation, moved)).rejects.toThrow(
+    "Unexpected public latest",
+  );
+  await expect(
+    refreshSupportPublication(designation, { ...options, currentAttempt: "1" }),
+  ).rejects.toThrow("Support proof belongs to a later attempt");
+});
+
 test("the GitHub reader accepts only the exact immutable ancestry comparison form", async () => {
   const requests = [];
   const read = createRepositoryReader({
     repository: REPOSITORY,
     token: "test-token",
     fetchImpl: async (url) => {
-      requests.push(new URL(url).pathname);
+      const request = new URL(url);
+      requests.push(request.pathname + request.search);
       return new Response('{"status":"ahead"}');
     },
   });
   await expect(read(comparisonPath)).resolves.toEqual({ status: "ahead" });
-  await expect(read(`/compare/main...${base}?per_page=1`)).rejects.toThrow(
+  await expect(
+    read(`/compare/main...${base}?per_page=1&page=2`),
+  ).rejects.toThrow("Unexpected GitHub evidence path");
+  await expect(read(comparisonPath.replace("&page=2", ""))).rejects.toThrow(
     "Unexpected GitHub evidence path",
   );
-  await expect(read(`${comparisonPath}&page=2`)).rejects.toThrow(
-    "Unexpected GitHub evidence path",
-  );
-  expect(requests).toEqual([
-    `/repos/${REPOSITORY}/compare/${controller}...${base}`,
-  ]);
+  expect(requests).toEqual([`/repos/${REPOSITORY}${comparisonPath}`]);
 });
