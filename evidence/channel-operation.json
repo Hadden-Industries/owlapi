@@ -1,0 +1,27 @@
+{
+  "operationId": "close-preview-0-1-0-rc-3",
+  "type": "close-preview",
+  "version": "0.1.0",
+  "support": {
+    "stable": "0.1.0",
+    "preview": null
+  },
+  "before": {
+    "pilot": null,
+    "latest": "0.1.0",
+    "next": "0.1.0-rc.3"
+  },
+  "after": {
+    "pilot": null,
+    "latest": "0.1.0",
+    "next": null
+  },
+  "githubBefore": {
+    "prerelease": false,
+    "latest": 465450099
+  },
+  "githubAfter": {
+    "prerelease": false,
+    "latest": 465450099
+  }
+}

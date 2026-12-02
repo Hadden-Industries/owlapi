@@ -1,0 +1,35 @@
+{
+  "state": "SETTLED",
+  "operationSha256": "4d20778496a071d97171e48e5a7c9b5756908e45bdd22f7c2a9c7719238753ca",
+  "package": "@hadden-industries/owlapi",
+  "registry": "https://registry.npmjs.org/",
+  "request": {
+    "tool": "npm dist-tag rm",
+    "package": "@hadden-industries/owlapi",
+    "tag": "next",
+    "maintainer": "maksymshostak",
+    "requestedAt": "2026-12-02T23:10:24.5862100Z",
+    "operationSha256": "4d20778496a071d97171e48e5a7c9b5756908e45bdd22f7c2a9c7719238753ca",
+    "reconciliation": "46d8f55a041b4137e0ec57058d33924693b6bc8a",
+    "tags": {
+      "next": "0.1.0-rc.3",
+      "latest": "0.1.0"
+    }
+  },
+  "outcome": {
+    "exitCode": 0,
+    "acknowledged": true,
+    "cliCompletedAt": "2026-12-02T23:13:46.1117701Z",
+    "checkedAt": "2026-12-02T23:14:25.6754824Z",
+    "tags": {
+      "latest": "0.1.0"
+    },
+    "rcIntegrity": "sha512-DX6hFQGoREBeyEzlVR409fbmgmpgrZCHG4J6aAlajKvI9FlKNUGWWmB4oRX0wgISpOv5s2L4USHmVUJ6k6HJBA==",
+    "rcVersion": "0.1.0-rc.3",
+    "github": {
+      "prerelease": false,
+      "latest": 465450099
+    }
+  },
+  "reconciles": "46d8f55a041b4137e0ec57058d33924693b6bc8a"
+}
