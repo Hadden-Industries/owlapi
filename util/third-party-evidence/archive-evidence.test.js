@@ -1,7 +1,7 @@
 import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gunzipSync, gzipSync } from "node:zlib";
+import zlib, { gunzipSync, gzipSync } from "node:zlib";
 import {
   ARCHIVE_LIMITS,
   inspectPackageTarball,
@@ -86,6 +86,17 @@ test("the producer reads plain tar and rejects non-padding data after its end", 
   await expect(inspectBytes(trailing)).rejects.toThrow(
     "Archive contains data after its end marker",
   );
+});
+
+const testWithZstd = zlib.zstdCompressSync ? test : test.skip;
+testWithZstd("the producer inventories Zstandard archives", async () => {
+  const gzip = tar(baseEntries());
+  const encoded = zlib.zstdCompressSync(gunzipSync(gzip));
+  const expected = await inspectBytes(gzip);
+  await expect(inspectBytes(encoded)).resolves.toEqual({
+    ...expected,
+    compressedBytes: encoded.length,
+  });
 });
 
 test("the producer rejects extended metadata over the native parser limit", async () => {

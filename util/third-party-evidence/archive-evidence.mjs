@@ -5,7 +5,7 @@ import { dirname, join, resolve, sep } from "node:path";
 import { basename } from "node:path/posix";
 import { pipeline } from "node:stream/promises";
 import { isDeepStrictEqual, TextDecoder } from "node:util";
-import { createGunzip } from "node:zlib";
+import * as zlib from "node:zlib";
 import { compareCodeUnits } from "./digests.mjs";
 
 export const ARCHIVE_LIMITS = Object.freeze({
@@ -248,8 +248,9 @@ export function validateBundledPackageClaims(inventory, occurrences = []) {
 const ignoredArchiveEntry = () =>
   new Error("Unsupported or oversized ignored archive entry");
 
-// Parser consumes plain chunks. Keep the v8 reader's default expansion ratio
-// when providing its gzip input ourselves.
+const GZIP_MAGIC = Buffer.from([0x1f, 0x8b]);
+const ZSTD_MAGIC = Buffer.from([0x28, 0xb5, 0x2f, 0xfd]);
+// Match the native v8 reader's streaming expansion ratio.
 const TAR_DECOMPRESSION_RATIO = 1000;
 
 async function withArchiveInput(path, limits, read) {
@@ -257,21 +258,35 @@ async function withArchiveInput(path, limits, read) {
   try {
     const { size } = await file.stat();
     assertLimit(size, limits.compressedBytes, "compressed byte limit");
-    const magic = Buffer.alloc(2);
+    const magic = Buffer.alloc(ZSTD_MAGIC.length);
     const { bytesRead } = await file.read(magic, 0, magic.length, 0);
+    const header = magic.subarray(0, bytesRead);
+    let decompress;
+    if (header.subarray(0, GZIP_MAGIC.length).equals(GZIP_MAGIC)) {
+      decompress = zlib.createGunzip;
+    } else if (header.equals(ZSTD_MAGIC)) {
+      decompress = zlib.createZstdDecompress;
+      if (!decompress)
+        throw new Error(
+          "This Node.js version cannot decompress Zstandard archives",
+        );
+    }
     const input = file.createReadStream({ start: 0, autoClose: false });
-    if (bytesRead !== 2 || magic[0] !== 0x1f || magic[1] !== 0x8b) {
+    if (!decompress) {
       try {
-        await read(input, size);
+        await read(input, () => size);
       } finally {
         input.destroy();
       }
       return;
     }
 
-    const decompressed = createGunzip();
+    const decompressed = decompress();
     const decoding = pipeline(input, decompressed);
-    const reading = read(decompressed, size * TAR_DECOMPRESSION_RATIO);
+    const reading = read(
+      decompressed,
+      () => Math.min(size, decompressed.bytesWritten) * TAR_DECOMPRESSION_RATIO,
+    );
     try {
       await Promise.all([decoding, reading]);
     } finally {
@@ -314,11 +329,15 @@ async function readProducerArchive(path, visit, limits) {
     }
   };
 
-  await withArchiveInput(path, limits, async (input, byteLimit) => {
+  await withArchiveInput(path, limits, async (input, currentByteLimit) => {
     for await (const chunk of input) {
       const start = suppliedBytes;
       suppliedBytes += chunk.length;
-      assertLimit(suppliedBytes, byteLimit, "archive stream byte limit");
+      assertLimit(
+        suppliedBytes,
+        currentByteLimit(),
+        "archive stream byte limit",
+      );
       if (!ended) {
         parser.push(chunk);
         await drain();
