@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -89,15 +90,25 @@ test("the producer reads plain tar and rejects non-padding data after its end", 
 });
 
 const testWithZstd = zlib.zstdCompressSync ? test : test.skip;
-testWithZstd("the producer inventories Zstandard archives", async () => {
-  const gzip = tar(baseEntries());
-  const encoded = zlib.zstdCompressSync(gunzipSync(gzip));
-  const expected = await inspectBytes(gzip);
-  await expect(inspectBytes(encoded)).resolves.toEqual({
-    ...expected,
-    compressedBytes: encoded.length,
-  });
-});
+testWithZstd(
+  "the producer inventories compressed package files with mixed compression ratios",
+  async () => {
+    const checksums = Array.from({ length: 64 }, (_, index) =>
+      createHash("sha256").update(String(index)).digest("hex"),
+    ).join("\n");
+    const gzip = tar([
+      ...baseEntries(),
+      { path: "package/generated.txt", body: "archive entry\n".repeat(24_000) },
+      { path: "package/checksums.txt", body: checksums },
+    ]);
+    const encoded = zlib.zstdCompressSync(gunzipSync(gzip));
+    const expected = await inspectBytes(gzip);
+    await expect(inspectBytes(encoded)).resolves.toEqual({
+      ...expected,
+      compressedBytes: encoded.length,
+    });
+  },
+);
 
 test("the producer rejects extended metadata over the native parser limit", async () => {
   await expect(

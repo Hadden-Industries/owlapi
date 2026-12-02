@@ -281,11 +281,20 @@ async function withArchiveInput(path, limits, read) {
       return;
     }
 
-    const decompressed = decompress();
-    const decoding = pipeline(input, decompressed);
+    let compressedBytes = 0;
+    async function* countCompressedInput(source) {
+      for await (const chunk of source) {
+        compressedBytes += chunk.length;
+        assertLimit(compressedBytes, size, "compressed byte limit");
+        yield chunk;
+      }
+    }
+    // Credit each input chunk before decoding and wait before feeding another.
+    const decompressed = decompress({ writableHighWaterMark: 1 });
+    const decoding = pipeline(input, countCompressedInput, decompressed);
     const reading = read(
       decompressed,
-      () => Math.min(size, decompressed.bytesWritten) * TAR_DECOMPRESSION_RATIO,
+      () => compressedBytes * TAR_DECOMPRESSION_RATIO,
     );
     try {
       await Promise.all([decoding, reading]);
