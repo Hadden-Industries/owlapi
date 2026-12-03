@@ -293,7 +293,7 @@ jobs:
         timeout-minutes: 2
 
   source_portable:
-    name: CI / Ubuntu / portable source / Node 26.13.1
+    name: CI / Ubuntu / portable source / Node 26.14.0
     needs: [verification, metadata]
     if: needs.verification.outputs.reuse != 'true'
     permissions:
@@ -303,7 +303,7 @@ jobs:
       ci_observations: true
 
   source_json:
-    name: CI / Ubuntu / JSON source / Node 26.13.1
+    name: CI / Ubuntu / JSON source / Node 26.14.0
     needs: [verification, source_portable]
     if: needs.verification.outputs.reuse != 'true'
     permissions:
@@ -311,7 +311,7 @@ jobs:
     uses: ./.github/workflows/qualify-source-json.yml
 
   source_canonical:
-    name: CI / Ubuntu / canonical source / Node 26.13.1
+    name: CI / Ubuntu / canonical source / Node 26.14.0
     needs: [verification, metadata]
     if: needs.verification.outputs.reuse != 'true'
     runs-on: ubuntu-26.04
@@ -713,7 +713,7 @@ jobs:
           compression-level: 6
 
   portability_ubuntu_node_26:
-    name: CI / Ubuntu / retained package / Node 26.13.1
+    name: CI / Ubuntu / retained package / Node 26.14.0
     needs: candidate
     runs-on: ubuntu-26.04
     timeout-minutes: 30
@@ -781,7 +781,7 @@ jobs:
           compression-level: 6
 
   portability_windows_node_26:
-    name: CI / Windows / Node 26.13.1
+    name: CI / Windows / Node 26.14.0
     needs: candidate
     runs-on: windows-2025-vs2026
     timeout-minutes: 30
@@ -937,7 +937,7 @@ jobs:
           compression-level: 6
 
   portability_macos_node_26:
-    name: CI / macOS / Node 26.13.1
+    name: CI / macOS / Node 26.14.0
     needs: candidate
     runs-on: macos-15
     timeout-minutes: 30
