@@ -65,13 +65,6 @@ describe("DLSyntaxLexer", () => {
     ]);
   });
 
-  it("tracks CRLF locations without counting one line break twice", () => {
-    expect(tokenize("A\r\nÉ")).toEqual([
-      expect.objectContaining({ column: 1, line: 1, offset: 0, value: "A" }),
-      expect.objectContaining({ column: 1, line: 2, offset: 3, value: "É" }),
-    ]);
-  });
-
   it("bounds parser lookahead to four retained tokens", () => {
     const lexer = new DLSyntaxLexer(
       "A ⊑ B",

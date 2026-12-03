@@ -12,6 +12,7 @@ const runConsumer = async (page, mode) => {
   const requests = [];
   const consoleErrors = [];
   const failedRequests = [];
+  const pageErrors = [];
   page.on("request", (request) => requests.push(request.url()));
   page.on("requestfailed", (request) =>
     failedRequests.push({
@@ -19,11 +20,13 @@ const runConsumer = async (page, mode) => {
       url: request.url(),
     }),
   );
-  page.on("console", (message) => {
+  const collectConsoleError = (message) => {
     if (message.type() === "error") {
       consoleErrors.push(message.text());
     }
-  });
+  };
+  page.on("console", collectConsoleError);
+  page.on("pageerror", (error) => pageErrors.push(error.message));
 
   await page.goto(`${BASE_URL}/${mode}/`);
   await page
@@ -39,37 +42,16 @@ const runConsumer = async (page, mode) => {
 
   const state = await page.locator("body").getAttribute("data-state");
   const error = await page.evaluate(() => globalThis.__OWLAPI_ERROR);
-  // Firefox's native parser logs the deliberately malformed XML control.
-  const expectedConsoleErrors =
-    test.info().project.name === "firefox" && mode !== "worker"
-      ? [
-          expect.stringContaining(
-            "XML Parsing Error: mismatched tag. Expected: </a>.",
-          ),
-        ]
-      : [];
-  expect({ consoleErrors, error, failedRequests, state }).toEqual({
-    consoleErrors: expectedConsoleErrors,
+  expect({ consoleErrors, error, failedRequests, pageErrors, state }).toEqual({
+    consoleErrors: [],
     error: undefined,
     failedRequests: [],
+    pageErrors: [],
     state: "passed",
   });
+  page.off("console", collectConsoleError);
 
   const result = await page.evaluate(() => globalThis.__OWLAPI_RESULT);
-  if (mode === "worker") {
-    const accepted = [{ status: "passed" }];
-    if (process.platform === "win32" && test.info().project.name === "webkit") {
-      // Windows Playwright WebKit's ephemeral context refuses native OPFS.
-      // Blob and File byte round trips are required on this engine as well.
-      accepted.push({
-        status: "unavailable",
-        operation: "getDirectory",
-        error: "UnknownError",
-      });
-    }
-    expect(accepted).toContainEqual(result.privateFile);
-  }
-  expect(result.documentation).toEqual({ examples: 2 });
   expect(result.bindingIdentity).toEqual({
     apibinding: true,
     formats: true,
@@ -82,6 +64,25 @@ const runConsumer = async (page, mode) => {
     locality: true,
     renderer: true,
   });
+  expect(Object.keys(result.documents).sort()).toEqual([
+    "functional",
+    "jsonld",
+    "rdfxml",
+    "turtle",
+  ]);
+  for (const document of Object.values(result.documents)) {
+    expect(Number.isSafeInteger(document.axiomCount)).toBe(true);
+    expect(document.axiomCount).toBeGreaterThan(0);
+    expect(Number.isSafeInteger(document.importCount)).toBe(true);
+  }
+  expect(
+    requests.every((url) => new URL(url).origin === new URL(BASE_URL).origin),
+  ).toBe(true);
+  return result;
+};
+
+function expectBrowserContract(result) {
+  expect(result.documentation).toEqual({ examples: 2 });
   expect(result.rc2).toMatchObject({
     behaviorProfiles: {
       "java-owlapi-5.5.1": {
@@ -100,15 +101,7 @@ const runConsumer = async (page, mode) => {
     stored: { OWL_XML: 4, TURTLE: 4 },
     acquisitions: 0,
   });
-  expect(Object.keys(result.documents).sort()).toEqual([
-    "functional",
-    "jsonld",
-    "rdfxml",
-    "turtle",
-  ]);
   for (const document of Object.values(result.documents)) {
-    expect(Number.isSafeInteger(document.axiomCount)).toBe(true);
-    expect(Number.isSafeInteger(document.importCount)).toBe(true);
     expect(document.mergedAxiomCount).toBe(document.axiomCount);
     expect(document.mergedImportCount).toBe(0);
   }
@@ -139,7 +132,6 @@ const runConsumer = async (page, mode) => {
     retainedTargetAfterFailure: true,
     sourceReaderPreserved: true,
   });
-  const { xmlControls, ...profile } = result.profile;
   expect(result.parserPreservation).toEqual({
     modes: ["strict", "compatible", "preserve"],
     literalCount: 5,
@@ -149,7 +141,7 @@ const runConsumer = async (page, mode) => {
     source: "valid",
     literalBudget: "unverified",
   });
-  expect(profile).toEqual({
+  expect(result.profile).toEqual({
     formal: "invalid",
     source: "invalid",
     closureCount: 2,
@@ -165,6 +157,9 @@ const runConsumer = async (page, mode) => {
     abortName: "AbortError",
     stale: true,
   });
+}
+
+function expectXmlLiteralControls(xmlControls) {
   expect(xmlControls).toHaveLength(2);
   expect(xmlControls[0]).toEqual({
     status: "valid",
@@ -182,39 +177,58 @@ const runConsumer = async (page, mode) => {
     "XML_LITERAL_NOT_WELL_FORMED",
     "XML_LITERAL_NOT_CANONICAL",
   ]).toContain(xmlControls[1].codes[0]);
-  expect(
-    requests.every((url) => new URL(url).origin === new URL(BASE_URL).origin),
-  ).toBe(true);
+}
 
-  return requests;
-};
+test("bundler consumes the retained package through public specifiers", async ({
+  page,
+}) => {
+  expectBrowserContract(await runConsumer(page, "bundler"));
+  // The malformed XML control can emit native browser console diagnostics.
+  // Run it after the consumer smoke and check OwlAPI's typed results directly.
+  expectXmlLiteralControls(
+    await page.evaluate(() => globalThis.__OWLAPI_XML_LITERAL_CONTROLS()),
+  );
+});
 
-for (const mode of ["bundler", "import-map"]) {
-  test(`${mode} consumes the retained package through public specifiers`, async ({
-    page,
-  }) => {
-    await runConsumer(page, mode);
-    if (mode === "import-map") {
-      const reviewed = JSON.parse(
-        readFileSync(
-          new URL("./import-map/reference-import-map.json", import.meta.url),
-          "utf8",
-        ),
-      );
-      const inlineMap = page.locator('script[type="importmap"]');
-      await expect(inlineMap).toHaveCount(1);
-      const { integrity } = JSON.parse(await inlineMap.textContent());
-      expect(Object.keys(reviewed.integrity).length).toBeGreaterThan(0);
-      const expected = Object.fromEntries(
-        Object.entries(reviewed.integrity).map(([url, pin]) => {
-          const provider = "https://ga.jspm.io/";
-          expect(url.startsWith(provider)).toBe(true);
-          return [`./provider/ga.jspm.io/${url.slice(provider.length)}`, pin];
-        }),
-      );
-      expect(integrity).toEqual(expected);
-    }
-  });
+test("import-map consumes the retained package through public specifiers", async ({
+  page,
+}) => {
+  await runConsumer(page, "import-map");
+  const reviewed = JSON.parse(
+    readFileSync(
+      new URL("./import-map/reference-import-map.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  const inlineMap = page.locator('script[type="importmap"]');
+  await expect(inlineMap).toHaveCount(1);
+  const { integrity } = JSON.parse(await inlineMap.textContent());
+  expect(Object.keys(reviewed.integrity).length).toBeGreaterThan(0);
+  const expected = Object.fromEntries(
+    Object.entries(reviewed.integrity).map(([url, pin]) => {
+      const provider = "https://ga.jspm.io/";
+      expect(url.startsWith(provider)).toBe(true);
+      return [`./provider/ga.jspm.io/${url.slice(provider.length)}`, pin];
+    }),
+  );
+  expect(integrity).toEqual(expected);
+});
+
+async function verifyWorkerConsumer(page, browserName) {
+  const result = await runConsumer(page, "worker");
+  const accepted = [{ status: "passed" }];
+  if (process.platform === "win32" && browserName === "webkit") {
+    // Windows Playwright WebKit's ephemeral context refuses native OPFS.
+    // Blob and File byte round trips are required on this engine as well.
+    accepted.push({
+      status: "unavailable",
+      operation: "getDirectory",
+      error: "UnknownError",
+    });
+  }
+  expect(accepted).toContainEqual(result.privateFile);
+  expect(result.cooperativeAbortName).toBe("AbortError");
+  expectXmlLiteralControls(result.xmlControls);
 }
 
 test("bundled DedicatedWorker returns clone-safe parsing evidence", async ({
@@ -223,7 +237,7 @@ test("bundled DedicatedWorker returns clone-safe parsing evidence", async ({
   playwright,
 }) => {
   if (browserName !== "webkit" || process.platform !== "linux") {
-    await runConsumer(page, "worker");
+    await verifyWorkerConsumer(page, browserName);
     return;
   }
   // WebKit's ephemeral data store has no OPFS. Use a fresh temporary profile
@@ -233,7 +247,7 @@ test("bundled DedicatedWorker returns clone-safe parsing evidence", async ({
     serviceWorkers: "block",
   });
   try {
-    await runConsumer(await context.newPage(), "worker");
+    await verifyWorkerConsumer(await context.newPage(), browserName);
   } finally {
     await context.close();
   }

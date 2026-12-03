@@ -55,19 +55,4 @@ describe("TriG resource safety", () => {
       }),
     ).rejects.toMatchObject({ name: "AbortError" });
   });
-
-  it("cooperatively delivers an in-flight abort on sustained input", async () => {
-    const controller = new AbortController();
-    const triples = Array.from(
-      { length: 20_000 },
-      (_, index) => `<urn:s${index}> <urn:p> "${index}" .`,
-    ).join("\n");
-    const parsing = load(`<urn:g> { ${triples} }`, {
-      signal: controller.signal,
-      timeoutMs: 30_000,
-    });
-    globalThis.setTimeout(() => controller.abort(), 0);
-
-    await expect(parsing).rejects.toMatchObject({ name: "AbortError" });
-  });
 });

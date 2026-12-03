@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { expectApprovedW3cFixture } from "../../../test/conformance/w3c-rdf-fixture.mjs";
 
 import {
   OWLOntologyLoaderConfiguration,
@@ -67,30 +68,7 @@ const parse = (test) =>
 
 describe("pinned W3C TriG syntax conformance", () => {
   it("pins the complete independently owned RDF 1.1 and RDF 1.2 inventory", () => {
-    expect(fixture).toMatchObject({
-      counts: {
-        evaluation: 169,
-        excluded: 5,
-        negativeSyntax: 126,
-        positiveSyntax: 123,
-        required: 413,
-        source: 418,
-      },
-      manifests: {
-        rdf11:
-          "5638fd7f38fa73201df4eb3d97a12d4eccb50b8806fbbb43489ccaeaa654288f",
-        rdf12Eval:
-          "ac24d21a3f44b591919743e5eceb15960c0caef7cd00ac560b15be1444dfde1e",
-        rdf12Syntax:
-          "a980964814fecb2ee4f367afdc6b5a27910a0f112b7d446207a7d7e747a1c29c",
-      },
-      revision: "12774b0ebb385d17651b396654b19254d0fefbfa",
-      schemaVersion: 1,
-    });
-    expect(fixture.tests).toHaveLength(418);
-    expect(
-      new Set(fixture.tests.map(({ id, suite }) => `${suite}:${id}`)).size,
-    ).toBe(418);
+    expectApprovedW3cFixture("trig", fixture);
   });
 
   it.each(

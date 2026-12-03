@@ -50,6 +50,11 @@ export const JAVA_LIVE_INVENTORY = Object.freeze(
     Object.freeze({ ...group, names: Object.freeze(group.names) }),
   ),
 );
+// The writer suite contributes a separate live comparison witness.
+export const JAVA_REFERENCE_TEST_FILES = Object.freeze([
+  ...JAVA_LIVE_INVENTORY.map(({ file }) => file),
+  "util/owlapi-reference/run-writer-configuration-contract.test.js",
+]);
 export const evidenceFingerprint = (value) =>
   createHash("sha256").update(canonicalJson(value)).digest("hex");
 const expectedJava = JAVA_LIVE_INVENTORY.flatMap(({ file, group, names }) =>

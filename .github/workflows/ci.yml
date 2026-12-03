@@ -332,8 +332,12 @@ jobs:
         run: npm run lint:js
         timeout-minutes: 45
       - name: Run the full package suite
-        run: npm test -- --runInBand
+        run: npm test -- --runInBand --json --outputFile="$RUNNER_TEMP/owlapi-portable-jest.json"
         timeout-minutes: 45
+      - name: Verify portable comparison test coverage
+        id: portable_comparison_migration
+        run: node scripts/verify-comparison-migration.mjs --source-jest "$RUNNER_TEMP/owlapi-portable-jest.json"
+        timeout-minutes: 1
       - name: Verify the public package boundary
         run: npm run test:boundary
         timeout-minutes: 45
@@ -565,12 +569,16 @@ jobs:
         id: reference_package
         run: node scripts/java-reference-command.mjs package
         timeout-minutes: 5
-      - name: Run the full package suite
+      - name: Run the live Java reference suites
         env:
           OWLAPI_REFERENCE_CHECKOUT: ${{ github.workspace }}/.release/java-owlapi
         run: |
           mkdir -p .release/java-qualification
-          npm test -- --runInBand --json --outputFile=.release/java-qualification/jest.json
+          npm test -- --runInBand --runTestsByPath \
+            util/owlapi-reference/run-ontology-parsing-contract.test.js \
+            util/owlapi-reference/run-import-closure-contract.test.js \
+            util/owlapi-reference/run-writer-configuration-contract.test.js \
+            --json --outputFile=.release/java-qualification/jest.json
         timeout-minutes: 45
       - name: Record complete live Java test execution
         id: coverage
@@ -578,15 +586,6 @@ jobs:
           OWLAPI_REFERENCE_CHECKOUT: ${{ github.workspace }}/.release/java-owlapi
         run: node scripts/ci-check-coverage-command.mjs java .release/java-qualification/jest.json
         timeout-minutes: 1
-      - name: Verify the public package boundary
-        run: npm run test:boundary
-        timeout-minutes: 45
-      - name: Verify the release-gate registry
-        run: npm run verify:release-gates
-        timeout-minutes: 45
-      - name: Verify repository workflow governance
-        run: npm run verify:workflow-governance
-        timeout-minutes: 45
       - name: Compare the selected ontology fixtures
         id: ontology_comparison
         uses: ./.github/actions/compare-ontology-fixtures
@@ -597,7 +596,7 @@ jobs:
         timeout-minutes: 15
       - name: Verify comparison coverage
         id: comparison_migration
-        run: node scripts/verify-comparison-migration.mjs --jest "$GITHUB_WORKSPACE/.release/java-qualification/jest.json"
+        run: node scripts/verify-comparison-migration.mjs --java-jest "$GITHUB_WORKSPACE/.release/java-qualification/jest.json"
         timeout-minutes: 5
       - name: Capture original native JSON reports before the final quality gate
         if: ${{ !cancelled() }}
@@ -1621,9 +1620,12 @@ jobs:
       - name: Verify authenticated artifact-tooling material
         run: node scripts/artifact-tool-evidence.mjs
         timeout-minutes: 5
-      - name: Run native quality regressions
-        run: npm run test:quality
-        timeout-minutes: 30
+      - name: Run source policy regressions
+        run: npm run test:quality:source
+        timeout-minutes: 15
+      - name: Exercise root Markdown CLI consumer checks
+        run: npm run test:markdown
+        timeout-minutes: 15
       - name: Reproduce the embedded JSON-LD provider
         run: node scripts/build-jsonld-provider.mjs --check
         timeout-minutes: 5

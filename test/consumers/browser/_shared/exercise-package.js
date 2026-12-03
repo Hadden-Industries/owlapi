@@ -102,6 +102,52 @@ Ontology(<https://example.com/browser/functional>
   }),
 ]);
 
+export async function exerciseXmlLiteralControls() {
+  const manager = apibinding.OWLManager.createOWLOntologyManager();
+  const profile = new profiles.OWL2DLProfile();
+  const controls = [];
+  for (const lexical of ["<a></a>", "<a>"]) {
+    const ontology = await manager.loadOntologyFromOntologyDocument(
+      new io.StringDocumentSource(
+        `Ontology(Annotation(rdfs:comment "${lexical}"^^rdf:XMLLiteral))`,
+        { format: "functional" },
+      ),
+      { parsingMode: "preserve" },
+    );
+    const checked = await profile.checkOntology(ontology);
+    controls.push({
+      status: checked.status,
+      codes: checked.violations.map(({ code }) => code),
+      unverified: checked.unverifiedChecks,
+    });
+  }
+  return controls;
+}
+
+async function exerciseCooperativeAbort(manager, profile) {
+  // A timer can run only if profile work gives the event loop a turn.
+  const factory = manager.getOWLDataFactory();
+  const busy = new model.OWLOntology({
+    axioms: Array.from({ length: 100000 }, (_, index) =>
+      factory.getOWLDeclarationAxiom(
+        factory.getOWLClass(model.IRI.create(`urn:browser:busy:${index}`)),
+      ),
+    ),
+  });
+  const controller = new AbortController();
+  const timer = globalThis.setTimeout(() => controller.abort(), 0);
+  try {
+    await profile.checkOntology(busy, {
+      signal: controller.signal,
+      maxWork: 10000000,
+    });
+  } catch (error) {
+    return error.name;
+  } finally {
+    globalThis.clearTimeout(timer);
+  }
+}
+
 const exerciseProfile = async () => {
   const imports = [];
   const manager = apibinding.OWLManager.createOWLOntologyManager({
@@ -142,50 +188,9 @@ const exerciseProfile = async () => {
     { parsingMode: "preserve" },
   );
   const xmlReport = await profile.checkOntology(xml);
-  const xmlControls = [];
-  for (const lexical of ["<a></a>", "<a>"]) {
-    const control = await manager.loadOntologyFromOntologyDocument(
-      new io.StringDocumentSource(
-        `Ontology(Annotation(rdfs:comment "${lexical}"^^rdf:XMLLiteral))`,
-        { format: "functional" },
-      ),
-      { parsingMode: "preserve" },
-    );
-    const checked = await profile.checkOntology(control);
-    xmlControls.push({
-      status: checked.status,
-      codes: checked.violations.map(({ code }) => code),
-      unverified: checked.unverifiedChecks,
-    });
-  }
   const bounded = await profile.checkOntology(loaded.ontology, { maxWork: 1 });
   const noDeadline = await profile.checkOntology(xml, { timeoutMs: null });
-  // A timer can run only if real profile work gives the event loop a turn.
-  // This exercises native scheduling in both window and worker consumers.
-  const busyFactory = manager.getOWLDataFactory();
-  const busy = new model.OWLOntology({
-    axioms: Array.from({ length: 100000 }, (_, index) =>
-      busyFactory.getOWLDeclarationAxiom(
-        busyFactory.getOWLClass(model.IRI.create(`urn:browser:busy:${index}`)),
-      ),
-    ),
-  });
-  const timedController = new AbortController();
-  const cancellationTimer = globalThis.setTimeout(
-    () => timedController.abort(),
-    0,
-  );
-  let cooperativeAbortName;
-  try {
-    await profile.checkOntology(busy, {
-      signal: timedController.signal,
-      maxWork: 10000000,
-    });
-  } catch (error) {
-    cooperativeAbortName = error.name;
-  } finally {
-    globalThis.clearTimeout(cancellationTimer);
-  }
+  const cooperativeAbortName = await exerciseCooperativeAbort(manager, profile);
   const controller = new AbortController();
   controller.abort();
   let abortName;
@@ -226,7 +231,6 @@ const exerciseProfile = async () => {
     invalidXml: xmlReport.violations.some(
       ({ code }) => code === "XML_LITERAL_NOT_CANONICAL",
     ),
-    xmlControls,
     bounded: bounded.status,
     noDeadline: noDeadline.status,
     cooperativeAbortName,
@@ -282,13 +286,7 @@ async function exercisePrivateFileStream(manager, ontology) {
   return { status: "passed" };
 }
 
-/**
- * Exercise only documented package specifiers so the fixture cannot pass by
- * reaching through the tarball boundary. The returned value intentionally uses
- * plain records, arrays, strings, numbers and booleans so the same evidence can
- * cross a DedicatedWorker structured-clone boundary unchanged.
- */
-export const exerciseInstalledPackage = async () => {
+function verifyPublicBindings() {
   const bindingIdentity = {
     apibinding: root.OWLManager === apibinding.OWLManager,
     formats: root.OWLDocumentFormats === formats.OWLDocumentFormats,
@@ -323,9 +321,11 @@ export const exerciseInstalledPackage = async () => {
   if (Object.values(bindingIdentity).includes(false)) {
     throw new Error("A public subpath does not preserve root binding identity");
   }
+  return bindingIdentity;
+}
 
-  const documents = {};
-  let privateFile;
+async function loadDocuments({ fileRoundTrips = false } = {}) {
+  const loaded = new Map();
   for (const document of DOCUMENTS) {
     const manager = apibinding.OWLManager.createOWLOntologyManager();
     const blob = new Blob([document.text]);
@@ -334,41 +334,9 @@ export const exerciseInstalledPackage = async () => {
       documentIRI: document.documentIRI,
     });
     const ontology = await manager.loadOntologyFromOntologyDocument(source);
-    if (document.key === "functional") {
-      for (const key of ["FUNCTIONAL", "OWL_XML", "RDF_XML", "TURTLE"]) {
-        const format = formats.OWLDocumentFormats[key];
-        const chunks = [];
-        await manager.saveOntology(
-          ontology,
-          format,
-          new io.StreamDocumentTarget(async (bytes) => {
-            for await (const chunk of bytes) {
-              if (!(chunk instanceof Uint8Array))
-                throw new Error("A stream storer emitted a non-byte chunk");
-              chunks.push(chunk);
-            }
-          }),
-        );
-        const saved = new File(chunks, document.key + ".owl");
-        const reopened =
-          await apibinding.OWLManager.createOWLOntologyManager().loadOntologyFromOntologyDocument(
-            new io.StreamDocumentSource(() => saved.stream(), { format }),
-          );
-        if (
-          reopened.getAxiomCount() !== ontology.getAxiomCount() ||
-          [...ontology.getAxioms()].some(
-            (axiom) => !reopened.containsAxiom(axiom),
-          )
-        )
-          throw new Error(`The ${key} stream lost an axiom during reload`);
-      }
-      if (
-        typeof globalThis.WorkerGlobalScope === "function" &&
-        globalThis instanceof globalThis.WorkerGlobalScope
-      )
-        privateFile = await exercisePrivateFileStream(manager, ontology);
+    if (fileRoundTrips && document.key === "functional") {
+      await exerciseFileRoundTrips(manager, ontology);
     }
-    const outputManager = apibinding.OWLManager.createOWLOntologyManager();
     const loadedFormat = manager.getOntologyFormat(ontology);
     if (loadedFormat.isRdf) {
       const metadata = loadedFormat.getOntologyLoaderMetaData();
@@ -380,6 +348,83 @@ export const exerciseInstalledPackage = async () => {
           "RDF parser metadata is missing from the browser/worker package",
         );
     }
+    loaded.set(document.key, { manager, ontology });
+  }
+  return loaded;
+}
+
+const documentCounts = (ontology) => ({
+  axiomCount: ontology.getAxioms().size,
+  importCount: ontology.getImportsDeclarations().size,
+});
+
+function summarizeDocuments(loaded) {
+  return Object.fromEntries(
+    [...loaded].map(([key, { ontology }]) => [key, documentCounts(ontology)]),
+  );
+}
+
+async function exerciseFileRoundTrips(manager, ontology) {
+  for (const key of ["FUNCTIONAL", "OWL_XML", "RDF_XML", "TURTLE"]) {
+    const format = formats.OWLDocumentFormats[key];
+    const chunks = [];
+    await manager.saveOntology(
+      ontology,
+      format,
+      new io.StreamDocumentTarget(async (bytes) => {
+        for await (const chunk of bytes) {
+          if (!(chunk instanceof Uint8Array))
+            throw new Error("A stream storer emitted a non-byte chunk");
+          chunks.push(chunk);
+        }
+      }),
+    );
+    const saved = new File(chunks, "functional.owl");
+    const reopened =
+      await apibinding.OWLManager.createOWLOntologyManager().loadOntologyFromOntologyDocument(
+        new io.StreamDocumentSource(() => saved.stream(), { format }),
+      );
+    if (
+      reopened.getAxiomCount() !== ontology.getAxiomCount() ||
+      [...ontology.getAxioms()].some((axiom) => !reopened.containsAxiom(axiom))
+    )
+      throw new Error(`The ${key} stream lost an axiom during reload`);
+  }
+}
+
+/** Resolve the public specifiers and lazy parser providers through the import map. */
+export async function exerciseImportMapPackage() {
+  return {
+    bindingIdentity: verifyPublicBindings(),
+    documents: summarizeDocuments(await loadDocuments()),
+  };
+}
+
+/** Exercise stream I/O, scheduling and XML validation in the worker realm. */
+export async function exerciseWorkerPackage() {
+  const bindingIdentity = verifyPublicBindings();
+  const loaded = await loadDocuments({ fileRoundTrips: true });
+  const { manager, ontology } = loaded.get("functional");
+  return {
+    bindingIdentity,
+    documents: summarizeDocuments(loaded),
+    privateFile: await exercisePrivateFileStream(manager, ontology),
+    cooperativeAbortName: await exerciseCooperativeAbort(
+      manager,
+      new profiles.OWL2DLProfile(),
+    ),
+    xmlControls: await exerciseXmlLiteralControls(),
+  };
+}
+
+/** Run the full browser behavior coverage on the bundled package. */
+export const exerciseInstalledPackage = async () => {
+  const bindingIdentity = verifyPublicBindings();
+  const loaded = await loadDocuments({ fileRoundTrips: true });
+
+  const documents = {};
+  for (const [key, { manager, ontology }] of loaded) {
+    const outputManager = apibinding.OWLManager.createOWLOntologyManager();
     const provider = new util.OWLOntologyImportsClosureSetProvider(
       manager,
       ontology,
@@ -387,9 +432,8 @@ export const exerciseInstalledPackage = async () => {
     const merged = new util.OWLOntologyMerger(provider).createMergedOntology(
       outputManager,
     );
-    documents[document.key] = {
-      axiomCount: ontology.getAxioms().size,
-      importCount: ontology.getImportsDeclarations().size,
+    documents[key] = {
+      ...documentCounts(ontology),
       mergedAxiomCount: merged.getAxioms().size,
       mergedImportCount: merged.getImportsDeclarations().size,
     };
@@ -399,7 +443,6 @@ export const exerciseInstalledPackage = async () => {
     await exerciseImportClosureStorage(closureDocuments);
   return {
     bindingIdentity,
-    privateFile,
     documentation: await exerciseDocumentation(),
     rc2: await exerciseRC2PublicContract(root),
     documents,

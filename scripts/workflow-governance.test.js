@@ -1427,16 +1427,19 @@ describe("repository workflow governance", () => {
     }
   });
 
-  test("the Windows source gate cannot omit its regression command", () => {
-    expect(
-      mutateWorkflow("ci.yml", (doc) => {
-        const steps = doc.getIn(["jobs", "quality_windows", "steps"]);
-        steps.items = steps.items.filter(
-          (step) => step.get("run") !== "npm run test:quality",
-        );
-      }).join("\n"),
-    ).toMatch(/quality tooling/u);
-  });
+  test.each(["npm run test:quality:source", "npm run test:markdown"])(
+    "the Windows source gate cannot omit %s",
+    (command) => {
+      expect(
+        mutateWorkflow("ci.yml", (doc) => {
+          const steps = doc.getIn(["jobs", "quality_windows", "steps"]);
+          steps.items = steps.items.filter(
+            (step) => step.get("run") !== command,
+          );
+        }).join("\n"),
+      ).toMatch(/quality tooling/u);
+    },
+  );
 
   test.each([
     [

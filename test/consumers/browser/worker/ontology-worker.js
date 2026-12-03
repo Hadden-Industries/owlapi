@@ -1,7 +1,7 @@
-import { exerciseInstalledPackage } from "./exercise-package.js";
+import { exerciseWorkerPackage } from "./exercise-package.js";
 
 try {
-  const result = await exerciseInstalledPackage();
+  const result = await exerciseWorkerPackage();
   globalThis.postMessage({ ok: true, result });
 } catch (error) {
   globalThis.postMessage({

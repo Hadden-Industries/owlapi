@@ -18,7 +18,7 @@ describe("KRSSLexer", () => {
         "; declaration\r\n(define-primitive-concept Person (some <urn:test#hasParent> Parent))",
       ),
     ).toEqual([
-      expect.objectContaining({ type: "(", value: "(" }),
+      expect.objectContaining({ type: "(", value: "(", line: 2, column: 1 }),
       expect.objectContaining({
         type: "SYMBOL",
         value: "define-primitive-concept",
@@ -49,13 +49,6 @@ describe("KRSSLexer", () => {
       expect.objectContaining({ type: "SYMBOL", value: "child" }),
       expect.objectContaining({ type: ")", value: ")" }),
       expect.objectContaining({ type: ")", value: ")" }),
-    ]);
-  });
-
-  it("tracks CRLF locations without counting one line break twice", () => {
-    expect(tokenize("A\r\nÉ")).toEqual([
-      expect.objectContaining({ column: 1, line: 1, offset: 0, value: "A" }),
-      expect.objectContaining({ column: 1, line: 2, offset: 3, value: "É" }),
     ]);
   });
 

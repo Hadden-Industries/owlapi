@@ -34,6 +34,7 @@ import {
   REQUIRED_JOB_IDS,
 } from "./require-job-success.mjs";
 import { CI_JOB_NAMES } from "./ci-qualification.mjs";
+import { JAVA_REFERENCE_TEST_FILES } from "./ci-check-coverage.mjs";
 import { producerSlotCount } from "./native-producer-outputs.mjs";
 import {
   classificationSupportNoticeCommand,
@@ -58,6 +59,18 @@ const nonMarkdownFormatCheck =
   "npm run check:node && npm run check:version && npm run format:source:check && npm run format:json:check";
 const sourceAdmission =
   "npm run check:node && npm run check:version && npm run verify:workflow-governance && node scripts/project-shared-overrides.mjs --check && node scripts/sync-python-target.mjs --check";
+const portableJestReport = '"$RUNNER_TEMP/owlapi-portable-jest.json"';
+const portableJestCommand = `npm test -- --runInBand --json --outputFile=${portableJestReport}`;
+const portableComparisonCommand = `node scripts/verify-comparison-migration.mjs --source-jest ${portableJestReport}`;
+const javaComparisonCommand =
+  'node scripts/verify-comparison-migration.mjs --java-jest "$GITHUB_WORKSPACE/.release/java-qualification/jest.json"';
+const javaJestCommand = [
+  "mkdir -p .release/java-qualification",
+  "npm test -- --runInBand --runTestsByPath \\",
+  ...JAVA_REFERENCE_TEST_FILES.map((file) => `  ${file} \\`),
+  "  --json --outputFile=.release/java-qualification/jest.json",
+  "",
+].join("\n");
 
 const REPOSITORY_ROOT = fileURLToPath(new URL("../", import.meta.url));
 const WORKFLOW_DIRECTORY = join(REPOSITORY_ROOT, ".github", "workflows");
@@ -2556,9 +2569,7 @@ const validateJavaReferenceBoundary = (job, violations) => {
   );
   const migrationIndex = observed.findIndex(
     (step) =>
-      step.id === "comparison_migration" &&
-      step.run ===
-        'node scripts/verify-comparison-migration.mjs --jest "$GITHUB_WORKSPACE/.release/java-qualification/jest.json"',
+      step.id === "comparison_migration" && step.run === javaComparisonCommand,
   );
   add(
     violations,
@@ -2772,6 +2783,59 @@ function validateCiSupportDesignation(jobs, violations) {
     "ci.yml: ordinary CI must check support proof claims from its full-history checkout",
   );
 }
+
+const validateComparisonJestCoverage = (fileName, workflow, violations) => {
+  const portable = steps(workflow.jobs?.source_portable);
+  const canonical = steps(workflow.jobs?.source_canonical);
+  const fullSuite = portable.find(
+    (step) => step.name === "Run the full package suite",
+  );
+  const sourceProof = portable.find(
+    (step) => step.id === "portable_comparison_migration",
+  );
+  const liveSuite = canonical.find(
+    (step) => step.name === "Run the live Java reference suites",
+  );
+  const javaProof = canonical.find(
+    (step) => step.id === "comparison_migration",
+  );
+  for (const [step, run] of [
+    [fullSuite, portableJestCommand],
+    [sourceProof, portableComparisonCommand],
+    [javaProof, javaComparisonCommand],
+  ]) {
+    requireFields(
+      step,
+      { run },
+      `${fileName}: comparison Jest evidence`,
+      violations,
+    );
+  }
+  requireFields(
+    liveSuite,
+    {
+      run: javaJestCommand,
+      env: {
+        OWLAPI_REFERENCE_CHECKOUT:
+          "${{ github.workspace }}/.release/java-owlapi",
+      },
+    },
+    `${fileName}: selected live Java suite`,
+    violations,
+  );
+  add(
+    violations,
+    [fullSuite, sourceProof, liveSuite, javaProof].every(
+      (step) =>
+        step &&
+        !Object.hasOwn(step, "if") &&
+        !Object.hasOwn(step, "continue-on-error"),
+    ) &&
+      portable.indexOf(sourceProof) > portable.indexOf(fullSuite) &&
+      canonical.indexOf(javaProof) > canonical.indexOf(liveSuite),
+    `${fileName}: portable and live Java Jest evidence must both be verified after execution`,
+  );
+};
 
 const validateCiVerification = (workflow, violations) => {
   const label = "ci.yml: CI verification";
@@ -3126,28 +3190,6 @@ const validateCiVerification = (workflow, violations) => {
       `${label}:${id} native coverage cannot be skipped or ignored`,
     );
   }
-  const liveSuite = steps(jobs.source_canonical).find(
-    (step) => step.name === "Run the full package suite",
-  );
-  requireFields(
-    liveSuite,
-    {
-      run: "mkdir -p .release/java-qualification\nnpm test -- --runInBand --json --outputFile=.release/java-qualification/jest.json\n",
-      env: {
-        OWLAPI_REFERENCE_CHECKOUT:
-          "${{ github.workspace }}/.release/java-owlapi",
-      },
-    },
-    `${label} selected live Java suite`,
-    violations,
-  );
-  add(
-    violations,
-    !!liveSuite &&
-      !Object.hasOwn(liveSuite, "if") &&
-      !Object.hasOwn(liveSuite, "continue-on-error"),
-    `${label} selected live Java suite cannot be skipped or ignored`,
-  );
   requireFields(
     receipt,
     {
@@ -4668,6 +4710,7 @@ const validateQualityTooling = (workflows, violations) => {
               nonMarkdownFormatCheck,
               "npm run lint",
               "npm run test:quality",
+              "npm run test:markdown",
               "npm run check:json",
               "npm run lint:json-identity",
             ].includes(step.run)
@@ -4739,7 +4782,7 @@ const validateQualityTooling = (workflows, violations) => {
               "Qualify the locked Python scanner",
               "Install the exact isolated artifact-action build tools",
               "Install the checksum-pinned native Maven reference tool",
-              "Run native quality regressions",
+              "Run source policy regressions",
             ].includes(step.name),
           );
           add(
@@ -4786,7 +4829,8 @@ const validateQualityTooling = (workflows, violations) => {
         for (const command of [
           nonMarkdownFormatCheck,
           "npm run lint",
-          "npm run test:quality",
+          "npm run test:quality:source",
+          "npm run test:markdown",
         ]) {
           const matches = list.filter((step) => step.run === command);
           add(
@@ -4797,6 +4841,11 @@ const validateQualityTooling = (workflows, violations) => {
             `${context} requires ${command}`,
           );
         }
+        add(
+          violations,
+          !list.some(({ run }) => run === "npm run test:quality"),
+          `${context} must run the JSON probes only once`,
+        );
       }
     }
   }
@@ -6308,7 +6357,9 @@ export const auditRepositoryControls = ({
   );
   validateAggregate("ci.yml", ci, "ci", violations);
   validateCiVerification(ci, violations);
+  validateComparisonJestCoverage("ci.yml", ci, violations);
   const release = workflows["release.yml"] ?? {};
+  validateComparisonJestCoverage("release.yml", release, violations);
   validateManualRelease("release.yml", release, violations);
   validateAggregate("release.yml", release, "release", violations);
   validateReleaseMutationBoundary("release.yml", release, violations);

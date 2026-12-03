@@ -2,9 +2,11 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
-import { JAVA_LIVE_INVENTORY } from "./ci-check-coverage.mjs";
+import {
+  JAVA_LIVE_INVENTORY,
+  JAVA_REFERENCE_TEST_FILES,
+} from "./ci-check-coverage.mjs";
 import { OWL_CONTRACT_ASSERTIONS } from "../test/consumers/owl-contract/public-model-cases.js";
-import { runComparison } from "../util/owlapi-reference/compare-java-js.mjs";
 import { comparisonIdentity } from "../util/owlapi-reference/comparison-evidence.mjs";
 
 const json = async (path) => JSON.parse(await readFile(path, "utf8"));
@@ -38,6 +40,8 @@ const registryKeys = {
 };
 
 async function verifyRegistry() {
+  const { runComparison } =
+    await import("../util/owlapi-reference/compare-java-js.mjs");
   const totals = {};
   for (const [suite, coverage] of Object.entries(map.suites)) {
     const { cases } = await runComparison({ action: "list", suite });
@@ -80,11 +84,11 @@ async function verifyRegistry() {
   return totals;
 }
 
-async function verifyJest(path) {
+async function verifyJest(path, witnesses) {
   const report = await json(path);
   assert.equal(report.success, true, "Jest failed");
   let assertions = 0;
-  for (const [file, names] of Object.entries(map.jest)) {
+  for (const [file, names] of witnesses) {
     const files = report.testResults.filter((r) =>
       r.name.replaceAll("\\", "/").endsWith("/" + file),
     );
@@ -101,14 +105,33 @@ async function verifyJest(path) {
     );
     assertions += rows.length;
   }
-  return { files: Object.keys(map.jest).length, assertions };
+  return { files: witnesses.length, assertions };
 }
 
 const { values } = parseArgs({
   options: {
     jest: { type: "string" },
+    "source-jest": { type: "string" },
+    "java-jest": { type: "string" },
   },
 });
-const result = { registry: await verifyRegistry() };
-if (values.jest) result.jest = await verifyJest(values.jest);
+const witnesses = Object.entries(map.jest);
+const javaFiles = new Set(JAVA_REFERENCE_TEST_FILES);
+assert.ok(Object.keys(values).length <= 1, "Select one Jest report scope");
+const result = values["source-jest"]
+  ? {
+      jest: await verifyJest(
+        values["source-jest"],
+        witnesses.filter(([file]) => !javaFiles.has(file)),
+      ),
+    }
+  : { registry: await verifyRegistry() };
+if (values["java-jest"]) {
+  result.jest = await verifyJest(
+    values["java-jest"],
+    witnesses.filter(([file]) => javaFiles.has(file)),
+  );
+} else if (values.jest) {
+  result.jest = await verifyJest(values.jest, witnesses);
+}
 process.stdout.write(JSON.stringify(result, null, 2) + "\n");

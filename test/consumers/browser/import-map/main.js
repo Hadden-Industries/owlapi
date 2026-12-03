@@ -1,7 +1,7 @@
-import { exerciseInstalledPackage } from "./exercise-package.js";
+import { exerciseImportMapPackage } from "./exercise-package.js";
 
 try {
-  globalThis.__OWLAPI_RESULT = await exerciseInstalledPackage();
+  globalThis.__OWLAPI_RESULT = await exerciseImportMapPackage();
   globalThis.document.body.dataset.state = "passed";
 } catch (error) {
   globalThis.__OWLAPI_ERROR = {

@@ -1,7 +1,11 @@
-import { exerciseInstalledPackage } from "./exercise-package.js";
+import {
+  exerciseInstalledPackage,
+  exerciseXmlLiteralControls,
+} from "./exercise-package.js";
 
 try {
   globalThis.__OWLAPI_RESULT = await exerciseInstalledPackage();
+  globalThis.__OWLAPI_XML_LITERAL_CONTROLS = exerciseXmlLiteralControls;
   globalThis.document.body.dataset.state = "passed";
 } catch (error) {
   globalThis.__OWLAPI_ERROR = {

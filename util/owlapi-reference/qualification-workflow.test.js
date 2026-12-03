@@ -27,7 +27,7 @@ test("CI and release require the same scoped ontology comparison and retain its 
     const migration = steps[steps.indexOf(gate) + 1];
     expect(migration).toMatchObject({
       id: "comparison_migration",
-      run: 'node scripts/verify-comparison-migration.mjs --jest "$GITHUB_WORKSPACE/.release/java-qualification/jest.json"',
+      run: 'node scripts/verify-comparison-migration.mjs --java-jest "$GITHUB_WORKSPACE/.release/java-qualification/jest.json"',
     });
     expect(migration.if).toBeUndefined();
     expect(migration["continue-on-error"]).toBeUndefined();
@@ -95,7 +95,7 @@ test("required canonical CI builds the pinned Java reference for the live Java s
   expect(materialization[0].if).toBeUndefined();
   expect(materialization[0]["continue-on-error"]).toBeUndefined();
   const liveSuite = steps.find(({ run }) =>
-    run?.includes("npm test -- --runInBand --json"),
+    run?.includes("npm test -- --runInBand --runTestsByPath"),
   );
   expect(liveSuite.env.OWLAPI_REFERENCE_CHECKOUT).toBe(
     "${{ github.workspace }}/.release/java-owlapi",

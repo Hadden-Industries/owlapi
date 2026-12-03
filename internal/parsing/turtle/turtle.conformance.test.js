@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { expectApprovedW3cFixture } from "../../../test/conformance/w3c-rdf-fixture.mjs";
 
 import {
   OWLOntologyLoaderConfiguration,
@@ -67,26 +68,7 @@ const parse = (test) =>
 
 describe("pinned W3C Turtle syntax conformance", () => {
   it("pins the complete independently owned RDF 1.1 and RDF 1.2 inventory", () => {
-    expect(fixture).toMatchObject({
-      counts: {
-        evaluation: 145,
-        negativeSyntax: 127,
-        positiveSyntax: 115,
-        required: 387,
-      },
-      manifests: {
-        rdf11:
-          "52b5667f7c85743b06ab0bbee3f5d74cf4fd9c117b98cde94ad66bb5c9489b17",
-        rdf12Syntax:
-          "438abd39f13454555b3144ef249ac5898a81d0676028102fd479a6fc4b3ee553",
-      },
-      revision: "12774b0ebb385d17651b396654b19254d0fefbfa",
-      schemaVersion: 1,
-    });
-    expect(fixture.tests).toHaveLength(387);
-    expect(
-      new Set(fixture.tests.map(({ id, suite }) => `${suite}:${id}`)).size,
-    ).toBe(387);
+    expectApprovedW3cFixture("turtle", fixture);
   });
 
   it.each(fixture.tests.filter(({ type }) => type === "EVALUATION"))(
