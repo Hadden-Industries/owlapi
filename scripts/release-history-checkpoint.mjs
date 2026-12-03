@@ -37,41 +37,43 @@ const historyTag = /^owlapi-release-history\/[a-z0-9][a-z0-9.-]{0,100}$/u;
 const validMember = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,160}$/u;
 const maxBlobBytes = 64 * 1024 * 1024;
 
+function fetchHistoryRef(ref, objectId, { refetch = false } = {}) {
+  git(
+    "fetch",
+    ...(refetch ? ["--refetch"] : []),
+    "--depth=1",
+    "--no-tags",
+    "--no-recurse-submodules",
+    REPOSITORY_GIT_URL,
+    ref,
+  );
+  const fetched = git("rev-parse", "--verify", "FETCH_HEAD").toString().trim();
+  assert.equal(fetched, objectId, "The fetched history tag was rebound");
+  return fetched;
+}
+
 function localHistoryRef(ref, objectId) {
   let current;
   try {
     current = git("rev-parse", "--verify", "--quiet", ref).toString().trim();
   } catch (error) {
     if (error.status !== 1 || !hostedCheckout()) throw error;
-    git(
-      "fetch",
-      "--depth=1",
-      "--filter=blob:none",
-      "--no-tags",
-      "--no-recurse-submodules",
-      REPOSITORY_GIT_URL,
-      ref,
-    );
-    current = git("rev-parse", "--verify", "FETCH_HEAD").toString().trim();
-    assert.equal(current, objectId, "The fetched history tag was rebound");
+    current = fetchHistoryRef(ref, objectId);
     git("update-ref", ref, objectId, "0".repeat(40));
   }
   assert.equal(current, objectId);
 }
 
-function historyBlob(oid, maximum = maxBlobBytes) {
-  return readHistoryObject("blob", oid, maximum, git, (error) => {
-    if (error.status !== 128 || !hostedCheckout()) throw error;
-    // The server only serves the exact object referenced by the verified tag tree.
-    git(
-      "fetch",
-      "--no-tags",
-      "--no-recurse-submodules",
-      "--no-write-fetch-head",
-      REPOSITORY_GIT_URL,
-      oid,
-    );
-  });
+function openLocalHistoryTree(commit, ref, objectId) {
+  let restored = false;
+  return openCheckpointTree(commit, git, (oid, maximum) =>
+    readHistoryObject("blob", oid, maximum, git, (error) => {
+      if (error.status !== 128 || !hostedCheckout() || restored) throw error;
+      // Fetch the complete tagged tree again when a previous checkout omitted blobs.
+      fetchHistoryRef(ref, objectId, { refetch: true });
+      restored = true;
+    }),
+  );
 }
 
 function readHistoryObject(type, oid, maximum, readGit, restore) {
@@ -288,7 +290,7 @@ export async function readCheckpoint(client, objectId) {
     registry: signers,
     releaseDate: new Date().toISOString().slice(0, 10),
   });
-  const { index, files } = openCheckpointTree(tag.object.sha, git, historyBlob);
+  const { index, files } = openLocalHistoryTree(tag.object.sha, ref, objectId);
   await assertHistoryNamespaceProtection(client, index.rulesets);
   assert.equal(
     (await client.read("/git/ref/tags/" + tag.tag)).object.sha,
@@ -373,12 +375,13 @@ function openCheckpointTree(commit, readGit, loadBlob) {
 export function readRetentionHistoryFiles(tag, objectId) {
   assert.match(tag, historyTag);
   assert.match(objectId, oidPattern);
-  localHistoryRef("refs/tags/" + tag, objectId);
+  const ref = "refs/tags/" + tag;
+  localHistoryRef(ref, objectId);
   const commit = git("rev-parse", "--verify", objectId + "^{commit}")
     .toString()
     .trim();
   assert.match(commit, oidPattern);
-  return openCheckpointTree(commit, git, historyBlob).files;
+  return openLocalHistoryTree(commit, ref, objectId).files;
 }
 
 function readRetentionObjects(shas, directory, readBatch) {

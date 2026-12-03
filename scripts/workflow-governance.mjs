@@ -4983,11 +4983,13 @@ const validateMaintenanceReporter = (workflow, violations) => {
     actionSteps(health, RETAIN_ARTIFACT).some((step) =>
       fieldsMatch(step.with, {
         "retention-days": 1,
-
-        path: "scripts/report-maintenance-failure.mjs",
+        path: [
+          "scripts/report-maintenance-failure.mjs",
+          "scripts/release-identity.mjs",
+        ].join("\n"),
       }),
     ),
-    "maintenance.yml: reporter source transport must retain the exact read-only reporter script",
+    "maintenance.yml: reporter source transport must retain the reporter and its repository identity module",
   );
   const reporter = workflow.jobs?.reporter;
   requireFields(

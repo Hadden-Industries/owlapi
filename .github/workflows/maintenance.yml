@@ -66,14 +66,16 @@ jobs:
       - name: Record unavailable extended provider coverage
         run: node scripts/record-extended-test-status.mjs
         timeout-minutes: 1
-      # Transporting only the reporter source lets the later issues-only job run
-      # reviewed logic without checking out the repository or gaining contents access.
+      # The later issues-only job runs these modules without checking out the
+      # repository or gaining contents access.
       - name: Retain the maintenance reporter for the write-only job
         id: reporter_bundle
         uses: ./.github/actions/retain-artifact
         with:
           name: maintenance-reporter-${{ github.run_id }}-${{ github.run_attempt }}
-          path: scripts/report-maintenance-failure.mjs
+          path: |-
+            scripts/report-maintenance-failure.mjs
+            scripts/release-identity.mjs
           retention-days: 1
       - name: Set up the policy-owned Node/npm runtime
         uses: ./.github/actions/setup-producer

@@ -16,34 +16,34 @@
     "version": "0.1.0",
     "lockfile": "package-lock.json",
     "lockfileVersion": 4,
-    "lockfileSha256": "de1a55d1a1a64da43d5fad2b78e65775e09800cf0e9253ad799404fb80f1adda",
+    "lockfileSha256": "bca7db42cbf65455ba28132123023c7dc952df0286bcbf6a7d9ebfedb29db3f7",
     "evidenceManifest": "docs/provenance/npm-package-evidence.json",
-    "evidenceManifestSha256": "7136660efff95fa427fff2a28e0f7dd2ea6feb9c53afb5096afb9907249965aa",
-    "evidenceCorpusRoot": "ea293224203303ccf33f56dee058d7f805d5f6c397e7b62fd289250f947e005b",
+    "evidenceManifestSha256": "a55771dd060f93711ee7a07f1e9bd53154badbadc171d3e06ebfcebb30df1166",
+    "evidenceCorpusRoot": "8ca2d7cbd549141f66a6eb619b3ae6687aed1f898d685c2e3fbb76d6853c4ab7",
     "tarballDependenciesBundled": false
   },
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
     "digestAlgorithm": "sha256-sorted-json-v1",
-    "factsSha256": "e7920e5f57e69f136fcf99f60afd43d6f33251603359dd45f3dbc9525e849323",
+    "factsSha256": "24f5948feb7f0d0714e0c6a050f42f080700918f84556b2fc8c499d3165584ad",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
     "conclusion": null
   },
   "summary": {
-    "componentCount": 710,
-    "artifactCount": 683,
+    "componentCount": 704,
+    "artifactCount": 679,
     "productionComponentCount": 47,
-    "developmentComponentCount": 663,
-    "authenticatedTarballArtifactCount": 683,
-    "registrySignatureVerifiedArtifactCount": 683,
-    "provenanceVerifiedArtifactCount": 204,
-    "provenanceNotPublishedArtifactCount": 479,
-    "scanVerifiedArtifactCount": 683,
-    "evidenceBlobCount": 3367,
-    "evidenceRetainedBytes": 136310606,
-    "inspectedLicenceFileCount": 671,
+    "developmentComponentCount": 657,
+    "authenticatedTarballArtifactCount": 679,
+    "registrySignatureVerifiedArtifactCount": 679,
+    "provenanceVerifiedArtifactCount": 203,
+    "provenanceNotPublishedArtifactCount": 476,
+    "scanVerifiedArtifactCount": 679,
+    "evidenceBlobCount": 3351,
+    "evidenceRetainedBytes": 135650974,
+    "inspectedLicenceFileCount": 667,
     "inspectedNoticeFileCount": 347,
     "productionInspectedLicenceFileCount": 47,
     "productionInspectedNoticeFileCount": 23,
@@ -60,11 +60,11 @@
       "Apache-2.0": 42,
       "BSD-2-Clause": 10,
       "BSD-3-Clause": 16,
-      "BlueOak-1.0.0": 23,
+      "BlueOak-1.0.0": 18,
       "CC-BY-3.0": 1,
       "CC-BY-4.0": 1,
       "CC0-1.0": 4,
-      "ISC": 71,
+      "ISC": 70,
       "MIT": 521,
       "MPL-2.0": 12,
       "PSF-2.0": 1
@@ -82,11 +82,11 @@
       "Apache-2.0": 41,
       "BSD-2-Clause": 10,
       "BSD-3-Clause": 12,
-      "BlueOak-1.0.0": 23,
+      "BlueOak-1.0.0": 18,
       "CC-BY-3.0": 1,
       "CC-BY-4.0": 1,
       "CC0-1.0": 4,
-      "ISC": 67,
+      "ISC": 66,
       "MIT": 483,
       "MPL-2.0": 12,
       "PSF-2.0": 1
@@ -5454,62 +5454,6 @@
       "packageTarballScope": false,
       "noticeDisposition": "EXTERNAL_DEPENDENCY_RECORDED_NOT_PACKED",
       "rationale": "npm installs this authenticated component outside the owlapi tarball. Its own licence remains authoritative, while every downstream physical bundle must perform a separate distribution-scope review.",
-      "optional": false,
-      "platformSelectors": {
-        "cpu": [],
-        "libc": [],
-        "os": []
-      }
-    },
-    {
-      "dependencyPath": "node_modules/@isaacs/fs-minipass",
-      "artifactId": "8868d17b82a7faff98514568d8981a71ad885856322b2083c451632e0852d46f",
-      "name": "@isaacs/fs-minipass",
-      "version": "4.0.1",
-      "relationship": "DEVELOPMENT_ONLY",
-      "lockfileDeclaredLicenseExpressions": [
-        "ISC"
-      ],
-      "tarballDeclaredLicenseExpression": "ISC",
-      "scanObservedLicenseExpressions": [
-        "ISC"
-      ],
-      "declaredLicenseExpression": "ISC",
-      "concludedLicenseExpression": "ISC",
-      "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
-      "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
-      "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
-      "licenseFilePresence": "PRESENT",
-      "inspectedFiles": [
-        {
-          "path": "package/LICENSE",
-          "kind": "LICENCE",
-          "sha256": "4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b",
-          "blobSha256": "4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b",
-          "blobPath": "blobs/sha256/4e/4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b"
-        }
-      ],
-      "externalLicenseEvidence": [],
-      "authentication": {
-        "registrySignature": "VERIFIED",
-        "provenance": "NOT_PUBLISHED",
-        "archive": "VERIFIED",
-        "scan": "VERIFIED"
-      },
-      "artifactEvidence": {
-        "archiveSha256": "d98f9c9f5e313b0ddd359d0e997297a204b96e9155d275e2fcfaf4ac75fea00a",
-        "provenanceSha256": "fb65b6ca1742a8527a8727c875b83b8274d0960e8ed162e81b27075a56561e27",
-        "registrySignatureSha256": "c27bdfcc9903b7811750552eeb5906c147ae7f00f4b0944e7b697863a0edbdec",
-        "scanSha256": "8d7155d1c75edcce45ff579e9a2495fa78271b2c674ad361742812ccbfd3355d"
-      },
-      "registryUrl": "https://registry.npmjs.org/@isaacs/fs-minipass/-/fs-minipass-4.0.1.tgz",
-      "sourceReference": "https://github.com/npm/fs-minipass.git",
-      "sourceUrl": "https://github.com/npm/fs-minipass",
-      "packageAuthor": "Isaac Z. Schlueter",
-      "packageTarballScope": false,
-      "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
-      "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -17038,63 +16982,6 @@
       "sourceReference": "wooorm/character-entities",
       "sourceUrl": "https://github.com/wooorm/character-entities",
       "packageAuthor": "Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)",
-      "packageTarballScope": false,
-      "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
-      "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
-      "optional": false,
-      "platformSelectors": {
-        "cpu": [],
-        "libc": [],
-        "os": []
-      }
-    },
-    {
-      "dependencyPath": "node_modules/chownr",
-      "artifactId": "e60a3b59cf50e846cb953dfc2abf6c4ef8a189637dcc681de5d9c86ca0e8d70a",
-      "name": "chownr",
-      "version": "3.0.0",
-      "relationship": "DEVELOPMENT_ONLY",
-      "lockfileDeclaredLicenseExpressions": [
-        "BlueOak-1.0.0"
-      ],
-      "tarballDeclaredLicenseExpression": "BlueOak-1.0.0",
-      "scanObservedLicenseExpressions": [
-        "(GPL-2.0-only WITH Classpath-exception-2.0 OR CDDL-1.1) AND BlueOak-1.0.0",
-        "BlueOak-1.0.0"
-      ],
-      "declaredLicenseExpression": "BlueOak-1.0.0",
-      "concludedLicenseExpression": "BlueOak-1.0.0",
-      "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
-      "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
-      "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
-      "licenseFilePresence": "PRESENT",
-      "inspectedFiles": [
-        {
-          "path": "package/LICENSE.md",
-          "kind": "LICENCE",
-          "sha256": "a49c9ba464796f65b59fca3f1e6ca40912df1e859f575383223f7ec6c5baae09",
-          "blobSha256": "a49c9ba464796f65b59fca3f1e6ca40912df1e859f575383223f7ec6c5baae09",
-          "blobPath": "blobs/sha256/a4/a49c9ba464796f65b59fca3f1e6ca40912df1e859f575383223f7ec6c5baae09"
-        }
-      ],
-      "externalLicenseEvidence": [],
-      "authentication": {
-        "registrySignature": "VERIFIED",
-        "provenance": "NOT_PUBLISHED",
-        "archive": "VERIFIED",
-        "scan": "VERIFIED"
-      },
-      "artifactEvidence": {
-        "archiveSha256": "ef4075debb415fd696a2757771bf423ac8ee2ce0f17957a395a9397a72d3d3dd",
-        "provenanceSha256": "ecc6aea4ddbe6124784826397b7bb1a6cb0f0eedb65ed22e420e87bd726775d6",
-        "registrySignatureSha256": "4bee603c38b8ec824c5eb348cae7936eb2a7e5d33791bf1b610135fa7abc9978",
-        "scanSha256": "9109ec2a6114b485be89b5915c9b4fc247a80e13cc55509d3b5eda073508fb3d"
-      },
-      "registryUrl": "https://registry.npmjs.org/chownr/-/chownr-3.0.0.tgz",
-      "sourceReference": "git://github.com/isaacs/chownr.git",
-      "sourceUrl": "https://github.com/isaacs/chownr",
-      "packageAuthor": "Isaac Z. Schlueter <i@izs.me> (http://blog.izs.me/)",
       "packageTarballScope": false,
       "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
       "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
@@ -33324,62 +33211,6 @@
       }
     },
     {
-      "dependencyPath": "node_modules/node-gyp/node_modules/tar",
-      "artifactId": "2936823cd5728d0700c9162b98feec66aa0cd518604320f718588bad7b55e54d",
-      "name": "tar",
-      "version": "7.5.24",
-      "relationship": "DEVELOPMENT_ONLY",
-      "lockfileDeclaredLicenseExpressions": [
-        "BlueOak-1.0.0"
-      ],
-      "tarballDeclaredLicenseExpression": "BlueOak-1.0.0",
-      "scanObservedLicenseExpressions": [
-        "BlueOak-1.0.0"
-      ],
-      "declaredLicenseExpression": "BlueOak-1.0.0",
-      "concludedLicenseExpression": "BlueOak-1.0.0",
-      "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
-      "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
-      "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
-      "licenseFilePresence": "PRESENT",
-      "inspectedFiles": [
-        {
-          "path": "package/LICENSE.md",
-          "kind": "LICENCE",
-          "sha256": "8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004",
-          "blobSha256": "8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004",
-          "blobPath": "blobs/sha256/8a/8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004"
-        }
-      ],
-      "externalLicenseEvidence": [],
-      "authentication": {
-        "registrySignature": "VERIFIED",
-        "provenance": "VERIFIED",
-        "archive": "VERIFIED",
-        "scan": "VERIFIED"
-      },
-      "artifactEvidence": {
-        "archiveSha256": "f33c4c9ce13453f287affbaf18f227486cdf7c52cd4f9d27100b2af7ec43ad9d",
-        "provenanceSha256": "7e197929c80cfe74995fd0b525e7db814c83f62b9fb6c2e56e681b6f63f6285f",
-        "registrySignatureSha256": "743794d7ad0dd277d370691f14bf4eee3689da750861b5c8038ec8ea9c6b29e9",
-        "scanSha256": "ba5ffbe2daa86d75af219b1dadd58220f24126440a7310a0df5434ecd882a71f"
-      },
-      "registryUrl": "https://registry.npmjs.org/tar/-/tar-7.5.24.tgz",
-      "sourceReference": "https://github.com/isaacs/node-tar.git",
-      "sourceUrl": "https://github.com/isaacs/node-tar",
-      "packageAuthor": "Isaac Z. Schlueter",
-      "packageTarballScope": false,
-      "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
-      "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
-      "optional": false,
-      "platformSelectors": {
-        "cpu": [],
-        "libc": [],
-        "os": []
-      }
-    },
-    {
       "dependencyPath": "node_modules/node-gyp/node_modules/undici",
       "artifactId": "7157babf8c6313ab8d5c24bf21cd1fcdee1c0b9c769b6d08356e7308c40471e2",
       "name": "undici",
@@ -33503,63 +33334,6 @@
       "sourceReference": "git+https://github.com/npm/node-which.git",
       "sourceUrl": "https://github.com/npm/node-which",
       "packageAuthor": "GitHub Inc.",
-      "packageTarballScope": false,
-      "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
-      "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
-      "optional": false,
-      "platformSelectors": {
-        "cpu": [],
-        "libc": [],
-        "os": []
-      }
-    },
-    {
-      "dependencyPath": "node_modules/node-gyp/node_modules/yallist",
-      "artifactId": "7f2b67ec9289b51bc6b9324d2bf769802ffda2095803ed5c072e2df6118a31f8",
-      "name": "yallist",
-      "version": "5.0.0",
-      "relationship": "DEVELOPMENT_ONLY",
-      "lockfileDeclaredLicenseExpressions": [
-        "BlueOak-1.0.0"
-      ],
-      "tarballDeclaredLicenseExpression": "BlueOak-1.0.0",
-      "scanObservedLicenseExpressions": [
-        "(GPL-2.0-only WITH Classpath-exception-2.0 OR CDDL-1.1) AND BlueOak-1.0.0",
-        "BlueOak-1.0.0"
-      ],
-      "declaredLicenseExpression": "BlueOak-1.0.0",
-      "concludedLicenseExpression": "BlueOak-1.0.0",
-      "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
-      "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
-      "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
-      "licenseFilePresence": "PRESENT",
-      "inspectedFiles": [
-        {
-          "path": "package/LICENSE.md",
-          "kind": "LICENCE",
-          "sha256": "a49c9ba464796f65b59fca3f1e6ca40912df1e859f575383223f7ec6c5baae09",
-          "blobSha256": "a49c9ba464796f65b59fca3f1e6ca40912df1e859f575383223f7ec6c5baae09",
-          "blobPath": "blobs/sha256/a4/a49c9ba464796f65b59fca3f1e6ca40912df1e859f575383223f7ec6c5baae09"
-        }
-      ],
-      "externalLicenseEvidence": [],
-      "authentication": {
-        "registrySignature": "VERIFIED",
-        "provenance": "NOT_PUBLISHED",
-        "archive": "VERIFIED",
-        "scan": "VERIFIED"
-      },
-      "artifactEvidence": {
-        "archiveSha256": "278bb4439ed752b2b597e15c1603a416afcbd9bc72cc8e2e6ccf797cb260184a",
-        "provenanceSha256": "1fe7fed76983664cc279d4f533562e67aef37e9691a4835f00f77ba52a6fdf6b",
-        "registrySignatureSha256": "195aaa24077fa48189ff7f8048bfd38decfd700b448084d3fc7a5400ab2ce38b",
-        "scanSha256": "edae708ff73a3c038d821b8c2a0db42f3b4538a063bdb28b742a30625872e708"
-      },
-      "registryUrl": "https://registry.npmjs.org/yallist/-/yallist-5.0.0.tgz",
-      "sourceReference": "git+https://github.com/isaacs/yallist.git",
-      "sourceUrl": "https://github.com/isaacs/yallist",
-      "packageAuthor": "Isaac Z. Schlueter <i@izs.me> (http://blog.izs.me/)",
       "packageTarballScope": false,
       "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
       "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
@@ -34992,119 +34766,6 @@
       "sourceReference": "git+https://github.com/npm/pacote.git",
       "sourceUrl": "https://github.com/npm/pacote",
       "packageAuthor": "GitHub Inc.",
-      "packageTarballScope": false,
-      "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
-      "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
-      "optional": false,
-      "platformSelectors": {
-        "cpu": [],
-        "libc": [],
-        "os": []
-      }
-    },
-    {
-      "dependencyPath": "node_modules/pacote/node_modules/tar",
-      "artifactId": "2936823cd5728d0700c9162b98feec66aa0cd518604320f718588bad7b55e54d",
-      "name": "tar",
-      "version": "7.5.24",
-      "relationship": "DEVELOPMENT_ONLY",
-      "lockfileDeclaredLicenseExpressions": [
-        "BlueOak-1.0.0"
-      ],
-      "tarballDeclaredLicenseExpression": "BlueOak-1.0.0",
-      "scanObservedLicenseExpressions": [
-        "BlueOak-1.0.0"
-      ],
-      "declaredLicenseExpression": "BlueOak-1.0.0",
-      "concludedLicenseExpression": "BlueOak-1.0.0",
-      "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
-      "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
-      "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
-      "licenseFilePresence": "PRESENT",
-      "inspectedFiles": [
-        {
-          "path": "package/LICENSE.md",
-          "kind": "LICENCE",
-          "sha256": "8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004",
-          "blobSha256": "8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004",
-          "blobPath": "blobs/sha256/8a/8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004"
-        }
-      ],
-      "externalLicenseEvidence": [],
-      "authentication": {
-        "registrySignature": "VERIFIED",
-        "provenance": "VERIFIED",
-        "archive": "VERIFIED",
-        "scan": "VERIFIED"
-      },
-      "artifactEvidence": {
-        "archiveSha256": "f33c4c9ce13453f287affbaf18f227486cdf7c52cd4f9d27100b2af7ec43ad9d",
-        "provenanceSha256": "7e197929c80cfe74995fd0b525e7db814c83f62b9fb6c2e56e681b6f63f6285f",
-        "registrySignatureSha256": "743794d7ad0dd277d370691f14bf4eee3689da750861b5c8038ec8ea9c6b29e9",
-        "scanSha256": "ba5ffbe2daa86d75af219b1dadd58220f24126440a7310a0df5434ecd882a71f"
-      },
-      "registryUrl": "https://registry.npmjs.org/tar/-/tar-7.5.24.tgz",
-      "sourceReference": "https://github.com/isaacs/node-tar.git",
-      "sourceUrl": "https://github.com/isaacs/node-tar",
-      "packageAuthor": "Isaac Z. Schlueter",
-      "packageTarballScope": false,
-      "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
-      "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
-      "optional": false,
-      "platformSelectors": {
-        "cpu": [],
-        "libc": [],
-        "os": []
-      }
-    },
-    {
-      "dependencyPath": "node_modules/pacote/node_modules/yallist",
-      "artifactId": "7f2b67ec9289b51bc6b9324d2bf769802ffda2095803ed5c072e2df6118a31f8",
-      "name": "yallist",
-      "version": "5.0.0",
-      "relationship": "DEVELOPMENT_ONLY",
-      "lockfileDeclaredLicenseExpressions": [
-        "BlueOak-1.0.0"
-      ],
-      "tarballDeclaredLicenseExpression": "BlueOak-1.0.0",
-      "scanObservedLicenseExpressions": [
-        "(GPL-2.0-only WITH Classpath-exception-2.0 OR CDDL-1.1) AND BlueOak-1.0.0",
-        "BlueOak-1.0.0"
-      ],
-      "declaredLicenseExpression": "BlueOak-1.0.0",
-      "concludedLicenseExpression": "BlueOak-1.0.0",
-      "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
-      "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
-      "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
-      "licenseFilePresence": "PRESENT",
-      "inspectedFiles": [
-        {
-          "path": "package/LICENSE.md",
-          "kind": "LICENCE",
-          "sha256": "a49c9ba464796f65b59fca3f1e6ca40912df1e859f575383223f7ec6c5baae09",
-          "blobSha256": "a49c9ba464796f65b59fca3f1e6ca40912df1e859f575383223f7ec6c5baae09",
-          "blobPath": "blobs/sha256/a4/a49c9ba464796f65b59fca3f1e6ca40912df1e859f575383223f7ec6c5baae09"
-        }
-      ],
-      "externalLicenseEvidence": [],
-      "authentication": {
-        "registrySignature": "VERIFIED",
-        "provenance": "NOT_PUBLISHED",
-        "archive": "VERIFIED",
-        "scan": "VERIFIED"
-      },
-      "artifactEvidence": {
-        "archiveSha256": "278bb4439ed752b2b597e15c1603a416afcbd9bc72cc8e2e6ccf797cb260184a",
-        "provenanceSha256": "1fe7fed76983664cc279d4f533562e67aef37e9691a4835f00f77ba52a6fdf6b",
-        "registrySignatureSha256": "195aaa24077fa48189ff7f8048bfd38decfd700b448084d3fc7a5400ab2ce38b",
-        "scanSha256": "edae708ff73a3c038d821b8c2a0db42f3b4538a063bdb28b742a30625872e708"
-      },
-      "registryUrl": "https://registry.npmjs.org/yallist/-/yallist-5.0.0.tgz",
-      "sourceReference": "git+https://github.com/isaacs/yallist.git",
-      "sourceUrl": "https://github.com/isaacs/yallist",
-      "packageAuthor": "Isaac Z. Schlueter <i@izs.me> (http://blog.izs.me/)",
       "packageTarballScope": false,
       "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
       "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
@@ -40601,9 +40262,9 @@
     },
     {
       "dependencyPath": "node_modules/tar",
-      "artifactId": "b8b3dc689df3ca9d6bb4d074c771f788b3fed541bfee0b53a78155aad87dfd9d",
+      "artifactId": "f03fe451fe3aefee7808f54a459489a6a2039cd1dd32e4f099f57bd223aa6d10",
       "name": "tar",
-      "version": "8.0.5",
+      "version": "8.1.0",
       "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "BlueOak-1.0.0"
@@ -40636,12 +40297,12 @@
         "scan": "VERIFIED"
       },
       "artifactEvidence": {
-        "archiveSha256": "37570de0e8ef66d40931564ed331da31bac794215e80bfe54fd5413df0630255",
-        "provenanceSha256": "83d6247cc0ce1b6dd5a6dbe92072e9a5b9fb1f6d7daebc2db4e6b5724541fe87",
-        "registrySignatureSha256": "674354deaf0ddc6b2eda2072c79be138d8f442cfffd5861af9efc70d9af3cfe3",
-        "scanSha256": "ce4322c05354723c2507112a5804d55800871ecdb64df889436a166d947a3074"
+        "archiveSha256": "18f16bc516695c58f300c756f2c73279bde032c515ce6b919881c06e284b17e1",
+        "provenanceSha256": "d167ebc62596ae5b1cbc9bd7d9947c037cd7c7894cbacfd856897552cfea2beb",
+        "registrySignatureSha256": "328e82d28b17aeb551a4ec114275bf6fae56a35256808f48519743b0350f562c",
+        "scanSha256": "b1ceb03aa2ccd8d09d9d578fb055451b7bbc539e7f3f2022db78fcddd4246341"
       },
-      "registryUrl": "https://registry.npmjs.org/tar/-/tar-8.0.5.tgz",
+      "registryUrl": "https://registry.npmjs.org/tar/-/tar-8.1.0.tgz",
       "sourceReference": "git+https://github.com/isaacs/node-tar.git",
       "sourceUrl": "https://github.com/isaacs/node-tar",
       "packageAuthor": "Isaac Z. Schlueter",
@@ -44803,11 +44464,11 @@
         },
         {
           "path": "package.json",
-          "sha256": "4721c0274e8441957d619ed9ee5b5c2eb01213399b8783c97eee8001c9f31a51"
+          "sha256": "9880c99dc2986d5d7b7e2cca32bcf37b4e74d9087c19dc26a59f7a5b0a11bf77"
         },
         {
           "path": "package-lock.json",
-          "sha256": "de1a55d1a1a64da43d5fad2b78e65775e09800cf0e9253ad799404fb80f1adda"
+          "sha256": "bca7db42cbf65455ba28132123023c7dc952df0286bcbf6a7d9ebfedb29db3f7"
         }
       ],
       "treeEvidence": null,

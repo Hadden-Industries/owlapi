@@ -1,8 +1,8 @@
 {
-  "artifactId": "b8b3dc689df3ca9d6bb4d074c771f788b3fed541bfee0b53a78155aad87dfd9d",
+  "artifactId": "f03fe451fe3aefee7808f54a459489a6a2039cd1dd32e4f099f57bd223aa6d10",
   "evidence": {
     "archiveRoot": "package",
-    "compressedBytes": 705966,
+    "compressedBytes": 722954,
     "duplicateEntries": [],
     "entries": [
       {
@@ -13,8 +13,8 @@
       },
       {
         "path": "package/README.md",
-        "sha256": "9514c8067a450c747ae4d8078612f31a9b976d029f9a1ae9bcd80c3532199cd8",
-        "size": 88606,
+        "sha256": "0771da5d590f66ad09a119fd8e89b7ab625ff20505cb47c5938de9cbf5ff2efe",
+        "size": 90176,
         "type": "FILE"
       },
       {
@@ -169,20 +169,20 @@
       },
       {
         "path": "package/dist/commonjs/delete.d.ts.map",
-        "sha256": "02730540a64886579a3e581d6f20ba77dcc034cdcc25e5d3ffeba0ad032bcfd4",
+        "sha256": "fc9026e82dd1d97fb08315a41990f0bcc4f5fb6b25c70bf280d8ef55828fb7b0",
         "size": 478,
         "type": "FILE"
       },
       {
         "path": "package/dist/commonjs/delete.js",
-        "sha256": "21107b55afdaa1ad409b64d46c4b5d200e128a5434b9bb506764055a999fb05e",
-        "size": 4360,
+        "sha256": "27ebc07e4fb6a9f770c02a97e0949e647ac2bd79c9a20e1cfad4cbe71db1be63",
+        "size": 4706,
         "type": "FILE"
       },
       {
         "path": "package/dist/commonjs/delete.js.map",
-        "sha256": "6cf6ba8ff9abf80bcfb679775eb771ca5613ca59e11bc1919616f9428ff44a4f",
-        "size": 8609,
+        "sha256": "f1f571752b7ee23a91d4e592e482a4229dddcd9edc27666951956aeed827f46a",
+        "size": 9112,
         "type": "FILE"
       },
       {
@@ -235,14 +235,14 @@
       },
       {
         "path": "package/dist/commonjs/fs.d.ts",
-        "sha256": "0e927bf4e4d80b430aeb63bcc1cf5234206d749a70eb141004a654b279085b3f",
-        "size": 7598,
+        "sha256": "a7e3a407b645a8fd72e96447f7e241c7e113453946b88c5fc2881e1f15ad1d1d",
+        "size": 8943,
         "type": "FILE"
       },
       {
         "path": "package/dist/commonjs/fs.d.ts.map",
-        "sha256": "6516544988b279c5bcc8a224414b4f3dfe808e37f384af0fdc0e79f07f492585",
-        "size": 7060,
+        "sha256": "a9eba129d76ee61cc1ee4b1dcb664d2314667afcbd5a1947b33999cc5a1c965a",
+        "size": 7762,
         "type": "FILE"
       },
       {
@@ -253,8 +253,8 @@
       },
       {
         "path": "package/dist/commonjs/fs.js.map",
-        "sha256": "efa49933d013d55eb9b8cde2f62fa4f899dea6fd31f04468029786c8bece066c",
-        "size": 7808,
+        "sha256": "3a9852ec669b688c3b05de7c9a98ef052ea17c54b8e34a038185cbc2da946390",
+        "size": 9216,
         "type": "FILE"
       },
       {
@@ -307,14 +307,14 @@
       },
       {
         "path": "package/dist/commonjs/index.min.js",
-        "sha256": "7629aa3271357d07e4b6951fe7dd8009bfabb8a8b3713aeff005a6fba5656d40",
-        "size": 75337,
+        "sha256": "468da442958129b7c98ac692f5b728f220638f5df0208c751f9cbd1878759797",
+        "size": 76394,
         "type": "FILE"
       },
       {
         "path": "package/dist/commonjs/index.min.js.map",
-        "sha256": "77d91dcd23e9d971731699357dfb65da799c0226620888643625279d98c54400",
-        "size": 320973,
+        "sha256": "7916aaf72bfe69a890c347c4c9722a14edb141c0ec4265b459f7258edcbb13c8",
+        "size": 326592,
         "type": "FILE"
       },
       {
@@ -373,20 +373,20 @@
       },
       {
         "path": "package/dist/commonjs/mkdir.d.ts.map",
-        "sha256": "55ab32a1ccc7edb4e1777c94fd561ea472554f17b11d9f1eb3393dcd8bfcce50",
+        "sha256": "9ed161fbee1bc77a908e2a5da9b30fff90b61101c2372b3d598e4f23000cb568",
         "size": 736,
         "type": "FILE"
       },
       {
         "path": "package/dist/commonjs/mkdir.js",
-        "sha256": "11f6502a3fd8642860fa502468ec7f4f4c019b25730fc6b963d4c82caca3d4ec",
-        "size": 4989,
+        "sha256": "72ece754640c7f5455c1b26eda606b9835a8ec00c0bec428471a5b9a401a8c1d",
+        "size": 5792,
         "type": "FILE"
       },
       {
         "path": "package/dist/commonjs/mkdir.js.map",
-        "sha256": "08668cf6ed10c91da72f7ebafdccb47f4f75630476ea3accff2755dce5307c8c",
-        "size": 10594,
+        "sha256": "557b9026925451dad18986c2a043abf8bc43bddb1e43581d66e8cb379eeb7371",
+        "size": 11720,
         "type": "FILE"
       },
       {
@@ -439,14 +439,14 @@
       },
       {
         "path": "package/dist/commonjs/options.d.ts",
-        "sha256": "307fe763ce0ddbd95153ac20f8cbe12493beb0df3da70b72d9668ae092a8e20c",
-        "size": 13628,
+        "sha256": "8e44ae2fb0439ff25d7b5374dfc3c446cd282becf5ac6e97f8cef692aec72b4c",
+        "size": 14134,
         "type": "FILE"
       },
       {
         "path": "package/dist/commonjs/options.d.ts.map",
-        "sha256": "3881babd4b466cc4042cac808792858d1d320f55d7ef62403e8163c7f5928f19",
-        "size": 6670,
+        "sha256": "4f19ccca3042321d3d5c3f5da6060a776168a7d585e25cd7b9926c5388871daa",
+        "size": 6718,
         "type": "FILE"
       },
       {
@@ -457,32 +457,32 @@
       },
       {
         "path": "package/dist/commonjs/options.js.map",
-        "sha256": "cf3a72a613135bb30cfbcadd95bfc7ebab3241234d697d2a430651f00475d397",
-        "size": 14717,
+        "sha256": "525c64739fda89c12ba76e4c2e402f2bd45332c5b3082c8eaa962cd7a5461846",
+        "size": 15212,
         "type": "FILE"
       },
       {
         "path": "package/dist/commonjs/pack.d.ts",
-        "sha256": "8139e59bc7f2eb949cc7407c9ab637daca487e4b6e99a361d3938ced66e9e3dd",
-        "size": 6950,
+        "sha256": "fb226ca7efdbe25f30784db8c1544c9d396bf90015abe100f508c89b4a97ca7a",
+        "size": 7233,
         "type": "FILE"
       },
       {
         "path": "package/dist/commonjs/pack.d.ts.map",
-        "sha256": "eb54e38ee03fba6ab2636dff1e1e6c6afedc69f4bb97029fc2425b987c6a1245",
-        "size": 4117,
+        "sha256": "333e0c3fab9acb828f28d3e5d8ec54fde7ebc7742b8fe92c87849725d0dcffe8",
+        "size": 4270,
         "type": "FILE"
       },
       {
         "path": "package/dist/commonjs/pack.js",
-        "sha256": "62e351bc7660f227be7f13e5b4a83ed20f73ae3b2064629a26d6b5969fac2ab1",
-        "size": 31759,
+        "sha256": "ad841f77f35b6951f70dad946efde9f2bba59ea843c8cc0fabd29381efafa441",
+        "size": 33879,
         "type": "FILE"
       },
       {
         "path": "package/dist/commonjs/pack.js.map",
-        "sha256": "b63ad4d24bfd1b7b80e9fecd7a99022bf5f26447ca3da5ccd05e803658668b19",
-        "size": 60904,
+        "sha256": "2063875b6c5f585b2c979c74404b9c43f7b41840ae1a3c02179b96c77fe799af",
+        "size": 65503,
         "type": "FILE"
       },
       {
@@ -523,20 +523,20 @@
       },
       {
         "path": "package/dist/commonjs/path-reservations.d.ts.map",
-        "sha256": "fc3403b2b3fa5f232979f0666ce7391ce65067233f09442cbd127d8eed6ef3b5",
+        "sha256": "6e8f3c7d4c103b263ff4150a6e609386ac982c16570ab16166f8e403ebffdc50",
         "size": 323,
         "type": "FILE"
       },
       {
         "path": "package/dist/commonjs/path-reservations.js",
-        "sha256": "8273566a2633a60344a1602eb5e33cd3dad3e96aac44fa8b2dd8d293b14b3ee2",
-        "size": 5162,
+        "sha256": "87d1a3417068579793eb71b6d4ee408e5abc7fc5190970e572e0c19034ffb97e",
+        "size": 5219,
         "type": "FILE"
       },
       {
         "path": "package/dist/commonjs/path-reservations.js.map",
-        "sha256": "6c2de13a438902ddebc7bb917765a17d4354a072c2b5dd781d5ddc0fbba17b57",
-        "size": 9372,
+        "sha256": "a1a692396046a1bcb83b40a294caa360facc83ab7264c1c052618524ba36008a",
+        "size": 9480,
         "type": "FILE"
       },
       {
@@ -709,14 +709,14 @@
       },
       {
         "path": "package/dist/commonjs/server/index.min.js",
-        "sha256": "94bb9fdef173df641ddd48b3ec1f69563b57910842e360ef4ab17c11d2874361",
-        "size": 81618,
+        "sha256": "fcd43d9d92a149a9c1ac2d9f239d748db627f483c289d1867136944533107e3c",
+        "size": 82678,
         "type": "FILE"
       },
       {
         "path": "package/dist/commonjs/server/index.min.js.map",
-        "sha256": "0e4bd7ab42103c82a01f2b66d0b3e4901df8bdbd049d551ab7ed9a0f35edb81e",
-        "size": 346635,
+        "sha256": "9ef50bb4065baddd34755e5f18fa939de3e8333c4434a398b65765b234ab9885",
+        "size": 352229,
         "type": "FILE"
       },
       {
@@ -841,26 +841,26 @@
       },
       {
         "path": "package/dist/commonjs/unpack.d.ts",
-        "sha256": "33e3256825a7762030e5a0086f8618175abd4dda0183be11b11987ad8d8ce2c2",
-        "size": 5970,
+        "sha256": "2c512b2aa6f412271a724655b15a37bacf8db8ec97f864172e46e346ee91f9a4",
+        "size": 6110,
         "type": "FILE"
       },
       {
         "path": "package/dist/commonjs/unpack.d.ts.map",
-        "sha256": "1e713002be873010da55ce87e3fefa9b65552240752ad93cf7588df8e4f87f1b",
-        "size": 3079,
+        "sha256": "3dc7d6060366b14622ba69529011bc175dc682525f3790c08ffcdc9c40174b7e",
+        "size": 3083,
         "type": "FILE"
       },
       {
         "path": "package/dist/commonjs/unpack.js",
-        "sha256": "dd7f57452a6abf0845e33dfc97c416fdf01d13ea703e47544b05f334909ee856",
-        "size": 36566,
+        "sha256": "3bf94a088f55e152a282f6f1eba3be54aee99b586eac3840e8c11b50f74eada3",
+        "size": 36704,
         "type": "FILE"
       },
       {
         "path": "package/dist/commonjs/unpack.js.map",
-        "sha256": "8116ecbc92970519bc0b7ff4f110373c1d9606c2839698cb3da955cea5e407c3",
-        "size": 63662,
+        "sha256": "6527b1709659f1b8ff7b8a81dcf6aaf51d6569a23b52e52870518c038f0e42be",
+        "size": 63958,
         "type": "FILE"
       },
       {
@@ -1159,20 +1159,20 @@
       },
       {
         "path": "package/dist/esm/delete.d.ts.map",
-        "sha256": "02730540a64886579a3e581d6f20ba77dcc034cdcc25e5d3ffeba0ad032bcfd4",
+        "sha256": "fc9026e82dd1d97fb08315a41990f0bcc4f5fb6b25c70bf280d8ef55828fb7b0",
         "size": 478,
         "type": "FILE"
       },
       {
         "path": "package/dist/esm/delete.js",
-        "sha256": "264c75c31936cff66b6f9e0c402974eacd6c9c738aed88857ffd0362a8ff9d68",
-        "size": 4017,
+        "sha256": "8d0d04ead2d9bc9547a3c6449cb868256f6cc7c4455c6e96d379ef5f19a27a0f",
+        "size": 4363,
         "type": "FILE"
       },
       {
         "path": "package/dist/esm/delete.js.map",
-        "sha256": "ebbb04f145cd215ad769e7f7cdeda31726a5c4c1a5135cb6b583001cd7592277",
-        "size": 8772,
+        "sha256": "363ea633caa5b716d9af0dfe2eda2ac2bf2e6cafc84284b78a05298f0bfef240",
+        "size": 9275,
         "type": "FILE"
       },
       {
@@ -1225,14 +1225,14 @@
       },
       {
         "path": "package/dist/esm/fs.d.ts",
-        "sha256": "0e927bf4e4d80b430aeb63bcc1cf5234206d749a70eb141004a654b279085b3f",
-        "size": 7598,
+        "sha256": "a7e3a407b645a8fd72e96447f7e241c7e113453946b88c5fc2881e1f15ad1d1d",
+        "size": 8943,
         "type": "FILE"
       },
       {
         "path": "package/dist/esm/fs.d.ts.map",
-        "sha256": "6516544988b279c5bcc8a224414b4f3dfe808e37f384af0fdc0e79f07f492585",
-        "size": 7060,
+        "sha256": "a9eba129d76ee61cc1ee4b1dcb664d2314667afcbd5a1947b33999cc5a1c965a",
+        "size": 7762,
         "type": "FILE"
       },
       {
@@ -1243,8 +1243,8 @@
       },
       {
         "path": "package/dist/esm/fs.js.map",
-        "sha256": "ee790591d9fc0a00ae08ec3afddc2d8e60a5e20705f8dba7887a328717ca197c",
-        "size": 7807,
+        "sha256": "911d3b4ed00cff9d403837d307d5c647b1ef07ba7652d2117c65e18ec2b62a7c",
+        "size": 9215,
         "type": "FILE"
       },
       {
@@ -1297,14 +1297,14 @@
       },
       {
         "path": "package/dist/esm/index.min.js",
-        "sha256": "6b7f27c490cd1e2844aa87aa23f776ca2f2f1ec2660e58b33de522358a513a33",
-        "size": 50915,
+        "sha256": "a55a89b37b074257855cdc43dbff7055d322d3cc9ccb407d9bcb19bd1bc3ed79",
+        "size": 51862,
         "type": "FILE"
       },
       {
         "path": "package/dist/esm/index.min.js.map",
-        "sha256": "577ab7d1b6d2cf0bfc77b941894cf5feef958554df1dbd3ac070fe9f2c6d0988",
-        "size": 296334,
+        "sha256": "c1dfc7a877310434c76841f27b5252481f157b911e2785707380e790c1a1fac7",
+        "size": 301718,
         "type": "FILE"
       },
       {
@@ -1363,20 +1363,20 @@
       },
       {
         "path": "package/dist/esm/mkdir.d.ts.map",
-        "sha256": "55ab32a1ccc7edb4e1777c94fd561ea472554f17b11d9f1eb3393dcd8bfcce50",
+        "sha256": "9ed161fbee1bc77a908e2a5da9b30fff90b61101c2372b3d598e4f23000cb568",
         "size": 736,
         "type": "FILE"
       },
       {
         "path": "package/dist/esm/mkdir.js",
-        "sha256": "56b6d74a4b994272e076439743ed0e647fc27871d546e2942808d46716d8bcff",
-        "size": 4714,
+        "sha256": "6b871703d5bd20c691560c3b9e40ef86ef7372cf588bfa3d2429ff03d3cde2d3",
+        "size": 5517,
         "type": "FILE"
       },
       {
         "path": "package/dist/esm/mkdir.js.map",
-        "sha256": "e459ef979353e7159787f222abb7ac098a23df310c8953c8896152d9ee7257dd",
-        "size": 10637,
+        "sha256": "af7c635db3e59badb731b97010adf5f26bbadde61f0ecea9a7daf0399e917c22",
+        "size": 11763,
         "type": "FILE"
       },
       {
@@ -1429,14 +1429,14 @@
       },
       {
         "path": "package/dist/esm/options.d.ts",
-        "sha256": "307fe763ce0ddbd95153ac20f8cbe12493beb0df3da70b72d9668ae092a8e20c",
-        "size": 13628,
+        "sha256": "8e44ae2fb0439ff25d7b5374dfc3c446cd282becf5ac6e97f8cef692aec72b4c",
+        "size": 14134,
         "type": "FILE"
       },
       {
         "path": "package/dist/esm/options.d.ts.map",
-        "sha256": "3881babd4b466cc4042cac808792858d1d320f55d7ef62403e8163c7f5928f19",
-        "size": 6670,
+        "sha256": "4f19ccca3042321d3d5c3f5da6060a776168a7d585e25cd7b9926c5388871daa",
+        "size": 6718,
         "type": "FILE"
       },
       {
@@ -1447,32 +1447,32 @@
       },
       {
         "path": "package/dist/esm/options.js.map",
-        "sha256": "0cd3d159d7482458239c275972f374db96d9fbfc0185ac072eacbe52d2b23d6e",
-        "size": 14691,
+        "sha256": "a24dd42120ecce1858f951a8cc40abc2161cb10c857c563011661e2ba79823f0",
+        "size": 15186,
         "type": "FILE"
       },
       {
         "path": "package/dist/esm/pack.d.ts",
-        "sha256": "8139e59bc7f2eb949cc7407c9ab637daca487e4b6e99a361d3938ced66e9e3dd",
-        "size": 6950,
+        "sha256": "fb226ca7efdbe25f30784db8c1544c9d396bf90015abe100f508c89b4a97ca7a",
+        "size": 7233,
         "type": "FILE"
       },
       {
         "path": "package/dist/esm/pack.d.ts.map",
-        "sha256": "eb54e38ee03fba6ab2636dff1e1e6c6afedc69f4bb97029fc2425b987c6a1245",
-        "size": 4117,
+        "sha256": "333e0c3fab9acb828f28d3e5d8ec54fde7ebc7742b8fe92c87849725d0dcffe8",
+        "size": 4270,
         "type": "FILE"
       },
       {
         "path": "package/dist/esm/pack.js",
-        "sha256": "0c024bbd8ebdf67fbf6965aa70a853ecc3492c16389b5d08515247c79b6dfd2c",
-        "size": 29757,
+        "sha256": "a9c23b00630b6c5ad9c265614622f01a8904412b189e447523513b0da7ca054f",
+        "size": 31877,
         "type": "FILE"
       },
       {
         "path": "package/dist/esm/pack.js.map",
-        "sha256": "fd3f92a339f3eb54efb3e82c35d9970589193a686ee80af1895745f7cb906ec5",
-        "size": 61126,
+        "sha256": "4d0665ca9fc40c9ce66a996cdc4281cfaa6f3519d57ecce440a4b2d1661f268b",
+        "size": 65725,
         "type": "FILE"
       },
       {
@@ -1513,20 +1513,20 @@
       },
       {
         "path": "package/dist/esm/path-reservations.d.ts.map",
-        "sha256": "fc3403b2b3fa5f232979f0666ce7391ce65067233f09442cbd127d8eed6ef3b5",
+        "sha256": "6e8f3c7d4c103b263ff4150a6e609386ac982c16570ab16166f8e403ebffdc50",
         "size": 323,
         "type": "FILE"
       },
       {
         "path": "package/dist/esm/path-reservations.js",
-        "sha256": "b5fa7d5072a1a4307d1b70ec5be1fc2bf12d247c909159258f77d9c2b41a0802",
-        "size": 4915,
+        "sha256": "22b6ce3c703dd6f158c254f966c33c1f09fa32dbc8dc1ab89e690a3fee5f5284",
+        "size": 4972,
         "type": "FILE"
       },
       {
         "path": "package/dist/esm/path-reservations.js.map",
-        "sha256": "228c6685de851a4e404509f3c2ba77492f0d5c9c7d6651ba318816bf897a7793",
-        "size": 9438,
+        "sha256": "4c256698e3d923ab888a18c7fa3449827fcee09a73427c60036f64c180925dab",
+        "size": 9546,
         "type": "FILE"
       },
       {
@@ -1699,14 +1699,14 @@
       },
       {
         "path": "package/dist/esm/server/index.min.js",
-        "sha256": "31edfc72b19d9a46c52662e9a4c2cd5d6f55a6848378c1579bbd3fff024101ed",
-        "size": 62882,
+        "sha256": "710a0263c37ab886e2e2f9683a799a150b059fd75a70ae52375603b42f3c2d20",
+        "size": 63973,
         "type": "FILE"
       },
       {
         "path": "package/dist/esm/server/index.min.js.map",
-        "sha256": "56e26ec50c55bafd24e7050ec5dffbe12276fe4da51e477fccc90f2d4201d55c",
-        "size": 336052,
+        "sha256": "3df939d61aed104cd10451a428dd4122b092e7086c3db1ca3b2897c36d40c40d",
+        "size": 341668,
         "type": "FILE"
       },
       {
@@ -1831,26 +1831,26 @@
       },
       {
         "path": "package/dist/esm/unpack.d.ts",
-        "sha256": "33e3256825a7762030e5a0086f8618175abd4dda0183be11b11987ad8d8ce2c2",
-        "size": 5970,
+        "sha256": "2c512b2aa6f412271a724655b15a37bacf8db8ec97f864172e46e346ee91f9a4",
+        "size": 6110,
         "type": "FILE"
       },
       {
         "path": "package/dist/esm/unpack.d.ts.map",
-        "sha256": "1e713002be873010da55ce87e3fefa9b65552240752ad93cf7588df8e4f87f1b",
-        "size": 3079,
+        "sha256": "3dc7d6060366b14622ba69529011bc175dc682525f3790c08ffcdc9c40174b7e",
+        "size": 3083,
         "type": "FILE"
       },
       {
         "path": "package/dist/esm/unpack.js",
-        "sha256": "61dc0ad8a506ea2337a4aecac9760f63ed18bfb12ccfbeb638b55ec5a14822b1",
-        "size": 34582,
+        "sha256": "cb3b8426466cd08b721a58d85c321de3568714f3135313743036c3094ee5ae89",
+        "size": 34765,
         "type": "FILE"
       },
       {
         "path": "package/dist/esm/unpack.js.map",
-        "sha256": "9c9b753a9ba90f8da4759361d9c7479b099b5efeb28524e2234459590dc722bb",
-        "size": 63913,
+        "sha256": "5b1a9059f02a7cafbc202cf628d36ba4e192d49ad2859d2f200590b70ba4757c",
+        "size": 64226,
         "type": "FILE"
       },
       {
@@ -1999,7 +1999,7 @@
       },
       {
         "path": "package/package.json",
-        "sha256": "cf664119bfb9a3ac4d814c3358ad74930dcb32212bf9de782eb3dbcc9e9df5d6",
+        "sha256": "086bb1f1b06b1f0f35b2ff86151cd889b2abfa03a4a7ef8728e2240ec31dabad",
         "size": 3941,
         "type": "FILE"
       }
@@ -2018,7 +2018,7 @@
         "size": 1552
       }
     ],
-    "expandedBytes": 3221772,
+    "expandedBytes": 3280132,
     "packageIdentity": {
       "author": "Isaac Z. Schlueter",
       "homepage": null,
@@ -2028,7 +2028,7 @@
         "type": "git",
         "url": "git+https://github.com/isaacs/node-tar.git"
       },
-      "version": "8.0.5"
+      "version": "8.1.0"
     },
     "packageMetadata": {
       "allowScripts": {
@@ -2169,12 +2169,12 @@
         ],
         "timeout": 30000
       },
-      "version": "8.0.5"
+      "version": "8.1.0"
     },
     "physicalEntryCount": 333,
     "tarball": {
-      "bytes": 705966,
-      "sha256": "0105d40ba4e9add00bff55c5f55cfad7a678b8f614dcb4af59c04078d96f41c3"
+      "bytes": 722954,
+      "sha256": "025f45c1ad5cffea5a1a45a95d04212848d57f6e1b7ff49440238acb1f77d7ba"
     }
   },
   "kind": "ARCHIVE_INVENTORY",

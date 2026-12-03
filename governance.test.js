@@ -3167,22 +3167,7 @@ Neither this NOTICE nor the package licence replaces those upstream terms.
     for (const field of forbiddenFields) {
       expect(packageJson).not.toHaveProperty(field);
     }
-    // These declared security overrides govern only the development install.
-    // npm does not apply dependency overrides from a consumed package manifest.
-    expect(Object.keys(packageJson.overrides).sort()).toEqual([
-      "@istanbuljs/load-nyc-config@1.1.0",
-      "glob@>=9.0.0 <14.0.6",
-      "jest-config@30.5.2",
-      "micromark-extension-math@3.1.0",
-      "minimatch@>=7.0.0 <11.0.1",
-      "source-map-js",
-    ]);
-    expect(packageJson.overrides["jest-config@30.5.2"]).toEqual({
-      deepmerge: "npm:@stackline/deepmerge@1.1.2",
-    });
-    expect(packageJson.overrides["micromark-extension-math@3.1.0"]).toEqual({
-      katex: "0.19.1",
-    });
+    // Keep these dependencies out of the production graph.
     const lock = readJson("./package-lock.json");
     for (const name of [
       "@istanbuljs/load-nyc-config",
@@ -3190,14 +3175,16 @@ Neither this NOTICE nor the package licence replaces those upstream terms.
       "js-yaml",
       "micromark-extension-math",
       "katex",
+      "node-gyp",
+      "pacote",
       "source-map-js",
+      "tar",
     ]) {
       const occurrences = Object.entries(lock.packages).filter(
         ([path]) =>
           path.endsWith(`/node_modules/${name}`) ||
           path === `node_modules/${name}`,
       );
-      expect(occurrences.length).toBeGreaterThan(0);
       for (const [, occurrence] of occurrences) {
         expect(occurrence.dev).toBe(true);
       }

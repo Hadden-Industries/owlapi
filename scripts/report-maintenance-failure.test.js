@@ -1,5 +1,12 @@
 import { describe, expect, jest, test } from "@jest/globals";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { parse } from "yaml";
 
+import { freezePayload } from "../tooling/artifact-transport/payload.mjs";
 import {
   MAINTENANCE_ISSUE_TITLE,
   reportMaintenanceResult,
@@ -41,6 +48,42 @@ const response = (status, body, headers = {}) => ({
 });
 
 describe("maintenance finding reporter", () => {
+  test("loads from the exact retained workflow payload", async () => {
+    const workflow = parse(
+      await readFile(
+        new URL("../.github/workflows/maintenance.yml", import.meta.url),
+        "utf8",
+      ),
+    );
+    const bundle = workflow.jobs.health.steps.find(
+      (step) => step.id === "reporter_bundle",
+    );
+    const destination = await mkdtemp(join(tmpdir(), "owlapi-reporter-"));
+    try {
+      await freezePayload({
+        paths: bundle.with.path,
+        workspace: fileURLToPath(new URL("..", import.meta.url)),
+        destination,
+      });
+      const reporter = pathToFileURL(
+        join(destination, "report-maintenance-failure.mjs"),
+      );
+      const loadReporter = `const reporter = await import(${JSON.stringify(reporter.href)}); process.stdout.write(typeof reporter.reportMaintenanceResult);`;
+      expect(
+        execFileSync(
+          process.execPath,
+          ["--input-type=module", "--eval", loadReporter],
+          {
+            cwd: destination,
+            encoding: "utf8",
+          },
+        ),
+      ).toBe("function");
+    } finally {
+      await rm(destination, { recursive: true, force: true });
+    }
+  });
+
   test.each(["failure", "skipped"])(
     "does not close a finding after successful health with %s consumers",
     async (consumer_runtimes) => {
