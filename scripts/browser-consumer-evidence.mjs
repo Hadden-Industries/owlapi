@@ -17,6 +17,8 @@ export const BROWSER_PROJECTS = Object.freeze([
   "firefox",
   "webkit",
 ]);
+export const BROWSER_QUALIFICATION_JOB = "browser";
+export const BROWSER_QUALIFICATION_JOB_NAME = "Qualify";
 export const BROWSER_PREPARATION_NAME = "browser-consumer-manifest.json";
 export const BROWSER_QUALIFICATION_NAME = "browser-qualification.json";
 
@@ -28,6 +30,15 @@ const assertions = Object.freeze({
 });
 const modes = Object.keys(assertions);
 const digestPattern = /^[a-f0-9]{64}$/u;
+
+/** GitHub identifies the reusable execution separately from the browser it tested. */
+export function hostedBrowserRole(project, env = process.env) {
+  assert.ok(["CI", "Release"].includes(env.GITHUB_WORKFLOW));
+  assert.equal(env.GITHUB_JOB, BROWSER_QUALIFICATION_JOB);
+  assert.ok(BROWSER_PROJECTS.includes(project), "Unknown browser project");
+  assert.equal(project, env.OWLAPI_BROWSER_PROJECT);
+  return `browser_${project}`;
+}
 
 /** Keep one original per exact npm observation, with separate per-mode decisions. */
 export function indexBrowserNpmAttributions(attributions) {

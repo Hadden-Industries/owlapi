@@ -16,6 +16,7 @@ import { createRepositoryReader } from "./github-evidence-reader.mjs";
 import { REPOSITORY, REPOSITORY_ID } from "./release-identity.mjs";
 import { PACKAGE_FILE_STEM, PACKAGE_VERSION } from "./package-identity.mjs";
 import { CI_JOB_NAMES } from "./ci-qualification.mjs";
+import { BROWSER_QUALIFICATION_JOB_NAME } from "./browser-consumer-evidence.mjs";
 import {
   CANONICAL_NODE,
   CI_RUNTIME,
@@ -193,8 +194,12 @@ function expectedSource({ role, origin, context, evidence }, platform) {
       : origin.job === "owl_contract" && role === "owl-contract",
   );
   assert.equal(runner, label);
+  const name = CI_JOB_NAMES[origin.job].replace(/^CI/u, workflow);
   return {
-    name: CI_JOB_NAMES[origin.job].replace(/^CI/u, workflow),
+    name,
+    ...(browser && {
+      reusableName: `${name} / ${BROWSER_QUALIFICATION_JOB_NAME}`,
+    }),
     runner,
     producer,
     logical: `recipient-material-case-${origin.job}-${tail}`,
@@ -288,7 +293,9 @@ export async function reopenOriginalRecipientMaterialCase(client, env) {
     "Missing completed original qualification run",
   );
   const jobs = await releaseJobs(client, run.id, packet.origin.attempt);
-  const matching = jobs.filter(({ name }) => name === source.name);
+  const names = [source.name];
+  if (source.reusableName) names.push(source.reusableName);
+  const matching = jobs.filter(({ name }) => names.includes(name));
   assert.equal(matching.length, 1);
   const [job] = matching;
   assert.ok(

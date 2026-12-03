@@ -67,6 +67,11 @@ test("fresh material recovery passes the signed locator to the jobs that own eac
   );
   expect(measured).toHaveLength(11);
   for (const [, job] of measured) {
+    if (job.uses === "./.github/workflows/qualify-browser.yml") {
+      expect(job.with.recipient_material_checkpoint).toBe(expression);
+      expect(job.permissions).toEqual({ contents: "read", actions: "read" });
+      continue;
+    }
     const fixture = job.steps.find(
       (step) =>
         step.uses === "./.github/actions/qualify-consumer" ||

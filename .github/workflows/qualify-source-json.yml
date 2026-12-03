@@ -1,0 +1,54 @@
+name: JSON source qualification
+
+on:
+  workflow_call:
+
+permissions: {}
+
+env:
+  npm_config_fetch_retries: "2"
+  npm_config_fetch_retry_factor: "10"
+  npm_config_fetch_retry_mintimeout: "10000"
+  npm_config_fetch_retry_maxtimeout: "60000"
+  npm_config_fetch_timeout: "300000"
+
+jobs:
+  source_json:
+    name: Check
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the proposed source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Governance verifies the recorded annotated tag and peeled commit.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up the policy-owned Node/npm runtime
+        uses: ./.github/actions/setup-producer
+      - name: Install the reviewed dependency graph
+        run: npm ci
+        timeout-minutes: 20
+      - name: Record the hosted runner identity
+        run: npm run record:runner -- --expected-os Linux --expected-arch X64 --label ubuntu-26.04 --shell bash
+        timeout-minutes: 5
+      - name: Verify formatting
+        run: npm run format:source:check
+        timeout-minutes: 45
+      - name: Verify static quality
+        run: npm run lint:js
+        timeout-minutes: 45
+      - name: Verify semantic JSON identity on Node 26
+        run: npm run lint:json-identity
+        timeout-minutes: 5
+      - name: Exercise JSON behavior and source preservation probes
+        run: npm run test:json
+        timeout-minutes: 15
+      - name: Check complete JSON after every native producer
+        run: npm run check:json
+        timeout-minutes: 15

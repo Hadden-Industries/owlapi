@@ -70,6 +70,7 @@ export async function verifyCiConsumerEvidence({
   archiveMeasurementAuthorization,
   caseDirectory,
   caseContext,
+  caseOrigin,
   recipientMaterialCheckpoint = process.env.RECIPIENT_MATERIAL_CHECKPOINT,
 }) {
   assert.ok(
@@ -168,6 +169,7 @@ export async function verifyCiConsumerEvidence({
       evidence,
       role,
       materialBytes,
+      origin: caseOrigin,
       context: caseContext ?? candidate,
     });
     const error = new Error(

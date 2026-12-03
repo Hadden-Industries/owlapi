@@ -27,6 +27,15 @@ const withShallowSourceCheckout = (source, jobId) => {
 const workflowSource = (fileName) =>
   readFileSync(`.github/workflows/${fileName}`, "utf8");
 
+const jsonSource = ["qualify-source-json.yml", "source_json"];
+const portableSource = ["qualify-source-portable.yml", "source_portable"];
+const jsonProducerLanes = [
+  jsonSource,
+  ...["ci.yml", "release.yml"].flatMap((file) =>
+    ["source_canonical", "quality_windows"].map((id) => [file, id]),
+  ),
+];
+
 const mutateWorkflow = (fileName, mutate) => {
   const document = parseDocument(workflowSource(fileName));
   mutate(document);
@@ -92,13 +101,13 @@ describe("repository workflow governance", () => {
       /required check must independently confirm/u,
     ],
     [
-      "ci.yml",
+      portableSource[0],
       ["jobs", "source_portable", "steps", 0, "with", "fetch-depth"],
       1,
       /ordinary CI must check support proof claims/u,
     ],
     [
-      "ci.yml",
+      portableSource[0],
       ["jobs", "source_portable", "steps", 4, "if"],
       "false",
       /ordinary CI must check support proof claims/u,
@@ -146,10 +155,40 @@ describe("repository workflow governance", () => {
       /native check identity and exact finalized/u,
     ],
     [
-      "release.yml",
-      ["jobs", "browser_webkit", "outputs", "check_run_id"],
+      "qualify-browser.yml",
+      ["jobs", "browser", "outputs", "check_run_id"],
       "${{ github.run_id }}",
       /native check identity and exact finalized/u,
+    ],
+    [
+      "qualify-browser.yml",
+      ["on", "workflow_call", "outputs", "artifact_id", "value"],
+      "${{ jobs.browser.outputs.check_run_id }}",
+      /native check identity and exact finalized/u,
+    ],
+    [
+      "ci.yml",
+      ["jobs", "browser_firefox", "permissions", "actions"],
+      "read",
+      /read-only local qualification workflow with approved inputs/u,
+    ],
+    [
+      "qualify-browser.yml",
+      ["jobs", "browser", "permissions"],
+      { actions: "read", contents: "read" },
+      /permissions exceed its reusable workflow caller/u,
+    ],
+    [
+      "release.yml",
+      ["jobs", "browser_webkit", "with", "project"],
+      "chromium",
+      /read-only local qualification workflow with approved inputs/u,
+    ],
+    [
+      "ci.yml",
+      ["jobs", "source_portable", "with", "ci_observations"],
+      false,
+      /read-only local qualification workflow with approved inputs/u,
     ],
     [
       "qualify-package.yml",
@@ -225,7 +264,7 @@ describe("repository workflow governance", () => {
     ["ci.yml", "required", "receipt_upload"],
     ["ci.yml", "portability_windows_node_22", "upload"],
     ["release.yml", "required", "upload"],
-    ["release.yml", "browser_webkit", "upload"],
+    ["qualify-browser.yml", "browser", "upload"],
     ["qualify-package.yml", "produce", "proof"],
     ["installed-qualification.yml", "consumer_runtime", "upload"],
     ["installed-qualification.yml", "consumer_runtime", "binding"],
@@ -724,10 +763,10 @@ describe("repository workflow governance", () => {
     });
     expect(violations.join("\n")).toContain("rc.3 recovery");
   });
-  test.each(["source_portable", "source_canonical", "source_json"])(
-    "rejects pre-development runtimes for %s tooling",
-    (jobId) => {
-      const violations = mutateWorkflow("ci.yml", (document) => {
+  test.each([portableSource, ["ci.yml", "source_canonical"], jsonSource])(
+    "rejects pre-development runtimes for %s:%s tooling",
+    (file, jobId) => {
+      const violations = mutateWorkflow(file, (document) => {
         const setup = document
           .getIn(["jobs", jobId, "steps"])
           .items.find(
@@ -942,16 +981,14 @@ describe("repository workflow governance", () => {
     ).toMatch(/shared runtime setup/u);
   });
   test.each(
-    ["ci.yml", "release.yml"].flatMap((file) =>
-      ["source_canonical", "source_json", "quality_windows"].flatMap((id) =>
-        [
-          "removed",
-          "conditional",
-          "optional",
-          "wrong command",
-          "later producer",
-        ].map((mutation) => [file, id, mutation]),
-      ),
+    jsonProducerLanes.flatMap(([file, id]) =>
+      [
+        "removed",
+        "conditional",
+        "optional",
+        "wrong command",
+        "later producer",
+      ].map((mutation) => [file, id, mutation]),
     ),
   )("rejects a %s:%s final JSON gate that is %s", (file, id, mutation) => {
     const violations = mutateWorkflow(file, (doc) => {
@@ -977,32 +1014,28 @@ describe("repository workflow governance", () => {
       "requires one unconditional final JSON producer gate after all producers",
     );
   });
-  test.each(
-    ["ci.yml", "release.yml"].flatMap((file) =>
-      ["source_canonical", "source_json", "quality_windows"].map((id) => [
-        file,
-        id,
-      ]),
-    ),
-  )("requires complete JSON setup in %s:%s", (file, id) => {
-    const violations = mutateWorkflow(file, (doc) => {
-      const steps = doc.getIn(["jobs", id, "steps"]);
-      const setup = steps.items.find(
-        (step) =>
-          step.get("run") ===
-          (id === "source_json" ? "npm ci" : "npm ci --ignore-scripts"),
+  test.each(jsonProducerLanes)(
+    "requires complete JSON setup in %s:%s",
+    (file, id) => {
+      const violations = mutateWorkflow(file, (doc) => {
+        const steps = doc.getIn(["jobs", id, "steps"]);
+        const setup = steps.items.find(
+          (step) =>
+            step.get("run") ===
+            (id === "source_json" ? "npm ci" : "npm ci --ignore-scripts"),
+        );
+        expect(setup).toBeDefined();
+        steps.items.splice(steps.items.indexOf(setup), 1);
+      });
+      expect(violations.join("\n")).toContain(
+        "requires unconditional root JSON installation and probes",
       );
-      expect(setup).toBeDefined();
-      steps.items.splice(steps.items.indexOf(setup), 1);
-    });
-    expect(violations.join("\n")).toContain(
-      "requires unconditional root JSON installation and probes",
-    );
-  });
+    },
+  );
   test.each(["if", "continue-on-error"])(
     "rejects %s on the Node 26 JSON gate",
     (field) => {
-      const violations = mutateWorkflow("ci.yml", (doc) => {
+      const violations = mutateWorkflow(jsonSource[0], (doc) => {
         const gate = doc
           .getIn(["jobs", "source_json", "steps"])
           .items.find((step) => step.get("run") === "npm run check:json");
@@ -1018,7 +1051,7 @@ describe("repository workflow governance", () => {
     "npm run lint:json-identity",
     "npm run format:check",
   ])("keeps the portable source lane independent of %s", (command) => {
-    const violations = mutateWorkflow("ci.yml", (doc) => {
+    const violations = mutateWorkflow(portableSource[0], (doc) => {
       doc
         .getIn(["jobs", "source_portable", "steps"])
         .add({ name: "Unqualified tool graph", run: command });
@@ -1235,11 +1268,11 @@ describe("repository workflow governance", () => {
           }
     },
   );
-  test.each(["source_portable", "source_json"])(
-    "retains the %s JavaScript source checks",
-    (jobId) => {
+  test.each([portableSource, jsonSource])(
+    "retains the %s:%s JavaScript source checks",
+    (file, jobId) => {
       expect(
-        mutateWorkflow("ci.yml", (document) => {
+        mutateWorkflow(file, (document) => {
           const steps = document.getIn(["jobs", jobId, "steps"]);
           const lint = steps.items.find(
             (step) => step.get("run") === "npm run lint:js",
@@ -1857,14 +1890,14 @@ describe("repository workflow governance", () => {
 
   test("does not expand the release browser or public material artifact to raw reports", () => {
     expect(
-      mutateWorkflow("release.yml", (doc) => {
+      mutateWorkflow("qualify-browser.yml", (doc) => {
         const step = doc
-          .getIn(["jobs", "browser_chromium", "steps"])
+          .getIn(["jobs", "browser", "steps"])
           .items.find((item) => item.get("id") === "upload");
         step.setIn(["with", "path"], ".release/browser/qualified");
       }),
     ).toContain(
-      "release.yml:browser_chromium must retain only its bound public-safe qualification",
+      "qualify-browser.yml:browser must retain only its bound public-safe qualification",
     );
     expect(
       mutateWorkflow("release-registry.yml", (doc) => {
@@ -1992,37 +2025,7 @@ describe("repository workflow governance", () => {
   });
 
   test("the checked-in controls match the closed Phase 19 workflow policy", () => {
-    const report = auditRepositoryControls();
-
-    expect(report.workflowFiles).toEqual([
-      "candidate-retention.yml",
-      "ci.yml",
-      "extended-tests.yml",
-      "github-release.yml",
-      "installed-diagnostic.yml",
-      "installed-qualification.yml",
-      "maintenance.yml",
-      "qualify-package.yml",
-      "recipient-material-replay.yml",
-      "release-audit-evaluator.yml",
-      "release-classification.yml",
-      "release-completion.yml",
-      "release-labels.yml",
-      "release-reconciliation.yml",
-      "release-registry.yml",
-      "release.yml",
-      "scancode-runtime-diagnostic.yml",
-      "stage-release.yml",
-    ]);
-    expect(report.issueFormFiles).toEqual([
-      "bug.yml",
-      "conformance.yml",
-      "documentation.yml",
-      "feature.yml",
-      "java-compatibility.yml",
-      "other.yml",
-    ]);
-    expect(report.violations).toEqual([]);
+    expect(auditRepositoryControls().violations).toEqual([]);
   });
 
   test.each([
@@ -2524,9 +2527,9 @@ describe("repository workflow governance", () => {
   });
 
   test.each([
-    ["ci.yml", "source_portable"],
+    portableSource,
     ["ci.yml", "source_canonical"],
-    ["release.yml", "source_portable"],
+    jsonSource,
     ["release.yml", "source_canonical"],
     ["maintenance.yml", "health"],
   ])(

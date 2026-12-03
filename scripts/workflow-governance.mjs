@@ -47,7 +47,11 @@ import {
   npmRetryCondition,
   qualificationAdvisoryCondition,
 } from "./rc3-recovery-workflow.mjs";
-import { BROWSER_PROJECTS } from "./browser-consumer-evidence.mjs";
+import {
+  BROWSER_PROJECTS,
+  BROWSER_QUALIFICATION_JOB,
+  BROWSER_QUALIFICATION_JOB_NAME,
+} from "./browser-consumer-evidence.mjs";
 import { STANDALONE_PORTABILITY_PROOF } from "./standalone-portability-proof.mjs";
 import { standalonePortabilityRuntimes } from "./consumer-runtime-matrix.mjs";
 import {
@@ -80,6 +84,10 @@ const SCANCODE_SETUP = "./.github/actions/setup-scancode";
 const RETAIN_ARTIFACT = "./.github/actions/retain-artifact";
 const COMPARE_ONTOLOGY_FIXTURES = "./.github/actions/compare-ontology-fixtures";
 const candidateRetentionWorkflow = "candidate-retention.yml";
+const jsonSourceWorkflow = "qualify-source-json.yml";
+const portableSourceWorkflow = "qualify-source-portable.yml";
+const browserWorkflow = "qualify-browser.yml";
+const browserJobIds = BROWSER_PROJECTS.map((project) => `browser_${project}`);
 const scannerDiagnosticWorkflow = "scancode-runtime-diagnostic.yml";
 const scannerDiagnosticSummary =
   ".release/scancode-runtime-diagnostic/summary.json";
@@ -111,7 +119,10 @@ const EXPECTED_WORKFLOWS = [
   "installed-diagnostic.yml",
   "installed-qualification.yml",
   "maintenance.yml",
+  browserWorkflow,
   "qualify-package.yml",
+  jsonSourceWorkflow,
+  portableSourceWorkflow,
   "recipient-material-replay.yml",
   "stage-release.yml",
   "release-audit-evaluator.yml",
@@ -807,6 +818,81 @@ const recipientCheckpointSelection = (file) =>
       }
     : {};
 
+const sourceQualificationWorkflows = {
+  source_json: jsonSourceWorkflow,
+  source_portable: portableSourceWorkflow,
+};
+const localWorkflowUse = (file) => `./.github/workflows/${file}`;
+const qualificationTarget = (file, id) =>
+  ["ci.yml", "release.yml"].includes(file)
+    ? browserJobIds.includes(id)
+      ? browserWorkflow
+      : Object.hasOwn(sourceQualificationWorkflows, id)
+        ? sourceQualificationWorkflows[id]
+        : undefined
+    : undefined;
+
+function validateQualificationCalls(workflows, violations) {
+  const contentsRead = { contents: "read" };
+  for (const [id, file] of entries(sourceQualificationWorkflows)) {
+    const workflow = workflows[file];
+    add(
+      violations,
+      isDeepStrictEqual(workflow?.on, {
+        workflow_call:
+          id === "source_json"
+            ? null
+            : {
+                inputs: {
+                  ci_observations: { required: true, type: "boolean" },
+                },
+              },
+      }) &&
+        sameInventory(Object.keys(workflow?.jobs ?? {}), [id]) &&
+        isDeepStrictEqual(workflow?.jobs?.[id]?.permissions, contentsRead) &&
+        !workflow?.jobs?.[id]?.if &&
+        !workflow?.jobs?.[id]?.environment,
+      `${file}: shared source qualification must be a closed read-only workflow`,
+    );
+  }
+  for (const file of ["ci.yml", "release.yml"]) {
+    const ci = file === "ci.yml";
+    for (const id of [
+      ...Object.keys(sourceQualificationWorkflows),
+      ...browserJobIds,
+    ]) {
+      const job = workflows[file]?.jobs?.[id];
+      const browser = browserJobIds.includes(id);
+      const inputs = browser
+        ? {
+            project: id.slice("browser_".length),
+            artifact_id: "${{ needs.candidate.outputs.artifact_id }}",
+            artifact_digest: "${{ needs.candidate.outputs.artifact_digest }}",
+            install_timeout_minutes: ci ? 30 : 20,
+            ...recipientCheckpointSelection(file),
+          }
+        : id === "source_portable"
+          ? { ci_observations: ci }
+          : undefined;
+      add(
+        violations,
+        job?.uses === localWorkflowUse(qualificationTarget(file, id)) &&
+          isDeepStrictEqual(
+            job.permissions,
+            browser && !ci ? readAuthority : contentsRead,
+          ) &&
+          isDeepStrictEqual(job.with, inputs) &&
+          Object.keys(job).every((key) =>
+            ["name", "needs", "if", "permissions", "uses", "with"].includes(
+              key,
+            ),
+          ),
+        `${file}:${id} must use its read-only local qualification workflow with approved inputs`,
+      );
+    }
+  }
+}
+
 const npmAuthority = { ...readAuthority, "id-token": "write" };
 const releaseAuditAuthority = {
   ...npmAuthority,
@@ -1420,16 +1506,15 @@ function validateRecipientCaseCustody(workflows, violations) {
       "release-registry.yml:material",
       caseRetention(`.release/${recipientMaterialCaseDirectory}`, "material"),
     ],
+    [
+      `${browserWorkflow}:${BROWSER_QUALIFICATION_JOB}`,
+      caseRetention(
+        `.release/browser/qualified/${recipientMaterialCaseDirectory}`,
+        "browser_${{ inputs.project }}",
+      ),
+    ],
   ]);
   for (const file of ["ci.yml", "release.yml"]) {
-    for (const browser of BROWSER_PROJECTS)
-      scopes.set(
-        `${file}:browser_${browser}`,
-        caseRetention(
-          `.release/browser/qualified/${recipientMaterialCaseDirectory}`,
-          "${{ github.job }}",
-        ),
-      );
     scopes.set(
       `${file}:owl_contract`,
       caseRetention(
@@ -1888,6 +1973,8 @@ const validateJobs = (fileName, workflow, violations) => {
       continue;
     }
     if (job.uses) {
+      const target = qualificationTarget(fileName, id);
+      if (target && job.uses === localWorkflowUse(target)) continue;
       if (
         ["release.yml", "release-registry.yml"].includes(fileName) &&
         id === "advisory" &&
@@ -1947,9 +2034,10 @@ const validateJobs = (fileName, workflow, violations) => {
     );
     add(
       violations,
-      job?.permissions &&
-        typeof job.permissions === "object" &&
-        !Array.isArray(job.permissions),
+      (fileName === browserWorkflow && id === BROWSER_QUALIFICATION_JOB) ||
+        (job?.permissions &&
+          typeof job.permissions === "object" &&
+          !Array.isArray(job.permissions)),
       `${fileName}:${id} must declare job-minimal permissions`,
     );
     const shell = isConsumerMatrix
@@ -2035,11 +2123,23 @@ function validateNativeProducerOutputs(workflows, violations) {
     check_run_id: "${{ job.check_run_id }}",
     producing_attempt: "${{ github.run_attempt }}",
   };
-  const roles = [
-    ...Object.keys(standalonePortabilityRuntimes),
-    ...BROWSER_PROJECTS.map((project) => "browser_" + project),
-    "owl_contract",
-  ];
+  const roles = [...Object.keys(standalonePortabilityRuntimes), "owl_contract"];
+  const browser = workflows[browserWorkflow];
+  const browserJob = browser?.jobs?.[BROWSER_QUALIFICATION_JOB];
+  const browserOutputs = Object.fromEntries(
+    Object.keys(artifactOutputs).map((key) => [
+      key,
+      {
+        value: `\u0024{{ jobs.${BROWSER_QUALIFICATION_JOB}.outputs.${key} }}`,
+      },
+    ]),
+  );
+  add(
+    violations,
+    isDeepStrictEqual(browserJob?.outputs, artifactOutputs) &&
+      isDeepStrictEqual(browser?.on?.workflow_call?.outputs, browserOutputs),
+    `${browserWorkflow} must expose its native check identity and exact finalized upload outputs`,
+  );
   for (const file of ["ci.yml", "release.yml"]) {
     const jobs = workflows[file]?.jobs ?? {};
     for (const id of roles) {
@@ -2072,8 +2172,8 @@ function validateNativeProducerOutputs(workflows, violations) {
       violations,
       writers.length === 1 &&
         writer.env?.REQUIRED_JOB_RESULTS_JSON === "${{ toJSON(needs) }}" &&
-        [...roles, "consumer_runtimes", "candidate"].every((id) =>
-          needs(jobs.required).includes(id),
+        [...roles, ...browserJobIds, "consumer_runtimes", "candidate"].every(
+          (id) => needs(jobs.required).includes(id),
         ),
       `${file}: qualification writer must receive all native producer outputs`,
     );
@@ -2327,7 +2427,11 @@ const validateCandidateTransport = (fileName, workflow, violations) => {
     );
     return;
   }
-  if (!["ci.yml", "release.yml", "extended-tests.yml"].includes(fileName))
+  if (
+    !["ci.yml", "release.yml", "extended-tests.yml", browserWorkflow].includes(
+      fileName,
+    )
+  )
     return;
   const reportSelectors = [
     "owl_contract",
@@ -2356,7 +2460,10 @@ const validateCandidateTransport = (fileName, workflow, violations) => {
       continue;
     const inputs = step.with ?? {};
     const isCandidate =
-      inputs["artifact-ids"] === "${{ needs.candidate.outputs.artifact_id }}";
+      inputs["artifact-ids"] ===
+      (fileName === browserWorkflow
+        ? "${{ inputs.artifact_id }}"
+        : "${{ needs.candidate.outputs.artifact_id }}");
     const isReport =
       fileName === "release.yml" &&
       reportSelectors.includes(inputs["artifact-ids"]);
@@ -2615,7 +2722,7 @@ const validateJavaReferenceBoundary = (job, violations) => {
   );
 };
 
-function validateCiSupportDesignation(jobs, violations) {
+function validateCiSupportDesignation(jobs, portable, violations) {
   const support = jobs.support_designation;
   const [checkout, setup, select, npm, admission, upload] = steps(support);
   const full = "needs.support_designation.outputs.qualified != 'true'";
@@ -2768,7 +2875,7 @@ function validateCiSupportDesignation(jobs, violations) {
       aggregate?.run === "node scripts/require-job-success.mjs --workflow ci",
     "ci.yml: the required check must independently confirm the support-only Git change from its base",
   );
-  const [productCheckout, , , , productGuard] = steps(jobs.source_portable);
+  const [productCheckout, , , , productGuard] = steps(portable);
   add(
     violations,
     productCheckout?.uses === actionReference("actions/checkout") &&
@@ -2777,6 +2884,7 @@ function validateCiSupportDesignation(jobs, violations) {
       !productCheckout["continue-on-error"] &&
       isDeepStrictEqual(productGuard, {
         name: "Check support proof claims in the product checkout",
+        if: "inputs.ci_observations",
         run: "node scripts/ci-support-designation.mjs --check-ordinary-change",
         "timeout-minutes": 1,
       }),
@@ -2784,64 +2892,65 @@ function validateCiSupportDesignation(jobs, violations) {
   );
 }
 
-const validateComparisonJestCoverage = (fileName, workflow, violations) => {
-  const portable = steps(workflow.jobs?.source_portable);
-  const canonical = steps(workflow.jobs?.source_canonical);
-  const fullSuite = portable.find(
-    (step) => step.name === "Run the full package suite",
-  );
-  const sourceProof = portable.find(
-    (step) => step.id === "portable_comparison_migration",
-  );
-  const liveSuite = canonical.find(
-    (step) => step.name === "Run the live Java reference suites",
-  );
-  const javaProof = canonical.find(
-    (step) => step.id === "comparison_migration",
-  );
-  for (const [step, run] of [
-    [fullSuite, portableJestCommand],
-    [sourceProof, portableComparisonCommand],
-    [javaProof, javaComparisonCommand],
-  ]) {
+function validateComparisonJestCoverage(workflows, violations) {
+  for (const file of [portableSourceWorkflow, "ci.yml", "release.yml"]) {
+    const portable = file === portableSourceWorkflow;
+    const list = steps(
+      workflows[file]?.jobs?.[
+        portable ? "source_portable" : "source_canonical"
+      ],
+    );
+    const suite = list.find(
+      (step) =>
+        step.name ===
+        (portable
+          ? "Run the full package suite"
+          : "Run the live Java reference suites"),
+    );
+    const proof = list.find(
+      (step) =>
+        step.id ===
+        (portable ? "portable_comparison_migration" : "comparison_migration"),
+    );
+    const context = `${file}: comparison Jest evidence`;
     requireFields(
-      step,
-      { run },
-      `${fileName}: comparison Jest evidence`,
+      suite,
+      portable
+        ? { run: portableJestCommand }
+        : {
+            run: javaJestCommand,
+            env: {
+              OWLAPI_REFERENCE_CHECKOUT:
+                "${{ github.workspace }}/.release/java-owlapi",
+            },
+          },
+      context,
       violations,
     );
+    requireFields(
+      proof,
+      { run: portable ? portableComparisonCommand : javaComparisonCommand },
+      context,
+      violations,
+    );
+    add(
+      violations,
+      [suite, proof].every(
+        (step) =>
+          step &&
+          !Object.hasOwn(step, "if") &&
+          !Object.hasOwn(step, "continue-on-error"),
+      ) && list.indexOf(proof) > list.indexOf(suite),
+      `${context} must be verified after unconditional execution`,
+    );
   }
-  requireFields(
-    liveSuite,
-    {
-      run: javaJestCommand,
-      env: {
-        OWLAPI_REFERENCE_CHECKOUT:
-          "${{ github.workspace }}/.release/java-owlapi",
-      },
-    },
-    `${fileName}: selected live Java suite`,
-    violations,
-  );
-  add(
-    violations,
-    [fullSuite, sourceProof, liveSuite, javaProof].every(
-      (step) =>
-        step &&
-        !Object.hasOwn(step, "if") &&
-        !Object.hasOwn(step, "continue-on-error"),
-    ) &&
-      portable.indexOf(sourceProof) > portable.indexOf(fullSuite) &&
-      canonical.indexOf(javaProof) > canonical.indexOf(liveSuite),
-    `${fileName}: portable and live Java Jest evidence must both be verified after execution`,
-  );
-};
+}
 
-const validateCiVerification = (workflow, violations) => {
+const validateCiVerification = (workflow, portable, violations) => {
   const label = "ci.yml: CI verification";
   const jobs = workflow.jobs ?? {};
   validateJavaReferenceBoundary(jobs.source_canonical, violations);
-  validateCiSupportDesignation(jobs, violations);
+  validateCiSupportDesignation(jobs, portable, violations);
   add(
     violations,
     sameInventory(Object.keys(jobs), [
@@ -4535,11 +4644,9 @@ const validateQualityTooling = (workflows, violations) => {
           [
             "portability_ubuntu_node_26",
             "portability_windows_node_26",
-            "browser_chromium",
-            "browser_firefox",
-            "browser_webkit",
             "owl_contract",
           ].includes(id)) ||
+        (file === browserWorkflow && id === BROWSER_QUALIFICATION_JOB) ||
         (file === "qualify-package.yml" && id === "produce") ||
         (file === "recipient-material-replay.yml" && id === "scan");
       const list = steps(job);
@@ -4655,13 +4762,9 @@ const validateQualityTooling = (workflows, violations) => {
       }
       const sourceWorkflow = ["ci.yml", "release.yml"].includes(file);
       if (
-        sourceWorkflow &&
-        [
-          "source_portable",
-          "source_json",
-          "source_canonical",
-          "quality_windows",
-        ].includes(id)
+        (file === portableSourceWorkflow && id === "source_portable") ||
+        (file === jsonSourceWorkflow && id === "source_json") ||
+        (sourceWorkflow && ["source_canonical", "quality_windows"].includes(id))
       ) {
         const jsonInstalls = list.filter(
           (step) => step.run === "npm run install:json",
@@ -5096,12 +5199,14 @@ const validateMaintenanceReporter = (workflow, violations) => {
 
 const validateSourceGovernanceHistory = (workflows, violations) => {
   for (const [fileName, id, name] of [
-    ["ci.yml", "source_portable", "Check out the proposed source"],
+    [
+      portableSourceWorkflow,
+      "source_portable",
+      "Check out the proposed source",
+    ],
+    [jsonSourceWorkflow, "source_json", "Check out the proposed source"],
     ["ci.yml", "source_canonical", "Check out the proposed source"],
-    ["ci.yml", "source_json", "Check out the proposed source"],
-    ["release.yml", "source_portable", "Check out the proposed source"],
     ["release.yml", "source_canonical", "Check out the proposed source"],
-    ["release.yml", "source_json", "Check out the proposed source"],
     ["maintenance.yml", "health", "Check out the default branch"],
   ])
     add(
@@ -5206,73 +5311,107 @@ const validateOwlContractQualification = (fileName, workflow, violations) => {
   );
 };
 
-const validateBrowserQualification = (fileName, workflow, violations) => {
+const validateBrowserQualification = (workflow, violations) => {
   const prefix = ".release/browser/qualified";
-  for (const project of BROWSER_PROJECTS) {
-    const id = `browser_${project}`;
-    const job = workflow.jobs?.[id];
-    const jobSteps = steps(job);
-    const run = jobSteps.find(
-      (step) =>
-        step.run ===
-        `npm run test:browser -- --fixture-root ${prefix} --project ${project}`,
-    );
-    const prepare = jobSteps.find(
-      ({ name }) =>
-        name === "Prepare the bundler, import-map, and worker consumers",
-    );
-    const upload = jobSteps.find((step) => step.id === "upload");
-    const candidate = {
-      CANDIDATE_ARTIFACT_ID: "${{ needs.candidate.outputs.artifact_id }}",
-      CANDIDATE_ARTIFACT_DIGEST:
-        "${{ needs.candidate.outputs.artifact_digest }}",
-    };
-    requireFields(
-      run?.env,
-      candidate,
-      `${fileName}:${id} test candidate binding`,
-      violations,
-    );
-    requireFields(
-      prepare?.env,
-      candidate,
-      `${fileName}:${id} original candidate binding`,
-      violations,
-    );
-    if (fileName === "ci.yml")
-      requireFields(
-        job?.outputs,
-        {
-          artifact_id: "${{ steps.upload.outputs.artifact-id }}",
-          artifact_digest: "${{ steps.upload.outputs.artifact-digest }}",
-        },
-        `${fileName}:${id} qualification pointer`,
-        violations,
-      );
-    add(
-      violations,
-      !!run &&
-        !!upload &&
-        jobSteps.indexOf(run) < jobSteps.indexOf(upload) &&
-        actionSteps(job, RETAIN_ARTIFACT).filter(
-          (step) => !isCaseRetention(step),
-        ).length === 1 &&
-        upload.uses === RETAIN_ARTIFACT &&
-        !upload.if &&
-        !upload["continue-on-error"] &&
-        !run.if &&
-        !run["continue-on-error"] &&
-        upload.with?.name ===
-          `browser-consumer-${project}-\u0024{{ github.run_id }}-\u0024{{ github.run_attempt }}` &&
-        upload.with?.path?.trim() ===
-          [
-            `${prefix}/browser-qualification.json`,
-            `${prefix}/eligibility/decisions`,
-            `${prefix}/eligibility/material`,
-          ].join("\n"),
-      `${fileName}:${id} must retain only its bound public-safe qualification`,
-    );
-  }
+  const context = `${browserWorkflow}:${BROWSER_QUALIFICATION_JOB}`;
+  const job = workflow?.jobs?.[BROWSER_QUALIFICATION_JOB];
+  const inputs = Object.fromEntries(
+    ["project", "artifact_id", "artifact_digest"].map((key) => [
+      key,
+      { required: true, type: "string" },
+    ]),
+  );
+  const call = workflow?.on?.workflow_call;
+  add(
+    violations,
+    sameInventory(Object.keys(workflow?.on ?? {}), ["workflow_call"]) &&
+      sameInventory(Object.keys(call ?? {}), ["inputs", "outputs"]) &&
+      isDeepStrictEqual(call?.inputs, {
+        ...inputs,
+        install_timeout_minutes: { required: true, type: "number" },
+        recipient_material_checkpoint: recipientCheckpointInput,
+      }) &&
+      sameInventory(Object.keys(workflow?.jobs ?? {}), [
+        BROWSER_QUALIFICATION_JOB,
+      ]) &&
+      job?.name === BROWSER_QUALIFICATION_JOB_NAME &&
+      !Object.hasOwn(job, "permissions") &&
+      !job.if &&
+      !job.environment &&
+      workflow.env?.OWLAPI_BROWSER_PROJECT === "${{ inputs.project }}",
+    `${context} must inherit only the approved caller's token scopes and browser project`,
+  );
+
+  const list = steps(job);
+  const prepare = list.find(
+    (step) =>
+      step.run ===
+      `npm run prepare:browser-consumers -- --candidate .release/download --output ${prefix}`,
+  );
+  const install = list.find(
+    (step) =>
+      step.run ===
+      'npm run install:playwright-browsers -- --with-deps "$OWLAPI_BROWSER_PROJECT"',
+  );
+  const run = list.find(
+    (step) =>
+      step.run ===
+      `npm run test:browser -- --fixture-root ${prefix} --project "$OWLAPI_BROWSER_PROJECT"`,
+  );
+  const downloads = list.filter((step) => step.uses === DOWNLOAD_ARTIFACT);
+  const uploads = list.filter(
+    (step) => step.uses === RETAIN_ARTIFACT && !isCaseRetention(step),
+  );
+  const [download] = downloads;
+  const [upload] = uploads;
+  const candidate = {
+    CANDIDATE_ARTIFACT_ID: "${{ inputs.artifact_id }}",
+    CANDIDATE_ARTIFACT_DIGEST: "${{ inputs.artifact_digest }}",
+  };
+  requireFields(
+    run?.env,
+    candidate,
+    `${context} test candidate binding`,
+    violations,
+  );
+  requireFields(
+    prepare?.env,
+    {
+      ...candidate,
+      RECIPIENT_MATERIAL_CHECKPOINT:
+        "${{ inputs.recipient_material_checkpoint }}",
+      GH_TOKEN:
+        "${{ inputs.recipient_material_checkpoint != '' && github.token || '' }}",
+    },
+    `${context} original candidate and checkpoint binding`,
+    violations,
+  );
+  add(
+    violations,
+    downloads.length === 1 &&
+      uploads.length === 1 &&
+      download?.with?.path === ".release/download" &&
+      install?.["timeout-minutes"] ===
+        "${{ inputs.install_timeout_minutes }}" &&
+      [download, prepare, install, run, upload].every(
+        (step, index, ordered) =>
+          step &&
+          !step.if &&
+          !step["continue-on-error"] &&
+          (index === 0 ||
+            list.indexOf(ordered[index - 1]) < list.indexOf(step)),
+      ) &&
+      upload.id === "upload" &&
+      upload.with?.name ===
+        "browser-consumer-${{ inputs.project }}-${{ github.run_id }}-${{ github.run_attempt }}" &&
+      upload.with?.path?.trim() ===
+        [
+          `${prefix}/browser-qualification.json`,
+          `${prefix}/eligibility/decisions`,
+          `${prefix}/eligibility/material`,
+        ].join("\n"),
+    `${context} must retain only its bound public-safe qualification`,
+  );
 };
 
 const validateJsonRecord = (schemaName, recordName, violations) => {
@@ -5916,10 +6055,9 @@ const validateArtifactTransportControls = (
           "./approval-tools/.github/actions/retain-artifact",
         ].includes(step.uses),
     ).length ===
-      47 +
+      48 +
         2 *
-          (BROWSER_PROJECTS.length +
-            Object.keys(standalonePortabilityRuntimes).length +
+          (Object.keys(standalonePortabilityRuntimes).length +
             Object.values(standalonePortabilityRuntimes).filter(
               (runtime) => runtime.platform.os === "darwin",
             ).length) +
@@ -5996,7 +6134,7 @@ function validateCallGraph(workflows, actionOverrides, violations) {
     const workflow = workflows[file];
     for (const [name, job] of entries(workflow?.jobs ?? {})) {
       const location = file + ":" + name;
-      const grants = job.permissions ?? workflow.permissions ?? {};
+      const grants = job.permissions ?? workflow.permissions ?? inherited ?? {};
       add(
         violations,
         !isDisabled(job.if),
@@ -6264,6 +6402,7 @@ export const auditRepositoryControls = ({
     },
     violations,
   );
+  validateQualificationCalls(workflows, violations);
   validateEarlyAdmission(workflows, violations);
   validateAdvisoryWorkload(workflows, violations);
   validateRecipientMaterialReplay(
@@ -6285,8 +6424,12 @@ export const auditRepositoryControls = ({
   for (const [fileName, { value: workflow, document }] of entries(parsed)) {
     add(
       violations,
-      isDeepStrictEqual(workflow.permissions, {}),
-      `${fileName}: root permissions must be empty`,
+      fileName === browserWorkflow
+        ? !Object.hasOwn(workflow, "permissions")
+        : isDeepStrictEqual(workflow.permissions, {}),
+      fileName === browserWorkflow
+        ? `${fileName}: root permissions must inherit its approved caller's scopes`
+        : `${fileName}: root permissions must be empty`,
     );
     for (const event of ["pull_request_target", "workflow_run"])
       add(
@@ -6356,10 +6499,13 @@ export const auditRepositoryControls = ({
     "ci.yml: superseded PR work must cancel while main producers serialize",
   );
   validateAggregate("ci.yml", ci, "ci", violations);
-  validateCiVerification(ci, violations);
-  validateComparisonJestCoverage("ci.yml", ci, violations);
+  validateCiVerification(
+    ci,
+    workflows[portableSourceWorkflow]?.jobs?.source_portable,
+    violations,
+  );
+  validateComparisonJestCoverage(workflows, violations);
   const release = workflows["release.yml"] ?? {};
-  validateComparisonJestCoverage("release.yml", release, violations);
   validateManualRelease("release.yml", release, violations);
   validateAggregate("release.yml", release, "release", violations);
   validateReleaseMutationBoundary("release.yml", release, violations);
@@ -6413,14 +6559,19 @@ export const auditRepositoryControls = ({
       workflows[fileName] ?? {},
       violations,
     );
-  validateBrowserQualification("ci.yml", ci, violations);
-  validateBrowserQualification("release.yml", release, violations);
+  validateBrowserQualification(workflows[browserWorkflow], violations);
 
-  // Each admitted Node 26 floor must execute the same retained candidate.
-  // The Ubuntu package consumer follows candidate creation, separate from source.
+  const jsonSource = workflows[jsonSourceWorkflow]?.jobs?.source_json;
+  const jsonSetup = setupInputs(steps(jsonSource).find(sharedSetupStep));
+  add(
+    violations,
+    jsonSource?.["runs-on"] === UBUNTU.label &&
+      jsonSetup.phase === "producer" &&
+      jsonSetup["verify-runtime"] === "true",
+    `${jsonSourceWorkflow}: Node 26 source qualification must assert its selected reference runtime`,
+  );
   for (const fileName of ["ci.yml", "release.yml"]) {
     for (const [id, runner] of [
-      ["source_json", UBUNTU.label],
       ["portability_ubuntu_node_26", UBUNTU.label],
       ["portability_windows_node_26", WINDOWS.label],
       ["portability_macos_node_26", MACOS.label],
@@ -6429,28 +6580,20 @@ export const auditRepositoryControls = ({
       const context = `${fileName}:${id} Node 26 floor`;
       requireFields(job, { "runs-on": runner }, context, violations);
       const setup = steps(job).find(sharedSetupStep);
-      if (id !== "source_json")
-        requireFields(
-          setup?.with,
-          { "node-family": "26" },
-          context,
-          violations,
-        );
+      requireFields(setup?.with, { "node-family": "26" }, context, violations);
       add(
         violations,
         setupInputs(setup).phase === "producer" &&
           setupInputs(setup)["verify-runtime"] === "true",
         `${context} must assert its selected reference runtime`,
       );
-      if (id.startsWith("portability_")) {
-        requireFields(job, { needs: "candidate" }, context, violations);
-        requireRun(
-          job,
-          "npm run qualify:installed-candidate -- --candidate .release/download --output .release/download/portability.json",
-          context,
-          violations,
-        );
-      }
+      requireFields(job, { needs: "candidate" }, context, violations);
+      requireRun(
+        job,
+        "npm run qualify:installed-candidate -- --candidate .release/download --output .release/download/portability.json",
+        context,
+        violations,
+      );
     }
     add(
       violations,

@@ -68,7 +68,8 @@ export const CI_JOB_NAMES = Object.freeze({
   owl_contract: "CI / installed OWL contract",
   required: "CI / required",
 });
-/** GitHub expands matrix jobs; proof admission must enumerate every exact lane. */
+/** Historical schema-6 receipts use this hosted inventory. Current receipts
+ * bind their producers by native check run ID, including jobs in called workflows. */
 export const hostedCiJobNames = (
   mode = "FULL",
   runtimeMatrix = FROZEN_RUNTIME_MATRIX,

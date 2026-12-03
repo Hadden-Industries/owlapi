@@ -23,7 +23,7 @@ const hash = (value) => sha256Buffer(Buffer.from(value));
 
 /** The native run and attempt identify the claimed source. A hosted reader must
  * independently bind these fields to the actual job and retained upload. */
-export function recipientCaseOrigin(env = process.env) {
+export function recipientCaseOrigin(env = process.env, job = env.GITHUB_JOB) {
   if (env.GITHUB_ACTIONS !== "true" || env.GITHUB_REPOSITORY !== REPOSITORY)
     return { scope: "LOCAL_DIAGNOSTIC" };
   const workflow = env.GITHUB_WORKFLOW_REF?.split("@")[0].slice(
@@ -32,7 +32,7 @@ export function recipientCaseOrigin(env = process.env) {
   const origin = {
     scope: "GITHUB_ACTIONS",
     workflow,
-    job: env.GITHUB_JOB,
+    job,
     runId: Number(env.GITHUB_RUN_ID),
     attempt: Number(env.GITHUB_RUN_ATTEMPT),
     commit: env.GITHUB_SHA,

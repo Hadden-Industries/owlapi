@@ -18,6 +18,7 @@ import {
   BROWSER_QUALIFICATION_NAME,
   assertBrowserPreparation,
   assertBrowserQualification,
+  hostedBrowserRole,
   readBrowserAssertions,
 } from "./browser-consumer-evidence.mjs";
 import { isStrictDescendantPath, sha256Buffer } from "./release-file-utils.mjs";
@@ -46,6 +47,10 @@ assert.ok(
   projects.every((name) => BROWSER_PROJECTS.includes(name)),
   "Unknown browser consumer project",
 );
+const hostedJob =
+  process.env.GITHUB_ACTIONS === "true"
+    ? hostedBrowserRole(project)
+    : undefined;
 const preparationPath = join(fixtureRoot, BROWSER_PREPARATION_NAME);
 const preparation = readFileSync(preparationPath, "utf8");
 const manifest = assertBrowserPreparation(JSON.parse(preparation), {
@@ -97,17 +102,14 @@ try {
     "Browser preparation changed during qualification",
   );
   assertBrowserPreparation(manifest, { directory: fixtureRoot });
-  if (process.env.GITHUB_ACTIONS === "true") {
+  if (hostedJob) {
     const identity = {
       workflow: process.env.GITHUB_WORKFLOW,
-      job: process.env.GITHUB_JOB,
+      job: hostedJob,
       commit: process.env.GITHUB_SHA,
       runId: Number(process.env.GITHUB_RUN_ID),
       runAttempt: Number(process.env.GITHUB_RUN_ATTEMPT),
     };
-    assert.ok(["CI", "Release"].includes(identity.workflow));
-    assert.equal(projects.length, 1);
-    assert.equal(identity.job, `browser_${project}`);
     assert.match(identity.commit ?? "", /^[a-f0-9]{40}$/u);
     for (const number of [identity.runId, identity.runAttempt])
       assert.ok(Number.isSafeInteger(number) && number > 0);

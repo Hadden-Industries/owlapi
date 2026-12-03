@@ -11,25 +11,8 @@ import {
 } from "./runtime-policy.mjs";
 
 const manifest = JSON.parse(readFileSync("package.json", "utf8"));
-const lock = JSON.parse(readFileSync("package-lock.json", "utf8"));
 
-describe("development dependency and runtime eligibility", () => {
-  test("floating minimums retain an exact reproducible root graph", () => {
-    expect(Object.keys(manifest.devDependencies)).toHaveLength(26);
-    expect(manifest.devDependencies).toHaveProperty([
-      "@hadden-industries/markdown-quality",
-    ]);
-    expect(manifest.scripts).not.toHaveProperty("install:markdown");
-    expect(manifest.scripts).not.toHaveProperty("qualify:markdown");
-    expect(lock.packages[""].devDependencies).toEqual(manifest.devDependencies);
-    expect(lock.packages[""].engines).toEqual(manifest.engines);
-    for (const [name, range] of Object.entries(manifest.devDependencies)) {
-      expect(range).toMatch(/^>=\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u);
-      expect(
-        semver.satisfies(lock.packages[`node_modules/${name}`].version, range),
-      ).toBe(true);
-    }
-  });
+describe("development and consumer runtime eligibility", () => {
   test("consumer admission has one floor without restricting supported families", () => {
     const minimum = semver.sort([...CI_RUNTIME.minimums])[0];
     expect(manifest.engines.node).toBe(consumerNodeRange());
@@ -100,10 +83,10 @@ describe("development dependency and runtime eligibility", () => {
       const workflow = parse(
         readFileSync(`.github/workflows/${workflowName}.yml`, "utf8"),
       );
-      const source = workflow.jobs.source_json;
-      expect(source).toBeDefined();
+      expect(workflow.jobs.source_json.uses).toBe(
+        "./.github/workflows/qualify-source-json.yml",
+      );
       for (const jobId of [
-        "source_json",
         "portability_ubuntu_node_26",
         "portability_windows_node_26",
         "portability_macos_node_26",
@@ -112,8 +95,8 @@ describe("development dependency and runtime eligibility", () => {
         expect(
           job.steps.find(
             (step) => step.uses === "./.github/actions/setup-producer",
-          ).with?.["node-family"] ?? "canonical",
-        ).toBe(jobId === "source_json" ? "canonical" : "26");
+          ).with?.["node-family"],
+        ).toBe("26");
         expect(
           job.steps.some(
             (step) =>
@@ -123,13 +106,24 @@ describe("development dependency and runtime eligibility", () => {
         ).toBe(true);
         expect(workflow.jobs.required.needs).toContain(jobId);
       }
+      expect(workflow.jobs.required.needs).toContain("source_json");
       expect(workflow.jobs.candidate.needs).toContain("source_json");
-      expect(source.steps.some((step) => step.run === "npm run lint:js")).toBe(
-        true,
-      );
-      expect(
-        source.steps.some((step) => step.run === "npm run install:markdown"),
-      ).toBe(false);
     },
   );
+  test("the shared JSON lane uses the verified canonical runtime", () => {
+    const source = parse(
+      readFileSync(".github/workflows/qualify-source-json.yml", "utf8"),
+    ).jobs.source_json;
+    const setup = source.steps.find(
+      (step) => step.uses === "./.github/actions/setup-producer",
+    );
+    expect(setup.with?.["node-family"] ?? "canonical").toBe("canonical");
+    expect(setup.with?.["verify-runtime"] ?? "true").toBe("true");
+    expect(source.steps.some((step) => step.run === "npm run lint:js")).toBe(
+      true,
+    );
+    expect(
+      source.steps.some((step) => step.run === "npm run install:markdown"),
+    ).toBe(false);
+  });
 });

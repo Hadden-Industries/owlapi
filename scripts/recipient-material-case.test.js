@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, jest, test } from "@jest/globals";
+import { hostedBrowserRole } from "./browser-consumer-evidence.mjs";
 import { stableJson } from "./canonical-json.mjs";
 import { isStrictDescendantPath, sha256Buffer } from "./release-file-utils.mjs";
 import {
@@ -127,6 +128,30 @@ const openPacket = (value) => {
   const original = stableJson(value);
   return openRecipientMaterialCase(Buffer.from(original), hash(original));
 };
+
+test("binds a reusable browser execution's material case to its selected browser lane", () => {
+  const env = {
+    GITHUB_ACTIONS: "true",
+    GITHUB_REPOSITORY: "Hadden-Industries/owlapi",
+    GITHUB_WORKFLOW: "Release",
+    GITHUB_WORKFLOW_REF:
+      "Hadden-Industries/owlapi/.github/workflows/release.yml@refs/heads/main",
+    GITHUB_JOB: "browser",
+    GITHUB_RUN_ID: "781",
+    GITHUB_RUN_ATTEMPT: "2",
+    GITHUB_SHA: "c".repeat(40),
+    OWLAPI_BROWSER_PROJECT: "webkit",
+  };
+  expect(recipientCaseOrigin(env, hostedBrowserRole("webkit", env))).toEqual({
+    scope: "GITHUB_ACTIONS",
+    workflow: ".github/workflows/release.yml",
+    job: "browser_webkit",
+    runId: 781,
+    attempt: 2,
+    commit: env.GITHUB_SHA,
+  });
+  expect(() => hostedBrowserRole("firefox", env)).toThrow();
+});
 
 test("reopens the exact retained material and refuses changed originals even with a new transport digest", () => {
   expect(recipientCaseOrigin({})).toEqual({ scope: "LOCAL_DIAGNOSTIC" });

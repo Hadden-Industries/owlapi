@@ -32,8 +32,10 @@ import {
   BROWSER_CONSUMER_MODES as MODES,
   BROWSER_PREPARATION_NAME,
   browserFixturePayloadDigests,
+  hostedBrowserRole,
   indexBrowserNpmAttributions,
 } from "./browser-consumer-evidence.mjs";
+import { recipientCaseOrigin } from "./recipient-material-case.mjs";
 import { admitReviewedReferenceMap } from "./reference-import-map-admission.mjs";
 import { assertApprovedProviderPinChanges } from "./reference-import-map-approval.mjs";
 import {
@@ -196,12 +198,19 @@ const stageBrowserConsumerFixtures = async (options) => {
     options.verifyConsumerEvidence ??
     (await import("./ci-consumer-evidence-verification.mjs"))
       .verifyCiConsumerEvidence;
+  const project = process.env.OWLAPI_BROWSER_PROJECT;
+  const caseOrigin =
+    project === undefined
+      ? undefined
+      : recipientCaseOrigin(process.env, hostedBrowserRole(project));
   const fixtures = {};
   for (const mode of MODES)
     fixtures[mode] = await installFixture({
       ...options,
       mode,
-      verifyConsumerEvidence,
+      verifyConsumerEvidence: caseOrigin
+        ? (input) => verifyConsumerEvidence({ ...input, caseOrigin })
+        : verifyConsumerEvidence,
     });
   for (const mode of ["bundler", "worker"]) {
     const { directory } = fixtures[mode];

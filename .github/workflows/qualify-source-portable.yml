@@ -1,0 +1,73 @@
+name: Portable source qualification
+
+on:
+  workflow_call:
+    inputs:
+      ci_observations:
+        type: boolean
+        required: true
+
+permissions: {}
+
+env:
+  npm_config_fetch_retries: "2"
+  npm_config_fetch_retry_factor: "10"
+  npm_config_fetch_retry_mintimeout: "10000"
+  npm_config_fetch_retry_maxtimeout: "60000"
+  npm_config_fetch_timeout: "300000"
+
+jobs:
+  source_portable:
+    name: Test
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the proposed source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Governance verifies the recorded annotated tag and peeled commit.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up the policy-owned Node/npm runtime
+        uses: ./.github/actions/setup-producer
+      - name: Install the reviewed dependency graph
+        run: npm ci
+        timeout-minutes: 20
+      - name: Record the hosted runner identity
+        run: npm run record:runner -- --expected-os Linux --expected-arch X64 --label ubuntu-26.04 --shell bash
+        timeout-minutes: 5
+      - name: Check support proof claims in the product checkout
+        if: inputs.ci_observations
+        run: node scripts/ci-support-designation.mjs --check-ordinary-change
+        timeout-minutes: 1
+      - name: Verify formatting
+        run: npm run format:source:check
+        timeout-minutes: 45
+      - name: Reproduce the Java and JavaScript comparison report offline
+        if: inputs.ci_observations
+        run: npm run report:java-js -- --check
+        timeout-minutes: 5
+      - name: Verify static quality
+        run: npm run lint:js
+        timeout-minutes: 45
+      - name: Run the full package suite
+        run: npm test -- --runInBand --json --outputFile="$RUNNER_TEMP/owlapi-portable-jest.json"
+        timeout-minutes: 45
+      - name: Verify portable comparison test coverage
+        id: portable_comparison_migration
+        run: node scripts/verify-comparison-migration.mjs --source-jest "$RUNNER_TEMP/owlapi-portable-jest.json"
+        timeout-minutes: 1
+      - name: Verify the public package boundary
+        run: npm run test:boundary
+        timeout-minutes: 45
+      - name: Verify the release-gate registry
+        run: npm run verify:release-gates
+        timeout-minutes: 45
+      - name: Verify repository workflow governance
+        run: npm run verify:workflow-governance
+        timeout-minutes: 45

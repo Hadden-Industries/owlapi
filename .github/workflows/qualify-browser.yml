@@ -1,0 +1,117 @@
+name: Browser consumer qualification
+
+on:
+  workflow_call:
+    inputs:
+      project:
+        type: string
+        required: true
+      artifact_id:
+        type: string
+        required: true
+      artifact_digest:
+        type: string
+        required: true
+      install_timeout_minutes:
+        type: number
+        required: true
+      recipient_material_checkpoint:
+        description: Signed recipient material checkpoint for fresh qualification
+        type: string
+        required: false
+        default: ""
+    outputs:
+      check_run_id:
+        value: ${{ jobs.browser.outputs.check_run_id }}
+      producing_attempt:
+        value: ${{ jobs.browser.outputs.producing_attempt }}
+      artifact_id:
+        value: ${{ jobs.browser.outputs.artifact_id }}
+      artifact_digest:
+        value: ${{ jobs.browser.outputs.artifact_digest }}
+
+# The caller supplies the read-only token scopes for this lane.
+env:
+  OWLAPI_BROWSER_PROJECT: ${{ inputs.project }}
+  npm_config_fetch_retries: "2"
+  npm_config_fetch_retry_factor: "10"
+  npm_config_fetch_retry_mintimeout: "10000"
+  npm_config_fetch_retry_maxtimeout: "60000"
+  npm_config_fetch_timeout: "300000"
+
+jobs:
+  browser:
+    name: Qualify
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      check_run_id: ${{ job.check_run_id }}
+      producing_attempt: ${{ github.run_attempt }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
+    steps:
+      - name: Check out the proposed source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Set up the policy-owned Node/npm runtime
+        uses: ./.github/actions/setup-producer
+      - name: Install the reviewed browser qualification tools
+        run: npm ci
+        timeout-minutes: 20
+      - name: Download the exact same-run candidate by artifact ID
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ inputs.artifact_id }}
+          path: .release/download
+          merge-multiple: false
+          skip-decompress: false
+          digest-mismatch: error
+      - name: Verify the closed candidate inventory and checksums
+        run: npm run prepare:downloaded-candidate -- --candidate .release/download
+        timeout-minutes: 5
+      - name: Set up pinned scanner prerequisites for novel archives
+        id: scanner
+        uses: ./.github/actions/setup-scancode
+      - name: Prepare the bundler, import-map, and worker consumers
+        env:
+          RECIPIENT_MATERIAL_CHECKPOINT: ${{ inputs.recipient_material_checkpoint }}
+          GH_TOKEN: ${{ inputs.recipient_material_checkpoint != '' && github.token || '' }}
+          SCANCODE_PYTHON: ${{ steps.scanner.outputs.python-path }}
+          CANDIDATE_ARTIFACT_ID: ${{ inputs.artifact_id }}
+          CANDIDATE_ARTIFACT_DIGEST: ${{ inputs.artifact_digest }}
+        run: npm run prepare:browser-consumers -- --candidate .release/download --output .release/browser/qualified
+        timeout-minutes: 20
+      - name: Install only the selected browser revision
+        run: npm run install:playwright-browsers -- --with-deps "$OWLAPI_BROWSER_PROJECT"
+        timeout-minutes: ${{ inputs.install_timeout_minutes }}
+      - name: Record the hosted runner and browser identity
+        run: npm run record:runner -- --expected-os Linux --expected-arch X64 --label ubuntu-26.04 --shell bash --browser-project "$OWLAPI_BROWSER_PROJECT"
+        timeout-minutes: 5
+      - name: Exercise all consumer modes in the selected browser
+        env:
+          CANDIDATE_ARTIFACT_ID: ${{ inputs.artifact_id }}
+          CANDIDATE_ARTIFACT_DIGEST: ${{ inputs.artifact_digest }}
+        run: npm run test:browser -- --fixture-root .release/browser/qualified --project "$OWLAPI_BROWSER_PROJECT"
+        timeout-minutes: 45
+      - name: Retain exact browser consumer qualification
+        id: upload
+        uses: ./.github/actions/retain-artifact
+        with:
+          name: browser-consumer-${{ inputs.project }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            .release/browser/qualified/browser-qualification.json
+            .release/browser/qualified/eligibility/decisions
+            .release/browser/qualified/eligibility/material
+          retention-days: 90
+      - name: Retain the unresolved recipient material case
+        if: ${{ failure() && hashFiles('.release/browser/qualified/recipient-material-cases/case-*.json') != '' }}
+        uses: ./.github/actions/retain-artifact
+        with:
+          name: recipient-material-case-browser_${{ inputs.project }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .release/browser/qualified/recipient-material-cases
+          retention-days: 30
