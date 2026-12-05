@@ -1,5 +1,5 @@
 import { Session } from "node:inspector/promises";
-import { isAbsolute, relative } from "node:path";
+import { isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const add = (map, key) => map.set(key, (map.get(key) ?? 0) + 1);
@@ -10,34 +10,48 @@ const top = (map, n) =>
       .slice(0, n),
   );
 
-function frameInfo(f, root) {
+const profilerFiles = new Map(
+  ["js-stages.mjs", "v8-samples.mjs"].map((name) => [
+    new URL(name, import.meta.url).href,
+    "profiling/" + name,
+  ]),
+);
+const profilerLabels = new Set(profilerFiles.values());
+
+function relativeInside(directory, file) {
+  const path = relative(directory, file);
+  if (!path || isAbsolute(path) || path === ".." || path.startsWith(".." + sep))
+    return null;
+  return path.replaceAll("\\", "/");
+}
+
+export function frameInfo(
+  f,
+  root,
+  dependencyRoot = join(root, "node_modules"),
+) {
   let file = f.url;
   if (file.startsWith("file:")) {
-    const path = relative(root, fileURLToPath(file));
-    file = path.replaceAll("\\", "/");
-    if (
-      file.includes("profiling/js-stages") ||
-      file.includes("profiling/v8-samples")
-    )
-      file = "profiling/" + file.split("/").at(-1);
-    else if (file.startsWith("../") || isAbsolute(path))
-      file = file.includes("node_modules/")
-        ? "node_modules/" + file.split("node_modules/").at(-1)
-        : "(external script)";
-  }
+    const physical = fileURLToPath(file);
+    const dependency = relativeInside(dependencyRoot, physical);
+    file =
+      profilerFiles.get(file) ??
+      relativeInside(root, physical) ??
+      (dependency ? "node_modules/" + dependency : "(external script)");
+  } else if (file && !file.startsWith("node:")) file = "(external script)";
   const name = f.functionName || "(anonymous)";
   let family;
   if (name === "(garbage collector)") family = "GC";
   else if (name === "(idle)") family = "idle";
-  else if (
-    file.includes("profiling/js-stages") ||
-    file.includes("profiling/v8-samples") ||
-    file.startsWith("node:inspector")
-  )
+  else if (profilerLabels.has(file) || file.startsWith("node:inspector"))
     family = "profiler";
-  else if (file.includes("node_modules/"))
-    family = file.split("node_modules/").at(-1).split("/")[0];
   else if (
+    file.startsWith("node_modules/") ||
+    file.includes("/node_modules/")
+  ) {
+    const [scope, packageName] = file.split("node_modules/").at(-1).split("/");
+    family = scope.startsWith("@") ? scope + "/" + packageName : scope;
+  } else if (
     file.startsWith("internal/") ||
     file.startsWith("model/") ||
     file.startsWith("io/")
@@ -53,7 +67,7 @@ function frameInfo(f, root) {
   };
 }
 
-export async function createSampler(root) {
+export async function createSampler(root, dependencyRoot) {
   const session = new Session(),
     self = new Map(),
     inclusive = new Map(),
@@ -68,7 +82,10 @@ export async function createSampler(root) {
     async stop() {
       const { profile } = await session.post("Profiler.stop");
       const nodes = new Map(
-          profile.nodes.map((n) => [n.id, frameInfo(n.callFrame, root)]),
+          profile.nodes.map((n) => [
+            n.id,
+            frameInfo(n.callFrame, root, dependencyRoot),
+          ]),
         ),
         parent = new Map();
       for (const node of profile.nodes)

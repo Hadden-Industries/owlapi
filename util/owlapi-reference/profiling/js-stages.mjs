@@ -31,7 +31,14 @@ assert.strictEqual(entry, await realpath(join(root, "index.js")));
 assert.strictEqual(OWLOntologyManager, publicRoot.OWLOntologyManager);
 assert.strictEqual(OWLOntologyManager, consumer.OWLOntologyManager);
 
-const sampler = settings.witnessOnly ? null : await createSampler(root);
+const sampler = settings.witnessOnly
+  ? null
+  : await createSampler(
+      root,
+      request.consumerDirectory
+        ? await realpath(join(request.consumerDirectory, "node_modules"))
+        : undefined,
+    );
 const gcEntries = [];
 const observer = new PerformanceObserver((entries) =>
   gcEntries.push(...entries.getEntries()),
@@ -161,6 +168,18 @@ async function closureWitness(manager, ontology) {
   return hashes.sort();
 }
 
+function sealClosureAfterMeasurement(manager, ontology, report) {
+  // The comparison worker emits its timing sample after the manager promise
+  // resolves. Serialize once from the last successful load after that sample.
+  process.once("beforeExit", async () => {
+    const closureSha256 = await closureWitness(manager, ontology);
+    const result = report ? { ...report, closureSha256 } : closureSha256;
+    await writeFile(settings.output, JSON.stringify(result) + "\n", {
+      flag: "wx",
+    });
+  });
+}
+
 function exclusive(start, end, entries) {
   const times = [
     ...new Set([start, end, ...entries.flatMap((e) => [e.start, e.end])]),
@@ -211,10 +230,7 @@ OWLOntologyManager.prototype.loadOntologyFromOntologyDocument = async function (
     if (!sampler) {
       const ontology = await load.apply(this, args);
       if (calls === settings.warmups + settings.repetitions)
-        await writeFile(
-          settings.output,
-          JSON.stringify(await closureWitness(this, ontology)) + "\n",
-        );
+        sealClosureAfterMeasurement(this, ontology);
       return ontology;
     }
     await sampler.start();
@@ -265,28 +281,23 @@ OWLOntologyManager.prototype.loadOntologyFromOntologyDocument = async function (
         if (iterations.length === settings.repetitions) {
           observer.disconnect();
           const samples = sampler.finish();
-          const closureSha256 = await closureWitness(this, ontology);
-          await writeFile(
-            settings.output,
-            JSON.stringify({
-              moduleIdentity: {
-                publicManager: true,
-                parserHooks: "matched-actual-execution",
-              },
-              countersUnavailable: [
-                "streamPreparation",
-                "fullScans",
-                "rowVisits",
-                "statementRowAllocations",
-                "matchedOrderCalls",
-                "sortedRows",
-                "processIo",
-              ],
-              iterations,
-              closureSha256,
-              ...samples,
-            }) + "\n",
-          );
+          sealClosureAfterMeasurement(this, ontology, {
+            moduleIdentity: {
+              publicManager: true,
+              parserHooks: "matched-actual-execution",
+            },
+            countersUnavailable: [
+              "streamPreparation",
+              "fullScans",
+              "rowVisits",
+              "statementRowAllocations",
+              "matchedOrderCalls",
+              "sortedRows",
+              "processIo",
+            ],
+            iterations,
+            ...samples,
+          });
         }
       }
     }

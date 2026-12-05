@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import {
   mkdtemp,
   mkdir,
+  cp,
   readFile,
+  realpath,
   rm,
   symlink,
   writeFile,
@@ -10,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sha256 } from "../comparison-evidence.mjs";
+import { comparisonIdentity, sha256 } from "../comparison-evidence.mjs";
 import { executeComparisonProcess } from "../comparison-oracle.mjs";
 
 const root = fileURLToPath(new URL("../../..", import.meta.url));
@@ -18,13 +20,44 @@ const worker = fileURLToPath(
   new URL("../run-comparison-js.mjs", import.meta.url),
 );
 
-test("the preload hooks the consumer public manager and its executed Turtle parser", async () => {
+test("the preload hooks the separately installed public manager and its executed Turtle parser", async () => {
   const directory = await mkdtemp(join(tmpdir(), "owlapi-profile-hooks-"));
   try {
     const modules = join(directory, "node_modules");
     const packageDirectory = join(modules, "owlapi");
-    await mkdir(modules);
-    await symlink(root, packageDirectory, "junction");
+    const manifest = JSON.parse(
+      await readFile(join(root, "package.json"), "utf8"),
+    );
+    await mkdir(packageDirectory, { recursive: true });
+    await Promise.all(
+      [
+        "package.json",
+        ...manifest.files.filter(
+          (name) =>
+            name.endsWith("/") ||
+            (!name.startsWith("!") && name.endsWith(".js")),
+        ),
+      ].map((name) =>
+        cp(join(root, name), join(packageDirectory, name), {
+          recursive: true,
+          filter: (source) =>
+            !/(?:\.test\.[a-z]+$|[\\/](?:fixtures|__tests__)$)/u.test(source),
+        }),
+      ),
+    );
+    for (const dependency of Object.keys(manifest.dependencies)) {
+      const location = join(modules, dependency);
+      if (dependency.startsWith("@"))
+        await mkdir(join(modules, dependency.split("/")[0]), {
+          recursive: true,
+        });
+      await symlink(
+        join(root, "node_modules", dependency),
+        location,
+        "junction",
+      );
+    }
+    expect(await realpath(packageDirectory)).not.toBe(await realpath(root));
     await writeFile(join(directory, "package.json"), '{"private":true}');
     const input = join(directory, "sample.ttl");
     const text = [
@@ -98,8 +131,62 @@ test("the preload hooks the consumer public manager and its executed Turtle pars
     });
     const profile = JSON.parse(await readFile(output, "utf8"));
     expect(profile.moduleIdentity.publicManager).toBe(true);
+    expect(profile.closureSha256).toHaveLength(1);
     expect(profile.iterations[0].phaseMs.n3Syntax).toBeGreaterThan(0);
     expect(profile.iterations[0].documentMs["test-turtle"]).toBeGreaterThan(0);
+    const controlOutput = join(directory, "control.json");
+    const control = await executeComparisonProcess(
+      process.execPath,
+      [
+        "--import",
+        new URL("./js-stages.mjs", import.meta.url).href,
+        worker,
+        request,
+        join(directory, "unused-control.json"),
+      ],
+      {
+        env: {
+          ...process.env,
+          OWLAPI_LOAD_PROFILE: JSON.stringify({
+            witnessOnly: true,
+            warmups: 0,
+            repetitions: 1,
+            output: controlOutput,
+          }),
+        },
+      },
+    );
+    assert.equal(control.exitCode, 0, control.stderr);
+    expect(JSON.parse(await readFile(controlOutput, "utf8"))).toEqual(
+      profile.closureSha256,
+    );
+    const raw = join(directory, "raw-profile.json");
+    const summary = join(directory, "summary.json");
+    const files = { "test-input": sha256(text) };
+    const report = JSON.stringify({
+      mode: "PACKED",
+      status: "COMPLETE",
+      qualification: "DIAGNOSTIC_ONLY",
+      profiler: { files, sha256: comparisonIdentity(files) },
+      rows: { "test-turtle": { engines: { javascript: profile } } },
+    });
+    await writeFile(raw, report);
+    const summarized = await executeComparisonProcess(process.execPath, [
+      fileURLToPath(new URL("./results.mjs", import.meta.url)),
+      "--packed",
+      raw,
+      summary,
+    ]);
+    assert.equal(summarized.exitCode, 0, summarized.stderr);
+    const parsed = JSON.parse(await readFile(summary, "utf8"));
+    expect(parsed.profileInputSha256).toBe(sha256(report));
+    expect(
+      parsed.rows["test-turtle"].engines.javascript.iterations[0],
+    ).toMatchObject({
+      stages: profile.iterations[0].stages,
+      cpuMicros: profile.iterations[0].cpuMicros,
+      gcOverlapMs: profile.iterations[0].gcOverlapMs,
+    });
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

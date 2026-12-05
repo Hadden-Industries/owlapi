@@ -39,7 +39,21 @@ export async function profileLoad(
 ) {
   const warmups = 2,
     repetitions =
-      count ?? Math.min(96, Math.max(4, Math.ceil(800 / baselineMs)));
+      count ??
+      (baselineMs === undefined
+        ? 4
+        : Math.min(96, Math.max(4, Math.ceil(800 / baselineMs))));
+  const closureBytes = [req.document, ...req.imports].reduce(
+    (total, document) => total + document.byteLength,
+    0,
+  );
+  const timeoutMs = Math.min(
+    900_000,
+    120_000 +
+      Math.ceil(closureBytes / (8 * 1024 ** 2)) *
+        (warmups + repetitions) *
+        2_000,
+  );
   const sampleId = "profile";
   const isJava = Boolean(req.oracleVersion);
   const performance = {
@@ -80,7 +94,7 @@ export async function profileLoad(
       new URL("./js-stages.mjs", import.meta.url).href,
     );
   }
-  const sample = await readSample(w, sampleId, repetitions);
+  const sample = await readSample(w, sampleId, repetitions, timeoutMs);
   let report;
   if (isJava) {
     const read = await executeComparisonProcess(
@@ -120,7 +134,12 @@ export async function profileLoad(
       "--import",
       new URL("./js-stages.mjs", import.meta.url).href,
     );
-    const control = await readSample(controlWorker, controlId, repetitions);
+    const control = await readSample(
+      controlWorker,
+      controlId,
+      repetitions,
+      timeoutMs,
+    );
     assert.deepEqual(sample.witness, control.witness);
     assert.equal(sample.sourceTransport, control.sourceTransport);
     const closureSha256 = JSON.parse(await readFile(controlPath, "utf8"));
@@ -132,16 +151,30 @@ export async function profileLoad(
       networkAttempts: control.networkAttempts,
       repetitions,
       closureSha256,
+      closureScope: "final-iteration-only",
+      closureWindow: "after-worker-measurement",
     };
   }
   assert.ok(report.totalSamples > 0, "No load samples");
-  return { warmups, repetitions, axioms: sample.axioms, ...report };
+  return {
+    warmups,
+    repetitions,
+    timeoutMs,
+    repetitionPolicy:
+      count !== undefined
+        ? "explicit"
+        : baselineMs === undefined
+          ? "bounded-packed-default"
+          : "historical-baseline",
+    axioms: sample.axioms,
+    ...report,
+  };
 }
 
-async function readSample(worker, sampleId, repetitions) {
+async function readSample(worker, sampleId, repetitions, timeout) {
   const observed = await executeComparisonProcess(worker.file, worker.args, {
     ...worker.options,
-    timeout: 120000,
+    timeout,
   });
   assert.equal(observed.exitCode, 0, observed.stderr);
   const sample = observed.stdout

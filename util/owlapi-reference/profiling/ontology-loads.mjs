@@ -11,11 +11,15 @@ import {
   rm,
 } from "node:fs/promises";
 import { cpus } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { comparisonCases } from "../comparison-cases.mjs";
-import { comparisonIdentity, sha256 } from "../comparison-evidence.mjs";
+import {
+  comparisonIdentity,
+  publishComparisonFile,
+  sha256,
+} from "../comparison-evidence.mjs";
 import {
   comparisonCatalogue,
   resolveComparisonFixture,
@@ -44,6 +48,51 @@ const json = async (file) => JSON.parse(await readFile(file, "utf8"));
 const git = (cwd, ...args) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 const jsProgram = resolve(here, "../run-comparison-js.mjs");
+const sourceFiles = [
+  "ontology-loads.mjs",
+  "profile-load-worker.mjs",
+  "js-stages.mjs",
+  "v8-samples.mjs",
+  "webvowl-open.mjs",
+  "ReadLoadRecording.java",
+  "../run-comparison-js.mjs",
+  "../RunOntologyComparisonCase.java",
+  "../comparison-campaign.mjs",
+  "../comparison-cases.mjs",
+  "../comparison-evidence.mjs",
+  "../comparison-fixtures.json",
+  "../comparison-fixtures.mjs",
+  "../comparison-oracle.mjs",
+  "../comparison-performance.mjs",
+  "../comparison-release-evidence.mjs",
+  "../comparison-report-evidence.mjs",
+  "../comparison-subject.mjs",
+  "../../../package-lock.json",
+];
+async function sourceIdentity() {
+  const files = Object.fromEntries(
+    await Promise.all(
+      sourceFiles.map(async (path) => [
+        path,
+        sha256(await readFile(join(here, path))),
+      ]),
+    ),
+  );
+  return { files, sha256: comparisonIdentity(files) };
+}
+
+async function publishCompletedProfile(destination, output) {
+  assert.deepEqual(
+    await sourceIdentity(),
+    output.profiler,
+    "Profiling sources changed during collection",
+  );
+  await publishComparisonFile(
+    dirname(destination),
+    basename(destination),
+    JSON.stringify({ ...output, status: "COMPLETE" }) + "\n",
+  );
+}
 
 function cleanMeasuredPaths(cwd, paths) {
   const status = git(
@@ -282,6 +331,7 @@ async function profilePacked() {
     mode: "PACKED",
     qualification: "DIAGNOSTIC_ONLY",
     node: process.version,
+    profiler: await sourceIdentity(),
     subject: {
       tarballSha256: subject.tarballSha256,
       dependencyGraphSha256: subject.dependencyGraphSha256,
@@ -290,7 +340,6 @@ async function profilePacked() {
     rows: {},
   };
   await mkdir(dirname(out), { recursive: true });
-  await writeFile(out, JSON.stringify(output) + "\n", { flag: "wx" });
   const scratch = await mkdtemp(join(dirname(out), ".ontology-profile-"));
   try {
     const catalogue = new Map(
@@ -339,7 +388,7 @@ async function profilePacked() {
           req,
           folder,
           jsWorker,
-          100,
+          undefined,
           undefined,
           repetitions,
         );
@@ -350,14 +399,13 @@ async function profilePacked() {
         };
       }
       output.rows[id] = row;
-      const pending = join(scratch, "observations.next");
-      await writeFile(pending, JSON.stringify(output) + "\n");
-      await rename(pending, out);
     }
     assert.equal(
       await installedContentDigest(consumerDirectory),
       subject.contentSha256,
     );
+    assert.equal(sha256(await readFile(tarballPath)), subject.tarballSha256);
+    await publishCompletedProfile(out, output);
   } finally {
     // This is the unique directory created by mkdtemp above.
     await rm(scratch, { recursive: true, force: true });
@@ -392,6 +440,7 @@ async function profileSource() {
     part,
     mode: "SOURCE",
     qualification: "DIAGNOSTIC_ONLY",
+    profiler: await sourceIdentity(),
     source: measuredSource,
     toolchain: campaignToolchain(root, measuredSource, false),
     webvowl: git(web, "rev-parse", "HEAD"),
@@ -400,7 +449,12 @@ async function profileSource() {
     host: { ...comparisonMeasurementHost(), cpu: cpus()[0].model },
     rows: {},
   };
-  await writeFile(out, JSON.stringify(output) + "\n", { flag: "wx" });
+  const checkpoint = out + ".checkpoint.json";
+  await writeFile(
+    checkpoint,
+    JSON.stringify({ ...output, status: "CHECKPOINT" }) + "\n",
+    { flag: "wx" },
+  );
   const scratch = await mkdtemp(join(dirname(out), ".ontology-profile-"));
   try {
     const jdk = values.jdk ?? process.env.JAVA_HOME;
@@ -527,10 +581,14 @@ async function profileSource() {
       }
       output.rows[c.menuId] = row;
       const pending = join(scratch, "observations.next");
-      await writeFile(pending, JSON.stringify(output) + "\n");
-      await rename(pending, out);
+      await writeFile(
+        pending,
+        JSON.stringify({ ...output, status: "CHECKPOINT" }) + "\n",
+      );
+      await rename(pending, checkpoint);
       process.stdout.write(part + " " + c.menuId + " " + c.name + "\n");
     }
+    await publishCompletedProfile(out, output);
   } finally {
     // mkdtemp created this private directory; all inputs are read from their original locations.
     await rm(scratch, { recursive: true, force: true });
