@@ -72,10 +72,9 @@ function openElement(text, parent, inheritedBase, execution, providerPolicy) {
     text.includes("xml:base") ||
     text.includes("parseType") ||
     text.includes("datatype");
-  const entries =
-    readsMetadata || providerPolicy
-      ? [...startTagAttributes(text, nameToken.length, execution)]
-      : undefined;
+  const entries = readsMetadata
+    ? [...startTagAttributes(text, nameToken.length, execution)]
+    : undefined;
   if (readsMetadata) {
     for (const [, name, , value] of entries) {
       if (name === "xml:base")
@@ -106,7 +105,12 @@ function openElement(text, parent, inheritedBase, execution, providerPolicy) {
     }
     providerFailure = xmlProviderLimitFailure(
       name,
-      entries.map(([, attributeName]) => attributeName),
+      entries
+        ? entries.map(([, attributeName]) => attributeName)
+        : Array.from(
+            startTagAttributes(text, nameToken.length, execution),
+            ([, attributeName]) => attributeName,
+          ),
       providerPolicy,
     );
   }

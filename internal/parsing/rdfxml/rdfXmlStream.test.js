@@ -201,6 +201,27 @@ test("keeps XML provider preflight ahead of the expanded byte limit in the same 
   });
 });
 
+test("counts all attributes before rejecting a long non-root provider-only tag", async () => {
+  const attributes = Array.from(
+    { length: 205 },
+    (_, index) => ` a${index}="café"`,
+  ).join("");
+  const text = `<rdf:RDF xmlns:rdf="${rdf}"><rdf:Description${attributes}><rdf:value rdf:parseType="Literal"><b/></rdf:value></rdf:Description></rdf:RDF>`;
+  await expect(
+    new RdfXmlSyntaxAdapter().parse(
+      streamSource(text, new TextEncoder().encode(text).length),
+      {
+        behaviorProfileId: "java-owlapi-5.5.1",
+        maxExpandedXmlBytes: 1,
+      },
+    ),
+  ).rejects.toMatchObject({
+    resource: "maxAttributesPerElement",
+    limit: 200,
+    observed: 205,
+  });
+});
+
 test("rejects an over-limit comment while its delimiter is still pending", async () => {
   const bytes = new TextEncoder().encode(
     "<!--" + "x".repeat(600) + "--><RDF/>",
