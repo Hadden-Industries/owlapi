@@ -1,5 +1,5 @@
 import { Session } from "node:inspector/promises";
-import { relative } from "node:path";
+import { isAbsolute, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const add = (map, key) => map.set(key, (map.get(key) ?? 0) + 1);
@@ -12,8 +12,19 @@ const top = (map, n) =>
 
 function frameInfo(f, root) {
   let file = f.url;
-  if (file.startsWith("file:"))
-    file = relative(root, fileURLToPath(file)).replaceAll("\\", "/");
+  if (file.startsWith("file:")) {
+    const path = relative(root, fileURLToPath(file));
+    file = path.replaceAll("\\", "/");
+    if (
+      file.includes("profiling/js-stages") ||
+      file.includes("profiling/v8-samples")
+    )
+      file = "profiling/" + file.split("/").at(-1);
+    else if (file.startsWith("../") || isAbsolute(path))
+      file = file.includes("node_modules/")
+        ? "node_modules/" + file.split("node_modules/").at(-1)
+        : "(external script)";
+  }
   const name = f.functionName || "(anonymous)";
   let family;
   if (name === "(garbage collector)") family = "GC";

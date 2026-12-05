@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   readFile,
   writeFile,
   mkdtemp,
   mkdir,
+  realpath,
   rename,
   rm,
 } from "node:fs/promises";
@@ -25,6 +27,9 @@ import {
   oracleVersion,
 } from "../comparison-oracle.mjs";
 import { comparisonMeasurementHost } from "../comparison-performance.mjs";
+import { installedDependencyGraphIdentity } from "../comparison-release-evidence.mjs";
+import { installedContentDigest } from "../comparison-subject.mjs";
+import { campaignToolchain } from "../comparison-campaign.mjs";
 import {
   defaultReportDirectory,
   readComparisonReport,
@@ -144,7 +149,7 @@ async function inputs(cache, web, prepare) {
 function publicPin({ path, ...pin }) {
   return pin;
 }
-function request(c, engine, source, selected) {
+function request(c, engine, source, selected, subject) {
   const id = comparisonIdentity({
     document: publicPin(c.document),
     imports: c.imports.map(publicPin),
@@ -168,8 +173,8 @@ function request(c, engine, source, selected) {
           behaviorProfileId: engine,
           parsingMode: selected.settings.parsingMode,
           loaderOptions: selected.settings.jsLoaderOptions ?? {},
-          packageDirectory: root,
-          consumerDirectory: null,
+          packageDirectory: subject?.packageDirectory ?? root,
+          consumerDirectory: subject?.consumerDirectory ?? null,
         }),
   };
 }
@@ -194,6 +199,8 @@ const { values } = parseArgs({
     jdk: { type: "string" },
     cache: { type: "string" },
     only: { type: "string" },
+    consumer: { type: "string" },
+    samples: { type: "string" },
     prepare: { type: "boolean", default: false },
   },
 });
@@ -211,169 +218,321 @@ const cache = resolve(
   values.cache ?? join(root, ".release/java-js-comparison/cache"),
 );
 const web = resolve(values.webvowl ?? join(root, "../webvowl"));
-const manifest = JSON.parse(git(root, "show", "HEAD:package.json"));
-const shippedPaths = [
-  ...manifest.files.filter(
-    (path) =>
-      path.endsWith("/") || (path.endsWith(".js") && !path.startsWith("!")),
-  ),
-  "package.json",
-  "package-lock.json",
-];
-cleanMeasuredPaths(root, [
-  ...shippedPaths,
-  "util/owlapi-reference/profiling",
-  "util/owlapi-reference/run-comparison-js.mjs",
-]);
-const measuredSource = git(root, "rev-parse", "HEAD");
-const selectedIds = values.only ? new Set(values.only.split(",")) : undefined;
-const selected = (await inputs(cache, web, values.prepare)).filter(
-  (c) => !selectedIds || selectedIds.has(c.menuId),
-);
-assert.ok(selected.length);
-if (selectedIds)
-  assert.equal(selectedIds.size, selected.length, "Unknown chooser entry");
-await mkdir(dirname(out), { recursive: true });
-const output = {
-  part,
-  source: measuredSource,
-  webvowl: git(web, "rev-parse", "HEAD"),
-  node: process.version,
-  observedOn: new Date().toISOString().slice(0, 10),
-  host: { ...comparisonMeasurementHost(), cpu: cpus()[0].model },
-  rows: {},
-};
-await writeFile(out, JSON.stringify(output) + "\n", { flag: "wx" });
-const scratch = await mkdtemp(join(dirname(out), ".ontology-profile-"));
-try {
-  const jdk = values.jdk ?? process.env.JAVA_HOME;
-  if (!app && !jdk)
-    throw Error("Supply the repository-selected JDK using --jdk");
-  const env = {
-    javaHome: jdk ? resolve(jdk) : undefined,
-    javaHeapMiB: 2048,
-    cacheDirectory: cache,
-    javaBuildCacheDirectory: resolve(cache, "../java-helpers"),
-    timeoutMs: timeout,
+const repetitions =
+  values.samples === undefined ? undefined : Number(values.samples);
+if (repetitions !== undefined)
+  assert.ok(
+    Number.isInteger(repetitions) && repetitions >= 1 && repetitions <= 96,
+  );
+
+// Use the subjects/<identity>/consumer directory from a prepared --packed campaign.
+// node util/owlapi-reference/profiling/ontology-loads.mjs --consumer <directory> --cache <cache> --only universal-ontology/extended,universal-ontology/core --output <new-file>
+if (values.consumer) await profilePacked();
+else await profileSource();
+
+async function profilePacked() {
+  assert.equal(part, "profile");
+  assert.ok(
+    values.only,
+    "Supply --only with comma-separated catalogue input IDs",
+  );
+  assert.ok(!values.prepare, "Packed profiles require prepared offline inputs");
+  const consumerDirectory = await realpath(resolve(values.consumer));
+  const packageDirectory = await realpath(
+    join(consumerDirectory, "node_modules/owlapi"),
+  );
+  const subject = await json(join(consumerDirectory, "../subject.json"));
+  assert.equal(subject.mode, "INSTALLED_CANDIDATE");
+  assert.equal(subject.candidate?.sourceState, "GIT_PINNED_CAMPAIGN");
+  assert.equal(subject.candidate.tarball.fileName, "package.tgz");
+  assert.match(subject.tarballSha256, /^[0-9a-f]{64}$/u);
+  assert.match(subject.dependencyGraphSha256, /^[0-9a-f]{64}$/u);
+  const tarballPath = join(
+    consumerDirectory,
+    "../../../packages",
+    subject.tarballSha256,
+    "package.tgz",
+  );
+  const tarball = await readFile(tarballPath);
+  assert.equal(tarball.length, subject.candidate.tarball.bytes);
+  assert.equal(sha256(tarball), subject.candidate.tarball.sha256);
+  assert.equal(subject.candidate.tarball.sha256, subject.tarballSha256);
+  const integrity =
+    "sha512-" + createHash("sha512").update(tarball).digest("base64");
+  assert.equal(integrity, subject.integrity);
+  assert.equal(
+    installedDependencyGraphIdentity(
+      await json(join(consumerDirectory, "package-lock.json")),
+      {
+        consumerDirectory,
+        tarballPath,
+        tarballSha256: subject.tarballSha256,
+        integrity,
+      },
+    ),
+    subject.dependencyGraphSha256,
+  );
+  assert.equal(
+    await installedContentDigest(consumerDirectory),
+    subject.contentSha256,
+  );
+
+  const output = {
+    part,
+    mode: "PACKED",
+    qualification: "DIAGNOSTIC_ONLY",
+    node: process.version,
+    subject: {
+      tarballSha256: subject.tarballSha256,
+      dependencyGraphSha256: subject.dependencyGraphSha256,
+      contentSha256: subject.contentSha256,
+    },
+    rows: {},
   };
-  const java = app
-    ? null
-    : await compileComparisonOracle(
-        env,
-        scratch,
-        await admitReleasedClasspath(env, values.prepare),
-      );
-  if (java) {
-    output.jdk = java.identity.jdk;
-    output.javaLock = java.identity.lockSha256;
-  }
-  const report = app
-    ? null
-    : await readComparisonReport(defaultReportDirectory);
-  for (const [index, c] of selected.entries()) {
-    const row = {
-      name: c.name,
-      document: publicPin(c.document),
-      imports: c.imports.map(publicPin),
-      engines: {},
-    };
-    const engines = app ? [] : ["java", ...profiles];
-    if (app) {
-      const variants =
-        part === "application-source"
-          ? index % 2 === 0
-            ? ["locked", "source"]
-            : ["source", "locked"]
-          : ["locked"];
-      for (const variant of variants) {
-        const requestFile = join(scratch, c.menuId + variant + ".json"),
-          resultFile = join(scratch, c.menuId + variant + "-web.json");
-        await writeFile(
-          requestFile,
-          JSON.stringify({
-            web,
-            entry: c,
-            cpu: part === "application-profile",
-            compareView: part === "application-source",
-            owlSource: variant === "source" ? root : undefined,
-            reopen: part === "reopen",
-          }),
+  await mkdir(dirname(out), { recursive: true });
+  await writeFile(out, JSON.stringify(output) + "\n", { flag: "wx" });
+  const scratch = await mkdtemp(join(dirname(out), ".ontology-profile-"));
+  try {
+    const catalogue = new Map(
+      comparisonCatalogue.fixtures.map((f) => [f.id, f]),
+    );
+    const ids = new Set(values.only.split(","));
+    const { profileLoad } = await import("./profile-load-worker.mjs");
+    for (const id of ids) {
+      const row = { name: id, engines: {} };
+      for (const engine of profiles) {
+        const [selected] = comparisonCases({
+          suite: "paired-corpus",
+          input: id,
+          scenario: "direct-load",
+          profile: engine,
+          parsingMode: "compatible",
+          imports: "mapped",
+        });
+        assert.ok(
+          selected && selected.definition.input.id === id,
+          "Unknown corpus input: " + id,
         );
-        const child = await executeComparisonProcess(
-          process.execPath,
-          [
-            "--max-old-space-size=2048",
-            join(here, "webvowl-open.mjs"),
-            requestFile,
-            resultFile,
-          ],
-          { cwd: web, timeout: 180000 },
+        const [document, ...imports] = await Promise.all(
+          [selected.definition.input, ...selected.definition.imports].map(
+            async (pin) => ({
+              ...pin,
+              path: await resolveComparisonFixture(
+                catalogue.get(pin.id),
+                { cacheDirectory: cache },
+                false,
+              ),
+            }),
+          ),
         );
-        assert.equal(child.exitCode, 0, child.stderr);
-        if (part === "application-source")
-          row.engines[variant] = await json(resultFile);
-        else row.application = await json(resultFile);
+        row.document = publicPin(document);
+        row.imports = imports.map(publicPin);
+        const folder = await mkdtemp(join(scratch, "worker-"));
+        const req = request(
+          { name: id, document, imports },
+          engine,
+          subject.tarballSha256,
+          { caseId: selected.caseId, settings: selected.definition },
+          { packageDirectory, consumerDirectory },
+        );
+        row.engines[engine] = await profileLoad(
+          req,
+          folder,
+          jsWorker,
+          100,
+          undefined,
+          repetitions,
+        );
+        row.engines[engine].settings = {
+          behaviorProfileId: req.behaviorProfileId,
+          parsingMode: req.parsingMode,
+          loaderOptions: req.loaderOptions,
+        };
       }
+      output.rows[id] = row;
+      const pending = join(scratch, "observations.next");
+      await writeFile(pending, JSON.stringify(output) + "\n");
+      await rename(pending, out);
     }
-    const shift = engines.length ? index % engines.length : 0;
-    const ordered = [...engines.slice(shift), ...engines.slice(0, shift)];
-    for (const engine of ordered) {
-      const folder = join(scratch, c.menuId + "-" + engine);
-      await mkdir(folder);
-      const worker = engine === "java" ? java.performanceWorker : jsWorker;
-      const shard = report.ontologies.find((s) => s.id === c.name);
-      const paired = shard?.cases.find(
-        (r) =>
-          r.settings.behaviorProfileId ===
-            (engine === "java" ? profiles[0] : engine) &&
-          r.settings.parsingMode === "compatible",
-      );
-      assert.ok(
-        paired,
-        "Measure this ontology with the shared harness first: " + c.name,
-      );
-      const series = engine === "java" ? shard.javaSeries : paired.jsTrials;
-      const warm = reportLoadSummary(series);
-      assert.equal(warm.outcome, "load");
-      assert.equal(
-        git(
-          root,
-          "--literal-pathspecs",
-          "diff",
-          "--name-only",
-          report.index.subjects[paired.subject].commit,
-          "HEAD",
-          "--",
-          ...shippedPaths,
-        ),
-        "",
-        "CPU target differs from the measured package",
-      );
-      assert.deepEqual(shard.definition.input, publicPin(c.document));
-      assert.deepEqual(shard.definition.imports, c.imports.map(publicPin));
-      const reference = engine === "java" ? shard.javaSeries : paired;
-      row.series ??= {};
-      row.series[engine] = {
-        caseId: reference.caseId,
-        executionId: reference.executionId,
-      };
-      const req = request(c, engine, measuredSource, paired);
-      const { profileLoad } = await import("./profile-load-worker.mjs");
-      row.engines[engine] = await profileLoad(
-        req,
-        folder,
-        worker,
-        warm.warmNs / 1e6,
-        env.javaHome,
-      );
-    }
-    output.rows[c.menuId] = row;
-    const pending = join(scratch, "observations.next");
-    await writeFile(pending, JSON.stringify(output) + "\n");
-    await rename(pending, out);
-    process.stdout.write(part + " " + c.menuId + " " + c.name + "\n");
+    assert.equal(
+      await installedContentDigest(consumerDirectory),
+      subject.contentSha256,
+    );
+  } finally {
+    // This is the unique directory created by mkdtemp above.
+    await rm(scratch, { recursive: true, force: true });
   }
-} finally {
-  // mkdtemp created this private directory; all inputs are read from their original locations.
-  await rm(scratch, { recursive: true, force: true });
+}
+
+async function profileSource() {
+  const manifest = JSON.parse(git(root, "show", "HEAD:package.json"));
+  const shippedPaths = [
+    ...manifest.files.filter(
+      (path) =>
+        path.endsWith("/") || (path.endsWith(".js") && !path.startsWith("!")),
+    ),
+    "package.json",
+    "package-lock.json",
+  ];
+  cleanMeasuredPaths(root, [
+    ...shippedPaths,
+    "util/owlapi-reference/profiling",
+    "util/owlapi-reference/run-comparison-js.mjs",
+  ]);
+  const measuredSource = git(root, "rev-parse", "HEAD");
+  const selectedIds = values.only ? new Set(values.only.split(",")) : undefined;
+  const selected = (await inputs(cache, web, values.prepare)).filter(
+    (c) => !selectedIds || selectedIds.has(c.menuId),
+  );
+  assert.ok(selected.length);
+  if (selectedIds)
+    assert.equal(selectedIds.size, selected.length, "Unknown chooser entry");
+  await mkdir(dirname(out), { recursive: true });
+  const output = {
+    part,
+    mode: "SOURCE",
+    qualification: "DIAGNOSTIC_ONLY",
+    source: measuredSource,
+    toolchain: campaignToolchain(root, measuredSource, false),
+    webvowl: git(web, "rev-parse", "HEAD"),
+    node: process.version,
+    observedOn: new Date().toISOString().slice(0, 10),
+    host: { ...comparisonMeasurementHost(), cpu: cpus()[0].model },
+    rows: {},
+  };
+  await writeFile(out, JSON.stringify(output) + "\n", { flag: "wx" });
+  const scratch = await mkdtemp(join(dirname(out), ".ontology-profile-"));
+  try {
+    const jdk = values.jdk ?? process.env.JAVA_HOME;
+    if (!app && !jdk)
+      throw Error("Supply the repository-selected JDK using --jdk");
+    const env = {
+      javaHome: jdk ? resolve(jdk) : undefined,
+      javaHeapMiB: 2048,
+      cacheDirectory: cache,
+      javaBuildCacheDirectory: resolve(cache, "../java-helpers"),
+      timeoutMs: timeout,
+    };
+    const java = app
+      ? null
+      : await compileComparisonOracle(
+          env,
+          scratch,
+          await admitReleasedClasspath(env, values.prepare),
+        );
+    if (java) {
+      output.jdk = java.identity.jdk;
+      output.javaLock = java.identity.lockSha256;
+    }
+    const report = app
+      ? null
+      : await readComparisonReport(defaultReportDirectory);
+    for (const [index, c] of selected.entries()) {
+      const row = {
+        name: c.name,
+        document: publicPin(c.document),
+        imports: c.imports.map(publicPin),
+        engines: {},
+      };
+      const engines = app ? [] : ["java", ...profiles];
+      if (app) {
+        const variants =
+          part === "application-source"
+            ? index % 2 === 0
+              ? ["locked", "source"]
+              : ["source", "locked"]
+            : ["locked"];
+        for (const variant of variants) {
+          const requestFile = join(scratch, c.menuId + variant + ".json"),
+            resultFile = join(scratch, c.menuId + variant + "-web.json");
+          await writeFile(
+            requestFile,
+            JSON.stringify({
+              web,
+              entry: c,
+              cpu: part === "application-profile",
+              compareView: part === "application-source",
+              owlSource: variant === "source" ? root : undefined,
+              reopen: part === "reopen",
+            }),
+          );
+          const child = await executeComparisonProcess(
+            process.execPath,
+            [
+              "--max-old-space-size=2048",
+              join(here, "webvowl-open.mjs"),
+              requestFile,
+              resultFile,
+            ],
+            { cwd: web, timeout: 180000 },
+          );
+          assert.equal(child.exitCode, 0, child.stderr);
+          if (part === "application-source")
+            row.engines[variant] = await json(resultFile);
+          else row.application = await json(resultFile);
+        }
+      }
+      const shift = engines.length ? index % engines.length : 0;
+      const ordered = [...engines.slice(shift), ...engines.slice(0, shift)];
+      for (const engine of ordered) {
+        const folder = join(scratch, c.menuId + "-" + engine);
+        await mkdir(folder);
+        const worker = engine === "java" ? java.performanceWorker : jsWorker;
+        const shard = report.ontologies.find((s) => s.id === c.name);
+        const paired = shard?.cases.find(
+          (r) =>
+            r.settings.behaviorProfileId ===
+              (engine === "java" ? profiles[0] : engine) &&
+            r.settings.parsingMode === "compatible",
+        );
+        assert.ok(
+          paired,
+          "Measure this ontology with the shared harness first: " + c.name,
+        );
+        const series = engine === "java" ? shard.javaSeries : paired.jsTrials;
+        const warm = reportLoadSummary(series);
+        assert.equal(warm.outcome, "load");
+        assert.equal(
+          git(
+            root,
+            "--literal-pathspecs",
+            "diff",
+            "--name-only",
+            report.index.subjects[paired.subject].commit,
+            "HEAD",
+            "--",
+            ...shippedPaths,
+          ),
+          "",
+          "CPU target differs from the measured package",
+        );
+        assert.deepEqual(shard.definition.input, publicPin(c.document));
+        assert.deepEqual(shard.definition.imports, c.imports.map(publicPin));
+        const reference = engine === "java" ? shard.javaSeries : paired;
+        row.series ??= {};
+        row.series[engine] = {
+          caseId: reference.caseId,
+          executionId: reference.executionId,
+        };
+        const req = request(c, engine, measuredSource, paired);
+        const { profileLoad } = await import("./profile-load-worker.mjs");
+        row.engines[engine] = await profileLoad(
+          req,
+          folder,
+          worker,
+          warm.warmNs / 1e6,
+          env.javaHome,
+          repetitions,
+        );
+      }
+      output.rows[c.menuId] = row;
+      const pending = join(scratch, "observations.next");
+      await writeFile(pending, JSON.stringify(output) + "\n");
+      await rename(pending, out);
+      process.stdout.write(part + " " + c.menuId + " " + c.name + "\n");
+    }
+  } finally {
+    // mkdtemp created this private directory; all inputs are read from their original locations.
+    await rm(scratch, { recursive: true, force: true });
+  }
 }

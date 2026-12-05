@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { executeComparisonProcess } from "../comparison-oracle.mjs";
 
@@ -29,25 +29,28 @@ function javaSummary(data) {
   return r;
 }
 
-export async function profileLoad(req, folder, worker, baselineMs, javaHome) {
+export async function profileLoad(
+  req,
+  folder,
+  worker,
+  baselineMs,
+  javaHome,
+  count,
+) {
   const warmups = 2,
-    repetitions = Math.min(96, Math.max(4, Math.ceil(800 / baselineMs)));
+    repetitions =
+      count ?? Math.min(96, Math.max(4, Math.ceil(800 / baselineMs)));
   const sampleId = "profile";
-  const w = await worker(
-    {
-      ...req,
-      performance: {
-        mode: "warm",
-        sampleId,
-        warmups,
-        repetitions,
-        coldSamples: 3,
-      },
-    },
-    folder,
-    sampleId,
-  );
   const isJava = Boolean(req.oracleVersion);
+  const performance = {
+    mode: "warm",
+    sampleId,
+    warmups,
+    repetitions,
+    coldSamples: 3,
+    ...(isJava ? {} : { loadOnly: true }),
+  };
+  const w = await worker({ ...req, performance }, folder, sampleId);
   const output = join(folder, "profile.json"),
     jfr = join(folder, "profile.jfr");
   if (isJava) {
@@ -65,8 +68,8 @@ export async function profileLoad(req, folder, worker, baselineMs, javaHome) {
   } else {
     w.options.env = {
       ...process.env,
+      ...w.options.env,
       OWLAPI_LOAD_PROFILE: JSON.stringify({
-        root: resolve(dir, "../../.."),
         warmups,
         repetitions,
         output,
@@ -77,19 +80,7 @@ export async function profileLoad(req, folder, worker, baselineMs, javaHome) {
       new URL("./js-stages.mjs", import.meta.url).href,
     );
   }
-  const observed = await executeComparisonProcess(w.file, w.args, {
-    ...w.options,
-    timeout: 120000,
-  });
-  assert.equal(observed.exitCode, 0, observed.stderr);
-  const sample = observed.stdout
-    .trim()
-    .split(/\r?\n/u)
-    .filter((l) => l.startsWith("{"))
-    .map((l) => JSON.parse(l))
-    .find((v) => v.kind === "sample" && v.sampleId === sampleId);
-  assert.equal(sample?.status, "completed", sample?.message);
-  assert.equal(sample.networkAttempts, 0);
+  const sample = await readSample(w, sampleId, repetitions);
   let report;
   if (isJava) {
     const read = await executeComparisonProcess(
@@ -105,7 +96,62 @@ export async function profileLoad(req, folder, worker, baselineMs, javaHome) {
     );
     assert.equal(read.exitCode, 0, read.stderr);
     report = javaSummary(read.stdout);
-  } else report = JSON.parse(await readFile(output, "utf8"));
+  } else {
+    report = JSON.parse(await readFile(output, "utf8"));
+    assert.equal(report.iterations.length, repetitions);
+    const controlId = "profile-control";
+    const controlWorker = await worker(
+      { ...req, performance: { ...performance, sampleId: controlId } },
+      folder,
+      controlId,
+    );
+    const controlPath = join(folder, "profile-control.json");
+    controlWorker.options.env = {
+      ...process.env,
+      ...controlWorker.options.env,
+      OWLAPI_LOAD_PROFILE: JSON.stringify({
+        witnessOnly: true,
+        warmups,
+        repetitions,
+        output: controlPath,
+      }),
+    };
+    controlWorker.args.unshift(
+      "--import",
+      new URL("./js-stages.mjs", import.meta.url).href,
+    );
+    const control = await readSample(controlWorker, controlId, repetitions);
+    assert.deepEqual(sample.witness, control.witness);
+    assert.equal(sample.sourceTransport, control.sourceTransport);
+    const closureSha256 = JSON.parse(await readFile(controlPath, "utf8"));
+    assert.ok(closureSha256.length > 0);
+    assert.deepEqual(report.closureSha256, closureSha256);
+    report.control = {
+      witness: control.witness,
+      sourceTransport: control.sourceTransport,
+      networkAttempts: control.networkAttempts,
+      repetitions,
+      closureSha256,
+    };
+  }
   assert.ok(report.totalSamples > 0, "No load samples");
   return { warmups, repetitions, axioms: sample.axioms, ...report };
+}
+
+async function readSample(worker, sampleId, repetitions) {
+  const observed = await executeComparisonProcess(worker.file, worker.args, {
+    ...worker.options,
+    timeout: 120000,
+  });
+  assert.equal(observed.exitCode, 0, observed.stderr);
+  const sample = observed.stdout
+    .trim()
+    .split(/\r?\n/u)
+    .filter((line) => line.startsWith("{"))
+    .map((line) => JSON.parse(line))
+    .find((event) => event.kind === "sample" && event.sampleId === sampleId);
+  assert.equal(sample?.status, "completed", sample?.message);
+  assert.equal(sample.networkAttempts, 0);
+  assert.equal(sample.wallNanos.length, repetitions);
+  return sample;
 }
