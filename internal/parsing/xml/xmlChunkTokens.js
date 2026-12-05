@@ -1,6 +1,6 @@
 import { XmlParseError } from "../../../io/errors.js";
+import { utf8Length } from "../../utf8Length.js";
 
-const encoder = new TextEncoder();
 const tagMarkers = /[>"']/gu;
 const doctypeMarkers = /[[\]>"']/gu;
 const delimited = [
@@ -147,7 +147,9 @@ export class XmlChunkTokens {
       const part = text.slice(offset, end < 0 ? text.length : end);
       state.parts.push(part);
       if (end < 0) {
-        state.bytes += encoder.encode(part).byteLength;
+        // The UTF-8 decoder emits complete scalar values. The XML markers
+        // are ASCII, so retaining a markup fragment cannot split a pair.
+        state.bytes += utf8Length(part);
         break;
       }
       this.#markup = undefined;

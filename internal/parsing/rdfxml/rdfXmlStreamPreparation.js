@@ -1,5 +1,6 @@
 import { ResourceLimitError, XmlParseError } from "../../../io/errors.js";
 import { RDF_NAMESPACE } from "../../rdfjs/vocabulary.js";
+import { utf8Length } from "../../utf8Length.js";
 import { decodeStreamText } from "../streamByteReader.js";
 import { createXmlEntityPreparation } from "../xml/xmlEntityPolicy.js";
 import { XmlChunkTokens } from "../xml/xmlChunkTokens.js";
@@ -7,9 +8,9 @@ import { xmlProcessingPolicy } from "../xml/xmlProcessingPolicy.js";
 import { xmlProviderLimitFailure } from "../xml/xmlParserAdapter.js";
 
 const tagName = /^<\/?([^\s/>]+)/u;
-function* startTagAttributes(text, execution) {
+function* startTagAttributes(text, nameEnd, execution) {
   const attribute = /\s+([^\s=/>]+)\s*=\s*(["'])([\s\S]*?)\2/uy;
-  attribute.lastIndex = tagName.exec(text)?.[0].length ?? 0;
+  attribute.lastIndex = nameEnd;
   // Start each match exactly where the preceding XML token ended. The XML
   // provider owns syntax errors, so no search for a later attribute is needed.
   for (let match = attribute.exec(text); match; match = attribute.exec(text)) {
@@ -20,7 +21,6 @@ function* startTagAttributes(text, execution) {
 }
 const literalDatatype = RDF_NAMESPACE + "XMLLiteral";
 const rdfWrapper = '<owlapiRdf:RDF xmlns:owlapiRdf="' + RDF_NAMESPACE + '">';
-const encoder = new TextEncoder();
 function resolve(value, baseIRI) {
   try {
     return new URL(value, baseIRI || undefined).href;
@@ -58,21 +58,25 @@ function elementNamespace(name, namespaces, isAttribute = false) {
   return namespaces.get(name.slice(0, separator));
 }
 
-function openElement(text, parent, inheritedBase, execution) {
-  const name = tagName.exec(text)?.[1];
-  if (!name) throw new XmlParseError("The XML start tag has no name");
+function openElement(text, parent, inheritedBase, execution, providerPolicy) {
+  const nameMatch = tagName.exec(text);
+  if (!nameMatch) throw new XmlParseError("The XML start tag has no name");
+  const [nameToken, name] = nameMatch;
   let namespaces = parent?.namespaces ?? new Map();
   let baseIRI = parent?.baseIRI ?? inheritedBase;
   let parseType;
   let datatype;
-  if (
+  const readsMetadata =
     !parent ||
     text.includes("xmlns") ||
     text.includes("xml:base") ||
     text.includes("parseType") ||
-    text.includes("datatype")
-  ) {
-    const entries = [...startTagAttributes(text, execution)];
+    text.includes("datatype");
+  const entries =
+    readsMetadata || providerPolicy
+      ? [...startTagAttributes(text, nameToken.length, execution)]
+      : undefined;
+  if (readsMetadata) {
     for (const [, name, , value] of entries) {
       if (name === "xml:base")
         baseIRI = resolve(attributeValue(value), baseIRI);
@@ -93,7 +97,20 @@ function openElement(text, parent, inheritedBase, execution) {
         datatype = resolve(attributeValue(entry[3]), baseIRI);
     }
   }
-  return { name, namespaces, baseIRI, parseType, datatype };
+  let providerFailure;
+  if (providerPolicy) {
+    if (readsMetadata) {
+      // The provider preflight used to lex these attributes again. Keep its
+      // per-attribute and end-of-tag checks after metadata processing.
+      for (let i = 0; i <= entries.length; i++) execution?.check();
+    }
+    providerFailure = xmlProviderLimitFailure(
+      name,
+      entries.map(([, attributeName]) => attributeName),
+      providerPolicy,
+    );
+  }
+  return { name, namespaces, baseIRI, parseType, datatype, providerFailure };
 }
 
 const isRdfRoot = ({ name, namespaces }) =>
@@ -167,6 +184,10 @@ export async function* prepareRdfXmlStream({
   let foundXmlLiteralMarker = false;
   let providerFailure;
   const providerPolicy = xmlProcessingPolicy(configuration);
+  const providerInspectionThreshold = Math.min(
+    providerPolicy.maxXmlNameCodeUnits,
+    5 * providerPolicy.maxAttributesPerElement,
+  );
 
   const recordLiteral = (parts, frame) =>
     literalMarkup(parts, frame.namespaces, canonicalizeLiteral).then(
@@ -176,21 +197,16 @@ export async function* prepareRdfXmlStream({
   function emitToken({ kind, text }) {
     if (kind === "open") {
       const parent = elements.at(-1);
-      const frame = openElement(text, parent, documentIRI, execution);
-      if (
-        !providerFailure &&
-        text.length >
-          Math.min(
-            providerPolicy.maxXmlNameCodeUnits,
-            5 * providerPolicy.maxAttributesPerElement,
-          )
-      ) {
-        providerFailure = xmlProviderLimitFailure(
-          frame.name,
-          Array.from(startTagAttributes(text, execution), ([, name]) => name),
-          providerPolicy,
-        );
-      }
+      const frame = openElement(
+        text,
+        parent,
+        documentIRI,
+        execution,
+        !providerFailure && text.length > providerInspectionThreshold
+          ? providerPolicy
+          : undefined,
+      );
+      providerFailure ??= frame.providerFailure;
       if (!parent) {
         if (rootSeen)
           throw new XmlParseError(
@@ -313,7 +329,7 @@ export async function* prepareRdfXmlStream({
       xmlLiteralProbe = probe.slice(-9);
     }
     if (foundXmlLiteralMarker && providerFailure) throw providerFailure;
-    expandedBytes += encoder.encode(preparedChunk).byteLength;
+    expandedBytes += utf8Length(preparedChunk);
     checkBytes(
       "maxExpandedXmlBytes",
       configuration.maxExpandedXmlBytes,

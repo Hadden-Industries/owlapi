@@ -7,6 +7,8 @@ import {
   StringDocumentSource,
   StringDocumentTarget,
 } from "../../../io/index.js";
+import { OWLOntologyLoaderConfiguration } from "../../../model/owlOntologyLoaderConfiguration.js";
+import { RdfXmlSyntaxAdapter } from "./rdfXmlSyntaxAdapter.js";
 
 const rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const owl = "http://www.w3.org/2002/07/owl#";
@@ -91,6 +93,112 @@ test("applies byte and entity policies across chunks from a replayable source", 
   await expect(
     manager.loadOntologyFromOntologyDocument(external),
   ).rejects.toMatchObject({ code: "SECURITY_POLICY_VIOLATION" });
+});
+
+test.each([false, true])(
+  "enforces the exact expanded UTF-8 byte limit with entities enabled in the input: %s",
+  async (withEntity) => {
+    const literal = "éΩ猫🐈";
+    const document = (value) =>
+      `<rdf:RDF xmlns:rdf="${rdf}" xmlns:ex="urn:example:"><rdf:Description rdf:about="urn:s"><ex:p>${value}</ex:p></rdf:Description></rdf:RDF>`;
+    const dtd = `<!DOCTYPE rdf:RDF [\r\n<!ENTITY title "${literal}">\r\n]>`;
+    const text = withEntity ? dtd + document("&title;") : document(literal);
+    // The DTD markup is removed, with its source line breaks retained.
+    const prepared = (withEntity ? "\r\n\r\n" : "") + document(literal);
+    const observed = new TextEncoder().encode(prepared).byteLength;
+    const adapter = new RdfXmlSyntaxAdapter();
+    const config = (maxExpandedXmlBytes) =>
+      new OWLOntologyLoaderConfiguration({ maxExpandedXmlBytes });
+    const source = streamSource(text);
+    const graph = await adapter.parse(source, config(observed));
+    expect([...graph][0].object.value).toBe(literal);
+    await expect(
+      adapter.parse(source, config(observed - 1)),
+    ).rejects.toMatchObject({
+      resource: "maxExpandedXmlBytes",
+      limit: observed - 1,
+      observed,
+    });
+  },
+);
+
+test("counts held-back multibyte comments and gives the input limit precedence", async () => {
+  const encoder = new TextEncoder();
+  const heldBack = encoder.encode("<!--éΩ猫🐈");
+  const closing = encoder.encode(`--><rdf:RDF xmlns:rdf="${rdf}"/>`);
+  const source = new StreamDocumentSource(() => [
+    heldBack.subarray(0, heldBack.length - 1),
+    heldBack.subarray(heldBack.length - 1),
+    closing,
+  ]);
+  const adapter = new RdfXmlSyntaxAdapter();
+  const limit = heldBack.length - 1;
+  for (const [resource, config] of [
+    ["maxExpandedXmlBytes", { maxExpandedXmlBytes: limit }],
+    ["maxInputBytes", { maxInputBytes: limit, maxExpandedXmlBytes: limit }],
+  ]) {
+    await expect(adapter.parse(source, config)).rejects.toMatchObject({
+      resource,
+      limit,
+      observed: heldBack.length,
+    });
+  }
+});
+
+test("keeps literal namespaces, authored base, and inherited language on a wrapped root", async () => {
+  const text = `<rdf:Description xmlns:rdf="${rdf}" xmlns:ex="urn:example:" xml:base="https://example.test/base/" xml:lang="en" rdf:about="subject">
+    <ex:label>café</ex:label>
+    <ex:markup r:parseType="other" xmlns:r="${rdf}" xmlns:padding="urn:padding:${"x".repeat(1000)}"><n:outer xmlns:n="urn:outer:"><n:item xmlns:n="urn:inner:"/><n:item>猫🐈</n:item></n:outer></ex:markup>
+    <ex:typed rdf:datatype="${rdf}XMLLiteral">&lt;br /&gt;</ex:typed>
+  </rdf:Description>`;
+  const adapter = new RdfXmlSyntaxAdapter();
+  const configuration = { behaviorProfileId: "java-owlapi-5.5.1" };
+  const expected = [
+    ["urn:example:label", "café", "en", rdf + "langString"],
+    [
+      "urn:example:markup",
+      '<n:outer xmlns:n="urn:outer:"><n:item xmlns:n="urn:inner:"></n:item><n:item>猫🐈</n:item></n:outer>',
+      "",
+      rdf + "XMLLiteral",
+    ],
+    ["urn:example:typed", "<br />", "", rdf + "XMLLiteral"],
+  ];
+  for (const source of [
+    streamSource(text, 23),
+    new StringDocumentSource(text, { documentIRI }),
+  ]) {
+    const graph = await adapter.parse(source, configuration);
+    const actual = [...graph];
+    expect(actual.map(({ subject }) => subject.value)).toEqual(
+      Array(3).fill("https://example.test/base/subject"),
+    );
+    expect(
+      actual.map(({ predicate, object }) => [
+        predicate.value,
+        object.value,
+        object.language,
+        object.datatype.value,
+      ]),
+    ).toEqual(expected);
+  }
+});
+
+test("keeps XML provider preflight ahead of the expanded byte limit in the same chunk", async () => {
+  const namespaces = Array.from(
+    { length: 200 },
+    (_, index) => ` xmlns:n${index}="urn:namespace:${index}"`,
+  ).join("");
+  const text = `<rdf:RDF xmlns:rdf="${rdf}"${namespaces}><rdf:Description rdf:about="urn:s"><n0:value rdf:parseType="Resource"/></rdf:Description></rdf:RDF>`;
+  await expect(
+    new RdfXmlSyntaxAdapter().parse(streamSource(text, text.length), {
+      behaviorProfileId: "java-owlapi-5.5.1",
+      maxExpandedXmlBytes: 1,
+    }),
+  ).rejects.toMatchObject({
+    resource: "maxAttributesPerElement",
+    limit: 200,
+    observed: 201,
+  });
 });
 
 test("rejects an over-limit comment while its delimiter is still pending", async () => {
