@@ -207,6 +207,22 @@ export function executeComparisonProcess(file, args, options) {
 /** Resolve the selected tools and sanitized child environment for both oracle paths. */
 export function comparisonJavaTools(environment, directory) {
   const heapMiB = environment.javaHeapMiB;
+  const initialHeapMiB = environment.javaInitialHeapMiB;
+  if (
+    initialHeapMiB !== undefined &&
+    (!Number.isSafeInteger(initialHeapMiB) ||
+      initialHeapMiB < 64 ||
+      !Number.isSafeInteger(heapMiB) ||
+      initialHeapMiB > heapMiB)
+  )
+    throw Error("Java initial heap must fit the selected maximum heap");
+  if (
+    environment.javaCollector !== undefined &&
+    environment.javaCollector !== "G1"
+  )
+    throw Error(
+      "Unsupported Java collector in the selected comparison envelope",
+    );
   if (
     heapMiB !== undefined &&
     (!Number.isSafeInteger(heapMiB) ||
@@ -245,7 +261,15 @@ export function comparisonJavaTools(environment, directory) {
       },
     );
   };
-  return { jdk, selection, env, timeout, heapMiB, executeProcess };
+  return {
+    jdk,
+    selection,
+    env,
+    timeout,
+    heapMiB,
+    initialHeapMiB,
+    executeProcess,
+  };
 }
 
 /** Produce the derivative with the same selected JDK used for qualification. */
@@ -282,10 +306,8 @@ export async function compileComparisonOracle(
 ) {
   const { compileOntologyReferenceOracles } =
     await import("./run-import-closure-contract.mjs");
-  const { jdk, env, timeout, heapMiB, executeProcess } = comparisonJavaTools(
-    environment,
-    directory,
-  );
+  const { jdk, env, timeout, heapMiB, initialHeapMiB, executeProcess } =
+    comparisonJavaTools(environment, directory);
   const javaBuildCacheDirectory = resolveJavaHelperBuildCacheDirectory(
     environment.javaBuildCacheDirectory ??
       (environment.cacheDirectory
@@ -307,6 +329,14 @@ export async function compileComparisonOracle(
       executeProcess,
       cacheDirectory: javaBuildCacheDirectory,
       compilerIdentity: jdk.identity,
+      ...(environment.envelope
+        ? {
+            compilerOptions: {
+              launcher: ["-encoding", "UTF-8", "-J-Xmx256m"],
+              oracles: ["-encoding", "UTF-8", "-J-Xmx256m"],
+            },
+          }
+        : {}),
     },
   );
   const { compiledOracleDirectory } = compilation;
@@ -326,6 +356,8 @@ export async function compileComparisonOracle(
       `-Djava.io.tmpdir=${directory}`,
       `-XX:ErrorFile=${join(caseDirectory, "hs_err_pid%p.log")}`,
       ...(heapMiB === undefined ? [] : [`-Xmx${heapMiB}m`]),
+      ...(initialHeapMiB === undefined ? [] : [`-Xms${initialHeapMiB}m`]),
+      ...(environment.javaCollector === "G1" ? ["-XX:+UseG1GC"] : []),
       "-Djavax.xml.accessExternalDTD=",
       "-Djavax.xml.accessExternalSchema=",
       // Java's ZIP fixture encodes the timezone in its extended timestamp.

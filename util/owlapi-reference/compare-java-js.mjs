@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { lstat, mkdir, readFile, rm } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { dirname, isAbsolute, join, posix, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -13,6 +13,11 @@ import {
   comparisonCampaignPaths,
   publishCampaignRecord,
 } from "./comparison-campaign.mjs";
+import {
+  analyzeBalancedLoads,
+  balancedLoadPlan,
+} from "./comparison-blocks.mjs";
+import { selectComparisonEnvelope } from "./comparison-envelopes.mjs";
 import { gitContentFingerprints } from "./comparison-report-git.mjs";
 import {
   fetchRegistryMetadata,
@@ -136,6 +141,9 @@ const comparisonInputs = [
   "./comparison-job.mjs",
   "./run-comparison-job.ps1",
   "./comparison-measurement.mjs",
+  "./comparison-blocks.mjs",
+  "./comparison-envelopes.mjs",
+  "../../docs/performance/java-comparison-budgets.json",
   "../../scripts/comparison-host-lock.mjs",
   "./comparison-oracle.mjs",
   "./java-helper-build-cache.mjs",
@@ -917,22 +925,19 @@ function summarizeLoadPerformance(
   });
 }
 
-async function samplePublicLoads({
+function publicLoadSampler({
   directory,
   environment,
   java,
   jsRequest,
   nativeRequest,
-  engines = environment.isolatedLoad?.engines ?? ["js", "java"],
 }) {
   const { caseId, executionId } = jsRequest;
-  const protocol = environment.performanceProtocol;
   const isolated = environment.isolatedLoad;
-  const sample = async (engine, mode, index) => {
-    const name = `${engine}-${mode}-${index}`;
+  return async (engine, mode, name, sampling, subject = jsRequest) => {
     const startedAtMs = Date.now();
     const performance = {
-      ...protocol,
+      ...sampling,
       mode,
       sampleId: name,
       ...(isolated
@@ -949,7 +954,7 @@ async function samplePublicLoads({
       if (engine === "js") {
         const path = join(directory, name + "-request.json");
         await publishComparisonJson(directory, name + "-request.json", {
-          ...jsRequest,
+          ...subject,
           performance,
         });
         worker = {
@@ -1010,17 +1015,54 @@ async function samplePublicLoads({
     }
     return result;
   };
+}
+
+async function samplePublicLoads(options) {
+  const { environment } = options;
+  const protocol = environment.performanceProtocol;
+  const isolated = environment.isolatedLoad;
+  const engines = options.engines ?? isolated?.engines ?? ["js", "java"];
+  const sample = publicLoadSampler(options);
   const samples = Object.fromEntries(
     engines.map((engine) => [engine, { cold: [] }]),
   );
   for (let index = 0; index < protocol.coldSamples; index++) {
     for (const engine of engines)
-      samples[engine].cold.push(await sample(engine, "cold", index));
+      samples[engine].cold.push(
+        await sample(engine, "cold", `${engine}-cold-${index}`, protocol),
+      );
   }
   if (!isolated)
     for (const engine of engines)
-      samples[engine].warm = await sample(engine, "warm", 0);
+      samples[engine].warm = await sample(
+        engine,
+        "warm",
+        `${engine}-warm-0`,
+        protocol,
+      );
   return samples;
+}
+
+async function sampleBalancedLoads(options) {
+  const { environment, jsRequest } = options;
+  const { plan } = environment.balanced;
+  const sample = publicLoadSampler(options);
+  const results = [];
+  const timing = { warmups: plan.warmups, repetitions: plan.repetitions };
+  for (const { variant, sampleId } of plan.roster.flat()) {
+    const baseline = variant === "A";
+    const engine = baseline && plan.kind === "js-java" ? "java" : "js";
+    const subject =
+      baseline && environment.baselineSubject
+        ? {
+            ...jsRequest,
+            packageDirectory: environment.baselineSubject.packageDirectory,
+            consumerDirectory: environment.baselineSubject.consumerDirectory,
+          }
+        : jsRequest;
+    results.push(await sample(engine, "warm", sampleId, timing, subject));
+  }
+  return results;
 }
 
 async function observeLoadPerformance(options) {
@@ -1051,6 +1093,9 @@ async function observeLoadPerformance(options) {
     group.reference = { caseId, artifact };
     group.samples = samples.java;
   }
+  const balanced = environment.balanced
+    ? await sampleBalancedLoads(options)
+    : undefined;
   return {
     ...summarizeLoadPerformance(
       definition,
@@ -1065,6 +1110,7 @@ async function observeLoadPerformance(options) {
     ...(group
       ? { samples: { js: samples.js }, javaBaseline: group.reference }
       : {}),
+    ...(balanced ? { balanced: { samples: balanced } } : {}),
     ...(jsRequest.scenario === "strict-first"
       ? {
           boundary: "strict-then-compatible-load",
@@ -1833,6 +1879,7 @@ async function verifyComparison(entries, measurements, options) {
   const plan = protocols?.measurement;
   const verifiedSamples = new Map();
   const equivalent = new Set();
+  let balanced;
   let seal;
   if (plan) {
     const roster = measurementRoster(entries, options);
@@ -1849,6 +1896,8 @@ async function verifyComparison(entries, measurements, options) {
     if (report && report.measurementHostSha256 !== seal.sha256)
       throw Error("The comparison report refers to different host evidence");
   }
+  if (options.balanced)
+    await balancedBaseline(options, expectedCandidate, true);
   const { identity: expectedOracle } = await admitReleasedClasspath(options);
   const recordedOracle = Object.fromEntries(
     Object.keys(expectedOracle).map((key) => [key, oracle?.[key] ?? null]),
@@ -1886,6 +1935,10 @@ async function verifyComparison(entries, measurements, options) {
       (options.javaLoadSeries?.size ? "per-native-input" : undefined) ||
     comparisonIdentity(protocols.isolatedLoad ?? null) !==
       comparisonIdentity(options.isolatedLoad ?? null) ||
+    comparisonIdentity(protocols.balanced ?? null) !==
+      comparisonIdentity(options.balanced ?? null) ||
+    comparisonIdentity(protocols.envelope ?? null) !==
+      comparisonIdentity(options.envelope ?? null) ||
     comparisonIdentity(protocols.performance ?? null) !==
       comparisonIdentity(
         measurements.includes("performance") || options.isolatedLoad
@@ -2102,6 +2155,40 @@ async function verifyComparison(entries, measurements, options) {
           }
           if (rebuilt.comparison.status === "qualified") equivalent.add(caseId);
         }
+        if (options.balanced) {
+          const blockPlan = options.balanced.plan;
+          const blockSamples = performance.balanced?.samples;
+          if (!Array.isArray(blockSamples))
+            throw Error("No balanced samples were retained");
+          const slots = new Map(
+            blockPlan.roster.flat().map((slot) => [slot.sampleId, slot]),
+          );
+          for (const sample of blockSamples) {
+            const slot = slots.get(sample.sampleId);
+            const axioms =
+              slot?.variant === "A" && blockPlan.kind === "js-java"
+                ? native.javaLoad?.ontology?.counts?.axioms
+                : js.load?.axioms;
+            if (
+              !slot ||
+              sample.caseId !== caseId ||
+              sample.executionId !== executionId ||
+              (sample.status === "completed" &&
+                (!Number.isSafeInteger(axioms) || sample.axioms !== axioms))
+            )
+              throw Error(
+                "Balanced worker differs from its pinned case and completed load",
+              );
+            verifiedSamples.set(caseId + "/" + sample.sampleId, sample);
+          }
+          balanced = {
+            caseId,
+            mode: blockPlan.mode,
+            analysis: analyzeBalancedLoads(blockPlan, blockSamples),
+          };
+        } else if (performance.balanced !== undefined) {
+          throw Error("Unexpected balanced worker series");
+        }
       }
       const verdict = caseVerdict(
         definition,
@@ -2131,22 +2218,32 @@ async function verifyComparison(entries, measurements, options) {
       cases.push({ input: input.id, caseId, ...errorRecord(error) });
     }
   }
+  const measurement = plan
+    ? await verifyMeasuredWorkers(
+        directory,
+        executionId,
+        plan,
+        seal,
+        verifiedSamples,
+        equivalent.size === expectedIds.length &&
+          cases.every(({ status }) => status !== "failed"),
+      )
+    : null;
   return {
     schemaVersion: 2,
     action: "verify",
     executionId,
     cases,
-    ...(plan
+    ...(measurement ? { measurement } : {}),
+    ...(balanced
       ? {
-          measurement: await verifyMeasuredWorkers(
-            directory,
-            executionId,
-            plan,
-            seal,
-            verifiedSamples,
-            equivalent.size === expectedIds.length &&
-              cases.every(({ status }) => status !== "failed"),
-          ),
+          balanced: {
+            ...balanced,
+            status:
+              measurement?.status === "timing-review"
+                ? balanced.analysis.status
+                : "diagnostic",
+          },
         }
       : {}),
   };
@@ -2722,6 +2819,11 @@ async function executeComparisonCases(request, environment, available) {
     isolatedLoad,
     packageDirectory: environment.packageDirectory ?? repository,
   };
+  if (
+    options.balanced &&
+    entries.some(({ definition }) => definition.scenario !== "direct-load")
+  )
+    throw Error("Balanced comparison requires the public direct-load workload");
   if (environment.registryVersion !== undefined)
     options.registryMetadata = await fetchRegistryMetadata(
       environment.registryVersion,
@@ -2854,6 +2956,21 @@ async function executeComparisonCases(request, environment, available) {
       }
     }
     const classpath = await admitReleasedClasspath(options, true);
+    if (
+      options.campaignDirectory &&
+      options.envelope &&
+      options.javaHome &&
+      measurements.includes("performance")
+    ) {
+      const cache = options.javaBuildCacheDirectory;
+      await mkdir(cache, { recursive: true });
+      const build = await mkdtemp(join(cache, "prepare-oracle-"));
+      try {
+        await compileComparisonOracle(options, build, classpath);
+      } finally {
+        await rm(build, { recursive: true, force: true });
+      }
+    }
     const result = {
       schemaVersion: 1,
       action: "prepare",
@@ -2873,6 +2990,8 @@ async function executeComparisonCases(request, environment, available) {
   const candidate = await observeComparisonSubject(options);
   if (!candidate)
     throw new Error("An installed candidate identity is required");
+  if (options.balanced)
+    options.baselineSubject = await balancedBaseline(options, candidate, false);
   const classpath = await admitReleasedClasspath(options);
   const java = await compileComparisonOracle(
     options,
@@ -2908,6 +3027,8 @@ async function executeComparisonCases(request, environment, available) {
         ? { reportCampaign: options.campaignBinding }
         : {}),
       ...(options.measurement ? { measurement: options.measurement } : {}),
+      ...(options.balanced ? { balanced: options.balanced } : {}),
+      ...(options.envelope ? { envelope: options.envelope } : {}),
       ...(options.campaignDirectory
         ? { captureUnpairedModel: options.captureUnpairedModel === true }
         : {}),
@@ -2968,6 +3089,7 @@ async function executeComparisonCases(request, environment, available) {
   if (comparisonIdentity(confirmed) !== comparisonIdentity(candidate)) {
     throw new Error("Selected source changed during comparison");
   }
+  if (options.balanced) await balancedBaseline(options, confirmed, true);
   if ((await captureHarnessIdentity()) !== harnessSha256) {
     throw new Error("Comparison harness changed during execution");
   }
@@ -3014,7 +3136,7 @@ function measuresCampaign(request, environment) {
 }
 
 function measurementRoster(entries, environment) {
-  return plannedLoadWorkers(
+  const legacy = plannedLoadWorkers(
     entries.map(({ caseId }) => caseId),
     environment.performanceProtocol.coldSamples,
     (caseId) =>
@@ -3024,6 +3146,13 @@ function measurementRoster(entries, environment) {
         ? ["js"]
         : ["js", "java"],
   );
+  if (!environment.balanced) return legacy;
+  return entries.flatMap(({ caseId }) => [
+    ...legacy.filter((slot) => slot.caseId === caseId),
+    ...environment.balanced.plan.roster
+      .flat()
+      .map(({ sampleId }) => ({ caseId, sampleId })),
+  ]);
 }
 
 function earlyMeasurementPlan(request, environment) {
@@ -3048,13 +3177,158 @@ function earlyMeasurementPlan(request, environment) {
       performanceProtocol,
       jsPerformanceOnly,
       javaLoadSeries: jsPerformanceOnly ? null : planJavaLoadSeries(entries),
+      balanced: environment.balanced,
     }),
     requestedProtocol: performanceProtocol,
     requestedSubject: environment.campaignRevision ?? null,
+    envelope: environment.envelope ?? null,
     requestedMemory: {
       jobMiB: environment.memoryBudgetMiB ?? null,
       nodeHeapMiB: environment.nodeHeapMiB ?? null,
       javaHeapMiB: environment.javaHeapMiB ?? null,
+    },
+  };
+}
+
+async function balancedBaseline(options, candidate, verify) {
+  if (candidate.mode !== "INSTALLED_CANDIDATE")
+    throw Error("Balanced comparison requires an installed packed candidate");
+  const { baseline } = options.balanced;
+  if (!baseline || baseline.sourceCommit === candidate.sourceCommit) {
+    if (
+      baseline &&
+      comparisonIdentity(candidate) !== comparisonIdentity(baseline)
+    )
+      throw Error("Candidate differs from the original pilot subject");
+    return null;
+  }
+  const original = {
+    ...options,
+    campaignRuntime: undefined,
+    campaignCandidate: undefined,
+    campaignLock: undefined,
+    campaignRevision: baseline.sourceCommit,
+    candidateDirectory: join(
+      options.campaignDirectory,
+      "packed",
+      baseline.sourceCommit,
+    ),
+  };
+  const installed = await campaignSubject(
+    original,
+    repository,
+    captureInstalledIdentity,
+    !verify,
+  );
+  if (
+    comparisonIdentity({
+      ...installed.identity,
+      sourceCommit: baseline.sourceCommit,
+    }) !== comparisonIdentity(baseline)
+  )
+    throw Error(
+      "Installed baseline differs from the independently verified pilot",
+    );
+  return installed;
+}
+
+async function configureBalancedCampaign(request, environment) {
+  const controls = [
+    environment.balancedPilot,
+    environment.pilotAttempt,
+    environment.balancedBlocks,
+  ].filter((value) => value !== undefined && value !== false);
+  if (!environment.balancedKind && !controls.length) return environment;
+  if (
+    !measuresCampaign(request, environment) ||
+    !(environment.campaignPacked || environment.candidateDirectory) ||
+    controls.length !== 1 ||
+    request.jsPerformanceOnly
+  )
+    throw Error(
+      "Select a packed paired-corpus measurement and one balanced pilot, prior pilot or control block count",
+    );
+  const entries = comparisonCases(request, environment.catalogue);
+  if (entries.length !== 1)
+    throw Error(
+      "Select one fixture, profile and parsing mode for a balanced measurement",
+    );
+  if (request.action === "prepare") return environment;
+  const { caseId } = entries[0];
+  const kind = environment.balancedKind;
+  const maxBlocks = environment.maximumBlocks ?? 20;
+  const delta = environment.minimumLogEffect ?? 0.03;
+  const phase = environment.balancedPilot ? "pilot" : "control";
+  if (!environment.pilotAttempt)
+    return {
+      ...environment,
+      balanced: {
+        plan: balancedLoadPlan({
+          kind,
+          maxBlocks,
+          delta,
+          mode: phase,
+          blocks: environment.balancedBlocks ?? 4,
+          processes: phase === "pilot" ? 2 : 1,
+          repetitions:
+            phase === "pilot"
+              ? 12
+              : measurementProtocol(environment).repetitions,
+          warmups:
+            phase === "pilot" ? 0 : measurementProtocol(environment).warmups,
+        }),
+      },
+    };
+  const { output } = comparisonCampaignPaths(
+    {
+      ...environment,
+      campaignAttempt: environment.pilotAttempt,
+      outputDirectory: undefined,
+    },
+    repository,
+  );
+  const attempt = await readJson(join(output, "attempt.json"));
+  const proof = await readJson(join(output, "independent-verification.json"));
+  const retained = proof.balanced;
+  const pilot = retained?.analysis?.pilot;
+  if (
+    proof.executionId !== attempt.executionId ||
+    retained?.caseId !== caseId ||
+    retained.mode !== "pilot" ||
+    !pilot ||
+    proof.measurement?.status !== "timing-review" ||
+    attempt.candidate?.mode !== "INSTALLED_CANDIDATE" ||
+    attempt.node !== process.version ||
+    attempt.protocols.balanced.plan.kind !== kind ||
+    attempt.protocols.balanced.plan.delta !== delta ||
+    attempt.protocols.balanced.plan.maxBlocks !== maxBlocks ||
+    comparisonIdentity(attempt.protocols.envelope) !==
+      comparisonIdentity(environment.envelope)
+  )
+    throw Error(
+      "The verified pilot differs from the requested case, host assurance, envelope or estimator",
+    );
+  if (pilot.status !== "planned")
+    return {
+      ...environment,
+      pilotClosure: { caseId, pilot, executionId: attempt.executionId },
+    };
+  return {
+    ...environment,
+    balanced: {
+      baseline: kind === "js-js" ? attempt.candidate : null,
+      pilot: {
+        executionId: attempt.executionId,
+        host: attempt.protocols.reportCampaign.host,
+        toolchain: attempt.protocols.measurement.toolchain,
+      },
+      plan: balancedLoadPlan({
+        kind,
+        maxBlocks,
+        delta,
+        mode: "confirmation",
+        ...pilot,
+      }),
     },
   };
 }
@@ -3176,7 +3450,35 @@ async function runMeasuredCampaign(request, environment) {
 }
 
 /** Run the same plan, workers and report protocol from CLI and programmatic callers. */
-export function runComparison(request, environment = {}) {
+export async function runComparison(request, environment = {}) {
+  if (environment.envelopeName || environment.balancedKind) {
+    const entries = comparisonCases(request, environment.catalogue);
+    environment = await selectComparisonEnvelope(
+      environment,
+      entries.map(({ input }) => input.id),
+    );
+  }
+  environment = await configureBalancedCampaign(request, environment);
+  if (environment.pilotClosure) {
+    const { output } = comparisonCampaignPaths(environment, repository);
+    if (!output) throw Error("Select an attempt for the closed experiment");
+    const evidence = { schemaVersion: 1, ...environment.pilotClosure };
+    if (request.action === "run") {
+      await mkdir(dirname(output), { recursive: true });
+      await mkdir(output);
+      await publishComparisonJson(output, "balanced-closure.json", evidence);
+    } else if (
+      request.action !== "verify" ||
+      comparisonIdentity(evidence) !==
+        comparisonIdentity(
+          await readJson(join(output, "balanced-closure.json")),
+        )
+    )
+      throw Error(
+        "The closure does not match the independently verified pilot",
+      );
+    return { action: request.action, status: evidence.pilot.status, evidence };
+  }
   if (request.action === "run" && measuresCampaign(request, environment))
     return runMeasuredCampaign(request, environment);
   if (
@@ -3258,6 +3560,12 @@ const optionNames = [
   "memory-budget-mib",
   "node-heap-mib",
   "java-heap-mib",
+  "envelope",
+  "balanced",
+  "balanced-blocks",
+  "pilot-attempt",
+  "minimum-log-effect",
+  "maximum-blocks",
   "reuse-observations",
 ];
 function parseComparisonArguments([action, ...args]) {
@@ -3279,6 +3587,7 @@ function parseComparisonArguments([action, ...args]) {
       offline: { type: "boolean" },
       "no-memory-guard": { type: "boolean" },
       "reserved-host": { type: "boolean" },
+      "balanced-pilot": { type: "boolean" },
     },
   });
   const localSeeds = new Map();
@@ -3332,6 +3641,22 @@ function parseComparisonArguments([action, ...args]) {
       registryVersion: values["registry-version"],
       offline: values.offline,
       reservedHost: values["reserved-host"],
+      envelopeName: values.envelope,
+      balancedKind: values.balanced,
+      balancedPilot: values["balanced-pilot"],
+      pilotAttempt: values["pilot-attempt"],
+      balancedBlocks:
+        values["balanced-blocks"] === undefined
+          ? undefined
+          : Number(values["balanced-blocks"]),
+      minimumLogEffect:
+        values["minimum-log-effect"] === undefined
+          ? undefined
+          : Number(values["minimum-log-effect"]),
+      maximumBlocks:
+        values["maximum-blocks"] === undefined
+          ? undefined
+          : Number(values["maximum-blocks"]),
       benchmarkMode: values["benchmark-mode"],
       javaBaselinePath: values["java-baseline"],
       corpusReceipts: values["corpus-receipts"],

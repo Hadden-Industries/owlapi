@@ -1,0 +1,75 @@
+import { readFile } from "node:fs/promises";
+import { sha256 } from "./comparison-evidence.mjs";
+
+const file = new URL(
+  "../../docs/performance/java-comparison-budgets.json",
+  import.meta.url,
+);
+
+/** Read the budget original independently of the parser regression budget. */
+export async function readComparisonBudgets() {
+  const bytes = await readFile(file);
+  const budget = JSON.parse(bytes);
+  if (
+    budget.schemaVersion !== 1 ||
+    !Number.isFinite(
+      budget.javaPeakWorkingSetComparison?.maximumJsToJavaRatio,
+    ) ||
+    budget.javaPeakWorkingSetComparison.maximumJsToJavaRatio <= 0
+  )
+    throw Error("Unsupported Java comparison budget");
+  return { budget, sha256: sha256(bytes) };
+}
+
+/** Freeze a named envelope and its exact policy bytes before setting child limits. */
+export async function selectComparisonEnvelope(environment, inputs) {
+  const { budget, sha256 } = await readComparisonBudgets();
+  const automatic = new Set(
+    inputs.map(
+      (id) =>
+        budget.fixtureEnvelopes.extraLarge[id] ??
+        budget.fixtureEnvelopes.default,
+    ),
+  );
+  if (!environment.envelopeName && automatic.size > 1)
+    throw Error("Select one fixture envelope per measurement campaign");
+  const name =
+    environment.envelopeName ??
+    [...automatic][0] ??
+    budget.fixtureEnvelopes.default;
+  const envelope = Object.hasOwn(budget.envelopes, name)
+    ? budget.envelopes[name]
+    : null;
+  if (
+    !envelope ||
+    envelope.processorClass !== "performance" ||
+    envelope.javaCollector !== "G1"
+  )
+    throw Error("Unknown or unsupported comparison envelope: " + name);
+  const values = {
+    memoryBudgetMiB: envelope.windowsJobMiB,
+    nodeHeapMiB: envelope.nodeHeapMiB,
+    javaHeapMiB: envelope.javaMaxHeapMiB,
+    javaInitialHeapMiB: envelope.javaInitialHeapMiB,
+  };
+  if (
+    Object.values(values).some(
+      (value) => !Number.isSafeInteger(value) || value < 64,
+    ) ||
+    values.memoryBudgetMiB <=
+      Math.max(values.javaHeapMiB, values.nodeHeapMiB) ||
+    values.javaInitialHeapMiB > values.javaHeapMiB
+  )
+    throw Error("Invalid heap limits in the comparison budget");
+  for (const [key, value] of Object.entries(values))
+    if (environment[key] !== undefined && environment[key] !== value)
+      throw Error(
+        "A manual heap or Job value conflicts with the selected envelope",
+      );
+  return {
+    ...environment,
+    ...values,
+    javaCollector: envelope.javaCollector,
+    envelope: { name, budgetSha256: sha256, ...envelope },
+  };
+}

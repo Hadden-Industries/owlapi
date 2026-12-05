@@ -30,6 +30,10 @@ Run from the OwlAPI checkout at the intended Git revision, with its dependencies
 `--attempt NAME` uses `.release/java-js-comparison/` for the shared fixture/JAR cache, Java helper builds, installed subjects and isolated attempts.
 
 Paired performance campaigns reserve the same host lock used by repository builds, full tests and archive verification. On Windows the measurement Job applies the performance-core affinity mask and records native host observations. Use `--reserved-host` on both `run` and `verify` when you control an exclusive host window. Keep other producers idle through the end of the run. Verification reports processor affinity, coverage, observed worker count, and any reason the samples are diagnostic or the selection is incomplete.
+
+Use `--envelope standard` for the pinned 2,048 MiB heaps and 4,096 MiB Windows Job. `--envelope constrainedHost` selects the separately reported 384 MiB control. Preparation with a selected JDK fills the oracle build cache before measurements.
+
+For a packed, direct-load selection with one fixture, profile and parsing mode, `--balanced js-js --balanced-pilot` runs the starting package against itself. Use `--balanced js-js --pilot-attempt NAME` to take the frozen plan from an independently verified pilot and compare its installed package with the selected candidate. `--balanced js-java --balanced-blocks 4` runs a descriptive cross-engine control with a prespecified block count. Pass the same options to verification.
 `--campaign DIRECTORY` selects another ignored workspace.
 For a checkout measurement, omit `--packed`.
 To measure the installed package, add `--packed` to all three commands.

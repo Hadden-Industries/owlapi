@@ -64,6 +64,12 @@ import {
   sealMeasurementHost,
 } from "./comparison-measurement.mjs";
 import {
+  analyzeBalancedLoads,
+  balancedLoadPlan,
+  plannedBlockCount,
+} from "./comparison-blocks.mjs";
+import { selectComparisonEnvelope } from "./comparison-envelopes.mjs";
+import {
   compareExpandedRdfXmlDocuments,
   matchesOriginalRdfXml,
 } from "./comparison-rdfxml-expansion.mjs";
@@ -209,6 +215,125 @@ test("native host, worker roster and collector gaps govern timing eligibility", 
   expect(() => evaluate({ seal: { ...seal, sha256: "modified" } })).toThrow(
     "host evidence differs",
   );
+});
+
+test("balanced blocks retain exact sign ranks, ties and missing workers", () => {
+  const plan = (blocks) =>
+    balancedLoadPlan({
+      kind: "js-js",
+      mode: "confirmation",
+      blocks,
+      processes: 1,
+      warmups: 1,
+      repetitions: 2,
+      delta: 0.03,
+      maxBlocks: 20,
+    });
+  const samples = (spec, rates) =>
+    spec.roster.flat().map(({ sampleId, block, variant }) => ({
+      sampleId,
+      status: "completed",
+      networkAttempts: 0,
+      wallNanos: Array(2).fill(variant === "A" ? 1_000_000 : rates[block]),
+    }));
+  const spec = plan(6);
+  expect(
+    spec.roster.map((slots) => slots.map(({ variant }) => variant).join("")),
+  ).toEqual(["AB", "BA", "BA", "AB", "AB", "BA"]);
+  const faster = samples(spec, Array(6).fill(900_000));
+  expect(analyzeBalancedLoads(spec, faster)).toMatchObject({
+    status: "speedup",
+    interval: { estimate: 0.9 },
+    sign: { lower: 0.9, upper: 0.9, confidence: 0.96875, below: 6, equal: 0 },
+  });
+  expect(
+    analyzeBalancedLoads(spec, samples(spec, Array(6).fill(1_000_000))),
+  ).toMatchObject({
+    status: "inconclusive",
+    sign: { lower: 1, upper: 1, equal: 6 },
+  });
+  expect(analyzeBalancedLoads(spec, faster.slice(1))).toMatchObject({
+    status: "incomplete",
+    blocks: expect.arrayContaining([
+      { block: 0, status: "incomplete", missing: ["block-0-a-0"] },
+    ]),
+  });
+  expect(() => analyzeBalancedLoads(spec, [...faster, faster[0]])).toThrow(
+    "outside the frozen roster",
+  );
+  const disagree = plan(20);
+  const analysis = analyzeBalancedLoads(
+    disagree,
+    samples(disagree, [...Array(4).fill(10_000), ...Array(16).fill(1_010_000)]),
+  );
+  expect(analysis.interval.upper).toBeLessThan(1);
+  expect(analysis.sign.lower).toBeGreaterThan(1);
+  expect(analysis.status).toBe("inconclusive");
+});
+
+test("pilot partitions early iterations and plans with the stated host resolution rule", () => {
+  const plan = balancedLoadPlan({
+    kind: "js-js",
+    mode: "pilot",
+    blocks: 4,
+    processes: 2,
+    warmups: 0,
+    repetitions: 8,
+    maxBlocks: 20,
+    delta: 0.03,
+  });
+  const samples = plan.roster.flat().map(({ sampleId }) => ({
+    sampleId,
+    status: "completed",
+    networkAttempts: 0,
+    wallNanos: [3_000, 3_000, 1_000, 1_000, 1_000, 1_000, 1_000, 1_000],
+  }));
+  expect(analyzeBalancedLoads(plan, samples)).toMatchObject({
+    status: "pilot",
+    pilot: {
+      status: "planned",
+      warmups: 2,
+      sigma: 0,
+      components: { iteration: 0, process: 0, block: 0 },
+    },
+  });
+  expect(plannedBlockCount(0.03, 0.03, 20)).toEqual({
+    blocks: 10,
+    status: "planned",
+  });
+  expect(plannedBlockCount(0.06, 0.03, 20)).toEqual({
+    blocks: 34,
+    status: "below-resolution",
+  });
+});
+
+test("named envelopes reproduce heap limits without permitting manual drift", async () => {
+  const standard = await selectComparisonEnvelope({}, [
+    "universal-ontology/extended",
+  ]);
+  expect(standard).toMatchObject({
+    memoryBudgetMiB: 4096,
+    nodeHeapMiB: 2048,
+    javaHeapMiB: 2048,
+    javaInitialHeapMiB: 512,
+    javaCollector: "G1",
+    envelope: { name: "standard" },
+  });
+  expect(
+    await selectComparisonEnvelope({ envelopeName: "constrainedHost" }, [
+      "universal-ontology/extended",
+    ]),
+  ).toMatchObject({
+    memoryBudgetMiB: 1024,
+    nodeHeapMiB: 384,
+    javaHeapMiB: 384,
+    javaInitialHeapMiB: 384,
+  });
+  await expect(
+    selectComparisonEnvelope({ javaHeapMiB: 384 }, [
+      "universal-ontology/extended",
+    ]),
+  ).rejects.toThrow("manual heap or Job value conflicts");
 });
 
 test("a performance-only diagnostic requires the requested offline worker settings", () => {

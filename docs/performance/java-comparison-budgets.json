@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "javaPeakWorkingSetComparison": {
+    "maximumJsToJavaRatio": 2,
+    "metric": "Median OS peak process working set over matched fresh-process trials",
+    "scope": "Every comparable workload at the same operation boundary under the same envelope",
+    "comparison": "Divide the JS median by the Java median for each workload. Apply the inclusive maximum before rounding."
+  },
+  "envelopes": {
+    "standard": {
+      "windowsJobMiB": 4096,
+      "nodeHeapMiB": 2048,
+      "javaInitialHeapMiB": 512,
+      "javaMaxHeapMiB": 2048,
+      "javaCollector": "G1",
+      "processorClass": "performance"
+    },
+    "constrainedHost": {
+      "role": "Optional control; never pooled with standard rows",
+      "windowsJobMiB": 1024,
+      "nodeHeapMiB": 384,
+      "javaInitialHeapMiB": 384,
+      "javaMaxHeapMiB": 384,
+      "javaCollector": "G1",
+      "processorClass": "performance"
+    }
+  },
+  "fixtureEnvelopes": {
+    "default": "standard",
+    "extraLarge": {}
+  }
+}
