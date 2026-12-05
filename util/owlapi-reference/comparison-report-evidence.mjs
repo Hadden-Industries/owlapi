@@ -10,13 +10,19 @@ import {
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readControllerBlob } from "../../scripts/release-controller-blob.mjs";
+import { analyzeBalancedLoads } from "./comparison-blocks.mjs";
 import { comparisonIdentity, sha256 } from "./comparison-evidence.mjs";
 import { resolveComparisonCatalogue } from "./comparison-fixtures.mjs";
 import {
   median,
+  readSourceLoadTrial,
   reportSourceLoadSummary,
   sourceThroughLoadClock,
 } from "./comparison-performance.mjs";
+import {
+  ontologyTimePosition,
+  peakWorkingSetVerdict,
+} from "./comparison-verdicts.mjs";
 export { reportSourceLoadSummary };
 import {
   assertPublicReportText,
@@ -33,6 +39,209 @@ export const defaultReportDirectory = join(
 );
 const hexDigest = /^[0-9a-f]{64}$/u;
 const gitCommit = /^[0-9a-f]{40}$/u;
+const budgetPath = "docs/performance/java-comparison-budgets.json";
+
+/** Recover the exact named envelope and its limit from the measured Git revision. */
+export function reportPeakBudget(envelope, commit, repository) {
+  if (!envelope) return null;
+  assert.match(commit, gitCommit);
+  const { name, budgetSha256, ...limits } = envelope;
+  const bytes = readControllerBlob(commit, budgetPath, repository);
+  assert.equal(
+    sha256(bytes),
+    budgetSha256,
+    "The working-set budget differs from its measured Git object",
+  );
+  const budget = JSON.parse(bytes);
+  assert.equal(budget.schemaVersion, 1);
+  assert.deepEqual(
+    limits,
+    budget.envelopes[name],
+    "The measured envelope differs from the original budget",
+  );
+  const { maximumJsToJavaRatio } = budget.javaPeakWorkingSetComparison;
+  assert.ok(Number.isFinite(maximumJsToJavaRatio) && maximumJsToJavaRatio > 0);
+  return { commit, budgetSha256, maximumJsToJavaRatio };
+}
+
+/** Bind the original balanced worker arrays to their independently verified case and plan. */
+export function projectBalancedReportObservation({
+  plan,
+  samples,
+  proof,
+  protocol,
+  measurement,
+  observation,
+  definition,
+}) {
+  assert.equal(plan.kind, "js-java");
+  assert.equal(
+    comparisonIdentity(plan),
+    comparisonIdentity(protocol.balanced.plan),
+  );
+  const slots = new Map(
+    plan.roster.flat().map((slot) => [slot.sampleId, slot]),
+  );
+  for (const sample of samples) {
+    assert.equal(
+      sample.caseId,
+      observation.caseId,
+      "Balanced worker belongs to a different case",
+    );
+    assert.equal(
+      sample.executionId,
+      observation.executionId,
+      "Balanced worker belongs to a different execution",
+    );
+    const slot = slots.get(sample.sampleId);
+    assert.ok(slot, "Balanced worker is outside the frozen roster");
+    const engine = slot.variant === "A" ? "java" : "js";
+    if (sample.status === "completed") {
+      const count =
+        engine === "java"
+          ? observation.native?.javaLoad?.ontology?.counts?.axioms
+          : observation.js?.load?.axioms;
+      assert.ok(
+        Number.isSafeInteger(count) &&
+          count === sample.axioms &&
+          sample.networkAttempts === 0,
+        "Balanced worker differs from its verified load",
+      );
+    }
+    if (plan.metric === "sourceToLoadNanos") {
+      const trial = readSourceLoadTrial(sample, definition, engine, {
+        sampleId: slot.sampleId,
+        count: plan.repetitions,
+      });
+      const transport = protocol.balanced.transport;
+      if (trial && engine === "js" && transport) {
+        assert.ok(
+          trial.transport.root === transport &&
+            trial.transport.imports.every(
+              (item) => item.transport === transport,
+            ),
+          "Balanced worker used a different timed transport",
+        );
+      }
+    }
+  }
+  const analysis = analyzeBalancedLoads(plan, samples);
+  const hostEligible = measurement?.status === "timing-review";
+  const timePosition = proof
+    ? ontologyTimePosition(plan, analysis, hostEligible)
+    : { status: "missing" };
+  if (proof) {
+    assert.equal(proof.caseId, observation.caseId);
+    assert.equal(proof.mode, plan.mode);
+    assert.equal(
+      proof.status,
+      hostEligible ? analysis.status : "diagnostic",
+      "Balanced verification status differs from its original worker roster",
+    );
+    assert.equal(
+      comparisonIdentity(proof.analysis),
+      comparisonIdentity(analysis),
+      "Balanced analysis differs from its original worker arrays",
+    );
+    assert.equal(
+      comparisonIdentity(proof.timePosition),
+      comparisonIdentity(timePosition),
+      "Balanced timing position differs from its plan or host disposition",
+    );
+  }
+  return {
+    plan,
+    samples,
+    verified: Boolean(proof),
+    analysis,
+    timePosition,
+    envelope: protocol.envelope ?? null,
+  };
+}
+
+/** Independently rebuild the exact, unrounded cold working-set verdict. */
+export function projectPeakReportObservation({
+  verdict,
+  envelope,
+  policy,
+  protocol,
+  observation,
+  definition,
+  javaSeries,
+}) {
+  const source = observation.sourceThroughLoad;
+  const java = javaSeries
+    ? {
+        caseId: javaSeries.caseId,
+        executionId: javaSeries.executionId,
+        cold: javaSeries.cold,
+      }
+    : null;
+  const coldSamples = protocol.sourceThroughLoad?.coldSamples;
+  const matchingColdWork = (trials, engine, expectedAxioms) =>
+    Number.isSafeInteger(expectedAxioms) &&
+    Array.isArray(trials) &&
+    trials.length === coldSamples &&
+    trials.every((trial, i) => {
+      const observed = readSourceLoadTrial(trial, definition, engine, {
+        sampleId: `source-${engine}-cold-${i}`,
+        count: 1,
+        isCold: true,
+      });
+      return (
+        observed?.complete &&
+        observed.outcome === "load" &&
+        trial.networkAttempts === 0 &&
+        trial.axioms === expectedAxioms
+      );
+    });
+  if (java) {
+    assert.match(java.caseId, hexDigest);
+    assert.equal(
+      java.executionId,
+      observation.executionId,
+      "Peak working-set comparison mixes native executions",
+    );
+    assert.equal(
+      java.cold.length,
+      coldSamples,
+      "Peak working-set comparison changed the native cold roster",
+    );
+    for (const [i, trial] of java.cold.entries())
+      readSourceLoadTrial(trial, definition, "java", {
+        sampleId: "source-java-cold-" + i,
+        count: 1,
+        isCold: true,
+      });
+  }
+  const rebuilt = peakWorkingSetVerdict({
+    js: source?.trials,
+    java,
+    comparable:
+      source?.work.status === "qualified" &&
+      matchingColdWork(
+        source.trials.cold,
+        "js",
+        observation.js?.load?.axioms,
+      ) &&
+      matchingColdWork(
+        java?.cold,
+        "java",
+        observation.native?.javaLoad?.ontology?.counts?.axioms,
+      ) &&
+      policy?.budget &&
+      protocol.measurement?.protectedJob === true &&
+      policy.admissionBudgetMiB === envelope?.windowsJobMiB,
+    budget: policy?.budget,
+    envelope,
+  });
+  assert.equal(
+    comparisonIdentity(verdict),
+    comparisonIdentity(rebuilt),
+    "Peak working-set verdict differs from its unrounded fresh-process evidence",
+  );
+  return { verdict: rebuilt, envelope: envelope ?? null, java };
+}
 
 /** Use the actual native load, including its import mapping and interpretation, for a cross-run series. */
 export function nativeReportBasis(definition, native) {
@@ -329,6 +538,12 @@ export function projectOntologyObservation({
       trials: { cold, warm },
       work: {
         status: measured.comparison.status,
+        ...(typeof measured.comparison.equivalentLoad === "boolean"
+          ? { equivalentLoad: measured.comparison.equivalentLoad }
+          : {}),
+        ...(typeof measured.comparison.completedSamples === "boolean"
+          ? { completedSamples: measured.comparison.completedSamples }
+          : {}),
         ...(measured.comparison.reason
           ? { reason: measured.comparison.reason }
           : {}),
@@ -483,11 +698,27 @@ export function sourceLoadPairIssue(index, shard, observed) {
     ) !== series.basis
   )
     return "The Java source-through-load method or input differs.";
+  const { work } = source;
+  const { structure, behavior, performance } = observed.measures ?? {};
+  const jsOnly =
+    work.status === "js-only" &&
+    work.equivalentLoad === true &&
+    work.completedSamples === true;
+  const measuredWork =
+    performance === "qualified" || (jsOnly && performance === "js-only");
+  const semanticWork = structure === "match" && behavior === "observed";
   if (
-    source.work.status !== "qualified" ||
+    (work.status !== "qualified" && !jsOnly) ||
     observed.offline !== true ||
-    observed.measures?.structure !== "match" ||
-    observed.measures?.behavior !== "observed" ||
+    (structure !== undefined && structure !== "match") ||
+    (behavior !== undefined && behavior !== "observed") ||
+    (!semanticWork && !measuredWork) ||
+    observed.native.structure?.status !== "match" ||
+    observed.native.javaLoad?.status !== "completed" ||
+    observed.native.networkAttempts !== 0 ||
+    observed.native.javaLoad.ontology?.unparsedRdf?.length !== 0 ||
+    observed.js?.load?.status !== "completed" ||
+    observed.js.networkRequests?.length !== 0 ||
     !js.complete ||
     !java.complete ||
     js.outcome !== "load" ||
@@ -510,8 +741,18 @@ export function sourceLoadPairIssue(index, shard, observed) {
 
   const jsRun = index.executions[observed.executionId];
   const javaRun = index.executions[series.executionId];
+  const jsHost = jsRun?.measurement;
+  const pendingJava =
+    jsOnly &&
+    jsHost?.status === "diagnostic" &&
+    jsHost.reasons?.length === 1 &&
+    jsHost.reasons[0] === "comparable-work-unverified" &&
+    jsHost.plannedWorkers > 0 &&
+    jsHost.plannedWorkers === jsHost.completedWorkers &&
+    jsHost.completedWorkers === jsHost.observedWorkers &&
+    jsHost.processor?.classification === "performance-only";
   if (
-    jsRun?.measurement?.status !== "timing-review" ||
+    (jsHost?.status !== "timing-review" && !pendingJava) ||
     javaRun?.measurement?.status !== "timing-review"
   )
     return "The host measurement was diagnostic or unavailable.";
@@ -614,8 +855,26 @@ export async function readComparisonReport(
     Number.isFinite(Date.parse(index.measuredAt)),
     "Invalid report measurement cutoff",
   );
-  for (const run of Object.values(index.executions))
+  for (const run of Object.values(index.executions)) {
     if (run.measurement) reportMeasurement(run.measurement);
+    if (run.peakWorkingSetPolicy) {
+      const { budget, admissionBudgetMiB } = run.peakWorkingSetPolicy;
+      const policy = reportPeakBudget(
+        index.protocols[run.protocol]?.envelope,
+        index.methods[run.harness]?.base,
+        repository,
+      );
+      assert.deepEqual(
+        budget,
+        policy,
+        "Peak working-set policy differs from the original budget",
+      );
+      assert.ok(
+        admissionBudgetMiB === null ||
+          (Number.isSafeInteger(admissionBudgetMiB) && admissionBudgetMiB > 0),
+      );
+    }
+  }
   const { commit, path } = index.catalogue;
   const oracle = readControllerBlob(
     index.javaOracle.commit,
@@ -810,6 +1069,62 @@ export async function readComparisonReport(
               assert.equal(
                 source.javaSeries.executionId,
                 row.javaSourceThroughLoad.executionId,
+              );
+            }
+          }
+          if (c.balancedTiming || c.peakWorkingSet) {
+            const execution = index.executions[c.executionId];
+            assert.ok(execution, "Unknown benchmark verdict execution");
+            const protocol = index.protocols[execution.protocol];
+            const definition = { ...row.definition, ...c.settings };
+            if (c.balancedTiming) {
+              const { plan, samples, verified, analysis, timePosition } =
+                c.balancedTiming;
+              const proof = verified
+                ? {
+                    caseId: c.caseId,
+                    mode: plan.mode,
+                    analysis,
+                    timePosition,
+                    status:
+                      execution.measurement?.status === "timing-review"
+                        ? analysis.status
+                        : "diagnostic",
+                  }
+                : null;
+              const rebuilt = projectBalancedReportObservation({
+                plan,
+                samples,
+                proof,
+                protocol,
+                measurement: execution.measurement,
+                observation: c,
+                definition,
+              });
+              assert.equal(
+                comparisonIdentity(c.balancedTiming),
+                comparisonIdentity(rebuilt),
+                "Portable balanced evidence differs from its originals",
+              );
+            }
+            if (c.peakWorkingSet) {
+              assert.ok(
+                execution.peakWorkingSetPolicy,
+                "Peak working-set verdict has no captured policy",
+              );
+              const rebuilt = projectPeakReportObservation({
+                verdict: c.peakWorkingSet.verdict,
+                envelope: protocol.envelope,
+                protocol,
+                policy: execution.peakWorkingSetPolicy,
+                observation: c,
+                definition,
+                javaSeries: c.peakWorkingSet.java,
+              });
+              assert.equal(
+                comparisonIdentity(c.peakWorkingSet),
+                comparisonIdentity(rebuilt),
+                "Portable peak working-set envelope differs from its originals",
               );
             }
           }

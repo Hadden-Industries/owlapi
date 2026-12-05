@@ -922,6 +922,37 @@ async function campaignPackage(options, repository, locked) {
 }
 
 const inProgress = new Map();
+
+/** Reopen the original installation without regenerating the pilot's consumer lock. */
+export async function retainedCampaignSubject(workspace, expected, observe) {
+  const { sourceCommit, ...identity } = expected;
+  assert.match(sourceCommit, keyPattern);
+  assert.match(identity.tarballSha256, /^[a-f0-9]{64}$/u);
+  const root = join(workspace, "subjects");
+  const canonical = join(workspace, "packages", identity.tarballSha256);
+  const folders = (await readdir(root, { withFileTypes: true })).filter(
+    (entry) => entry.isDirectory() && /^[a-f0-9]{64}$/u.test(entry.name),
+  );
+  for (const { name } of folders) {
+    const location = join(root, name);
+    const marker = await readJson(join(location, "subject.json")).catch(
+      (error) => {
+        if (error.code !== "ENOENT") throw error;
+        return null;
+      },
+    );
+    if (comparisonIdentity(marker) !== comparisonIdentity(identity)) continue;
+    const consumerDirectory = join(location, "consumer");
+    const actual = await observe(canonical, consumerDirectory);
+    assert.deepEqual(actual, identity, "Retained pilot installation changed");
+    return {
+      identity: actual,
+      consumerDirectory,
+      packageDirectory: join(consumerDirectory, "node_modules", "owlapi"),
+    };
+  }
+  throw Error("The original installed pilot subject is unavailable");
+}
 async function prepareSharedSubject(selected, options, observe) {
   const { location, canonical, graph, lock } = selected,
     root = dirname(location);

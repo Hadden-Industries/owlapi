@@ -26,9 +26,12 @@ import org.semanticweb.owlapi.io.OWLOntologyDocumentSource;
 import org.semanticweb.owlapi.io.OWLOntologyDocumentSourceBase;
 import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.formats.FunctionalSyntaxDocumentFormat;
+import org.semanticweb.owlapi.formats.ManchesterSyntaxDocumentFormat;
 import org.semanticweb.owlapi.formats.NQuadsDocumentFormat;
 import org.semanticweb.owlapi.formats.NTriplesDocumentFormat;
+import org.semanticweb.owlapi.formats.OBODocumentFormat;
 import org.semanticweb.owlapi.formats.OWLXMLDocumentFormat;
+import org.semanticweb.owlapi.formats.RDFJsonLDDocumentFormat;
 import org.semanticweb.owlapi.formats.RDFXMLDocumentFormat;
 import org.semanticweb.owlapi.formats.RioTurtleDocumentFormat;
 import org.semanticweb.owlapi.formats.TurtleDocumentFormat;
@@ -210,7 +213,9 @@ public final class RunOntologyComparisonCase {
         }
         JsonNode rootDocument = request.required("document");
         String rootDocumentIRI = rootDocument.required("documentIRI").asText();
-        SourceAcquisition acquisition = SOURCE_LOAD_CLOCK.equals(request.path("performance").path("clock").asText())
+        JsonNode performance = request.path("performance");
+        SourceAcquisition acquisition = (SOURCE_LOAD_CLOCK.equals(performance.path("clock").asText())
+            || (!performance.isObject() && "file-stream".equals(request.path("sourceTransport").asText())))
             ? new SourceAcquisition(rootDocumentIRI) : null;
         if (acquisition != null) {
             Path rootPath = Path.of(rootDocument.required("path").asText());
@@ -253,7 +258,11 @@ public final class RunOntologyComparisonCase {
         try {
             OWLOntology expected;
             try {
-                expected = load(manager, request.required("document"), configuration, sourceFormat(request));
+                expected = acquisition == null
+                    ? load(manager, rootDocument, configuration, sourceFormat(request))
+                    : manager.loadOntologyFromOntologyDocument(
+                        acquisition.openRoot(Path.of(rootDocument.required("path").asText()), sourceFormat(request)),
+                        configuration);
                 result.put("javaLoad", Map.of("status", "completed", "ontology", summarize(manager, expected)));
             } catch (Exception failure) {
                 result.put("javaLoad", sourceLoadFailure(failure));
@@ -919,7 +928,12 @@ public final class RunOntologyComparisonCase {
         if (syntax.equals("turtle") && "owlapi".equals(request.path("javaTurtle").asText())) {
             return new TurtleDocumentFormat();
         }
-        return format(syntax);
+        return switch (syntax) {
+            case "manchester" -> new ManchesterSyntaxDocumentFormat();
+            case "jsonld" -> new RDFJsonLDDocumentFormat();
+            case "obo" -> new OBODocumentFormat();
+            default -> format(syntax);
+        };
     }
 
     private static OWLDocumentFormat format(String syntax) {

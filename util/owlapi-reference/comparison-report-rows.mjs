@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { summarizeBenchmarkMemory } from "./comparison-performance.mjs";
 import { comparisonIdentity } from "./comparison-evidence.mjs";
+import { ontologyTimePosition } from "./comparison-verdicts.mjs";
 import {
   reportApiTiming,
   reportLoadSummary,
@@ -151,6 +152,21 @@ export function comparisonReportRows({
         fixture.cases++;
       }
       const source = index.executions[c.executionId];
+      const protocol = index.protocols?.[source.protocol];
+      const plan = protocol?.balanced?.plan;
+      const balanced = c.balancedTiming;
+      const balancedPosition = balanced?.verified
+        ? ontologyTimePosition(
+            plan,
+            balanced.analysis,
+            source.measurement?.status === "timing-review",
+          )
+        : { status: "missing" };
+      const refused =
+        js?.load?.status === "failed" || native?.javaLoad?.status === "failed";
+      const nonEquivalent =
+        c.measures?.structure === "mismatch" ||
+        native?.structure?.status === "mismatch";
       if (js)
         assert.equal(
           source.subject,
@@ -177,8 +193,12 @@ export function comparisonReportRows({
         );
       const sourceIssue = sourceClock && sourceLoadPairIssue(index, shard, c);
       const sourceComparable = Boolean(sourceClock?.javaSeries && !sourceIssue);
+      const diagnosticHost = (run) =>
+        (run?.measurement || index.protocols?.[run?.protocol]?.measurement) &&
+        run.measurement?.status !== "timing-review";
       const hostDiagnostic =
-        source.measurement && source.measurement.status !== "timing-review";
+        diagnosticHost(source) ||
+        diagnosticHost(index.executions[series?.executionId]);
       assert.ok(
         c.work?.status !== "qualified" || paired || c.pairingIssue,
         "Missing qualified Java series",
@@ -257,6 +277,34 @@ export function comparisonReportRows({
                     ? observedRatio(measuredSource.warmNs, javaSource.warmNs)
                     : null,
                 },
+              },
+            }
+          : {}),
+        ...(plan?.kind === "js-java"
+          ? {
+              balancedTiming: {
+                ...balancedPosition,
+                status: refused
+                  ? "refused"
+                  : nonEquivalent
+                    ? "non-equivalent"
+                    : balancedPosition.status,
+                analysis: balanced?.analysis,
+                envelope: protocol.envelope ?? null,
+                plannedWorkers: plan.roster.flat().length,
+                observedWorkers: balanced?.samples.length ?? 0,
+                completedWorkers:
+                  balanced?.samples.filter(
+                    ({ status }) => status === "completed",
+                  ).length ?? 0,
+              },
+            }
+          : {}),
+        ...(source.peakWorkingSetPolicy
+          ? {
+              peakWorkingSet: {
+                ...(c.peakWorkingSet?.verdict ?? { status: "unassessed" }),
+                envelope: protocol?.envelope?.name ?? null,
               },
             }
           : {}),

@@ -1,5 +1,6 @@
 import {
   comparisonCatalogue,
+  comparisonSyntaxControls,
   comparisonWitnesses,
   generatedFixture,
 } from "./comparison-fixtures.mjs";
@@ -499,7 +500,11 @@ export function comparisonCases(request, catalogue = comparisonCatalogue) {
   ) {
     throw new Error("Unknown native XML configuration");
   }
-  const inputs = [...catalogue.fixtures, ...comparisonWitnesses];
+  const inputs = [
+    ...catalogue.fixtures,
+    ...comparisonWitnesses,
+    ...comparisonSyntaxControls,
+  ];
   const all = new Map(inputs.map((fixture) => [fixture.id, fixture]));
   if (all.size !== inputs.length)
     throw new Error("Duplicate input ID in comparison catalogue");
@@ -514,7 +519,11 @@ export function comparisonCases(request, catalogue = comparisonCatalogue) {
     pairedCorpus && !selectsInputs ? catalogue.pairedCorpus : inputIds;
   if (
     pairedCorpus &&
-    selectedIds.some((id) => !catalogue.pairedCorpus.includes(id))
+    selectedIds.some(
+      (id) =>
+        !catalogue.pairedCorpus.includes(id) &&
+        !(all.get(id)?.role === "root" && all.get(id)?.syntaxCoverage),
+    )
   )
     throw new Error("Selected input is outside the paired corpus");
   const selected = selectedIds.length
@@ -537,6 +546,16 @@ export function comparisonCases(request, catalogue = comparisonCatalogue) {
     throw new Error("The paired corpus requires available root fixtures");
   if (selected.length === 0)
     throw new Error("No inputs match the requested comparison selection");
+  if (
+    selected.some(
+      ({ syntaxCoverage }) => syntaxCoverage?.pairing === "unsupported",
+    ) &&
+    (selected.length !== 1 ||
+      (request.scenario && request.scenario !== "direct-load"))
+  )
+    throw new Error(
+      "Select the native OBO control alone for a direct-load behavior observation",
+    );
   if (
     request.javaTurtle !== undefined &&
     (request.javaTurtle !== "owlapi" ||
@@ -802,6 +821,14 @@ export function comparisonCases(request, catalogue = comparisonCatalogue) {
                 : "merged-closure-roundtrip",
           ...(strictFirst ? { loadSequence: ["strict", "compatible"] } : {}),
           ...admittedInputs,
+          ...(input.syntaxCoverage
+            ? {
+                syntaxCoverage: input.syntaxCoverage,
+                ...(input.syntaxCoverage.pairing === "unsupported"
+                  ? { measurements: ["behavior"] }
+                  : {}),
+              }
+            : {}),
           ...(checksDeclaredClosure &&
           profile.behaviorProfileId === normativeProfile
             ? {

@@ -12,11 +12,26 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   nativeSourceReportBasis,
+  projectBalancedReportObservation,
+  projectPeakReportObservation,
   readComparisonReport,
+  reportPeakBudget,
   reportShardPath,
   stageComparisonReport,
 } from "./comparison-report-evidence.mjs";
-import { readApiReportWorkloads } from "./comparison-report-acquisition.mjs";
+import {
+  readApiReportWorkloads,
+  readVerifiedReportAttempt,
+} from "./comparison-report-acquisition.mjs";
+import {
+  assessCampaignMeasurement,
+  sealMeasurementHost,
+} from "./comparison-measurement.mjs";
+import {
+  analyzeBalancedLoads,
+  balancedLoadPlan,
+} from "./comparison-blocks.mjs";
+import { ontologyTimePosition } from "./comparison-verdicts.mjs";
 import { renderComparisonReport } from "./comparison-report-render.mjs";
 import { comparisonReportRows } from "./comparison-report-rows.mjs";
 import { axiomDetail } from "./comparison-report-tables.mjs";
@@ -40,6 +55,222 @@ function run(directory, ...args) {
 }
 
 describe("portable Java and JavaScript report", () => {
+  it("replays unrounded benchmark verdicts and counts selected configurations with missing evidence", async () => {
+    const snapshot = await readComparisonReport();
+    const shard = snapshot.ontologies.find(({ id }) => id === "goodrelations");
+    const [observed, unmeasured] = shard.cases.filter(
+      ({ work }) => work?.status === "qualified",
+    );
+    shard.cases = [observed, unmeasured];
+    snapshot.ontologies = [shard];
+    snapshot.api = [];
+    snapshot.index.ontologies = [shard.id];
+    snapshot.index.api = [];
+    const commit = execFileSync("git", ["rev-parse", "HEAD"], {
+      cwd: repository,
+      encoding: "utf8",
+    }).trim();
+    const budget = execFileSync(
+      "git",
+      ["show", commit + ":docs/performance/java-comparison-budgets.json"],
+      { cwd: repository },
+    );
+    const envelope = {
+      name: "standard",
+      budgetSha256: sha256(budget),
+      ...JSON.parse(budget).envelopes.standard,
+    };
+    const policy = {
+      budget: reportPeakBudget(envelope, commit, repository),
+      admissionBudgetMiB: envelope.windowsJobMiB,
+    };
+    const plan = balancedLoadPlan({
+      kind: "js-java",
+      blocks: 2,
+      processes: 1,
+      warmups: 0,
+      repetitions: 1,
+      delta: 0.1,
+      mode: "confirmation",
+      maxBlocks: 2,
+      metric: "sourceToLoadNanos",
+    });
+    const sourceProtocol = {
+      clock: "source-through-load",
+      coldSamples: 1,
+      repetitions: 1,
+    };
+    const probe = {
+      envelope,
+      balanced: { plan, transport: "eager-string" },
+      sourceThroughLoad: sourceProtocol,
+      measurement: { protectedJob: true },
+    };
+    const measurement = {
+      status: "timing-review",
+      reasons: [],
+      plannedWorkers: 8,
+      observedWorkers: 8,
+      completedWorkers: 8,
+      hostEvidenceSha256: "e".repeat(64),
+      processor: { classification: "performance-only" },
+    };
+    const method = "d".repeat(64);
+    snapshot.index.methods[method] = { base: commit };
+    snapshot.index.protocols[comparisonIdentity(probe)] = probe;
+    for (const { executionId } of shard.cases)
+      Object.assign(snapshot.index.executions[executionId], {
+        harness: method,
+        protocol: comparisonIdentity(probe),
+        measurement,
+        peakWorkingSetPolicy: policy,
+      });
+    const definition = { ...shard.definition, ...observed.settings };
+    const worker = (sampleId, java) => ({
+      caseId: observed.caseId,
+      executionId: observed.executionId,
+      sampleId,
+      status: "completed",
+      networkAttempts: 0,
+      axioms: java
+        ? observed.native.javaLoad.ontology.counts.axioms
+        : observed.js.load.axioms,
+      clock: sourceProtocol.clock,
+      clockSource: java ? "System.nanoTime" : "process.hrtime.bigint",
+      sourceTransport: {
+        root: java ? "file-stream" : "eager-string",
+        imports: [],
+      },
+      wallNanos: [500_000],
+      sourceToLoadNanos: [java ? 1_000_000 : 2_004_000],
+      sourceToLoadRefusalNanos: [],
+    });
+    const blocks = plan.roster
+      .flat()
+      .map(({ sampleId, variant }) => worker(sampleId, variant === "A"));
+    const analysis = analyzeBalancedLoads(plan, blocks);
+    const proof = {
+      caseId: observed.caseId,
+      mode: plan.mode,
+      status: analysis.status,
+      analysis,
+      timePosition: ontologyTimePosition(plan, analysis, true),
+    };
+    expect(proof.timePosition.status).toBe("above-aim");
+    observed.balancedTiming = projectBalancedReportObservation({
+      plan,
+      samples: blocks,
+      proof,
+      protocol: probe,
+      measurement,
+      observation: observed,
+      definition,
+    });
+    expect(() =>
+      projectBalancedReportObservation({
+        plan,
+        samples: blocks.slice(1),
+        proof,
+        protocol: probe,
+        measurement,
+        observation: observed,
+        definition,
+      }),
+    ).toThrow(
+      /Balanced verification status differs from its original worker roster/u,
+    );
+    const diagnostic = projectBalancedReportObservation({
+      plan,
+      samples: blocks,
+      proof: {
+        ...proof,
+        status: "diagnostic",
+        timePosition: { status: "diagnostic" },
+      },
+      protocol: probe,
+      measurement: { ...measurement, status: "diagnostic" },
+      observation: observed,
+      definition,
+    });
+    expect(diagnostic.timePosition.status).toBe("diagnostic");
+    const cold = (engine, peak) => ({
+      ...worker("source-" + engine + "-cold-0", engine === "java"),
+      checkpoints: [
+        { phase: "before" },
+        { phase: "after", peakRssBytes: peak },
+      ],
+    });
+    const java = {
+      caseId: observed.caseId,
+      executionId: observed.executionId,
+      cold: [cold("java", 1000)],
+    };
+    const memory = (jsPeakBytes, status, javaSeries = java) => {
+      observed.sourceThroughLoad = {
+        protocol: sourceProtocol,
+        trials: {
+          cold: [cold("js", jsPeakBytes)],
+          warm: worker("source-js-warm-0", false),
+        },
+        work: { status: "qualified" },
+      };
+      const verdict =
+        status === "unassessed"
+          ? { status }
+          : {
+              status,
+              maximumRatio: 2,
+              jsPeakBytes,
+              javaPeakBytes: 1000,
+              ratio: jsPeakBytes / 1000,
+              envelope: envelope.name,
+              budgetSha256: envelope.budgetSha256,
+            };
+      return projectPeakReportObservation({
+        verdict,
+        envelope,
+        policy,
+        protocol: probe,
+        observation: observed,
+        definition,
+        javaSeries,
+      });
+    };
+    expect(memory(1700, "within-budget").verdict.ratio).toBe(1.7);
+    expect(memory(2000, "within-budget").verdict.ratio).toBe(2);
+    expect(() => memory(2004, "within-budget")).toThrow(
+      /unrounded fresh-process evidence/u,
+    );
+    expect(memory(2004, "unassessed", null).verdict.status).toBe("unassessed");
+    observed.peakWorkingSet = memory(2004, "above-budget");
+
+    const directory = await mkdtemp(
+      join(await realpath(tmpdir()), "owlapi-balanced-report-"),
+    );
+    try {
+      await stageComparisonReport(directory, snapshot);
+      const replayed = await readComparisonReport(directory);
+      const rows = comparisonReportRows(replayed).ont;
+      const missing = rows.find(({ id }) => id === unmeasured.caseId);
+      expect(missing.balancedTiming).toMatchObject({
+        status: "missing",
+        plannedWorkers: 4,
+        completedWorkers: 0,
+      });
+      expect(missing.peakWorkingSet.status).toBe("unassessed");
+      const html = renderComparisonReport(replayed);
+      expect(html).toContain(
+        "1 of 2 selected configurations have a complete paired interval.",
+      );
+      expect(html).toContain("1 of 2 selected configurations have a verdict.");
+      expect(html).toContain("2.004×");
+      expect(html).toContain("Above budget");
+      expect(html).toContain("Above aim");
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   it("replays a separate source clock and rejects a legacy or host-diagnostic native denominator", async () => {
     const snapshot = await readComparisonReport();
     const shard = snapshot.ontologies.find(({ id }) => id === "goodrelations");
@@ -47,6 +278,7 @@ describe("portable Java and JavaScript report", () => {
       ({ work }) => work?.status === "qualified",
     );
     const { caseId, executionId } = observed;
+    observed.measures = { performance: "qualified" };
     snapshot.ontologies = [shard];
     snapshot.api = [];
     snapshot.index.ontologies = [shard.id];
@@ -161,6 +393,31 @@ describe("portable Java and JavaScript report", () => {
       expect(html).toContain("Java root · File stream");
       expect(html).toContain("JS root · Eager string");
 
+      const legacyExecutionId = "f".repeat(64);
+      const legacyHost = {
+        ...execution.measurement,
+        status: "diagnostic",
+        reasons: ["host-telemetry-incomplete"],
+      };
+      snapshot.index.executions[legacyExecutionId] = {
+        ...execution,
+        measurement: legacyHost,
+      };
+      const previousLegacyExecution = shard.javaSeries.executionId;
+      shard.javaSeries.executionId = legacyExecutionId;
+      for (const observation of shard.cases)
+        if (observation.javaSeries?.executionId === previousLegacyExecution)
+          observation.javaSeries.executionId = legacyExecutionId;
+      const managerDiagnostic = comparisonReportRows(snapshot).ont.find(
+        (row) => row.id === caseId,
+      );
+      expect(managerDiagnostic.sourceThroughLoad.comparable).toBe(true);
+      expect(managerDiagnostic.ratios).toMatchObject({
+        cold: null,
+        warm: null,
+      });
+      expect(managerDiagnostic.comparable).toBe(false);
+
       execution.measurement.status = "diagnostic";
       execution.measurement.reasons = ["host-telemetry-incomplete"];
       const diagnostic = comparisonReportRows(snapshot).ont.find(
@@ -192,6 +449,106 @@ describe("portable Java and JavaScript report", () => {
       await writeFile(shardPath, JSON.stringify(legacy));
       await expect(readComparisonReport(directory)).rejects.toThrow(
         /Unqualified Java source-through-load pair/u,
+      );
+
+      const { cold, warm } = observed.sourceThroughLoad.trials;
+      for (const trial of [...cold, warm]) {
+        trial.status = "failed";
+        trial.phase = "root-acquisition";
+        trial.sourceToLoadRefusalNanos = trial.sourceToLoadNanos;
+        trial.sourceToLoadNanos = [];
+        trial.wallNanos = [];
+      }
+      observed.sourceThroughLoad.work = { status: "diagnostic-only" };
+      delete observed.sourceThroughLoad.javaSeries;
+      expect(renderComparisonReport(snapshot)).toContain(
+        "JS nested manager interval · unavailable cold, unavailable warm.",
+      );
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("replays host evidence and rejects worker-window edits in the outer receipt", async () => {
+    const directory = await mkdtemp(
+      join(await realpath(tmpdir()), "owlapi-attested-report-"),
+    );
+    try {
+      const caseId = "a".repeat(64);
+      const sampleId = "source-js-warm-0";
+      const plan = {
+        platform: "linux",
+        packed: true,
+        roster: [{ caseId, sampleId }],
+      };
+      const attempt = {
+        candidate: {},
+        oracle: {},
+        node: process.version,
+        protocols: {
+          measurement: plan,
+          sourceThroughLoad: { clock: "source-through-load" },
+        },
+        attemptId: "test",
+        harnessSha256: "b".repeat(64),
+        measurements: ["performance"],
+      };
+      const executionId = comparisonIdentity(attempt);
+      const seal = sealMeasurementHost(executionId, plan, [], "exited");
+      const observed = {
+        caseId,
+        sampleId,
+        executionId,
+        status: "completed",
+        workerWindow: { startedAtMs: 1, finishedAtMs: 2 },
+      };
+      const receipt = {
+        ...observed,
+        sample: observed,
+        sampleSha256: comparisonIdentity(observed),
+      };
+      const cases = [
+        {
+          caseId,
+          input: "root",
+          status: "passed",
+          measures: { performance: "qualified" },
+        },
+      ];
+      const measurement = assessCampaignMeasurement({
+        executionId,
+        plan,
+        seal,
+        samples: [receipt],
+        pairedWork: true,
+      });
+      const report = {
+        action: "run",
+        executionId,
+        cases,
+        measurementHostSha256: seal.sha256,
+      };
+      const proof = { action: "verify", executionId, cases, measurement };
+      await mkdir(join(directory, caseId));
+      const write = (name, value) =>
+        writeFile(join(directory, name), JSON.stringify(value));
+      const workerPath = join(caseId, sampleId + "-observed.json");
+      await Promise.all([
+        write("attempt.json", { ...attempt, executionId, required: [caseId] }),
+        write("report.json", report),
+        write("independent-verification.json", proof),
+        write("measurement-host.json", seal),
+        write(workerPath, receipt),
+      ]);
+      await expect(readVerifiedReportAttempt(directory)).resolves.toMatchObject(
+        { measurement },
+      );
+      await write(workerPath, {
+        ...receipt,
+        workerWindow: { ...receipt.workerWindow, startedAtMs: 0 },
+      });
+      await expect(readVerifiedReportAttempt(directory)).rejects.toThrow(
+        /differs from the attested sample/u,
       );
     } finally {
       await rm(directory, { recursive: true, force: true });

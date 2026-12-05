@@ -14,6 +14,7 @@ import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip } from "node:zlib";
 import { sha256 } from "./comparison-evidence.mjs";
+import { jsonLdFirstStructureDocuments } from "./comparison-jsonld.mjs";
 import {
   rdfXmlCharacterReferenceKind,
   rdfXmlDerivationSource,
@@ -110,6 +111,9 @@ export const comparisonSyntaxes = Object.freeze({
   owlxml: { mime: "application/owl+xml", format: "OWL_XML" },
   ntriples: { mime: "application/n-triples", format: "N_TRIPLES" },
   nquads: { mime: "application/n-quads", format: "N_QUADS" },
+  manchester: { mime: "text/owl-manchester", format: "MANCHESTER" },
+  jsonld: { mime: "application/ld+json", format: "JSON_LD" },
+  obo: { mime: "text/obo", format: null },
 });
 
 const cgmesWitness = `<?xml version="1.0"?>
@@ -141,6 +145,80 @@ export function generatedFixture(id, documentIRI, syntax, text) {
     licenseLead: "Independently authored comparison witness",
   };
 }
+
+const manchesterControlUrl = new URL(
+  "./fixtures/manchester/phase3-structural.omn",
+  import.meta.url,
+);
+const manchesterControlPin = Object.freeze({
+  id: "syntax-manchester",
+  sha256: "1228427c7788fb6c71977eafdd74afb344e28de8c72b14a48efcc2261750cbf7",
+  byteLength: 1799,
+});
+const xco = comparisonCatalogue.fixtures.find(({ id }) => id === "obo-xco");
+const { recipe: xcoNative } = comparisonFixtureRecovery(xco);
+const manchesterImportIRI = "urn:owlapi-js:phase3:import";
+const manchesterImport = {
+  ...generatedFixture(
+    "syntax-manchester-import",
+    "https://owlapi.example.test/comparison/phase3-import.ofn",
+    "functional",
+    `Ontology(<${manchesterImportIRI}>)\n`,
+  ),
+  role: "import",
+  importIRIs: [manchesterImportIRI],
+};
+export const comparisonSyntaxControls = Object.freeze([
+  {
+    ...manchesterControlPin,
+    collection: "syntax-controls",
+    role: "root",
+    syntax: "manchester",
+    documentIRI: "urn:owlapi-js:phase3",
+    basePolicy: "explicit-test-base",
+    imports: [manchesterImport.id],
+    acquisition: "repository",
+    source: { kind: "repository-manchester-control" },
+    syntaxCoverage: {
+      kind: "project-authored-control",
+      source: "fixtures/manchester/phase3-structural.omn",
+      mappedSyntheticImport: manchesterImportIRI,
+    },
+  },
+  {
+    ...generatedFixture(
+      "syntax-jsonld",
+      "urn:owlapi:comparison:jsonld",
+      "jsonld",
+      jsonLdFirstStructureDocuments.find(({ id }) => id === "object").text,
+    ),
+    syntaxCoverage: {
+      kind: "project-authored-control",
+      source: "comparison-jsonld.mjs#jsonLdFirstStructureDocuments",
+    },
+  },
+  {
+    id: "syntax-obo-xco",
+    collection: "syntax-controls",
+    role: "root",
+    syntax: "obo",
+    documentIRI: xco.documentIRI,
+    basePolicy: "recorded-request",
+    byteLength: xcoNative.byteLength,
+    sha256: xcoNative.sha256,
+    acquisition: "publisher",
+    source: xcoNative.source,
+    licenseLead: xco.licenseLead,
+    syntaxCoverage: {
+      kind: "publisher-original",
+      source: xcoNative.source.url,
+      licenseLead: xco.licenseLead,
+      pairing: "unsupported",
+      reason: "no-public-javascript-obo-format",
+    },
+  },
+  manchesterImport,
+]);
 
 const example = "https://owlapi.example.test/comparison/";
 const turtleHeader = "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n";
@@ -578,6 +656,17 @@ export async function resolveComparisonFixture(
   if (fixture.source.kind === "generated") {
     return publishPinnedBytes(path, fixture, () =>
       Readable.from([fixture.source.text]),
+    );
+  }
+  if (fixture.source.kind === "repository-manchester-control") {
+    if (
+      fixture.id !== manchesterControlPin.id ||
+      fixture.byteLength !== manchesterControlPin.byteLength ||
+      fixture.sha256 !== manchesterControlPin.sha256
+    )
+      throw new Error("Unrecognized repository Manchester fixture pin");
+    return publishPinnedBytes(path, fixture, () =>
+      createReadStream(manchesterControlUrl),
     );
   }
   if (!prepare) {

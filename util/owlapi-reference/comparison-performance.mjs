@@ -545,6 +545,134 @@ const sourceFailurePhases = [
   "public-load",
 ];
 
+/** Read and validate exact source and nested manager timing for one worker. */
+export function readSourceLoadTrial(
+  trial,
+  definition,
+  engine,
+  { sampleId, count, isCold = false },
+) {
+  const expectedImports = definition.imports.map(
+    ({ documentIRI }) => documentIRI,
+  );
+  const positiveNanos = (n) => Number.isSafeInteger(n) && n > 0;
+  assert.equal(
+    trial?.sampleId,
+    sampleId,
+    "Incorrect source-through-load trial identity",
+  );
+  if (trial.kind === "worker-error") {
+    assert.equal(trial.status, "failed");
+    return null;
+  }
+  if (engine === "js")
+    for (const [limit, value] of Object.entries(
+      definition.jsLoaderOptions ?? {},
+    ))
+      if (limit === "maxInputBytes" || limit === "maxExpandedXmlBytes")
+        assert.equal(
+          trial.documentLimits?.[limit],
+          value,
+          "Source trial changed its document limit",
+        );
+  assert.equal(
+    trial.clock,
+    sourceThroughLoadClock,
+    "Missing source-through-load worker clock",
+  );
+  assert.equal(trial.clockSource, sourceClockNames[engine]);
+  const observed = trial.sourceTransport;
+  assert.ok(
+    sourceTransports[engine].includes(observed?.root),
+    "Invalid source root transport",
+  );
+  assert.ok(
+    Array.isArray(observed.imports) &&
+      observed.imports.length === expectedImports.length &&
+      observed.imports.every(
+        ({ documentIRI }, i) => documentIRI === expectedImports[i],
+      ),
+    "Source import transports differ from the pinned input",
+  );
+  assert.ok(
+    observed.imports.every(({ transport }) =>
+      sourceTransports[engine].includes(transport),
+    ),
+    "Invalid source import transport",
+  );
+
+  const {
+    sourceToLoadNanos,
+    sourceToLoadRefusalNanos,
+    wallNanos,
+    refusalNanos = [],
+  } = trial;
+  for (const timing of [
+    sourceToLoadNanos,
+    sourceToLoadRefusalNanos,
+    wallNanos,
+    refusalNanos,
+  ])
+    assert.ok(
+      Array.isArray(timing) && timing.every(positiveNanos),
+      "Invalid exact source-through-load timings",
+    );
+  assert.ok(
+    sourceToLoadNanos.length + sourceToLoadRefusalNanos.length <= count,
+    "Too many source-through-load timings",
+  );
+  assert.equal(
+    sourceToLoadNanos.length,
+    wallNanos.length,
+    "Missing nested manager load interval",
+  );
+  const completed = trial.status === "completed";
+  if (completed) {
+    assert.equal(sourceToLoadNanos.length, count);
+    assert.equal(sourceToLoadRefusalNanos.length, 0);
+  } else {
+    assert.equal(trial.status, "failed");
+    assert.ok(
+      sourceFailurePhases.includes(trial.phase),
+      "Invalid source-through-load failure stage",
+    );
+  }
+  const beforeManager =
+    !completed &&
+    trial.phase === "root-acquisition" &&
+    observed.root === "eager-string";
+  assert.equal(
+    refusalNanos.length,
+    beforeManager ? 0 : sourceToLoadRefusalNanos.length,
+    "Incorrect nested manager refusal interval",
+  );
+  for (const [outer, inner] of [
+    [sourceToLoadNanos, wallNanos],
+    [sourceToLoadRefusalNanos, refusalNanos],
+  ])
+    assert.ok(
+      inner.every((n, i) => outer[i] >= n),
+      "Source-through-load interval is shorter than its manager interval",
+    );
+
+  const times = completed ? sourceToLoadNanos : sourceToLoadRefusalNanos;
+  const manager = completed ? wallNanos : refusalNanos;
+  const [before, after] = trial.checkpoints ?? [];
+  const observedCold =
+    before?.phase === "before" &&
+    after?.phase === "after" &&
+    Number.isSafeInteger(after.peakRssBytes) &&
+    after.peakRssBytes > 0;
+  return {
+    transport: observed,
+    times,
+    manager,
+    phase: completed ? null : trial.phase,
+    outcome: completed ? "load" : "refusal",
+    complete: times.length === count && (!isCold || observedCold),
+  };
+}
+
 /** Read the source clock and its nested manager interval from the same raw trial. */
 export function reportSourceLoadSummary(series, definition, engine) {
   if (!series) return null;
@@ -563,128 +691,45 @@ export function reportSourceLoadSummary(series, definition, engine) {
     coldSamples,
     "Incomplete source-through-load cold series",
   );
-  let transport;
-  const expectedImports = definition.imports.map(
-    ({ documentIRI }) => documentIRI,
-  );
-  const positiveNanos = (n) => Number.isSafeInteger(n) && n > 0;
-  const readTrial = (trial, slot, count, isCold) => {
-    assert.equal(
-      trial?.sampleId,
-      `source-${engine}-${slot}`,
-      "Incorrect source-through-load trial identity",
-    );
-    if (trial.kind === "worker-error") {
-      assert.equal(trial.status, "failed");
-      return null;
-    }
-    assert.equal(
-      trial.clock,
-      sourceThroughLoadClock,
-      "Missing source-through-load worker clock",
-    );
-    assert.equal(trial.clockSource, sourceClockNames[engine]);
-    const observed = trial.sourceTransport;
-    assert.ok(
-      sourceTransports[engine].includes(observed?.root),
-      "Invalid source root transport",
-    );
-    assert.ok(
-      Array.isArray(observed.imports) &&
-        observed.imports.length === expectedImports.length &&
-        observed.imports.every(
-          ({ documentIRI }, i) => documentIRI === expectedImports[i],
-        ),
-      "Source import transports differ from the pinned input",
-    );
-    assert.ok(
-      observed.imports.every(({ transport }) =>
-        sourceTransports[engine].includes(transport),
-      ),
-      "Invalid source import transport",
-    );
-    if (transport)
-      assert.equal(
-        comparisonIdentity(observed),
-        comparisonIdentity(transport),
-        "The source transport changed between trials",
-      );
-    else transport = observed;
-
-    const {
-      sourceToLoadNanos,
-      sourceToLoadRefusalNanos,
-      wallNanos,
-      refusalNanos = [],
-    } = trial;
-    for (const timing of [
-      sourceToLoadNanos,
-      sourceToLoadRefusalNanos,
-      wallNanos,
-      refusalNanos,
-    ])
-      assert.ok(
-        Array.isArray(timing) && timing.every(positiveNanos),
-        "Invalid exact source-through-load timings",
-      );
-    assert.ok(
-      sourceToLoadNanos.length + sourceToLoadRefusalNanos.length <= count,
-      "Too many source-through-load timings",
-    );
-    assert.equal(
-      sourceToLoadNanos.length,
-      wallNanos.length,
-      "Missing nested manager load interval",
-    );
-    const completed = trial.status === "completed";
-    if (completed) {
-      assert.equal(sourceToLoadNanos.length, count);
-      assert.equal(sourceToLoadRefusalNanos.length, 0);
-    } else {
-      assert.equal(trial.status, "failed");
-      assert.ok(
-        sourceFailurePhases.includes(trial.phase),
-        "Invalid source-through-load failure stage",
-      );
-    }
-    const beforeManager =
-      !completed &&
-      trial.phase === "root-acquisition" &&
-      observed.root === "eager-string";
-    assert.equal(
-      refusalNanos.length,
-      beforeManager ? 0 : sourceToLoadRefusalNanos.length,
-      "Incorrect nested manager refusal interval",
-    );
-    for (const [outer, inner] of [
-      [sourceToLoadNanos, wallNanos],
-      [sourceToLoadRefusalNanos, refusalNanos],
-    ])
-      assert.ok(
-        inner.every((n, i) => outer[i] >= n),
-        "Source-through-load interval is shorter than its manager interval",
-      );
-
-    const times = completed ? sourceToLoadNanos : sourceToLoadRefusalNanos;
-    const manager = completed ? wallNanos : refusalNanos;
-    const [before, after] = trial.checkpoints ?? [];
-    const observedCold =
-      before?.phase === "before" &&
-      after?.phase === "after" &&
-      Number.isSafeInteger(after.peakRssBytes) &&
-      after.peakRssBytes > 0;
-    return {
-      times,
-      manager,
-      phase: completed ? null : trial.phase,
-      outcome: completed ? "load" : "refusal",
-      complete: times.length === count && (!isCold || observedCold),
-    };
-  };
   const coldTrials = cold.map((trial, i) =>
-    readTrial(trial, `cold-${i}`, 1, true),
+    readSourceLoadTrial(trial, definition, engine, {
+      sampleId: `source-${engine}-cold-${i}`,
+      count: 1,
+      isCold: true,
+    }),
   );
-  const warmTrial = readTrial(warm, "warm-0", repetitions, false);
+  const warmTrial = readSourceLoadTrial(warm, definition, engine, {
+    sampleId: `source-${engine}-warm-0`,
+    count: repetitions,
+  });
+  const transports = [warmTrial, ...coldTrials]
+    .filter(Boolean)
+    .map(({ transport }) => transport);
+  const transport = transports[0];
+  assert.ok(
+    transports.every(
+      (value) => comparisonIdentity(value) === comparisonIdentity(transport),
+    ),
+    "The source transport changed between trials",
+  );
+  if (
+    engine === "js" &&
+    protocol.jsTransport &&
+    protocol.jsTransport !== "auto" &&
+    transport
+  ) {
+    assert.equal(
+      transport.root,
+      protocol.jsTransport,
+      "Source root differs from the selected transport",
+    );
+    assert.ok(
+      transport.imports.every(
+        (entry) => entry.transport === protocol.jsTransport,
+      ),
+      "Source imports differ from the selected transport",
+    );
+  }
   const outcome = warmTrial?.outcome ?? coldTrials.find(Boolean)?.outcome;
   const commonOutcome = [warmTrial, ...coldTrials].every(
     (trial) => !trial || trial.outcome === outcome,

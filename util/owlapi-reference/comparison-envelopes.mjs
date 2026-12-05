@@ -71,5 +71,6 @@ export async function selectComparisonEnvelope(environment, inputs) {
     ...values,
     javaCollector: envelope.javaCollector,
     envelope: { name, budgetSha256: sha256, ...envelope },
+    comparisonBudget: budget.javaPeakWorkingSetComparison,
   };
 }

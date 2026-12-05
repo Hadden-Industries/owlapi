@@ -322,6 +322,10 @@ test("a source-through-load refresh requires its own compatible Java method and 
   };
   observation.offline = true;
   observation.js.load.axioms = 13;
+  observation.js.networkRequests = [];
+  observation.native.networkAttempts = 0;
+  observation.native.structure = { status: "match" };
+  observation.native.javaLoad.ontology.unparsedRdf = [];
   observation.sourceThroughLoad = {
     protocol,
     trials: sourceTrials("js", "eager-string"),
@@ -369,6 +373,47 @@ test("a source-through-load refresh requires its own compatible Java method and 
     executionId: runB,
   });
   expect(mergeReportUpdate(paired, incoming, { repository })).toBe(paired);
+
+  observation.measures = { performance: "js-only" };
+  observation.sourceThroughLoad.work = {
+    status: "js-only",
+    equivalentLoad: true,
+    completedSamples: true,
+  };
+  current.index.executions[runA].measurement = {
+    ...measurement,
+    status: "diagnostic",
+    reasons: ["comparable-work-unverified"],
+    plannedWorkers: 2,
+    observedWorkers: 2,
+    completedWorkers: 2,
+  };
+  const extended = mergeReportUpdate(current, incoming, { repository });
+  expect(extended.ontologies[0].cases[0].sourceThroughLoad.javaSeries).toEqual({
+    caseId: observation.caseId,
+    executionId: runB,
+  });
+
+  observation.sourceThroughLoad.work.equivalentLoad = false;
+  const unverified = mergeReportUpdate(current, incoming, { repository });
+  expect(
+    unverified.ontologies[0].cases[0].sourceThroughLoad.javaSeries,
+  ).toBeUndefined();
+  observation.sourceThroughLoad.work.equivalentLoad = true;
+
+  current.index.executions[runA].measurement.completedWorkers = 1;
+  const incomplete = mergeReportUpdate(current, incoming, { repository });
+  expect(
+    incomplete.ontologies[0].cases[0].sourceThroughLoad.javaSeries,
+  ).toBeUndefined();
+  current.index.executions[runA].measurement.completedWorkers = 2;
+
+  incoming.protocols["campaign-b"].envelope = "different-envelope";
+  const incompatible = mergeReportUpdate(current, incoming, { repository });
+  expect(
+    incompatible.ontologies[0].cases[0].sourceThroughLoad.javaSeries,
+  ).toBeUndefined();
+  delete incoming.protocols["campaign-b"].envelope;
 
   incoming.executions[runB].measurement.status = "diagnostic";
   const diagnostic = mergeReportUpdate(current, incoming, { repository });

@@ -41,10 +41,12 @@ import {
   nativeReportBasis,
   nativeSourceReportBasis,
   projectOntologyObservation,
+  projectPeakReportObservation,
   readComparisonReport,
   readReportFile,
   reportRepository,
   reportMeasurement,
+  reportPeakBudget,
   reportShardPath,
   reportSubject,
   reportSourceLoadSummary,
@@ -395,6 +397,11 @@ export async function readComparisonUpdate(directory, options = {}) {
     attempt.protocols.reportCampaign,
     options,
   );
+  const envelope = attempt.protocols.envelope;
+  const peakPolicy = run.peakWorkingSet && {
+    budget: reportPeakBudget(envelope, context.methodCommit, repository),
+    admissionBudgetMiB: run.admissionBudgetMiB ?? null,
+  };
   delta.subjects[context.subjectId] = context.subject;
   delta.methods[attempt.harnessSha256] = { base: context.methodCommit };
   const groups = new Map();
@@ -520,6 +527,7 @@ export async function readComparisonUpdate(directory, options = {}) {
         node: attempt.node,
         startedAt: context.binding.startedAt,
         ...(measurement ? { measurement } : {}),
+        ...(peakPolicy ? { peakWorkingSetPolicy: peakPolicy } : {}),
       };
     } else {
       delta.executions[attempt.executionId] ??= {
@@ -535,7 +543,21 @@ export async function readComparisonUpdate(directory, options = {}) {
         node: attempt.node,
         startedAt: context.binding.startedAt,
         ...(measurement ? { measurement } : {}),
+        ...(peakPolicy ? { peakWorkingSetPolicy: peakPolicy } : {}),
       };
+    }
+    if (peakPolicy) {
+      observation.peakWorkingSet = projectPeakReportObservation({
+        verdict: Object.hasOwn(run.peakWorkingSet, row.caseId)
+          ? run.peakWorkingSet[row.caseId]
+          : { status: "unassessed" },
+        envelope,
+        policy: peakPolicy,
+        protocol: attempt.protocols,
+        observation,
+        definition: { ...base, ...observation.settings },
+        javaSeries: shard.javaSourceThroughLoad,
+      });
     }
     if (options.nativeOnly) {
       shard.nativeObservation ??= {
@@ -566,6 +588,7 @@ function nativeResources(index, execution) {
     workers: run.workers ?? null,
     harness: run.harness,
     performance: protocol?.performance ?? null,
+    envelope: protocol?.envelope ?? null,
     javaHeap: protocol?.javaHeapMiB ?? null,
     nodeHeap: protocol?.nodeHeapMiB ?? null,
     job: protocol?.windowsJobMemoryMiB ?? null,
@@ -617,6 +640,13 @@ function includesSourceObservation(old, next) {
   if (!old) return false;
   const measured = ({ protocol, trials, work }) => ({ protocol, trials, work });
   return same(measured(old), measured(next));
+}
+
+const benchmarkEvidence = ["balancedTiming", "peakWorkingSet"];
+function includesBenchmarkEvidence(old, next) {
+  return benchmarkEvidence.every(
+    (field) => next[field] === undefined || same(old[field], next[field]),
+  );
 }
 function apiBasis(index, methodId, operation) {
   const m = index.apiMethods[methodId],
@@ -695,7 +725,9 @@ export function mergeReportUpdate(
         );
     index.executions[id] = { ...prior, ...fields };
     changed ||= Boolean(
-      old.executions[id] && fields.measurement && !prior.measurement,
+      old.executions[id] &&
+      ((fields.measurement && !prior.measurement) ||
+        (fields.peakWorkingSetPolicy && !prior.peakWorkingSetPolicy)),
     );
   }
   const roots = mapById(current.ontologies),
@@ -715,7 +747,8 @@ export function mergeReportUpdate(
             includesSourceObservation(
               old.sourceThroughLoad,
               c.sourceThroughLoad,
-            ),
+            ) &&
+            includesBenchmarkEvidence(old, c),
         ),
       ) &&
       !next.nativeObservation &&
@@ -756,21 +789,30 @@ export function mergeReportUpdate(
         ),
         prior = slots.get(key);
       if (prior?.executionId === c.executionId) {
+        const nextCase = { ...prior };
         if (
-          includesSourceObservation(
+          !includesSourceObservation(
             prior.sourceThroughLoad,
             c.sourceThroughLoad,
           )
-        )
+        ) {
+          assert.ok(
+            !prior.sourceThroughLoad,
+            "Conflicting source-through-load evidence for an existing execution",
+          );
+          nextCase.sourceThroughLoad = structuredClone(c.sourceThroughLoad);
+        }
+        for (const field of benchmarkEvidence) {
+          if (c[field] === undefined || same(prior[field], c[field])) continue;
+          assert.ok(
+            prior[field] === undefined,
+            "Conflicting benchmark evidence for an existing execution",
+          );
+          nextCase[field] = structuredClone(c[field]);
+        }
+        if (Object.keys(prior).length === Object.keys(nextCase).length)
           continue;
-        assert.ok(
-          !prior.sourceThroughLoad,
-          "Conflicting source-through-load evidence for an existing execution",
-        );
-        slots.set(key, {
-          ...prior,
-          sourceThroughLoad: structuredClone(c.sourceThroughLoad),
-        });
+        slots.set(key, nextCase);
         changed = true;
         continue;
       }

@@ -913,6 +913,7 @@ export function renderComparisonReport(
       ontologyResources(ont, true) +
       javaOntologyResources(nativeRoots, true) +
       sourceThroughLoadResources(ont, nativeSourceRoots) +
+      balancedTimingResources(ont) +
       "<h3>API execution time</h3>" +
       p(
         "All measured workloads include first use and warm operation times. Diagnostic rows participate in the all-workload summaries. Import-closure providers can return the same members while performing different work.",
@@ -931,6 +932,7 @@ export function renderComparisonReport(
       ontologySummary(ont, false) +
       ontologyResources(ont, false) +
       javaOntologyResources(nativeRoots, false) +
+      peakWorkingSetResources(ont) +
       "<h3>API process memory</h3>" +
       p(
         "API peaks cover first invocation after fixture setup. Peak growth is the change from the pre-invocation high-water mark. Diagnostic rows show the observed footprints, and warm timing-worker heap deltas keep their engine-specific meanings.",
@@ -997,6 +999,150 @@ const acquisitionLabels = {
   "public-load": "manager load",
 };
 
+const benchmarkVerdictLabels = {
+  "within-aim": "Within aim",
+  "above-aim": "Above aim",
+  uncertain: "Uncertain",
+  diagnostic: "Diagnostic",
+  missing: "Missing",
+  refused: "Refused",
+  "non-equivalent": "Non-equivalent",
+  "within-budget": "Within budget",
+  "above-budget": "Above budget",
+  unassessed: "Unassessed",
+};
+const exactRatioCell = (value) =>
+  Number.isFinite(value)
+    ? htmlCell(value, fmt(value, 3) + "×")
+    : ratioCell(null);
+
+function balancedTimingResources(ont) {
+  const selected = ont.filter(({ balancedTiming }) => balancedTiming);
+  if (!selected.length) return "";
+  const complete = count(
+    selected,
+    ({ balancedTiming }) => balancedTiming.analysis?.interval,
+  );
+  return (
+    "<h3>Balanced JS/JVM timing</h3>" +
+    p(
+      complete +
+        " of " +
+        selected.length +
+        " selected configurations have a complete paired interval. The 2× aim applies to individual eligible intervals.",
+    ) +
+    detailTable(
+      "ontology-balanced-timing",
+      "Paired warm source-through-load trials",
+      [
+        ...caseColumns,
+        n("Envelope"),
+        numeric("JS ÷ Java"),
+        numeric("95% lower"),
+        numeric("95% upper"),
+        n("Timing position"),
+        n("Worker evidence"),
+      ],
+      selected.map((r) => {
+        const {
+          status,
+          analysis,
+          envelope,
+          plannedWorkers,
+          observedWorkers,
+          completedWorkers,
+        } = r.balancedTiming;
+        const { estimate, lower, upper } = analysis?.interval ?? {};
+        const comparable = ["within-aim", "above-aim", "uncertain"].includes(
+          status,
+        );
+        return {
+          attrs: attributes({ ...r, comparable }, "balanced-timing"),
+          v: [
+            ...keyCells(r),
+            textCell(envelope?.name ?? "Unavailable"),
+            exactRatioCell(estimate),
+            exactRatioCell(lower),
+            exactRatioCell(upper),
+            textCell(benchmarkVerdictLabels[status]),
+            htmlCell(
+              completedWorkers,
+              p(
+                completedWorkers +
+                  " completed / " +
+                  observedWorkers +
+                  " observed / " +
+                  plannedWorkers +
+                  " planned",
+              ) + p(source(r, "Matched workers and block results")),
+            ),
+          ],
+        };
+      }),
+      "balanced JS/JVM timing",
+    )
+  );
+}
+
+function peakWorkingSetResources(ont) {
+  const selected = ont.filter(({ peakWorkingSet }) => peakWorkingSet);
+  if (!selected.length) return "";
+  const assessed = count(
+    selected,
+    ({ peakWorkingSet }) => peakWorkingSet.status !== "unassessed",
+  );
+  return (
+    "<h3>Cold peak working-set budget</h3>" +
+    p(
+      assessed +
+        " of " +
+        selected.length +
+        " selected configurations have a verdict. The ceiling applies to the unrounded ratio of cold-process medians.",
+    ) +
+    detailTable(
+      "ontology-peak-working-set-budget",
+      "Peak working-set budget by configuration",
+      [
+        ...caseColumns,
+        n("Envelope"),
+        numeric("Java peak, MiB"),
+        numeric("JS peak, MiB"),
+        numeric("JS ÷ Java"),
+        numeric("Ceiling"),
+        n("Memory verdict"),
+        n("Evidence"),
+      ],
+      selected.map((r) => {
+        const {
+          status,
+          envelope,
+          javaPeakBytes,
+          jsPeakBytes,
+          ratio,
+          maximumRatio,
+        } = r.peakWorkingSet;
+        return {
+          attrs: attributes(
+            { ...r, comparable: status !== "unassessed" },
+            "peak-working-set",
+          ),
+          v: [
+            ...keyCells(r),
+            textCell(envelope ?? "Unavailable"),
+            peakCell(javaPeakBytes),
+            peakCell(jsPeakBytes),
+            exactRatioCell(ratio),
+            exactRatioCell(maximumRatio),
+            textCell(benchmarkVerdictLabels[status]),
+            htmlCell(r.id, source(r, "Cold checkpoints and budget")),
+          ],
+        };
+      }),
+      "peak working-set budget",
+    )
+  );
+}
+
 function sourceTimingDetails(label, series) {
   if (!series?.transport) return p(label + " source measurements unavailable.");
   const { root, imports } = series.transport;
@@ -1004,6 +1150,8 @@ function sourceTimingDetails(label, series) {
     ([transport, documents]) =>
       documents.length + " " + sourceTransportLabels[transport].toLowerCase(),
   );
+  const duration = (nanos) =>
+    Number.isFinite(nanos) ? fmt(ms(nanos), 3) + " ms" : "unavailable";
   return (
     p(
       label +
@@ -1014,10 +1162,10 @@ function sourceTimingDetails(label, series) {
     p(
       label +
         " nested manager interval · " +
-        fmt(ms(series.coldManagerNs), 3) +
-        " ms cold, " +
-        fmt(ms(series.warmManagerNs), 3) +
-        " ms warm.",
+        duration(series.coldManagerNs) +
+        " cold, " +
+        duration(series.warmManagerNs) +
+        " warm.",
     ) +
     (series.complete
       ? ""

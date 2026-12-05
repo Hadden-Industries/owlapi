@@ -4,9 +4,10 @@ const mean = (values) =>
   values.reduce((sum, value) => sum + value, 0) / values.length;
 const variance = (values) => {
   if (values.length < 2) return 0;
-  const average = mean(values);
+  const origin = values[0];
+  const average = mean(values.map((value) => value - origin));
   return (
-    values.reduce((sum, value) => sum + (value - average) ** 2, 0) /
+    values.reduce((sum, value) => sum + (value - origin - average) ** 2, 0) /
     (values.length - 1)
   );
 };
@@ -130,7 +131,11 @@ const ratioBlock = ([a, b]) => ({
 });
 
 /** Analyze only the frozen block roster. A failed process never supplies a successful pair. */
-export function analyzeBalancedLoads(plan, samples) {
+export function analyzeBalancedLoads(
+  plan,
+  samples,
+  { sameInstalledSubject = false } = {},
+) {
   const slots = plan.roster.flat();
   const positions = new Map(slots.map((slot, index) => [slot.sampleId, index]));
   const byId = new Map();
@@ -184,6 +189,7 @@ export function analyzeBalancedLoads(plan, samples) {
     status:
       plan.mode === "confirmation" &&
       plan.kind === "js-js" &&
+      !sameInstalledSubject &&
       interval.upper < 1 &&
       !(sign.lower > 1)
         ? "speedup"
@@ -194,47 +200,94 @@ export function analyzeBalancedLoads(plan, samples) {
   };
 }
 
-function analyzePilot(plan, samples) {
-  const trials = [...samples.values()].map((sample) => sample[plan.metric]);
-  const logTrials = trials.map((values) => values.map(Math.log));
-  const tail = logTrials.map((values) => median(values.slice(-2)));
+function settleWarmups(trials, repetitions) {
+  const tail = trials.map((values) => Math.log(median(values.slice(-2))));
   const noise = Math.sqrt(
-    mean(logTrials.map((values) => variance(values.slice(-4)))),
+    mean(trials.map((values) => variance(values.slice(-4).map(Math.log)))),
   );
-  const warmups = Array.from(
-    { length: plan.repetitions - 3 },
+  const settled = Array.from(
+    { length: repetitions - 3 },
     (_, index) => index,
-  ).find(
+  ).filter(
     (index) =>
-      Math.abs(
-        median(
-          logTrials.map(
-            (values, i) => median(values.slice(index, index + 2)) - tail[i],
-          ),
+      median(
+        trials.map((values, i) =>
+          Math.abs(Math.log(median(values.slice(index, index + 2))) - tail[i]),
         ),
       ) <= noise,
   );
-  if (warmups === undefined) return { status: "warmup-unsettled", noise };
-  const live = (id) =>
-    samples.get(id)[plan.metric].slice(warmups).map(Math.log);
-  const iteration = mean([...samples.keys()].map((id) => variance(live(id))));
-  const differences = [];
-  const processes = [];
-  for (const slots of plan.roster) {
-    const [a, b] = ["A", "B"].map((variant) =>
+  return { settled, noise };
+}
+
+function medianDesignVariance(trials, available, repetitions, processes) {
+  const iterationMeans = [];
+  const processVariances = [];
+  const blockVariances = [];
+  // Every aligned iteration window and process group yields the same statistic
+  // as confirmation. Only between-block observations form a replicate series.
+  for (let iteration = 0; iteration <= available - repetitions; iteration++) {
+    const processMedians = trials.map((variants) =>
+      variants.map((values) =>
+        values.map((runs) =>
+          median(runs.slice(iteration, iteration + repetitions)),
+        ),
+      ),
+    );
+    const processMeans = [];
+    for (
+      let process = 0;
+      process <= trials[0][0].length - processes;
+      process++
+    ) {
+      const differences = processMedians.map(([a, b]) =>
+        Math.log(
+          median(b.slice(process, process + processes)) /
+            median(a.slice(process, process + processes)),
+        ),
+      );
+      processMeans.push(mean(differences));
+      blockVariances.push(variance(differences));
+    }
+    iterationMeans.push(mean(processMeans));
+    processVariances.push(variance(processMeans));
+  }
+  return {
+    iteration: variance(iterationMeans),
+    process: mean(processVariances),
+    block: mean(blockVariances),
+  };
+}
+
+function analyzePilot(plan, samples) {
+  const trials = plan.roster.map((slots) =>
+    ["A", "B"].map((variant) =>
       slots
         .filter((slot) => slot.variant === variant)
-        .map(({ sampleId }) => mean(live(sampleId))),
-    );
-    processes.push(variance(a), variance(b));
-    differences.push(mean(b) - mean(a));
-  }
+        .map(({ sampleId }) => samples.get(sampleId)[plan.metric]),
+    ),
+  );
+  const perVariant = [0, 1].map((variant) =>
+    settleWarmups(
+      trials.flatMap((block) => block[variant]),
+      plan.repetitions,
+    ),
+  );
+  const [a, b] = perVariant;
+  const warmupsByVariant = { A: a.settled[0] ?? null, B: b.settled[0] ?? null };
+  const noiseByVariant = { A: a.noise, B: b.noise };
+  const noise = Math.max(a.noise, b.noise);
+  // Existing protocols use one count. Require both variants to settle there.
+  const warmups = a.settled.find((count) => b.settled.includes(count));
+  if (warmups === undefined)
+    return {
+      status: "warmup-unsettled",
+      warmupsByVariant,
+      noiseByVariant,
+      noise,
+    };
   const available = plan.repetitions - warmups;
-  const process = Math.max(0, mean(processes) - iteration / available);
-  const block = Math.max(
-    0,
-    variance(differences) -
-      (2 * (process + iteration / available)) / plan.processes,
+  const warmed = trials.map((variants) =>
+    variants.map((values) => values.map((runs) => runs.slice(warmups))),
   );
   const durations = [...samples.values()].map((sample) =>
     Math.max(
@@ -246,27 +299,35 @@ function analyzePilot(plan, samples) {
     ),
   );
   const startup = median(durations);
-  const costPerIteration = median(trials.flat());
+  const costPerIteration = median(warmed.flat(3));
   let preferred;
   for (let repetitions = 4; repetitions <= available; repetitions++) {
     for (let processes = 1; processes <= plan.processes; processes++) {
+      const components = medianDesignVariance(
+        warmed,
+        available,
+        repetitions,
+        processes,
+      );
       const sigma = Math.sqrt(
-        block + (2 * (process + iteration / repetitions)) / processes,
+        components.block + components.process + components.iteration,
       );
       const cost =
         2 * processes * (startup + (warmups + repetitions) * costPerIteration);
       const score = sigma ** 2 * cost;
       if (!preferred || score < preferred.score)
-        preferred = { repetitions, processes, sigma, score };
+        preferred = { repetitions, processes, sigma, score, components };
     }
   }
   return {
     ...plannedBlockCount(preferred.sigma, plan.delta, plan.maxBlocks),
     warmups,
+    warmupsByVariant,
     repetitions: preferred.repetitions,
     processes: preferred.processes,
     sigma: preferred.sigma,
-    components: { iteration, process, block },
+    components: preferred.components,
     noise,
+    noiseByVariant,
   };
 }

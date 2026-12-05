@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { lstat, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { comparisonIdentity, sha256 } from "./comparison-evidence.mjs";
+import { assessCampaignMeasurement } from "./comparison-measurement.mjs";
 import {
   projectApiWorkload,
   projectOntologyObservation,
+  projectBalancedReportObservation,
   readReportFile,
 } from "./comparison-report-evidence.mjs";
 
@@ -66,12 +68,17 @@ export async function readVerifiedReportAttempt(directory) {
     [...attempt.required].sort(),
     "Incomplete attempt selection",
   );
-  if (proof.measurement)
+  if (proof.measurement) {
+    assert.ok(
+      protocols.measurement,
+      "Host disposition has no attested measurement plan",
+    );
     assert.equal(
       proof.measurement.hostEvidenceSha256,
       report.measurementHostSha256,
       "The verified host evidence differs from the original run",
     );
+  }
   for (const entry of cases.values()) {
     const witness = verified.get(entry.caseId);
     assert.ok(witness, "Unverified report case");
@@ -79,7 +86,100 @@ export async function readVerifiedReportAttempt(directory) {
     assert.equal(witness.status, entry.status);
     assert.deepEqual(witness.measures, entry.measures);
   }
-  return { directory, attempt, cases, measurement: proof.measurement };
+  const balanced = proof.balanced;
+  const peakWorkingSet = proof.peakWorkingSet;
+  if (balanced) {
+    assert.ok(
+      cases.has(balanced.caseId),
+      "Balanced analysis is outside the verified case roster",
+    );
+    assert.equal(balanced.mode, protocols.balanced?.plan?.mode);
+  }
+  if (peakWorkingSet !== undefined) {
+    assert.ok(
+      protocols.sourceThroughLoad &&
+        peakWorkingSet &&
+        !Array.isArray(peakWorkingSet) &&
+        typeof peakWorkingSet === "object",
+      "Peak working-set verdicts require an attested source-through-load attempt",
+    );
+    assert.ok(
+      Object.keys(peakWorkingSet).every((caseId) => cases.has(caseId)),
+      "A memory verdict is outside the verified case roster",
+    );
+  }
+  let admissionBudgetMiB;
+  if (protocols.measurement) {
+    const plan = protocols.measurement;
+    const seal = await readReportFile(directory, "measurement-host.json");
+    const samples = [];
+    for (const { caseId, sampleId } of plan.roster) {
+      assert.match(caseId, /^[a-f0-9]{64}$/u);
+      assert.match(sampleId, /^[a-z0-9-]+$/u);
+      assert.ok(
+        cases.has(caseId),
+        "Measurement worker is outside the verified case roster",
+      );
+      try {
+        const sample = await readReportFile(
+          join(directory, caseId),
+          sampleId + "-observed.json",
+        );
+        assert.equal(sample.caseId, caseId);
+        assert.equal(sample.sampleId, sampleId);
+        if (protocols.sourceThroughLoad)
+          assert.ok(
+            sample.sample,
+            "Source-through-load measurement has no attested worker sample",
+          );
+        if (sample.sample) {
+          assert.equal(comparisonIdentity(sample.sample), sample.sampleSha256);
+          for (const field of [
+            "caseId",
+            "executionId",
+            "sampleId",
+            "status",
+            "workerWindow",
+          ])
+            assert.deepEqual(
+              sample[field],
+              sample.sample[field],
+              "Worker receipt differs from the attested sample",
+            );
+        }
+        samples.push(sample);
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+      }
+    }
+    const rebuilt = assessCampaignMeasurement({
+      executionId: attempt.executionId,
+      plan,
+      seal,
+      samples,
+      pairedWork: [...verified.values()].every(
+        ({ status, measures }) =>
+          status === "passed" && measures.performance === "qualified",
+      ),
+    });
+    assert.deepEqual(
+      proof.measurement,
+      rebuilt,
+      "Host disposition differs from the original observations",
+    );
+    admissionBudgetMiB = seal.original.observations.find(
+      ({ kind, status }) => kind === "admission" && status === "admitted",
+    )?.budgetMiB;
+  }
+  return {
+    directory,
+    attempt,
+    cases,
+    measurement: proof.measurement,
+    balanced,
+    peakWorkingSet,
+    admissionBudgetMiB,
+  };
 }
 
 /** Convert an already verified ontology attempt to observed facts. Source files stay in the attempt. */
@@ -145,7 +245,7 @@ export async function readOntologyReportObservation(
     assert.equal(paired.caseId, caseId);
     assert.equal(paired.executionId, result.executionId);
   }
-  return projectOntologyObservation({
+  const projected = projectOntologyObservation({
     definition,
     result,
     js,
@@ -155,6 +255,18 @@ export async function readOntologyReportObservation(
     subject,
     series,
   });
+  const plan = run.attempt.protocols.balanced?.plan;
+  if (plan?.kind === "js-java")
+    projected.observation.balancedTiming = projectBalancedReportObservation({
+      plan,
+      samples: performance?.balanced?.samples ?? [],
+      proof: run.balanced?.caseId === caseId ? run.balanced : null,
+      protocol: run.attempt.protocols,
+      measurement: run.measurement,
+      observation: projected.observation,
+      definition,
+    });
+  return projected;
 }
 
 /** Join actual API timing, memory and semantic observations by their independently verified identity. */

@@ -494,6 +494,7 @@ async function sampleLoad(
         ...recordedLimits,
         wallNanos,
         refusalNanos,
+        ...(!sourceClock && request.sourceTransport ? { sourceTransport } : {}),
         ...clockObservation,
         networkAttempts: networkRequests.length,
       });
@@ -521,7 +522,9 @@ async function sampleLoad(
       networkAttempts: networkRequests.length,
       ...recordedLimits,
       ...(witness ? { witness } : {}),
-      ...(witness && !sourceClock ? { sourceTransport } : {}),
+      ...(!sourceClock && (witness || request.sourceTransport)
+        ? { sourceTransport }
+        : {}),
       ...clockObservation,
       ...(allocationProfile ? { allocationProfile } : {}),
       ...(loadSequences ? { loadSequences } : {}),
@@ -771,6 +774,14 @@ async function observe(request, directory) {
   };
   const openDocument = async (document) => {
     const { format, mime } = comparisonSyntaxes[document.syntax];
+    if (format === null) {
+      const error = new Error(
+        "No public JavaScript format for " + document.syntax,
+      );
+      error.code = "UNSUPPORTED_SYNTAX";
+      error.reason = "NO_PUBLIC_JS_FORMAT";
+      throw error;
+    }
     if (usesByteStream(document)) {
       return new api.StreamDocumentSource(
         async function* (signal) {
