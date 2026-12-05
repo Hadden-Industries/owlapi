@@ -583,8 +583,11 @@ export class OWLDataFactory {
     );
   }
 
-  getOWLDeclarationAxiom(entity, annotations = []) {
-    const normalizedAnnotations = normalizeAnnotations(annotations);
+  getOWLDeclarationAxiom(entity, annotations = EMPTY_ANNOTATIONS) {
+    const normalizedAnnotations =
+      annotations === EMPTY_ANNOTATIONS
+        ? EMPTY_ANNOTATIONS
+        : normalizeAnnotations(annotations);
     const normalizedEntity = requireKind(entity, ENTITY_KINDS, "entity");
     return createStructuralDeclaration(normalizedEntity, normalizedAnnotations);
   }
@@ -1326,7 +1329,12 @@ export class OWLDataFactory {
     );
   }
 
-  getOWLAnnotationAssertionAxiom(property, subject, value, annotations = []) {
+  getOWLAnnotationAssertionAxiom(
+    property,
+    subject,
+    value,
+    annotations = EMPTY_ANNOTATIONS,
+  ) {
     return this.#createPropertyAssertion(
       OWLObjectKind.ANNOTATION_ASSERTION_AXIOM,
       property,

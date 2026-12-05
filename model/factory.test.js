@@ -220,6 +220,40 @@ describe("OWLDataFactory", () => {
     );
   });
 
+  it("uses the canonical empty annotations and still validates supplied iterables", () => {
+    const factory = new OWLDataFactory();
+    const iri = IRI.create("urn:annotation-default:class");
+    const cls = factory.getOWLClass(iri);
+    const label = factory.getRDFSLabel();
+    const literal = factory.getOWLLiteral("class");
+
+    for (const createAxiom of [
+      (...annotations) => factory.getOWLDeclarationAxiom(cls, ...annotations),
+      (...annotations) =>
+        factory.getOWLAnnotationAssertionAxiom(
+          label,
+          iri,
+          literal,
+          ...annotations,
+        ),
+    ]) {
+      const omitted = createAxiom();
+      let iterations = 0;
+      const supplied = createAxiom({
+        [Symbol.iterator]() {
+          iterations++;
+          return [][Symbol.iterator]();
+        },
+      });
+
+      expect(iterations).toBe(1);
+      expect(omitted.annotations).toBe(supplied.annotations);
+      expect(Object.isFrozen(omitted.annotations)).toBe(true);
+      expect(omitted.structuralKey()).toBe(supplied.structuralKey());
+      expect(() => createAxiom(new Set([literal]))).toThrow(TypeError);
+    }
+  });
+
   it("represents a literal datatype as an OWLDatatype entity", () => {
     const factory = new OWLDataFactory();
     const datatypeIri = IRI.create("http://www.w3.org/2001/XMLSchema#integer");
