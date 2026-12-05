@@ -4,9 +4,77 @@ import {
   rdfDatasetFactory,
 } from "../rdfjs/environment.js";
 import { createRdfReadView } from "./rdfReadView.js";
+import { CompactRdfGraph } from "../rdfjs/compactRdfGraph.js";
+import { RDF_VOCABULARY } from "../rdfjs/vocabulary.js";
 
 const named = (value) => factory.namedNode(`urn:${value}`);
 const execution = () => ({ check: jest.fn() });
+
+test("indexed prepared reads preserve each traversal order and skipped-row checkpoints", () => {
+  const type = factory.namedNode(RDF_VOCABULARY.type);
+  const header = named("header");
+  const selected = named("selected");
+  const clauses = [
+    factory.quad(named("a"), named("unrelated"), named("o")),
+    factory.quad(named("b"), type, header),
+    factory.quad(named("c"), type, header),
+    factory.quad(named("a"), named("reference"), named("c")),
+    factory.quad(named("d"), selected, named("o")),
+  ];
+  const native = rdfDatasetFactory.dataset(clauses);
+  const packed = new CompactRdfGraph();
+  for (const quad of clauses) packed.add(quad);
+  packed.seal();
+  const statementAt = jest.spyOn(packed, "statementAt");
+  const subjects = (quads) =>
+    [...quads].map((quad) => quad?.subject.value ?? "checkpoint");
+  const filter = (quad) =>
+    quad.predicate.equals(type) && quad.object.equals(header);
+  const authored = [...native].filter(filter);
+  const replayed = [...native.match()].filter(filter);
+  expect(subjects(authored)).toEqual(["urn:b", "urn:c"]);
+  expect(subjects(replayed)).toEqual(["urn:c", "urn:b"]);
+
+  for (const input of [packed, native]) {
+    const read = createRdfReadView(
+      input,
+      execution(),
+      true,
+      new Set([header.value]),
+    );
+    const selection = { typeValues: [header.value] };
+    expect(subjects(read.indexedQuads(selection))).toEqual(subjects(authored));
+    expect(subjects(read.indexedQuads({ ...selection, replay: true }))).toEqual(
+      subjects(replayed),
+    );
+    expect(
+      subjects(
+        read.indexedQuads({
+          ...selection,
+          predicates: [selected.value],
+          interval: 2,
+          checkBefore: true,
+        }),
+      ),
+    ).toEqual(["checkpoint", "urn:b", "checkpoint", "urn:c", "urn:d"]);
+    expect(
+      subjects(
+        read.indexedQuads({
+          predicates: [selected.value],
+          interval: 1,
+        }),
+      ),
+    ).toEqual([
+      "checkpoint",
+      "checkpoint",
+      "checkpoint",
+      "checkpoint",
+      "urn:d",
+      "checkpoint",
+    ]);
+  }
+  expect(statementAt).toHaveBeenCalledTimes(8);
+});
 
 test("read queries preserve both native iteration orders without repeated datasets", () => {
   // A predicate can first occur as an object: rematerialization can change order.

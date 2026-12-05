@@ -86,6 +86,7 @@ export class CompactRdfGraph {
   #orders;
   #ranks;
   #replay;
+  #replayRanks;
   #matchRanks;
   #matchTerms;
 
@@ -380,7 +381,7 @@ export class CompactRdfGraph {
       this.#graphRanks =
       this.#graphRanges =
         undefined;
-    this.#orders = this.#ranks = this.#replay = undefined;
+    this.#orders = this.#ranks = this.#replay = this.#replayRanks = undefined;
     this.#matchRanks = this.#matchTerms = undefined;
     this.#rowCount = 0;
   }
@@ -501,8 +502,46 @@ export class CompactRdfGraph {
     return (this.#replay ??= this.#sort(
       this.#orders[0],
       this.#columns(0),
-      this.#projectRanks(this.#orders[0]),
+      this.#wholeMatchRanks(),
     ));
+  }
+
+  #wholeMatchRanks() {
+    return (this.#replayRanks ??= this.#projectRanks(this.#orders[0]));
+  }
+
+  /** Resolve a provider-order position to its stable physical row ID. */
+  providerRowAt(position) {
+    return this.#orders[0][position];
+  }
+
+  /**
+   * Order selected provider positions as a filtered whole-graph match.
+   * Unselected rows contribute term ranks, so a bound match cannot substitute.
+   */
+  sortProviderPositionsInReplayOrder(positions) {
+    if (positions.length < 2) return positions;
+    const ranks = this.#wholeMatchRanks();
+    return positions.slice().sort((left, right) => {
+      const a = this.providerRowAt(left);
+      const b = this.providerRowAt(right);
+      return this.#compareRankedRows(a, b, (id) => ranks[id]);
+    });
+  }
+
+  #compareRankedRows(left, right, rankOf) {
+    if (this.#graphRanks) {
+      const difference =
+        this.#graphRanks.get(this.#term(left, 3)) -
+        this.#graphRanks.get(this.#term(right, 3));
+      if (difference) return difference;
+    }
+    for (let column = 0; column < width; column += 1) {
+      const difference =
+        rankOf(this.#term(left, column)) - rankOf(this.#term(right, column));
+      if (difference) return difference;
+    }
+    return 0;
   }
 
   *statements(replay = false) {
@@ -512,48 +551,61 @@ export class CompactRdfGraph {
 
   #matchedOrder(rows) {
     if (rows.length < 2) return rows;
-    let rankOf;
+    let rankOf, assignRank;
     if (this.#terms.length <= maxDenseMatchTerms) {
       const ranks = (this.#matchRanks ??= new Uint32Array(this.#terms.length));
       const terms = (this.#matchTerms ??= new Uint32Array(this.#terms.length));
       // A rank belongs to this match only if its inverse points back to the term.
       // Resetting the populated length starts a new ordering without clearing either array.
       let used = 0;
-      for (const row of rows) {
-        for (let column = 0; column < width; column += 1) {
-          const term = this.#term(row, column);
-          const rank = ranks[term];
-          if (rank >= used || terms[rank] !== term) {
-            terms[used] = term;
-            ranks[term] = used++;
-          }
+      assignRank = (term) => {
+        const rank = ranks[term];
+        if (rank >= used || terms[rank] !== term) {
+          terms[used] = term;
+          ranks[term] = used++;
         }
-      }
+        return ranks[term];
+      };
       rankOf = (term) => ranks[term];
     } else {
       const ranks = new Map();
-      for (const row of rows) {
-        for (let column = 0; column < width; column += 1) {
-          const term = this.#term(row, column);
-          if (!ranks.has(term)) ranks.set(term, ranks.size);
-        }
-      }
+      assignRank = (term) => {
+        let rank = ranks.get(term);
+        if (rank === undefined) ranks.set(term, (rank = ranks.size));
+        return rank;
+      };
       rankOf = (term) => ranks.get(term);
     }
-    return rows.slice().sort((left, right) => {
-      if (this.#graphRanks) {
-        const difference =
-          this.#graphRanks.get(this.#term(left, 3)) -
-          this.#graphRanks.get(this.#term(right, 3));
-        if (difference) return difference;
+    // Ranks never change once assigned. Check whether each new tuple still
+    // follows the previous one while assigning ranks, and sort only on an
+    // inversion. Subject and exact-graph queries often arrive in replay order.
+    let ordered = true;
+    let previousSubject = 0,
+      previousPredicate = 0,
+      previousObject = 0;
+    let previousGraph = 0;
+    for (const row of rows) {
+      const subject = assignRank(this.#term(row, 0));
+      const predicate = assignRank(this.#term(row, 1));
+      const object = assignRank(this.#term(row, 2));
+      if (ordered) {
+        const graph = this.#graphRanks?.get(this.#term(row, 3)) ?? 0;
+        ordered =
+          (graph - previousGraph ||
+            subject - previousSubject ||
+            predicate - previousPredicate ||
+            object - previousObject) >= 0;
+        previousGraph = graph;
+        previousSubject = subject;
+        previousPredicate = predicate;
+        previousObject = object;
       }
-      for (let column = 0; column < width; column += 1) {
-        const difference =
-          rankOf(this.#term(left, column)) - rankOf(this.#term(right, column));
-        if (difference !== 0) return difference;
-      }
-      return 0;
-    });
+    }
+    return ordered
+      ? rows
+      : rows
+          .slice()
+          .sort((left, right) => this.#compareRankedRows(left, right, rankOf));
   }
 
   #matchedRows(subject, predicate, object, graph) {

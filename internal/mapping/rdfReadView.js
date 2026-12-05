@@ -1,7 +1,68 @@
 import { rdfDataFactory, rdfDatasetFactory } from "../rdfjs/environment.js";
 import { isCompactRdfGraph } from "../rdfjs/compactRdfGraph.js";
+import { RDF_VOCABULARY } from "../rdfjs/vocabulary.js";
 
 const empty = Object.freeze([]);
+
+// Positions retain the provider's traversal order and can be replayed without
+// materializing statements. Only type objects used by reconstruction need a
+// second entry. Their lexical values also support legacy compatible recovery.
+function createDispatchIndex(indexedTypeValues) {
+  const byPredicate = new Map(),
+    byTypeValue = new Map();
+  const append = (index, key, position) => {
+    let positions = index.get(key);
+    if (!positions) index.set(key, (positions = []));
+    positions.push(position);
+  };
+  return {
+    add(position, predicate, typeValue) {
+      append(byPredicate, predicate, position);
+      if (indexedTypeValues.has(typeValue))
+        append(byTypeValue, typeValue, position);
+    },
+    positions(predicates, typeValues, predicateFilter) {
+      const groups = [];
+      let allTypes = false;
+      for (const predicate of predicates) {
+        allTypes ||= predicate === RDF_VOCABULARY.type;
+        const positions = byPredicate.get(predicate);
+        if (positions) groups.push(positions);
+      }
+      if (predicateFilter) {
+        for (const [predicate, positions] of byPredicate)
+          if (predicateFilter(predicate)) groups.push(positions);
+      }
+      if (!allTypes) {
+        for (const value of typeValues) {
+          const positions = byTypeValue.get(value);
+          if (positions) groups.push(positions);
+        }
+      }
+      if (groups.length < 2) return groups[0] ?? empty;
+      return groups.flat().sort((left, right) => left - right);
+    },
+  };
+}
+
+/**
+ * Replay old cooperation points even when a filtered pass skips statements.
+ * The marker is distinct from a statement, and no skipped row is decoded.
+ */
+function* selectedQuads(positions, statementAt, size, interval, checkBefore) {
+  let checkpoint = interval ? interval - 1 : Infinity;
+  for (const position of positions) {
+    while (checkpoint < position || (checkBefore && checkpoint === position)) {
+      yield undefined;
+      checkpoint += interval;
+    }
+    yield statementAt(position);
+  }
+  while (checkpoint < size) {
+    yield undefined;
+    checkpoint += interval;
+  }
+}
 
 // Reconstruction often needs only cardinality or the first matching row.
 // Keep identifiers until a caller actually requests an RDF statement.
@@ -149,22 +210,77 @@ export function createRdfReadView(
   dataset,
   execution,
   nativeProjection = false,
+  indexedTypeValues,
 ) {
   function collect(values, observe) {
     execution.check();
     const result = [];
     for (const quad of values) {
       execution.check();
-      observe?.(quad);
+      observe?.(quad, result.length);
       result.push(quad);
     }
     execution.check();
     return Object.freeze(result);
   }
   if (isCompactRdfGraph(dataset)) {
+    const dispatch = indexedTypeValues
+      ? createDispatchIndex(indexedTypeValues)
+      : undefined;
+    if (dispatch) {
+      const typeId = dataset.namedNodeId(RDF_VOCABULARY.type);
+      for (let position = 0; position < dataset.size; position += 1) {
+        execution.check();
+        const row = dataset.providerRowAt(position);
+        const predicate = dataset.rowTermId(row, 1);
+        dispatch.add(
+          position,
+          dataset.termById(predicate).value,
+          predicate === typeId
+            ? dataset.termById(dataset.rowTermId(row, 2)).value
+            : undefined,
+        );
+      }
+      execution.check();
+    }
+    const providerStatement = (position) =>
+      dataset.statementAt(dataset.providerRowAt(position));
     return Object.freeze({
       quads: { [Symbol.iterator]: () => dataset.statements() },
       matchedQuads: () => dataset.statements(true),
+      /**
+       * Filter in provider order, or in whole-graph match order when requested.
+       * Only provider-order consumers use checkpoint markers.
+       */
+      indexedQuads({
+        predicates = empty,
+        typeValues = empty,
+        predicateFilter,
+        replay = false,
+        interval = 0,
+        checkBefore = false,
+      }) {
+        const positions = dispatch.positions(
+          predicates,
+          typeValues,
+          predicateFilter,
+        );
+        return selectedQuads(
+          replay
+            ? dataset.sortProviderPositionsInReplayOrder(positions)
+            : positions,
+          providerStatement,
+          dataset.size,
+          interval,
+          checkBefore,
+        );
+      },
+      *unconsumedQuads(marks) {
+        for (let position = 0; position < dataset.size; position += 1) {
+          const row = dataset.providerRowAt(position);
+          if (!marks[row]) yield dataset.statementAt(row);
+        }
+      },
       rowOf: (quad) => dataset.rowOf(quad),
       createRowMarks: () => dataset.createRowMarks(),
       termId: (term) => dataset.termId(term),
@@ -264,10 +380,29 @@ export function createRdfReadView(
       };
   // Classify under the existing per-quad deadline/cancellation checkpoints,
   // rather than adding an unchecked pass over the complete dataset.
-  const quads = collect(dataset, observe);
+  const dispatch = indexedTypeValues
+    ? createDispatchIndex(indexedTypeValues)
+    : undefined;
+  const observeDispatch = (index, quad, position) => {
+    const predicate = quad.predicate.value;
+    index.add(
+      position,
+      predicate,
+      predicate === RDF_VOCABULARY.type ? quad.object.value : undefined,
+    );
+  };
+  const quads = collect(
+    dataset,
+    dispatch
+      ? (quad, position) => {
+          observe?.(quad);
+          observeDispatch(dispatch, quad, position);
+        }
+      : observe,
+  );
   const subjects = new Map();
-  let matched;
-  return Object.freeze({
+  let matched, matchedDispatch;
+  const view = Object.freeze({
     quads,
     matchedQuads() {
       execution.check();
@@ -320,8 +455,35 @@ export function createRdfReadView(
       } else {
         ordered = dataset.match(null, null, null, null);
       }
-      matched = collect(ordered);
+      const index = indexedTypeValues
+        ? createDispatchIndex(indexedTypeValues)
+        : undefined;
+      matched = collect(
+        ordered,
+        index
+          ? (quad, position) => observeDispatch(index, quad, position)
+          : undefined,
+      );
+      matchedDispatch = index;
       return matched;
+    },
+    indexedQuads({
+      predicates = empty,
+      typeValues = empty,
+      predicateFilter,
+      replay = false,
+      interval = 0,
+      checkBefore = false,
+    }) {
+      const statements = replay ? view.matchedQuads() : quads;
+      const index = replay ? matchedDispatch : dispatch;
+      return selectedQuads(
+        index.positions(predicates, typeValues, predicateFilter),
+        (position) => statements[position],
+        statements.length,
+        interval,
+        checkBefore,
+      );
     },
     outgoing(subject, predicate) {
       execution.check();
@@ -401,4 +563,5 @@ export function createRdfReadView(
           : (entry.predicates.get(predicate) ?? empty);
     },
   });
+  return view;
 }
