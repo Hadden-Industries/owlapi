@@ -65,6 +65,11 @@ export function currentReportTree(repository) {
   return row ? row.split(/\s+/u)[2] : null;
 }
 
+/** Resolve the effective Git subject before the native launcher starts. */
+export function currentComparisonRevision(repository) {
+  return git(repository, ["rev-parse", "HEAD"]).trim();
+}
+
 /** Identify repeat acquisitions within one campaign without publishing a machine identifier. */
 async function campaignMeasurementHost(workspace) {
   const facts = {
@@ -217,7 +222,7 @@ export async function campaignEnvironment(request, environment, repository) {
     workspace,
     "Campaign workspace must be a real directory",
   );
-  const head = git(repository, ["rev-parse", "HEAD"]).trim();
+  const head = currentComparisonRevision(repository);
   const commit = environment.campaignRevision ?? head;
   assert.match(commit, keyPattern);
   options.campaignRevision = commit;

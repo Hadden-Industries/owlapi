@@ -34,6 +34,16 @@ const counter = (value) => Number.isSafeInteger(value) && value >= 0;
 const percentage = (value) =>
   Number.isFinite(value) && value >= 0 && value <= 100;
 const workerKey = ({ caseId, sampleId }) => `${caseId}/${sampleId}`;
+const monitoredProducers = new Set([
+  "codex",
+  "git",
+  "java",
+  "javac",
+  "msbuild",
+  "node",
+  "rg",
+  "searchindexer",
+]);
 
 function declaresPerformanceAffinity(processor) {
   const { appliedMask, coreClasses } = processor ?? {};
@@ -65,6 +75,7 @@ function declaresPerformanceAffinity(processor) {
 }
 
 function completeTelemetry(event, classes) {
+  const activity = event.producers?.activity;
   return (
     counter(event.availableRamBytes) &&
     counter(event.commitHeadroomBytes) &&
@@ -77,8 +88,17 @@ function completeTelemetry(event, classes) {
       ),
     ) &&
     event.producers?.coverage === "known" &&
-    Array.isArray(event.producers.activity) &&
-    event.producers.activity.every((producer) => producer.unknown === 0)
+    Array.isArray(activity) &&
+    activity.length === monitoredProducers.size &&
+    new Set(activity.map(({ name }) => name)).size ===
+      monitoredProducers.size &&
+    activity.every(
+      ({ name, unknown, active, present }) =>
+        monitoredProducers.has(name) &&
+        unknown === 0 &&
+        counter(active) &&
+        counter(present),
+    )
   );
 }
 
@@ -90,12 +110,9 @@ function checkWindowsHost(plan, windows, host) {
     return "host-observation-unavailable";
   if (admission.status === "refused")
     return admission.reason ?? "native-refusal";
-  if (
-    final?.kind !== "final" ||
-    final.status !== "exited" ||
-    final.exitCode !== 0
-  )
-    return "launcher-did-not-settle";
+  if (final?.kind !== "final") return "launcher-did-not-settle";
+  if (final.status !== "exited" || final.exitCode !== 0)
+    return final.reason ?? "launcher-did-not-settle";
   const processor = admission.processor;
   if (processor?.classification === "includes-efficiency")
     return "efficiency-core-affinity";
@@ -119,6 +136,8 @@ function checkWindowsHost(plan, windows, host) {
     return "monitored-producer-overlap";
   if (!plan.reservedHost) return "host-window-unreserved";
   const points = events.slice(2);
+  if (points.some(({ producers }) => producers?.coverage === "snapshot"))
+    return "process-event-coverage-unavailable";
   if (
     points.length < 2 ||
     start.intervalMs !== 1000 ||

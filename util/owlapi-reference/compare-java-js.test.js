@@ -135,7 +135,16 @@ test("native host, worker roster and collector gaps govern timing eligibility", 
     },
     producers: {
       coverage: "known",
-      activity: [{ name: "archive", active: 0, unknown: 0 }],
+      activity: [
+        "codex",
+        "git",
+        "java",
+        "javac",
+        "msbuild",
+        "node",
+        "rg",
+        "searchindexer",
+      ].map((name) => ({ name, present: 0, active: 0, unknown: 0 })),
     },
     ...details,
   });
@@ -187,6 +196,15 @@ test("native host, worker roster and collector gaps govern timing eligibility", 
   concurrent[2].producers.activity[0].active = 1;
   expect(evaluate({ observations: concurrent }).reasons).toContain(
     "monitored-producer-overlap",
+  );
+  const incompleteCoverage = structuredClone(events);
+  incompleteCoverage[2].producers.activity.pop();
+  expect(evaluate({ observations: incompleteCoverage }).reasons).toContain(
+    "host-telemetry-incomplete",
+  );
+  incompleteCoverage[2].producers.coverage = "snapshot";
+  expect(evaluate({ observations: incompleteCoverage }).reasons).toContain(
+    "process-event-coverage-unavailable",
   );
   const forced = structuredClone(events);
   forced[1].processor.appliedMask = "0xf";

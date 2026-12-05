@@ -146,7 +146,7 @@ export const measureRepositoryEvidence = async ({
   return measureArchiveInventories(records);
 };
 
-export const verifyRepositoryEvidence = async ({
+const verifyEvidenceUnderLock = async ({
   repositoryRoot = DEFAULT_REPOSITORY_ROOT,
   schemaPath = resolve(
     DEFAULT_REPOSITORY_ROOT,
@@ -188,6 +188,9 @@ export const verifyRepositoryEvidence = async ({
   return summary;
 };
 
+export const verifyRepositoryEvidence = (options) =>
+  withComparisonHostProducerLock(() => verifyEvidenceUnderLock(options));
+
 const isMain =
   process.argv[1] !== undefined &&
   resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
@@ -196,7 +199,7 @@ if (isMain) {
   try {
     parseVerifierArguments(process.argv.slice(2));
     await withComparisonHostProducerLock(async () => {
-      const summary = await verifyRepositoryEvidence();
+      const summary = await verifyEvidenceUnderLock();
       const measurements = await measureRepositoryEvidence();
       process.stdout.write(
         stableJson({ status: "VERIFIED", summary, measurements }),

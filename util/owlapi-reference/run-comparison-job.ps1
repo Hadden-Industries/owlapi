@@ -6,7 +6,8 @@ param(
     [ValidateRange(256, 65536)][int] $BudgetMiB = 3072,
     [ValidateRange(0, 65535)][int] $NodeHeapMiB = 0,
     [ValidateRange(0, 86400)][int] $MaxSeconds = 0,
-    [switch] $ExposeGc
+    [switch] $ExposeGc,
+    [string] $HostObservationPath
 )
 
 $ErrorActionPreference = 'Stop'
@@ -15,6 +16,26 @@ foreach ($file in @($NodeExecutable, $Worker, $RequestFile)) {
     if (![IO.Path]::IsPathRooted($file) -or ![IO.File]::Exists($file) -or $file.Contains('"')) {
         throw 'Comparison memory protection requires ordinary absolute executable and input paths.'
     }
+}
+if ($PSBoundParameters.ContainsKey('HostObservationPath')) {
+    # Unlike IsPathRooted, this also rejects drive-relative and root-relative
+    # paths. Exclude device paths, alternate streams, and Windows name aliases.
+    if ($HostObservationPath -match '^[A-Za-z]:[\\/]') {
+        $relativeTarget = $HostObservationPath.Substring(3)
+    } elseif ($HostObservationPath -match '^\\\\[^.\\/][^\\/]*[\\/][^\\/]+[\\/]') {
+        $relativeTarget = $HostObservationPath.Substring(2)
+    } else {
+        throw 'HostObservationPath must name an ordinary absolute file.'
+    }
+    foreach ($component in ($relativeTarget -split '[\\/]')) {
+        if (!$component -or $component -match '[<>:"|?*\x00-\x1F]|[. ]$' -or
+            $component -match '^(CON|CONIN\$|CONOUT\$|PRN|AUX|NUL|COM[1-9\u00b9\u00b2\u00b3]|LPT[1-9\u00b9\u00b2\u00b3])(?:\.|$)') {
+            throw 'HostObservationPath must name an ordinary absolute file.'
+        }
+    }
+    $observationPath = [IO.Path]::GetFullPath($HostObservationPath)
+} else {
+    $observationPath = Join-Path ([IO.Path]::GetDirectoryName($RequestFile)) 'host-observations.jsonl'
 }
 
 Add-Type -TypeDefinition @'
@@ -325,7 +346,7 @@ public static class OwlApiComparisonJob {
 
     public static ProducerObservation SampleProducers() {
         var activity = producerNames.ToDictionary(name => name, name => new ProducerActivity { name = name }, StringComparer.OrdinalIgnoreCase);
-        var result = new ProducerObservation { coverage = "known", activity = producerNames.Select(name => activity[name]).ToArray() };
+        var result = new ProducerObservation { coverage = "snapshot", activity = producerNames.Select(name => activity[name]).ToArray() };
         var current = new Dictionary<int, Tuple<long, long>>();
         Process[] processes;
         try { processes = Process.GetProcesses(); }
@@ -339,6 +360,9 @@ public static class OwlApiComparisonJob {
                 try {
                     if (!activity.TryGetValue(process.ProcessName, out row)) continue;
                 } catch (InvalidOperationException) {
+                    result.coverage = "unknown";
+                    continue;
+                } catch (Win32Exception) {
                     result.coverage = "unknown";
                     continue;
                 }
@@ -497,7 +521,6 @@ $heapMiB = if ($NodeHeapMiB -eq 0) { [int][Math]::Floor($BudgetMiB / 2) } else {
 if ($heapMiB -lt 64 -or $heapMiB -ge $BudgetMiB) {
     throw 'Node heap must be at least 64 MiB and smaller than the comparison job budget.'
 }
-$observationPath = Join-Path ([IO.Path]::GetDirectoryName($RequestFile)) 'host-observations.jsonl'
 $observations = [IO.File]::Open($observationPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::Read)
 $intervalMs = 1000
 

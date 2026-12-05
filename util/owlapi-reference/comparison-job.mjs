@@ -10,12 +10,7 @@ const launcher = fileURLToPath(
   new URL("./run-comparison-job.ps1", import.meta.url),
 );
 
-export async function runWindowsComparisonJob(
-  request,
-  environment,
-  worker,
-  observeHost,
-) {
+export async function runWindowsComparisonJob(request, environment, worker) {
   const budgetMiB = environment.memoryBudgetMiB ?? 3072;
   if (
     !Number.isSafeInteger(budgetMiB) ||
@@ -76,11 +71,13 @@ export async function runWindowsComparisonJob(
           String(nodeHeapMiB),
           "-ParentProcessId",
           String(process.pid),
+          ...(environment.measurementHostPath
+            ? ["-HostObservationPath", environment.measurementHostPath]
+            : []),
           ...(process.execArgv.includes("--expose-gc") ? ["-ExposeGc"] : []),
         ],
         { windowsHide: true, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 },
       ),
-    observeHost,
   );
 }
 
@@ -118,9 +115,8 @@ export function comparisonNodeHeapFlag(heap) {
   return "--max-old-space-size=" + heap;
 }
 
-async function comparisonChild(request, environment, launch, observeHost) {
+async function comparisonChild(request, environment, launch) {
   const directory = await mkdtemp(join(tmpdir(), "owlapi-comparison-job-"));
-  let launchState = "interrupted";
   try {
     const path = join(directory, "request.json");
     await writeFile(
@@ -136,11 +132,7 @@ async function comparisonChild(request, environment, launch, observeHost) {
     );
     const { stderr } = await launch(path);
     try {
-      const result = JSON.parse(
-        await readFile(join(directory, "result.json"), "utf8"),
-      );
-      launchState = "exited";
-      return result;
+      return JSON.parse(await readFile(join(directory, "result.json"), "utf8"));
     } catch (cause) {
       throw new Error(
         stderr.trim() ||
@@ -155,19 +147,6 @@ async function comparisonChild(request, environment, launch, observeHost) {
       { cause: error },
     );
   } finally {
-    try {
-      if (observeHost) {
-        const observations = await readFile(
-          join(directory, "host-observations.jsonl"),
-          "utf8",
-        ).catch((error) => {
-          if (error.code !== "ENOENT") throw error;
-          return "";
-        });
-        await observeHost(observations, launchState);
-      }
-    } finally {
-      await rm(directory, { recursive: true, force: true });
-    }
+    await rm(directory, { recursive: true, force: true });
   }
 }

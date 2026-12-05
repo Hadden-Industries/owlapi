@@ -1,16 +1,20 @@
 import { createHash, randomUUID } from "node:crypto";
 import { lstat, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
-import { dirname, isAbsolute, join, posix, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, posix, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { readControllerBlob } from "../../scripts/release-controller-blob.mjs";
 import { PACKAGE_VERSION } from "../../scripts/package-identity.mjs";
-import { withComparisonHostLock } from "../../scripts/comparison-host-lock.mjs";
+import {
+  withComparisonHostLock,
+  withComparisonHostProducerLock,
+} from "../../scripts/comparison-host-lock.mjs";
 import {
   campaignEnvironment,
   campaignToolchain,
   campaignSubject,
   comparisonCampaignPaths,
+  currentComparisonRevision,
   publishCampaignRecord,
 } from "./comparison-campaign.mjs";
 import {
@@ -1400,6 +1404,37 @@ async function optionalEvidence(path) {
   }
 }
 
+async function nativeHostObservations(directory) {
+  const raw = await readFile(
+    join(directory, "host-observations.jsonl"),
+    "utf8",
+  ).catch((error) => {
+    if (error.code !== "ENOENT") throw error;
+    return "";
+  });
+  // An interrupted process can leave an unterminated last record.
+  return raw
+    .split(/\r?\n/u)
+    .slice(0, -1)
+    .map((line) => JSON.parse(line));
+}
+
+async function verifyMeasurementStart(directory, expected) {
+  const { plan, sha256 } = await readJson(
+    join(directory, "measurement-start.json"),
+  );
+  const { launchId, ...selection } = plan;
+  if (
+    !/^[a-f0-9-]{36}$/u.test(launchId ?? "") ||
+    sha256 !== comparisonIdentity(plan) ||
+    comparisonIdentity(selection) !== comparisonIdentity(expected)
+  )
+    throw Error(
+      "The measurement selection differs from the original invocation",
+    );
+  return plan;
+}
+
 // Hosted archives retain verdicts and pins. Detailed worker data stays in the attempt.
 function publicCorpusRow({
   input,
@@ -1882,8 +1917,16 @@ async function verifyComparison(entries, measurements, options) {
   let balanced;
   let seal;
   if (plan) {
+    const selection = await verifyMeasurementStart(
+      directory,
+      options.expectedMeasurement,
+    );
     const roster = measurementRoster(entries, options);
     if (
+      plan.launchId !== selection.launchId ||
+      plan.reservedHost !== selection.reservedHost ||
+      comparisonIdentity(plan.requestedMemory) !==
+        comparisonIdentity(selection.requestedMemory) ||
       comparisonIdentity(plan.roster) !== comparisonIdentity(roster) ||
       plan.packed !== (candidate.mode === "INSTALLED_CANDIDATE") ||
       comparisonIdentity(plan.toolchain) !==
@@ -1892,7 +1935,21 @@ async function verifyComparison(entries, measurements, options) {
         )
     )
       throw Error("Measurement roster, selected package or toolchain changed");
-    seal = await readJson(join(directory, "measurement-host.json"));
+    const observations = await nativeHostObservations(directory);
+    seal = await optionalEvidence(join(directory, "measurement-host.json"));
+    if (!seal && !report)
+      seal = sealMeasurementHost(
+        executionId,
+        plan,
+        observations,
+        "interrupted",
+      );
+    if (
+      !seal ||
+      comparisonIdentity(observations) !==
+        comparisonIdentity(seal.original?.observations)
+    )
+      throw Error("Native host observations differ from the sealed originals");
     if (report && report.measurementHostSha256 !== seal.sha256)
       throw Error("The comparison report refers to different host evidence");
   }
@@ -2226,7 +2283,7 @@ async function verifyComparison(entries, measurements, options) {
         seal,
         verifiedSamples,
         equivalent.size === expectedIds.length &&
-          cases.every(({ status }) => status !== "failed"),
+          cases.every(({ status }) => status === "passed"),
       )
     : null;
   return {
@@ -2432,11 +2489,22 @@ async function executeComparison(request, environment = {}) {
   if (request.action === "verify" && measuresCampaign(request, environment)) {
     const { output } = comparisonCampaignPaths(environment, repository);
     if (output && !(await optionalEvidence(join(output, "attempt.json")))) {
-      const refusal = await readJson(join(output, "measurement-refusal.json"));
-      const plan = earlyMeasurementPlan(request, environment);
-      if (comparisonIdentity(plan) !== comparisonIdentity(refusal.plan))
-        throw Error("The refusal belongs to a different measurement selection");
-      const result = {
+      const plan = await verifyMeasurementStart(
+        output,
+        environment.expectedMeasurement,
+      );
+      const observations = await nativeHostObservations(output);
+      const seal =
+        (await optionalEvidence(join(output, "measurement-host.json"))) ??
+        sealMeasurementHost(null, plan, observations, "interrupted");
+      if (
+        comparisonIdentity(observations) !==
+        comparisonIdentity(seal.original?.observations)
+      )
+        throw Error(
+          "Native host observations differ from the sealed originals",
+        );
+      return {
         schemaVersion: 2,
         action: "verify",
         status: "incomplete",
@@ -2444,18 +2512,11 @@ async function executeComparison(request, environment = {}) {
         measurement: assessCampaignMeasurement({
           executionId: null,
           plan,
-          seal: refusal.host,
+          seal,
           samples: [],
           pairedWork: false,
         }),
       };
-      if (!environment.nativeObservations)
-        await publishCampaignRecord(
-          output,
-          "independent-verification.json",
-          result,
-        );
-      return result;
     }
   }
   const options = await campaignEnvironment(request, environment, repository);
@@ -2479,7 +2540,11 @@ async function executeComparison(request, environment = {}) {
     }
   }
   const result = await executeSelectedComparison(request, options);
-  if (options.campaignDirectory && request.action === "verify") {
+  if (
+    options.campaignDirectory &&
+    request.action === "verify" &&
+    result.status !== "incomplete"
+  ) {
     await publishCampaignRecord(
       options.outputDirectory,
       options.nativeObservations
@@ -2985,7 +3050,19 @@ async function executeComparisonCases(request, environment, available) {
       );
     return result;
   }
-  await mkdir(options.outputDirectory);
+  if (environment.measurement) {
+    const recorded = await verifyMeasurementStart(
+      options.outputDirectory,
+      environment.expectedMeasurement,
+    );
+    if (
+      comparisonIdentity(recorded) !==
+      comparisonIdentity(environment.measurement)
+    )
+      throw Error("The worker received a different measurement launch");
+  } else {
+    await mkdir(options.outputDirectory);
+  }
   await installComparisonSubject(options);
   const candidate = await observeComparisonSubject(options);
   if (!candidate)
@@ -3113,7 +3190,11 @@ async function executeComparisonCases(request, environment, available) {
 }
 
 function nodeHeapArguments(environment) {
-  if (process.platform === "win32" || environment.nodeHeapMiB === undefined)
+  if (
+    (process.platform === "win32" &&
+      environment.measurement?.protectedJob !== false) ||
+    environment.nodeHeapMiB === undefined
+  )
     return [];
   return [comparisonNodeHeapFlag(environment.nodeHeapMiB)];
 }
@@ -3180,7 +3261,11 @@ function earlyMeasurementPlan(request, environment) {
       balanced: environment.balanced,
     }),
     requestedProtocol: performanceProtocol,
-    requestedSubject: environment.campaignRevision ?? null,
+    requestedSubject:
+      environment.campaignRevision ?? currentComparisonRevision(repository),
+    attemptName: basename(
+      comparisonCampaignPaths(environment, repository).output ?? "",
+    ),
     envelope: environment.envelope ?? null,
     requestedMemory: {
       jobMiB: environment.memoryBudgetMiB ?? null,
@@ -3340,59 +3425,45 @@ async function runMeasuredCampaign(request, environment) {
     throw Error(
       "A measurement campaign requires an absolute attempt directory",
     );
-  const early = earlyMeasurementPlan(request, environment);
+  const early = environment.expectedMeasurement;
   const measurement = { ...early, launchId: randomUUID() };
   return withComparisonHostLock(async () => {
-    if (
-      await lstat(output).catch((error) => {
-        if (error.code !== "ENOENT") throw error;
-        return null;
-      })
-    )
-      throw Error("The measurement attempt already exists");
-    let launch = "interrupted";
-    let observations = [];
+    await mkdir(dirname(output), { recursive: true });
+    await mkdir(output);
+    await publishComparisonJson(output, "measurement-start.json", {
+      plan: measurement,
+      sha256: comparisonIdentity(measurement),
+    });
     let report;
     let failure;
-    const options = { ...environment, measurement };
+    const options = {
+      ...environment,
+      measurement,
+      campaignRevision: early.requestedSubject,
+      measurementHostPath: join(output, "host-observations.jsonl"),
+      memoryBudgetMiB: early.protectedJob
+        ? environment.memoryBudgetMiB
+        : undefined,
+    };
     try {
       if (early.protectedJob) {
         report = await runWindowsComparisonJob(
           request,
           options,
           fileURLToPath(import.meta.url),
-          (raw, state) => {
-            observations = raw
-              .split(/\r?\n/u)
-              .filter(Boolean)
-              .map((line) => JSON.parse(line));
-            launch = state;
-          },
         );
       } else {
         report = await executeComparison(request, options);
-        launch = "exited";
       }
     } catch (error) {
       failure = error;
     }
+    const launch = report && !failure ? "exited" : "interrupted";
+    const observations = await nativeHostObservations(output);
     const attempt = await optionalEvidence(join(output, "attempt.json"));
     if (!attempt) {
-      if (
-        !observations.some(
-          ({ kind, status }) => kind === "admission" && status === "refused",
-        )
-      )
-        throw (
-          failure ?? Error("The measurement worker did not publish an attempt")
-        );
-      await mkdir(dirname(output), { recursive: true });
-      await mkdir(output);
-      const host = sealMeasurementHost(null, early, observations, launch);
-      await publishComparisonJson(output, "measurement-refusal.json", {
-        plan: early,
-        host,
-      });
+      const host = sealMeasurementHost(null, measurement, observations, launch);
+      await publishComparisonJson(output, "measurement-host.json", host);
       return {
         schemaVersion: 2,
         action: "run",
@@ -3400,7 +3471,7 @@ async function runMeasuredCampaign(request, environment) {
         cases: [],
         measurement: assessCampaignMeasurement({
           executionId: null,
-          plan: early,
+          plan: measurement,
           seal: host,
           samples: [],
           pairedWork: false,
@@ -3478,6 +3549,16 @@ export async function runComparison(request, environment = {}) {
         "The closure does not match the independently verified pilot",
       );
     return { action: request.action, status: evidence.pilot.status, evidence };
+  }
+  if (measuresCampaign(request, environment)) {
+    environment = {
+      ...environment,
+      expectedMeasurement: earlyMeasurementPlan(request, environment),
+    };
+    if (request.action === "verify" || request.action === "prepare")
+      return withComparisonHostProducerLock(() =>
+        executeComparison(request, environment),
+      );
   }
   if (request.action === "run" && measuresCampaign(request, environment))
     return runMeasuredCampaign(request, environment);
