@@ -12,7 +12,12 @@ import { fileURLToPath } from "node:url";
 import { readControllerBlob } from "../../scripts/release-controller-blob.mjs";
 import { comparisonIdentity, sha256 } from "./comparison-evidence.mjs";
 import { resolveComparisonCatalogue } from "./comparison-fixtures.mjs";
-import { median } from "./comparison-performance.mjs";
+import {
+  median,
+  reportSourceLoadSummary,
+  sourceThroughLoadClock,
+} from "./comparison-performance.mjs";
+export { reportSourceLoadSummary };
 import {
   assertPublicReportText,
   reportAxiomArrays,
@@ -46,6 +51,63 @@ export function nativeReportBasis(definition, native) {
     declaredImports: [...(ontology?.imports ?? [])].sort(),
     closure: (ontology?.closure ?? []).map((x) => comparisonIdentity(x)).sort(),
   });
+}
+
+export function nativeSourceReportBasis(definition, native, series, transport) {
+  return comparisonIdentity({
+    native: nativeReportBasis(definition, native),
+    clock: sourceThroughLoadClock,
+    protocol: series.protocol,
+    transport,
+  });
+}
+
+/** Preserve the independently verified host disposition of a newer run. */
+export function reportMeasurement(measurement) {
+  if (!measurement) return null;
+  const {
+    status,
+    reasons,
+    plannedWorkers,
+    observedWorkers,
+    completedWorkers,
+    hostEvidenceSha256,
+    processor,
+  } = measurement;
+  assert.ok(
+    ["unavailable", "partial", "diagnostic", "timing-review"].includes(status),
+    "Invalid host measurement disposition",
+  );
+  assert.ok(
+    Array.isArray(reasons) &&
+      reasons.every((value) => /^[a-z0-9-]+$/u.test(value)),
+  );
+  assert.ok(
+    [plannedWorkers, observedWorkers, completedWorkers].every(
+      (n) => Number.isSafeInteger(n) && n >= 0,
+    ) &&
+      plannedWorkers >= observedWorkers &&
+      observedWorkers >= completedWorkers,
+    "Invalid verified measurement counts",
+  );
+  assert.match(hostEvidenceSha256, hexDigest);
+  if (status === "timing-review")
+    assert.ok(
+      !reasons.length &&
+        plannedWorkers > 0 &&
+        plannedWorkers === completedWorkers &&
+        processor?.classification === "performance-only",
+      "Incomplete timing-review evidence",
+    );
+  return {
+    status,
+    reasons,
+    plannedWorkers,
+    observedWorkers,
+    completedWorkers,
+    hostEvidenceSha256,
+    processor: processor ?? null,
+  };
 }
 
 /** Generate the same safe, case-insensitive-filesystem-friendly path for a workload on every host. */
@@ -111,7 +173,12 @@ export function reportSubject(measured, commit) {
 }
 
 /** Project a load series without repeating its case and execution IDs on each trial. */
-export function captureReportSeries(samples, caseId, executionId) {
+export function captureReportSeries(
+  samples,
+  caseId,
+  executionId,
+  allowMissing = false,
+) {
   assert.match(caseId, hexDigest);
   assert.match(executionId, hexDigest);
   function trial({
@@ -122,6 +189,8 @@ export function captureReportSeries(samples, caseId, executionId) {
   }) {
     assert.equal(measuredCase, caseId);
     assert.equal(measuredExecution, executionId);
+    if (allowMissing && kind === "worker-error")
+      return { kind, ...observation };
     assert.equal(kind, "sample");
     return observation;
   }
@@ -131,6 +200,23 @@ export function captureReportSeries(samples, caseId, executionId) {
     cold: samples.cold.map(trial),
     warm: trial(samples.warm),
   };
+}
+
+/** Project the second native clock independently of the legacy load receipt. */
+export function captureSourceReportSeries(
+  samples,
+  protocol,
+  caseId,
+  executionId,
+  definition,
+  engine,
+) {
+  const series = {
+    ...captureReportSeries(samples, caseId, executionId, true),
+    protocol,
+  };
+  reportSourceLoadSummary(series, definition, engine);
+  return series;
 }
 
 /** Verify the native comparison, JS load and timing receipts describe the selected case. */
@@ -220,13 +306,34 @@ export function projectOntologyObservation({
       delete observed[key];
     observation.native = observed;
   }
-  if (performance?.samples.js) {
+  if (performance?.samples?.js) {
     const trials = captureReportSeries(
       performance.samples.js,
       caseId,
       result.executionId,
     );
     observation.jsTrials = { cold: trials.cold, warm: trials.warm };
+  }
+  if (performance?.sourceThroughLoad?.samples?.js) {
+    const measured = performance.sourceThroughLoad;
+    const { cold, warm } = captureSourceReportSeries(
+      measured.samples.js,
+      measured.protocol,
+      caseId,
+      result.executionId,
+      fullDefinition,
+      "js",
+    );
+    observation.sourceThroughLoad = {
+      protocol: measured.protocol,
+      trials: { cold, warm },
+      work: {
+        status: measured.comparison.status,
+        ...(measured.comparison.reason
+          ? { reason: measured.comparison.reason }
+          : {}),
+      },
+    };
   }
   if (qualification) {
     observation.work = { status: qualification.status };
@@ -352,6 +459,103 @@ export function reportLoadSummary(series) {
   };
 }
 
+/** A source-through-load pair can only use a verified Java series for that clock. */
+export function sourceLoadPairIssue(index, shard, observed) {
+  const source = observed.sourceThroughLoad;
+  const series = shard.javaSourceThroughLoad;
+  if (!series || !observed.native)
+    return "No verified Java source-through-load series.";
+  const definition = { ...shard.definition, ...observed.settings };
+  const js = reportSourceLoadSummary(
+    { ...source.trials, protocol: source.protocol },
+    definition,
+    "js",
+  );
+  const java = reportSourceLoadSummary(series, definition, "java");
+  if (
+    comparisonIdentity(source.protocol) !==
+      comparisonIdentity(series.protocol) ||
+    nativeSourceReportBasis(
+      definition,
+      observed.native,
+      series,
+      java.transport,
+    ) !== series.basis
+  )
+    return "The Java source-through-load method or input differs.";
+  if (
+    source.work.status !== "qualified" ||
+    observed.offline !== true ||
+    observed.measures?.structure !== "match" ||
+    observed.measures?.behavior !== "observed" ||
+    !js.complete ||
+    !java.complete ||
+    js.outcome !== "load" ||
+    java.outcome !== "load"
+  )
+    return (
+      source.work.reason ??
+      "Equivalent successful source-through-load trials are unavailable."
+    );
+  const sameLoad = (trials, axioms) =>
+    Number.isSafeInteger(axioms) &&
+    [...trials.cold, trials.warm].every(
+      (sample) => sample.axioms === axioms && sample.networkAttempts === 0,
+    );
+  if (
+    !sameLoad(source.trials, observed.js?.load?.axioms) ||
+    !sameLoad(series, observed.native.javaLoad.ontology?.counts?.axioms)
+  )
+    return "A source-through-load trial differs from its verified model.";
+
+  const jsRun = index.executions[observed.executionId];
+  const javaRun = index.executions[series.executionId];
+  if (
+    jsRun?.measurement?.status !== "timing-review" ||
+    javaRun?.measurement?.status !== "timing-review"
+  )
+    return "The host measurement was diagnostic or unavailable.";
+  if (observed.executionId !== series.executionId) {
+    const basis = ({
+      node,
+      jdk,
+      oracle,
+      workers,
+      host,
+      protocol,
+      harness,
+      measurement,
+    }) => {
+      const method = index.protocols[protocol];
+      return {
+        node: node ?? null,
+        jdk: jdk ?? null,
+        oracle: oracle ?? null,
+        workers: workers ?? null,
+        host: host ?? null,
+        harness: harness ?? null,
+        processor: measurement.processor ?? null,
+        comparison: method?.comparison ?? null,
+        case: method?.case ?? null,
+        worker: method?.worker ?? null,
+        performance: method?.performance ?? null,
+        sourceThroughLoad: method?.sourceThroughLoad ?? null,
+        envelope: method?.envelope ?? null,
+        javaHeapMiB: method?.javaHeapMiB ?? null,
+        nodeHeapMiB: method?.nodeHeapMiB ?? null,
+        windowsJobMemoryMiB: method?.windowsJobMemoryMiB ?? null,
+        toolchain: method?.measurement?.toolchain ?? null,
+      };
+    };
+    if (
+      !index.hosts[jsRun.host]?.cohort ||
+      comparisonIdentity(basis(jsRun)) !== comparisonIdentity(basis(javaRun))
+    )
+      return "The Java source-through-load host or resource protocol differs.";
+  }
+  return null;
+}
+
 export function reportApiTiming(raw) {
   if (!raw) return null;
   assert.ok(
@@ -410,6 +614,8 @@ export async function readComparisonReport(
     Number.isFinite(Date.parse(index.measuredAt)),
     "Invalid report measurement cutoff",
   );
+  for (const run of Object.values(index.executions))
+    if (run.measurement) reportMeasurement(run.measurement);
   const { commit, path } = index.catalogue;
   const oracle = readControllerBlob(
     index.javaOracle.commit,
@@ -505,6 +711,19 @@ export async function readComparisonReport(
             "Missing independent native observation",
           );
         }
+        if (row.javaSourceThroughLoad) {
+          const series = row.javaSourceThroughLoad;
+          assert.match(series.caseId, hexDigest);
+          assert.match(series.basis, hexDigest);
+          const execution = index.executions[series.executionId];
+          assert.ok(execution, "Unknown Java source-through-load execution");
+          assert.deepEqual(
+            index.protocols[execution.protocol]?.sourceThroughLoad,
+            series.protocol,
+            "Unpinned Java source-through-load protocol",
+          );
+          reportSourceLoadSummary(series, row.definition, "java");
+        }
         for (const source of reportAxiomArrays(row)) {
           for (const statement of [...source.javaOnly, ...source.jsOnly]) {
             if (typeof statement === "string") continue;
@@ -559,6 +778,40 @@ export async function readComparisonReport(
               row.javaSeries.basis,
               "Java series differs from the case input or native model facts",
             );
+          }
+          if (c.sourceThroughLoad) {
+            const source = c.sourceThroughLoad;
+            const execution = index.executions[c.executionId];
+            assert.ok(execution, "Unknown JS source-through-load execution");
+            assert.deepEqual(
+              index.protocols[execution.protocol]?.sourceThroughLoad,
+              source.protocol,
+              "Unpinned JS source-through-load protocol",
+            );
+            assert.ok(
+              typeof source.work?.status === "string",
+              "Missing verified source-through-load work disposition",
+            );
+            reportSourceLoadSummary(
+              { ...source.trials, protocol: source.protocol },
+              row.definition,
+              "js",
+            );
+            if (source.javaSeries) {
+              assert.equal(
+                sourceLoadPairIssue(index, row, c),
+                null,
+                "Unqualified Java source-through-load pair",
+              );
+              assert.equal(
+                source.javaSeries.caseId,
+                row.javaSourceThroughLoad.caseId,
+              );
+              assert.equal(
+                source.javaSeries.executionId,
+                row.javaSourceThroughLoad.executionId,
+              );
+            }
           }
         } else {
           assert.ok(

@@ -36,14 +36,19 @@ import {
 } from "./comparison-report-acquisition.mjs";
 import {
   captureReportSeries,
+  captureSourceReportSeries,
   defaultReportDirectory,
   nativeReportBasis,
+  nativeSourceReportBasis,
   projectOntologyObservation,
   readComparisonReport,
   readReportFile,
   reportRepository,
+  reportMeasurement,
   reportShardPath,
   reportSubject,
+  reportSourceLoadSummary,
+  sourceLoadPairIssue,
   stageComparisonReport,
 } from "./comparison-report-evidence.mjs";
 import {
@@ -141,6 +146,27 @@ function share(map, value) {
   const key = comparisonIdentity(value);
   map[key] = value;
   return key;
+}
+
+function captureJavaSourceSeries(
+  measured,
+  caseId,
+  executionId,
+  definition,
+  native,
+) {
+  const series = captureSourceReportSeries(
+    measured.samples,
+    measured.protocol,
+    caseId,
+    executionId,
+    definition,
+    "java",
+  );
+  const { transport } = reportSourceLoadSummary(series, definition, "java");
+  series.basis = nativeSourceReportBasis(definition, native, series, transport);
+  series.load = native.javaLoad;
+  return series;
 }
 
 async function verifyMethodRevision(repository, method, digest, target) {
@@ -273,6 +299,27 @@ async function readNativeReportUpdate(directory, options, delta) {
           "Multiple native owners for a root",
         );
       shard.javaSeries = s;
+      if (raw.sourceThroughLoad) {
+        assert.deepEqual(
+          raw.sourceThroughLoad.protocol,
+          protocols.sourceThroughLoad,
+          "Native source-through-load protocol differs from the verified attempt",
+        );
+        const source = captureJavaSourceSeries(
+          raw.sourceThroughLoad,
+          entry.caseId,
+          executionId,
+          definition,
+          native,
+        );
+        if (shard.javaSourceThroughLoad)
+          assert.deepEqual(
+            shard.javaSourceThroughLoad,
+            source,
+            "Multiple Java source-through-load owners for a root",
+          );
+        shard.javaSourceThroughLoad = source;
+      }
     }
     roots.set(entry.input, shard);
   }
@@ -340,6 +387,7 @@ export async function readComparisonUpdate(directory, options = {}) {
   }
   const run = await readVerifiedReportAttempt(directory),
     { attempt } = run;
+  const measurement = reportMeasurement(run.measurement);
   const context = await verifiedContext(
     repository,
     attempt.candidate,
@@ -375,16 +423,34 @@ export async function readComparisonUpdate(directory, options = {}) {
         "Different native input bases in one shard",
       );
     if (performance) {
-      const detail = performance.javaBaseline,
+      const source = performance.sourceThroughLoad;
+      const detail = performance.javaBaseline ?? source?.javaBaseline,
         owner = detail?.caseId ?? row.caseId;
-      if (!shard.javaSeries && (performance.samples.java || detail)) {
+      if (performance.javaBaseline && source?.javaBaseline)
+        assert.deepEqual(
+          source.javaBaseline,
+          performance.javaBaseline,
+          "The source-through-load Java owner differs from the original native receipt",
+        );
+      const legacyAvailable =
+        !shard.javaSeries &&
+        (performance.samples?.java || performance.javaBaseline);
+      const sourceAvailable =
+        !shard.javaSourceThroughLoad &&
+        source &&
+        (source.samples?.java || source.javaBaseline);
+      if (legacyAvailable || sourceAvailable) {
         assert.match(owner, /^[a-f0-9]{64}$/u);
         const ownerRow = run.cases.get(owner);
         assert.ok(
           ownerRow?.input === base.input.id,
           "Unknown native series owner for the selected input",
         );
-        let nativeSamples = performance.samples.java,
+        let nativeSamples = performance.samples?.java,
+          nativeSource = source && {
+            protocol: source.protocol,
+            samples: source.samples?.java,
+          },
           nativeFacts = observation.native,
           sourceDefinition = { ...base, ...observation.settings };
         if (detail) {
@@ -397,6 +463,7 @@ export async function readComparisonUpdate(directory, options = {}) {
           assert.equal(raw.caseId, owner);
           assert.equal(raw.executionId, attempt.executionId);
           nativeSamples = raw.samples;
+          nativeSource = raw.sourceThroughLoad;
           if (owner !== row.caseId) {
             const actual = await readOntologyReportObservation(
               run,
@@ -412,14 +479,30 @@ export async function readComparisonUpdate(directory, options = {}) {
             nativeFacts = actual.observation.native;
           }
         }
-        const series = captureReportSeries(
-          nativeSamples,
-          owner,
-          attempt.executionId,
-        );
-        series.basis = nativeReportBasis(sourceDefinition, nativeFacts);
-        series.load = nativeFacts.javaLoad;
-        shard.javaSeries = series;
+        if (legacyAvailable) {
+          const series = captureReportSeries(
+            nativeSamples,
+            owner,
+            attempt.executionId,
+          );
+          series.basis = nativeReportBasis(sourceDefinition, nativeFacts);
+          series.load = nativeFacts.javaLoad;
+          shard.javaSeries = series;
+        }
+        if (sourceAvailable) {
+          assert.deepEqual(
+            nativeSource?.protocol,
+            source.protocol,
+            "Legacy or incompatible Java series cannot provide the source-through-load clock",
+          );
+          shard.javaSourceThroughLoad = captureJavaSourceSeries(
+            nativeSource,
+            owner,
+            attempt.executionId,
+            sourceDefinition,
+            nativeFacts,
+          );
+        }
       }
       if (shard.javaSeries)
         observation.javaSeries = {
@@ -436,6 +519,7 @@ export async function readComparisonUpdate(directory, options = {}) {
         protocol: share(delta.protocols, attempt.protocols),
         node: attempt.node,
         startedAt: context.binding.startedAt,
+        ...(measurement ? { measurement } : {}),
       };
     } else {
       delta.executions[attempt.executionId] ??= {
@@ -450,6 +534,7 @@ export async function readComparisonUpdate(directory, options = {}) {
         protocol: share(delta.protocols, attempt.protocols),
         node: attempt.node,
         startedAt: context.binding.startedAt,
+        ...(measurement ? { measurement } : {}),
       };
     }
     if (options.nativeOnly) {
@@ -512,6 +597,27 @@ function rebindJava(index, shard, c) {
   delete c.pairingIssue;
   c.javaSeries = { caseId: series.caseId, executionId: series.executionId };
 }
+
+function rebindSourceJava(index, shard, observed) {
+  const source = observed.sourceThroughLoad;
+  if (!source) return;
+  const problem = sourceLoadPairIssue(index, shard, observed);
+  if (problem) {
+    delete source.javaSeries;
+    source.pairingIssue = problem;
+    return;
+  }
+  delete source.pairingIssue;
+  const { caseId, executionId } = shard.javaSourceThroughLoad;
+  source.javaSeries = { caseId, executionId };
+}
+
+function includesSourceObservation(old, next) {
+  if (!next) return true;
+  if (!old) return false;
+  const measured = ({ protocol, trials, work }) => ({ protocol, trials, work });
+  return same(measured(old), measured(next));
+}
 function apiBasis(index, methodId, operation) {
   const m = index.apiMethods[methodId],
     p = m.memoryProtocol;
@@ -573,6 +679,7 @@ export function mergeReportUpdate(
     index[field] = { ...(old[field] ?? {}), ...(incoming[field] ?? {}) };
   }
   index.executions = { ...old.executions };
+  let changed = false;
   for (const [id, fields] of Object.entries(incoming.executions ?? {})) {
     assert.equal(
       fields.oracle,
@@ -587,8 +694,10 @@ export function mergeReportUpdate(
           "Conflicting evidence for an existing execution: " + key,
         );
     index.executions[id] = { ...prior, ...fields };
+    changed ||= Boolean(
+      old.executions[id] && fields.measurement && !prior.measurement,
+    );
   }
-  let changed = false;
   const roots = mapById(current.ontologies),
     workloads = mapById(current.api);
   for (const next of incoming.ontologies) {
@@ -602,17 +711,24 @@ export function mergeReportUpdate(
           (old) =>
             old.caseId === c.caseId &&
             old.executionId === c.executionId &&
-            old.subject === c.subject,
+            old.subject === c.subject &&
+            includesSourceObservation(
+              old.sourceThroughLoad,
+              c.sourceThroughLoad,
+            ),
         ),
       ) &&
       !next.nativeObservation &&
-      (!next.javaSeries || same(previous.javaSeries, next.javaSeries))
+      (!next.javaSeries || same(previous.javaSeries, next.javaSeries)) &&
+      (!next.javaSourceThroughLoad ||
+        same(previous.javaSourceThroughLoad, next.javaSourceThroughLoad))
     )
       continue;
     if (
       sameInput &&
       !next.cases.length &&
       same(previous.javaSeries, next.javaSeries) &&
+      same(previous.javaSourceThroughLoad, next.javaSourceThroughLoad) &&
       same(previous.nativeObservation, next.nativeObservation)
     )
       continue;
@@ -639,7 +755,25 @@ export function mergeReportUpdate(
           "\0",
         ),
         prior = slots.get(key);
-      if (prior?.executionId === c.executionId) continue;
+      if (prior?.executionId === c.executionId) {
+        if (
+          includesSourceObservation(
+            prior.sourceThroughLoad,
+            c.sourceThroughLoad,
+          )
+        )
+          continue;
+        assert.ok(
+          !prior.sourceThroughLoad,
+          "Conflicting source-through-load evidence for an existing execution",
+        );
+        slots.set(key, {
+          ...prior,
+          sourceThroughLoad: structuredClone(c.sourceThroughLoad),
+        });
+        changed = true;
+        continue;
+      }
       if (prior) {
         assert.equal(
           prior.caseId,
@@ -674,8 +808,9 @@ export function mergeReportUpdate(
       shard.nativeObservation = next.nativeObservation;
       changed = true;
     }
-    if (next.javaSeries) {
-      const before = shard.javaSeries;
+    for (const field of ["javaSeries", "javaSourceThroughLoad"]) {
+      if (!next[field]) continue;
+      const before = shard[field];
       const beforeTime =
         before && index.executions[before.executionId]?.startedAt;
       if (beforeTime)
@@ -683,13 +818,16 @@ export function mergeReportUpdate(
           Date.parse(beforeTime) <= Date.parse(incoming.binding.startedAt),
           "Stale native series",
         );
-      shard.javaSeries = next.javaSeries;
-      changed ||= !before || !same(before, next.javaSeries);
+      shard[field] = next[field];
+      changed ||= !before || !same(before, next[field]);
     }
     shard.cases = [...slots.values()].sort((a, b) =>
       a.caseId.localeCompare(b.caseId, "en"),
     );
-    for (const c of shard.cases) rebindJava(index, shard, c);
+    for (const c of shard.cases) {
+      rebindJava(index, shard, c);
+      rebindSourceJava(index, shard, c);
+    }
     roots.set(next.id, shard);
   }
   for (const next of incoming.api) {
@@ -783,6 +921,8 @@ export function mergeReportUpdate(
       if (c.subject) subjects.add(c.subject);
     }
     if (root.javaSeries) runs.add(root.javaSeries.executionId);
+    if (root.javaSourceThroughLoad)
+      runs.add(root.javaSourceThroughLoad.executionId);
     if (root.nativeObservation) runs.add(root.nativeObservation.executionId);
   }
   for (const a of api) {

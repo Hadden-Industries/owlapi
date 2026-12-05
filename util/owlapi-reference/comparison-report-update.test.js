@@ -16,7 +16,10 @@ import {
   sha256,
 } from "./comparison-evidence.mjs";
 import { verifySourceAtCommit } from "./comparison-report-git.mjs";
-import { nativeReportBasis } from "./comparison-report-evidence.mjs";
+import {
+  nativeReportBasis,
+  nativeSourceReportBasis,
+} from "./comparison-report-evidence.mjs";
 import {
   mergeReportUpdate,
   reconcileAbandonedPromotion,
@@ -280,6 +283,101 @@ test("cross-execution reuse requires a verified common measurement host", () => 
     mergeReportUpdate(current, incoming, { repository }).ontologies[0].cases[0]
       .javaSeries,
   ).toBeUndefined();
+});
+
+test("a source-through-load refresh requires its own compatible Java method and host disposition", () => {
+  const { current, incoming, observation } = fixture();
+  const native = incoming.ontologies[0];
+  const protocol = {
+    clock: "source-through-load",
+    coldSamples: 1,
+    repetitions: 1,
+  };
+  const sourceTrials = (engine, root) => {
+    const data = {
+      status: "completed",
+      axioms: 13,
+      networkAttempts: 0,
+      clock: protocol.clock,
+      clockSource:
+        engine === "java" ? "System.nanoTime" : "process.hrtime.bigint",
+      sourceTransport: { root, imports: [] },
+      wallNanos: [10],
+      sourceToLoadNanos: [15],
+      sourceToLoadRefusalNanos: [],
+    };
+    return {
+      warm: { ...data, sampleId: `source-${engine}-warm-0` },
+      cold: [
+        {
+          ...data,
+          sampleId: `source-${engine}-cold-0`,
+          checkpoints: [
+            { phase: "before" },
+            { phase: "after", peakRssBytes: 1200 },
+          ],
+        },
+      ],
+    };
+  };
+  observation.offline = true;
+  observation.js.load.axioms = 13;
+  observation.sourceThroughLoad = {
+    protocol,
+    trials: sourceTrials("js", "eager-string"),
+    work: { status: "qualified" },
+  };
+  current.index.hosts.host = { cohort: "same-machine" };
+  const measurement = {
+    status: "timing-review",
+    processor: { classification: "performance-only" },
+  };
+  current.index.executions[runA].measurement = measurement;
+  current.index.protocols.budgets.sourceThroughLoad = protocol;
+  incoming.executions[runB].measurement = { ...measurement };
+  incoming.executions[runB].protocol = "campaign-b";
+  incoming.protocols = {
+    "campaign-b": {
+      ...current.index.protocols.budgets,
+      reportCampaign: { startedAt: incoming.binding.startedAt },
+    },
+  };
+  native.cases = [];
+
+  const legacyOnly = mergeReportUpdate(current, incoming, { repository });
+  expect(legacyOnly.ontologies[0].cases[0].sourceThroughLoad).toEqual(
+    expect.objectContaining({
+      pairingIssue: "No verified Java source-through-load series.",
+    }),
+  );
+  const series = {
+    ...sourceTrials("java", "file-stream"),
+    protocol,
+    caseId: observation.caseId,
+    executionId: runB,
+  };
+  series.basis = nativeSourceReportBasis(
+    native.definition,
+    observation.native,
+    series,
+    series.warm.sourceTransport,
+  );
+  native.javaSourceThroughLoad = series;
+  const paired = mergeReportUpdate(current, incoming, { repository });
+  expect(paired.ontologies[0].cases[0].sourceThroughLoad.javaSeries).toEqual({
+    caseId: observation.caseId,
+    executionId: runB,
+  });
+  expect(mergeReportUpdate(paired, incoming, { repository })).toBe(paired);
+
+  incoming.executions[runB].measurement.status = "diagnostic";
+  const diagnostic = mergeReportUpdate(current, incoming, { repository });
+  expect(
+    diagnostic.ontologies[0].cases[0].sourceThroughLoad.javaSeries,
+  ).toBeUndefined();
+  expect(diagnostic.ontologies[0].cases[0].sourceThroughLoad.trials).toEqual(
+    observation.sourceThroughLoad.trials,
+  );
 });
 test("partial native verification can add facts without replacing the subject of an independently verified JS execution", () => {
   const { current, incoming, observation, series } = fixture(),

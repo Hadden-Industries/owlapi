@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectWriter;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,8 +18,12 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.semanticweb.owlapi.io.IRIDocumentSource;
+import org.semanticweb.owlapi.io.OWLOntologyDocumentSource;
+import org.semanticweb.owlapi.io.OWLOntologyDocumentSourceBase;
 import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.formats.FunctionalSyntaxDocumentFormat;
 import org.semanticweb.owlapi.formats.NQuadsDocumentFormat;
@@ -56,6 +61,7 @@ import org.xml.sax.SAXParseException;
 public final class RunOntologyComparisonCase {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final ObjectWriter RECORD_WRITER = JSON.writer().without(JsonGenerator.Feature.AUTO_CLOSE_TARGET);
+    private static final String SOURCE_LOAD_CLOCK = "source-through-load";
 
     private RunOntologyComparisonCase() {}
 
@@ -202,7 +208,19 @@ public final class RunOntologyComparisonCase {
                 throw new IllegalArgumentException("Conflicting logical document: " + documentIRI);
             }
         }
-        OntologyReferenceContract.configureOfflineDocumentLoading(documents);
+        JsonNode rootDocument = request.required("document");
+        String rootDocumentIRI = rootDocument.required("documentIRI").asText();
+        SourceAcquisition acquisition = SOURCE_LOAD_CLOCK.equals(request.path("performance").path("clock").asText())
+            ? new SourceAcquisition(rootDocumentIRI) : null;
+        if (acquisition != null) {
+            Path rootPath = Path.of(rootDocument.required("path").asText());
+            Path existing = documents.putIfAbsent(rootDocumentIRI, rootPath);
+            if (existing != null && !existing.equals(rootPath)) {
+                throw new IllegalArgumentException("Conflicting logical document: " + rootDocumentIRI);
+            }
+        }
+        OntologyReferenceContract.configureOfflineDocumentLoading(documents,
+            acquisition == null ? null : acquisition::recordFailure);
 
         OWLOntologyLoaderConfiguration configuration = new OWLOntologyLoaderConfiguration()
             .setStrict(false)
@@ -227,7 +245,7 @@ public final class RunOntologyComparisonCase {
         Map<String, Object> requestedImports = new LinkedHashMap<>();
         installImportMappings(manager, imports, requestedImports);
         if (request.path("performance").isObject()) {
-            sampleLoad(request, configuration, imports);
+            sampleLoad(request, configuration, imports, acquisition);
             return result;
         }
         Path absent = resultPath.resolveSibling("absent-functional-import");
@@ -632,8 +650,41 @@ public final class RunOntologyComparisonCase {
         });
     }
 
+    private static final class SourceAcquisition {
+        private final String rootDocumentIRI;
+        private String failurePhase;
+
+        SourceAcquisition(String rootDocumentIRI) {
+            this.rootDocumentIRI = rootDocumentIRI;
+        }
+
+        void recordFailure(String documentIRI) {
+            if (failurePhase == null)
+                failurePhase = rootDocumentIRI.equals(documentIRI) ? "root-acquisition" : "import-acquisition";
+        }
+
+        OWLOntologyDocumentSource openRoot(Path path, OWLDocumentFormat format) {
+            IRI documentIRI = IRI.create(rootDocumentIRI);
+            if (OntologyReferenceContract.supportsOfflineDocumentLoading(documentIRI)) {
+                return new IRIDocumentSource(documentIRI, format, null);
+            }
+            // Logical IRIs such as URNs have no URL handler. Keep their IRI and supply fresh bytes.
+            return new OWLOntologyDocumentSourceBase(documentIRI, format, null) {
+                @Override
+                public Optional<InputStream> getInputStream() {
+                    try {
+                        return Optional.of(OntologyReferenceContract.openObservedFile(path,
+                            () -> recordFailure(rootDocumentIRI)));
+                    } catch (IOException failure) {
+                        throw new UncheckedIOException(failure);
+                    }
+                }
+            };
+        }
+    }
+
     private static void sampleLoad(JsonNode request, OWLOntologyLoaderConfiguration configuration,
-        Map<String, IRI> imports) throws Exception {
+        Map<String, IRI> imports, SourceAcquisition acquisition) throws Exception {
         JsonNode protocol = request.required("performance");
         JsonNode document = request.required("document");
         String caseId = request.required("caseId").asText();
@@ -644,6 +695,8 @@ public final class RunOntologyComparisonCase {
         int repetitions = cold ? 1 : protocol.required("repetitions").asInt();
         List<Long> wallNanos = new java.util.ArrayList<>();
         List<Long> refusalNanos = new java.util.ArrayList<>();
+        List<Long> sourceToLoadNanos = new ArrayList<>();
+        List<Long> sourceToLoadRefusalNanos = new ArrayList<>();
         Map<String, Object> refusal = null;
         OWLOntology ontology = null;
         Map<String, Object> observation = new LinkedHashMap<>();
@@ -652,34 +705,58 @@ public final class RunOntologyComparisonCase {
         observation.put("sampleId", sampleId);
         observation.put("kind", "sample");
         observation.put("wallNanos", wallNanos);
+        if (acquisition != null) {
+            List<Map<String, String>> importTransports = new ArrayList<>();
+            for (JsonNode entry : request.required("imports")) {
+                importTransports.add(Map.of("documentIRI", entry.required("documentIRI").asText(),
+                    "transport", "file-stream"));
+            }
+            observation.put("clock", SOURCE_LOAD_CLOCK);
+            observation.put("clockSource", "System.nanoTime");
+            observation.put("sourceTransport", Map.of("root", "file-stream", "imports", importTransports));
+            observation.put("sourceToLoadNanos", sourceToLoadNanos);
+            observation.put("sourceToLoadRefusalNanos", sourceToLoadRefusalNanos);
+        }
         try {
+            Path rootPath = Path.of(document.required("path").asText());
             for (int index = 0; index < warmups + repetitions; index++) {
                 ontology = null;
                 OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
                 installImportMappings(manager, imports, new LinkedHashMap<>());
-                try (InputStream stream = Files.newInputStream(Path.of(document.required("path").asText()))) {
-                    StreamDocumentSource source = new StreamDocumentSource(stream,
-                        IRI.create(document.required("documentIRI").asText()),
-                        sourceFormat(request), null);
+                OWLDocumentFormat format = sourceFormat(request);
+                try (InputStream stream = acquisition == null ? Files.newInputStream(rootPath) : null) {
+                    OWLOntologyDocumentSource source = acquisition != null ? null : new StreamDocumentSource(stream,
+                        IRI.create(document.required("documentIRI").asText()), format, null);
                     if (cold) ComparisonMemoryCheckpoint.observe(JSON, caseId, executionId, sampleId, "before");
-                    long start = System.nanoTime();
+                    if (acquisition != null) acquisition.failurePhase = null;
+                    long sourceStart = acquisition == null ? 0 : System.nanoTime();
+                    boolean entered = false;
+                    long start = 0;
                     try {
+                        if (acquisition != null) source = acquisition.openRoot(rootPath, format);
+                        entered = true;
+                        start = System.nanoTime();
                         ontology = manager.loadOntologyFromOntologyDocument(source, configuration);
                     } catch (Exception error) {
-                        long elapsed = System.nanoTime() - start;
-                        if (protocol.path("loadOnly").asBoolean()
-                            || !"direct-load".equals(request.required("scenario").asText())) throw error;
+                        long end = System.nanoTime();
+                        if (acquisition == null && (protocol.path("loadOnly").asBoolean()
+                            || !"direct-load".equals(request.required("scenario").asText()))) throw error;
                         if (cold) ComparisonMemoryCheckpoint.observe(JSON, caseId, executionId, sampleId, "after");
                         if (index >= warmups) {
-                            if (refusal != null && !refusal.get("category").equals(error.getClass().getSimpleName())) {
-                                throw new IllegalStateException("Public load returned inconsistent refusal categories", error);
+                            String phase = acquisition == null ? "public-load" : !entered ? "root-acquisition"
+                                : acquisition.failurePhase == null ? "public-load" : acquisition.failurePhase;
+                            Map<String, Object> outcome = failure(phase, error);
+                            if (refusal != null && (!refusal.get("category").equals(outcome.get("category"))
+                                || !refusal.get("phase").equals(phase))) {
+                                throw new IllegalStateException("Public load returned inconsistent refusals", error);
                             }
-                            refusal = failure("public-load", error);
-                            refusalNanos.add(elapsed);
+                            refusal = outcome;
+                            if (entered) refusalNanos.add(exactNanos(end, start));
+                            if (acquisition != null) sourceToLoadRefusalNanos.add(exactNanos(end, sourceStart));
                         }
                         continue;
                     }
-                    long elapsed = System.nanoTime() - start;
+                    long end = System.nanoTime();
                     if (cold) ComparisonMemoryCheckpoint.observe(JSON, caseId, executionId, sampleId, "after");
                     if (protocol.path("loadOnly").asBoolean()) {
                         observation.put("witness", Map.of(
@@ -695,7 +772,10 @@ public final class RunOntologyComparisonCase {
                             java.lang.ref.Reference.reachabilityFence(materialized);
                         }
                     }
-                    if (index >= warmups) wallNanos.add(elapsed);
+                    if (index >= warmups) {
+                        wallNanos.add(exactNanos(end, start));
+                        if (acquisition != null) sourceToLoadNanos.add(exactNanos(end, sourceStart));
+                    }
                 }
             }
             if (refusal == null) {
@@ -710,6 +790,13 @@ public final class RunOntologyComparisonCase {
             observation.putAll(failure("public-load", failure));
         }
         System.out.println(JSON.writeValueAsString(observation));
+    }
+
+    private static long exactNanos(long end, long start) {
+        long elapsed = end - start;
+        if (elapsed < 0 || elapsed > 9_007_199_254_740_991L)
+            throw new IllegalStateException("Worker duration exceeds the exact nanosecond range");
+        return elapsed;
     }
 
     private static OWLOntology loadFunctional(Path path, Path absent,

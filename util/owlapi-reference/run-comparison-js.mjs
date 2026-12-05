@@ -369,6 +369,7 @@ async function sampleLoad(
   configuration,
   networkRequests,
   directory,
+  sourceClock,
 ) {
   const { caseId, performance: protocol } = request;
   const { emit, checkpoint } = performanceWorkerReporter({
@@ -381,6 +382,15 @@ async function sampleLoad(
   const repetitions = cold ? 1 : protocol.repetitions;
   const wallNanos = [];
   const refusalNanos = [];
+  const sourceToLoadNanos = [];
+  const sourceToLoadRefusalNanos = [];
+  const clockObservation = sourceClock && {
+    clock: "source-through-load",
+    clockSource: "process.hrtime.bigint",
+    sourceTransport: sourceClock.transport,
+    sourceToLoadNanos,
+    sourceToLoadRefusalNanos,
+  };
   const limits = requestedDocumentLimits(request, configuration);
   const recordedLimits = Object.keys(limits).length
     ? { documentLimits: limits }
@@ -391,67 +401,91 @@ async function sampleLoad(
   let sourceTransport;
   let allocationProfile;
   try {
+    if (sourceClock && loadSequences)
+      throw new Error("Strict-first retries require their own timing method");
     for (let index = 0; index < warmups + repetitions; index++) {
       ontology = null;
       let manager = createManager();
-      const document = await openDocument(request.document);
-      sourceTransport =
-        typeof document.openBytes === "function" ? "stream" : "string";
-      if (
-        request.sourceTransport &&
-        request.sourceTransport !== "auto" &&
-        request.sourceTransport !== sourceTransport
-      )
-        throw new Error(
-          "Installed candidate cannot provide the selected input transport",
-        );
+      let document;
+      if (!sourceClock) {
+        document = await openDocument(request.document);
+        sourceTransport =
+          typeof document.openBytes === "function" ? "stream" : "string";
+        if (
+          request.sourceTransport &&
+          request.sourceTransport !== "auto" &&
+          request.sourceTransport !== sourceTransport
+        )
+          throw new Error(
+            "Installed candidate cannot provide the selected input transport",
+          );
+      }
       if (cold) await checkpoint("before");
-      const start = performance.now();
-      if (loadSequences) {
-        const attempts = [];
-        if (index >= warmups) loadSequences.push(attempts);
-        const retry = loadStrictFirst({
-          manager,
-          createManager,
-          configuration,
-          load: (active, config) =>
-            active.loadOntologyFromOntologyDocument(document, config),
-          attempts,
-        });
-        // The attempt sequence owns the strict manager.
-        manager = undefined;
-        ({ value: ontology } = await retry);
-      } else {
-        try {
+      if (sourceClock) sourceClock.resetAcquisitionFailure();
+      let start;
+      const sourceStart = sourceClock ? process.hrtime.bigint() : undefined;
+      try {
+        if (sourceClock) document = await openDocument(request.document);
+        start = process.hrtime.bigint();
+        if (loadSequences) {
+          const attempts = [];
+          if (index >= warmups) loadSequences.push(attempts);
+          const retry = loadStrictFirst({
+            manager,
+            createManager,
+            configuration,
+            load: (active, config) =>
+              active.loadOntologyFromOntologyDocument(document, config),
+            attempts,
+          });
+          // The attempt sequence owns the strict manager.
+          manager = undefined;
+          ({ value: ontology } = await retry);
+        } else {
           ontology = await manager.loadOntologyFromOntologyDocument(
             document,
             configuration,
           );
-        } catch (error) {
-          const elapsed = Math.round((performance.now() - start) * 1e6);
-          if (protocol.loadOnly) throw error;
-          if (cold) await checkpoint("after");
-          if (index >= warmups) {
-            const outcome = failure("public-load", error);
-            if (refusal && refusal.category !== outcome.category)
-              throw new Error(
-                "Public load returned inconsistent refusal categories",
-                { cause: error },
-              );
-            refusal = outcome;
-            refusalNanos.push(elapsed);
-          }
-          continue;
         }
+      } catch (error) {
+        const end = process.hrtime.bigint();
+        if (loadSequences || (protocol.loadOnly && !sourceClock)) throw error;
+        if (cold) await checkpoint("after");
+        if (index >= warmups) {
+          const outcome = failure(
+            sourceClock
+              ? (sourceClock.acquisitionFailure() ??
+                  (start === undefined ? "root-acquisition" : "public-load"))
+              : "public-load",
+            error,
+          );
+          if (
+            refusal &&
+            (refusal.category !== outcome.category ||
+              refusal.phase !== outcome.phase)
+          )
+            throw new Error("Public load returned inconsistent refusals", {
+              cause: error,
+            });
+          refusal = outcome;
+          if (start !== undefined) refusalNanos.push(exactNanos(end, start));
+          if (sourceStart !== undefined)
+            sourceToLoadRefusalNanos.push(exactNanos(end, sourceStart));
+        }
+        continue;
       }
-      const nanos = Math.round((performance.now() - start) * 1e6);
+      const end = process.hrtime.bigint();
       if (cold) await checkpoint("after");
       if (protocol.allocationProfile)
         allocationProfile = await captureLiveAllocations(
           directory,
           protocol.sampleId,
         );
-      if (index >= warmups) wallNanos.push(nanos);
+      if (index >= warmups) {
+        wallNanos.push(exactNanos(end, start));
+        if (sourceStart !== undefined)
+          sourceToLoadNanos.push(exactNanos(end, sourceStart));
+      }
     }
     if (refusal) {
       emit({
@@ -460,6 +494,7 @@ async function sampleLoad(
         ...recordedLimits,
         wallNanos,
         refusalNanos,
+        ...clockObservation,
         networkAttempts: networkRequests.length,
       });
       return;
@@ -485,7 +520,9 @@ async function sampleLoad(
       axioms: ontology.getAxiomCount(),
       networkAttempts: networkRequests.length,
       ...recordedLimits,
-      ...(witness ? { witness, sourceTransport } : {}),
+      ...(witness ? { witness } : {}),
+      ...(witness && !sourceClock ? { sourceTransport } : {}),
+      ...clockObservation,
       ...(allocationProfile ? { allocationProfile } : {}),
       ...(loadSequences ? { loadSequences } : {}),
     });
@@ -495,9 +532,17 @@ async function sampleLoad(
       ...failure("public-load", error),
       ...recordedLimits,
       wallNanos,
+      ...clockObservation,
       ...(loadSequences ? { loadSequences } : {}),
     });
   }
+}
+
+function exactNanos(end, start) {
+  const elapsed = Number(end - start);
+  if (!Number.isSafeInteger(elapsed) || elapsed < 0)
+    throw new Error("Worker duration exceeds the exact nanosecond range");
+  return elapsed;
 }
 
 async function observeLargeLiteral(api, request) {
@@ -687,13 +732,30 @@ async function observe(request, directory) {
     definitionByIri.set(entry.ontologyIRI, entry.documentIRI);
     documentByIri.set(entry.documentIRI, entry);
   }
+  const sourceThroughLoad =
+    request.performance?.clock === "source-through-load";
+  const transport = sourceThroughLoad
+    ? ({ "lazy-stream": "stream", "eager-string": "string" }[
+        request.sourceTransport
+      ] ?? request.sourceTransport)
+    : request.sourceTransport;
   const usesByteStream = (document) =>
-    (request.sourceTransport === "stream" ||
-      (request.sourceTransport !== "string" &&
+    (transport === "stream" ||
+      (transport !== "string" &&
         (document.syntax === "rdfxml" ||
           document.syntax === "turtle" ||
           document.byteLength > bufferLimits.MAX_STRING_LENGTH))) &&
     typeof api.StreamDocumentSource === "function";
+  const effectiveTransport = (document) =>
+    usesByteStream(document) ? "lazy-stream" : "eager-string";
+  let acquisitionFailure;
+  const recordAcquisitionFailure = (document) => {
+    if (sourceThroughLoad)
+      acquisitionFailure ??=
+        document === request.document
+          ? "root-acquisition"
+          : "import-acquisition";
+  };
   const loadMemory = usesByteStream(request.document) ? [] : null;
   let ingressRecorded = false;
   const measureLoadPhase = (phase) => {
@@ -715,21 +777,29 @@ async function observe(request, directory) {
           // Preparation and readback verify the pin outside the timed load.
           const digest = request.performance ? null : createHash("sha256");
           let inputBytes = 0;
-          for await (const bytes of createReadStream(document.path, {
-            signal,
-          })) {
-            inputBytes += bytes.byteLength;
-            digest?.update(bytes);
-            yield bytes;
+          try {
+            for await (const bytes of createReadStream(document.path, {
+              signal,
+            })) {
+              inputBytes += bytes.byteLength;
+              digest?.update(bytes);
+              yield bytes;
+            }
+          } catch (error) {
+            if (!signal?.aborted && error?.code !== "ABORT_ERR")
+              recordAcquisitionFailure(document);
+            throw error;
           }
           const sha256 = digest?.digest("hex");
           if (
             inputBytes !== document.byteLength ||
             (digest && sha256 !== document.sha256)
-          )
+          ) {
+            recordAcquisitionFailure(document);
             throw new Error(
               "Streamed ontology input no longer matches its pin",
             );
+          }
           if (document === request.document && !request.performance) {
             measureLoadPhase("input-consumed");
             if (!ingressRecorded) {
@@ -751,9 +821,15 @@ async function observe(request, directory) {
         },
       );
     }
-    const text = new TextDecoder("utf-8", { fatal: true }).decode(
-      await readFile(document.path),
-    );
+    let text;
+    try {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(
+        await readFile(document.path),
+      );
+    } catch (error) {
+      recordAcquisitionFailure(document);
+      throw error;
+    }
     return new api.StringDocumentSource(text, {
       documentIRI: api.IRI.create(document.documentIRI),
       format: api.OWLDocumentFormats[format],
@@ -809,6 +885,14 @@ async function observe(request, directory) {
     return manager;
   };
   if (request.performance) {
+    if (
+      sourceThroughLoad &&
+      transport === "stream" &&
+      !usesByteStream(request.document)
+    )
+      throw new Error(
+        "Installed candidate cannot provide the selected input transport",
+      );
     await sampleLoad(
       request,
       openDocument,
@@ -816,6 +900,19 @@ async function observe(request, directory) {
       configuration,
       networkRequests,
       directory,
+      sourceThroughLoad && {
+        transport: {
+          root: effectiveTransport(request.document),
+          imports: request.imports.map((document) => ({
+            documentIRI: document.documentIRI,
+            transport: effectiveTransport(document),
+          })),
+        },
+        resetAcquisitionFailure: () => {
+          acquisitionFailure = undefined;
+        },
+        acquisitionFailure: () => acquisitionFailure,
+      },
     );
     return null;
   }

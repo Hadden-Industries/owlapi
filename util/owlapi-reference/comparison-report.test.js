@@ -11,11 +11,14 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  nativeSourceReportBasis,
   readComparisonReport,
+  reportShardPath,
   stageComparisonReport,
 } from "./comparison-report-evidence.mjs";
 import { readApiReportWorkloads } from "./comparison-report-acquisition.mjs";
 import { renderComparisonReport } from "./comparison-report-render.mjs";
+import { comparisonReportRows } from "./comparison-report-rows.mjs";
 import { axiomDetail } from "./comparison-report-tables.mjs";
 import { comparisonCatalogue } from "./comparison-fixtures.mjs";
 import {
@@ -37,6 +40,164 @@ function run(directory, ...args) {
 }
 
 describe("portable Java and JavaScript report", () => {
+  it("replays a separate source clock and rejects a legacy or host-diagnostic native denominator", async () => {
+    const snapshot = await readComparisonReport();
+    const shard = snapshot.ontologies.find(({ id }) => id === "goodrelations");
+    const observed = shard.cases.find(
+      ({ work }) => work?.status === "qualified",
+    );
+    const { caseId, executionId } = observed;
+    snapshot.ontologies = [shard];
+    snapshot.api = [];
+    snapshot.index.ontologies = [shard.id];
+    snapshot.index.api = [];
+    const protocol = {
+      clock: "source-through-load",
+      coldSamples: 1,
+      repetitions: 2,
+    };
+    const execution = snapshot.index.executions[executionId];
+    const protocolFacts = {
+      ...snapshot.index.protocols[execution.protocol],
+      sourceThroughLoad: protocol,
+    };
+    execution.protocol = comparisonIdentity(protocolFacts);
+    snapshot.index.protocols[execution.protocol] = protocolFacts;
+    execution.measurement = {
+      status: "timing-review",
+      reasons: [],
+      plannedWorkers: 4,
+      observedWorkers: 4,
+      completedWorkers: 4,
+      hostEvidenceSha256: "e".repeat(64),
+      processor: { classification: "performance-only" },
+    };
+
+    const trials = (engine, axioms, root, inner, outer) => {
+      const sample = {
+        status: "completed",
+        axioms,
+        networkAttempts: 0,
+        clock: "source-through-load",
+        clockSource:
+          engine === "java" ? "System.nanoTime" : "process.hrtime.bigint",
+        sourceTransport: { root, imports: [] },
+        sourceToLoadRefusalNanos: [],
+      };
+      return {
+        cold: [
+          {
+            ...sample,
+            sampleId: `source-${engine}-cold-0`,
+            wallNanos: [inner],
+            sourceToLoadNanos: [outer],
+            checkpoints: [
+              { phase: "before" },
+              { phase: "after", peakRssBytes: 1024 },
+            ],
+          },
+        ],
+        warm: {
+          ...sample,
+          sampleId: `source-${engine}-warm-0`,
+          wallNanos: [inner, inner],
+          sourceToLoadNanos: [outer, outer],
+        },
+      };
+    };
+    const java = {
+      caseId,
+      executionId,
+      protocol,
+      ...trials(
+        "java",
+        observed.native.javaLoad.ontology.counts.axioms,
+        "file-stream",
+        1_000_000,
+        2_000_000,
+      ),
+      load: observed.native.javaLoad,
+    };
+    java.basis = nativeSourceReportBasis(
+      { ...shard.definition, ...observed.settings },
+      observed.native,
+      java,
+      java.warm.sourceTransport,
+    );
+    shard.javaSourceThroughLoad = java;
+    observed.sourceThroughLoad = {
+      protocol,
+      trials: trials(
+        "js",
+        observed.js.load.axioms,
+        "eager-string",
+        2_000_000,
+        3_000_000,
+      ),
+      work: { status: "qualified" },
+      javaSeries: { caseId, executionId },
+    };
+
+    const directory = await mkdtemp(
+      join(await realpath(tmpdir()), "owlapi-source-report-"),
+    );
+    try {
+      await stageComparisonReport(directory, snapshot);
+      const replayed = await readComparisonReport(directory);
+      const rows = comparisonReportRows(replayed);
+      expect(
+        rows.ont.find((row) => row.id === caseId).sourceThroughLoad,
+      ).toEqual(
+        expect.objectContaining({
+          comparable: true,
+          ratios: { cold: 1.5, warm: 1.5 },
+        }),
+      );
+      const html = renderComparisonReport(replayed, rows);
+      expect(html).toContain(
+        "The historical Java manager-call series uses a gzip-buffered root source.",
+      );
+      expect(html).toContain("Source-through-load timing");
+      expect(html).toContain("Java root · File stream");
+      expect(html).toContain("JS root · Eager string");
+
+      execution.measurement.status = "diagnostic";
+      execution.measurement.reasons = ["host-telemetry-incomplete"];
+      const diagnostic = comparisonReportRows(snapshot).ont.find(
+        (row) => row.id === caseId,
+      );
+      expect(diagnostic.sourceThroughLoad).toEqual(
+        expect.objectContaining({
+          comparable: false,
+          ratios: { cold: null, warm: null },
+        }),
+      );
+      expect(diagnostic.comparable).toBe(false);
+
+      const shardPath = join(
+        directory,
+        reportShardPath("ontologies", shard.id),
+      );
+      const before = await readFile(shardPath, "utf8");
+      const tampered = JSON.parse(before);
+      const selected = tampered.cases.find((item) => item.caseId === caseId);
+      selected.sourceThroughLoad.trials.warm.sourceToLoadNanos[0] = 1;
+      await writeFile(shardPath, JSON.stringify(tampered));
+      await expect(readComparisonReport(directory)).rejects.toThrow(
+        /shorter than its manager interval/u,
+      );
+
+      const legacy = JSON.parse(before);
+      delete legacy.javaSourceThroughLoad;
+      await writeFile(shardPath, JSON.stringify(legacy));
+      await expect(readComparisonReport(directory)).rejects.toThrow(
+        /Unqualified Java source-through-load pair/u,
+      );
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   it("retains verified API timings and behavior on a platform with no working-set sampler", async () => {
     const directory = await mkdtemp(
         join(await realpath(tmpdir()), "owlapi-api-report-"),

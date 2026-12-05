@@ -66,6 +66,12 @@ export async function readVerifiedReportAttempt(directory) {
     [...attempt.required].sort(),
     "Incomplete attempt selection",
   );
+  if (proof.measurement)
+    assert.equal(
+      proof.measurement.hostEvidenceSha256,
+      report.measurementHostSha256,
+      "The verified host evidence differs from the original run",
+    );
   for (const entry of cases.values()) {
     const witness = verified.get(entry.caseId);
     assert.ok(witness, "Unverified report case");
@@ -73,7 +79,7 @@ export async function readVerifiedReportAttempt(directory) {
     assert.equal(witness.status, entry.status);
     assert.deepEqual(witness.measures, entry.measures);
   }
-  return { directory, attempt, cases };
+  return { directory, attempt, cases, measurement: proof.measurement };
 }
 
 /** Convert an already verified ontology attempt to observed facts. Source files stay in the attempt. */
@@ -102,6 +108,12 @@ export async function readOntologyReportObservation(
       ? readPinnedReportJson(directory, result.performance, "performance.json")
       : null,
   ]);
+  if (performance)
+    assert.deepEqual(
+      performance.sourceThroughLoad?.protocol,
+      run.attempt.protocols.sourceThroughLoad,
+      "Source-through-load protocol differs from the verified attempt",
+    );
   assert.equal(definition.input.id, row.input);
   if (run.attempt.protocols.reportCampaign) {
     assert.ok(

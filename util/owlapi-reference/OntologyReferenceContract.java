@@ -1,6 +1,8 @@
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.jsonldjava.core.DocumentLoader;
+import java.io.FilterInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.StringWriter;
 import java.net.URL;
 import java.net.URLConnection;
@@ -17,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.eclipse.rdf4j.rio.helpers.JSONLDSettings;
 import org.eclipse.rdf4j.rio.Rio;
@@ -81,13 +84,21 @@ final class OntologyReferenceContract {
 
     /** Route only admitted URLs to exact local bytes inside an isolated Java process. */
     static void configureOfflineDocumentLoading(Map<String, Path> documents) {
+        configureOfflineDocumentLoading(documents, null);
+    }
+
+    static void configureOfflineDocumentLoading(Map<String, Path> documents, Consumer<String> acquisitionFailure) {
         // JSON-LD loaders use HTTP clients that do not consult URL stream handlers.
         // Configure their supported policies before constructing any parser.
         System.setProperty(JSONLDSettings.SECURE_MODE.getKey(), "true");
         System.setProperty(JSONLDSettings.WHITELIST.getKey(), "[]");
         System.setProperty(DocumentLoader.DISALLOW_REMOTE_CONTEXT_LOADING, "true");
         URL.setURLStreamHandlerFactory(protocol -> NETWORK_PROTOCOLS.contains(protocol)
-            ? new OfflineDocumentURLStreamHandler(protocol, documents) : null);
+            ? new OfflineDocumentURLStreamHandler(protocol, documents, acquisitionFailure) : null);
+    }
+
+    static boolean supportsOfflineDocumentLoading(IRI documentIRI) {
+        return NETWORK_PROTOCOLS.contains(documentIRI.toURI().getScheme());
     }
 
     static int networkAccessAttemptCount() {
@@ -520,15 +531,19 @@ final class OntologyReferenceContract {
     private static final class OfflineDocumentURLStreamHandler extends URLStreamHandler {
         private final String protocol;
         private final Map<String, Path> documents;
+        private final Consumer<String> acquisitionFailure;
 
-        private OfflineDocumentURLStreamHandler(String protocol, Map<String, Path> documents) {
+        private OfflineDocumentURLStreamHandler(String protocol, Map<String, Path> documents,
+            Consumer<String> acquisitionFailure) {
             this.protocol = protocol;
             this.documents = documents;
+            this.acquisitionFailure = acquisitionFailure;
         }
 
         @Override
         protected URLConnection openConnection(URL url) throws IOException {
-            Path document = documents.get(url.toExternalForm());
+            String documentIRI = url.toExternalForm();
+            Path document = documents.get(documentIRI);
             if (document != null) {
                 return new URLConnection(url) {
                     @Override
@@ -537,15 +552,66 @@ final class OntologyReferenceContract {
                     }
 
                     @Override
-                    public java.io.InputStream getInputStream() throws IOException {
+                    public String getHeaderField(String name) {
+                        // The pin is a plain file. Suppress compression detection from the logical IRI's suffix.
+                        if (acquisitionFailure != null && "Content-Disposition".equalsIgnoreCase(name))
+                            return "attachment; filename=\"ontology\"";
+                        return super.getHeaderField(name);
+                    }
+
+                    @Override
+                    public InputStream getInputStream() throws IOException {
                         connect();
-                        return Files.newInputStream(document);
+                        return acquisitionFailure == null ? Files.newInputStream(document)
+                            : openObservedFile(document, () -> acquisitionFailure.accept(documentIRI));
                     }
                 };
             }
             NETWORK_ACCESS_ATTEMPT_COUNT.incrementAndGet();
             throw new IOException("Network protocol is disabled by the oracle: " + protocol);
         }
+    }
+
+    /** Observe native acquisition I/O without adding any buffering or compression. */
+    static InputStream openObservedFile(Path document, Runnable acquisitionFailure) throws IOException {
+        InputStream input;
+        try {
+            input = Files.newInputStream(document);
+        } catch (IOException failure) {
+            acquisitionFailure.run();
+            throw failure;
+        }
+        return new FilterInputStream(input) {
+            @Override
+            public int read() throws IOException {
+                try {
+                    return super.read();
+                } catch (IOException failure) {
+                    acquisitionFailure.run();
+                    throw failure;
+                }
+            }
+
+            @Override
+            public int read(byte[] bytes, int offset, int length) throws IOException {
+                try {
+                    return super.read(bytes, offset, length);
+                } catch (IOException failure) {
+                    acquisitionFailure.run();
+                    throw failure;
+                }
+            }
+
+            @Override
+            public long skip(long count) throws IOException {
+                try {
+                    return super.skip(count);
+                } catch (IOException failure) {
+                    acquisitionFailure.run();
+                    throw failure;
+                }
+            }
+        };
     }
 
     private static final class MissingExactCatalogEntryException extends RuntimeException {

@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { readFile } from "node:fs/promises";
@@ -526,5 +527,194 @@ export function loadPerformanceReport({
               ? "A worker failed or returned a different model count"
               : "An independent untimed comparison has not established equivalent completed loads",
           },
+  };
+}
+
+export const sourceThroughLoadClock = "source-through-load";
+const sourceClockNames = {
+  js: "process.hrtime.bigint",
+  java: "System.nanoTime",
+};
+const sourceTransports = {
+  js: ["lazy-stream", "eager-string"],
+  java: ["file-stream"],
+};
+const sourceFailurePhases = [
+  "root-acquisition",
+  "import-acquisition",
+  "public-load",
+];
+
+/** Read the source clock and its nested manager interval from the same raw trial. */
+export function reportSourceLoadSummary(series, definition, engine) {
+  if (!series) return null;
+  const { cold, warm, protocol } = series;
+  assert.equal(
+    protocol?.clock,
+    sourceThroughLoadClock,
+    "Incorrect source-through-load protocol",
+  );
+  const { coldSamples, repetitions } = protocol;
+  assert.ok(
+    [coldSamples, repetitions].every((n) => Number.isSafeInteger(n) && n > 0),
+  );
+  assert.equal(
+    cold.length,
+    coldSamples,
+    "Incomplete source-through-load cold series",
+  );
+  let transport;
+  const expectedImports = definition.imports.map(
+    ({ documentIRI }) => documentIRI,
+  );
+  const positiveNanos = (n) => Number.isSafeInteger(n) && n > 0;
+  const readTrial = (trial, slot, count, isCold) => {
+    assert.equal(
+      trial?.sampleId,
+      `source-${engine}-${slot}`,
+      "Incorrect source-through-load trial identity",
+    );
+    if (trial.kind === "worker-error") {
+      assert.equal(trial.status, "failed");
+      return null;
+    }
+    assert.equal(
+      trial.clock,
+      sourceThroughLoadClock,
+      "Missing source-through-load worker clock",
+    );
+    assert.equal(trial.clockSource, sourceClockNames[engine]);
+    const observed = trial.sourceTransport;
+    assert.ok(
+      sourceTransports[engine].includes(observed?.root),
+      "Invalid source root transport",
+    );
+    assert.ok(
+      Array.isArray(observed.imports) &&
+        observed.imports.length === expectedImports.length &&
+        observed.imports.every(
+          ({ documentIRI }, i) => documentIRI === expectedImports[i],
+        ),
+      "Source import transports differ from the pinned input",
+    );
+    assert.ok(
+      observed.imports.every(({ transport }) =>
+        sourceTransports[engine].includes(transport),
+      ),
+      "Invalid source import transport",
+    );
+    if (transport)
+      assert.equal(
+        comparisonIdentity(observed),
+        comparisonIdentity(transport),
+        "The source transport changed between trials",
+      );
+    else transport = observed;
+
+    const {
+      sourceToLoadNanos,
+      sourceToLoadRefusalNanos,
+      wallNanos,
+      refusalNanos = [],
+    } = trial;
+    for (const timing of [
+      sourceToLoadNanos,
+      sourceToLoadRefusalNanos,
+      wallNanos,
+      refusalNanos,
+    ])
+      assert.ok(
+        Array.isArray(timing) && timing.every(positiveNanos),
+        "Invalid exact source-through-load timings",
+      );
+    assert.ok(
+      sourceToLoadNanos.length + sourceToLoadRefusalNanos.length <= count,
+      "Too many source-through-load timings",
+    );
+    assert.equal(
+      sourceToLoadNanos.length,
+      wallNanos.length,
+      "Missing nested manager load interval",
+    );
+    const completed = trial.status === "completed";
+    if (completed) {
+      assert.equal(sourceToLoadNanos.length, count);
+      assert.equal(sourceToLoadRefusalNanos.length, 0);
+    } else {
+      assert.equal(trial.status, "failed");
+      assert.ok(
+        sourceFailurePhases.includes(trial.phase),
+        "Invalid source-through-load failure stage",
+      );
+    }
+    const beforeManager =
+      !completed &&
+      trial.phase === "root-acquisition" &&
+      observed.root === "eager-string";
+    assert.equal(
+      refusalNanos.length,
+      beforeManager ? 0 : sourceToLoadRefusalNanos.length,
+      "Incorrect nested manager refusal interval",
+    );
+    for (const [outer, inner] of [
+      [sourceToLoadNanos, wallNanos],
+      [sourceToLoadRefusalNanos, refusalNanos],
+    ])
+      assert.ok(
+        inner.every((n, i) => outer[i] >= n),
+        "Source-through-load interval is shorter than its manager interval",
+      );
+
+    const times = completed ? sourceToLoadNanos : sourceToLoadRefusalNanos;
+    const manager = completed ? wallNanos : refusalNanos;
+    const [before, after] = trial.checkpoints ?? [];
+    const observedCold =
+      before?.phase === "before" &&
+      after?.phase === "after" &&
+      Number.isSafeInteger(after.peakRssBytes) &&
+      after.peakRssBytes > 0;
+    return {
+      times,
+      manager,
+      phase: completed ? null : trial.phase,
+      outcome: completed ? "load" : "refusal",
+      complete: times.length === count && (!isCold || observedCold),
+    };
+  };
+  const coldTrials = cold.map((trial, i) =>
+    readTrial(trial, `cold-${i}`, 1, true),
+  );
+  const warmTrial = readTrial(warm, "warm-0", repetitions, false);
+  const outcome = warmTrial?.outcome ?? coldTrials.find(Boolean)?.outcome;
+  const commonOutcome = [warmTrial, ...coldTrials].every(
+    (trial) => !trial || trial.outcome === outcome,
+  );
+  const coldNanos = coldTrials.filter(Boolean).flatMap(({ times }) => times);
+  const coldManagerNanos = coldTrials
+    .filter(Boolean)
+    .flatMap(({ manager }) => manager);
+  return {
+    transport: transport ?? null,
+    outcome: commonOutcome ? outcome : "mixed",
+    phases: [
+      ...new Set(
+        [warmTrial, ...coldTrials].map((trial) => trial?.phase).filter(Boolean),
+      ),
+    ],
+    complete:
+      commonOutcome &&
+      warmTrial?.complete === true &&
+      coldTrials.every((trial) => trial?.complete),
+    coldNs: commonOutcome && coldNanos.length ? median(coldNanos) : null,
+    warmNs:
+      commonOutcome && warmTrial?.times.length ? median(warmTrial.times) : null,
+    coldManagerNs:
+      commonOutcome && coldManagerNanos.length
+        ? median(coldManagerNanos)
+        : null,
+    warmManagerNs:
+      commonOutcome && warmTrial?.manager.length
+        ? median(warmTrial.manager)
+        : null,
   };
 }

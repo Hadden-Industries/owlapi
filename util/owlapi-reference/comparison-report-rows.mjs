@@ -5,6 +5,8 @@ import {
   reportApiTiming,
   reportLoadSummary,
   reportShardPath,
+  reportSourceLoadSummary,
+  sourceLoadPairIssue,
 } from "./comparison-report-evidence.mjs";
 
 const matchedInterpretations = {
@@ -64,6 +66,7 @@ export function comparisonReportRows({
   const rows = [],
     groups = [],
     nativeRoots = [],
+    nativeSourceRoots = [],
     nativeWorkloads = [];
   const roster = new Map(
     catalogue.fixtures.map((f) => [
@@ -81,12 +84,28 @@ export function comparisonReportRows({
   for (const shard of ontologies) {
     const file = reportShardPath("ontologies", shard.id);
     const series = shard.javaSeries,
-      java = reportLoadSummary(series);
+      java = reportLoadSummary(series),
+      sourceSeries = shard.javaSourceThroughLoad,
+      javaSource = reportSourceLoadSummary(
+        sourceSeries,
+        shard.definition,
+        "java",
+      );
     if (java) nativeRoots.push({ root: shard.id, series, java, file });
+    if (javaSource)
+      nativeSourceRoots.push({
+        root: shard.id,
+        series: sourceSeries,
+        java: javaSource,
+        file,
+      });
     const fixture = roster.get(shard.id);
     assert.ok(fixture, "Selected ontology absent from catalogue");
     fixture.measuredJava = Boolean(
-      series || shard.nativeObservation || shard.cases.some((c) => c.native),
+      series ||
+      sourceSeries ||
+      shard.nativeObservation ||
+      shard.cases.some((c) => c.native),
     );
     const mapped = new Map();
     for (const entry of shard.definition?.imports ?? []) {
@@ -99,12 +118,15 @@ export function comparisonReportRows({
       ? shard.cases
       : [
           {
-            caseId: shard.nativeObservation?.caseId ?? series?.caseId,
+            caseId:
+              shard.nativeObservation?.caseId ??
+              (series ?? sourceSeries)?.caseId,
             executionId:
-              shard.nativeObservation?.executionId ?? series?.executionId,
+              shard.nativeObservation?.executionId ??
+              (series ?? sourceSeries)?.executionId,
             settings: {},
             native: shard.nativeObservation ?? {
-              javaLoad: series?.load,
+              javaLoad: (series ?? sourceSeries)?.load,
               structure: {
                 status: "blocked",
                 reason: "JS has no recorded observation.",
@@ -145,6 +167,18 @@ export function comparisonReportRows({
       const paired = Boolean(
         comparison && java && measured && comparison.status !== "unavailable",
       );
+      const sourceClock = c.sourceThroughLoad;
+      const measuredSource =
+        sourceClock &&
+        reportSourceLoadSummary(
+          { ...sourceClock.trials, protocol: sourceClock.protocol },
+          shard.definition,
+          "js",
+        );
+      const sourceIssue = sourceClock && sourceLoadPairIssue(index, shard, c);
+      const sourceComparable = Boolean(sourceClock?.javaSeries && !sourceIssue);
+      const hostDiagnostic =
+        source.measurement && source.measurement.status !== "timing-review";
       assert.ok(
         c.work?.status !== "qualified" || paired || c.pairingIssue,
         "Missing qualified Java series",
@@ -183,17 +217,49 @@ export function comparisonReportRows({
         hasJavaDenominator: paired,
         comparable:
           paired &&
+          !hostDiagnostic &&
           (comparison.status === "qualified" ||
             (comparison.status === "js-only" &&
               comparison.equivalentLoad === true &&
               comparison.completedSamples === true &&
               java.outcome === "load")),
-        reason: c.pairingIssue ?? comparison?.reason ?? c.work?.reason ?? null,
+        reason:
+          c.pairingIssue ??
+          comparison?.reason ??
+          c.work?.reason ??
+          (hostDiagnostic
+            ? "The host measurement was diagnostic or unavailable."
+            : null),
         ratios: {
-          cold: paired ? observedRatio(measured.coldNs, java.coldNs) : null,
-          warm: paired ? observedRatio(measured.warmNs, java.warmNs) : null,
+          cold:
+            paired && !hostDiagnostic
+              ? observedRatio(measured.coldNs, java.coldNs)
+              : null,
+          warm:
+            paired && !hostDiagnostic
+              ? observedRatio(measured.warmNs, java.warmNs)
+              : null,
           peak: paired ? observedRatio(measured.peak, java.peak) : null,
         },
+        ...(sourceClock
+          ? {
+              sourceThroughLoad: {
+                js: measuredSource,
+                java: javaSource,
+                series: sourceSeries,
+                comparable: sourceComparable,
+                reason: sourceIssue ?? sourceClock.pairingIssue ?? null,
+                ratios: {
+                  cold: sourceComparable
+                    ? observedRatio(measuredSource.coldNs, javaSource.coldNs)
+                    : null,
+                  warm: sourceComparable
+                    ? observedRatio(measuredSource.warmNs, javaSource.warmNs)
+                    : null,
+                },
+              },
+            }
+          : {}),
       });
     }
   }
@@ -278,5 +344,12 @@ export function comparisonReportRows({
   groups.sort(
     (a, b) => compare(a.group, b.group) || compare(a.profile, b.profile),
   );
-  return { ont: rows, api: groups, nativeRoots, nativeWorkloads, roster };
+  return {
+    ont: rows,
+    api: groups,
+    nativeRoots,
+    nativeSourceRoots,
+    nativeWorkloads,
+    roster,
+  };
 }

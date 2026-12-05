@@ -686,7 +686,8 @@ export function renderComparisonReport(
   rows = comparisonReportRows(snapshot),
 ) {
   const { index } = snapshot,
-    { ont, api, nativeRoots, nativeWorkloads, roster } = rows;
+    { ont, api, nativeRoots, nativeSourceRoots, nativeWorkloads, roster } =
+      rows;
   const compatible = ont.filter((r) => r.mode === "compatible" && r.subject),
     summaryParts = [];
   for (const group of groupBy(compatible, ["profile", "subjectId"])) {
@@ -901,10 +902,17 @@ export function renderComparisonReport(
     p(
       "A JS ÷ Java time ratio below 1 means JS finished faster. Each comparable ontology contributes one ratio within its measured build, profile and mode. Cold trials use fresh processes; warm trials follow the recorded warmups.",
     ) +
+      (nativeSourceRoots.length || ont.some((r) => r.sourceThroughLoad)
+        ? "<h3>Manager-call timing</h3>" +
+          p(
+            "The historical Java manager-call series uses a gzip-buffered root source.",
+          )
+        : "") +
       distributions(ont, true) +
       ontologySummary(ont, true) +
       ontologyResources(ont, true) +
       javaOntologyResources(nativeRoots, true) +
+      sourceThroughLoadResources(ont, nativeSourceRoots) +
       "<h3>API execution time</h3>" +
       p(
         "All measured workloads include first use and warm operation times. Diagnostic rows participate in the all-workload summaries. Import-closure providers can return the same members while performing different work.",
@@ -975,6 +983,149 @@ export function renderComparisonReport(
     "</footer></div><script>" +
     client +
     "</script></body></html>\n"
+  );
+}
+
+const sourceTransportLabels = {
+  "file-stream": "File stream",
+  "lazy-stream": "Lazy stream",
+  "eager-string": "Eager string",
+};
+const acquisitionLabels = {
+  "root-acquisition": "root acquisition",
+  "import-acquisition": "import acquisition",
+  "public-load": "manager load",
+};
+
+function sourceTimingDetails(label, series) {
+  if (!series?.transport) return p(label + " source measurements unavailable.");
+  const { root, imports } = series.transport;
+  const imported = [...Map.groupBy(imports, ({ transport }) => transport)].map(
+    ([transport, documents]) =>
+      documents.length + " " + sourceTransportLabels[transport].toLowerCase(),
+  );
+  return (
+    p(
+      label +
+        " root · " +
+        sourceTransportLabels[root] +
+        (imported.length ? ". Imports · " + imported.join(", ") + "." : "."),
+    ) +
+    p(
+      label +
+        " nested manager interval · " +
+        fmt(ms(series.coldManagerNs), 3) +
+        " ms cold, " +
+        fmt(ms(series.warmManagerNs), 3) +
+        " ms warm.",
+    ) +
+    (series.complete
+      ? ""
+      : p(label + " source-through-load observations are incomplete.")) +
+    (series.phases.length
+      ? p(
+          label +
+            " failure stage · " +
+            series.phases.map((phase) => acquisitionLabels[phase]).join(", ") +
+            ".",
+        )
+      : "")
+  );
+}
+
+function sourceThroughLoadResources(ont, nativeRoots) {
+  const selected = ont.filter((r) => r.sourceThroughLoad);
+  if (!selected.length && !nativeRoots.length) return "";
+  return (
+    "<h3>Source-through-load timing</h3>" +
+    p(
+      "This clock runs from root acquisition through load completion or refusal. Each timed trial also records its own nested manager interval.",
+    ) +
+    (selected.length
+      ? detailTable(
+          "ontology-source-through-load",
+          "Ontology source-through-load timing · " +
+            selected.length +
+            " configurations",
+          [
+            ...caseColumns,
+            ...[
+              "Java cold, ms",
+              "JS cold, ms",
+              "Cold JS ÷ Java",
+              "Java warm, ms",
+              "JS warm, ms",
+              "Warm JS ÷ Java",
+            ].map(numeric),
+            n("Comparison"),
+            n("Transports and evidence"),
+          ],
+          selected.map((r) => {
+            const { js, java, ratios, comparable, reason } =
+              r.sourceThroughLoad;
+            const outcome = comparable
+              ? "Comparable"
+              : js.outcome === "refusal" || java?.outcome === "refusal"
+                ? "Refusal"
+                : "Diagnostic";
+            return {
+              attrs: attributes({ ...r, comparable }, "source-timing"),
+              v: [
+                ...keyCells(r),
+                msCell(ms(java?.coldNs)),
+                msCell(ms(js.coldNs)),
+                ratioCell(ratios.cold),
+                msCell(ms(java?.warmNs)),
+                msCell(ms(js.warmNs)),
+                ratioCell(ratios.warm),
+                textCell(outcome),
+                htmlCell(
+                  outcome,
+                  smallInfo(
+                    "Inspect evidence",
+                    (reason ? p(esc(reason)) : "") +
+                      sourceTimingDetails("JS", js) +
+                      sourceTimingDetails("Java", java) +
+                      p(source(r, "Case evidence")),
+                  ),
+                ),
+              ],
+            };
+          }),
+          "ontology source-through-load timing",
+        )
+      : "") +
+    (nativeRoots.length
+      ? detailTable(
+          "ontology-java-source-through-load",
+          "Java source-through-load trials · " +
+            nativeRoots.length +
+            " ontology baselines",
+          [
+            n("Ontology"),
+            numeric("Cold median, ms"),
+            numeric("Warm median, ms"),
+            n("Transports and evidence"),
+          ],
+          nativeRoots.map((r) => ({
+            attrs: {
+              id: "native-source-timing-" + r.series.caseId,
+              "data-execution": r.series.executionId,
+            },
+            v: [
+              textCell(r.root),
+              msCell(ms(r.java.coldNs)),
+              msCell(ms(r.java.warmNs)),
+              htmlCell(
+                r.series.caseId,
+                sourceTimingDetails("Java", r.java) +
+                  p(source(r, "Java trials")),
+              ),
+            ],
+          })),
+          "Java source-through-load baselines",
+        )
+      : "")
   );
 }
 

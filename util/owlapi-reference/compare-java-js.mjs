@@ -59,6 +59,7 @@ import {
   loadPerformanceReport,
   measureComparisonWorker,
   planJavaLoadSeries,
+  reportSourceLoadSummary,
 } from "./comparison-performance.mjs";
 import {
   assessCampaignMeasurement,
@@ -874,6 +875,19 @@ function equivalentLoadClosure(js, native) {
   );
 }
 
+function comparableLoadWork(definition, js, native) {
+  return (
+    definition.scenario === "direct-load" &&
+    caseVerdict(definition, ["behavior"], js, native, null).measures
+      .behavior === "observed" &&
+    native.structure?.status === "match" &&
+    native.networkAttempts === 0 &&
+    native.javaLoad?.ontology?.unparsedRdf?.length === 0 &&
+    js.networkRequests?.length === 0 &&
+    equivalentLoadClosure(js, native)
+  );
+}
+
 function summarizeLoadPerformance(
   definition,
   js,
@@ -902,15 +916,7 @@ function summarizeLoadPerformance(
     );
   }
   const nativeLoad = native.javaLoad?.ontology;
-  const sameOperation =
-    definition.scenario === "direct-load" &&
-    caseVerdict(definition, ["behavior"], js, native, null).measures
-      .behavior === "observed" &&
-    native.structure?.status === "match" &&
-    native.networkAttempts === 0 &&
-    nativeLoad?.unparsedRdf?.length === 0 &&
-    js.networkRequests?.length === 0 &&
-    equivalentLoadClosure(js, native);
+  const sameOperation = comparableLoadWork(definition, js, native);
   return loadPerformanceReport({
     samples,
     sameOperation,
@@ -927,6 +933,67 @@ function summarizeLoadPerformance(
           : undefined,
     },
   });
+}
+
+function summarizeSourcePerformance(
+  definition,
+  js,
+  native,
+  samples,
+  protocol,
+  identity,
+  javaCaseId = identity.caseId,
+) {
+  const results = {};
+  const sameOperation = comparableLoadWork(definition, js, native);
+  let matches = true;
+  for (const [engine, { cold, warm }] of Object.entries(samples)) {
+    const outcome = reportSourceLoadSummary(
+      { cold, warm, protocol },
+      definition,
+      engine,
+    );
+    const expected =
+      engine === "js"
+        ? js.load?.axioms
+        : native.javaLoad?.ontology?.counts?.axioms;
+    const actualCaseId = engine === "js" ? identity.caseId : javaCaseId;
+    if (
+      [...cold, warm].some(
+        (trial) =>
+          trial?.caseId !== actualCaseId ||
+          trial.executionId !== identity.executionId ||
+          (trial.kind !== "worker-error" && trial.networkAttempts !== 0),
+      )
+    )
+      throw Error("Source timing worker differs from the pinned offline case");
+    if (
+      engine === "js" &&
+      protocol.jsTransport !== "auto" &&
+      outcome.transport &&
+      outcome.transport.root !== protocol.jsTransport
+    )
+      throw Error("Source timing worker used a different root transport");
+    matches &&=
+      outcome.complete &&
+      outcome.outcome === "load" &&
+      Number.isSafeInteger(expected) &&
+      [...cold, warm].every(({ axioms }) => axioms === expected);
+    results[engine] = outcome;
+  }
+  return {
+    protocol,
+    summary: results,
+    comparison: {
+      status:
+        matches && sameOperation && results.java
+          ? "qualified"
+          : "diagnostic-only",
+      ...(matches && sameOperation && results.java
+        ? { warmTimeRatio: results.js.warmNs / results.java.warmNs }
+        : {}),
+    },
+  };
 }
 
 function publicLoadSampler({
@@ -1023,7 +1090,8 @@ function publicLoadSampler({
 
 async function samplePublicLoads(options) {
   const { environment } = options;
-  const protocol = environment.performanceProtocol;
+  const protocol = options.protocol ?? environment.performanceProtocol;
+  const prefix = options.prefix ?? "";
   const isolated = environment.isolatedLoad;
   const engines = options.engines ?? isolated?.engines ?? ["js", "java"];
   const sample = publicLoadSampler(options);
@@ -1033,7 +1101,12 @@ async function samplePublicLoads(options) {
   for (let index = 0; index < protocol.coldSamples; index++) {
     for (const engine of engines)
       samples[engine].cold.push(
-        await sample(engine, "cold", `${engine}-cold-${index}`, protocol),
+        await sample(
+          engine,
+          "cold",
+          `${prefix}${engine}-cold-${index}`,
+          protocol,
+        ),
       );
   }
   if (!isolated)
@@ -1041,7 +1114,7 @@ async function samplePublicLoads(options) {
       samples[engine].warm = await sample(
         engine,
         "warm",
-        `${engine}-warm-0`,
+        `${prefix}${engine}-warm-0`,
         protocol,
       );
   return samples;
@@ -1052,7 +1125,13 @@ async function sampleBalancedLoads(options) {
   const { plan } = environment.balanced;
   const sample = publicLoadSampler(options);
   const results = [];
-  const timing = { warmups: plan.warmups, repetitions: plan.repetitions };
+  const source =
+    plan.metric === "sourceToLoadNanos" ? environment.sourceTiming : null;
+  const timing = {
+    warmups: plan.warmups,
+    repetitions: plan.repetitions,
+    ...(source ? { clock: source.clock } : {}),
+  };
   for (const { variant, sampleId } of plan.roster.flat()) {
     const baseline = variant === "A";
     const engine = baseline && plan.kind === "js-java" ? "java" : "js";
@@ -1064,7 +1143,15 @@ async function sampleBalancedLoads(options) {
             consumerDirectory: environment.baselineSubject.consumerDirectory,
           }
         : jsRequest;
-    results.push(await sample(engine, "warm", sampleId, timing, subject));
+    results.push(
+      await sample(
+        engine,
+        "warm",
+        sampleId,
+        timing,
+        source ? { ...subject, sourceTransport: source.jsTransport } : subject,
+      ),
+    );
   }
   return results;
 }
@@ -1077,10 +1164,19 @@ async function observeLoadPerformance(options) {
   const reuse = group && group.caseId !== caseId;
   if (reuse && !group.reference)
     throw new Error("The Java load series for this ontology is unavailable");
-  const samples = await samplePublicLoads({
-    ...options,
-    engines: reuse || environment.jsPerformanceOnly ? ["js"] : ["js", "java"],
-  });
+  const engines =
+    reuse || environment.jsPerformanceOnly ? ["js"] : ["js", "java"];
+  const samples = await samplePublicLoads({ ...options, engines });
+  const source = environment.sourceTiming;
+  const sourceSamples = source
+    ? await samplePublicLoads({
+        ...options,
+        engines,
+        protocol: source,
+        prefix: "source-",
+        jsRequest: { ...jsRequest, sourceTransport: source.jsTransport },
+      })
+    : undefined;
   if (group && !reuse) {
     const artifact = await publishComparisonJson(
       options.directory,
@@ -1092,10 +1188,19 @@ async function observeLoadPerformance(options) {
         nativeLoadKey: group.key,
         protocol,
         samples: samples.java,
+        ...(sourceSamples
+          ? {
+              sourceThroughLoad: {
+                protocol: source,
+                samples: sourceSamples.java,
+              },
+            }
+          : {}),
       },
     );
     group.reference = { caseId, artifact };
     group.samples = samples.java;
+    group.sourceSamples = sourceSamples?.java;
   }
   const balanced = environment.balanced
     ? await sampleBalancedLoads(options)
@@ -1115,6 +1220,25 @@ async function observeLoadPerformance(options) {
       ? { samples: { js: samples.js }, javaBaseline: group.reference }
       : {}),
     ...(balanced ? { balanced: { samples: balanced } } : {}),
+    ...(sourceSamples
+      ? {
+          sourceThroughLoad: {
+            ...summarizeSourcePerformance(
+              definition,
+              js,
+              native,
+              group
+                ? { js: sourceSamples.js, java: group.sourceSamples }
+                : sourceSamples,
+              source,
+              { caseId, executionId },
+              group?.caseId,
+            ),
+            samples: group ? { js: sourceSamples.js } : sourceSamples,
+            ...(group ? { javaBaseline: group.reference } : {}),
+          },
+        }
+      : {}),
     ...(jsRequest.scenario === "strict-first"
       ? {
           boundary: "strict-then-compatible-load",
@@ -1725,6 +1849,7 @@ async function verifiedLoadSamples(
     }
     group.reference = reference;
     group.samples = raw.samples;
+    group.source = raw.sourceThroughLoad;
   }
   return { js: performance.samples.js, java: group.samples };
 }
@@ -1877,6 +2002,19 @@ async function verifyNativeObservations(entries, measurements, options) {
             "Native trial differs from its independently identified load",
           );
       }
+      if (protocols.sourceThroughLoad) {
+        const source = series.sourceThroughLoad;
+        if (
+          comparisonIdentity(source?.protocol ?? null) !==
+          comparisonIdentity(protocols.sourceThroughLoad)
+        )
+          throw Error("Native source clock differs from its original protocol");
+        reportSourceLoadSummary(
+          { ...source.samples, protocol: source.protocol },
+          definition,
+          "java",
+        );
+      }
       observation.series = {
         name: "java-performance.json",
         byteLength: seriesBytes.length,
@@ -1996,6 +2134,8 @@ async function verifyComparison(entries, measurements, options) {
       comparisonIdentity(options.balanced ?? null) ||
     comparisonIdentity(protocols.envelope ?? null) !==
       comparisonIdentity(options.envelope ?? null) ||
+    comparisonIdentity(protocols.sourceThroughLoad ?? null) !==
+      comparisonIdentity(options.sourceTiming ?? null) ||
     comparisonIdentity(protocols.performance ?? null) !==
       comparisonIdentity(
         measurements.includes("performance") || options.isolatedLoad
@@ -2211,6 +2351,50 @@ async function verifyComparison(entries, measurements, options) {
             }
           }
           if (rebuilt.comparison.status === "qualified") equivalent.add(caseId);
+        }
+        if (options.sourceTiming) {
+          const outer = performance.sourceThroughLoad;
+          if (
+            comparisonIdentity(outer?.protocol ?? null) !==
+              comparisonIdentity(options.sourceTiming) ||
+            (group &&
+              (comparisonIdentity(outer.javaBaseline) !==
+                comparisonIdentity(performance.javaBaseline) ||
+                comparisonIdentity(group.source?.protocol ?? null) !==
+                  comparisonIdentity(options.sourceTiming)))
+          )
+            throw Error(
+              "A source-through-load result requires its original native clock",
+            );
+          const outerSamples = group
+            ? { js: outer.samples.js, java: group.source.samples }
+            : outer.samples;
+          const sourceReport = summarizeSourcePerformance(
+            definition,
+            js,
+            native,
+            outerSamples,
+            options.sourceTiming,
+            { caseId, executionId },
+            group?.caseId,
+          );
+          if (
+            comparisonIdentity(outer.summary) !==
+              comparisonIdentity(sourceReport.summary) ||
+            comparisonIdentity(outer.comparison) !==
+              comparisonIdentity(sourceReport.comparison)
+          )
+            throw Error(
+              "Source-through-load comparison differs from its original samples",
+            );
+          for (const { cold, warm } of Object.values(outerSamples))
+            for (const sample of [...cold, warm])
+              verifiedSamples.set(
+                sample.caseId + "/" + sample.sampleId,
+                sample,
+              );
+        } else if (performance.sourceThroughLoad !== undefined) {
+          throw Error("Unexpected source-through-load series");
         }
         if (options.balanced) {
           const blockPlan = options.balanced.plan;
@@ -2586,7 +2770,7 @@ async function executeSelectedComparison(request, environment = {}) {
     );
   if (
     !request.loadOnly &&
-    (request.sourceTransport ||
+    ((request.sourceTransport && !environment.sourceTiming) ||
       request.loadEngine ||
       request.materializeAxioms ||
       request.allocationProfile)
@@ -2885,6 +3069,13 @@ async function executeComparisonCases(request, environment, available) {
     packageDirectory: environment.packageDirectory ?? repository,
   };
   if (
+    options.sourceTiming &&
+    entries.some(({ definition }) => definition.scenario !== "direct-load")
+  )
+    throw Error(
+      "Source-through-load timing is defined only for the public direct-load workload",
+    );
+  if (
     options.balanced &&
     entries.some(({ definition }) => definition.scenario !== "direct-load")
   )
@@ -3098,14 +3289,17 @@ async function executeComparisonCases(request, environment, available) {
     node: process.version,
     protocols: {
       comparison: 1,
-      case: 1,
-      worker: 3,
+      case: options.sourceTiming ? 2 : 1,
+      worker: options.sourceTiming ? 4 : 3,
       ...(options.campaignBinding
         ? { reportCampaign: options.campaignBinding }
         : {}),
       ...(options.measurement ? { measurement: options.measurement } : {}),
       ...(options.balanced ? { balanced: options.balanced } : {}),
       ...(options.envelope ? { envelope: options.envelope } : {}),
+      ...(options.sourceTiming
+        ? { sourceThroughLoad: options.sourceTiming }
+        : {}),
       ...(options.campaignDirectory
         ? { captureUnpairedModel: options.captureUnpairedModel === true }
         : {}),
@@ -3227,12 +3421,17 @@ function measurementRoster(entries, environment) {
         ? ["js"]
         : ["js", "java"],
   );
-  if (!environment.balanced) return legacy;
   return entries.flatMap(({ caseId }) => [
     ...legacy.filter((slot) => slot.caseId === caseId),
-    ...environment.balanced.plan.roster
-      .flat()
-      .map(({ sampleId }) => ({ caseId, sampleId })),
+    ...(environment.sourceTiming
+      ? legacy
+          .filter((slot) => slot.caseId === caseId)
+          .map((slot) => ({ ...slot, sampleId: "source-" + slot.sampleId }))
+      : []),
+    ...(environment.balanced?.plan.roster.flat() ?? []).map(({ sampleId }) => ({
+      caseId,
+      sampleId,
+    })),
   ]);
 }
 
@@ -3253,14 +3452,18 @@ function earlyMeasurementPlan(request, environment) {
     packed: Boolean(
       environment.campaignPacked || environment.candidateDirectory,
     ),
-    measurementScope: "manager-load",
+    measurementScope: environment.sourceTiming
+      ? "manager-and-source-through-load"
+      : "manager-load",
     roster: measurementRoster(entries, {
       performanceProtocol,
       jsPerformanceOnly,
       javaLoadSeries: jsPerformanceOnly ? null : planJavaLoadSeries(entries),
       balanced: environment.balanced,
+      sourceTiming: environment.sourceTiming,
     }),
     requestedProtocol: performanceProtocol,
+    sourceTiming: environment.sourceTiming ?? null,
     requestedSubject:
       environment.campaignRevision ?? currentComparisonRevision(repository),
     attemptName: basename(
@@ -3341,6 +3544,7 @@ async function configureBalancedCampaign(request, environment) {
   if (request.action === "prepare") return environment;
   const { caseId } = entries[0];
   const kind = environment.balancedKind;
+  const metric = environment.sourceTiming ? "sourceToLoadNanos" : "wallNanos";
   const maxBlocks = environment.maximumBlocks ?? 20;
   const delta = environment.minimumLogEffect ?? 0.03;
   const phase = environment.balancedPilot ? "pilot" : "control";
@@ -3350,6 +3554,7 @@ async function configureBalancedCampaign(request, environment) {
       balanced: {
         plan: balancedLoadPlan({
           kind,
+          metric,
           maxBlocks,
           delta,
           mode: phase,
@@ -3385,6 +3590,7 @@ async function configureBalancedCampaign(request, environment) {
     attempt.candidate?.mode !== "INSTALLED_CANDIDATE" ||
     attempt.node !== process.version ||
     attempt.protocols.balanced.plan.kind !== kind ||
+    attempt.protocols.balanced.plan.metric !== metric ||
     attempt.protocols.balanced.plan.delta !== delta ||
     attempt.protocols.balanced.plan.maxBlocks !== maxBlocks ||
     comparisonIdentity(attempt.protocols.envelope) !==
@@ -3409,6 +3615,7 @@ async function configureBalancedCampaign(request, environment) {
       },
       plan: balancedLoadPlan({
         kind,
+        metric,
         maxBlocks,
         delta,
         mode: "confirmation",
@@ -3522,6 +3729,30 @@ async function runMeasuredCampaign(request, environment) {
 
 /** Run the same plan, workers and report protocol from CLI and programmatic callers. */
 export async function runComparison(request, environment = {}) {
+  if (
+    environment.loadClock &&
+    !["manager-load", "source-through-load"].includes(environment.loadClock)
+  )
+    throw Error("Select the manager-load or source-through-load clock");
+  if (environment.loadClock === "source-through-load") {
+    const jsTransport = request.sourceTransport ?? "auto";
+    if (
+      !measuresCampaign(request, environment) ||
+      !["auto", "lazy-stream", "eager-string"].includes(jsTransport)
+    )
+      throw Error(
+        "Source-through-load requires a paired-corpus measurement and a supported JS transport",
+      );
+    environment = {
+      ...environment,
+      sourceTiming: {
+        ...measurementProtocol(environment),
+        clock: "source-through-load",
+        jsTransport,
+        javaTransport: "file-stream",
+      },
+    };
+  }
   if (environment.envelopeName || environment.balancedKind) {
     const entries = comparisonCases(request, environment.catalogue);
     environment = await selectComparisonEnvelope(
@@ -3615,6 +3846,7 @@ const optionNames = [
   "java-selection",
   "load-engine",
   "source-transport",
+  "load-clock",
   "maven-directory",
   "classpath-file",
   "reference-checkout",
@@ -3722,6 +3954,7 @@ function parseComparisonArguments([action, ...args]) {
       registryVersion: values["registry-version"],
       offline: values.offline,
       reservedHost: values["reserved-host"],
+      loadClock: values["load-clock"],
       envelopeName: values.envelope,
       balancedKind: values.balanced,
       balancedPilot: values["balanced-pilot"],
