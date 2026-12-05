@@ -61,6 +61,24 @@ test("indexed prepared reads preserve each traversal order and skipped-row check
       subjects(
         read.indexedQuads({
           predicates: [selected.value],
+          typeValues: [header.value, header.value],
+          interval: 2,
+          checkBefore: true,
+        }),
+      ),
+    ).toEqual([
+      "checkpoint",
+      "urn:b",
+      "urn:b",
+      "checkpoint",
+      "urn:c",
+      "urn:c",
+      "urn:d",
+    ]);
+    expect(
+      subjects(
+        read.indexedQuads({
+          predicates: [selected.value],
           interval: 1,
         }),
       ),
@@ -73,7 +91,7 @@ test("indexed prepared reads preserve each traversal order and skipped-row check
       "checkpoint",
     ]);
   }
-  expect(statementAt).toHaveBeenCalledTimes(8);
+  expect(statementAt).toHaveBeenCalledTimes(13);
 });
 
 test("read queries preserve both native iteration orders without repeated datasets", () => {

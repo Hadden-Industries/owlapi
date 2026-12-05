@@ -4,6 +4,42 @@ import { RDF_VOCABULARY } from "../rdfjs/vocabulary.js";
 
 const empty = Object.freeze([]);
 
+function* mergePositions(groups) {
+  const heap = groups.map((positions) => ({ positions, index: 0 }));
+  const value = (cursor) => cursor.positions[cursor.index];
+  const siftDown = (start) => {
+    let parent = start;
+    for (
+      let child = parent * 2 + 1;
+      child < heap.length;
+      child = parent * 2 + 1
+    ) {
+      if (
+        child + 1 < heap.length &&
+        value(heap[child + 1]) < value(heap[child])
+      )
+        child++;
+      if (value(heap[parent]) <= value(heap[child])) return;
+      const current = heap[parent];
+      heap[parent] = heap[child];
+      heap[child] = current;
+      parent = child;
+    }
+  };
+  for (let index = Math.floor(heap.length / 2) - 1; index >= 0; index--)
+    siftDown(index);
+  while (heap.length) {
+    const cursor = heap[0];
+    yield value(cursor);
+    if (++cursor.index === cursor.positions.length) {
+      const last = heap.pop();
+      if (!heap.length) return;
+      heap[0] = last;
+    }
+    siftDown(0);
+  }
+}
+
 // Positions retain the provider's traversal order and can be replayed without
 // materializing statements. Only type objects used by reconstruction need a
 // second entry. Their lexical values also support legacy compatible recovery.
@@ -40,7 +76,7 @@ function createDispatchIndex(indexedTypeValues) {
         }
       }
       if (groups.length < 2) return groups[0] ?? empty;
-      return groups.flat().sort((left, right) => left - right);
+      return mergePositions(groups);
     },
   };
 }
@@ -454,6 +490,14 @@ export function createRdfReadView(
         ordered = replayDefaultGraphOrder(quads);
       } else {
         ordered = dataset.match(null, null, null, null);
+      }
+      if (ordered === quads) {
+        execution.check();
+        for (let position = 0; position < quads.length; position++)
+          execution.check();
+        execution.check();
+        matchedDispatch = dispatch;
+        return (matched = quads);
       }
       const index = indexedTypeValues
         ? createDispatchIndex(indexedTypeValues)

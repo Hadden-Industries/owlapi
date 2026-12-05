@@ -502,12 +502,8 @@ export class CompactRdfGraph {
     return (this.#replay ??= this.#sort(
       this.#orders[0],
       this.#columns(0),
-      this.#wholeMatchRanks(),
+      this.#replayRanks ?? this.#projectRanks(this.#orders[0]),
     ));
-  }
-
-  #wholeMatchRanks() {
-    return (this.#replayRanks ??= this.#projectRanks(this.#orders[0]));
   }
 
   /** Resolve a provider-order position to its stable physical row ID. */
@@ -520,9 +516,11 @@ export class CompactRdfGraph {
    * Unselected rows contribute term ranks, so a bound match cannot substitute.
    */
   sortProviderPositionsInReplayOrder(positions) {
-    if (positions.length < 2) return positions;
-    const ranks = this.#wholeMatchRanks();
-    return positions.slice().sort((left, right) => {
+    if (Array.isArray(positions) && positions.length < 2) return positions;
+    const selected = [...positions];
+    if (selected.length < 2) return selected;
+    const ranks = (this.#replayRanks ??= this.#projectRanks(this.#orders[0]));
+    return selected.sort((left, right) => {
       const a = this.providerRowAt(left);
       const b = this.providerRowAt(right);
       return this.#compareRankedRows(a, b, (id) => ranks[id]);

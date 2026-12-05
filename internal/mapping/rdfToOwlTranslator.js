@@ -2401,6 +2401,7 @@ class RdfGraphInterpreter {
         !referencedOntologyNodeKeys.has(this.#termIndexKey(subject)),
     );
     if (ontologyTypeQuads.length > 1) {
+      this.#execution.check();
       // OWL 2 expects a document to carry one ontology header, so strict mode
       // rejects the graph. Real vocabularies violate this: protege-dc.owl
       // declares both itself and the Dublin Core elements vocabulary, and

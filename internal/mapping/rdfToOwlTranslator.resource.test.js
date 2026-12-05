@@ -1,6 +1,8 @@
+import { jest } from "@jest/globals";
 import { OWLOntologyLoaderConfiguration } from "../../index.js";
 import { IRI, OWLObjectKind } from "../../model/index.js";
 import { rdfDataFactory, rdfDatasetFactory } from "../rdfjs/environment.js";
+import { CompactRdfGraph } from "../rdfjs/compactRdfGraph.js";
 import { RdfToOwlTranslator } from "./rdfToOwlTranslator.js";
 
 const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
@@ -111,6 +113,44 @@ describe("RdfToOwlTranslator finite-resource and failure contracts", () => {
       code: "RESOURCE_LIMIT_EXCEEDED",
       resource: "timeoutMs",
     });
+  });
+
+  it("observes cancellation before reporting an ambiguous ontology header", async () => {
+    const graph = new CompactRdfGraph();
+    for (const name of ["first", "second"])
+      graph.add(declaration(nn(EX + name), `${OWL}Ontology`));
+    graph.seal();
+    const controller = new AbortController();
+    const original =
+      CompactRdfGraph.prototype.sortProviderPositionsInReplayOrder;
+    const replay = jest
+      .spyOn(CompactRdfGraph.prototype, "sortProviderPositionsInReplayOrder")
+      .mockImplementation(function (positions) {
+        const sorted = original.call(this, positions);
+        if (
+          sorted.length === 2 &&
+          sorted.every(
+            (position) =>
+              this.statementAt(this.providerRowAt(position)).object.value ===
+              `${OWL}Ontology`,
+          )
+        )
+          controller.abort();
+        return sorted;
+      });
+    try {
+      await expect(
+        new RdfToOwlTranslator().translate(graph, {
+          configuration: configuration({
+            parsingMode: "strict",
+            signal: controller.signal,
+          }),
+        }),
+      ).rejects.toMatchObject({ name: "AbortError" });
+      expect(controller.signal.aborted).toBe(true);
+    } finally {
+      replay.mockRestore();
+    }
   });
 
   it("rejects shared RDF-list tails", async () => {
