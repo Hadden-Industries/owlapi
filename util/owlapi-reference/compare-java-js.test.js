@@ -59,6 +59,11 @@ import {
   planJavaLoadSeries,
 } from "./comparison-performance.mjs";
 import {
+  assessCampaignMeasurement,
+  plannedLoadWorkers,
+  sealMeasurementHost,
+} from "./comparison-measurement.mjs";
+import {
   compareExpandedRdfXmlDocuments,
   matchesOriginalRdfXml,
 } from "./comparison-rdfxml-expansion.mjs";
@@ -74,6 +79,137 @@ import {
   matchesScopedRules,
   observeScopedRules,
 } from "./comparison-scoped-swrl.mjs";
+
+test("native host, worker roster and collector gaps govern timing eligibility", () => {
+  const executionId = "checked-attempt";
+  const plan = {
+    platform: "win32",
+    protectedJob: true,
+    reservedHost: true,
+    packed: true,
+    roster: plannedLoadWorkers(["root"], 1, () => ["js", "java"]),
+  };
+  expect(plan.roster.map(({ sampleId }) => sampleId)).toEqual([
+    "js-cold-0",
+    "java-cold-0",
+    "js-warm-0",
+    "java-warm-0",
+  ]);
+  const samples = plan.roster.map((slot, index) => ({
+    ...slot,
+    executionId,
+    status: "completed",
+    workerWindow: {
+      startedAtMs: 1200 + index * 100,
+      finishedAtMs: 1250 + index * 100,
+    },
+  }));
+  const processor = {
+    classification: "performance-only",
+    totalLogicalProcessors: 4,
+    availableLogicalProcessors: 2,
+    appliedMask: "0x3",
+    coreClasses: [
+      { efficiencyClass: 1, mask: "0x3" },
+      { efficiencyClass: 0, mask: "0xc" },
+    ],
+  };
+  const point = (kind, when, details) => ({
+    schemaVersion: 1,
+    kind,
+    timestamp: new Date(when).toISOString(),
+    availableRamBytes: 16_000_000_000,
+    commitHeadroomBytes: 32_000_000_000,
+    cpu: {
+      aggregatePercent: 11,
+      byClass: [
+        { efficiencyClass: 1, percent: 18 },
+        { efficiencyClass: 0, percent: 4 },
+      ],
+    },
+    producers: {
+      coverage: "known",
+      activity: [{ name: "archive", active: 0, unknown: 0 }],
+    },
+    ...details,
+  });
+  const events = [
+    point("start", 1, { intervalMs: 1000 }),
+    point("admission", 100, { status: "admitted", processor }),
+    point("periodic", 1100),
+    point("final", 2100, { status: "exited", exitCode: 0 }),
+  ];
+  const evaluate = ({
+    observations = events,
+    actual = samples,
+    proposed = plan,
+    seal,
+  } = {}) =>
+    assessCampaignMeasurement({
+      executionId,
+      plan: proposed,
+      samples: actual,
+      pairedWork: true,
+      seal:
+        seal ??
+        sealMeasurementHost(executionId, proposed, observations, "exited"),
+    });
+  expect(evaluate()).toMatchObject({
+    status: "timing-review",
+    plannedWorkers: 4,
+    completedWorkers: 4,
+  });
+  expect(
+    evaluate({
+      actual: samples.filter(({ sampleId }) => sampleId !== "java-warm-0"),
+    }),
+  ).toMatchObject({
+    status: "partial",
+    missing: [{ caseId: "root", sampleId: "java-warm-0" }],
+  });
+  expect(evaluate({ actual: [], observations: [] })).toMatchObject({
+    status: "unavailable",
+    completedWorkers: 0,
+  });
+  expect(
+    evaluate({ proposed: { ...plan, platform: "linux", protectedJob: false } }),
+  ).toMatchObject({
+    status: "diagnostic",
+    reasons: ["exclusive-runner-unattested"],
+  });
+  const concurrent = structuredClone(events);
+  concurrent[2].producers.activity[0].active = 1;
+  expect(evaluate({ observations: concurrent }).reasons).toContain(
+    "monitored-producer-overlap",
+  );
+  const forced = structuredClone(events);
+  forced[1].processor.appliedMask = "0xf";
+  expect(evaluate({ observations: forced }).reasons).toContain(
+    "processor-class-unverified",
+  );
+  forced[1].processor.classification = "includes-efficiency";
+  expect(evaluate({ observations: forced }).reasons).toContain(
+    "efficiency-core-affinity",
+  );
+  const refused = events.slice(0, 2);
+  refused[1] = point("admission", 100, {
+    status: "refused",
+    reason: "memory-admission",
+  });
+  expect(evaluate({ observations: refused, actual: [] }).reasons).toContain(
+    "memory-admission",
+  );
+  expect(evaluate({ observations: events.slice(0, -1) }).reasons).toContain(
+    "launcher-did-not-settle",
+  );
+  expect(() =>
+    evaluate({ actual: [{ ...samples[0], executionId: "other-attempt" }] }),
+  ).toThrow("Measurement worker roster or recorded window changed");
+  const seal = sealMeasurementHost(executionId, plan, events, "exited");
+  expect(() => evaluate({ seal: { ...seal, sha256: "modified" } })).toThrow(
+    "host evidence differs",
+  );
+});
 
 test("a performance-only diagnostic requires the requested offline worker settings", () => {
   const input = { documentIRI: "urn:probe", syntax: "turtle" };

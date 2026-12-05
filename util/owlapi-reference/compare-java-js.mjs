@@ -5,9 +5,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { readControllerBlob } from "../../scripts/release-controller-blob.mjs";
 import { PACKAGE_VERSION } from "../../scripts/package-identity.mjs";
+import { withComparisonHostLock } from "../../scripts/comparison-host-lock.mjs";
 import {
   campaignEnvironment,
+  campaignToolchain,
   campaignSubject,
+  comparisonCampaignPaths,
   publishCampaignRecord,
 } from "./comparison-campaign.mjs";
 import { gitContentFingerprints } from "./comparison-report-git.mjs";
@@ -48,6 +51,11 @@ import {
   measureComparisonWorker,
   planJavaLoadSeries,
 } from "./comparison-performance.mjs";
+import {
+  assessCampaignMeasurement,
+  plannedLoadWorkers,
+  sealMeasurementHost,
+} from "./comparison-measurement.mjs";
 import {
   runBenchmarkApiSemanticsComparison,
   runBenchmarkComparison,
@@ -127,6 +135,8 @@ const comparisonInputs = [
   "./comparison-fixture-recovery.json",
   "./comparison-job.mjs",
   "./run-comparison-job.ps1",
+  "./comparison-measurement.mjs",
+  "../../scripts/comparison-host-lock.mjs",
   "./comparison-oracle.mjs",
   "./java-helper-build-cache.mjs",
   "./historical-reference-distribution.mjs",
@@ -920,6 +930,7 @@ async function samplePublicLoads({
   const isolated = environment.isolatedLoad;
   const sample = async (engine, mode, index) => {
     const name = `${engine}-${mode}-${index}`;
+    const startedAtMs = Date.now();
     const performance = {
       ...protocol,
       mode,
@@ -932,6 +943,7 @@ async function samplePublicLoads({
           }
         : {}),
     };
+    let result;
     try {
       let worker;
       if (engine === "js") {
@@ -964,7 +976,7 @@ async function samplePublicLoads({
           name,
         );
       }
-      return await measureComparisonWorker(
+      result = await measureComparisonWorker(
         worker,
         {
           caseId,
@@ -976,7 +988,7 @@ async function samplePublicLoads({
         environment.timeoutMs ?? 120_000,
       );
     } catch (error) {
-      return {
+      result = {
         ...errorRecord(error),
         kind: "worker-error",
         caseId,
@@ -985,6 +997,18 @@ async function samplePublicLoads({
         ...(error.checkpoints ? { checkpoints: error.checkpoints } : {}),
       };
     }
+    if (environment.measurement) {
+      result.workerWindow = { startedAtMs, finishedAtMs: Date.now() };
+      await publishComparisonJson(directory, name + "-observed.json", {
+        caseId,
+        executionId,
+        sampleId: name,
+        workerWindow: result.workerWindow,
+        status: result.status,
+        sampleSha256: comparisonIdentity(result),
+      });
+    }
+    return result;
   };
   const samples = Object.fromEntries(
     engines.map((engine) => [engine, { cold: [] }]),
@@ -1321,6 +1345,14 @@ async function observeCase(
 }
 
 const readJson = async (path) => JSON.parse(await readFile(path, "utf8"));
+async function optionalEvidence(path) {
+  try {
+    return await readJson(path);
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    return null;
+  }
+}
 
 // Hosted archives retain verdicts and pins. Detailed worker data stays in the attempt.
 function publicCorpusRow({
@@ -1786,7 +1818,7 @@ async function verifyNativeObservations(entries, measurements, options) {
 async function verifyComparison(entries, measurements, options) {
   const directory = options.outputDirectory;
   const attempt = await readJson(join(directory, "attempt.json"));
-  const report = await readJson(join(directory, "report.json"));
+  const report = await optionalEvidence(join(directory, "report.json"));
   const expectedCandidate = await observeComparisonSubject(options);
   const {
     candidate,
@@ -1798,15 +1830,35 @@ async function verifyComparison(entries, measurements, options) {
     harnessSha256,
   } = attempt;
   const expectedIds = entries.map(({ caseId }) => caseId);
+  const plan = protocols?.measurement;
+  const verifiedSamples = new Map();
+  const equivalent = new Set();
+  let seal;
+  if (plan) {
+    const roster = measurementRoster(entries, options);
+    if (
+      comparisonIdentity(plan.roster) !== comparisonIdentity(roster) ||
+      plan.packed !== (candidate.mode === "INSTALLED_CANDIDATE") ||
+      comparisonIdentity(plan.toolchain) !==
+        comparisonIdentity(
+          campaignToolchain(repository, options.campaignRevision, plan.packed),
+        )
+    )
+      throw Error("Measurement roster, selected package or toolchain changed");
+    seal = await readJson(join(directory, "measurement-host.json"));
+    if (report && report.measurementHostSha256 !== seal.sha256)
+      throw Error("The comparison report refers to different host evidence");
+  }
   const { identity: expectedOracle } = await admitReleasedClasspath(options);
   const recordedOracle = Object.fromEntries(
     Object.keys(expectedOracle).map((key) => [key, oracle?.[key] ?? null]),
   );
   if (
     attempt.schemaVersion !== 2 ||
-    report.schemaVersion !== 2 ||
-    report.action !== "run" ||
-    executionId !== report.executionId ||
+    (report &&
+      (report.schemaVersion !== 2 ||
+        report.action !== "run" ||
+        executionId !== report.executionId)) ||
     executionId !==
       comparisonIdentity({
         candidate,
@@ -1841,12 +1893,30 @@ async function verifyComparison(entries, measurements, options) {
           : null,
       ) ||
     comparisonIdentity(attempt.required) !== comparisonIdentity(expectedIds) ||
-    !Array.isArray(report.cases) ||
-    report.cases.length !== entries.length
+    (report &&
+      (!Array.isArray(report.cases) || report.cases.length !== entries.length))
   ) {
     throw new Error(
       "Comparison report has the wrong subject, protocol or required case roster",
     );
+  }
+  if (!report) {
+    if (!plan) throw Error("The comparison report is absent");
+    return {
+      schemaVersion: 2,
+      action: "verify",
+      executionId,
+      status: "incomplete",
+      cases: [],
+      measurement: await verifyMeasuredWorkers(
+        directory,
+        executionId,
+        plan,
+        seal,
+        verifiedSamples,
+        false,
+      ),
+    };
   }
   const byId = new Map(
     report.cases.map((receipt) => [receipt.caseId, receipt]),
@@ -2023,6 +2093,15 @@ async function verifyComparison(entries, measurements, options) {
             "Performance comparison disagrees with the requested protocol and retained samples",
           );
         }
+        if (plan) {
+          for (const { cold, warm } of Object.values(samples)) {
+            for (const sample of [...cold, warm]) {
+              const key = sample.caseId + "/" + sample.sampleId;
+              if (!verifiedSamples.has(key)) verifiedSamples.set(key, sample);
+            }
+          }
+          if (rebuilt.comparison.status === "qualified") equivalent.add(caseId);
+        }
       }
       const verdict = caseVerdict(
         definition,
@@ -2052,7 +2131,64 @@ async function verifyComparison(entries, measurements, options) {
       cases.push({ input: input.id, caseId, ...errorRecord(error) });
     }
   }
-  return { schemaVersion: 2, action: "verify", executionId, cases };
+  return {
+    schemaVersion: 2,
+    action: "verify",
+    executionId,
+    cases,
+    ...(plan
+      ? {
+          measurement: await verifyMeasuredWorkers(
+            directory,
+            executionId,
+            plan,
+            seal,
+            verifiedSamples,
+            equivalent.size === expectedIds.length &&
+              cases.every(({ status }) => status !== "failed"),
+          ),
+        }
+      : {}),
+  };
+}
+
+async function verifyMeasuredWorkers(
+  directory,
+  executionId,
+  plan,
+  seal,
+  verifiedSamples,
+  pairedWork,
+) {
+  const samples = [];
+  for (const { caseId, sampleId } of plan.roster) {
+    const receipt = await optionalEvidence(
+      join(directory, caseId, sampleId + "-observed.json"),
+    );
+    const sample = verifiedSamples.get(caseId + "/" + sampleId);
+    if (receipt) {
+      if (
+        receipt.caseId !== caseId ||
+        receipt.sampleId !== sampleId ||
+        (sample &&
+          (receipt.sampleSha256 !== comparisonIdentity(sample) ||
+            receipt.status !== sample.status ||
+            comparisonIdentity(receipt.workerWindow) !==
+              comparisonIdentity(sample.workerWindow)))
+      )
+        throw Error("Measurement receipt differs from its verified worker");
+      samples.push(receipt);
+    } else if (sample) {
+      throw Error("A verified sample is missing its original worker window");
+    }
+  }
+  return assessCampaignMeasurement({
+    executionId,
+    plan,
+    seal,
+    samples,
+    pairedWork,
+  });
 }
 
 /** Preserve the historical oracle and authenticate the selected package independently. */
@@ -2196,6 +2332,35 @@ async function executePinnedSourceComparison(request, options, entries) {
 }
 
 async function executeComparison(request, environment = {}) {
+  if (request.action === "verify" && measuresCampaign(request, environment)) {
+    const { output } = comparisonCampaignPaths(environment, repository);
+    if (output && !(await optionalEvidence(join(output, "attempt.json")))) {
+      const refusal = await readJson(join(output, "measurement-refusal.json"));
+      const plan = earlyMeasurementPlan(request, environment);
+      if (comparisonIdentity(plan) !== comparisonIdentity(refusal.plan))
+        throw Error("The refusal belongs to a different measurement selection");
+      const result = {
+        schemaVersion: 2,
+        action: "verify",
+        status: "incomplete",
+        cases: [],
+        measurement: assessCampaignMeasurement({
+          executionId: null,
+          plan,
+          seal: refusal.host,
+          samples: [],
+          pairedWork: false,
+        }),
+      };
+      if (!environment.nativeObservations)
+        await publishCampaignRecord(
+          output,
+          "independent-verification.json",
+          result,
+        );
+      return result;
+    }
+  }
   const options = await campaignEnvironment(request, environment, repository);
   if (options.campaignDirectory && request.action === "prepare") {
     await campaignSubject(options, repository, captureInstalledIdentity, true);
@@ -2638,12 +2803,7 @@ async function executeComparisonCases(request, environment, available) {
   ) {
     throw new Error("Entity-free RDF/XML requires a structural measurement");
   }
-  options.performanceProtocol = {
-    coldSamples: 3,
-    warmups: 2,
-    repetitions: 5,
-    ...environment.performanceProtocol,
-  };
+  options.performanceProtocol = measurementProtocol(environment);
   const { coldSamples, warmups, repetitions } = options.performanceProtocol;
   if (
     ![coldSamples, warmups, repetitions].every(Number.isSafeInteger) ||
@@ -2720,6 +2880,19 @@ async function executeComparisonCases(request, environment, available) {
     classpath,
   );
   const harnessSha256 = await captureHarnessIdentity();
+  if (environment.measurement) {
+    const packed = candidate.mode === "INSTALLED_CANDIDATE";
+    options.measurement = {
+      ...environment.measurement,
+      roster: measurementRoster(entries, options),
+      packed,
+      toolchain: campaignToolchain(
+        repository,
+        options.campaignRevision,
+        packed,
+      ),
+    };
+  }
   const inputs = {
     attemptId: randomUUID(),
     harnessSha256,
@@ -2734,6 +2907,7 @@ async function executeComparisonCases(request, environment, available) {
       ...(options.campaignBinding
         ? { reportCampaign: options.campaignBinding }
         : {}),
+      ...(options.measurement ? { measurement: options.measurement } : {}),
       ...(options.campaignDirectory
         ? { captureUnpairedModel: options.captureUnpairedModel === true }
         : {}),
@@ -2811,7 +2985,8 @@ async function executeComparisonCases(request, environment, available) {
     throw new Error("Java oracle bytes changed during comparison");
   }
   const report = { schemaVersion: 2, action: "run", executionId, cases };
-  await publishComparisonJson(options.outputDirectory, "report.json", report);
+  if (!options.measurement)
+    await publishComparisonJson(options.outputDirectory, "report.json", report);
   return report;
 }
 
@@ -2821,8 +2996,189 @@ function nodeHeapArguments(environment) {
   return [comparisonNodeHeapFlag(environment.nodeHeapMiB)];
 }
 
+function measurementProtocol(environment) {
+  return {
+    coldSamples: 3,
+    warmups: 2,
+    repetitions: 5,
+    ...environment.performanceProtocol,
+  };
+}
+
+function measuresCampaign(request, environment) {
+  return (
+    request.suite === "paired-corpus" &&
+    request.measurements?.includes("performance") &&
+    Boolean(environment.campaignDirectory || environment.campaignAttempt)
+  );
+}
+
+function measurementRoster(entries, environment) {
+  return plannedLoadWorkers(
+    entries.map(({ caseId }) => caseId),
+    environment.performanceProtocol.coldSamples,
+    (caseId) =>
+      environment.jsPerformanceOnly ||
+      (environment.javaLoadSeries?.has(caseId) &&
+        environment.javaLoadSeries.get(caseId).caseId !== caseId)
+        ? ["js"]
+        : ["js", "java"],
+  );
+}
+
+function earlyMeasurementPlan(request, environment) {
+  const entries = comparisonCases(request, environment.catalogue);
+  const jsPerformanceOnly = request.jsPerformanceOnly === true;
+  const performanceProtocol = measurementProtocol(environment);
+  if (
+    !Number.isSafeInteger(performanceProtocol.coldSamples) ||
+    performanceProtocol.coldSamples < 1
+  )
+    throw Error("Invalid comparison measurement sampling counts");
+  return {
+    platform: process.platform,
+    protectedJob:
+      process.platform === "win32" && environment.memoryGuard !== false,
+    reservedHost: environment.reservedHost === true,
+    packed: Boolean(
+      environment.campaignPacked || environment.candidateDirectory,
+    ),
+    measurementScope: "manager-load",
+    roster: measurementRoster(entries, {
+      performanceProtocol,
+      jsPerformanceOnly,
+      javaLoadSeries: jsPerformanceOnly ? null : planJavaLoadSeries(entries),
+    }),
+    requestedProtocol: performanceProtocol,
+    requestedSubject: environment.campaignRevision ?? null,
+    requestedMemory: {
+      jobMiB: environment.memoryBudgetMiB ?? null,
+      nodeHeapMiB: environment.nodeHeapMiB ?? null,
+      javaHeapMiB: environment.javaHeapMiB ?? null,
+    },
+  };
+}
+
+/** Keep the host window reserved through launcher settlement and evidence capture. */
+async function runMeasuredCampaign(request, environment) {
+  const { output } = comparisonCampaignPaths(environment, repository);
+  if (!output || !isAbsolute(output))
+    throw Error(
+      "A measurement campaign requires an absolute attempt directory",
+    );
+  const early = earlyMeasurementPlan(request, environment);
+  const measurement = { ...early, launchId: randomUUID() };
+  return withComparisonHostLock(async () => {
+    if (
+      await lstat(output).catch((error) => {
+        if (error.code !== "ENOENT") throw error;
+        return null;
+      })
+    )
+      throw Error("The measurement attempt already exists");
+    let launch = "interrupted";
+    let observations = [];
+    let report;
+    let failure;
+    const options = { ...environment, measurement };
+    try {
+      if (early.protectedJob) {
+        report = await runWindowsComparisonJob(
+          request,
+          options,
+          fileURLToPath(import.meta.url),
+          (raw, state) => {
+            observations = raw
+              .split(/\r?\n/u)
+              .filter(Boolean)
+              .map((line) => JSON.parse(line));
+            launch = state;
+          },
+        );
+      } else {
+        report = await executeComparison(request, options);
+        launch = "exited";
+      }
+    } catch (error) {
+      failure = error;
+    }
+    const attempt = await optionalEvidence(join(output, "attempt.json"));
+    if (!attempt) {
+      if (
+        !observations.some(
+          ({ kind, status }) => kind === "admission" && status === "refused",
+        )
+      )
+        throw (
+          failure ?? Error("The measurement worker did not publish an attempt")
+        );
+      await mkdir(dirname(output), { recursive: true });
+      await mkdir(output);
+      const host = sealMeasurementHost(null, early, observations, launch);
+      await publishComparisonJson(output, "measurement-refusal.json", {
+        plan: early,
+        host,
+      });
+      return {
+        schemaVersion: 2,
+        action: "run",
+        status: "incomplete",
+        cases: [],
+        measurement: assessCampaignMeasurement({
+          executionId: null,
+          plan: early,
+          seal: host,
+          samples: [],
+          pairedWork: false,
+        }),
+      };
+    }
+    const plan = attempt.protocols?.measurement;
+    if (
+      plan?.launchId !== measurement.launchId ||
+      (report && report.executionId !== attempt.executionId)
+    )
+      throw Error("The launcher returned a different measurement attempt");
+    const host = sealMeasurementHost(
+      attempt.executionId,
+      plan,
+      observations,
+      launch,
+    );
+    await publishComparisonJson(output, "measurement-host.json", host);
+    if (failure)
+      return {
+        schemaVersion: 2,
+        action: "run",
+        status: "incomplete",
+        executionId: attempt.executionId,
+        cases: [],
+        measurement: await verifyMeasuredWorkers(
+          output,
+          attempt.executionId,
+          plan,
+          host,
+          new Map(),
+          false,
+        ),
+      };
+    const sealedReport = { ...report, measurementHostSha256: host.sha256 };
+    await publishComparisonJson(output, "report.json", sealedReport);
+    return {
+      ...sealedReport,
+      measurement: {
+        status: "verification-required",
+        plannedWorkers: plan.roster.length,
+        hostEvidenceSha256: host.sha256,
+      },
+    };
+  });
+}
+
 /** Run the same plan, workers and report protocol from CLI and programmatic callers. */
 export function runComparison(request, environment = {}) {
+  if (request.action === "run" && measuresCampaign(request, environment))
+    return runMeasuredCampaign(request, environment);
   if (
     request.loadOnly &&
     request.action === "run" &&
@@ -2922,6 +3278,7 @@ function parseComparisonArguments([action, ...args]) {
       "allocation-profile": { type: "boolean" },
       offline: { type: "boolean" },
       "no-memory-guard": { type: "boolean" },
+      "reserved-host": { type: "boolean" },
     },
   });
   const localSeeds = new Map();
@@ -2974,6 +3331,7 @@ function parseComparisonArguments([action, ...args]) {
       campaignLock: values["consumer-lock"],
       registryVersion: values["registry-version"],
       offline: values.offline,
+      reservedHost: values["reserved-host"],
       benchmarkMode: values["benchmark-mode"],
       javaBaselinePath: values["java-baseline"],
       corpusReceipts: values["corpus-receipts"],

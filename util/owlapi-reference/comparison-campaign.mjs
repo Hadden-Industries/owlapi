@@ -108,6 +108,67 @@ async function campaignMeasurementHost(workspace) {
   };
 }
 
+/** Resolve the attempt for both the worker and the launcher, including pre-admission refusal. */
+export function comparisonCampaignPaths(environment, repository) {
+  const workspace = resolve(
+    repository,
+    environment.campaignDirectory ?? ".release/java-js-comparison",
+  );
+  assertSourceQualificationOutputDirectory(repository, workspace);
+  const name = environment.campaignAttempt;
+  if (name)
+    assert.ok(
+      /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/u.test(name),
+      "Invalid campaign attempt name",
+    );
+  if (name && environment.outputDirectory)
+    throw Error("Select --attempt or --output for a campaign");
+  const output =
+    environment.outputDirectory ??
+    (name ? join(workspace, "runs", name) : undefined);
+  if (output) assertSourceQualificationOutputDirectory(repository, output);
+  return { workspace, name, output };
+}
+
+/** Project dependency patch scope from the selected lock, independent of the installed tree. */
+export function campaignToolchain(repository, commit, installed) {
+  const lock = JSON.parse(
+    readControllerBlob(commit, "package-lock.json", repository),
+  );
+  const manifest = JSON.parse(
+    readControllerBlob(commit, "package.json", repository),
+  );
+  const npm = process.env.npm_execpath
+    ? createRequire(resolve(process.env.npm_execpath))("../package.json")
+        .version
+    : null;
+  const patchedDependencies = Object.entries(manifest.patchedDependencies ?? {})
+    .map(([dependency, path]) => {
+      const separator = dependency.lastIndexOf("@");
+      const name = dependency.slice(0, separator);
+      const version = dependency.slice(separator + 1);
+      const entries = Object.entries(lock.packages).filter(
+        ([location, entry]) =>
+          (location === "node_modules/" + name ||
+            location.endsWith("/node_modules/" + name)) &&
+          entry.version === version,
+      );
+      return {
+        dependency,
+        scope: entries.some(([, entry]) => !entry.dev)
+          ? "runtime"
+          : entries.length
+            ? "development"
+            : "unknown",
+        sha256: sha256(readControllerBlob(commit, path, repository)),
+        appliedToCandidate:
+          !installed && entries.some(([, entry]) => Boolean(entry.patched)),
+      };
+    })
+    .sort((a, b) => a.dependency.localeCompare(b.dependency, "en"));
+  return { node: process.version, npm, patchedDependencies };
+}
+
 /** Route report work through the existing comparator using checkout-local, ignored storage. */
 export async function campaignEnvironment(request, environment, repository) {
   if (!environment.campaignDirectory && !environment.campaignAttempt) {
@@ -131,22 +192,10 @@ export async function campaignEnvironment(request, environment, repository) {
     environment.registryVersion === undefined,
     "Public registry qualification retains its separate consumer",
   );
-  const workspace = resolve(
+  const { workspace, name, output } = comparisonCampaignPaths(
+    environment,
     repository,
-    environment.campaignDirectory ?? ".release/java-js-comparison",
   );
-  assertSourceQualificationOutputDirectory(repository, workspace);
-  const name = environment.campaignAttempt;
-  if (name)
-    assert.ok(
-      /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/u.test(name),
-      "Invalid campaign attempt name",
-    );
-  if (name && environment.outputDirectory)
-    throw Error("Select --attempt or --output for a campaign");
-  const output =
-    environment.outputDirectory ??
-    (name ? join(workspace, "runs", name) : undefined);
   const options = {
     ...environment,
     campaignDirectory: workspace,
@@ -159,7 +208,6 @@ export async function campaignEnvironment(request, environment, repository) {
   if (request.action === "list") return options;
   if (["run", "verify"].includes(request.action))
     assert.ok(output, "Select a campaign --attempt or an explicit --output");
-  if (output) assertSourceQualificationOutputDirectory(repository, output);
   if (request.action !== "verify") {
     await mkdir(workspace, { recursive: true });
     if (name) await mkdir(join(workspace, "runs"), { recursive: true });

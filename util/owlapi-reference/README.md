@@ -28,6 +28,8 @@ npm run report:java-js -- --check
 
 Run from the OwlAPI checkout at the intended Git revision, with its dependencies installed from the committed lock.
 `--attempt NAME` uses `.release/java-js-comparison/` for the shared fixture/JAR cache, Java helper builds, installed subjects and isolated attempts.
+
+Paired performance campaigns reserve the same host lock used by repository builds, full tests and archive verification. On Windows the measurement Job applies the performance-core affinity mask and records native host observations. Use `--reserved-host` on both `run` and `verify` when you control an exclusive host window. Keep other producers idle through the end of the run. Verification reports processor affinity, coverage, observed worker count, and any reason the samples are diagnostic or the selection is incomplete.
 `--campaign DIRECTORY` selects another ignored workspace.
 For a checkout measurement, omit `--packed`.
 To measure the installed package, add `--packed` to all three commands.

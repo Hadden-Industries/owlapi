@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { jsonEquals } from "./canonical-json.mjs";
+import { withComparisonHostProducerLock } from "./comparison-host-lock.mjs";
 import {
   existsSync,
   lstatSync,
@@ -491,5 +492,5 @@ if (
   process.argv[1] &&
   pathToFileURL(process.argv[1]).href === import.meta.url
 ) {
-  await main();
+  await withComparisonHostProducerLock(main);
 }

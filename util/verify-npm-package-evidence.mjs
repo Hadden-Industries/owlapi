@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
+import { withComparisonHostProducerLock } from "../scripts/comparison-host-lock.mjs";
 
 import { stableJson } from "./third-party-evidence/digests.mjs";
 import { ARCHIVE_LIMITS } from "./third-party-evidence/archive-evidence.mjs";
@@ -194,11 +195,13 @@ const isMain =
 if (isMain) {
   try {
     parseVerifierArguments(process.argv.slice(2));
-    const summary = await verifyRepositoryEvidence();
-    const measurements = await measureRepositoryEvidence();
-    process.stdout.write(
-      stableJson({ status: "VERIFIED", summary, measurements }),
-    );
+    await withComparisonHostProducerLock(async () => {
+      const summary = await verifyRepositoryEvidence();
+      const measurements = await measureRepositoryEvidence();
+      process.stdout.write(
+        stableJson({ status: "VERIFIED", summary, measurements }),
+      );
+    });
   } catch (error) {
     process.stderr.write(`${error.stack || error.message}\n`);
     process.exitCode = 1;

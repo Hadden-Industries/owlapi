@@ -103,7 +103,7 @@
   "scripts": {
     "acquire:npm-evidence": "node util/acquire-npm-package-evidence.mjs",
     "audit:artifact-transport": "node scripts/audit-artifact-transport.mjs",
-    "build:release-candidate": "node scripts/build-release-candidate.mjs",
+    "build:release-candidate": "node scripts/run-locked-producer.mjs",
     "check:json": "node scripts/run-json-quality.mjs check",
     "check:markdown": "markdown-quality check --root . --diagnostic-display-level warning",
     "check:node": "node scripts/project-node-support.mjs --check",
@@ -247,6 +247,8 @@
     "tag": "pilot"
   },
   "jest": {
+    "globalSetup": "<rootDir>/scripts/jest-comparison-host-setup.mjs",
+    "globalTeardown": "<rootDir>/scripts/jest-comparison-host-teardown.mjs",
     "modulePathIgnorePatterns": [
       "<rootDir>/.release/"
     ],

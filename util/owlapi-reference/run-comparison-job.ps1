@@ -19,7 +19,10 @@ foreach ($file in @($NodeExecutable, $Worker, $RequestFile)) {
 
 Add-Type -TypeDefinition @'
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
+using System.Diagnostics;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Microsoft.Win32.SafeHandles;
@@ -30,6 +33,64 @@ public static class OwlApiComparisonJob {
     private static SafeFileHandle job;
     private static Mutex admission;
     private static ulong reserve;
+    private static bool jobAffinityApplied;
+    private static Topology topology;
+    private static long previousSystemCpu;
+    private static long previousSystemIdle;
+    private static long[] previousCpu;
+    private static long[] previousIdle;
+    private static bool hasProducerBaseline;
+    private static readonly Dictionary<int, Tuple<long, long>> previousProducers = new Dictionary<int, Tuple<long, long>>();
+    private static readonly string[] producerNames = {
+        "codex", "git", "java", "javac", "msbuild", "node", "rg", "searchindexer"
+    };
+
+    public static string AdmissionFailure = "job-setup";
+    public static ulong ReserveBytes { get { return reserve; } }
+
+    public sealed class CoreClass {
+        public int efficiencyClass;
+        public int coreCount;
+        public int logicalProcessors;
+        internal ulong Mask;
+        public string mask { get { return Mask == 0 ? null : "0x" + Mask.ToString("x"); } }
+    }
+
+    private sealed class Topology {
+        public CoreClass[] Classes;
+        public int Total;
+        public bool Smt;
+        public bool SingleGroup;
+    }
+
+    public sealed class ProcessorObservation {
+        public string classification = "unknown";
+        public int? totalLogicalProcessors;
+        public int? availableLogicalProcessors;
+        public string appliedMask;
+        public CoreClass[] coreClasses = new CoreClass[0];
+        public bool? smt;
+    }
+
+    public sealed class ClassLoad {
+        public int efficiencyClass;
+        public double? percent;
+    }
+
+    public sealed class CpuObservation {
+        public double? aggregatePercent;
+        public ClassLoad[] byClass = new ClassLoad[0];
+    }
+
+    public sealed class ProducerActivity {
+        public string name;
+        public int present, active, unknown;
+    }
+
+    public sealed class ProducerObservation {
+        public string coverage = "unknown";
+        public ProducerActivity[] activity;
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct MemoryStatus {
@@ -74,8 +135,275 @@ public static class OwlApiComparisonJob {
     [DllImport("kernel32.dll")]
     private static extern IntPtr GetCurrentProcess();
 
+    [DllImport("kernel32.dll")]
+    private static extern void ExitProcess(uint exitCode);
+
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool AssignProcessToJobObject(SafeFileHandle handle, IntPtr process);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetLogicalProcessorInformationEx(int relationship, IntPtr buffer, ref uint length);
+
+    [DllImport("kernel32.dll")]
+    private static extern ushort GetActiveProcessorGroupCount();
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetProcessAffinityMask(IntPtr process, out UIntPtr mask, out UIntPtr systemMask);
+
+    [DllImport("ntdll.dll")]
+    private static extern int NtQuerySystemInformation(int informationClass, IntPtr buffer, int length, out int returned);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool IsProcessInJob(SafeFileHandle process, SafeFileHandle handle, out bool inJob);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern SafeFileHandle OpenProcess(uint access, bool inheritHandle, int processId);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetProcessTimes(SafeFileHandle process, out long creation, out long exit, out long kernel, out long user);
+
+    [DllImport("PowrProf.dll")]
+    private static extern uint PowerGetActiveScheme(IntPtr root, out IntPtr scheme);
+
+    [DllImport("PowrProf.dll")]
+    private static extern uint CallNtPowerInformation(int level, IntPtr input, int inputLength, IntPtr output, int outputLength);
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr LocalFree(IntPtr memory);
+
+    private static int CountBits(ulong mask) {
+        int count = 0;
+        while (mask != 0) {
+            mask &= mask - 1;
+            count++;
+        }
+        return count;
+    }
+
+    public static void ReadTopology() {
+        // SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX header followed by PROCESSOR_RELATIONSHIP.
+        const int BaseSize = 32;
+        const int GroupAffinitySize = 16;
+        uint length = 0;
+        GetLogicalProcessorInformationEx(0, IntPtr.Zero, ref length);
+        if (length == 0) return;
+        IntPtr buffer = Marshal.AllocHGlobal((int)length);
+        try {
+            if (!GetLogicalProcessorInformationEx(0, buffer, ref length)) return;
+            var groups = new SortedDictionary<int, CoreClass>();
+            var found = new Topology { SingleGroup = GetActiveProcessorGroupCount() == 1 };
+            for (int offset = 0; offset < length;) {
+                IntPtr entry = IntPtr.Add(buffer, offset);
+                int size = Marshal.ReadInt32(entry, 4);
+                int groupCount = Marshal.ReadInt16(entry, 30);
+                if (size < BaseSize || size > length - offset || groupCount < 1 ||
+                    size < BaseSize + groupCount * GroupAffinitySize) return;
+                int efficiency = Marshal.ReadByte(entry, 9);
+                CoreClass core;
+                if (!groups.TryGetValue(efficiency, out core)) {
+                    core = new CoreClass { efficiencyClass = efficiency };
+                    groups.Add(efficiency, core);
+                }
+                core.coreCount++;
+                found.Smt |= (Marshal.ReadByte(entry, 8) & 1) != 0;
+                for (int group = 0; group < groupCount; group++) {
+                    int groupOffset = BaseSize + group * GroupAffinitySize;
+                    ulong mask = unchecked((ulong)Marshal.ReadInt64(entry, groupOffset));
+                    core.logicalProcessors += CountBits(mask);
+                    if (found.SingleGroup && Marshal.ReadInt16(entry, groupOffset + 8) == 0) core.Mask |= mask;
+                }
+                offset += size;
+            }
+            found.Classes = groups.Values.ToArray();
+            found.Total = found.Classes.Sum(core => core.logicalProcessors);
+            if (found.Total > 0) topology = found;
+        } finally {
+            Marshal.FreeHGlobal(buffer);
+        }
+    }
+
+    private static ulong EffectiveAffinity() {
+        UIntPtr processMask, systemMask;
+        return topology != null && topology.SingleGroup &&
+            GetProcessAffinityMask(GetCurrentProcess(), out processMask, out systemMask)
+            ? processMask.ToUInt64() : 0;
+    }
+
+    public static ProcessorObservation DescribeProcessor() {
+        var result = new ProcessorObservation();
+        if (topology == null) return result;
+        result.totalLogicalProcessors = topology.Total;
+        result.coreClasses = topology.Classes;
+        result.smt = topology.Smt;
+        ulong mask = EffectiveAffinity();
+        if (mask == 0) return result;
+        result.availableLogicalProcessors = CountBits(mask);
+        if (job == null) return result;
+        result.appliedMask = "0x" + mask.ToString("x");
+        ulong performanceMask = topology.Classes.Last().Mask;
+        if ((mask & ~performanceMask) != 0) result.classification = "includes-efficiency";
+        else if (jobAffinityApplied) result.classification = "performance-only";
+        return result;
+    }
+
+    public static CpuObservation SampleCpu() {
+        var result = new CpuObservation();
+        if (topology == null) return result;
+        result.byClass = topology.Classes.Select(core => new ClassLoad { efficiencyClass = core.efficiencyClass }).ToArray();
+        if (!topology.SingleGroup) return result;
+
+        long idleTime, kernelTime, userTime;
+        if (GetSystemTimes(out idleTime, out kernelTime, out userTime)) {
+            long total = kernelTime + userTime;
+            long elapsed = total - previousSystemCpu;
+            long inactive = idleTime - previousSystemIdle;
+            if (previousSystemCpu != 0 && elapsed > 0 && inactive >= 0 && inactive <= elapsed) {
+                result.aggregatePercent = Math.Round(100.0 * (elapsed - inactive) / elapsed, 2);
+            }
+            previousSystemCpu = total;
+            previousSystemIdle = idleTime;
+        } else {
+            previousSystemCpu = 0;
+        }
+
+        // SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION has one fixed-size entry per processor.
+        const int EntrySize = 48;
+        int length = topology.Total * EntrySize;
+        IntPtr buffer = Marshal.AllocHGlobal(length);
+        var cpu = new long[topology.Total];
+        var idle = new long[topology.Total];
+        try {
+            int returned;
+            if (NtQuerySystemInformation(8, buffer, length, out returned) != 0 || returned != length) {
+                previousCpu = previousIdle = null;
+                return result;
+            }
+            for (int i = 0; i < cpu.Length; i++) {
+                IntPtr entry = IntPtr.Add(buffer, i * EntrySize);
+                idle[i] = Marshal.ReadInt64(entry);
+                cpu[i] = Marshal.ReadInt64(entry, 8) + Marshal.ReadInt64(entry, 16);
+            }
+        } finally {
+            Marshal.FreeHGlobal(buffer);
+        }
+        if (previousCpu != null) {
+            var elapsed = new long[cpu.Length];
+            var inactive = new long[cpu.Length];
+            bool valid = true;
+            for (int i = 0; i < cpu.Length; i++) {
+                elapsed[i] = cpu[i] - previousCpu[i];
+                inactive[i] = idle[i] - previousIdle[i];
+                valid &= elapsed[i] >= inactive[i] && inactive[i] >= 0;
+            }
+            if (valid) {
+                ulong mask = cpu.Length == 64 ? ulong.MaxValue : (1UL << cpu.Length) - 1;
+                // A missing processor number would break the index-to-mask correspondence.
+                if (topology.Classes.Aggregate(0UL, (all, core) => all | core.Mask) == mask) {
+                    for (int i = 0; i < result.byClass.Length; i++) {
+                        result.byClass[i].percent = LoadPercent(elapsed, inactive, topology.Classes[i].Mask);
+                    }
+                }
+            }
+        }
+        previousCpu = cpu;
+        previousIdle = idle;
+        return result;
+    }
+
+    private static double? LoadPercent(long[] elapsed, long[] inactive, ulong mask) {
+        long total = 0, idle = 0;
+        for (int i = 0; i < elapsed.Length; i++) {
+            if ((mask & (1UL << i)) == 0) continue;
+            total += elapsed[i];
+            idle += inactive[i];
+        }
+        return total == 0 ? (double?)null : Math.Round(100.0 * (total - idle) / total, 2);
+    }
+
+    public static ProducerObservation SampleProducers() {
+        var activity = producerNames.ToDictionary(name => name, name => new ProducerActivity { name = name }, StringComparer.OrdinalIgnoreCase);
+        var result = new ProducerObservation { coverage = "known", activity = producerNames.Select(name => activity[name]).ToArray() };
+        var current = new Dictionary<int, Tuple<long, long>>();
+        Process[] processes;
+        try { processes = Process.GetProcesses(); }
+        catch (Win32Exception) {
+            result.coverage = "unknown";
+            return result;
+        }
+        foreach (Process process in processes) {
+            using (process) {
+                ProducerActivity row;
+                try {
+                    if (!activity.TryGetValue(process.ProcessName, out row)) continue;
+                } catch (InvalidOperationException) {
+                    result.coverage = "unknown";
+                    continue;
+                }
+                using (SafeFileHandle handle = OpenProcess(0x1000, false, process.Id)) {
+                    bool inJob = false;
+                    long creation, exit, kernel, user;
+                    if (handle.IsInvalid || (job != null && !IsProcessInJob(handle, job, out inJob)) ||
+                        !GetProcessTimes(handle, out creation, out exit, out kernel, out user)) {
+                        row.unknown++;
+                        result.coverage = "unknown";
+                        continue;
+                    }
+                    if (inJob) continue;
+                    row.present++;
+                    long cpu = kernel + user;
+                    current[process.Id] = Tuple.Create(creation, cpu);
+                    Tuple<long, long> previous;
+                    if (previousProducers.TryGetValue(process.Id, out previous) && previous.Item1 == creation) {
+                        if (cpu > previous.Item2) row.active++;
+                    } else if (hasProducerBaseline && cpu > 0) {
+                        row.active++;
+                    }
+                }
+            }
+        }
+        previousProducers.Clear();
+        foreach (var item in current) previousProducers.Add(item.Key, item.Value);
+        hasProducerBaseline = true;
+        return result;
+    }
+
+    public static int? SampleFrequency() {
+        if (topology == null || !topology.SingleGroup) return null;
+        // PROCESSOR_POWER_INFORMATION includes the current MHz for each processor.
+        const int EntrySize = 24;
+        int length = topology.Total * EntrySize;
+        IntPtr buffer = Marshal.AllocHGlobal(length);
+        try {
+            if (CallNtPowerInformation(11, IntPtr.Zero, 0, buffer, length) != 0) return null;
+            int total = 0;
+            for (int i = 0; i < topology.Total; i++) {
+                int mhz = Marshal.ReadInt32(buffer, i * EntrySize + 8);
+                if (mhz <= 0) return null;
+                total += mhz;
+            }
+            return total / topology.Total;
+        } finally {
+            Marshal.FreeHGlobal(buffer);
+        }
+    }
+
+    public static string SamplePowerPlan() {
+        IntPtr scheme;
+        if (PowerGetActiveScheme(IntPtr.Zero, out scheme) != 0 || scheme == IntPtr.Zero) return null;
+        try {
+            switch (((Guid)Marshal.PtrToStructure(scheme, typeof(Guid))).ToString()) {
+                case "381b4222-f694-41f0-9685-ff5bb260df2e": return "balanced";
+                case "a1841308-3541-4fab-bc81-f71556f20b4a": return "power-saver";
+                case "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c": return "high-performance";
+                default: return "custom";
+            }
+        } finally {
+            LocalFree(scheme);
+        }
+    }
 
     public static void Admit(int budgetMiB) {
         admission = new Mutex(false, @"Local\OwlApiComparisonMemoryAdmission");
@@ -85,37 +413,66 @@ public static class OwlApiComparisonJob {
         } catch (AbandonedMutexException) {
             acquired = true;
         }
-        if (!acquired) throw new InvalidOperationException("An OwlAPI comparison is already using the test memory budget.");
+        if (!acquired) {
+            AdmissionFailure = "job-busy";
+            throw new InvalidOperationException("An OwlAPI comparison is already using the test memory budget.");
+        }
 
         var memory = ReadMemory();
         const ulong MiB = 1024UL * 1024;
         var budget = (ulong)budgetMiB * MiB;
         reserve = Math.Max(2048UL * MiB, Math.Min(6144UL * MiB, memory.TotalPhysical / 5));
         if (memory.AvailablePhysical < budget + reserve || memory.AvailablePageFile < budget + reserve) {
+            AdmissionFailure = "memory-admission";
             throw new InvalidOperationException(String.Format(
                 "Comparison memory admission refused: available RAM {0} MiB, commit headroom {1} MiB, required {2} MiB.",
                 memory.AvailablePhysical / MiB, memory.AvailablePageFile / MiB, (budget + reserve) / MiB));
         }
+        EnterJob(budget);
+    }
 
+    private static void EnterJob(ulong budget) {
         var handle = CreateJobObject(IntPtr.Zero, null);
         if (handle.IsInvalid) throw new Win32Exception(Marshal.GetLastWin32Error());
         var limits = new ExtendedLimits {
             Basic = new BasicLimits { Flags = 0x00000200 | 0x00002000 },
             JobMemory = new UIntPtr(budget)
         };
-        if (!SetInformationJobObject(handle, 9, ref limits, (uint)Marshal.SizeOf(typeof(ExtendedLimits))) ||
+        // A single Job affinity mask only describes one processor group. Keep memory
+        // protection on multi-group hosts and leave their processor classification unknown.
+        UIntPtr processMask, systemMask;
+        if (topology != null && topology.SingleGroup &&
+            GetProcessAffinityMask(GetCurrentProcess(), out processMask, out systemMask)) {
+            ulong mask = topology.Classes.Last().Mask & systemMask.ToUInt64();
+            if (mask != 0) {
+                limits.Basic.Flags |= 0x00000010; // JOB_OBJECT_LIMIT_AFFINITY
+                limits.Basic.Affinity = new UIntPtr(mask);
+            }
+        }
+        uint size = (uint)Marshal.SizeOf(typeof(ExtendedLimits));
+        if (!SetInformationJobObject(handle, 9, ref limits, size) ||
             !AssignProcessToJobObject(handle, GetCurrentProcess())) {
             var error = Marshal.GetLastWin32Error();
             handle.Dispose();
             throw new Win32Exception(error, "The comparison process tree could not enter its Windows memory job.");
         }
         job = handle;
+        jobAffinityApplied = (limits.Basic.Flags & 0x00000010) != 0;
     }
 
     private static MemoryStatus ReadMemory() {
         var memory = new MemoryStatus { Length = (uint)Marshal.SizeOf(typeof(MemoryStatus)) };
         if (!GlobalMemoryStatusEx(ref memory)) throw new Win32Exception(Marshal.GetLastWin32Error());
         return memory;
+    }
+
+    public static ulong[] SampleMemory() {
+        try {
+            var memory = ReadMemory();
+            return new[] { memory.AvailablePhysical, memory.AvailablePageFile };
+        } catch (Win32Exception) {
+            return null;
+        }
     }
 
     public static void CheckReserve() {
@@ -128,6 +485,11 @@ public static class OwlApiComparisonJob {
     public static void Retain() {
         GC.KeepAlive(job);
     }
+
+    public static void Exit(int exitCode) {
+        // Commit the native exit status before runtime teardown closes the job handle.
+        ExitProcess(unchecked((uint)exitCode));
+    }
 }
 '@
 
@@ -135,40 +497,116 @@ $heapMiB = if ($NodeHeapMiB -eq 0) { [int][Math]::Floor($BudgetMiB / 2) } else {
 if ($heapMiB -lt 64 -or $heapMiB -ge $BudgetMiB) {
     throw 'Node heap must be at least 64 MiB and smaller than the comparison job budget.'
 }
-[OwlApiComparisonJob]::Admit($BudgetMiB)
-$requestOwner = if ($ParentProcessId -gt 0) {
-    [Diagnostics.Process]::GetProcessById($ParentProcessId)
+$observationPath = Join-Path ([IO.Path]::GetDirectoryName($RequestFile)) 'host-observations.jsonl'
+$observations = [IO.File]::Open($observationPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::Read)
+$intervalMs = 1000
+
+function Write-HostObservation([string] $Kind, [System.Collections.IDictionary] $Fields) {
+    $timestamp = [DateTimeOffset]::UtcNow.ToString('o')
+    $memory = [OwlApiComparisonJob]::SampleMemory()
+    $ram = $null
+    $commit = $null
+    if ($memory) {
+        $ram = $memory[0]
+        $commit = $memory[1]
+    }
+    $record = [ordered]@{
+        schemaVersion = 1
+        kind = $Kind
+        timestamp = $timestamp
+        availableRamBytes = $ram
+        commitHeadroomBytes = $commit
+        cpu = [OwlApiComparisonJob]::SampleCpu()
+        producers = [OwlApiComparisonJob]::SampleProducers()
+        frequencyMHz = [OwlApiComparisonJob]::SampleFrequency()
+        powerPlan = [OwlApiComparisonJob]::SamplePowerPlan()
+        thermalThrottling = $null
+    }
+    foreach ($key in $Fields.Keys) { $record[$key] = $Fields[$key] }
+    $line = [Text.Encoding]::UTF8.GetBytes(($record | ConvertTo-Json -Compress -Depth 8) + "`n")
+    $observations.Write($line, 0, $line.Length)
+    $observations.Flush($true)
 }
-if ($requestOwner -and $requestOwner.HasExited) { throw 'Comparison caller has exited.' }
-$start = New-Object System.Diagnostics.ProcessStartInfo
-$start.FileName = $NodeExecutable
-$start.UseShellExecute = $false
-$start.CreateNoWindow = $true
-$start.RedirectStandardOutput = $true
-$start.RedirectStandardError = $true
-$start.WorkingDirectory = (Get-Location).ProviderPath
-$start.EnvironmentVariables['NODE_OPTIONS'] = "--max-old-space-size=$heapMiB"
-$start.EnvironmentVariables['OWLAPI_COMPARISON_JOB_MIB'] = [string]$BudgetMiB
-$start.EnvironmentVariables['OWLAPI_COMPARISON_NODE_HEAP_MIB'] = [string]$heapMiB
-$gcFlag = if ($ExposeGc) { '--expose-gc ' } else { '' }
-$start.Arguments = $gcFlag + '"' + $Worker + '" --protected-comparison "' + $RequestFile + '"'
-$child = [Diagnostics.Process]::Start($start)
-$wallTime = [Diagnostics.Stopwatch]::StartNew()
+
+$requestOwner = $null
+$child = $null
+$exitCode = $null
+$status = 'interrupted'
+$reason = 'launcher-error'
+$launcherError = $null
 try {
+    [OwlApiComparisonJob]::ReadTopology()
+    Write-HostObservation 'start' @{ intervalMs = $intervalMs }
+    try {
+        [OwlApiComparisonJob]::Admit($BudgetMiB)
+    } catch {
+        $status = 'refused'
+        $reason = [OwlApiComparisonJob]::AdmissionFailure
+        Write-HostObservation 'admission' @{
+            status = 'refused'; reason = $reason; processor = [OwlApiComparisonJob]::DescribeProcessor()
+            budgetMiB = $BudgetMiB; reserveBytes = [OwlApiComparisonJob]::ReserveBytes
+        }
+        throw
+    }
+    Write-HostObservation 'admission' @{
+        status = 'admitted'; reason = $null; processor = [OwlApiComparisonJob]::DescribeProcessor()
+        budgetMiB = $BudgetMiB; reserveBytes = [OwlApiComparisonJob]::ReserveBytes
+    }
+
+    $reason = 'caller-exited'
+    $requestOwner = if ($ParentProcessId -gt 0) { [Diagnostics.Process]::GetProcessById($ParentProcessId) }
+    if ($requestOwner -and $requestOwner.HasExited) { throw 'Comparison caller has exited.' }
+    $reason = 'worker-start'
+    $start = New-Object System.Diagnostics.ProcessStartInfo
+    $start.FileName = $NodeExecutable
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $start.WorkingDirectory = (Get-Location).ProviderPath
+    $start.EnvironmentVariables['NODE_OPTIONS'] = "--max-old-space-size=$heapMiB"
+    $start.EnvironmentVariables['OWLAPI_COMPARISON_JOB_MIB'] = [string]$BudgetMiB
+    $start.EnvironmentVariables['OWLAPI_COMPARISON_NODE_HEAP_MIB'] = [string]$heapMiB
+    $gcFlag = if ($ExposeGc) { '--expose-gc ' } else { '' }
+    $start.Arguments = $gcFlag + '"' + $Worker + '" --protected-comparison "' + $RequestFile + '"'
+    $child = [Diagnostics.Process]::Start($start)
+    $wallTime = [Diagnostics.Stopwatch]::StartNew()
+    $reason = 'launcher-error'
     $stdout = $child.StandardOutput.BaseStream.CopyToAsync([Console]::OpenStandardOutput())
     $stderr = $child.StandardError.BaseStream.CopyToAsync([Console]::OpenStandardError())
-    while (!$child.WaitForExit(1000)) {
-        if ($requestOwner -and $requestOwner.HasExited) { throw 'Comparison caller has exited.' }
+    while (!$child.WaitForExit($intervalMs)) {
+        if ($requestOwner -and $requestOwner.HasExited) {
+            $reason = 'caller-exited'
+            throw 'Comparison caller has exited.'
+        }
         if ($MaxSeconds -gt 0 -and $wallTime.Elapsed.TotalSeconds -ge $MaxSeconds) {
+            $reason = 'wall-time'
             throw 'Comparison reached its requested wall-time limit.'
         }
+        $reason = 'memory-reserve'
         [OwlApiComparisonJob]::CheckReserve()
+        $reason = 'launcher-error'
+        Write-HostObservation 'periodic' @{}
     }
     [void]$stdout.GetAwaiter().GetResult()
     [void]$stderr.GetAwaiter().GetResult()
-    exit $child.ExitCode
+    $exitCode = $child.ExitCode
+    $status = 'exited'
+    $reason = $null
+} catch {
+    $launcherError = $_
 } finally {
-    [OwlApiComparisonJob]::Retain()
-    $child.Dispose()
-    if ($requestOwner) { $requestOwner.Dispose() }
+    try {
+        Write-HostObservation 'final' @{ status = $status; reason = $reason; exitCode = $exitCode }
+    } finally {
+        $observations.Dispose()
+        [OwlApiComparisonJob]::Retain()
+        if ($child) { $child.Dispose() }
+        if ($requestOwner) { $requestOwner.Dispose() }
+    }
 }
+if ($launcherError) {
+    Write-Error -ErrorRecord $launcherError -ErrorAction Continue
+    [OwlApiComparisonJob]::Exit(1)
+}
+[OwlApiComparisonJob]::Exit($exitCode)

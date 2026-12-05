@@ -1,6 +1,7 @@
 /** Replay the indexed original public graphs after their Actions transport expires. */
 import assert from "node:assert/strict";
 import { canonicalJson, stableJson } from "./canonical-json.mjs";
+import { withComparisonHostProducerLock } from "./comparison-host-lock.mjs";
 import { REPOSITORY_ID } from "./release-identity.mjs";
 import { sha256Buffer } from "./release-file-utils.mjs";
 import { readPublicObservation } from "./public-recipient-observation.mjs";
@@ -400,7 +401,13 @@ export async function verifyArchivedQualification(
   assertAdvisoryCasesCurrent(decision, sealTime);
 }
 
-export async function verifyArchivedPublicRelease(
+export function verifyArchivedPublicRelease(files, record, options) {
+  return withComparisonHostProducerLock(() =>
+    replayArchivedPublicRelease(files, record, options),
+  );
+}
+
+async function replayArchivedPublicRelease(
   files,
   record,
   { tarball, npmCli, publishedAt, sealAuthorizedAt, client },
