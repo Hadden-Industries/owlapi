@@ -1,6 +1,6 @@
 # Implementation plan for reliable load timings and faster ontology loading
 
-**Draft implementation plan · Owner decisions Q1 and Q2 of 1 December 2026 and Q3 of 3 December 2026 · Inspected at `a3b290f1` on 3 December 2026 · Proposed HISEW risk route R2**
+**Accepted implementation plan · Owner decisions Q1 and Q2 of 1 December 2026 and Q3 of 3 December 2026 · Inspected at `a3b290f1` on 3 December 2026 · Accepted for implementation on 6 December 2026 from `6c10ffde` · HISEW risk route R2**
 
 Make ontologies around the size of **Universal Ontology (UO) Extended** load faster, and make the timing evidence behind speed and release claims trustworthy.
 UO Extended is a 730,907-byte RDF/XML root whose mapped closure has seven documents totalling 3,023,334 bytes. On the tracked i9-12900K report it loads in **253.16 ms in JavaScript (JS) versus 97.57 ms in released Java OWLAPI 5.5.1 (`2.59×`)**; UO Core and UO Reference Data sit at `2.21×` and `2.11×`. Reaching the owner’s aspirational **≤2.00× Java** on UO Extended needs about a **23% cut** in JS warm load time. First-party code accounts for 64% of UO Extended’s sampled load CPU, so first-party work alone must remove about 36% of its own time: plausible, not assured. If first-party work cannot reach the aim on this class, the scope extends into the third-party RDF/XML and IRI packages (DEC-005).
