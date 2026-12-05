@@ -950,7 +950,14 @@ test("the reviewed roster preserves all original, closure and held cases", async
   expect(
     corpusQualificationRoster(comparisonCases).held.map(({ input }) => input),
   ).toEqual(["obo-ogg"]);
-  expect(comparisonCatalogue.collections).toHaveLength(26);
+  expect(
+    comparisonCatalogue.collections.filter(
+      ({ id }) => id !== "syntax-controls",
+    ),
+  ).toHaveLength(26);
+  expect(comparisonCatalogue.collections.map(({ id }) => id)).toContain(
+    "syntax-controls",
+  );
   expect(comparisonCatalogue.standIns).toHaveLength(57);
   const universalOntology = comparisonCases({
     suite: "universal-ontology",

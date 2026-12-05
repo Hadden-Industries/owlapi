@@ -77,6 +77,7 @@ async function campaignMeasurementHost(workspace) {
     cpuModel: cpus()[0]?.model ?? null,
   };
   let machine;
+  let boot;
   try {
     if (process.platform === "win32") {
       const reg = join(process.env.SystemRoot, "System32", "reg.exe");
@@ -91,8 +92,28 @@ async function campaignMeasurementHost(workspace) {
         { encoding: "utf8", windowsHide: true },
       );
       machine = /MachineGuid\s+REG_SZ\s+([a-f0-9-]{36})/iu.exec(value)?.[1];
-    } else if (process.platform === "linux")
+      const powershell = join(
+        process.env.SystemRoot,
+        "System32",
+        "WindowsPowerShell",
+        "v1.0",
+        "powershell.exe",
+      );
+      boot = execFileSync(
+        powershell,
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "(Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime().Ticks",
+        ],
+        { encoding: "utf8", windowsHide: true, timeout: 5000 },
+      ).trim();
+      if (!/^\d+$/u.test(boot)) boot = undefined;
+    } else if (process.platform === "linux") {
       machine = (await readFile("/etc/machine-id", "utf8")).trim();
+      boot = (await readFile("/proc/sys/kernel/random/boot_id", "utf8")).trim();
+    }
   } catch {
     /* A same-execution comparison still has a common host. */
   }
@@ -110,6 +131,13 @@ async function campaignMeasurementHost(workspace) {
   return {
     ...facts,
     cohort: createHmac("sha256", salt).update(machine).digest("hex"),
+    ...(boot
+      ? {
+          bootCohort: createHmac("sha256", salt)
+            .update("boot:" + boot)
+            .digest("hex"),
+        }
+      : {}),
   };
 }
 

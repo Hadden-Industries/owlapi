@@ -557,6 +557,7 @@ export async function readComparisonUpdate(directory, options = {}) {
         observation,
         definition: { ...base, ...observation.settings },
         javaSeries: shard.javaSourceThroughLoad,
+        measurement,
       });
     }
     if (options.nativeOnly) {
@@ -647,6 +648,80 @@ function includesBenchmarkEvidence(old, next) {
   return benchmarkEvidence.every(
     (field) => next[field] === undefined || same(old[field], next[field]),
   );
+}
+
+/** Freeze the facts needed to replay an older benchmark without rebinding its peers. */
+function retainBenchmarkObservation(
+  shard,
+  previous,
+  observation,
+  catalogueCommit,
+) {
+  if (!observation.balancedTiming?.verified && !observation.peakWorkingSet)
+    return;
+  const {
+    caseId,
+    executionId,
+    subject,
+    settings,
+    measures,
+    js,
+    native,
+    balancedTiming,
+    peakWorkingSet,
+  } = observation;
+  const source = observation.sourceThroughLoad;
+  const archived = {
+    caseId,
+    executionId,
+    subject,
+    settings,
+    measures,
+    js: {
+      load: {
+        status: js?.load?.status ?? null,
+        axioms: js?.load?.axioms ?? null,
+      },
+    },
+    native: {
+      structure: { status: native?.structure?.status ?? null },
+      javaLoad: {
+        status: native?.javaLoad?.status ?? null,
+        ontology: {
+          counts: {
+            axioms: native?.javaLoad?.ontology?.counts?.axioms ?? null,
+          },
+        },
+      },
+    },
+    ...(source && peakWorkingSet
+      ? {
+          sourceThroughLoad: {
+            protocol: source.protocol,
+            trials: source.trials,
+            work: source.work,
+          },
+        }
+      : {}),
+    ...(balancedTiming ? { balancedTiming } : {}),
+    ...(peakWorkingSet ? { peakWorkingSet } : {}),
+  };
+  const retained = {
+    definition: previous.definition,
+    catalogueCommit,
+    observation: archived,
+  };
+  shard.benchmarkHistory ??= [];
+  const existing = shard.benchmarkHistory.find(
+    ({ observation: prior }) =>
+      prior.caseId === caseId && prior.executionId === executionId,
+  );
+  if (existing)
+    assert.ok(
+      same(existing, retained),
+      "Conflicting retained benchmark observation",
+    );
+  else shard.benchmarkHistory.push(structuredClone(retained));
 }
 function apiBasis(index, methodId, operation) {
   const m = index.apiMethods[methodId],
@@ -775,6 +850,21 @@ export function mergeReportUpdate(
     const shard = sameInput
       ? structuredClone(previous)
       : { id: next.id, definition: next.definition, cases: [] };
+    if (previous && !sameInput) {
+      if (previous.benchmarkHistory)
+        shard.benchmarkHistory = structuredClone(previous.benchmarkHistory);
+      if (previous.benchmarkNativeSeries)
+        shard.benchmarkNativeSeries = structuredClone(
+          previous.benchmarkNativeSeries,
+        );
+      for (const prior of previous.cases)
+        retainBenchmarkObservation(
+          shard,
+          previous,
+          prior,
+          previous.catalogueCommit ?? old.catalogue.commit,
+        );
+    }
     if (!sameInput && incoming.catalogueCommit !== old.catalogue.commit)
       shard.catalogueCommit = incoming.catalogueCommit;
     const slots = new Map(
@@ -834,6 +924,12 @@ export function mergeReportUpdate(
             Date.parse(previousTime) <= Date.parse(incoming.binding.startedAt),
             "Delayed acquisition would replace a newer observation",
           );
+        retainBenchmarkObservation(
+          shard,
+          previous,
+          prior,
+          previous.catalogueCommit ?? old.catalogue.commit,
+        );
       }
       slots.set(key, structuredClone(c));
       changed = true;
@@ -866,6 +962,37 @@ export function mergeReportUpdate(
     shard.cases = [...slots.values()].sort((a, b) =>
       a.caseId.localeCompare(b.caseId, "en"),
     );
+    const formerNative = previous?.javaSourceThroughLoad;
+    const currentNative = shard.javaSourceThroughLoad;
+    if (
+      formerNative &&
+      (!currentNative ||
+        currentNative.caseId !== formerNative.caseId ||
+        currentNative.executionId !== formerNative.executionId)
+    ) {
+      const observed = [
+        ...shard.cases,
+        ...(shard.benchmarkHistory ?? []).map(({ observation }) => observation),
+      ];
+      if (
+        observed.some(
+          (c) =>
+            c.peakWorkingSet?.java?.caseId === formerNative.caseId &&
+            c.peakWorkingSet.java.executionId === formerNative.executionId,
+        )
+      ) {
+        shard.benchmarkNativeSeries ??= [];
+        assert.ok(
+          !shard.benchmarkNativeSeries.some(
+            (s) =>
+              s.caseId === formerNative.caseId &&
+              s.executionId === formerNative.executionId,
+          ),
+          "Duplicate retained native benchmark owner",
+        );
+        shard.benchmarkNativeSeries.push(structuredClone(formerNative));
+      }
+    }
     for (const c of shard.cases) {
       rebindJava(index, shard, c);
       rebindSourceJava(index, shard, c);
@@ -959,6 +1086,10 @@ export function mergeReportUpdate(
     activeMethods = new Set();
   for (const root of ontologies) {
     for (const c of root.cases) {
+      runs.add(c.executionId);
+      if (c.subject) subjects.add(c.subject);
+    }
+    for (const { observation: c } of root.benchmarkHistory ?? []) {
       runs.add(c.executionId);
       if (c.subject) subjects.add(c.subject);
     }

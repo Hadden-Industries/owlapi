@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { comparisonCases } from "./comparison-cases.mjs";
@@ -6,9 +6,11 @@ import {
   comparisonCatalogue,
   comparisonFixtureRecovery,
   comparisonSyntaxes,
+  resolveComparisonCatalogue,
   resolveComparisonFixture,
   verifyPinnedFile,
 } from "./comparison-fixtures.mjs";
+import { jsonLdFirstStructureDocuments } from "./comparison-jsonld.mjs";
 
 const selection = {
   suite: "paired-corpus",
@@ -74,4 +76,38 @@ test("offline Manchester and JSON-LD materialization uses the exact control byte
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test("the serialized acquisition catalogue contains explicit cases and the exact Manchester import", async () => {
+  const catalogue = resolveComparisonCatalogue(
+    JSON.parse(
+      await readFile(new URL("./comparison-fixtures.json", import.meta.url)),
+    ),
+  );
+  const [obo] = comparisonCases(
+    { ...selection, input: "syntax-obo-xco" },
+    catalogue,
+  );
+  const [manchester, jsonld] = comparisonCases(
+    {
+      ...selection,
+      input: ["syntax-manchester", "syntax-jsonld"],
+    },
+    catalogue,
+  );
+  expect([manchester.caseId, jsonld.caseId, obo.caseId]).toEqual([
+    "41d93f8c6c6e0ff7a7570f55f02f122c10d2885809a6bf676f787fa347e887da",
+    "f9e20ba09f21648f610d8a2bdea53025a970ad04ae927fd9bbb2721f734a3cb2",
+    "2a61aedbd7d892892968a13e45c45a56d4a0e6bdeefd8f61eadde0e656119d43",
+  ]);
+  const fixtures = new Map(
+    catalogue.fixtures.map((fixture) => [fixture.id, fixture]),
+  );
+  for (const { definition } of [manchester, jsonld, obo]) {
+    for (const document of [definition.input, ...definition.imports])
+      expect(fixtures.get(document.id).sha256).toBe(document.sha256);
+  }
+  expect(jsonld.input.source.text).toBe(
+    jsonLdFirstStructureDocuments.find(({ id }) => id === "object").text,
+  );
 });

@@ -1,6 +1,5 @@
 import {
   comparisonCatalogue,
-  comparisonSyntaxControls,
   comparisonWitnesses,
   generatedFixture,
 } from "./comparison-fixtures.mjs";
@@ -500,11 +499,7 @@ export function comparisonCases(request, catalogue = comparisonCatalogue) {
   ) {
     throw new Error("Unknown native XML configuration");
   }
-  const inputs = [
-    ...catalogue.fixtures,
-    ...comparisonWitnesses,
-    ...comparisonSyntaxControls,
-  ];
+  const inputs = [...catalogue.fixtures, ...comparisonWitnesses];
   const all = new Map(inputs.map((fixture) => [fixture.id, fixture]));
   if (all.size !== inputs.length)
     throw new Error("Duplicate input ID in comparison catalogue");

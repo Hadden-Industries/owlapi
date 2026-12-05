@@ -34,6 +34,7 @@ import {
 import { ontologyTimePosition } from "./comparison-verdicts.mjs";
 import { renderComparisonReport } from "./comparison-report-render.mjs";
 import { comparisonReportRows } from "./comparison-report-rows.mjs";
+import { mergeReportUpdate } from "./comparison-report-update.mjs";
 import { axiomDetail } from "./comparison-report-tables.mjs";
 import { comparisonCatalogue } from "./comparison-fixtures.mjs";
 import {
@@ -62,6 +63,11 @@ describe("portable Java and JavaScript report", () => {
       ({ work }) => work?.status === "qualified",
     );
     shard.cases = [observed, unmeasured];
+    const unmeasuredExecution = "4".repeat(64);
+    snapshot.index.executions[unmeasuredExecution] = {
+      ...snapshot.index.executions[unmeasured.executionId],
+    };
+    unmeasured.executionId = unmeasuredExecution;
     snapshot.ontologies = [shard];
     snapshot.api = [];
     snapshot.index.ontologies = [shard.id];
@@ -113,18 +119,21 @@ describe("portable Java and JavaScript report", () => {
       observedWorkers: 8,
       completedWorkers: 8,
       hostEvidenceSha256: "e".repeat(64),
-      processor: { classification: "performance-only" },
+      processor: {
+        classification: "performance-only",
+        appliedMask: "0x3",
+        coreClasses: [{ efficiencyClass: 1, mask: "0x3" }],
+      },
     };
     const method = "d".repeat(64);
     snapshot.index.methods[method] = { base: commit };
     snapshot.index.protocols[comparisonIdentity(probe)] = probe;
-    for (const { executionId } of shard.cases)
-      Object.assign(snapshot.index.executions[executionId], {
-        harness: method,
-        protocol: comparisonIdentity(probe),
-        measurement,
-        peakWorkingSetPolicy: policy,
-      });
+    Object.assign(snapshot.index.executions[observed.executionId], {
+      harness: method,
+      protocol: comparisonIdentity(probe),
+      measurement,
+      peakWorkingSetPolicy: policy,
+    });
     const definition = { ...shard.definition, ...observed.settings };
     const worker = (sampleId, java) => ({
       caseId: observed.caseId,
@@ -204,15 +213,43 @@ describe("portable Java and JavaScript report", () => {
       caseId: observed.caseId,
       executionId: observed.executionId,
       cold: [cold("java", 1000)],
+      warm: worker("source-java-warm-0", true),
+      protocol: sourceProtocol,
+      load: observed.native.javaLoad,
     };
-    const memory = (jsPeakBytes, status, javaSeries = java) => {
+    java.basis = nativeSourceReportBasis(
+      definition,
+      observed.native,
+      java,
+      java.warm.sourceTransport,
+    );
+    shard.javaSourceThroughLoad = java;
+    const memory = (
+      jsPeakBytes,
+      status,
+      javaSeries = java,
+      warmFailed = false,
+    ) => {
       observed.sourceThroughLoad = {
         protocol: sourceProtocol,
         trials: {
           cold: [cold("js", jsPeakBytes)],
-          warm: worker("source-js-warm-0", false),
+          warm: warmFailed
+            ? {
+                kind: "worker-error",
+                status: "failed",
+                sampleId: "source-js-warm-0",
+              }
+            : worker("source-js-warm-0", false),
         },
-        work: { status: "qualified" },
+        work: warmFailed
+          ? {
+              status: "diagnostic-only",
+              equivalentLoad: true,
+              completedSamples: false,
+              coldComplete: true,
+            }
+          : { status: "qualified" },
       };
       const verdict =
         status === "unassessed"
@@ -234,6 +271,7 @@ describe("portable Java and JavaScript report", () => {
         observation: observed,
         definition,
         javaSeries,
+        measurement,
       });
     };
     expect(memory(1700, "within-budget").verdict.ratio).toBe(1.7);
@@ -242,6 +280,9 @@ describe("portable Java and JavaScript report", () => {
       /unrounded fresh-process evidence/u,
     );
     expect(memory(2004, "unassessed", null).verdict.status).toBe("unassessed");
+    expect(memory(1700, "within-budget", java, true).verdict.status).toBe(
+      "within-budget",
+    );
     observed.peakWorkingSet = memory(2004, "above-budget");
 
     const directory = await mkdtemp(
@@ -254,18 +295,102 @@ describe("portable Java and JavaScript report", () => {
       const missing = rows.find(({ id }) => id === unmeasured.caseId);
       expect(missing.balancedTiming).toMatchObject({
         status: "missing",
-        plannedWorkers: 4,
+        plannedWorkers: null,
         completedWorkers: 0,
       });
       expect(missing.peakWorkingSet.status).toBe("unassessed");
       const html = renderComparisonReport(replayed);
       expect(html).toContain(
-        "1 of 2 selected configurations have a complete paired interval.",
+        "1 of 2 current configurations across the selected ontology roots have a complete paired interval.",
       );
-      expect(html).toContain("1 of 2 selected configurations have a verdict.");
+      expect(html).toContain(
+        "1 of 2 current configurations across the selected ontology roots have a verdict.",
+      );
       expect(html).toContain("2.004×");
       expect(html).toContain("Above budget");
       expect(html).toContain("Above aim");
+
+      const replacementId = "7".repeat(64);
+      const startedAt = new Date(
+        Date.parse(snapshot.index.measuredAt) + 1000,
+      ).toISOString();
+      const replacementNative = { ...java, executionId: replacementId };
+      const replacementCase = { ...observed, executionId: replacementId };
+      for (const key of [
+        "balancedTiming",
+        "peakWorkingSet",
+        "sourceThroughLoad",
+      ])
+        delete replacementCase[key];
+      const replacementProtocol = {
+        ...probe,
+        balanced: {
+          ...probe.balanced,
+          plan: { ...plan, metric: "wallNanos" },
+          transport: "stream",
+        },
+        envelope: {
+          name: "constrainedHost",
+          budgetSha256: envelope.budgetSha256,
+          ...JSON.parse(budget).envelopes.constrainedHost,
+        },
+      };
+      const replacementExecution = {
+        ...snapshot.index.executions[observed.executionId],
+        startedAt,
+        protocol: comparisonIdentity(replacementProtocol),
+      };
+      delete replacementExecution.peakWorkingSetPolicy;
+      const merged = mergeReportUpdate(
+        snapshot,
+        {
+          executions: { [replacementId]: replacementExecution },
+          protocols: { [replacementExecution.protocol]: replacementProtocol },
+          binding: { startedAt },
+          catalogueCommit: snapshot.index.catalogue.commit,
+          ontologies: [
+            {
+              id: shard.id,
+              definition: shard.definition,
+              cases: [replacementCase],
+              javaSourceThroughLoad: replacementNative,
+            },
+          ],
+          api: [],
+        },
+        { repository },
+      );
+      const retained = merged.ontologies[0];
+      expect(
+        retained.cases.filter(({ caseId }) => caseId === observed.caseId),
+      ).toHaveLength(1);
+      expect(retained.benchmarkHistory).toHaveLength(1);
+      expect(retained.benchmarkHistory[0].observation).toMatchObject({
+        executionId: observed.executionId,
+        peakWorkingSet: { verdict: { ratio: 2.004 } },
+      });
+      expect(retained.benchmarkNativeSeries).toHaveLength(1);
+      const archivedDirectory = join(directory, "retained");
+      await stageComparisonReport(archivedDirectory, merged);
+      const archived = await readComparisonReport(archivedDirectory);
+      const archivedHtml = renderComparisonReport(archived);
+      expect(archivedHtml).toContain("Earlier verified benchmark attempts · 1");
+      expect(archivedHtml).toContain(
+        "Manager call · Java gzip-buffered stream · JS lazy stream",
+      );
+      expect(archivedHtml).toContain(
+        "Source through load · Java file stream · JS eager string",
+      );
+      const archivedShard = join(
+        archivedDirectory,
+        reportShardPath("ontologies", shard.id),
+      );
+      const altered = JSON.parse(await readFile(archivedShard, "utf8"));
+      altered.benchmarkNativeSeries[0].cold[0].checkpoints[1].peakRssBytes++;
+      await writeFile(archivedShard, JSON.stringify(altered));
+      await expect(readComparisonReport(archivedDirectory)).rejects.toThrow(
+        /differs from its original native series/u,
+      );
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
@@ -476,18 +601,24 @@ describe("portable Java and JavaScript report", () => {
     try {
       const caseId = "a".repeat(64);
       const sampleId = "source-js-warm-0";
+      const javaSlot = "source-java-warm-0";
+      const sourceProtocol = { clock: "source-through-load" };
       const plan = {
         platform: "linux",
         packed: true,
-        roster: [{ caseId, sampleId }],
+        roster: [
+          { caseId, sampleId },
+          { caseId, sampleId: javaSlot },
+        ],
       };
       const attempt = {
         candidate: {},
         oracle: {},
         node: process.version,
         protocols: {
+          worker: 4,
           measurement: plan,
-          sourceThroughLoad: { clock: "source-through-load" },
+          sourceThroughLoad: sourceProtocol,
         },
         attemptId: "test",
         harnessSha256: "b".repeat(64),
@@ -507,19 +638,61 @@ describe("portable Java and JavaScript report", () => {
         sample: observed,
         sampleSha256: comparisonIdentity(observed),
       };
+      const nativeSample = {
+        ...observed,
+        sampleId: javaSlot,
+        workerWindow: { startedAtMs: 2, finishedAtMs: 3 },
+      };
+      const legacyReceipt = {
+        ...nativeSample,
+        sampleSha256: comparisonIdentity(nativeSample),
+      };
+      const pin = (name, value) => ({
+        name,
+        byteLength: Buffer.byteLength(JSON.stringify(value)),
+        sha256: sha256(JSON.stringify(value)),
+      });
+      const native = {
+        caseId,
+        executionId,
+        sourceThroughLoad: {
+          protocol: sourceProtocol,
+          samples: { cold: [], warm: nativeSample },
+        },
+      };
+      const performance = {
+        caseId,
+        executionId,
+        sourceThroughLoad: {
+          protocol: sourceProtocol,
+          samples: { js: { cold: [], warm: observed } },
+          javaBaseline: {
+            caseId,
+            artifact: pin("java-performance.json", native),
+          },
+        },
+      };
+      const result = {
+        caseId,
+        executionId,
+        status: "passed",
+        measures: { performance: "qualified" },
+        performance: pin("performance.json", performance),
+      };
       const cases = [
         {
           caseId,
           input: "root",
           status: "passed",
           measures: { performance: "qualified" },
+          receipt: pin("result.json", result),
         },
       ];
       const measurement = assessCampaignMeasurement({
         executionId,
         plan,
         seal,
-        samples: [receipt],
+        samples: [receipt, legacyReceipt],
         pairedWork: true,
       });
       const report = {
@@ -539,6 +712,10 @@ describe("portable Java and JavaScript report", () => {
         write("independent-verification.json", proof),
         write("measurement-host.json", seal),
         write(workerPath, receipt),
+        write(join(caseId, javaSlot + "-observed.json"), legacyReceipt),
+        write(join(caseId, "java-performance.json"), native),
+        write(join(caseId, "performance.json"), performance),
+        write(join(caseId, "result.json"), result),
       ]);
       await expect(readVerifiedReportAttempt(directory)).resolves.toMatchObject(
         { measurement },
@@ -549,6 +726,18 @@ describe("portable Java and JavaScript report", () => {
       });
       await expect(readVerifiedReportAttempt(directory)).rejects.toThrow(
         /differs from the attested sample/u,
+      );
+      const contradiction = {
+        ...observed,
+        workerWindow: { ...observed.workerWindow, startedAtMs: 0 },
+      };
+      await write(workerPath, {
+        ...contradiction,
+        sample: contradiction,
+        sampleSha256: comparisonIdentity(contradiction),
+      });
+      await expect(readVerifiedReportAttempt(directory)).rejects.toThrow(
+        /differs from the original timing evidence/u,
       );
     } finally {
       await rm(directory, { recursive: true, force: true });

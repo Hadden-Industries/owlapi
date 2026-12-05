@@ -774,14 +774,8 @@ async function observe(request, directory) {
   };
   const openDocument = async (document) => {
     const { format, mime } = comparisonSyntaxes[document.syntax];
-    if (format === null) {
-      const error = new Error(
-        "No public JavaScript format for " + document.syntax,
-      );
-      error.code = "UNSUPPORTED_SYNTAX";
-      error.reason = "NO_PUBLIC_JS_FORMAT";
-      throw error;
-    }
+    const formatHint =
+      format === null ? undefined : api.OWLDocumentFormats[format];
     if (usesByteStream(document)) {
       return new api.StreamDocumentSource(
         async function* (signal) {
@@ -828,7 +822,7 @@ async function observe(request, directory) {
         {
           documentIRI: api.IRI.create(document.documentIRI),
           contentType: mime,
-          format: api.OWLDocumentFormats[format],
+          format: formatHint,
         },
       );
     }
@@ -843,7 +837,7 @@ async function observe(request, directory) {
     }
     return new api.StringDocumentSource(text, {
       documentIRI: api.IRI.create(document.documentIRI),
-      format: api.OWLDocumentFormats[format],
+      format: formatHint,
       contentType: mime,
     });
   };

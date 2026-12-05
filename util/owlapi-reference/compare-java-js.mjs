@@ -69,6 +69,7 @@ import {
 } from "./comparison-performance.mjs";
 import {
   assessCampaignMeasurement,
+  declaresPerformanceAffinity,
   plannedLoadWorkers,
   sealMeasurementHost,
 } from "./comparison-measurement.mjs";
@@ -578,8 +579,10 @@ export function caseVerdict(definition, measurements, js, native, performance) {
       js.effectiveSettings.syntax === definition.input.syntax &&
       js.effectiveSettings.documentIRI === definition.input.documentIRI &&
       js.load?.status === "failed" &&
-      js.load.category === "UNSUPPORTED_SYNTAX" &&
-      js.load.details?.reason === "NO_PUBLIC_JS_FORMAT" &&
+      js.load.phase === "load" &&
+      js.load.category === "UNPARSABLE_ONTOLOGY" &&
+      Array.isArray(js.load.parserFailures) &&
+      js.load.parserFailures.length > 0 &&
       native.effectiveSettings?.format === "OBODocumentFormat" &&
       native.effectiveSettings?.documentIRI === definition.input.documentIRI &&
       native.javaLoad?.status === "completed" &&
@@ -977,6 +980,7 @@ function summarizeSourcePerformance(
   const results = {};
   const sameOperation = comparableLoadWork(definition, js, native);
   let matches = true;
+  let coldComplete = true;
   for (const [engine, { cold, warm }] of Object.entries(samples)) {
     const outcome = reportSourceLoadSummary(
       { cold, warm, protocol },
@@ -1009,6 +1013,15 @@ function summarizeSourcePerformance(
       outcome.outcome === "load" &&
       Number.isSafeInteger(expected) &&
       [...cold, warm].every(({ axioms }) => axioms === expected);
+    coldComplete &&=
+      Number.isSafeInteger(expected) &&
+      cold.every(
+        (sample) =>
+          sample.status === "completed" &&
+          sample.axioms === expected &&
+          sample.networkAttempts === 0 &&
+          hasMemoryCheckpoints(sample, ["before", "after"], engine),
+      );
     results[engine] = outcome;
   }
   return {
@@ -1021,6 +1034,9 @@ function summarizeSourcePerformance(
             ? "qualified"
             : "js-only"
           : "diagnostic-only",
+      equivalentLoad: sameOperation,
+      completedSamples: matches,
+      coldComplete: sameOperation && coldComplete && Boolean(results.java),
       ...(matches && sameOperation && results.java
         ? { warmTimeRatio: results.js.warmNs / results.java.warmNs }
         : {}),
@@ -1341,7 +1357,9 @@ async function observeCase(
                 ? "stream"
                 : "string",
           }
-        : {}),
+        : environment.balanced
+          ? { sourceTransport: environment.balanced.transport }
+          : {}),
     ...(definition.parsingMode ? { parsingMode: definition.parsingMode } : {}),
     ...(definition.jsLoaderOptions
       ? { loaderOptions: definition.jsLoaderOptions }
@@ -2057,12 +2075,12 @@ async function verifyNativeObservations(entries, measurements, options) {
           if (
             sample.caseId !== caseId ||
             sample.executionId !== executionId ||
-            sample.kind === "worker-error" ||
-            sample.networkAttempts !== 0 ||
-            sample.status !== native.javaLoad.status ||
-            (sample.status === "completed"
-              ? sample.axioms !== native.javaLoad.ontology.counts.axioms
-              : sample.category !== native.javaLoad.category)
+            (sample.kind !== "worker-error" &&
+              (sample.networkAttempts !== 0 ||
+                sample.status !== native.javaLoad.status ||
+                (sample.status === "completed"
+                  ? sample.axioms !== native.javaLoad.ontology.counts.axioms
+                  : sample.category !== native.javaLoad.category)))
           )
             throw Error(
               "Native source sample differs from its originating verified load",
@@ -2442,15 +2460,18 @@ async function verifyComparison(entries, measurements, options) {
             throw Error(
               "Source-through-load comparison differs from its original samples",
             );
+          const admission = seal?.original.observations.find(
+            ({ kind }) => kind === "admission",
+          );
           memory[caseId] = peakWorkingSetVerdict({
             js: outerSamples.js,
             java: outerSamples.java,
             comparable:
-              sourceReport.comparison.status === "qualified" &&
+              sourceReport.comparison.coldComplete &&
               plan?.protectedJob &&
-              seal.original.observations.find(
-                ({ kind }) => kind === "admission",
-              )?.budgetMiB === options.envelope?.windowsJobMiB,
+              admission?.budgetMiB === options.envelope?.windowsJobMiB &&
+              admission?.processor?.classification === "performance-only" &&
+              declaresPerformanceAffinity(admission.processor),
             budget: options.comparisonBudget,
             envelope: options.envelope,
           });
@@ -3639,7 +3660,10 @@ function checkPilotHost(options, toolchain, observations) {
     comparisonIdentity(processor ?? null) !==
       comparisonIdentity(pilot.processor) ||
     toolchain?.node !== pilot.toolchain?.node ||
-    toolchain?.npm !== pilot.toolchain?.npm
+    toolchain?.npm !== pilot.toolchain?.npm ||
+    comparisonIdentity(
+      comparisonJavaTools(options, options.outputDirectory).jdk.identity,
+    ) !== comparisonIdentity(pilot.jdk ?? null)
   )
     throw Error(
       "The confirmed process schedule requires the pilot host, affinity and toolchain",
@@ -3684,6 +3708,11 @@ async function configureBalancedCampaign(request, environment) {
     : automaticStream
       ? "stream"
       : "string";
+  if (environment.sourceTiming)
+    environment = {
+      ...environment,
+      sourceTiming: { ...environment.sourceTiming, jsTransport: transport },
+    };
   const maxBlocks = environment.maximumBlocks ?? 20;
   const delta = environment.minimumLogEffect ?? 0.03;
   const phase = environment.balancedPilot ? "pilot" : "control";
@@ -3812,6 +3841,7 @@ async function configureBalancedCampaign(request, environment) {
         host: attempt.protocols.reportCampaign.host,
         toolchain: attempt.protocols.measurement.toolchain,
         processor: measurement.processor,
+        jdk: attempt.oracle.jdk,
       },
       plan: balancedLoadPlan({
         kind,

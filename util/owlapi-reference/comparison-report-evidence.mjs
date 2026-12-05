@@ -11,6 +11,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readControllerBlob } from "../../scripts/release-controller-blob.mjs";
 import { analyzeBalancedLoads } from "./comparison-blocks.mjs";
+import { declaresPerformanceAffinity } from "./comparison-measurement.mjs";
 import { comparisonIdentity, sha256 } from "./comparison-evidence.mjs";
 import { resolveComparisonCatalogue } from "./comparison-fixtures.mjs";
 import {
@@ -168,6 +169,7 @@ export function projectPeakReportObservation({
   observation,
   definition,
   javaSeries,
+  measurement,
 }) {
   const source = observation.sourceThroughLoad;
   const java = javaSeries
@@ -178,6 +180,8 @@ export function projectPeakReportObservation({
       }
     : null;
   const coldSamples = protocol.sourceThroughLoad?.coldSamples;
+  const coldComplete = source?.work.coldComplete;
+  const processor = measurement?.processor;
   const matchingColdWork = (trials, engine, expectedAxioms) =>
     Number.isSafeInteger(expectedAxioms) &&
     Array.isArray(trials) &&
@@ -218,7 +222,10 @@ export function projectPeakReportObservation({
     js: source?.trials,
     java,
     comparable:
-      source?.work.status === "qualified" &&
+      (coldComplete ?? source?.work.status === "qualified") &&
+      (coldComplete === undefined ||
+        (processor?.classification === "performance-only" &&
+          declaresPerformanceAffinity(processor))) &&
       matchingColdWork(
         source.trials.cold,
         "js",
@@ -240,7 +247,17 @@ export function projectPeakReportObservation({
     comparisonIdentity(rebuilt),
     "Peak working-set verdict differs from its unrounded fresh-process evidence",
   );
-  return { verdict: rebuilt, envelope: envelope ?? null, java };
+  return {
+    verdict: rebuilt,
+    envelope: envelope ?? null,
+    java: java
+      ? {
+          caseId: java.caseId,
+          executionId: java.executionId,
+          sha256: comparisonIdentity(javaSeries),
+        }
+      : null,
+  };
 }
 
 /** Use the actual native load, including its import mapping and interpretation, for a cross-run series. */
@@ -544,6 +561,9 @@ export function projectOntologyObservation({
         ...(typeof measured.comparison.completedSamples === "boolean"
           ? { completedSamples: measured.comparison.completedSamples }
           : {}),
+        ...(typeof measured.comparison.coldComplete === "boolean"
+          ? { coldComplete: measured.comparison.coldComplete }
+          : {}),
         ...(measured.comparison.reason
           ? { reason: measured.comparison.reason }
           : {}),
@@ -842,6 +862,100 @@ export async function readReportFile(root, relative) {
   return JSON.parse(await readReportBytes(root, relative));
 }
 
+function assertPortableBenchmark(index, c, base, nativeSeries) {
+  if (!c.balancedTiming && !c.peakWorkingSet) return;
+  const execution = index.executions[c.executionId];
+  assert.ok(execution, "Unknown benchmark verdict execution");
+  const protocol = index.protocols[execution.protocol];
+  const definition = { ...base, ...c.settings };
+  if (c.balancedTiming) {
+    const { plan, samples, verified, analysis, timePosition } =
+      c.balancedTiming;
+    const proof = verified
+      ? {
+          caseId: c.caseId,
+          mode: plan.mode,
+          analysis,
+          timePosition,
+          status:
+            execution.measurement?.status === "timing-review"
+              ? analysis.status
+              : "diagnostic",
+        }
+      : null;
+    const rebuilt = projectBalancedReportObservation({
+      plan,
+      samples,
+      proof,
+      protocol,
+      measurement: execution.measurement,
+      observation: c,
+      definition,
+    });
+    assert.equal(
+      comparisonIdentity(c.balancedTiming),
+      comparisonIdentity(rebuilt),
+      "Portable balanced evidence differs from its originals",
+    );
+  }
+  if (c.peakWorkingSet) {
+    assert.ok(
+      execution.peakWorkingSetPolicy,
+      "Peak working-set verdict has no captured policy",
+    );
+    const ref = c.peakWorkingSet.java;
+    const javaSeries =
+      ref && nativeSeries.get(ref.caseId + "/" + ref.executionId);
+    if (ref) {
+      assert.ok(
+        javaSeries,
+        "Peak working-set comparison has no retained native owner",
+      );
+      assert.equal(
+        ref.sha256,
+        comparisonIdentity(javaSeries),
+        "Peak working-set comparison differs from its original native series",
+      );
+      assert.deepEqual(
+        javaSeries.protocol,
+        protocol.sourceThroughLoad,
+        "Peak working-set native clock differs from its attempt protocol",
+      );
+      reportSourceLoadSummary(javaSeries, definition, "java");
+    }
+    const rebuilt = projectPeakReportObservation({
+      verdict: c.peakWorkingSet.verdict,
+      envelope: protocol.envelope,
+      protocol,
+      policy: execution.peakWorkingSetPolicy,
+      observation: c,
+      definition,
+      javaSeries,
+      measurement: execution.measurement,
+    });
+    assert.equal(
+      comparisonIdentity(c.peakWorkingSet),
+      comparisonIdentity(rebuilt),
+      "Portable peak working-set envelope differs from its originals",
+    );
+  }
+}
+
+function assertReportDefinition(definition, id, catalogue) {
+  assert.equal(definition.input.id, id);
+  const fixture = catalogue.get(id);
+  assert.ok(
+    fixture?.sha256 && definition.input.sha256 === fixture.sha256,
+    "Pinned ontology differs from catalogue",
+  );
+  for (const imported of definition.imports)
+    assert.equal(
+      imported.sha256,
+      catalogue.get(imported.id)?.sha256,
+      "Pinned import differs from catalogue",
+    );
+}
+
 /** Load the portable selection; a clean clone needs Git objects but no JVM, npm tarball or benchmark cache. */
 export async function readComparisonReport(
   directory = defaultReportDirectory,
@@ -891,6 +1005,16 @@ export async function readComparisonReport(
   );
   const byId = new Map(catalogue.fixtures.map((f) => [f.id, f]));
   const revisions = new Map([[commit, byId]]);
+  const catalogueAt = (revision) => {
+    if (!revisions.has(revision)) {
+      assert.match(revision, gitCommit);
+      const pinned = resolveComparisonCatalogue(
+        JSON.parse(readControllerBlob(revision, path, repository)),
+      );
+      revisions.set(revision, new Map(pinned.fixtures.map((f) => [f.id, f])));
+    }
+    return revisions.get(revision);
+  };
   const loaded = {
     index,
     catalogue,
@@ -923,18 +1047,7 @@ export async function readComparisonReport(
       assertPublicReportText(row, policies);
       let selectedCatalogue = byId;
       if (family === "ontologies" && row.catalogueCommit) {
-        if (!revisions.has(row.catalogueCommit)) {
-          const pinned = resolveComparisonCatalogue(
-            JSON.parse(
-              readControllerBlob(row.catalogueCommit, path, repository),
-            ),
-          );
-          revisions.set(
-            row.catalogueCommit,
-            new Map(pinned.fixtures.map((f) => [f.id, f])),
-          );
-        }
-        selectedCatalogue = revisions.get(row.catalogueCommit);
+        selectedCatalogue = catalogueAt(row.catalogueCommit);
         for (const key of [
           row.id,
           ...(row.definition?.imports ?? []).map((x) => x.id),
@@ -949,19 +1062,87 @@ export async function readComparisonReport(
         }
       }
       const caseIds = new Set();
+      const nativeSeries = new Map();
       if (family === "ontologies") {
-        assert.equal(row.definition.input.id, id);
-        const fixture = selectedCatalogue.get(id);
-        assert.ok(
-          fixture?.sha256 && row.definition.input.sha256 === fixture.sha256,
-          "Pinned ontology differs from catalogue",
+        assertReportDefinition(row.definition, id, selectedCatalogue);
+        const runCases = new Set(
+          row.cases.map((c) => c.caseId + "/" + c.executionId),
         );
-        for (const imported of row.definition.imports)
-          assert.equal(
-            imported.sha256,
-            selectedCatalogue.get(imported.id)?.sha256,
-            "Pinned import differs from catalogue",
+        const benchmarkRows = [
+          ...row.cases,
+          ...(row.benchmarkHistory ?? []).map(({ observation }) => observation),
+        ];
+        const referenced = new Set(
+          benchmarkRows.flatMap((c) =>
+            c.peakWorkingSet?.java
+              ? [
+                  c.peakWorkingSet.java.caseId +
+                    "/" +
+                    c.peakWorkingSet.java.executionId,
+                ]
+              : [],
+          ),
+        );
+        for (const owner of [
+          ...(row.benchmarkNativeSeries ?? []),
+          ...(row.javaSourceThroughLoad ? [row.javaSourceThroughLoad] : []),
+        ]) {
+          const key = owner.caseId + "/" + owner.executionId;
+          assert.ok(
+            !nativeSeries.has(key),
+            "Duplicate retained native benchmark owner",
           );
+          if (owner !== row.javaSourceThroughLoad)
+            assert.ok(
+              referenced.has(key),
+              "Unreferenced retained native benchmark owner",
+            );
+          nativeSeries.set(key, owner);
+        }
+        for (const {
+          definition,
+          catalogueCommit,
+          observation,
+        } of row.benchmarkHistory ?? []) {
+          const { caseId, executionId, subject, settings, sourceThroughLoad } =
+            observation;
+          assertReportDefinition(definition, id, catalogueAt(catalogueCommit));
+          assert.equal(
+            comparisonIdentity({ ...definition, ...settings }),
+            caseId,
+            "Retained benchmark case pin or settings changed",
+          );
+          const key = caseId + "/" + executionId;
+          assert.ok(
+            !runCases.has(key),
+            "Duplicate retained benchmark observation",
+          );
+          runCases.add(key);
+          const run = index.executions[executionId];
+          assert.ok(
+            run && run.subject === subject && index.subjects[subject],
+            "Unknown retained benchmark subject or execution",
+          );
+          assert.ok(
+            observation.balancedTiming?.verified || observation.peakWorkingSet,
+            "Missing retained benchmark evidence",
+          );
+          if (sourceThroughLoad) {
+            assert.deepEqual(
+              index.protocols[run.protocol]?.sourceThroughLoad,
+              sourceThroughLoad.protocol,
+            );
+            reportSourceLoadSummary(
+              {
+                ...sourceThroughLoad.trials,
+                protocol: sourceThroughLoad.protocol,
+              },
+              { ...definition, ...settings },
+              "js",
+            );
+          }
+          assertPortableBenchmark(index, observation, definition, nativeSeries);
+        }
         if (row.nativeObservation) {
           assert.match(row.nativeObservation.caseId, hexDigest);
           assert.ok(
@@ -1072,62 +1253,7 @@ export async function readComparisonReport(
               );
             }
           }
-          if (c.balancedTiming || c.peakWorkingSet) {
-            const execution = index.executions[c.executionId];
-            assert.ok(execution, "Unknown benchmark verdict execution");
-            const protocol = index.protocols[execution.protocol];
-            const definition = { ...row.definition, ...c.settings };
-            if (c.balancedTiming) {
-              const { plan, samples, verified, analysis, timePosition } =
-                c.balancedTiming;
-              const proof = verified
-                ? {
-                    caseId: c.caseId,
-                    mode: plan.mode,
-                    analysis,
-                    timePosition,
-                    status:
-                      execution.measurement?.status === "timing-review"
-                        ? analysis.status
-                        : "diagnostic",
-                  }
-                : null;
-              const rebuilt = projectBalancedReportObservation({
-                plan,
-                samples,
-                proof,
-                protocol,
-                measurement: execution.measurement,
-                observation: c,
-                definition,
-              });
-              assert.equal(
-                comparisonIdentity(c.balancedTiming),
-                comparisonIdentity(rebuilt),
-                "Portable balanced evidence differs from its originals",
-              );
-            }
-            if (c.peakWorkingSet) {
-              assert.ok(
-                execution.peakWorkingSetPolicy,
-                "Peak working-set verdict has no captured policy",
-              );
-              const rebuilt = projectPeakReportObservation({
-                verdict: c.peakWorkingSet.verdict,
-                envelope: protocol.envelope,
-                protocol,
-                policy: execution.peakWorkingSetPolicy,
-                observation: c,
-                definition,
-                javaSeries: c.peakWorkingSet.java,
-              });
-              assert.equal(
-                comparisonIdentity(c.peakWorkingSet),
-                comparisonIdentity(rebuilt),
-                "Portable peak working-set envelope differs from its originals",
-              );
-            }
-          }
+          assertPortableBenchmark(index, c, row.definition, nativeSeries);
         } else {
           assert.ok(
             Object.hasOwn(index.apiMethods, c.method) &&

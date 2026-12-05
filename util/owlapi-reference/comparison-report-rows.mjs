@@ -68,6 +68,7 @@ export function comparisonReportRows({
     groups = [],
     nativeRoots = [],
     nativeSourceRoots = [],
+    benchmarkHistory = [],
     nativeWorkloads = [];
   const roster = new Map(
     catalogue.fixtures.map((f) => [
@@ -84,6 +85,31 @@ export function comparisonReportRows({
     });
   for (const shard of ontologies) {
     const file = reportShardPath("ontologies", shard.id);
+    const protocolFor = ({ executionId }) =>
+      index.protocols?.[index.executions[executionId]?.protocol];
+    const balancedSelected = shard.cases.some(
+      (c) => protocolFor(c)?.balanced?.plan?.kind === "js-java",
+    );
+    const peakSelected = shard.cases.some(
+      (c) => index.executions[c.executionId]?.peakWorkingSetPolicy,
+    );
+    for (const { observation: c } of shard.benchmarkHistory ?? []) {
+      const protocol = protocolFor(c);
+      benchmarkHistory.push({
+        id: c.caseId,
+        root: shard.id,
+        file,
+        exec: c.executionId,
+        subject: index.subjects[c.subject],
+        profile: c.settings.behaviorProfileId,
+        mode: c.settings.parsingMode,
+        envelope: protocol?.envelope?.name ?? null,
+        timing: c.balancedTiming?.timePosition.status ?? null,
+        metric: c.balancedTiming?.plan.metric,
+        transport: protocol?.balanced?.transport,
+        peak: c.peakWorkingSet?.verdict.status ?? null,
+      });
+    }
     const series = shard.javaSeries,
       java = reportLoadSummary(series),
       sourceSeries = shard.javaSourceThroughLoad,
@@ -280,7 +306,7 @@ export function comparisonReportRows({
               },
             }
           : {}),
-        ...(plan?.kind === "js-java"
+        ...(balancedSelected
           ? {
               balancedTiming: {
                 ...balancedPosition,
@@ -290,8 +316,11 @@ export function comparisonReportRows({
                     ? "non-equivalent"
                     : balancedPosition.status,
                 analysis: balanced?.analysis,
-                envelope: protocol.envelope ?? null,
-                plannedWorkers: plan.roster.flat().length,
+                envelope: protocol?.envelope ?? null,
+                metric: plan?.kind === "js-java" ? plan.metric : null,
+                transport: protocol?.balanced?.transport,
+                plannedWorkers:
+                  plan?.kind === "js-java" ? plan.roster.flat().length : null,
                 observedWorkers: balanced?.samples.length ?? 0,
                 completedWorkers:
                   balanced?.samples.filter(
@@ -300,7 +329,7 @@ export function comparisonReportRows({
               },
             }
           : {}),
-        ...(source.peakWorkingSetPolicy
+        ...(peakSelected
           ? {
               peakWorkingSet: {
                 ...(c.peakWorkingSet?.verdict ?? { status: "unassessed" }),
@@ -397,6 +426,7 @@ export function comparisonReportRows({
     api: groups,
     nativeRoots,
     nativeSourceRoots,
+    benchmarkHistory,
     nativeWorkloads,
     roster,
   };

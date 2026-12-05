@@ -686,8 +686,15 @@ export function renderComparisonReport(
   rows = comparisonReportRows(snapshot),
 ) {
   const { index } = snapshot,
-    { ont, api, nativeRoots, nativeSourceRoots, nativeWorkloads, roster } =
-      rows;
+    {
+      ont,
+      api,
+      nativeRoots,
+      nativeSourceRoots,
+      nativeWorkloads,
+      roster,
+      benchmarkHistory = [],
+    } = rows;
   const compatible = ont.filter((r) => r.mode === "compatible" && r.subject),
     summaryParts = [];
   for (const group of groupBy(compatible, ["profile", "subjectId"])) {
@@ -914,6 +921,7 @@ export function renderComparisonReport(
       javaOntologyResources(nativeRoots, true) +
       sourceThroughLoadResources(ont, nativeSourceRoots) +
       balancedTimingResources(ont) +
+      benchmarkHistoryResources(benchmarkHistory) +
       "<h3>API execution time</h3>" +
       p(
         "All measured workloads include first use and warm operation times. Diagnostic rows participate in the all-workload summaries. Import-closure providers can return the same members while performing different work.",
@@ -1016,6 +1024,18 @@ const exactRatioCell = (value) =>
     ? htmlCell(value, fmt(value, 3) + "×")
     : ratioCell(null);
 
+function balancedClock(metric, transport) {
+  if (!metric) return "Unavailable";
+  const js =
+    sourceTransportLabels[transport] ??
+    { stream: "Lazy stream", string: "Eager string" }[transport];
+  const label =
+    metric === "sourceToLoadNanos"
+      ? "Source through load · Java file stream"
+      : "Manager call · Java gzip-buffered stream";
+  return label + (js ? " · JS " + js.toLowerCase() : "");
+}
+
 function balancedTimingResources(ont) {
   const selected = ont.filter(({ balancedTiming }) => balancedTiming);
   if (!selected.length) return "";
@@ -1029,14 +1049,15 @@ function balancedTimingResources(ont) {
       complete +
         " of " +
         selected.length +
-        " selected configurations have a complete paired interval. The 2× aim applies to individual eligible intervals.",
+        " current configurations across the selected ontology roots have a complete paired interval. The 2× aim applies to individual eligible source-through-load intervals.",
     ) +
     detailTable(
       "ontology-balanced-timing",
-      "Paired warm source-through-load trials",
+      "Paired warm trials",
       [
         ...caseColumns,
         n("Envelope"),
+        n("Timing boundary and transports"),
         numeric("JS ÷ Java"),
         numeric("95% lower"),
         numeric("95% upper"),
@@ -1048,6 +1069,8 @@ function balancedTimingResources(ont) {
           status,
           analysis,
           envelope,
+          metric,
+          transport,
           plannedWorkers,
           observedWorkers,
           completedWorkers,
@@ -1061,26 +1084,60 @@ function balancedTimingResources(ont) {
           v: [
             ...keyCells(r),
             textCell(envelope?.name ?? "Unavailable"),
+            textCell(balancedClock(metric, transport)),
             exactRatioCell(estimate),
             exactRatioCell(lower),
             exactRatioCell(upper),
             textCell(benchmarkVerdictLabels[status]),
             htmlCell(
               completedWorkers,
-              p(
-                completedWorkers +
-                  " completed / " +
-                  observedWorkers +
-                  " observed / " +
-                  plannedWorkers +
-                  " planned",
-              ) + p(source(r, "Matched workers and block results")),
+              (plannedWorkers === null
+                ? p("No paired worker plan recorded for this configuration.")
+                : p(
+                    completedWorkers +
+                      " completed / " +
+                      observedWorkers +
+                      " observed / " +
+                      plannedWorkers +
+                      " planned",
+                  )) + p(source(r, "Matched workers and block results")),
             ),
           ],
         };
       }),
       "balanced JS/JVM timing",
     )
+  );
+}
+
+function benchmarkHistoryResources(history) {
+  if (!history.length) return "";
+  return detailTable(
+    "ontology-benchmark-history",
+    "Earlier verified benchmark attempts · " + history.length,
+    [
+      ...caseColumns,
+      n("Envelope"),
+      n("Timing boundary and transports"),
+      n("Timing position"),
+      n("Memory verdict"),
+      n("Evidence"),
+    ],
+    history.map((r) => ({
+      attrs: {
+        id: "benchmark-history-" + r.id + "-" + r.exec,
+        "data-execution": r.exec,
+      },
+      v: [
+        ...keyCells(r),
+        textCell(r.envelope ?? "Unavailable"),
+        textCell(balancedClock(r.metric, r.transport)),
+        textCell(benchmarkVerdictLabels[r.timing] ?? "Unavailable"),
+        textCell(benchmarkVerdictLabels[r.peak] ?? "Unassessed"),
+        htmlCell(r.exec, source(r, "Original attempt evidence", r.exec)),
+      ],
+    })),
+    "earlier benchmark attempts",
   );
 }
 
@@ -1097,7 +1154,7 @@ function peakWorkingSetResources(ont) {
       assessed +
         " of " +
         selected.length +
-        " selected configurations have a verdict. The ceiling applies to the unrounded ratio of cold-process medians.",
+        " current configurations across the selected ontology roots have a verdict. The ceiling applies to the unrounded ratio of cold-process medians.",
     ) +
     detailTable(
       "ontology-peak-working-set-budget",

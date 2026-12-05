@@ -38,6 +38,8 @@ Use `--envelope standard` for the pinned 2,048 MiB heaps and 4,096 MiB Windows J
 For a packed, direct-load selection with one fixture, profile and parsing mode, `--balanced js-js --balanced-pilot` runs the starting package against itself. Use `--balanced js-js --pilot-attempt NAME` to take the frozen plan from an independently verified pilot and compare its installed package with the selected candidate. `--balanced js-java --balanced-blocks 4` runs a descriptive cross-engine control with a prespecified block count. Pass the same options to verification.
 
 Select `--load-clock source-through-load` to retain both timing series for a direct load. The source-through-load series includes root acquisition and uses the offline file stream on Java. Its JavaScript transport can be selected with `--source-transport lazy-stream` or `--source-transport eager-string`. Automatic transport records the actual root and import choices. Independent verification checks the outer interval, nested manager interval and source timing through failures.
+
+The explicit paired-corpus inputs `syntax-manchester` and `syntax-jsonld` exercise first-party controls. Select `syntax-obo-xco` with `--measure behavior` for native Java loading and the JavaScript parser refusal on the pinned OBO publisher original.
 `--campaign DIRECTORY` selects another ignored workspace.
 For a checkout measurement, omit `--packed`.
 To measure the installed package, add `--packed` to all three commands.

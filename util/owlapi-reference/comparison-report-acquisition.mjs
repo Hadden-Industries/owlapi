@@ -25,6 +25,101 @@ export async function readPinnedReportJson(directory, pin, name) {
   return JSON.parse(bytes);
 }
 
+async function readPinnedCaseResult({ directory, attempt, cases }, caseId) {
+  const row = cases.get(caseId);
+  assert.ok(row, "Case absent from verified attempt");
+  const result = await readPinnedReportJson(
+    join(directory, caseId),
+    row.receipt,
+    "result.json",
+  );
+  assert.equal(result.caseId, caseId);
+  assert.equal(result.executionId, attempt.executionId);
+  assert.equal(result.status, row.status);
+  assert.deepEqual(result.measures, row.measures);
+  return result;
+}
+
+/** Recover old worker digests from the pinned case and its exact timing artifacts. */
+function legacyReportSamples(run) {
+  const performances = new Map();
+  const natives = new Map();
+  return async (caseId, sampleId) => {
+    if (!performances.has(caseId)) {
+      const result = await readPinnedCaseResult(run, caseId);
+      assert.ok(
+        result.performance,
+        "Worker receipt has no pinned performance original",
+      );
+      const performance = await readPinnedReportJson(
+        join(run.directory, caseId),
+        result.performance,
+        "performance.json",
+      );
+      assert.equal(performance.caseId, caseId);
+      assert.equal(performance.executionId, run.attempt.executionId);
+      performances.set(caseId, performance);
+    }
+    const performance = performances.get(caseId);
+    let candidates;
+    if (sampleId.startsWith("block-")) {
+      candidates = performance.balanced?.samples;
+    } else {
+      const sourceClock = sampleId.startsWith("source-");
+      const clock = sourceClock ? performance.sourceThroughLoad : performance;
+      const engine = /^(?:source-)?(java|js)-(?:cold|warm)-\d+$/u.exec(
+        sampleId,
+      )?.[1];
+      assert.ok(
+        engine && clock,
+        "Worker receipt has no matching clock original",
+      );
+      let series = clock.samples?.[engine];
+      const baseline = clock.javaBaseline;
+      if (engine === "java" && baseline) {
+        assert.equal(
+          baseline.caseId,
+          caseId,
+          "Native worker receipt differs from the original owner",
+        );
+        if (!natives.has(caseId)) {
+          const native = await readPinnedReportJson(
+            join(run.directory, caseId),
+            baseline.artifact,
+            "java-performance.json",
+          );
+          assert.equal(native.caseId, caseId);
+          assert.equal(native.executionId, run.attempt.executionId);
+          natives.set(caseId, { artifact: baseline.artifact, native });
+        }
+        const { artifact, native } = natives.get(caseId);
+        assert.deepEqual(
+          baseline.artifact,
+          artifact,
+          "Native worker clocks disagree on the pinned original",
+        );
+        const original = sourceClock ? native.sourceThroughLoad : native;
+        assert.deepEqual(
+          original?.protocol,
+          clock.protocol,
+          "Native worker clock differs from its pinned protocol",
+        );
+        series = original?.samples;
+      }
+      candidates = series && [...series.cold, series.warm];
+    }
+    const matching = candidates?.filter(
+      (sample) => sample?.sampleId === sampleId,
+    );
+    assert.equal(
+      matching?.length,
+      1,
+      "Worker receipt has no unique original sample",
+    );
+    return matching[0];
+  };
+}
+
 /** Authenticate the full run/verify roster before admitting an individual observation. */
 export async function readVerifiedReportAttempt(directory) {
   const [attempt, report, proof] = await Promise.all(
@@ -113,6 +208,7 @@ export async function readVerifiedReportAttempt(directory) {
     const plan = protocols.measurement;
     const seal = await readReportFile(directory, "measurement-host.json");
     const samples = [];
+    const recoverSample = legacyReportSamples({ directory, attempt, cases });
     for (const { caseId, sampleId } of plan.roster) {
       assert.match(caseId, /^[a-f0-9]{64}$/u);
       assert.match(sampleId, /^[a-z0-9-]+$/u);
@@ -120,37 +216,45 @@ export async function readVerifiedReportAttempt(directory) {
         cases.has(caseId),
         "Measurement worker is outside the verified case roster",
       );
+      let sample;
       try {
-        const sample = await readReportFile(
+        sample = await readReportFile(
           join(directory, caseId),
           sampleId + "-observed.json",
         );
-        assert.equal(sample.caseId, caseId);
-        assert.equal(sample.sampleId, sampleId);
-        if (protocols.sourceThroughLoad)
-          assert.ok(
-            sample.sample,
-            "Source-through-load measurement has no attested worker sample",
-          );
-        if (sample.sample) {
-          assert.equal(comparisonIdentity(sample.sample), sample.sampleSha256);
-          for (const field of [
-            "caseId",
-            "executionId",
-            "sampleId",
-            "status",
-            "workerWindow",
-          ])
-            assert.deepEqual(
-              sample[field],
-              sample.sample[field],
-              "Worker receipt differs from the attested sample",
-            );
-        }
-        samples.push(sample);
       } catch (error) {
         if (error.code !== "ENOENT") throw error;
+        continue;
       }
+      assert.equal(sample.caseId, caseId);
+      assert.equal(sample.sampleId, sampleId);
+      assert.equal(sample.executionId, attempt.executionId);
+      const original = await recoverSample(caseId, sampleId);
+      const digest = comparisonIdentity(original);
+      assert.equal(
+        digest,
+        sample.sampleSha256,
+        "Worker digest differs from the original timing evidence",
+      );
+      if (Object.hasOwn(sample, "sample"))
+        assert.equal(
+          comparisonIdentity(sample.sample),
+          digest,
+          "Embedded worker sample differs from the original timing evidence",
+        );
+      for (const field of [
+        "caseId",
+        "executionId",
+        "sampleId",
+        "status",
+        "workerWindow",
+      ])
+        assert.deepEqual(
+          sample[field],
+          original[field],
+          "Worker receipt differs from the attested sample",
+        );
+      samples.push(sample);
     }
     const rebuilt = assessCampaignMeasurement({
       executionId: attempt.executionId,
@@ -196,11 +300,8 @@ export async function readOntologyReportObservation(
   const directory = join(run.directory, caseId);
   const [definition, result] = await Promise.all([
     readReportFile(directory, "case.json"),
-    readPinnedReportJson(directory, row.receipt, "result.json"),
+    readPinnedCaseResult(run, caseId),
   ]);
-  assert.equal(result.executionId, run.attempt.executionId);
-  assert.equal(result.status, row.status);
-  assert.deepEqual(result.measures, row.measures);
   const [js, native, performance] = await Promise.all([
     readPinnedReportJson(directory, result.js.evidence, "js-load.json"),
     readPinnedReportJson(directory, result.java.evidence, "native-result.json"),

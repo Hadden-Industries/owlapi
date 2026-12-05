@@ -317,6 +317,10 @@
       "id": "universal-ontology",
       "name": "Universal Ontology",
       "version": "20260912"
+    },
+    {
+      "id": "syntax-controls",
+      "name": "Explicit syntax coverage controls"
     }
   ],
   "standIns": [
@@ -667,6 +671,89 @@
     }
   ],
   "fixtures": [
+    {
+      "id": "syntax-manchester",
+      "collection": "syntax-controls",
+      "role": "root",
+      "syntax": "manchester",
+      "documentIRI": "urn:owlapi-js:phase3",
+      "basePolicy": "explicit-test-base",
+      "byteLength": 1799,
+      "sha256": "1228427c7788fb6c71977eafdd74afb344e28de8c72b14a48efcc2261750cbf7",
+      "imports": [
+        "syntax-manchester-import"
+      ],
+      "acquisition": "repository",
+      "source": {
+        "kind": "repository-manchester-control"
+      },
+      "syntaxCoverage": {
+        "kind": "project-authored-control",
+        "source": "fixtures/manchester/phase3-structural.omn",
+        "mappedSyntheticImport": "urn:owlapi-js:phase3:import"
+      }
+    },
+    {
+      "id": "syntax-manchester-import",
+      "collection": "syntax-controls",
+      "role": "import",
+      "syntax": "functional",
+      "documentIRI": "https://owlapi.example.test/comparison/phase3-import.ofn",
+      "basePolicy": "explicit-test-base",
+      "byteLength": 40,
+      "sha256": "8c6f78446c78179748ac748172f582a2e2b23876aab20a92f73b950cbf723e3c",
+      "importIRIs": [
+        "urn:owlapi-js:phase3:import"
+      ],
+      "acquisition": "generated",
+      "source": {
+        "kind": "generated",
+        "text": "Ontology(<urn:owlapi-js:phase3:import>)\n"
+      }
+    },
+    {
+      "id": "syntax-jsonld",
+      "collection": "syntax-controls",
+      "role": "root",
+      "syntax": "jsonld",
+      "documentIRI": "urn:owlapi:comparison:jsonld",
+      "basePolicy": "explicit-test-base",
+      "byteLength": 68,
+      "sha256": "37a41c502261d9d02301f90c66ed116fade6f3ba5c07621a1991a6a13e3d774e",
+      "acquisition": "generated",
+      "source": {
+        "kind": "generated",
+        "text": "{\"@id\":\"urn:jsonld:A\",\"@type\":\"http://www.w3.org/2002/07/owl#Class\"}"
+      },
+      "syntaxCoverage": {
+        "kind": "project-authored-control",
+        "source": "comparison-jsonld.mjs#jsonLdFirstStructureDocuments"
+      }
+    },
+    {
+      "id": "syntax-obo-xco",
+      "collection": "syntax-controls",
+      "role": "root",
+      "syntax": "obo",
+      "documentIRI": "http://purl.obolibrary.org/obo/xco.owl",
+      "basePolicy": "recorded-request",
+      "byteLength": 1141274,
+      "sha256": "77860dc0437860adcce7aeb7084639b40eb2880ea1f75337ace91d695fad832a",
+      "acquisition": "publisher",
+      "source": {
+        "kind": "https",
+        "url": "https://raw.githubusercontent.com/rat-genome-database/XCO-Experimental-Condition-Ontology/b60ecfa7a74410f0686c7d15199307b1042da602/experimental_condition.obo",
+        "redirects": []
+      },
+      "licenseLead": "CC0 1.0",
+      "syntaxCoverage": {
+        "kind": "publisher-original",
+        "source": "https://raw.githubusercontent.com/rat-genome-database/XCO-Experimental-Condition-Ontology/b60ecfa7a74410f0686c7d15199307b1042da602/experimental_condition.obo",
+        "licenseLead": "CC0 1.0",
+        "pairing": "unsupported",
+        "reason": "no-public-javascript-obo-format"
+      }
+    },
     {
       "id": "foaf",
       "collection": "webvowl-examples",

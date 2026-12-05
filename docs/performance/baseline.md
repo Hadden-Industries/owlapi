@@ -1,6 +1,7 @@
 # Parser regression measurements
 
 Use the [Java and JavaScript comparison report](java-js-comparison/index.html) for cross-language timings, native peak process memory and ontology structure.
+The load qualification evidence records the current source-clock controls, executed-work probes and release evidence gaps. [Qualification evidence](ontology-load-qualification.md)
 The JavaScript parser controls measure how a parser or format detector behaves on a fixed generated input when its implementation changes.
 
 ## Run a parser control

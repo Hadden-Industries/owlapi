@@ -45,7 +45,7 @@ const monitoredProducers = new Set([
   "searchindexer",
 ]);
 
-function declaresPerformanceAffinity(processor) {
+export function declaresPerformanceAffinity(processor) {
   const { appliedMask, coreClasses } = processor ?? {};
   const validMask = (mask) => /^0x[0-9a-f]{1,16}$/iu.test(mask ?? "");
   if (
