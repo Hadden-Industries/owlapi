@@ -1,6 +1,8 @@
+import { jest } from "@jest/globals";
 import { OWLOntologyLoaderConfiguration } from "../../../index.js";
 import { OWLManager } from "../../../index.js";
-import { OWLDataFactory } from "../../../model/index.js";
+import { OntologyBuildBuffer } from "../../model/ontologyBuildBuffer.js";
+import { OWLDataFactory, OWLStructuralObject } from "../../../model/index.js";
 
 const configuration = (values) => new OWLOntologyLoaderConfiguration(values);
 
@@ -124,19 +126,51 @@ describe("OWL Functional-Style Syntax resource safety", () => {
 
   it("counts duplicate axioms once below and at the axiom limit", async () => {
     const manager = OWLManager.createOWLOntologyManager();
-    const ontology = await manager.loadOntologyFromOntologyDocument(
-      `Ontology(
-        Declaration(Class(<urn:test:A>))
-        Declaration(Class(<urn:test:A>))
-        Declaration(Class(<urn:test:B>))
-        Declaration(Class(<urn:test:B>))
-      )`,
-      configuration({ maxAxioms: 2 }),
-    );
+    const lookup = jest.spyOn(OntologyBuildBuffer.prototype, "has");
+    try {
+      const ontology = await manager.loadOntologyFromOntologyDocument(
+        `Ontology(
+          SubClassOf(<urn:test:A> ObjectComplementOf(<urn:test:C>))
+          SubClassOf(<urn:test:A> ObjectComplementOf(<urn:test:C>))
+          SubClassOf(<urn:test:B> ObjectComplementOf(<urn:test:C>))
+          SubClassOf(<urn:test:B> ObjectComplementOf(<urn:test:C>))
+        )`,
+        configuration({ maxAxioms: 2 }),
+      );
 
-    expect(
-      Array.from(ontology.getAxioms(), (axiom) => axiom.entity.iri.value),
-    ).toEqual(["urn:test:A", "urn:test:B"]);
+      expect(
+        Array.from(ontology.getAxioms(), (axiom) => axiom.subClass.iri.value),
+      ).toEqual(["urn:test:A", "urn:test:B"]);
+      expect(lookup).toHaveBeenCalledTimes(1);
+    } finally {
+      lookup.mockRestore();
+    }
+  });
+
+  it("keeps the membership check when the tuple protocol uses an accessor", async () => {
+    const prototype = OWLStructuralObject.prototype;
+    const descriptor = Object.getOwnPropertyDescriptor(
+      prototype,
+      "toStructuralTuple",
+    );
+    const lookup = jest.spyOn(OntologyBuildBuffer.prototype, "has");
+    Object.defineProperty(prototype, "toStructuralTuple", {
+      configurable: true,
+      get: () => descriptor.value,
+    });
+    try {
+      const manager = OWLManager.createOWLOntologyManager();
+      const ontology = await manager.loadOntologyFromOntologyDocument(
+        "Ontology(Declaration(Class(<urn:test:A>)))",
+        configuration({ maxAxioms: 2 }),
+      );
+
+      expect(ontology.getAxiomCount()).toBe(1);
+      expect(lookup).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.defineProperty(prototype, "toStructuralTuple", descriptor);
+      lookup.mockRestore();
+    }
   });
 
   it("enforces the configured parse timeout", async () => {

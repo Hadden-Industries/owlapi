@@ -85,7 +85,9 @@ import {
 import { readSetOntologyIDChange } from "./setOntologyID.js";
 import {
   IRI,
-  isNativeGroundStructuralObject,
+  isFactoryStructuralObject,
+  nativeStructuralMethods,
+  OWLStructuralObject,
   StructuralSet,
   usesNativeStructuralKeys,
 } from "./structural.js";
@@ -293,8 +295,12 @@ class ParseTransaction {
     if (
       isOntologyBuildBuffer(axioms) &&
       axioms.size < limit &&
-      isNativeGroundStructuralObject(axiom) &&
-      usesNativeStructuralKeys()
+      isFactoryStructuralObject(axiom) &&
+      usesNativeStructuralKeys() &&
+      Object.getOwnPropertyDescriptor(
+        OWLStructuralObject.prototype,
+        "toStructuralTuple",
+      )?.value === nativeStructuralMethods.toStructuralTuple
     ) {
       return axioms.add(axiom);
     }
