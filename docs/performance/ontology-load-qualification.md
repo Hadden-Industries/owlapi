@@ -130,7 +130,7 @@ Each retained attempt binds its own measured method and installed package.
 The unbalanced observations are descriptive.
 The separate balanced UO Extended experiments above supply the calibrated time-position result.
 
-All 356 standard configurations and 16 supplemental configurations have retained dispositions.
+The initial corpus ledger records dispositions for all 356 standard configurations and 16 supplemental configurations.
 The ledger links each row to the signed subject, measured method, independent verification, recorded worker roster and applicable working-set verdict.
 It preserves both clocks, typed refusals and structural witness failures.
 
@@ -220,9 +220,10 @@ Each profile reported 366,115 axioms and zero network attempts.
 The profiled and control closure digests matched within each profile.
 Repeat the packed profiling case with `--only obo-iceo --iceo-witness-output-mib 128 --samples 1`.
 The retained diagnostic profile has SHA-256 `92d88596571d537f574c4e96461641e96a135d6be7a450eac8d5f31fdd931a76` and is in `iceo-witness-128mib-20261206T052225499Z/profile.json` under the local OwlAPI load diagnostics directory.
-The separate four-configuration ICEO baseline completed all 20 workers.
+The initial four-configuration ICEO baseline completed all 20 workers.
 Both Java-compatible configurations matched the released Java oracle and had cold peak working-set ratios of 0.517× and 0.457×.
 The Normative v1 loads completed in both parsing modes, with structural witnesses blocked at the corpus writer’s 32 MiB output limit.
+
 The UO Extended result triggered a third-party software selection comparison for owner review.
 [RDF/XML delivery options](../adr/0016-rdfxml-performance-delivery.md)
 
@@ -230,12 +231,41 @@ The packed Manchester and JSON-LD controls independently verified offline behavi
 The publisher-original XCO OBO control independently verified 20,806 axioms in released Java and the ordinary JavaScript parser refusal `UNPARSABLE_ONTOLOGY`.
 Paired time and peak-memory coverage for that OBO input are unavailable.
 
+## ICEO corpus verification
+
+The pinned Normative v1 compatible and strict cases now allow 128 MiB for their untimed Functional Syntax witness.
+Both offline packed reruns verified matching structures against released Java, with 366,115 axioms and zero network attempts.
+Each completed all eight workers at the predeclared `off` activity setting.
+Both wrote a 60,935,736-byte witness at SHA-256 `90b3c8b397a900434a01fac4ef9ed2db7df76e9a51d9d778596cbe95b06b2908`.
+
+| Normative v1 parsing mode | Cold JS / Java working set | Attempt                                     | Independent verification SHA-256                                   |
+| ------------------------- | -------------------------: | ------------------------------------------- | ------------------------------------------------------------------ |
+| Compatible                |                     0.489× | `q6-iceo-normative-compatible-6d8ecbb912ec` | `9e44da1a4aaf57ab5e7a503d3e8488e8d6ab6faa49dc995ce162ffe8473a7c50` |
+| Strict                    |                     0.451× | `q6-iceo-normative-strict-97866d744322`     | `65c35ba7be3180e17cc415719ee27f729857c81b4ad4e7c9696d6c1ea1ed98ee` |
+
+These are unbalanced timing observations on the same packed product as the original ICEO baseline.
+The cold working sets satisfy the 2.00× budget.
+The historical corpus ledger retains the original blocked receipts and their model identities.
+
+The complete ICEO selection `q6-iceo-report-f1c74bf69b2f` independently verified all four configurations and all 20 workers after the case and witness identity checks were tightened.
+It used harness commit `3d74a6af08ed3cb6cb2db1178520f0096e931d23` and one shared native Java series.
+Its independent verification has SHA-256 `9dd267d0f898174e1c0f4de906a1d0cf8f289ed0b060c917255316333049e181`.
+All four cold working-set ratios were between 0.376× and 0.412×.
+The two Normative v1 cases used the same pinned witness and matched Java in the combined run.
+
+The refreshed corpus ledger records 214 matched, 92 refused, 34 non-equivalent and 16 blocked standard configurations, with zero missing.
+Replaying the refresh verified the other 352 standard rows and all 16 supplemental rows against the historical ledger.
+The refreshed ledger is `corpus-configuration-iceo-128mib-ledger.json` in the local `q4-v2-corpus-7aafc1aa` diagnostics directory, at SHA-256 `1ec2fa02ccdeac1a8b9e5aca8b1cfd3ca12f2d9919b88a8b763efdd237cace8e`.
+
 ## Local consumer qualification
 
 The optimized tarball passed the real browser checks in Chromium, Firefox, and WebKit for the bundler, reviewed import map, and DedicatedWorker paths.
 Seven installed npm-alias contract checks passed on the same tarball, covering smoke, package boundary, purity, network behavior, import closure, Node transport, and README examples.
 These results identify the exercised local installation.
-A separate scoped installation and the audited release qualification remain open.
+A fresh offline installation of the same tarball under `@hadden-industries/owlapi` passed the seven scoped consumer checks.
+It used Node 26.14.0 and npm 12.2.3.
+The local scoped proof `scoped-consumer-T8f1VQ/local-scoped-verification.json` in the `q6-iceo-corpus-witness-128mib-i0UP1m` diagnostics directory has SHA-256 `db9c70b6d4cc2be680214a403b1c2805e20c4673b84160e9e06926856c8633c1`.
+The audited release qualification remains open.
 
 ## Report and release evidence
 
@@ -255,6 +285,11 @@ Both guarded UO Extended envelopes passed this preview against the signed histor
 Their raw attempts remain available as diagnostic timing and cold working-set evidence.
 Both original UO Extended confirmation attempts also passed preview against the same report predecessor.
 Both repaired-sampler confirmations passed the same preview.
+
+The two ICEO reruns each passed preview against report tree `4375fb7935a16de290c87fe756b9aa894ca7d1a8`.
+The updater then selected the complete four-configuration ICEO cohort in one local update against that tree.
+The checked report renders at HTML SHA-256 `a4c934886d3284c34334535fec70bf8f8f67b000543acc1112be8a630acf45dc`.
+[Current comparison report](java-js-comparison/index.html)
 
 Only the release owner binds an accepted disposition to the exact candidate tarball.
 The source-through-load clock, host evidence, compatibility checks and applicable budgets are separate inputs to that decision.
