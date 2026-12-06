@@ -1,0 +1,159 @@
+import { expect, test } from "@jest/globals";
+import {
+  assessCampaignMeasurement,
+  sealMeasurementHost,
+} from "./comparison-measurement.mjs";
+
+const processor = {
+  classification: "performance-only",
+  totalLogicalProcessors: 3,
+  availableLogicalProcessors: 2,
+  appliedMask: "0x3",
+  coreClasses: [
+    { efficiencyClass: 1, mask: "0x3" },
+    { efficiencyClass: 0, mask: "0x4" },
+  ],
+};
+
+function observation(kind, time, activity, fields = {}) {
+  return {
+    schemaVersion: 1,
+    timestamp: new Date(time).toISOString(),
+    kind,
+    availableRamBytes: 16_000_000_000,
+    commitHeadroomBytes: 32_000_000_000,
+    cpu: {
+      aggregatePercent: 40,
+      byClass: [
+        { efficiencyClass: 1, percent: 40 },
+        { efficiencyClass: 0, percent: 25 },
+      ],
+      performanceCoreActivity: activity,
+    },
+    producers: {
+      coverage: "unknown",
+      activity: [
+        { name: "codex", present: 1, active: 1, unknown: 0 },
+        { name: "searchindexer", present: 0, active: 0, unknown: 1 },
+      ],
+    },
+    ...fields,
+  };
+}
+
+function interval(busy100ns, jobLower100ns, mask = "0x3") {
+  return {
+    mask,
+    elapsed100ns: 10_000_000,
+    busy100ns,
+    jobLower100ns,
+    jobUpper100ns: jobLower100ns + 250_000,
+  };
+}
+
+function assess(
+  limit,
+  {
+    activity = interval(5_000_000, 3_750_000),
+    pilotTimingEligible,
+    finalOnly = false,
+  } = {},
+) {
+  const executionId = "checked-attempt";
+  const roster = [{ caseId: "root", sampleId: "js-warm-0" }];
+  const plan = {
+    platform: "win32",
+    protectedJob: true,
+    reservedHost: true,
+    packed: true,
+    roster,
+    ...(limit === undefined ? {} : { backgroundCpuLimit: limit }),
+    ...(pilotTimingEligible === undefined ? {} : { pilotTimingEligible }),
+  };
+  const observations = [
+    observation("start", 1000, null, { intervalMs: 1000 }),
+    observation("admission", 1100, null, { status: "admitted", processor }),
+    ...(finalOnly
+      ? []
+      : [
+          observation("periodic", 2100, interval(12_000_000, 2_000_000)),
+          observation("periodic", 3100, activity),
+        ]),
+    observation(
+      "final",
+      finalOnly ? 2100 : 4100,
+      finalOnly ? activity : interval(10_000_000, 0),
+      { status: "exited", exitCode: 0 },
+    ),
+  ];
+  return assessCampaignMeasurement({
+    executionId,
+    plan,
+    seal: sealMeasurementHost(executionId, plan, observations, "exited"),
+    samples: roster.map((slot) => ({
+      ...slot,
+      executionId,
+      status: "completed",
+      workerWindow: finalOnly
+        ? { startedAtMs: 1200, finishedAtMs: 1400 }
+        : { startedAtMs: 2200, finishedAtMs: 2550 },
+    })),
+    pairedWork: true,
+  });
+}
+
+test("activity reporting accepts measured outside-Job usage and scopes limits to worker intervals", () => {
+  expect(assess("off")).toMatchObject({
+    status: "timing-review",
+    backgroundActivity: {
+      limit: "off",
+      intervals: 1,
+      coveredIntervals: 1,
+      meanCorePercent: 12.5,
+      peakCorePercent: 12.5,
+    },
+  });
+  expect(assess(12.5).status).toBe("timing-review");
+  expect(assess(12.49)).toMatchObject({
+    status: "diagnostic",
+    reasons: ["background-cpu-limit-exceeded"],
+    plannedWorkers: 1,
+    completedWorkers: 1,
+  });
+});
+
+test("strict and historical attempts retain monitored-producer vetoes", () => {
+  for (const limit of ["strict", undefined])
+    expect(assess(limit).reasons).toContain("monitored-producer-overlap");
+  expect(assess(undefined)).not.toHaveProperty("backgroundActivity");
+});
+
+test("missing accounting and a diagnostic pilot preserve completed workers", () => {
+  for (const activity of [null, interval(5_000_000, 3_750_000, "0x4")])
+    expect(assess("off", { activity })).toMatchObject({
+      status: "diagnostic",
+      reasons: ["host-accounting-incomplete"],
+      completedWorkers: 1,
+      backgroundActivity: {
+        intervals: 1,
+        coveredIntervals: 0,
+        peakCorePercent: null,
+      },
+    });
+  expect(assess("off", { pilotTimingEligible: false })).toMatchObject({
+    status: "diagnostic",
+    reasons: ["pilot-timing-unverified"],
+    completedWorkers: 1,
+  });
+});
+
+test("a short protected job uses the admission baseline and its final interval", () => {
+  expect(assess("off", { finalOnly: true })).toMatchObject({
+    status: "timing-review",
+    backgroundActivity: {
+      intervals: 1,
+      coveredIntervals: 1,
+      peakCorePercent: 12.5,
+    },
+  });
+});

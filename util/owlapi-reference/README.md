@@ -29,13 +29,19 @@ npm run report:java-js -- --check
 Run from the OwlAPI checkout at the intended Git revision, with its dependencies installed from the committed lock.
 `--attempt NAME` uses `.release/java-js-comparison/` for the shared fixture/JAR cache, Java helper builds, installed subjects and isolated attempts.
 
-Paired performance campaigns reserve the same host lock used by repository builds, full tests and archive verification. On Windows the measurement Job applies the performance-core affinity mask and records native host observations. Use `--reserved-host` on both `run` and `verify` when you control an exclusive host window. Keep other producers idle through the end of the run. Verification reports processor affinity, coverage, observed worker count, and any reason the samples are diagnostic or the selection is incomplete.
+Paired performance campaigns reserve the same host lock used by repository builds, full tests and archive verification. On Windows the measurement Job applies the performance-core affinity mask and records native host observations. Use `--reserved-host` on both `run` and `verify` when you have reserved the benchmark window. Complete preparations and other benchmark runs outside that window. The cooperative lock coordinates repository commands under the same OS account.
 
-The cooperative lock coordinates repository commands under the same OS account. Point-in-time Windows process samples can miss short-lived activity. Timing stays diagnostic when process coverage is limited to these snapshots.
+Use the same `--background-cpu-limit` on run and verification.
+
+- `off` records activity at every level and applies no CPU threshold. This is the default.
+- A number such as `25` sets an inclusive limit in percent of one logical performance core over any observed interval that touches a measured worker. A value of `100` represents one fully busy core and values above `100` cover activity across multiple cores.
+- `strict` opts into the historical zero-activity rule for monitored producers and its process-coverage requirement.
+
+The verifier estimates outside-Job usage from busy time on the applied performance-core mask and the owned Job's cumulative CPU time. The calculation covers the full polling intervals enclosing worker activity and includes the Job's exited children. Verification reports worker counts, mean and peak activity estimates, and any limit or coverage finding. Those findings affect timing classification while the workers, model checks and original evidence are retained.
 
 Use `--envelope standard` for the pinned 2,048 MiB heaps and 4,096 MiB Windows Job. `--envelope constrainedHost` selects the separately reported 384 MiB control. Preparation with a selected JDK fills the oracle build cache before measurements.
 
-For a packed, direct-load selection with one fixture, profile and parsing mode, `--balanced js-js --balanced-pilot` runs the starting package against itself. Use `--balanced js-js --pilot-attempt NAME` to take the frozen plan from an independently verified pilot and compare its installed package with the selected candidate. `--balanced js-java --balanced-blocks 4` runs a descriptive cross-engine control with a prespecified block count. Pass the same options to verification.
+For a packed, direct-load selection with one fixture, profile and parsing mode, `--balanced js-js --balanced-pilot` runs the starting package against itself. Use `--balanced js-js --pilot-attempt NAME` to take the frozen plan from a complete, independently verified pilot and compare its installed package with the selected candidate. A diagnostic pilot supports a diagnostic follow-up under its recorded activity policy. `--balanced js-java --balanced-blocks 4` runs a descriptive cross-engine control with a prespecified block count. Pass the same options to verification.
 
 Select `--load-clock source-through-load` to retain both timing series for a direct load. The source-through-load series includes root acquisition and uses the offline file stream on Java. Its JavaScript transport can be selected with `--source-transport lazy-stream` or `--source-transport eager-string`. Automatic transport records the actual root and import choices. Independent verification checks the outer interval, nested manager interval and source timing through failures.
 

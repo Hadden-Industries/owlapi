@@ -71,6 +71,7 @@ import {
 import {
   assessCampaignMeasurement,
   declaresPerformanceAffinity,
+  normalizeBackgroundCpuLimit,
   plannedLoadWorkers,
   sealMeasurementHost,
 } from "./comparison-measurement.mjs";
@@ -2211,6 +2212,8 @@ async function verifyComparison(entries, measurements, options) {
     if (
       plan.launchId !== selection.launchId ||
       plan.reservedHost !== selection.reservedHost ||
+      plan.backgroundCpuLimit !== selection.backgroundCpuLimit ||
+      plan.pilotTimingEligible !== selection.pilotTimingEligible ||
       comparisonIdentity(plan.requestedMemory) !==
         comparisonIdentity(selection.requestedMemory) ||
       comparisonIdentity(plan.roster) !== comparisonIdentity(roster) ||
@@ -3674,6 +3677,10 @@ function earlyMeasurementPlan(request, environment) {
     protectedJob:
       process.platform === "win32" && environment.memoryGuard !== false,
     reservedHost: environment.reservedHost === true,
+    backgroundCpuLimit: environment.backgroundCpuLimit,
+    ...(environment.balanced?.pilot
+      ? { pilotTimingEligible: environment.balanced.pilot.timingEligible }
+      : {}),
     packed: Boolean(
       environment.campaignPacked || environment.candidateDirectory,
     ),
@@ -3826,15 +3833,20 @@ async function configureBalancedCampaign(request, environment) {
   const proof = await readJson(join(output, "independent-verification.json"));
   const retained = proof.balanced;
   const originalPlan = attempt.protocols?.balanced?.plan;
+  const original = attempt.protocols?.measurement;
   if (
     schemaVersion !== 2 ||
     comparisonIdentity(pilotInputs) !== executionId ||
     comparisonIdentity(required) !== comparisonIdentity([caseId]) ||
     proof.executionId !== executionId ||
+    !proof.cases?.some(
+      (row) => row.caseId === caseId && row.status === "passed",
+    ) ||
     retained?.caseId !== caseId ||
     retained.mode !== "pilot" ||
     originalPlan?.mode !== "pilot" ||
-    proof.measurement?.status !== "timing-review" ||
+    !["diagnostic", "timing-review"].includes(proof.measurement?.status) ||
+    original?.backgroundCpuLimit !== environment.backgroundCpuLimit ||
     attempt.candidate?.mode !== "INSTALLED_CANDIDATE" ||
     attempt.node !== process.version ||
     originalPlan.kind !== kind ||
@@ -3849,8 +3861,12 @@ async function configureBalancedCampaign(request, environment) {
       comparisonIdentity(environment.envelope)
   )
     throw Error(
-      "The verified pilot differs from the requested case, host assurance, envelope or estimator",
+      "The verified pilot differs from the requested case, host assurance, background CPU policy, envelope or estimator",
     );
+  const { launchId, toolchain, ...pilotSelection } = original;
+  const pilotStart = await verifyMeasurementStart(output, pilotSelection);
+  if (pilotStart.launchId !== launchId)
+    throw Error("The verified pilot differs from its original launch");
   const report = await readJson(join(output, "report.json"));
   const casePath = join(output, caseId);
   const caseRow = report.cases?.find((row) => row.caseId === caseId);
@@ -3873,7 +3889,6 @@ async function configureBalancedCampaign(request, environment) {
     performance.balanced.samples,
   );
   const sealed = await readJson(join(output, "measurement-host.json"));
-  const original = attempt.protocols.measurement;
   const samples = new Map(
     performance.balanced.samples.map((sample) => [
       caseId + "/" + sample.sampleId,
@@ -3930,11 +3945,13 @@ async function configureBalancedCampaign(request, environment) {
   if (
     report.executionId !== attempt.executionId ||
     report.measurementHostSha256 !== sealed.sha256 ||
+    sealed.original.launch !== "exited" ||
+    result.status !== "passed" ||
     comparisonIdentity(await nativeHostObservations(output)) !==
       comparisonIdentity(sealed.original.observations) ||
     comparisonIdentity(analysis) !== comparisonIdentity(retained.analysis) ||
     comparisonIdentity(measurement) !== comparisonIdentity(proof.measurement) ||
-    measurement.status !== "timing-review"
+    measurement.completedWorkers !== original.roster.length
   )
     throw Error(
       "The pilot decisions differ from their worker and host originals",
@@ -3953,9 +3970,10 @@ async function configureBalancedCampaign(request, environment) {
       pilot: {
         executionId: attempt.executionId,
         host: attempt.protocols.reportCampaign.host,
-        toolchain: attempt.protocols.measurement.toolchain,
+        toolchain,
         processor: measurement.processor,
         jdk: attempt.oracle.jdk,
+        timingEligible: measurement.status === "timing-review",
       },
       plan: balancedLoadPlan({
         kind,
@@ -4073,6 +4091,16 @@ async function runMeasuredCampaign(request, environment) {
 
 /** Run the same plan, workers and report protocol from CLI and programmatic callers. */
 export async function runComparison(request, environment = {}) {
+  const measured = measuresCampaign(request, environment);
+  if (!measured && environment.backgroundCpuLimit !== undefined)
+    throw Error("Background CPU limit requires a paired-corpus measurement");
+  if (measured)
+    environment = {
+      ...environment,
+      backgroundCpuLimit: normalizeBackgroundCpuLimit(
+        environment.backgroundCpuLimit,
+      ),
+    };
   if (
     environment.loadClock &&
     !["manager-load", "source-through-load"].includes(environment.loadClock)
@@ -4081,7 +4109,7 @@ export async function runComparison(request, environment = {}) {
   if (environment.loadClock === "source-through-load") {
     const jsTransport = request.sourceTransport ?? "auto";
     if (
-      !measuresCampaign(request, environment) ||
+      !measured ||
       !["auto", "lazy-stream", "eager-string"].includes(jsTransport)
     )
       throw Error(
@@ -4125,7 +4153,7 @@ export async function runComparison(request, environment = {}) {
       );
     return { action: request.action, status: evidence.pilot.status, evidence };
   }
-  if (measuresCampaign(request, environment)) {
+  if (measured) {
     environment = {
       ...environment,
       expectedMeasurement: earlyMeasurementPlan(request, environment),
@@ -4135,7 +4163,7 @@ export async function runComparison(request, environment = {}) {
         executeComparison(request, environment),
       );
   }
-  if (request.action === "run" && measuresCampaign(request, environment))
+  if (request.action === "run" && measured)
     return runMeasuredCampaign(request, environment);
   if (
     request.loadOnly &&
@@ -4218,6 +4246,7 @@ const optionNames = [
   "node-heap-mib",
   "java-heap-mib",
   "envelope",
+  "background-cpu-limit",
   "balanced",
   "balanced-blocks",
   "pilot-attempt",
@@ -4298,6 +4327,7 @@ function parseComparisonArguments([action, ...args]) {
       registryVersion: values["registry-version"],
       offline: values.offline,
       reservedHost: values["reserved-host"],
+      backgroundCpuLimit: values["background-cpu-limit"],
       loadClock: values["load-clock"],
       envelopeName: values.envelope,
       balancedKind: values.balanced,

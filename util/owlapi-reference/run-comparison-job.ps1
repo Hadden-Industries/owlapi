@@ -54,12 +54,13 @@ public static class OwlApiComparisonJob {
     private static SafeFileHandle job;
     private static Mutex admission;
     private static ulong reserve;
-    private static bool jobAffinityApplied;
+    private static ulong jobAffinityMask;
     private static Topology topology;
     private static long previousSystemCpu;
     private static long previousSystemIdle;
     private static long[] previousCpu;
     private static long[] previousIdle;
+    private static CpuActivityBoundary previousActivityBoundary;
     private static bool hasProducerBaseline;
     private static readonly Dictionary<int, Tuple<long, long>> previousProducers = new Dictionary<int, Tuple<long, long>>();
     private static readonly string[] producerNames = {
@@ -101,6 +102,18 @@ public static class OwlApiComparisonJob {
     public sealed class CpuObservation {
         public double? aggregatePercent;
         public ClassLoad[] byClass = new ClassLoad[0];
+        public PerformanceCoreActivity performanceCoreActivity;
+    }
+
+    // Raw 100 ns counters for the interval ending at this observation.
+    public sealed class PerformanceCoreActivity {
+        public string mask;
+        public long elapsed100ns, busy100ns, jobLower100ns, jobUpper100ns;
+    }
+
+    private sealed class CpuActivityBoundary {
+        public ulong Mask;
+        public long Timestamp, JobBefore, JobAfter;
     }
 
     public sealed class ProducerActivity {
@@ -143,6 +156,12 @@ public static class OwlApiComparisonJob {
         public UIntPtr ProcessMemory, JobMemory, PeakProcessMemory, PeakJobMemory;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BasicAccounting {
+        public long TotalUserTime, TotalKernelTime, ThisPeriodTotalUserTime, ThisPeriodTotalKernelTime;
+        public uint TotalPageFaultCount, TotalProcesses, ActiveProcesses, TotalTerminatedProcesses;
+    }
+
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool GlobalMemoryStatusEx(ref MemoryStatus memory);
 
@@ -152,6 +171,10 @@ public static class OwlApiComparisonJob {
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool SetInformationJobObject(SafeFileHandle handle, int kind,
         ref ExtendedLimits limits, uint length);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool QueryInformationJobObject(SafeFileHandle handle, int kind,
+        out BasicAccounting accounting, uint length, IntPtr returnLength);
 
     [DllImport("kernel32.dll")]
     private static extern IntPtr GetCurrentProcess();
@@ -266,8 +289,19 @@ public static class OwlApiComparisonJob {
         result.appliedMask = "0x" + mask.ToString("x");
         ulong performanceMask = topology.Classes.Last().Mask;
         if ((mask & ~performanceMask) != 0) result.classification = "includes-efficiency";
-        else if (jobAffinityApplied) result.classification = "performance-only";
+        else if (jobAffinityMask != 0) result.classification = "performance-only";
         return result;
+    }
+
+    private static long? ReadJobCpu() {
+        const int JobObjectBasicAccountingInformation = 1;
+        BasicAccounting accounting;
+        if (!QueryInformationJobObject(job, JobObjectBasicAccountingInformation, out accounting,
+            (uint)Marshal.SizeOf(typeof(BasicAccounting)), IntPtr.Zero)) return null;
+        // These cumulative totals include processes that exited between samples.
+        if (accounting.TotalUserTime < 0 || accounting.TotalKernelTime < 0 ||
+            accounting.TotalKernelTime > long.MaxValue - accounting.TotalUserTime) return null;
+        return accounting.TotalUserTime + accounting.TotalKernelTime;
     }
 
     public static CpuObservation SampleCpu() {
@@ -296,11 +330,29 @@ public static class OwlApiComparisonJob {
         IntPtr buffer = Marshal.AllocHGlobal(length);
         var cpu = new long[topology.Total];
         var idle = new long[topology.Total];
+        CpuActivityBoundary boundary = null;
         try {
+            // Job CPU can be subtracted only on the full configured Job mask.
+            bool observeJob = jobAffinityMask != 0 && EffectiveAffinity() == jobAffinityMask;
+            long? jobBefore = observeJob ? ReadJobCpu() : null;
+            long readStarted = jobBefore.HasValue ? Stopwatch.GetTimestamp() : 0;
             int returned;
             if (NtQuerySystemInformation(8, buffer, length, out returned) != 0 || returned != length) {
                 previousCpu = previousIdle = null;
+                previousActivityBoundary = null;
                 return result;
+            }
+            if (jobBefore.HasValue) {
+                long readFinished = Stopwatch.GetTimestamp();
+                long? jobAfter = ReadJobCpu();
+                if (jobAfter >= jobBefore && readFinished >= readStarted) {
+                    boundary = new CpuActivityBoundary {
+                        Mask = jobAffinityMask,
+                        Timestamp = readStarted + (readFinished - readStarted) / 2,
+                        JobBefore = jobBefore.Value,
+                        JobAfter = jobAfter.Value
+                    };
+                }
             }
             for (int i = 0; i < cpu.Length; i++) {
                 IntPtr entry = IntPtr.Add(buffer, i * EntrySize);
@@ -326,22 +378,48 @@ public static class OwlApiComparisonJob {
                     for (int i = 0; i < result.byClass.Length; i++) {
                         result.byClass[i].percent = LoadPercent(elapsed, inactive, topology.Classes[i].Mask);
                     }
+                    result.performanceCoreActivity = MeasurePerformanceCoreActivity(elapsed, inactive, boundary);
                 }
             }
         }
         previousCpu = cpu;
         previousIdle = idle;
+        previousActivityBoundary = boundary;
         return result;
     }
 
+    private static PerformanceCoreActivity MeasurePerformanceCoreActivity(long[] elapsed, long[] inactive,
+        CpuActivityBoundary current) {
+        CpuActivityBoundary previous = previousActivityBoundary;
+        if (previous == null || current == null || previous.Mask != current.Mask ||
+            current.Timestamp <= previous.Timestamp || current.JobBefore < previous.JobAfter) return null;
+        long wallTime = (long)((current.Timestamp - previous.Timestamp) * 10000000m / Stopwatch.Frequency);
+        if (wallTime == 0) return null;
+        long total, idle;
+        SumCpu(elapsed, inactive, current.Mask, out total, out idle);
+        // The two Job reads at each boundary bound the CPU charged between the system reads.
+        return new PerformanceCoreActivity {
+            mask = "0x" + current.Mask.ToString("x"),
+            elapsed100ns = wallTime,
+            busy100ns = total - idle,
+            jobLower100ns = current.JobBefore - previous.JobAfter,
+            jobUpper100ns = current.JobAfter - previous.JobBefore
+        };
+    }
+
     private static double? LoadPercent(long[] elapsed, long[] inactive, ulong mask) {
-        long total = 0, idle = 0;
+        long total, idle;
+        SumCpu(elapsed, inactive, mask, out total, out idle);
+        return total == 0 ? (double?)null : Math.Round(100.0 * (total - idle) / total, 2);
+    }
+
+    private static void SumCpu(long[] elapsed, long[] inactive, ulong mask, out long total, out long idle) {
+        total = idle = 0;
         for (int i = 0; i < elapsed.Length; i++) {
             if ((mask & (1UL << i)) == 0) continue;
             total += elapsed[i];
             idle += inactive[i];
         }
-        return total == 0 ? (double?)null : Math.Round(100.0 * (total - idle) / total, 2);
     }
 
     public static ProducerObservation SampleProducers() {
@@ -481,7 +559,7 @@ public static class OwlApiComparisonJob {
             throw new Win32Exception(error, "The comparison process tree could not enter its Windows memory job.");
         }
         job = handle;
-        jobAffinityApplied = (limits.Basic.Flags & 0x00000010) != 0;
+        jobAffinityMask = limits.Basic.Affinity.ToUInt64();
     }
 
     private static MemoryStatus ReadMemory() {

@@ -14,6 +14,7 @@ import { analyzeBalancedLoads } from "./comparison-blocks.mjs";
 import {
   assessCampaignMeasurement,
   declaresPerformanceAffinity,
+  normalizeBackgroundCpuLimit,
 } from "./comparison-measurement.mjs";
 import { comparisonIdentity, sha256 } from "./comparison-evidence.mjs";
 import { resolveComparisonCatalogue } from "./comparison-fixtures.mjs";
@@ -309,6 +310,7 @@ export function reportMeasurement(measurement) {
     completedWorkers,
     hostEvidenceSha256,
     processor,
+    backgroundActivity,
   } = measurement;
   assert.ok(
     ["unavailable", "partial", "diagnostic", "timing-review"].includes(status),
@@ -335,6 +337,31 @@ export function reportMeasurement(measurement) {
         processor?.classification === "performance-only",
       "Incomplete timing-review evidence",
     );
+  if (backgroundActivity) {
+    const {
+      limit,
+      intervals,
+      coveredIntervals,
+      complete,
+      meanCorePercent,
+      peakCorePercent,
+    } = backgroundActivity;
+    assert.ok(
+      normalizeBackgroundCpuLimit(limit) === limit &&
+        Number.isSafeInteger(intervals) &&
+        Number.isSafeInteger(coveredIntervals) &&
+        intervals >= coveredIntervals &&
+        coveredIntervals >= 0 &&
+        typeof complete === "boolean" &&
+        (!complete || (intervals > 0 && intervals === coveredIntervals)) &&
+        [meanCorePercent, peakCorePercent].every((value) =>
+          coveredIntervals
+            ? Number.isFinite(value) && value >= 0
+            : value === null,
+        ),
+      "Invalid verified background CPU activity",
+    );
+  }
   return {
     status,
     reasons,
@@ -343,6 +370,7 @@ export function reportMeasurement(measurement) {
     completedWorkers,
     hostEvidenceSha256,
     processor: processor ?? null,
+    ...(backgroundActivity ? { backgroundActivity } : {}),
   };
 }
 

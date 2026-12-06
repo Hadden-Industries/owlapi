@@ -2329,6 +2329,38 @@ test("JS-only timing requires an explicit paired-corpus performance selection", 
 
 test.each([
   {
+    measurements: "behavior",
+    limit: "off",
+    diagnostic: /background cpu limit requires a paired-corpus measurement/iu,
+  },
+  {
+    measurements: "performance",
+    limit: "-1",
+    diagnostic: /background[- ]cpu/iu,
+  },
+])(
+  "comparison CLI rejects background CPU limit $limit for $measurements",
+  async ({ measurements, limit, diagnostic }) => {
+    const result = await executeComparisonProcess(process.execPath, [
+      fileURLToPath(new URL("./compare-java-js.mjs", import.meta.url)),
+      "prepare",
+      "--suite",
+      "paired-corpus",
+      "--input",
+      "w3c-time-gregorian",
+      "--attempt",
+      "rejected-background-cpu-limit",
+      "--measure",
+      measurements,
+      `--background-cpu-limit=${limit}`,
+    ]);
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toMatch(diagnostic);
+  },
+);
+
+test.each([
+  {
     label: "uses the released Java cache for a mixed fixture selection",
     output: [],
     diagnostic: /^An absolute Maven artifact directory is required/u,

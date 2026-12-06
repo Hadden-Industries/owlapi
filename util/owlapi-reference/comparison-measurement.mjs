@@ -45,6 +45,20 @@ const monitoredProducers = new Set([
   "searchindexer",
 ]);
 
+/** CLI text and the frozen attempt share one canonical activity policy. */
+export function normalizeBackgroundCpuLimit(value = "off") {
+  if (value === "off" || value === "strict") return value;
+  const limit =
+    typeof value === "string" && /^(?:\d+(?:\.\d+)?|\.\d+)$/u.test(value)
+      ? Number(value)
+      : value;
+  if (!Number.isFinite(limit) || limit < 0)
+    throw Error(
+      'Background CPU limit must be "off", "strict" or a nonnegative percentage',
+    );
+  return limit === 0 ? 0 : limit;
+}
+
 export function declaresPerformanceAffinity(processor) {
   const { appliedMask, coreClasses } = processor ?? {};
   const validMask = (mask) => /^0x[0-9a-f]{1,16}$/iu.test(mask ?? "");
@@ -74,19 +88,26 @@ export function declaresPerformanceAffinity(processor) {
   return applied !== 0n && (applied & performanceMask) === applied;
 }
 
-function completeTelemetry(event, classes) {
-  const activity = event.producers?.activity;
+function completeHostCounters(event, classes) {
   return (
     counter(event.availableRamBytes) &&
     counter(event.commitHeadroomBytes) &&
     percentage(event.cpu?.aggregatePercent) &&
+    Array.isArray(event.cpu.byClass) &&
     classes.every(({ efficiencyClass }) =>
-      event.cpu?.byClass?.some(
+      event.cpu.byClass.some(
         (sample) =>
           sample.efficiencyClass === efficiencyClass &&
           percentage(sample.percent),
       ),
-    ) &&
+    )
+  );
+}
+
+function completeTelemetry(event, classes) {
+  const activity = event.producers?.activity;
+  return (
+    completeHostCounters(event, classes) &&
     event.producers?.coverage === "known" &&
     Array.isArray(activity) &&
     activity.length === monitoredProducers.size &&
@@ -102,7 +123,105 @@ function completeTelemetry(event, classes) {
   );
 }
 
-function checkWindowsHost(plan, windows, host) {
+function validCpuAccounting(activity, mask) {
+  return (
+    activity &&
+    mask &&
+    typeof activity.mask === "string" &&
+    activity.mask.toLowerCase() === mask &&
+    counter(activity.elapsed100ns) &&
+    activity.elapsed100ns > 0 &&
+    counter(activity.busy100ns) &&
+    counter(activity.jobLower100ns) &&
+    counter(activity.jobUpper100ns) &&
+    activity.jobLower100ns <= activity.jobUpper100ns &&
+    activity.jobLower100ns <= activity.busy100ns
+  );
+}
+
+/** Rebuild the upper estimate from each full accounting interval touching a worker. */
+function backgroundActivity(limit, events, windows) {
+  if (normalizeBackgroundCpuLimit(limit) !== limit)
+    throw Error(
+      "The measurement plan does not contain a canonical background CPU limit",
+    );
+  const [start, admission] = events;
+  const points = events.slice(1);
+  const final = points.at(-1);
+  const processor = admission?.processor;
+  const mask = declaresPerformanceAffinity(processor)
+    ? processor.appliedMask.toLowerCase()
+    : null;
+  const timestamps = points.map(time);
+  const ordered = timestamps.every(
+    (stamp, i) =>
+      Number.isFinite(stamp) && (i === 0 || stamp > timestamps[i - 1]),
+  );
+  const coveredWindow =
+    start?.kind === "start" &&
+    start.intervalMs === 1000 &&
+    start.schemaVersion === 1 &&
+    Number.isFinite(time(start)) &&
+    time(start) <= time(admission) &&
+    admission?.kind === "admission" &&
+    final?.kind === "final" &&
+    points.slice(1, -1).every((point) => point?.kind === "periodic") &&
+    windows.length > 0 &&
+    windows.every(
+      ({ startedAtMs, finishedAtMs }) =>
+        startedAtMs >= time(admission) && finishedAtMs <= time(final),
+    );
+  let intervals = 0;
+  let coveredIntervals = 0;
+  let elapsed = 0;
+  let outsideJob = 0;
+  let peakCorePercent = null;
+  let firstWorker = 0;
+  if (ordered) {
+    for (let i = 1; i < points.length; i++) {
+      const before = timestamps[i - 1];
+      const after = timestamps[i];
+      while (windows[firstWorker]?.finishedAtMs <= before) firstWorker++;
+      if (firstWorker === windows.length) break;
+      if (windows[firstWorker].startedAtMs >= after) continue;
+      intervals++;
+      const observation = points[i];
+      const activity = observation.cpu?.performanceCoreActivity;
+      if (
+        observation.schemaVersion !== 1 ||
+        start?.intervalMs !== 1000 ||
+        after - before > 2 * start.intervalMs ||
+        !validCpuAccounting(activity, mask) ||
+        !completeHostCounters(observation, processor.coreClasses)
+      )
+        continue;
+      // The lower Job delta gives the upper outside-Job estimate for the poll.
+      const outside = activity.busy100ns - activity.jobLower100ns;
+      coveredIntervals++;
+      elapsed += activity.elapsed100ns;
+      outsideJob += outside;
+      peakCorePercent = Math.max(
+        peakCorePercent ?? 0,
+        (100 * outside) / activity.elapsed100ns,
+      );
+    }
+  }
+  return {
+    limit,
+    intervals,
+    coveredIntervals,
+    complete: Boolean(
+      coveredWindow &&
+      ordered &&
+      intervals > 0 &&
+      intervals === coveredIntervals,
+    ),
+    meanCorePercent: elapsed ? (100 * outsideJob) / elapsed : null,
+    peakCorePercent,
+  };
+}
+
+function checkWindowsHost(plan, windows, host, activity) {
   const events = host.observations;
   const [start, admission] = events;
   const final = events.at(-1);
@@ -128,13 +247,22 @@ function checkWindowsHost(plan, windows, host) {
     !processor.coreClasses.length
   )
     return "processor-class-unverified";
+  const strict = !activity || activity.limit === "strict";
   if (
+    strict &&
     events.some(({ producers }) =>
       producers?.activity?.some(({ active }) => active > 0),
     )
   )
     return "monitored-producer-overlap";
   if (!plan.reservedHost) return "host-window-unreserved";
+  if (!strict) {
+    if (!activity.complete) return "host-accounting-incomplete";
+    return typeof activity.limit === "number" &&
+      activity.peakCorePercent > activity.limit
+      ? "background-cpu-limit-exceeded"
+      : null;
+  }
   const points = events.slice(2);
   if (points.some(({ producers }) => producers?.coverage === "snapshot"))
     return "process-event-coverage-unavailable";
@@ -207,13 +335,18 @@ export function assessCampaignMeasurement({
   }
   const missing = plan.roster.filter((slot) => !seen.has(workerKey(slot)));
   const finished = samples.filter(({ status }) => status === "completed");
+  const windows = samples.map(({ workerWindow }) => workerWindow);
+  const activity =
+    plan.backgroundCpuLimit === undefined
+      ? undefined
+      : backgroundActivity(
+          plan.backgroundCpuLimit,
+          original.observations,
+          windows,
+        );
   const hostReason =
     plan.platform === "win32" && plan.protectedJob
-      ? checkWindowsHost(
-          plan,
-          samples.map(({ workerWindow }) => workerWindow),
-          original,
-        )
+      ? checkWindowsHost(plan, windows, original, activity)
       : "exclusive-runner-unattested";
   const reasons = [
     ...(hostReason ? [hostReason] : []),
@@ -224,6 +357,7 @@ export function assessCampaignMeasurement({
       : []),
     ...(!pairedWork ? ["comparable-work-unverified"] : []),
     ...(!plan.packed ? ["source-subject"] : []),
+    ...(plan.pilotTimingEligible === false ? ["pilot-timing-unverified"] : []),
   ];
   return {
     status: !samples.length
@@ -239,6 +373,7 @@ export function assessCampaignMeasurement({
     completedWorkers: finished.length,
     missing,
     hostEvidenceSha256: seal.sha256,
+    ...(activity ? { backgroundActivity: activity } : {}),
     processor:
       original.observations.find(({ kind }) => kind === "admission")
         ?.processor ?? null,
