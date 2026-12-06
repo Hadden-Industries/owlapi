@@ -184,6 +184,7 @@ export async function* prepareRdfXmlStream({
   let literal;
   let expandedBytes = 0;
   let output = [];
+  let preparedParts;
   let xmlLiteralProbe = "";
   let foundXmlLiteralMarker = false;
   let providerFailure;
@@ -198,7 +199,7 @@ export async function* prepareRdfXmlStream({
       noteLiteral,
     );
 
-  function emitToken({ kind, text }) {
+  function emitToken({ kind, text }, authoredOutputStart) {
     if (kind === "open") {
       const parent = elements.at(-1);
       const frame = openElement(
@@ -220,7 +221,10 @@ export async function* prepareRdfXmlStream({
         metadata.baseIRI = frame.baseIRI;
         metadata.namespaces = frame.namespaces;
         wrapped = !isRdfRoot(frame);
-        if (wrapped) output.push(rdfWrapper);
+        if (wrapped) {
+          preparedParts ??= output.slice(0, authoredOutputStart);
+          output.push(rdfWrapper);
+        }
       }
       const closed = text.endsWith("/>");
       const depth = elements.length + 1;
@@ -240,8 +244,10 @@ export async function* prepareRdfXmlStream({
       } else if (frame.parseType) {
         const value = attributeValue(frame.parseType[3]);
         if (value !== "Resource" && value !== "Collection") {
-          if (value !== "Literal")
+          if (value !== "Literal") {
+            preparedParts ??= output.slice(0, authoredOutputStart);
             text = normalizeParseType(text, frame.parseType);
+          }
           if (closed) {
             noteLiteral("");
           } else {
@@ -289,7 +295,7 @@ export async function* prepareRdfXmlStream({
 
   async function prepareChunk(text, final = false) {
     output = [];
-    let preparedParts;
+    preparedParts = undefined;
     for (const token of tokens.read(text, final)) {
       if (token.kind === "doctype") {
         if (rootSeen || prepareEntities)
@@ -310,26 +316,23 @@ export async function* prepareRdfXmlStream({
       const prepared = prepareEntities
         ? prepareEntities(token.text)
         : token.text;
-      const firstOutput = output.length;
+      // One authored token can expand into several unmodified provider fragments.
+      const authoredOutputStart = output.length;
       if (
         token.kind === "text" &&
         prepared !== token.text &&
         prepared.includes("<")
       ) {
         for (const fragment of new XmlChunkTokens().read(prepared, true)) {
-          const pending = emitToken(fragment);
+          const pending = emitToken(fragment, authoredOutputStart);
           if (pending) await pending;
         }
       } else {
-        const pending = emitToken({ kind: token.kind, text: prepared });
+        const pending = emitToken(
+          { kind: token.kind, text: prepared },
+          authoredOutputStart,
+        );
         if (pending) await pending;
-      }
-      if (
-        !preparedParts &&
-        (output.length !== firstOutput + 1 || output[firstOutput] !== prepared)
-      ) {
-        // Keep authored bytes for the XML limits once the provider text differs.
-        preparedParts = output.slice(0, firstOutput);
       }
       preparedParts?.push(prepared);
     }

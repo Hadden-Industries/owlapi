@@ -183,22 +183,50 @@ test("keeps literal namespaces, authored base, and inherited language on a wrapp
   }
 });
 
-test("counts authored bytes when wrapping the root and normalizing parseType", async () => {
-  const text = `<!--é--><rdf:Description xmlns:rdf="${rdf}" xmlns:ex="urn:example:" rdf:about="urn:s"><ex:p rdf:parseType="other"><em>🐈</em></ex:p></rdf:Description>`;
-  const authoredBytes = new TextEncoder().encode(text).byteLength;
-  const source = streamSource(text, authoredBytes);
+test.each([true, false])(
+  "counts authored bytes when normalizing parseType, wrapped root %s",
+  async (wrapped) => {
+    const namespaces = `xmlns:rdf="${rdf}" xmlns:ex="urn:example:"`;
+    const property = '<ex:p rdf:parseType="other"><em>🐈</em></ex:p>';
+    const text = wrapped
+      ? `<!--é--><rdf:Description ${namespaces} rdf:about="urn:s">${property}</rdf:Description>`
+      : `<!--é--><rdf:RDF ${namespaces}><rdf:Description rdf:about="urn:s">${property}</rdf:Description></rdf:RDF>`;
+    const authoredBytes = new TextEncoder().encode(text).byteLength;
+    const source = streamSource(text, authoredBytes);
+    const adapter = new RdfXmlSyntaxAdapter();
+    const configuration = { behaviorProfileId: "java-owlapi-5.5.1" };
+    const graph = await adapter.parse(source, {
+      ...configuration,
+      maxExpandedXmlBytes: authoredBytes,
+    });
+    expect(graph.size).toBe(1);
+    await expect(
+      adapter.parse(source, {
+        ...configuration,
+        maxExpandedXmlBytes: authoredBytes - 1,
+      }),
+    ).rejects.toMatchObject({
+      resource: "maxExpandedXmlBytes",
+      limit: authoredBytes - 1,
+      observed: authoredBytes,
+    });
+  },
+);
+
+test("counts expanded entity markup once when it yields several provider tokens", async () => {
+  const tag = "<ex:p>é</ex:p>";
+  const body = (value) =>
+    `<rdf:RDF xmlns:rdf="${rdf}" xmlns:ex="urn:example:"><rdf:Description rdf:about="urn:s">${value}</rdf:Description></rdf:RDF>`;
+  const text = `<!DOCTYPE rdf:RDF [<!ENTITY property "${tag}">]>\n${body("&property;")}`;
+  const authoredBytes = new TextEncoder().encode("\n" + body(tag)).byteLength;
   const adapter = new RdfXmlSyntaxAdapter();
-  const configuration = { behaviorProfileId: "java-owlapi-5.5.1" };
+  const source = streamSource(text, new TextEncoder().encode(text).byteLength);
   const graph = await adapter.parse(source, {
-    ...configuration,
     maxExpandedXmlBytes: authoredBytes,
   });
-  expect(graph.size).toBe(1);
+  expect([...graph][0].object.value).toBe("é");
   await expect(
-    adapter.parse(source, {
-      ...configuration,
-      maxExpandedXmlBytes: authoredBytes - 1,
-    }),
+    adapter.parse(source, { maxExpandedXmlBytes: authoredBytes - 1 }),
   ).rejects.toMatchObject({
     resource: "maxExpandedXmlBytes",
     limit: authoredBytes - 1,
