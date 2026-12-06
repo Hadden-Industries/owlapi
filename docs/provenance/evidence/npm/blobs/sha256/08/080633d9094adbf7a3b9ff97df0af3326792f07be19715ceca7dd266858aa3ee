@@ -1,8 +1,8 @@
 {
-  "artifactId": "9b68fda73e398661db044eab3ba99bb94fc1d01d396e91ca4bb2427fe373329e",
+  "artifactId": "e76735a4cf81b5c997ee0d5d1992d0de8a5241fc459c65a862377bd207042a9c",
   "evidence": {
     "archiveRoot": "package",
-    "compressedBytes": 123285,
+    "compressedBytes": 123772,
     "duplicateEntries": [],
     "entries": [
       {
@@ -13,8 +13,8 @@
       },
       {
         "path": "package/README.md",
-        "sha256": "1805c849886a6bc3a825443a99a00efb8a3627787e07b278444c7a9cb254d2be",
-        "size": 21988,
+        "sha256": "c608e03faa9adfc6de5e9f48ee799b2d8a96595952b2e16982d953af35f8d848",
+        "size": 22356,
         "type": "FILE"
       },
       {
@@ -73,20 +73,20 @@
       },
       {
         "path": "package/dist/commonjs/index.d.ts.map",
-        "sha256": "7f2b3b687c8aa63971201dff0eba4249408b2ec6b607bf5765f054af1388ad90",
+        "sha256": "392a382ab604b8da4e14656acf1e1f0e20feb97219471dccc6eff43043bdf5f6",
         "size": 3732,
         "type": "FILE"
       },
       {
         "path": "package/dist/commonjs/index.js",
-        "sha256": "8c9c06df0a9b6ccc9ee190b9c16139b38159ed0b0d5787d58cc607b7fbe56f45",
-        "size": 76477,
+        "sha256": "3a1b002635ceba395e129af8cb390d6d85da6ff3009fdec6d6eddc33faa6257d",
+        "size": 76602,
         "type": "FILE"
       },
       {
         "path": "package/dist/commonjs/index.js.map",
-        "sha256": "95fe2d5bfeb9211168170e1fc90a243308a71b243b626050e1a2d7a7eb2b4836",
-        "size": 140416,
+        "sha256": "cb3922ca48e9c5a20ed723f5a34c543c5ba0b07b000f9fd17f35da886d04b1f7",
+        "size": 140568,
         "type": "FILE"
       },
       {
@@ -175,20 +175,20 @@
       },
       {
         "path": "package/dist/esm/index.d.ts.map",
-        "sha256": "7f2b3b687c8aa63971201dff0eba4249408b2ec6b607bf5765f054af1388ad90",
+        "sha256": "392a382ab604b8da4e14656acf1e1f0e20feb97219471dccc6eff43043bdf5f6",
         "size": 3732,
         "type": "FILE"
       },
       {
         "path": "package/dist/esm/index.js",
-        "sha256": "20e7addae47ac9ea1e512dc2f4d17a12341156bac2a818e5ff25a4f2b6aff3fb",
-        "size": 75257,
+        "sha256": "10de32724dc2c9971a1d6a4c3f78a992b8f5c8c1d140d7be092e9ca3eb0928d9",
+        "size": 75382,
         "type": "FILE"
       },
       {
         "path": "package/dist/esm/index.js.map",
-        "sha256": "461d3e3d5a63c31828a2ff4569f7df9eba45d4c7e5a9b12a4116dd5c8a4c3e1d",
-        "size": 140453,
+        "sha256": "08cbc76bcb4a4fc203c2fc9d4d8a13342e7e3e2cbf14cab501a23041d08e7ddf",
+        "size": 140604,
         "type": "FILE"
       },
       {
@@ -223,8 +223,8 @@
       },
       {
         "path": "package/package.json",
-        "sha256": "816bae79f271706afbdb71262fb48a583429f98d68a516b7ad7f5b5e01406e04",
-        "size": 1833,
+        "sha256": "61fb2aeeb35887e9235d34ac6826005ee347406b93cc859e16d223bfdd2c8cca",
+        "size": 2027,
         "type": "FILE"
       }
     ],
@@ -242,7 +242,7 @@
         "size": 1550
       }
     ],
-    "expandedBytes": 507556,
+    "expandedBytes": 508671,
     "packageIdentity": {
       "author": "Isaac Z. Schlueter <i@izs.me> (http://blog.izs.me)",
       "homepage": null,
@@ -252,7 +252,7 @@
         "type": "git",
         "url": "git+ssh://git@github.com/isaacs/minimatch.git"
       },
-      "version": "11.0.9"
+      "version": "11.0.10"
     },
     "packageMetadata": {
       "author": "Isaac Z. Schlueter <i@izs.me> (http://blog.izs.me)",
@@ -267,9 +267,9 @@
         "oxlint": "^1.90.0",
         "oxlint-tsgolint": "^7.0.2001",
         "prettier": "^3.9.6",
-        "tap": "^21.7.5",
         "tshy": "^4.1.3",
-        "typedoc": "^0.28.20"
+        "typedoc": "^0.28.20",
+        "ubqtest": "^1.0.0"
       },
       "engines": {
         "node": "20 || >=22"
@@ -312,8 +312,8 @@
         "presnap": "npm run prepare",
         "pretest": "npm run prepare",
         "preversion": "npm test",
-        "snap": "tap",
-        "test": "tap",
+        "snap": "ubq --update",
+        "test": "ubq",
         "typedoc": "typedoc --tsconfig .tshy/esm.json ./src/*.ts"
       },
       "tshy": {
@@ -325,12 +325,23 @@
       },
       "type": "module",
       "types": "./dist/commonjs/index.d.ts",
-      "version": "11.0.9"
+      "ubq": {
+        "coverage": "full",
+        "exclude": [
+          "test/patterns.js",
+          "test/fixtures/**"
+        ],
+        "include": [
+          "test/**/*.js",
+          "test/**/*.ts"
+        ]
+      },
+      "version": "11.0.10"
     },
     "physicalEntryCount": 37,
     "tarball": {
-      "bytes": 123285,
-      "sha256": "fc8a4ba8a9ad37a4c8163fc170336bb22514597d247663d148d5435dda60c661"
+      "bytes": 123772,
+      "sha256": "d40cebf4cdc8685dc7d4dad80e9da37e37d40a182d23232a9468062a46304258"
     }
   },
   "kind": "ARCHIVE_INVENTORY",

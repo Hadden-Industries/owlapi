@@ -1,5 +1,5 @@
 {
-  "artifactId": "9b68fda73e398661db044eab3ba99bb94fc1d01d396e91ca4bb2427fe373329e",
+  "artifactId": "e76735a4cf81b5c997ee0d5d1992d0de8a5241fc459c65a862377bd207042a9c",
   "evidence": {
     "archiveCoverage": {
       "authenticatedFileCount": 37,
@@ -8,14 +8,14 @@
       "omittedFiles": [],
       "reportedFileCount": 37
     },
-    "artifactId": "9b68fda73e398661db044eab3ba99bb94fc1d01d396e91ca4bb2427fe373329e",
+    "artifactId": "e76735a4cf81b5c997ee0d5d1992d0de8a5241fc459c65a862377bd207042a9c",
     "dependencies": [
       {
         "datafile_path": "package/package.json",
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^0.28.20",
-        "for_package_purl": "pkg:npm/minimatch@11.0.9",
+        "for_package_purl": "pkg:npm/minimatch@11.0.10",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -28,8 +28,22 @@
         "datafile_path": "package/package.json",
         "datasource_id": "npm_package_json",
         "extra_data": {},
+        "extracted_requirement": "^1.0.0",
+        "for_package_purl": "pkg:npm/minimatch@11.0.10",
+        "is_direct": true,
+        "is_optional": true,
+        "is_pinned": false,
+        "is_runtime": false,
+        "purl": "pkg:npm/ubqtest",
+        "resolved_package": {},
+        "scope": "devDependencies"
+      },
+      {
+        "datafile_path": "package/package.json",
+        "datasource_id": "npm_package_json",
+        "extra_data": {},
         "extracted_requirement": "^1.1.0",
-        "for_package_purl": "pkg:npm/minimatch@11.0.9",
+        "for_package_purl": "pkg:npm/minimatch@11.0.10",
         "is_direct": true,
         "is_optional": false,
         "is_pinned": false,
@@ -43,7 +57,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^1.90.0",
-        "for_package_purl": "pkg:npm/minimatch@11.0.9",
+        "for_package_purl": "pkg:npm/minimatch@11.0.10",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -56,22 +70,8 @@
         "datafile_path": "package/package.json",
         "datasource_id": "npm_package_json",
         "extra_data": {},
-        "extracted_requirement": "^21.7.5",
-        "for_package_purl": "pkg:npm/minimatch@11.0.9",
-        "is_direct": true,
-        "is_optional": true,
-        "is_pinned": false,
-        "is_runtime": false,
-        "purl": "pkg:npm/tap",
-        "resolved_package": {},
-        "scope": "devDependencies"
-      },
-      {
-        "datafile_path": "package/package.json",
-        "datasource_id": "npm_package_json",
-        "extra_data": {},
         "extracted_requirement": "^26.6.5",
-        "for_package_purl": "pkg:npm/minimatch@11.0.9",
+        "for_package_purl": "pkg:npm/minimatch@11.0.10",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -85,7 +85,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^3.0.1",
-        "for_package_purl": "pkg:npm/minimatch@11.0.9",
+        "for_package_purl": "pkg:npm/minimatch@11.0.10",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -99,7 +99,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^3.9.6",
-        "for_package_purl": "pkg:npm/minimatch@11.0.9",
+        "for_package_purl": "pkg:npm/minimatch@11.0.10",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -113,7 +113,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^4.1.3",
-        "for_package_purl": "pkg:npm/minimatch@11.0.9",
+        "for_package_purl": "pkg:npm/minimatch@11.0.10",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -127,7 +127,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^5.0.12",
-        "for_package_purl": "pkg:npm/minimatch@11.0.9",
+        "for_package_purl": "pkg:npm/minimatch@11.0.10",
         "is_direct": true,
         "is_optional": false,
         "is_pinned": false,
@@ -141,7 +141,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^7.0.2001",
-        "for_package_purl": "pkg:npm/minimatch@11.0.9",
+        "for_package_purl": "pkg:npm/minimatch@11.0.10",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -168,7 +168,7 @@
         "extension": ".json",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -186,7 +186,7 @@
             "matches": [
               {
                 "end_line": 59,
-                "from_file": "9b68fda73e398661db044eab3ba99bb94fc1d01d396e91ca4bb2427fe373329e/package/package.json",
+                "from_file": "e76735a4cf81b5c997ee0d5d1992d0de8a5241fc459c65a862377bd207042a9c/package/package.json",
                 "license_expression": "blueoak-1.0.0",
                 "license_expression_spdx": "BlueOak-1.0.0",
                 "match_coverage": 100,
@@ -202,11 +202,11 @@
             ]
           }
         ],
-        "md5": "221e0832011a1b62124e543fbce1db5a",
+        "md5": "156c0c085a07ba2cf207a1d39c360d18",
         "name": "package.json",
         "package_data": [
           {
-            "api_data_url": "https://registry.npmjs.org/minimatch/11.0.9",
+            "api_data_url": "https://registry.npmjs.org/minimatch/11.0.10",
             "bug_tracking_url": null,
             "code_view_url": null,
             "copyright": null,
@@ -222,6 +222,17 @@
                 "is_pinned": false,
                 "is_runtime": false,
                 "purl": "pkg:npm/typedoc",
+                "resolved_package": {},
+                "scope": "devDependencies"
+              },
+              {
+                "extra_data": {},
+                "extracted_requirement": "^1.0.0",
+                "is_direct": true,
+                "is_optional": true,
+                "is_pinned": false,
+                "is_runtime": false,
+                "purl": "pkg:npm/ubqtest",
                 "resolved_package": {},
                 "scope": "devDependencies"
               },
@@ -244,17 +255,6 @@
                 "is_pinned": false,
                 "is_runtime": false,
                 "purl": "pkg:npm/oxlint",
-                "resolved_package": {},
-                "scope": "devDependencies"
-              },
-              {
-                "extra_data": {},
-                "extracted_requirement": "^21.7.5",
-                "is_direct": true,
-                "is_optional": true,
-                "is_pinned": false,
-                "is_runtime": false,
-                "purl": "pkg:npm/tap",
                 "resolved_package": {},
                 "scope": "devDependencies"
               },
@@ -326,7 +326,7 @@
               }
             ],
             "description": "a glob matcher in javascript",
-            "download_url": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.9.tgz",
+            "download_url": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.10.tgz",
             "extra_data": {
               "engines": {
                 "node": "20 || >=22"
@@ -347,7 +347,7 @@
                 "matches": [
                   {
                     "end_line": 1,
-                    "from_file": "9b68fda73e398661db044eab3ba99bb94fc1d01d396e91ca4bb2427fe373329e/package/package.json",
+                    "from_file": "e76735a4cf81b5c997ee0d5d1992d0de8a5241fc459c65a862377bd207042a9c/package/package.json",
                     "license_expression": "blueoak-1.0.0",
                     "license_expression_spdx": "BlueOak-1.0.0",
                     "match_coverage": 100,
@@ -380,10 +380,10 @@
               }
             ],
             "primary_language": "JavaScript",
-            "purl": "pkg:npm/minimatch@11.0.9",
+            "purl": "pkg:npm/minimatch@11.0.10",
             "qualifiers": {},
             "release_date": null,
-            "repository_download_url": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.9.tgz",
+            "repository_download_url": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.10.tgz",
             "repository_homepage_url": "https://www.npmjs.com/package/minimatch",
             "sha1": null,
             "sha256": null,
@@ -393,17 +393,17 @@
             "subpath": null,
             "type": "npm",
             "vcs_url": "git+ssh://git@github.com/isaacs/minimatch.git",
-            "version": "11.0.9"
+            "version": "11.0.10"
           }
         ],
         "path": "package/package.json",
-        "percentage_of_license_text": 2.42,
+        "percentage_of_license_text": 2.25,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "c85dcaac0f25f27d614945c9a7ad6153e196c492",
-        "sha1_git": "2425c0518733f106bd50cbb788794e00a76c4b25",
-        "sha256": "816bae79f271706afbdb71262fb48a583429f98d68a516b7ad7f5b5e01406e04",
-        "size": 1833,
+        "sha1": "1e1d4ae2071f98cfb1883ac7807c7822fa922a85",
+        "sha1_git": "9df036f6b611d3acd7bbbe1f9c8178adc70da4a8",
+        "sha256": "61fb2aeeb35887e9235d34ac6826005ee347406b93cc859e16d223bfdd2c8cca",
+        "size": 2027,
         "size_count": 0,
         "type": "file"
       },
@@ -417,7 +417,7 @@
         "extension": ".md",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -435,7 +435,7 @@
             "matches": [
               {
                 "end_line": 55,
-                "from_file": "9b68fda73e398661db044eab3ba99bb94fc1d01d396e91ca4bb2427fe373329e/package/LICENSE.md",
+                "from_file": "e76735a4cf81b5c997ee0d5d1992d0de8a5241fc459c65a862377bd207042a9c/package/LICENSE.md",
                 "license_expression": "blueoak-1.0.0",
                 "license_expression_spdx": "BlueOak-1.0.0",
                 "match_coverage": 100,
@@ -475,7 +475,7 @@
         "extension": ".md",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -486,17 +486,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "838b579f3da28a470820e2378e59f4bb",
+        "md5": "3b47d090c4f3097b6eaecc2b0f88b7ae",
         "name": "README.md",
         "package_data": [],
         "path": "package/README.md",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "94b0ff86340e0402cfa96866abd7fd93d0ba1174",
-        "sha1_git": "dcce44e97da4346cc765d28a2fc4866736ac6f30",
-        "sha256": "1805c849886a6bc3a825443a99a00efb8a3627787e07b278444c7a9cb254d2be",
-        "size": 21988,
+        "sha1": "532ac2cbb471b3356328c4cf2eecf7566b3d1f3e",
+        "sha1_git": "226470fdd3722ffc821578c4aa0090c77ef0883f",
+        "sha256": "c608e03faa9adfc6de5e9f48ee799b2d8a96595952b2e16982d953af35f8d848",
+        "size": 22356,
         "size_count": 0,
         "type": "file"
       },
@@ -510,7 +510,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -545,7 +545,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -580,7 +580,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -615,7 +615,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -650,7 +650,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -685,7 +685,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -720,7 +720,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -755,7 +755,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -790,7 +790,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -825,7 +825,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -860,7 +860,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -895,7 +895,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -930,7 +930,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -965,7 +965,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -1000,7 +1000,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -1035,7 +1035,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -1070,7 +1070,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -1081,17 +1081,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "1276e85ba6c4808dcd594796ae025305",
+        "md5": "049d0f71f3972ec449646a58a520b561",
         "name": "index.js",
         "package_data": [],
-        "path": "package/dist/commonjs/index.js",
+        "path": "package/dist/esm/index.js",
         "percentage_of_license_text": 0,
         "programming_language": "JavaScript",
         "scan_errors": [],
-        "sha1": "90c0a7f25a5c97e657fbab81b62cc70207af052e",
-        "sha1_git": "2d2a2f8107271873ba516f5be64c7eb30002feeb",
-        "sha256": "8c9c06df0a9b6ccc9ee190b9c16139b38159ed0b0d5787d58cc607b7fbe56f45",
-        "size": 76477,
+        "sha1": "99dc67bded528047ea3f08807d290a1bf0690ba4",
+        "sha1_git": "f764d4497df46cf0473ff54140cb1a8be889ae81",
+        "sha256": "10de32724dc2c9971a1d6a4c3f78a992b8f5c8c1d140d7be092e9ca3eb0928d9",
+        "size": 75382,
         "size_count": 0,
         "type": "file"
       },
@@ -1105,7 +1105,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -1116,17 +1116,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "2c822cc02d35b7b243a0dc59a922ac04",
+        "md5": "0a4ff66e8d1ced8a1b54cf20e00e1f97",
         "name": "index.js",
         "package_data": [],
-        "path": "package/dist/esm/index.js",
+        "path": "package/dist/commonjs/index.js",
         "percentage_of_license_text": 0,
         "programming_language": "JavaScript",
         "scan_errors": [],
-        "sha1": "31682614f7279f17c0a22e05728232bc24cee10c",
-        "sha1_git": "f8d6270b7bb3fc5530ea961ddf108fbf9a02dce9",
-        "sha256": "20e7addae47ac9ea1e512dc2f4d17a12341156bac2a818e5ff25a4f2b6aff3fb",
-        "size": 75257,
+        "sha1": "fe0827edc1f18256af11f92fcb04d0257c698c9b",
+        "sha1_git": "8e1a2b994958305e1a04d9809496e5fabc178507",
+        "sha256": "3a1b002635ceba395e129af8cb390d6d85da6ff3009fdec6d6eddc33faa6257d",
+        "size": 76602,
         "size_count": 0,
         "type": "file"
       },
@@ -1140,7 +1140,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -1175,7 +1175,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -1210,7 +1210,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -1221,16 +1221,16 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "cadaa202de2bab674a38a1b2444120aa",
+        "md5": "5c0607524a94db56f6979c48401cc5c2",
         "name": "index.d.ts.map",
         "package_data": [],
         "path": "package/dist/commonjs/index.d.ts.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "815a11959417ef8d5f1a133db1ae3cb1cf583102",
-        "sha1_git": "0c296235759caedacd9eed307fab13dcb99b656f",
-        "sha256": "7f2b3b687c8aa63971201dff0eba4249408b2ec6b607bf5765f054af1388ad90",
+        "sha1": "76cc61de1e246ca5de43f271fa30a6020a9d45ee",
+        "sha1_git": "b3f2818d9e43997431a5dd7f39a84800f7db6b27",
+        "sha256": "392a382ab604b8da4e14656acf1e1f0e20feb97219471dccc6eff43043bdf5f6",
         "size": 3732,
         "size_count": 0,
         "type": "file"
@@ -1245,7 +1245,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -1256,16 +1256,16 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "cadaa202de2bab674a38a1b2444120aa",
+        "md5": "5c0607524a94db56f6979c48401cc5c2",
         "name": "index.d.ts.map",
         "package_data": [],
         "path": "package/dist/esm/index.d.ts.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "815a11959417ef8d5f1a133db1ae3cb1cf583102",
-        "sha1_git": "0c296235759caedacd9eed307fab13dcb99b656f",
-        "sha256": "7f2b3b687c8aa63971201dff0eba4249408b2ec6b607bf5765f054af1388ad90",
+        "sha1": "76cc61de1e246ca5de43f271fa30a6020a9d45ee",
+        "sha1_git": "b3f2818d9e43997431a5dd7f39a84800f7db6b27",
+        "sha256": "392a382ab604b8da4e14656acf1e1f0e20feb97219471dccc6eff43043bdf5f6",
         "size": 3732,
         "size_count": 0,
         "type": "file"
@@ -1280,7 +1280,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -1291,17 +1291,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "7d8ce583f201ac35e2836b91e2c030da",
+        "md5": "724df2d747ccbf51500466391686905f",
         "name": "index.js.map",
         "package_data": [],
-        "path": "package/dist/commonjs/index.js.map",
+        "path": "package/dist/esm/index.js.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "3d1462edac8472f66567b10c26132a825a5f195e",
-        "sha1_git": "6be778acaf8e66730ac57b2c60a961d2f97081f7",
-        "sha256": "95fe2d5bfeb9211168170e1fc90a243308a71b243b626050e1a2d7a7eb2b4836",
-        "size": 140416,
+        "sha1": "c55170bc5281085f48b602e7b48d55c9e7843250",
+        "sha1_git": "5b070c0803bdc9c8e66fb6e1f78a0bab73db2343",
+        "sha256": "08cbc76bcb4a4fc203c2fc9d4d8a13342e7e3e2cbf14cab501a23041d08e7ddf",
+        "size": 140604,
         "size_count": 0,
         "type": "file"
       },
@@ -1315,7 +1315,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -1326,17 +1326,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "8f8f4140226544da6a50b981e09eb5ee",
+        "md5": "ba566507f4f7e0f9379cd07fad566497",
         "name": "index.js.map",
         "package_data": [],
-        "path": "package/dist/esm/index.js.map",
+        "path": "package/dist/commonjs/index.js.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "63f4540923962771f0ba41a56349db30b38cc293",
-        "sha1_git": "ca75baab61d24b50a562ec5e6fc813a820da014b",
-        "sha256": "461d3e3d5a63c31828a2ff4569f7df9eba45d4c7e5a9b12a4116dd5c8a4c3e1d",
-        "size": 140453,
+        "sha1": "9c8995feef271c8580156c18016411961ab88316",
+        "sha1_git": "6ec6941095d573dd34b6b022d4e51b337f9d562a",
+        "sha256": "cb3922ca48e9c5a20ed723f5a34c543c5ba0b07b000f9fd17f35da886d04b1f7",
+        "size": 140568,
         "size_count": 0,
         "type": "file"
       },
@@ -1350,7 +1350,7 @@
         "extension": ".json",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -1430,7 +1430,7 @@
         "extension": ".json",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -1510,7 +1510,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -1545,7 +1545,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -1580,7 +1580,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -1615,7 +1615,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -1650,7 +1650,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -1685,7 +1685,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -1720,7 +1720,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -1755,7 +1755,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/minimatch@11.0.9"
+          "pkg:npm/minimatch@11.0.10"
         ],
         "holders": [],
         "is_archive": false,
@@ -1790,7 +1790,7 @@
         "reference_matches": [
           {
             "end_line": 1,
-            "from_file": "9b68fda73e398661db044eab3ba99bb94fc1d01d396e91ca4bb2427fe373329e/package/package.json",
+            "from_file": "e76735a4cf81b5c997ee0d5d1992d0de8a5241fc459c65a862377bd207042a9c/package/package.json",
             "license_expression": "blueoak-1.0.0",
             "license_expression_spdx": "BlueOak-1.0.0",
             "match_coverage": 100,
@@ -1813,7 +1813,7 @@
         "reference_matches": [
           {
             "end_line": 55,
-            "from_file": "9b68fda73e398661db044eab3ba99bb94fc1d01d396e91ca4bb2427fe373329e/package/LICENSE.md",
+            "from_file": "e76735a4cf81b5c997ee0d5d1992d0de8a5241fc459c65a862377bd207042a9c/package/LICENSE.md",
             "license_expression": "blueoak-1.0.0",
             "license_expression_spdx": "BlueOak-1.0.0",
             "match_coverage": 100,
@@ -1836,7 +1836,7 @@
         "reference_matches": [
           {
             "end_line": 59,
-            "from_file": "9b68fda73e398661db044eab3ba99bb94fc1d01d396e91ca4bb2427fe373329e/package/package.json",
+            "from_file": "e76735a4cf81b5c997ee0d5d1992d0de8a5241fc459c65a862377bd207042a9c/package/package.json",
             "license_expression": "blueoak-1.0.0",
             "license_expression_spdx": "BlueOak-1.0.0",
             "match_coverage": 100,
@@ -1984,7 +1984,7 @@
     ],
     "packages": [
       {
-        "api_data_url": "https://registry.npmjs.org/minimatch/11.0.9",
+        "api_data_url": "https://registry.npmjs.org/minimatch/11.0.10",
         "bug_tracking_url": null,
         "code_view_url": null,
         "copyright": null,
@@ -1997,7 +1997,7 @@
         "declared_license_expression": "blueoak-1.0.0",
         "declared_license_expression_spdx": "BlueOak-1.0.0",
         "description": "a glob matcher in javascript",
-        "download_url": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.9.tgz",
+        "download_url": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.10.tgz",
         "extra_data": {
           "engines": {
             "node": "20 || >=22"
@@ -2017,7 +2017,7 @@
             "matches": [
               {
                 "end_line": 1,
-                "from_file": "9b68fda73e398661db044eab3ba99bb94fc1d01d396e91ca4bb2427fe373329e/package/package.json",
+                "from_file": "e76735a4cf81b5c997ee0d5d1992d0de8a5241fc459c65a862377bd207042a9c/package/package.json",
                 "license_expression": "blueoak-1.0.0",
                 "license_expression_spdx": "BlueOak-1.0.0",
                 "match_coverage": 100,
@@ -2050,10 +2050,10 @@
           }
         ],
         "primary_language": "JavaScript",
-        "purl": "pkg:npm/minimatch@11.0.9",
+        "purl": "pkg:npm/minimatch@11.0.10",
         "qualifiers": {},
         "release_date": null,
-        "repository_download_url": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.9.tgz",
+        "repository_download_url": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.10.tgz",
         "repository_homepage_url": "https://www.npmjs.com/package/minimatch",
         "sha1": null,
         "sha256": null,
@@ -2063,7 +2063,7 @@
         "subpath": null,
         "type": "npm",
         "vcs_url": "git+ssh://git@github.com/isaacs/minimatch.git",
-        "version": "11.0.9"
+        "version": "11.0.10"
       }
     ],
     "scanner": {

@@ -16,16 +16,16 @@
     "version": "0.1.0",
     "lockfile": "package-lock.json",
     "lockfileVersion": 4,
-    "lockfileSha256": "25c3208db8c2a6232f8cb4420899bc2bf5d0650269421441f6bfe98031c5c6a4",
+    "lockfileSha256": "f26d433fc80d42a1f80507192ab3679ce536cd4402367513e8ef76e5ae3ab1ec",
     "evidenceManifest": "docs/provenance/npm-package-evidence.json",
-    "evidenceManifestSha256": "88e517baab2125c1fcc222aa66fb7dabf25049b5becddabaf0108afec42ddf26",
-    "evidenceCorpusRoot": "5178d6a2e6d731e16c2cb99f68bbfcd1d65014ab42c05892e6f69d40cba8a2f6",
+    "evidenceManifestSha256": "686fc796523635a7c17803077aac888e807a37b126159c7a9519c13663fbb454",
+    "evidenceCorpusRoot": "891adeac99148f5f2b0b29cbc696b29e689713124eac400f08ae138f695ec5cd",
     "tarballDependenciesBundled": false
   },
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
     "digestAlgorithm": "sha256-sorted-json-v1",
-    "factsSha256": "9e1ce8aa620b10871f6ca29b3d7ae60cff765e00f36e824a92440cdefae8f354",
+    "factsSha256": "c9899f373a060299cf3b300e0187daf252f9522f9657795bb95d9956f70cb5b6",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
@@ -42,7 +42,7 @@
     "provenanceNotPublishedArtifactCount": 476,
     "scanVerifiedArtifactCount": 679,
     "evidenceBlobCount": 3351,
-    "evidenceRetainedBytes": 135662638,
+    "evidenceRetainedBytes": 135662693,
     "inspectedLicenceFileCount": 667,
     "inspectedNoticeFileCount": 347,
     "productionInspectedLicenceFileCount": 47,
@@ -31467,9 +31467,9 @@
     },
     {
       "dependencyPath": "node_modules/minimatch",
-      "artifactId": "9b68fda73e398661db044eab3ba99bb94fc1d01d396e91ca4bb2427fe373329e",
+      "artifactId": "e76735a4cf81b5c997ee0d5d1992d0de8a5241fc459c65a862377bd207042a9c",
       "name": "minimatch",
-      "version": "11.0.9",
+      "version": "11.0.10",
       "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "BlueOak-1.0.0"
@@ -31502,12 +31502,12 @@
         "scan": "VERIFIED"
       },
       "artifactEvidence": {
-        "archiveSha256": "fcae576dad33243872b789a95d8d37a7d15eeb1a0bf2cc109593b6a3dc06e806",
-        "provenanceSha256": "51feeed81cb655d7b34353f4b032d34778b6afea9896aa8beb9fd1c1a4c611b6",
-        "registrySignatureSha256": "ee7e9f1a5d367ecd2dd38999fbf4fd3187e14a0f9deb36df48fe32dd0e95de0e",
-        "scanSha256": "6395aabfce325c58350f3fe56f445a8bac47df8c3c444b70e18ea6b1a1374322"
+        "archiveSha256": "080633d9094adbf7a3b9ff97df0af3326792f07be19715ceca7dd266858aa3ee",
+        "provenanceSha256": "71bc55add7965c76c3c33c0cc6fb438499c8dc90bad29fa6ae5b1d860c53067f",
+        "registrySignatureSha256": "8bd1891e66f2838a536a946eca55a9f4f4a4a5b2696d4fb2bc9c06e257062ad4",
+        "scanSha256": "c0c4e729235458d9b468f2060fa6f96a73ac2322fe7bbe90fe25a61a0e7b94e9"
       },
-      "registryUrl": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.9.tgz",
+      "registryUrl": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.10.tgz",
       "sourceReference": "git+ssh://git@github.com/isaacs/minimatch.git",
       "sourceUrl": "https://github.com/isaacs/minimatch",
       "packageAuthor": "Isaac Z. Schlueter <i@izs.me> (http://blog.izs.me)",
@@ -44464,11 +44464,11 @@
         },
         {
           "path": "package.json",
-          "sha256": "060ca9b9674a93ec863d8ef988b482b8cb0495dd0e0182d7439941f2e4ab7a2e"
+          "sha256": "1deffc956a2e5006ba1937e1d43b6e4dd21ae9760c2210b96af625781f809471"
         },
         {
           "path": "package-lock.json",
-          "sha256": "25c3208db8c2a6232f8cb4420899bc2bf5d0650269421441f6bfe98031c5c6a4"
+          "sha256": "f26d433fc80d42a1f80507192ab3679ce536cd4402367513e8ef76e5ae3ab1ec"
         }
       ],
       "treeEvidence": null,

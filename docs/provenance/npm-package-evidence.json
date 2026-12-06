@@ -24857,69 +24857,6 @@
     {
       "archive": {
         "evidence": {
-          "bytes": 10889,
-          "kind": "ARCHIVE_INVENTORY",
-          "path": "blobs/sha256/fc/fcae576dad33243872b789a95d8d37a7d15eeb1a0bf2cc109593b6a3dc06e806",
-          "sha256": "fcae576dad33243872b789a95d8d37a7d15eeb1a0bf2cc109593b6a3dc06e806"
-        },
-        "state": "VERIFIED"
-      },
-      "artifactId": "9b68fda73e398661db044eab3ba99bb94fc1d01d396e91ca4bb2427fe373329e",
-      "integrity": "sha512-KCFkfyjqerNlSstjlhIGNXIKZGA/6O4V4RlhZ+Dsr621SPPw0mzlypE9D9ZOoPiVefHID+j7/XuMMlqfD/F60Q==",
-      "lockfileLicenses": [
-        "BlueOak-1.0.0"
-      ],
-      "name": "minimatch",
-      "occurrencePaths": [
-        "node_modules/minimatch"
-      ],
-      "provenance": {
-        "evidence": {
-          "bytes": 17408,
-          "kind": "NPM_PROVENANCE",
-          "path": "blobs/sha256/51/51feeed81cb655d7b34353f4b032d34778b6afea9896aa8beb9fd1c1a4c611b6",
-          "sha256": "51feeed81cb655d7b34353f4b032d34778b6afea9896aa8beb9fd1c1a4c611b6"
-        },
-        "state": "VERIFIED"
-      },
-      "registrySignature": {
-        "evidence": {
-          "bytes": 518,
-          "kind": "REGISTRY_SIGNATURE",
-          "path": "blobs/sha256/ee/ee7e9f1a5d367ecd2dd38999fbf4fd3187e14a0f9deb36df48fe32dd0e95de0e",
-          "sha256": "ee7e9f1a5d367ecd2dd38999fbf4fd3187e14a0f9deb36df48fe32dd0e95de0e"
-        },
-        "publishedAt": "2026-11-16T21:52:08.927Z",
-        "signatures": [
-          {
-            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
-            "sig": "MEYCIQCLsyZz2VMV6So/peQdezeWJn2mjhEXSCEIRLttN25rugIhAPW8l2G/utQGBjGpnIVeUhGuz118gG0HzbagP10Z4ahu"
-          }
-        ],
-        "state": "VERIFIED"
-      },
-      "resolved": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.9.tgz",
-      "scan": {
-        "evidence": {
-          "bytes": 77802,
-          "kind": "SCANCODE_FINDINGS",
-          "path": "blobs/sha256/63/6395aabfce325c58350f3fe56f445a8bac47df8c3c444b70e18ea6b1a1374322",
-          "sha256": "6395aabfce325c58350f3fe56f445a8bac47df8c3c444b70e18ea6b1a1374322"
-        },
-        "execution": {
-          "perFileTimeoutSeconds": 600
-        },
-        "state": "VERIFIED"
-      },
-      "tarball": {
-        "bytes": 123285,
-        "sha256": "fc8a4ba8a9ad37a4c8163fc170336bb22514597d247663d148d5435dda60c661"
-      },
-      "version": "11.0.9"
-    },
-    {
-      "archive": {
-        "evidence": {
           "bytes": 6891,
           "kind": "ARCHIVE_INVENTORY",
           "path": "blobs/sha256/51/51a5c2a7ac2f71adaed8ca8b2d5de0cb51b44387f5d2a73c502e940988eb481b",
@@ -38600,6 +38537,69 @@
     {
       "archive": {
         "evidence": {
+          "bytes": 11128,
+          "kind": "ARCHIVE_INVENTORY",
+          "path": "blobs/sha256/08/080633d9094adbf7a3b9ff97df0af3326792f07be19715ceca7dd266858aa3ee",
+          "sha256": "080633d9094adbf7a3b9ff97df0af3326792f07be19715ceca7dd266858aa3ee"
+        },
+        "state": "VERIFIED"
+      },
+      "artifactId": "e76735a4cf81b5c997ee0d5d1992d0de8a5241fc459c65a862377bd207042a9c",
+      "integrity": "sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==",
+      "lockfileLicenses": [
+        "BlueOak-1.0.0"
+      ],
+      "name": "minimatch",
+      "occurrencePaths": [
+        "node_modules/minimatch"
+      ],
+      "provenance": {
+        "evidence": {
+          "bytes": 17161,
+          "kind": "NPM_PROVENANCE",
+          "path": "blobs/sha256/71/71bc55add7965c76c3c33c0cc6fb438499c8dc90bad29fa6ae5b1d860c53067f",
+          "sha256": "71bc55add7965c76c3c33c0cc6fb438499c8dc90bad29fa6ae5b1d860c53067f"
+        },
+        "state": "VERIFIED"
+      },
+      "registrySignature": {
+        "evidence": {
+          "bytes": 518,
+          "kind": "REGISTRY_SIGNATURE",
+          "path": "blobs/sha256/8b/8bd1891e66f2838a536a946eca55a9f4f4a4a5b2696d4fb2bc9c06e257062ad4",
+          "sha256": "8bd1891e66f2838a536a946eca55a9f4f4a4a5b2696d4fb2bc9c06e257062ad4"
+        },
+        "publishedAt": "2026-11-30T19:39:15.988Z",
+        "signatures": [
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEUCIQDljvn5BrpBKObEYZmypD3rCgNAcyO58paawOq2O2a0qgIgEgPSEdJqNKcQ2CTJ/M0nHEq/rznlg5mu54x79+pgGS8="
+          }
+        ],
+        "state": "VERIFIED"
+      },
+      "resolved": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.10.tgz",
+      "scan": {
+        "evidence": {
+          "bytes": 77865,
+          "kind": "SCANCODE_FINDINGS",
+          "path": "blobs/sha256/c0/c0c4e729235458d9b468f2060fa6f96a73ac2322fe7bbe90fe25a61a0e7b94e9",
+          "sha256": "c0c4e729235458d9b468f2060fa6f96a73ac2322fe7bbe90fe25a61a0e7b94e9"
+        },
+        "execution": {
+          "perFileTimeoutSeconds": 28800
+        },
+        "state": "VERIFIED"
+      },
+      "tarball": {
+        "bytes": 123772,
+        "sha256": "d40cebf4cdc8685dc7d4dad80e9da37e37d40a182d23232a9468062a46304258"
+      },
+      "version": "11.0.10"
+    },
+    {
+      "archive": {
+        "evidence": {
           "bytes": 5795,
           "kind": "ARCHIVE_INVENTORY",
           "path": "blobs/sha256/80/80585a2668099141c3c637f92ec71f9341723c4902574bcca83c1f067e76aad6",
@@ -42444,6 +42444,12 @@
       "kind": "ARCHIVE_INVENTORY",
       "path": "blobs/sha256/06/06c7ddfee79b272269a4384a6064dd493bab81919de399791103b5cbad285226",
       "sha256": "06c7ddfee79b272269a4384a6064dd493bab81919de399791103b5cbad285226"
+    },
+    {
+      "bytes": 11128,
+      "kind": "ARCHIVE_INVENTORY",
+      "path": "blobs/sha256/08/080633d9094adbf7a3b9ff97df0af3326792f07be19715ceca7dd266858aa3ee",
+      "sha256": "080633d9094adbf7a3b9ff97df0af3326792f07be19715ceca7dd266858aa3ee"
     },
     {
       "bytes": 2899,
@@ -46346,12 +46352,6 @@
       "sha256": "fc7a6b020c0fd94aea6d65fff43bf8c6a5c1448697a3c1e5888715a61125fc03"
     },
     {
-      "bytes": 10889,
-      "kind": "ARCHIVE_INVENTORY",
-      "path": "blobs/sha256/fc/fcae576dad33243872b789a95d8d37a7d15eeb1a0bf2cc109593b6a3dc06e806",
-      "sha256": "fcae576dad33243872b789a95d8d37a7d15eeb1a0bf2cc109593b6a3dc06e806"
-    },
-    {
       "bytes": 3307,
       "kind": "ARCHIVE_INVENTORY",
       "path": "blobs/sha256/fd/fdad303a6fb7022b9c566185eae130e93df1fd02570555d53dfd6476f088e1e4",
@@ -47654,12 +47654,6 @@
       "sha256": "51d54ec8fd04236de09b686c9ccc81c9799170e7953d06cf67e80c62663166cf"
     },
     {
-      "bytes": 17408,
-      "kind": "NPM_PROVENANCE",
-      "path": "blobs/sha256/51/51feeed81cb655d7b34353f4b032d34778b6afea9896aa8beb9fd1c1a4c611b6",
-      "sha256": "51feeed81cb655d7b34353f4b032d34778b6afea9896aa8beb9fd1c1a4c611b6"
-    },
-    {
       "bytes": 238,
       "kind": "NPM_PROVENANCE",
       "path": "blobs/sha256/52/52818ab0e42656c0c895b458e2db38a9c2a0b0f9b6e0de857c07ce1cb53ada58",
@@ -48204,6 +48198,12 @@
       "kind": "NPM_PROVENANCE",
       "path": "blobs/sha256/71/717cdd197a2e8ea7eb30e52fe3f39d61364fd26e6987ec6deb42c8253ea89ec6",
       "sha256": "717cdd197a2e8ea7eb30e52fe3f39d61364fd26e6987ec6deb42c8253ea89ec6"
+    },
+    {
+      "bytes": 17161,
+      "kind": "NPM_PROVENANCE",
+      "path": "blobs/sha256/71/71bc55add7965c76c3c33c0cc6fb438499c8dc90bad29fa6ae5b1d860c53067f",
+      "sha256": "71bc55add7965c76c3c33c0cc6fb438499c8dc90bad29fa6ae5b1d860c53067f"
     },
     {
       "bytes": 238,
@@ -56452,6 +56452,12 @@
     {
       "bytes": 518,
       "kind": "REGISTRY_SIGNATURE",
+      "path": "blobs/sha256/8b/8bd1891e66f2838a536a946eca55a9f4f4a4a5b2696d4fb2bc9c06e257062ad4",
+      "sha256": "8bd1891e66f2838a536a946eca55a9f4f4a4a5b2696d4fb2bc9c06e257062ad4"
+    },
+    {
+      "bytes": 518,
+      "kind": "REGISTRY_SIGNATURE",
       "path": "blobs/sha256/8c/8c371ec1f80b441c5a1d6d412c1d57bf828e1e9e536b10dfe67e1707f3600843",
       "sha256": "8c371ec1f80b441c5a1d6d412c1d57bf828e1e9e536b10dfe67e1707f3600843"
     },
@@ -58074,12 +58080,6 @@
       "kind": "REGISTRY_SIGNATURE",
       "path": "blobs/sha256/ee/ee300976fbdc8b3eb9c40a8badac89c07f422c2bce837d6816a75c5ba1adf862",
       "sha256": "ee300976fbdc8b3eb9c40a8badac89c07f422c2bce837d6816a75c5ba1adf862"
-    },
-    {
-      "bytes": 518,
-      "kind": "REGISTRY_SIGNATURE",
-      "path": "blobs/sha256/ee/ee7e9f1a5d367ecd2dd38999fbf4fd3187e14a0f9deb36df48fe32dd0e95de0e",
-      "sha256": "ee7e9f1a5d367ecd2dd38999fbf4fd3187e14a0f9deb36df48fe32dd0e95de0e"
     },
     {
       "bytes": 518,
@@ -60062,12 +60062,6 @@
       "sha256": "62f2f681041c492e1c60b3f3a971defc4e5acc0b970e1c37326ed104315e730f"
     },
     {
-      "bytes": 77802,
-      "kind": "SCANCODE_FINDINGS",
-      "path": "blobs/sha256/63/6395aabfce325c58350f3fe56f445a8bac47df8c3c444b70e18ea6b1a1374322",
-      "sha256": "6395aabfce325c58350f3fe56f445a8bac47df8c3c444b70e18ea6b1a1374322"
-    },
-    {
       "bytes": 55996,
       "kind": "SCANCODE_FINDINGS",
       "path": "blobs/sha256/64/64e6ae658c4cc5e146c15a59730504bc33ccf9f3ff4e14716ee1bfd16d6a1e80",
@@ -61454,6 +61448,12 @@
       "sha256": "c0157af1956d8c8b82a09d605521ff997a405f63883787adcb5e0327fa2ae472"
     },
     {
+      "bytes": 77865,
+      "kind": "SCANCODE_FINDINGS",
+      "path": "blobs/sha256/c0/c0c4e729235458d9b468f2060fa6f96a73ac2322fe7bbe90fe25a61a0e7b94e9",
+      "sha256": "c0c4e729235458d9b468f2060fa6f96a73ac2322fe7bbe90fe25a61a0e7b94e9"
+    },
+    {
       "bytes": 85937,
       "kind": "SCANCODE_FINDINGS",
       "path": "blobs/sha256/c0/c0fe10fe3b6e1625ffed3ad53ae6c3f0a5791049d8d5b8f762f6c983c5804eb4",
@@ -62408,14 +62408,14 @@
       "sha256": "ffbc20b0fff385f75b337760bd14b7fd66380c9e0ff5b0186a65f08255c279e9"
     }
   ],
-  "corpusRoot": "5178d6a2e6d731e16c2cb99f68bbfcd1d65014ab42c05892e6f69d40cba8a2f6",
+  "corpusRoot": "891adeac99148f5f2b0b29cbc696b29e689713124eac400f08ae138f695ec5cd",
   "generatedBy": {
     "path": "util/acquire-npm-package-evidence.mjs",
     "version": "1.0.0"
   },
   "lockfile": {
     "path": "package-lock.json",
-    "sha256": "25c3208db8c2a6232f8cb4420899bc2bf5d0650269421441f6bfe98031c5c6a4",
+    "sha256": "f26d433fc80d42a1f80507192ab3679ce536cd4402367513e8ef76e5ae3ab1ec",
     "version": 4
   },
   "occurrences": [
@@ -68912,7 +68912,7 @@
       }
     },
     {
-      "artifactId": "9b68fda73e398661db044eab3ba99bb94fc1d01d396e91ca4bb2427fe373329e",
+      "artifactId": "e76735a4cf81b5c997ee0d5d1992d0de8a5241fc459c65a862377bd207042a9c",
       "dependencyName": "minimatch",
       "dependencyPath": "node_modules/minimatch",
       "development": true,
@@ -71242,7 +71242,7 @@
     "provenanceNotPublishedCount": 476,
     "provenanceVerifiedCount": 203,
     "registrySignatureVerifiedCount": 679,
-    "retainedBytes": 135662638,
+    "retainedBytes": 135662693,
     "scanVerifiedCount": 679
   }
 }
