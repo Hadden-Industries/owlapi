@@ -64,3 +64,14 @@ The Extended range included a slower block.
 The pinned upstream release remains the proposed route for this patch.
 The owner can assess a scoped fork if a verified gain warrants it and an upstream release cannot meet the desired delivery window.
 The diagnostic result supports proceeding with the upstream prototype and calibrating a comparison on released package bytes before adoption.
+
+## Saxes prototype evidence
+
+A second in-process prototype skips the duplicate-name set in `@rubensworks/saxes@6.0.1` for an element with one attribute.
+The prototype matched stock root and import witnesses on UO Extended, UO Core and ICEO in both behavior profiles, plus eight direct SAX parity cases.
+On the packed diagnostic replay the median warm block ratio was 0.994 for UO Extended and 0.946 for UO Core.
+The Extended range included slower blocks.
+[Saxes model, allocation and timing evidence](../performance/ontology-load-qualification.md#saxes-attribute-processing-prototype)
+
+Both dependency experiments stay at the prototype stage.
+The owner reviews a delivery route once a distributable candidate has a calibrated installed comparison and exact-package rights and notice evidence.

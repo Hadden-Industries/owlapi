@@ -432,3 +432,112 @@ The median prototype-to-control block ratio was 0.981 for UO Extended (observed 
 The model and timing record is `optimized-resolver-v2-jNTRwB/summary.json` at SHA-256 `04d37e2125829da81b605eb8aab981591e7af175d2a13e5e9b0996d906064153` in the `q8-xml-token-chunks-RCsfdW` diagnostics directory.
 The in-process replay supplies diagnostic evidence for a future installed comparison of the selected distribution.
 [RDF/XML delivery options](../adr/0016-rdfxml-performance-delivery.md)
+
+## Model building and structural hashing
+
+The model-build package was packed from signed commit `fd2ea61b97a9bb39157dd2ea8a7ad648854762eb` at SHA-256 `6b694cb60c31eac982ac41390b8663b37b1e1f4c77a1c7bbb004b88af2ce5fdf`.
+The starting package was the retained `bb0d6403` tarball used for the previous packed comparisons.
+
+### Model-build work counts
+
+The owned direct-parser path now uses the build buffer’s insertion result for factory axioms below the limit when the native key and tuple methods are intact.
+The original membership check still observes custom protocols and enforces the limit for new axioms.
+This direct-parser path can reuse the hash table’s recent slot when a non-replacing insertion sees the same native value as its captured key.
+This also covers a factory that returns the same native axiom instance several times.
+
+An in-process probe substituted the manager source from `c59f65ec` into the archived starting installation.
+It compared ordered axiom and model digests and recorded admission calls in both behavior profiles.
+
+| Workload                                                                     | Membership calls before → after | Insertion calls before → after |
+| ---------------------------------------------------------------------------- | ------------------------------: | -----------------------------: |
+| Functional Syntax with 4,096 unique axioms and 18 duplicates below the limit |                       4,114 → 0 |                  4,096 → 4,114 |
+| Same Functional Syntax input ending at the limit                             |                       4,114 → 2 |                  4,096 → 4,112 |
+| Pinned OWL/XML fixture                                                       |                          43 → 0 |                        43 → 43 |
+
+The overflowing Functional Syntax case returned the same `maxAxioms` refusal and rolled back in both arms.
+The custom structural-key method received the same callbacks in each arm.
+The probe is `q9-admission-counts-1796572906067-factory-guard/comparison.json` under the OwlAPI load diagnostics root at SHA-256 `49bad3d9f878ea833a4e413e3b4adbc183192ee321c2a5572702ca4b308554e8`.
+
+A separate probe loaded 32 occurrences of the same composite axiom instance from a custom factory using the actual packed subjects.
+The public load hashed that instance twice on `bb0d6403`, 33 times on `c59f65ec`, and twice on both `120e0086` and the final scoped package.
+All four loads returned the same axiom and retained its original instance.
+The record is `recent-key-scoped-DSk4hl/cached-native-hashes.json` at SHA-256 `c35b0b0a429f4215e87bf3d9773cd3b1b2140ba52effbb0592c43a884e27d74d` in `q9-model-build-U8oCdQ`.
+
+### Structural-hashing experiments
+
+The starting packed graph-load census saw 27,240 structural-key captures on UO Extended and 19,917 on UO Core.
+Every observed capture returned its original native value.
+The RDF/XML build path transferred the admitted axiom table and never entered the manager’s direct-axiom insertion routine on those loads.
+The retained census is `graph-census-6N0jDc/census-both/summary.json` in the `q9-model-build-U8oCdQ` diagnostics directory at SHA-256 `46a487d2724a5545c398f2cde0026f3ed954869b4f43781f55b0cd35f8ab01e9`.
+
+A string pre-scan and a simplified surrogate check each preserved the UO models in an in-process substitution of the starting package’s structural-hash module.
+Their model receipt is `models-both/summary.json` at SHA-256 `e9bc58dd9b289e7199221d95d805cccd5da9526232026581fca386144fdca4d3` in the same directory.
+Six alternating blocks per variant and workload measured these diagnostic warm-load ratios.
+
+| Hash variant                              | UO Extended median (observed range) | UO Core median (observed range) |
+| ----------------------------------------- | ----------------------------------: | ------------------------------: |
+| Pre-scan for characters requiring escapes |                 0.999 (0.930–1.122) |             1.072 (0.911–1.130) |
+| Surrogate bit mask                        |                 1.037 (0.956–1.084) |             1.022 (0.925–1.055) |
+
+The results leave the existing hash algorithm in use.
+The raw block observations are in `timing-both/summary.json` at SHA-256 `49065027149fa2a1147014885f6d35c6106949ec323cc52bdb7c03c7ceefe555`.
+The retained packed profiles had no `statementAt` entry in their highest-cost self or inclusive frames, so the optional row-offset prototype remains deferred.
+
+### Model-build timing and packed verification
+
+The constrained Windows Job needed 7,168 MiB of free RAM, including its reserve.
+The UO Extended baseline pilot and the `factory.entities` baseline run refused admission at 5,624 MiB and 5,826 MiB available respectively.
+The UO pilot declared background activity `off`, and neither attempt started a worker.
+The refusal index is `q9-model-build-f01b2ef0/baseline-matrix.json` under the OwlAPI load diagnostics root at SHA-256 `179d669654c101868e71bed1a8e7faab921215a1518c50a912407a4aa39f4f0e`.
+
+Two packed diagnostic replays showed higher median UO Core times with the earlier general recent-slot check in `120e0086`.
+The median ratio was 1.053 against `bb0d6403` (observed range 0.938–1.103) and 1.052 against `c59f65ec` (0.910–1.077).
+The follow-up confined the check to the direct-parser insertion route and restored the ordinary table insertion body used by the RDF path.
+The raw records are `packed-ab-diagnostic/summary.json` at SHA-256 `196ad1e50108ee4ee0cc676aba7f55a474f5130e67bb3c6fe01847a2a8c08f15` and `table-only-packed-diagnostic/summary.json` at SHA-256 `640b2995c5e7146136caaed095d32ea828fd9ab3cefe904165c717ef5d674fc6` in `q9-model-build-U8oCdQ`.
+
+The final scoped tarball and `bb0d6403` were replayed on performance cores outside the reserved Job.
+Each primary workload ran eight alternating blocks with fresh 384 MiB Node workers, two warm-ups and five timed source-through-load observations per worker.
+The scoped-to-starting median block ratio was 1.013 for UO Extended (observed range 0.927–1.084) and 0.982 for UO Core (0.936–1.078).
+The diagnostic block observations are in `scoped-packed-diagnostic/summary.json` at SHA-256 `0cbf0ffb8a7b0ebd8871245ab7cbda46c73b93c82fc754f72f5f5f043d86c161` in the same directory.
+
+The separate Functional Syntax replay compared the starting and final scoped packages on the same resident input with 4,096 unique axioms.
+With eight alternating blocks, two warm-ups and five timed loads per arm, the median candidate-to-starting block ratio was 0.989 (observed range 0.914–1.074).
+The pooled sample medians were 16.744 ms for the starting package and 16.805 ms for the scoped package.
+The 16 fresh workers used the Java-compatible profile, 384 MiB Node heaps and performance-core affinity.
+The ordered models matched across separate model-check workers.
+The resident-input timing is diagnostic.
+Its record is `q9-admission-counts-1796572906067-packed-timing-fd2ea61b/timing.json` in the same diagnostics root at SHA-256 `a87cfaf89842a413c44232398c75fe3abe8746c38654ec6fbe9959df87a6b924`.
+
+The final package matched released Java for both UO roots in Java-compatible mode and all four ICEO configurations.
+Manchester, JSON-LD and GoodRelations matched in both profiles and parsing modes.
+Both compatible Gregorian configurations matched, and the two strict Gregorian cases reproduced the baseline’s `UNSUPPORTED_CONSTRUCT` refusals.
+Both profiles of `factory.entities` passed untimed semantic verification for the exact starting and final packages.
+The reconciled index is `q9-model-build-f01b2ef0/direct-candidate-matrix.json` in the same diagnostics root at SHA-256 `f9ef9c2e3143f8ab15b88a97428df9a6e374046030bc3e0a65779e4b23235535`.
+
+The same package passed seven offline tests when installed as `@hadden-industries/owlapi`, and nine real-browser checks across Chromium, Firefox and WebKit.
+The receipts below are in `q9-model-build-U8oCdQ` in the same diagnostics root.
+
+| Check                                           | Receipt                                                 | SHA-256                                                            |
+| ----------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------ |
+| Scoped installed consumer                       | `scoped-consumer-TRP1ee/local-scoped-verification.json` | `d59c69768e61b832ce88b78e8876dd9a8f3ab2e620fb150c2faa974b55ccdece` |
+| Bundled, import-map and worker browser coverage | `browser-optimizer-d3E3OQ/browser-proof.json`           | `fa2c8c74d796a94a30fabfef6d5c4fcb6fbeb6b872b832246a6829f91d9b68bf` |
+
+### Saxes attribute processing prototype
+
+The local `@rubensworks/saxes@6.0.1` variant skips the duplicate-name set for an element with one attribute.
+It retains namespace resolution and the duplicate check for elements with several attributes.
+An in-process substitution in the `bb0d6403` installation exercised UO Extended, UO Core and ICEO in compatible parsing under both profiles.
+All six loads matched their stock controls, including the root and imported model witnesses, metadata and diagnostics.
+Eight direct SAX event and error parity cases also passed.
+
+| Workload    | Set allocations removed per load | Diagnostic median warm-load ratio (observed range) |
+| ----------- | -------------------------------: | -------------------------------------------------: |
+| UO Extended |                           23,677 |                                0.994 (0.891–1.039) |
+| UO Core     |                           17,849 |                                0.946 (0.867–0.992) |
+| ICEO        |                          147,056 |                                                  — |
+
+The timing replay used eight alternating blocks per UO workload on performance cores, with 384 MiB Node heaps, two warm-ups and five observations per worker.
+It ran outside the reserved Windows Job.
+The model and allocation record is `summary.json` at SHA-256 `216f063cb33dc0f268186b5d7abfc8b4a74448bdc09ad8eb795bb19268cae438` in the `saxes-single-attribute-51fe9e74` diagnostics directory.
+The timing record is `packed-timing-8m8I4q/timing-saxes/summary.json` at SHA-256 `a8d3340a9680c02008a0d0581eb9c6bb7bc695abf29110a352aa1c7b0beec2d1` in the same directory.
+[Parser delivery options](../adr/0016-rdfxml-performance-delivery.md)

@@ -152,19 +152,21 @@ test("captures inserted keys, respects protocol overrides, and preserves represe
 test("reuses a duplicate native slot with the current insertion ordinal", () => {
   const first = IRI.create("first");
   const middle = IRI.create("middle");
+  const next = IRI.create("next");
   const last = IRI.create("last");
   const table = new StructuralHashTable();
   table.add(first);
   table.add(middle);
+  table.add(next);
   table.add(last);
 
   expect(table.delete(first)).toBe(true);
-  expect(table.addPreparedRememberingRecent(last, last)).toBe(1);
-  expect(table.addPreparedRememberingRecent(last, last)).toBe(1);
+  expect(table.addPreparedRememberingRecent(last, last)).toBe(2);
+  expect(table.addPreparedRememberingRecent(last, last)).toBe(2);
   const replacement = IRI.create("last");
-  expect(table.add(replacement, true)).toBe(1);
-  expect([...table.values()]).toEqual([middle, replacement]);
-  expect(table.valueAt(1)).toBe(replacement);
+  expect(table.add(replacement, true)).toBe(2);
+  expect([...table.values()]).toEqual([middle, next, replacement]);
+  expect(table.valueAt(2)).toBe(replacement);
 });
 
 test("normal objects have exact frozen fields, on-demand tuples and scoped IRI identity", () => {
