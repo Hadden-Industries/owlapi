@@ -122,6 +122,23 @@ describe("OWL Functional-Style Syntax resource safety", () => {
     );
   });
 
+  it("counts duplicate axioms once below and at the axiom limit", async () => {
+    const manager = OWLManager.createOWLOntologyManager();
+    const ontology = await manager.loadOntologyFromOntologyDocument(
+      `Ontology(
+        Declaration(Class(<urn:test:A>))
+        Declaration(Class(<urn:test:A>))
+        Declaration(Class(<urn:test:B>))
+        Declaration(Class(<urn:test:B>))
+      )`,
+      configuration({ maxAxioms: 2 }),
+    );
+
+    expect(
+      Array.from(ontology.getAxioms(), (axiom) => axiom.entity.iri.value),
+    ).toEqual(["urn:test:A", "urn:test:B"]);
+  });
+
   it("enforces the configured parse timeout", async () => {
     const manager = OWLManager.createOWLOntologyManager();
 

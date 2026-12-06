@@ -56,7 +56,10 @@ import {
   prepareRdfDocument,
   registerOntologyBuildReceiver,
 } from "../internal/parsing/rdf/rdfDocumentPreparation.js";
-import { OntologyBuildBuffer } from "../internal/model/ontologyBuildBuffer.js";
+import {
+  isOntologyBuildBuffer,
+  OntologyBuildBuffer,
+} from "../internal/model/ontologyBuildBuffer.js";
 import { rdfXmlParserDescriptor } from "../internal/parsing/rdfxml/descriptor.js";
 import { triGParserDescriptor } from "../internal/parsing/trig/descriptor.js";
 import { turtleParserDescriptor } from "../internal/parsing/turtle/descriptor.js";
@@ -80,7 +83,12 @@ import {
   readOntologyWriterConfiguration,
 } from "./owlOntologyWriterConfiguration.js";
 import { readSetOntologyIDChange } from "./setOntologyID.js";
-import { IRI, StructuralSet } from "./structural.js";
+import {
+  IRI,
+  isNativeGroundStructuralObject,
+  StructuralSet,
+  usesNativeStructuralKeys,
+} from "./structural.js";
 import { OntologyBehaviorContext } from "../internal/behavior/ontologyBehaviorContext.js";
 
 const DIAGNOSTIC_SEVERITIES = new Set(["info", "warning"]);
@@ -279,16 +287,27 @@ class ParseTransaction {
   }
 
   #recordAxiom(axiom) {
-    if (this.#axioms.has(axiom)) {
+    const axioms = this.#axioms;
+    const limit = this.#configuration.maxAxioms;
+    // Stable native keys can use the buffer's insertion result below the limit.
+    if (
+      isOntologyBuildBuffer(axioms) &&
+      axioms.size < limit &&
+      isNativeGroundStructuralObject(axiom) &&
+      usesNativeStructuralKeys()
+    ) {
+      return axioms.add(axiom);
+    }
+    if (axioms.has(axiom)) {
       return false;
     }
-    if (this.#axioms.size >= this.#configuration.maxAxioms) {
+    if (axioms.size >= limit) {
       throw new ResourceLimitError("The ontology axiom limit was exceeded", {
-        limit: this.#configuration.maxAxioms,
+        limit,
         resource: "maxAxioms",
       });
     }
-    this.#axioms.add(axiom);
+    axioms.add(axiom);
     return true;
   }
 
