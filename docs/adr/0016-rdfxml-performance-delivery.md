@@ -68,10 +68,17 @@ The diagnostic result supports proceeding with the upstream prototype and calibr
 ## Saxes prototype evidence
 
 A second in-process prototype skips the duplicate-name set in `@rubensworks/saxes@6.0.1` for an element with one attribute.
-The prototype matched stock root and import witnesses on UO Extended, UO Core and ICEO in both behavior profiles, plus eight direct SAX parity cases.
+The prototype matched stock root and import witnesses on UO Extended, UO Core and ICEO in compatible parsing under both profiles on the packed `bb0d6403` installation.
+Eight direct SAX parity cases also passed.
 On the packed diagnostic replay the median warm block ratio was 0.994 for UO Extended and 0.946 for UO Core.
 The Extended range included slower blocks.
 [Saxes model, allocation and timing evidence](../performance/ontology-load-qualification.md#saxes-attribute-processing-prototype)
+
+The upstream-source patch applies to saxes v6.0.1 commit `0f36739ccb43a87c50408e1e713382cda09e0b05`.
+The pinned TypeScript 5.1.3 compiler rebuilt the baseline JavaScript byte for byte against the installed package, and the patched rebuild passed the eight direct SAX parity cases.
+The packed timings above describe the in-process prototype.
+The local `saxes-upstream-7d272b0c` diagnostics directory retains `saxes-6.0.1-single-attribute.patch` at SHA-256 `205b98ee9969ba71398e4caa2607feb651799eca42e5dc7acc94ce11c5504232` and `verification.json` at SHA-256 `17f5a37145fff54ea04147366ac745d7807e48c7f5dc02522427f5d8dffc6d06`.
+[Pinned upstream source](https://github.com/rubensworks/saxes/commit/0f36739ccb43a87c50408e1e713382cda09e0b05)
 
 Both dependency experiments stay at the prototype stage.
 The owner reviews a delivery route once a distributable candidate has a calibrated installed comparison and exact-package rights and notice evidence.

@@ -437,6 +437,7 @@ The in-process replay supplies diagnostic evidence for a future installed compar
 
 The model-build package was packed from signed commit `fd2ea61b97a9bb39157dd2ea8a7ad648854762eb` at SHA-256 `6b694cb60c31eac982ac41390b8663b37b1e1f4c77a1c7bbb004b88af2ce5fdf`.
 The starting package was the retained `bb0d6403` tarball used for the previous packed comparisons.
+Receipt paths in this section are relative to the local OwlAPI load diagnostics root.
 
 ### Model-build work counts
 
@@ -445,8 +446,8 @@ The original membership check still observes custom protocols and enforces the l
 This direct-parser path can reuse the hash table’s recent slot when a non-replacing insertion sees the same native value as its captured key.
 This also covers a factory that returns the same native axiom instance several times.
 
-An in-process probe substituted the manager source from `c59f65ec` into the archived starting installation.
-It compared ordered axiom and model digests and recorded admission calls in both behavior profiles.
+The admission probe loaded the same inputs through the complete `bb0d6403` and `fd2ea61b` installations.
+It verified the installed source against the tarballs, compared ordered axiom and model digests, and counted admission calls in both behavior profiles.
 
 | Workload                                                                     | Membership calls before → after | Insertion calls before → after |
 | ---------------------------------------------------------------------------- | ------------------------------: | -----------------------------: |
@@ -456,22 +457,22 @@ It compared ordered axiom and model digests and recorded admission calls in both
 
 The overflowing Functional Syntax case returned the same `maxAxioms` refusal and rolled back in both arms.
 The custom structural-key method received the same callbacks in each arm.
-The probe is `q9-admission-counts-1796572906067-factory-guard/comparison.json` under the OwlAPI load diagnostics root at SHA-256 `49bad3d9f878ea833a4e413e3b4adbc183192ee321c2a5572702ca4b308554e8`.
+The probe is `q9-exact-packed-admission-1796575057325/comparison.json` at SHA-256 `c05e67f98b38249cdba6cf9160b27b17e0297c6b58151d5e7e1b0d20375d600d`.
 
 A separate probe loaded 32 occurrences of the same composite axiom instance from a custom factory using the actual packed subjects.
 The public load hashed that instance twice on `bb0d6403`, 33 times on `c59f65ec`, and twice on both `120e0086` and the final scoped package.
 All four loads returned the same axiom and retained its original instance.
-The record is `recent-key-scoped-DSk4hl/cached-native-hashes.json` at SHA-256 `c35b0b0a429f4215e87bf3d9773cd3b1b2140ba52effbb0592c43a884e27d74d` in `q9-model-build-U8oCdQ`.
+The record is `q9-model-build-U8oCdQ/recent-key-scoped-DSk4hl/cached-native-hashes.json` at SHA-256 `c35b0b0a429f4215e87bf3d9773cd3b1b2140ba52effbb0592c43a884e27d74d`.
 
 ### Structural-hashing experiments
 
 The starting packed graph-load census saw 27,240 structural-key captures on UO Extended and 19,917 on UO Core.
 Every observed capture returned its original native value.
 The RDF/XML build path transferred the admitted axiom table and never entered the manager’s direct-axiom insertion routine on those loads.
-The retained census is `graph-census-6N0jDc/census-both/summary.json` in the `q9-model-build-U8oCdQ` diagnostics directory at SHA-256 `46a487d2724a5545c398f2cde0026f3ed954869b4f43781f55b0cd35f8ab01e9`.
+The retained census is `q9-model-build-U8oCdQ/graph-census-6N0jDc/census-both/summary.json` at SHA-256 `46a487d2724a5545c398f2cde0026f3ed954869b4f43781f55b0cd35f8ab01e9`.
 
 A string pre-scan and a simplified surrogate check each preserved the UO models in an in-process substitution of the starting package’s structural-hash module.
-Their model receipt is `models-both/summary.json` at SHA-256 `e9bc58dd9b289e7199221d95d805cccd5da9526232026581fca386144fdca4d3` in the same directory.
+Their model receipt is `q9-model-build-U8oCdQ/models-both/summary.json` at SHA-256 `e9bc58dd9b289e7199221d95d805cccd5da9526232026581fca386144fdca4d3`.
 Six alternating blocks per variant and workload measured these diagnostic warm-load ratios.
 
 | Hash variant                              | UO Extended median (observed range) | UO Core median (observed range) |
@@ -480,7 +481,7 @@ Six alternating blocks per variant and workload measured these diagnostic warm-l
 | Surrogate bit mask                        |                 1.037 (0.956–1.084) |             1.022 (0.925–1.055) |
 
 The results leave the existing hash algorithm in use.
-The raw block observations are in `timing-both/summary.json` at SHA-256 `49065027149fa2a1147014885f6d35c6106949ec323cc52bdb7c03c7ceefe555`.
+The raw block observations are in `q9-model-build-U8oCdQ/timing-both/summary.json` at SHA-256 `49065027149fa2a1147014885f6d35c6106949ec323cc52bdb7c03c7ceefe555`.
 The retained packed profiles had no `statementAt` entry in their highest-cost self or inclusive frames, so the optional row-offset prototype remains deferred.
 
 ### Model-build timing and packed verification
@@ -513,6 +514,9 @@ Manchester, JSON-LD and GoodRelations matched in both profiles and parsing modes
 Both compatible Gregorian configurations matched, and the two strict Gregorian cases reproduced the baseline’s `UNSUPPORTED_CONSTRUCT` refusals.
 Both profiles of `factory.entities` passed untimed semantic verification for the exact starting and final packages.
 The reconciled index is `q9-model-build-f01b2ef0/direct-candidate-matrix.json` in the same diagnostics root at SHA-256 `f9ef9c2e3143f8ab15b88a97428df9a6e374046030bc3e0a65779e4b23235535`.
+
+The sparse-ordinal regression and 410 targeted tests across 19 suites passed from the clean signed `99cad8a2` checkout.
+The receipt `q9-model-build-U8oCdQ/signed-tests-4j36YP/targeted-tests.json` at SHA-256 `8ddb1dc9c923c6610b1696e7c83dd83d91d236c6adfe737ac14dbf4be97b7dd4` binds the run to that Git tree and its test inputs.
 
 The same package passed seven offline tests when installed as `@hadden-industries/owlapi`, and nine real-browser checks across Chromium, Firefox and WebKit.
 The receipts below are in `q9-model-build-U8oCdQ` in the same diagnostics root.
