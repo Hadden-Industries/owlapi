@@ -129,23 +129,13 @@
     },
     {
       "path": "diagnostics/q4-v2-corpus-7aafc1aa/corpus-configuration-iceo-128mib-ledger.json",
-      "byteLength": 1897832,
-      "sha256": "1741f8985cc3d9c71b0cc36b7f61b5eeb92fcc995480e835e8845c8e1891431d",
-      "source": {
-        "byteLength": 1899311,
-        "sha256": "1ec2fa02ccdeac1a8b9e5aca8b1cfd3ca12f2d9919b88a8b763efdd237cace8e",
-        "omittedCommandLines": 2
-      }
+      "byteLength": 1899311,
+      "sha256": "1ec2fa02ccdeac1a8b9e5aca8b1cfd3ca12f2d9919b88a8b763efdd237cace8e"
     },
     {
       "path": "diagnostics/q4-v2-corpus-7aafc1aa/corpus-configuration-stitched-ledger.json",
-      "byteLength": 1896933,
-      "sha256": "526c22e8ab721515601ff14553278bbe70e6a55cd5c9d96749deaf23f2ca8d8f",
-      "source": {
-        "byteLength": 1898412,
-        "sha256": "6752d9313fc4200d0fd584f863400d45ba84448accccc6f0c3f80e1ad549d2a2",
-        "omittedCommandLines": 2
-      }
+      "byteLength": 1898412,
+      "sha256": "6752d9313fc4200d0fd584f863400d45ba84448accccc6f0c3f80e1ad549d2a2"
     },
     {
       "path": "diagnostics/q4-v2-corpus-7aafc1aa/jfr-native-7aae886c-9e99-4ede-9608-72aca5a5c388/profile-summary.json",
@@ -377,13 +367,8 @@
     },
     {
       "path": "diagnostics/q9-model-build-U8oCdQ/signed-tests-4j36YP/targeted-tests.json",
-      "byteLength": 3062,
-      "sha256": "497b9334f4ff80cced9778ed77565a627897bdb304f5c60565b4115fbe9e5db4",
-      "source": {
-        "sha256": "8ddb1dc9c923c6610b1696e7c83dd83d91d236c6adfe737ac14dbf4be97b7dd4",
-        "byteLength": 4214,
-        "omittedCommandLines": 1
-      }
+      "byteLength": 4214,
+      "sha256": "8ddb1dc9c923c6610b1696e7c83dd83d91d236c6adfe737ac14dbf4be97b7dd4"
     },
     {
       "path": "diagnostics/q9-model-build-U8oCdQ/table-only-packed-diagnostic/summary.json",

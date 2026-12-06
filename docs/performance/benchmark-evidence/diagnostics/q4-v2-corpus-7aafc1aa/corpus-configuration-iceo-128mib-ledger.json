@@ -66,7 +66,7 @@
           "limit": "off",
           "proofRun": false,
           "prepareExit": 1,
-          "error": "Command failed during prepare.",
+          "error": "Command failed: C:\\Program Files\\nodejs\\node.exe C:/Program Files/nodejs/node_modules/npm/bin/npm-cli.js run --silent compare:java-js -- prepare --suite paired-corpus --packed --subject-commit ce54969b3300fa3ffee72a5878b489a3134cca65 --cache C:\\Users\\maksy\\AppData\\Local\\OwlAPI\\load-performance-evidence-diagnostics\\q4-v2-corpus-7aafc1aa\\cache --maven-directory C:\\Users\\maksy\\AppData\\Local\\OwlAPI\\uo-released-oracle-261127\\cache\\maven --java-home C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot --java-selection 25.0.5+1.2 --input obo-omit-entity-free --attempt q4v3-npm-1a24ae45df1-a6925a75-6a2a-4caf-8305-f7427dc1f213-obo-omit-entity-free-standard --measure structure,behavior,performance --envelope standard --load-clock source-through",
           "source": "selection-npm-resumed-1a24ae45df1-a6925a75-6a2a-4caf-8305-f7427dc1f213-results.jsonl"
         },
         "retry": {
@@ -152,7 +152,7 @@
               "status": "unassessed"
             }
           },
-          "error": "Command failed during verify.",
+          "error": "Command failed: C:\\Program Files\\nodejs\\node.exe C:/Program Files/nodejs/node_modules/npm/bin/npm-cli.js run --silent compare:java-js -- verify --suite paired-corpus --packed --subject-commit ce54969b3300fa3ffee72a5878b489a3134cca65 --cache C:\\Users\\maksy\\AppData\\Local\\OwlAPI\\load-performance-evidence-diagnostics\\q4-v2-corpus-7aafc1aa\\cache --maven-directory C:\\Users\\maksy\\AppData\\Local\\OwlAPI\\uo-released-oracle-261127\\cache\\maven --java-home C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot --java-selection 25.0.5+1.2 --input obo-omit-entity-free --attempt q4v3-npm-1a24b11e533-de5e017f-2a46-476c-83d6-259141b99edf-obo-omit-entity-free-standard --measure structure,behavior,performance --envelope standard --load-clock source-through-",
           "source": "selection-npm-resumed-1a24b11e533-de5e017f-2a46-476c-83d6-259141b99edf-results.jsonl"
         }
       }

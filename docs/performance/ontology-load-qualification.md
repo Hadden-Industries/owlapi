@@ -182,7 +182,8 @@ All 212 assessed standard cold working-set comparisons are within budget.
 The remaining 144 standard configurations have unassessed working-set verdicts.
 The blocked group includes partial comparison results with retained evidence.
 Missing counts configurations without a retained disposition.
-The full ledger is [`corpus-configuration-stitched-ledger.json`](benchmark-evidence/diagnostics/q4-v2-corpus-7aafc1aa/corpus-configuration-stitched-ledger.json), at SHA-256 `526c22e8ab721515601ff14553278bbe70e6a55cd5c9d96749deaf23f2ca8d8f`.
+The full ledger is [`corpus-configuration-stitched-ledger.json`](benchmark-evidence/diagnostics/q4-v2-corpus-7aafc1aa/corpus-configuration-stitched-ledger.json), at SHA-256 `6752d9313fc4200d0fd584f863400d45ba84448accccc6f0c3f80e1ad549d2a2`.
+The ledger records 750-character command excerpts for the original `prepare` error and the `verify` retry error.
 The replay completed with zero evidence errors.
 
 OMIT’s first preparation recorded a missing Java scratch directory.
@@ -290,7 +291,7 @@ The two Normative v1 cases used the same pinned witness and matched Java in the 
 
 The refreshed corpus ledger records 214 matched, 92 refused, 34 non-equivalent and 16 blocked standard configurations, with zero missing.
 Replaying the refresh verified the other 352 standard rows and all 16 supplemental rows against the historical ledger.
-The refreshed ledger is [`corpus-configuration-iceo-128mib-ledger.json`](benchmark-evidence/diagnostics/q4-v2-corpus-7aafc1aa/corpus-configuration-iceo-128mib-ledger.json), at SHA-256 `1741f8985cc3d9c71b0cc36b7f61b5eeb92fcc995480e835e8845c8e1891431d`.
+The refreshed ledger is [`corpus-configuration-iceo-128mib-ledger.json`](benchmark-evidence/diagnostics/q4-v2-corpus-7aafc1aa/corpus-configuration-iceo-128mib-ledger.json), at SHA-256 `1ec2fa02ccdeac1a8b9e5aca8b1cfd3ca12f2d9919b88a8b763efdd237cace8e`.
 
 ## Local consumer qualification
 
@@ -597,7 +598,7 @@ Both profiles of `factory.entities` passed untimed semantic verification for the
 The reconciled index is [`q9-model-build-f01b2ef0/direct-candidate-matrix.json`](benchmark-evidence/diagnostics/q9-model-build-f01b2ef0/direct-candidate-matrix.json) at SHA-256 `5d936fc64d6c8c2c80b0d30fb484556361a146559a0bd3957a55cf8df8cc099a`.
 
 The sparse-ordinal regression and 410 targeted tests across 19 suites passed from the clean signed `99cad8a2` checkout.
-The receipt [`q9-model-build-U8oCdQ/signed-tests-4j36YP/targeted-tests.json`](benchmark-evidence/diagnostics/q9-model-build-U8oCdQ/signed-tests-4j36YP/targeted-tests.json) at SHA-256 `497b9334f4ff80cced9778ed77565a627897bdb304f5c60565b4115fbe9e5db4` binds the run to that Git tree and its test inputs.
+The receipt [`q9-model-build-U8oCdQ/signed-tests-4j36YP/targeted-tests.json`](benchmark-evidence/diagnostics/q9-model-build-U8oCdQ/signed-tests-4j36YP/targeted-tests.json) at SHA-256 `8ddb1dc9c923c6610b1696e7c83dd83d91d236c6adfe737ac14dbf4be97b7dd4` binds the run to that Git tree, its test inputs, and the complete Jest argument list.
 
 The same package passed seven offline tests when installed as `@hadden-industries/owlapi`, and nine real-browser checks across Chromium, Firefox and WebKit.
 The consumer receipts bind the packed package to each check.

@@ -3,7 +3,7 @@
 [Qualification evidence](../ontology-load-qualification.md) · [Manifest](manifest.json)
 
 The manifest gives each file's bundle-relative path, byte length, and SHA-256.
-A `source` entry records the original byte identity for a reformatted receipt or a receipt with captured process invocations omitted.
+A `source` entry records the original byte identity when the stored receipt differs from the capture.
 The Git copies preserve the recorded paths, measurements, outcomes, and workload identities.
 
 Paths inside receipts describe the original capture locations.
@@ -23,6 +23,18 @@ PowerShell capture wrappers should append a literal LF to each record.
 $encoding = [Text.UTF8Encoding]::new($false)
 [IO.File]::AppendAllText($results, $record + "`n", $encoding)
 ```
+
+## Captured commands
+
+This archive retains the benchmark and test commands and local paths approved by the repository owner.
+Review arguments before adding new public evidence, omit sensitive values, and record each omission.
+The approval narrows the command-line restriction in the [planning record](../../plans/2026-12-01-ontology-load-performance-and-benchmark-evidence.md#verification-and-evidence-custody) for this archive.
+
+Both corpus ledgers record the same two 750-character command excerpts from the `prepare` and `verify` errors.
+[Historical corpus ledger](diagnostics/q4-v2-corpus-7aafc1aa/corpus-configuration-stitched-ledger.json) · [Refreshed corpus ledger](diagnostics/q4-v2-corpus-7aafc1aa/corpus-configuration-iceo-128mib-ledger.json)
+
+The test receipt preserves the complete argument list for the Jest run.
+[Targeted test receipt](diagnostics/q9-model-build-U8oCdQ/signed-tests-4j36YP/targeted-tests.json)
 
 ## Discarded and blocked trials
 
