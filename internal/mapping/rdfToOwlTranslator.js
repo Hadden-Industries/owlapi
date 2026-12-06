@@ -655,6 +655,7 @@ class RdfGraphInterpreter {
   #annotationPropertyIris = new Set(BUILT_IN_ANNOTATION_PROPERTIES);
   #implicitAnnotationDomainIris;
   #axiomReifications = new Map();
+  #axiomReificationPredicates;
   #detachedSubclassRestrictions = new Map();
   #reifiedSelfSubclasses;
   #repeatedClassExpressionReifications = new Map();
@@ -2828,10 +2829,12 @@ class RdfGraphInterpreter {
         }
       }
       this.#reificationNodes.add(nodeKey);
-      const index =
-        currentQuad.object.value === OWL_VOCABULARY.Axiom
-          ? this.#axiomReifications
-          : this.#annotationReifications;
+      const isAxiom = currentQuad.object.value === OWL_VOCABULARY.Axiom;
+      const index = isAxiom
+        ? this.#axiomReifications
+        : this.#annotationReifications;
+      if (isAxiom)
+        (this.#axiomReificationPredicates ??= new Set()).add(predicate);
       const nodes = index.get(key) || [];
       nodes.push(currentQuad.subject);
       index.set(key, nodes);
@@ -3039,7 +3042,7 @@ class RdfGraphInterpreter {
   #axiomReificationNodes(baseQuad) {
     if (
       !this.#configuration.loadAnnotationAxioms ||
-      this.#axiomReifications.size === 0
+      !this.#axiomReificationPredicates?.has(baseQuad.predicate.value)
     ) {
       return [];
     }
