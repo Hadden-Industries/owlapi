@@ -870,11 +870,12 @@ export function comparisonCases(request, catalogue = comparisonCatalogue) {
             : {}),
           ...profile,
         };
+        const caseId = comparisonIdentity(definition);
         const functionalWitnessLimit = pairedCorpus
-          ? iceoCorpusWitnessLimit(input, definition)
+          ? iceoCorpusWitnessLimit(caseId, input, definition)
           : undefined;
         return {
-          caseId: comparisonIdentity(definition),
+          caseId,
           definition,
           input,
           imports,

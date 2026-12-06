@@ -53,6 +53,7 @@ import {
   sha256,
   isRetryableStrictRefusal,
 } from "./comparison-evidence.mjs";
+import { assertFunctionalWitnessObservation } from "./comparison-functional-witness.mjs";
 import {
   admitPinnedSourceClasspath,
   admitReleasedClasspath,
@@ -2467,14 +2468,11 @@ async function verifyComparison(entries, measurements, options) {
           measurements.includes("performance"))
           ? functionalWitnessLimit
           : undefined;
-      if (
-        js.functional?.maxOutputBytes !== expectedWitnessLimit ||
-        (expectedWitnessLimit !== undefined &&
-          js.functional?.artifact?.byteLength > expectedWitnessLimit)
-      )
-        throw Error(
-          "The Functional witness differs from the corpus output allowance",
-        );
+      assertFunctionalWitnessObservation(
+        js.functional,
+        expectedWitnessLimit,
+        native.structure?.status === "match",
+      );
       await verifyWorkerArtifacts(caseDirectory, js, native);
       const performance = measurements.includes("performance")
         ? await readEvidence(

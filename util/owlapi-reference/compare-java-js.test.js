@@ -12,7 +12,10 @@ import {
   runComparison,
 } from "./compare-java-js.mjs";
 import { matchingPilotHost } from "./comparison-campaign.mjs";
-import { iceoCorpusWitnessLimit } from "./comparison-functional-witness.mjs";
+import {
+  assertFunctionalWitnessObservation,
+  iceoCorpusWitnessLimit,
+} from "./comparison-functional-witness.mjs";
 
 import {
   bindLinuxBehaviorBaseline,
@@ -116,12 +119,16 @@ test("the pinned ICEO corpus grants the larger witness only to its Normative v1 
       bytes: 128 * 1024 ** 2,
     },
   ]);
-  const [{ definition, input }] = covered;
+  const [{ caseId, definition, input }] = covered;
   expect(
-    iceoCorpusWitnessLimit({ ...input, sha256: "0".repeat(64) }, definition),
+    iceoCorpusWitnessLimit(
+      caseId,
+      { ...input, sha256: "0".repeat(64) },
+      definition,
+    ),
   ).toBeUndefined();
   expect(
-    iceoCorpusWitnessLimit(input, { ...definition, imports: [input] }),
+    iceoCorpusWitnessLimit(caseId, input, { ...definition, imports: [input] }),
   ).toBeUndefined();
   const [outsideCorpus] = comparisonCases({
     input: ["obo-iceo"],
@@ -129,6 +136,57 @@ test("the pinned ICEO corpus grants the larger witness only to its Normative v1 
     parsingMode: "compatible",
   });
   expect(outsideCorpus).not.toHaveProperty("functionalWitnessLimit");
+  const catalogue = {
+    ...comparisonCatalogue,
+    fixtures: comparisonCatalogue.fixtures.map((fixture) =>
+      fixture.id === "obo-iceo"
+        ? {
+            ...fixture,
+            verification: {
+              ...fixture.verification,
+              compareMappedModels: true,
+            },
+          }
+        : fixture,
+    ),
+  };
+  const variants = comparisonCases(
+    {
+      suite: "paired-corpus",
+      input: ["obo-iceo"],
+    },
+    catalogue,
+  );
+  expect(
+    variants.every((entry) => entry.functionalWitnessLimit === undefined),
+  ).toBe(true);
+});
+
+test("a matched ICEO observation requires the exact completed Functional witness within its cap", () => {
+  const limit = 128 * 1024 ** 2;
+  const witness = {
+    status: "completed",
+    maxOutputBytes: limit,
+    artifact: { name: "js-model.ofn", byteLength: 60_935_736 },
+  };
+  expect(() =>
+    assertFunctionalWitnessObservation(witness, limit, true),
+  ).not.toThrow();
+  for (const invalid of [
+    { ...witness, artifact: { ...witness.artifact, name: "js-load.json" } },
+    { ...witness, artifact: { ...witness.artifact, byteLength: limit + 1 } },
+    { status: "failed", maxOutputBytes: limit },
+  ])
+    expect(() =>
+      assertFunctionalWitnessObservation(invalid, limit, true),
+    ).toThrow(/bounded Java input/u);
+  expect(() =>
+    assertFunctionalWitnessObservation(
+      { status: "failed", maxOutputBytes: limit },
+      limit,
+      false,
+    ),
+  ).not.toThrow();
 });
 
 test("native host, worker roster and collector gaps govern timing eligibility", () => {

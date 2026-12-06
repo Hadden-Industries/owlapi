@@ -1026,7 +1026,8 @@ async function observe(request, directory) {
     if (limit !== undefined) {
       if (
         request.input !== request.document.id ||
-        limit !== iceoCorpusWitnessLimit(request.document, request)
+        limit !==
+          iceoCorpusWitnessLimit(request.caseId, request.document, request)
       )
         throw Error(
           "The requested output limit is outside the ICEO corpus case",
