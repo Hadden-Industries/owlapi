@@ -3,12 +3,13 @@
 The accepted implementation plan governs these observations.
 The released Java oracle is OWLAPI 5.5.1.
 The local runs use the Node 26.14.0, npm 12.2.3 and Temurin 25.0.5.1+2 selections pinned by the repository.
-[Implementation plan](../plans/2026-12-01-ontology-load-performance-and-benchmark-evidence.md)
+[Implementation plan](../plans/2026-12-01-ontology-load-performance-and-benchmark-evidence.md) · [Benchmark evidence bundle](benchmark-evidence/README.md)
 
 The optimized subject in the reserved comparisons, corpus baseline, repeat UO profiles and ICEO rerun is the tarball built from signed product commit `998ef9e317ff6261968fefebf0960f66e9ff771a`.
 Its SHA-256 is `9b87ff7554d7d3558b7650968bbc4e783ebc5a905fdc0e8b495dca01207a5eda`.
 The local consumer checks exercised the same tarball.
 Each attempt also binds its own campaign revision and measurement code.
+The [bundle manifest](benchmark-evidence/manifest.json) links the Git copies and records the original digests for reformatted receipts.
 
 ## Previous tuning trials
 
@@ -110,24 +111,27 @@ The UO Extended pilots planned three JS/JS A/B blocks and nineteen JS/Java confi
 The UO Core pilots completed all 32 planned workers each.
 At the 0.03 minimum log effect, Core’s JS/JS and JS/Java pilots requested 577 and 133 blocks, respectively, beyond the declared cap of 20.
 The four-block cross-engine control supplies the descriptive Core observation.
+[Core pilot transcript](benchmark-evidence/diagnostics/q4-primary-5888f2c3-51c5-4ae0-8902-d0888e0fa04a/primary-results.jsonl)
 
 These first attempts used the measured harness at `1d282149ab23df25b8cc89ebcd6e7e83de5e4de7`.
 Their background estimates use the original poll markers, elapsed time between the CPU read midpoints, and the recorded unlimited activity policy.
-The independent verification receipts for the two first UO Extended experiments are `independent-verification.json` in the following attempt directories under `.release/java-js-comparison/runs/`.
+The verification receipts cover the first two UO Extended experiments.
 
-| Attempt                                                       | Verification receipt SHA-256                                       |
-| ------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `q4-universal-ontology-extended-js-js-confirm-b33a04d70c88`   | `69c49b6c880f7aa5a12550a8dc7c25a51e9e94f226b9c8857493401a0b90f017` |
-| `q4-universal-ontology-extended-js-java-confirm-ed37aa0c1a14` | `9e4fdb905e84fa7eca49c8183ea8080162d45fac9f4a3b581b16e95dd1eed732` |
+| Attempt                                                                                                                                                                                | Verification receipt SHA-256                                       |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| [`q4-universal-ontology-extended-js-js-confirm-b33a04d70c88`](benchmark-evidence/campaign/q4-universal-ontology-extended-js-js-confirm-b33a04d70c88/independent-verification.json)     | `d7808b859ea980080c9e1dc05f1a439fe793428c963705fb35dbe598d788cff3` |
+| [`q4-universal-ontology-extended-js-java-confirm-ed37aa0c1a14`](benchmark-evidence/campaign/q4-universal-ontology-extended-js-java-confirm-ed37aa0c1a14/independent-verification.json) | `3cad21773303b25ce72dc05fb4084bf2fda2595dc03cd3b4f1337e79c8710609` |
 
 Two packed Gregorian control runs on the timestamped protocol at `79e804bb1aaca3e1419798196c2d6faafaac8113` independently verified matching structure and all 12 workers each.
 The `off` run covered nine CPU intervals, recorded a 483.2% peak on the one-core scale, and reached timing review.
 The numeric zero run also covered nine intervals, recorded a 626.2% peak, and received diagnostic status for exceeding its selected limit.
+[Off receipt](benchmark-evidence/campaign/q4v2-npm-7aafc1aa-w3c-time-gregorian-standard-proof-off/independent-verification.json) · [Zero-limit receipt](benchmark-evidence/campaign/q4v2-npm-7aafc1aa-w3c-time-gregorian-standard-proof-0/independent-verification.json)
 
 The signed interval repair at `ce54969b3300fa3ffee72a5878b489a3134cca65` records the bounds of failed CPU reads and accounts for the complete millisecond of each worker finish timestamp.
 The repeated packed Gregorian controls again matched and completed all 12 workers each.
 The `off` run reached timing review with a 274.1% peak.
 The zero-limit run recorded a 574.3% peak and retained its full set of diagnostic observations.
+[Off receipt](benchmark-evidence/campaign/q4v3-npm-7aafc1aa-w3c-time-gregorian-standard-proof-off/independent-verification.json) · [Zero-limit receipt](benchmark-evidence/campaign/q4v3-npm-7aafc1aa-w3c-time-gregorian-standard-proof-0/independent-verification.json)
 
 ## UO Extended with bounded CPU read timing
 
@@ -143,12 +147,12 @@ Both confirmations completed the full rosters, matched their offline models and 
 
 The JS/JS estimate is a 13.8% reduction in warm source-through-load time.
 The verified cross-engine interval is entirely above the 2.00× aim.
-The independent verification files are in the following attempt directories under `.release/java-js-comparison/runs/`.
+The verification receipts cover both repeat comparisons.
 
-| Attempt                                                         | Verification receipt SHA-256                                       |
-| --------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `q4v4-universal-ontology-extended-js-js-confirm-6ecf0f7e4b4b`   | `4ad415e65a7340a0438842447c852b0741fa8e998010eb48f02ca8e29c7decd4` |
-| `q4v4-universal-ontology-extended-js-java-confirm-8eef9a54de9f` | `880fd44544f9d07b4f97de720e0a548beb92555ecd0272acb933ea9f95d95ea0` |
+| Attempt                                                                                                                                                                                    | Verification receipt SHA-256                                       |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| [`q4v4-universal-ontology-extended-js-js-confirm-6ecf0f7e4b4b`](benchmark-evidence/campaign/q4v4-universal-ontology-extended-js-js-confirm-6ecf0f7e4b4b/independent-verification.json)     | `c1217e5cca3709b93d8969b1b9be73d6f1ff1379779bfc35722ae3ca4a013bcd` |
+| [`q4v4-universal-ontology-extended-js-java-confirm-8eef9a54de9f`](benchmark-evidence/campaign/q4v4-universal-ontology-extended-js-java-confirm-8eef9a54de9f/independent-verification.json) | `c2f861144d3140e4cc67d673dd718842fb238bae5d34cf5823aae2a0d724e675` |
 
 ## Frozen corpus baseline
 
@@ -178,7 +182,7 @@ All 212 assessed standard cold working-set comparisons are within budget.
 The remaining 144 standard configurations have unassessed working-set verdicts.
 The blocked group includes partial comparison results with retained evidence.
 Missing counts configurations without a retained disposition.
-The full ledger is `corpus-configuration-stitched-ledger.json` in the local `q4-v2-corpus-7aafc1aa` diagnostics directory, at SHA-256 `6752d9313fc4200d0fd584f863400d45ba84448accccc6f0c3f80e1ad549d2a2`.
+The full ledger is [`corpus-configuration-stitched-ledger.json`](benchmark-evidence/diagnostics/q4-v2-corpus-7aafc1aa/corpus-configuration-stitched-ledger.json), at SHA-256 `526c22e8ab721515601ff14553278bbe70e6a55cd5c9d96749deaf23f2ca8d8f`.
 The replay completed with zero evidence errors.
 
 OMIT’s first preparation recorded a missing Java scratch directory.
@@ -237,13 +241,12 @@ The profiler also resolves hoisted dependencies into their own families, includi
 
 The repeat packed UO Extended and Core profiles on the optimized product measured four iterations per profile.
 Both roots and profiles matched their uninstrumented closure controls with zero network attempts.
-The profile digest is `3b0943e3be33baaa57a3de5177df3ea6d9cc0f96ea08aa2892b05c84e15d9306`.
-The profile is `profile-uo-primary.json` in the local `q4-v2-corpus-7aafc1aa` evidence directory.
+The [`profile-uo-primary.json`](benchmark-evidence/diagnostics/q4-v2-corpus-7aafc1aa/profile-uo-primary.json) receipt has SHA-256 `2ad97f55965df44f7074de3a556c7c5018df115494f62e811c0d4f4ce40d5b92`.
 
 Native Java Flight Recorder diagnostics reused the pinned source-through-load requests for UO Extended, UO Core and ICEO, with confirmed root axiom counts and zero network attempts.
 They retained 96, 83 and 731 main-thread samples inside the outer public load windows, respectively.
-The profile summaries and native recordings are in `jfr-native-7aae886c-9e99-4ede-9608-72aca5a5c388` in the same diagnostics directory.
-The summary digest is `d034e71a16f544f17286fa9289df187109c4483fc3091456e6fe949b635f5a2b`.
+The [`profile-summary.json`](benchmark-evidence/diagnostics/q4-v2-corpus-7aafc1aa/jfr-native-7aae886c-9e99-4ede-9608-72aca5a5c388/profile-summary.json) receipt has SHA-256 `d034e71a16f544f17286fa9289df187109c4483fc3091456e6fe949b635f5a2b`.
+The native recordings are in the retained `jfr-native-7aae886c-9e99-4ede-9608-72aca5a5c388` diagnostics directory.
 
 The first installed ICEO diagnostic reached the post-load closure check and recorded a typed refusal at the 32 MiB Functional Syntax output limit.
 The rerun completed on the packed product with the ICEO-specific limit of 128 MiB for the Normative v1 closure witness in both profiling arms.
@@ -251,7 +254,7 @@ The Java-compatible profile used its unrestricted writer setting in both arms.
 Each profile reported 366,115 axioms and zero network attempts.
 The profiled and control closure digests matched within each profile.
 Repeat the packed profiling case with `--only obo-iceo --iceo-witness-output-mib 128 --samples 1`.
-The retained diagnostic profile has SHA-256 `92d88596571d537f574c4e96461641e96a135d6be7a450eac8d5f31fdd931a76` and is in `iceo-witness-128mib-20261206T052225499Z/profile.json` under the local OwlAPI load diagnostics directory.
+The [ICEO diagnostic profile](benchmark-evidence/diagnostics/iceo-witness-128mib-20261206T052225499Z/profile.json) has SHA-256 `43a5355a03145693ceaf63ec006bce51fa9dac9b57f7aa3c4663d1a9a463fc26`.
 The initial four-configuration ICEO baseline completed all 20 workers.
 Both Java-compatible configurations matched the released Java oracle and had cold peak working-set ratios of 0.517× and 0.457×.
 The Normative v1 loads completed in both parsing modes, with structural witnesses blocked at the corpus writer’s 32 MiB output limit.
@@ -270,10 +273,10 @@ Both offline packed reruns verified matching structures against released Java, w
 Each completed all eight workers at the predeclared `off` activity setting.
 Both wrote a 60,935,736-byte witness at SHA-256 `90b3c8b397a900434a01fac4ef9ed2db7df76e9a51d9d778596cbe95b06b2908`.
 
-| Normative v1 parsing mode | Cold JS / Java working set | Attempt                                     | Independent verification SHA-256                                   |
-| ------------------------- | -------------------------: | ------------------------------------------- | ------------------------------------------------------------------ |
-| Compatible                |                     0.489× | `q6-iceo-normative-compatible-6d8ecbb912ec` | `9e44da1a4aaf57ab5e7a503d3e8488e8d6ab6faa49dc995ce162ffe8473a7c50` |
-| Strict                    |                     0.451× | `q6-iceo-normative-strict-97866d744322`     | `65c35ba7be3180e17cc415719ee27f729857c81b4ad4e7c9696d6c1ea1ed98ee` |
+| Normative v1 parsing mode | Cold JS / Java working set | Attempt                                                                                                                                            | Independent verification SHA-256                                   |
+| ------------------------- | -------------------------: | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Compatible                |                     0.489× | [`q6-iceo-normative-compatible-6d8ecbb912ec`](benchmark-evidence/campaign/q6-iceo-normative-compatible-6d8ecbb912ec/independent-verification.json) | `86cc4ac922efe7dbbcad7cac8cb7dfff14e5e1b1d24d6757c91b6f785aa9ce4b` |
+| Strict                    |                     0.451× | [`q6-iceo-normative-strict-97866d744322`](benchmark-evidence/campaign/q6-iceo-normative-strict-97866d744322/independent-verification.json)         | `92d6fbed941d38774b24542d8ed479b7ecb65872639287f170bef40746bb6c91` |
 
 These are unbalanced timing observations on the same packed product as the original ICEO baseline.
 The cold working sets satisfy the 2.00× budget.
@@ -281,13 +284,13 @@ The historical corpus ledger retains the original blocked receipts and their mod
 
 The complete ICEO selection `q6-iceo-report-f1c74bf69b2f` independently verified all four configurations and all 20 workers after the case and witness identity checks were tightened.
 It used harness commit `3d74a6af08ed3cb6cb2db1178520f0096e931d23` and one shared native Java series.
-Its independent verification has SHA-256 `9dd267d0f898174e1c0f4de906a1d0cf8f289ed0b060c917255316333049e181`.
+Its [independent verification](benchmark-evidence/campaign/q6-iceo-report-f1c74bf69b2f/independent-verification.json) has SHA-256 `a6f007a23ade764b96c19e289d84c6513195e17b1a8c457698ad7b246188f8aa`.
 All four cold working-set ratios were between 0.376× and 0.412×.
 The two Normative v1 cases used the same pinned witness and matched Java in the combined run.
 
 The refreshed corpus ledger records 214 matched, 92 refused, 34 non-equivalent and 16 blocked standard configurations, with zero missing.
 Replaying the refresh verified the other 352 standard rows and all 16 supplemental rows against the historical ledger.
-The refreshed ledger is `corpus-configuration-iceo-128mib-ledger.json` in the local `q4-v2-corpus-7aafc1aa` diagnostics directory, at SHA-256 `1ec2fa02ccdeac1a8b9e5aca8b1cfd3ca12f2d9919b88a8b763efdd237cace8e`.
+The refreshed ledger is [`corpus-configuration-iceo-128mib-ledger.json`](benchmark-evidence/diagnostics/q4-v2-corpus-7aafc1aa/corpus-configuration-iceo-128mib-ledger.json), at SHA-256 `1741f8985cc3d9c71b0cc36b7f61b5eeb92fcc995480e835e8845c8e1891431d`.
 
 ## Local consumer qualification
 
@@ -296,7 +299,7 @@ Seven installed npm-alias contract checks passed on the same tarball, covering s
 These results identify the exercised local installation.
 A fresh offline installation of the same tarball under `@hadden-industries/owlapi` passed the seven scoped consumer checks.
 It used Node 26.14.0 and npm 12.2.3.
-The local scoped proof `scoped-consumer-T8f1VQ/local-scoped-verification.json` in the `q6-iceo-corpus-witness-128mib-i0UP1m` diagnostics directory has SHA-256 `db9c70b6d4cc2be680214a403b1c2805e20c4673b84160e9e06926856c8633c1`.
+The local scoped proof [`scoped-consumer-T8f1VQ/local-scoped-verification.json`](benchmark-evidence/diagnostics/q6-iceo-corpus-witness-128mib-i0UP1m/scoped-consumer-T8f1VQ/local-scoped-verification.json) has SHA-256 `db9c70b6d4cc2be680214a403b1c2805e20c4673b84160e9e06926856c8633c1`.
 The audited release qualification remains open.
 
 ## Report and release evidence
@@ -346,29 +349,29 @@ The token transcripts, pending counts, prepared bytes, literal traces and metada
 | ICEO                          |                                  892,107 → 369 |                            1,142 → 571 |
 
 The token probe compared source revisions `bb8c8b14` and `ab867764`.
-The token probe record is `token-fragments-v2.json` at SHA-256 `958ad92cf4ca16b52de162894377552cb63cc93757fd687ad7813cd17db1a2ad` in the local `q8-xml-token-chunks-RCsfdW` diagnostics directory.
+The token probe record is [`token-fragments-v2.json`](benchmark-evidence/diagnostics/q8-xml-token-chunks-RCsfdW/token-fragments-v2.json) at SHA-256 `958ad92cf4ca16b52de162894377552cb63cc93757fd687ad7813cd17db1a2ad`.
 The tokenizer at `bb8c8b14` and the tokenizer extracted from the retained `998ef9e3` package used in the guarded comparison have identical bytes at SHA-256 `294adcf70499f34c4534609e23b89b8a47e975a9e5b21eb76fc317449caadbea`.
 The initial preparation probe compared `ab867764` with `0cfeec47`, which refined `8c1bb6ab` to retain authored fragments only when provider text was rewritten.
-The initial preparation record is `preparation-joins-v2.json` at SHA-256 `7fb1db990f4d7bd266ace2cf574e6c9ddeeb66742a8a0e3e2389c6d7dada5e1a` in the same directory.
+The initial preparation record is [`preparation-joins-v2.json`](benchmark-evidence/diagnostics/q8-xml-token-chunks-RCsfdW/preparation-joins-v2.json) at SHA-256 `7fb1db990f4d7bd266ace2cf574e6c9ddeeb66742a8a0e3e2389c6d7dada5e1a`.
 New probes instrumented the preparation source extracted from the `ab867764`, `8c1bb6ab` and `bb0d6403` tarballs and reproduced the table’s join counts and output matches for both candidates.
 On the separate content entity that expands to several unchanged tokens, the preparation join counts were four for `ab867764`, three for `8c1bb6ab` and two for `bb0d6403`.
 
-| Compared package revisions | Receipt in the diagnostics directory                                         | SHA-256                                                            |
-| -------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `8c1bb6ab` / `ab867764`    | `packed-preparation-reprobe-WHAB20/guarded-candidate/preparation-joins.json` | `d4a37308ee7844c9eee1ee1867fffe5b761451f017b05072e6561cfcbe3dc26f` |
-| `bb0d6403` / `ab867764`    | `packed-preparation-reprobe-WHAB20/final-package/preparation-joins.json`     | `4f0a765ffb6ea5600be9d9586b245a771fe8176cb56a40f1de742d2f85e25bef` |
+| Compared package revisions | Receipt                                                                                                                                                                                                              | SHA-256                                                            |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `8c1bb6ab` / `ab867764`    | [`packed-preparation-reprobe-WHAB20/guarded-candidate/preparation-joins.json`](benchmark-evidence/diagnostics/q8-xml-token-chunks-RCsfdW/packed-preparation-reprobe-WHAB20/guarded-candidate/preparation-joins.json) | `d4a37308ee7844c9eee1ee1867fffe5b761451f017b05072e6561cfcbe3dc26f` |
+| `bb0d6403` / `ab867764`    | [`packed-preparation-reprobe-WHAB20/final-package/preparation-joins.json`](benchmark-evidence/diagnostics/q8-xml-token-chunks-RCsfdW/packed-preparation-reprobe-WHAB20/final-package/preparation-joins.json)         | `4f0a765ffb6ea5600be9d9586b245a771fe8176cb56a40f1de742d2f85e25bef` |
 
 V8 coverage compared the installed `0cfeec47` package at SHA-256 `150df275d52643bc71e1abdc73789e6bfd14bb2351d2e14550c891b13ee66743` with the final `bb0d6403` package identified above.
 Reification-key calls fell from 19,012 to 4,294 for UO Extended and from 13,936 to 3,297 for UO Core.
 Both produced the same axiom counts and independently matched Java on either side of the change.
-The coverage record is `structural-rechecks-pcXRTQ/reification-key-coverage.json` at SHA-256 `186080a6b27c8cf7820d4acaaafb051e47deeeb517af10c389f934325e29fdc0` in the same diagnostics directory.
+The coverage record is [`structural-rechecks-pcXRTQ/reification-key-coverage.json`](benchmark-evidence/diagnostics/q8-xml-token-chunks-RCsfdW/structural-rechecks-pcXRTQ/reification-key-coverage.json) at SHA-256 `186080a6b27c8cf7820d4acaaafb051e47deeeb517af10c389f934325e29fdc0`.
 
 ### Guarded measurements
 
 The first standard-envelope UO Extended control was refused at physical-memory admission with 7,008 MiB available against 10,240 MiB required for the Windows Job and reserve.
 The UO Core standard-envelope control was also refused at physical-memory admission.
 Neither run started a worker.
-The initial transcript is `primary-results.jsonl` in the same diagnostics directory at SHA-256 `4b2f01244938564b04ea20203e1744fdb1acc8a56634007d0918193c7a246955`.
+The initial transcript is [`primary-results.jsonl`](benchmark-evidence/diagnostics/q8-xml-token-chunks-RCsfdW/primary-results.jsonl) at SHA-256 `9c21e00cd1fa38e89f36cb9681bc5141ee0c47fe65a4cf37c5eb266bc50036f8`.
 The completed paired runs used the constrained-host envelope with 384 MiB heaps, performance-core mask `0xffff` and the predeclared `off` activity setting.
 All rows below independently matched structure and completed their planned workers.
 
@@ -399,15 +402,14 @@ CPU percentages are shares of one core summed across the monitored background ac
 | Final UO Extended control         |           33 / 33 |               44.8% |              105.5% |             7,426 MiB |
 | Final UO Core control             |           30 / 30 |               59.2% |              203.4% |             7,200 MiB |
 
-The `final-verification-MJz4DO/guarded-evidence-index.json` record binds each comparison to its native attempt, host observations and independent verification.
-Its SHA-256 is `107cdf4599e94c915aa91a96d57002201ab6247ece4c8547f54ec54c4c1db624` in the same diagnostics directory.
-The guarded transcripts are retained there with these SHA-256 values.
+The [`final-verification-MJz4DO/guarded-evidence-index.json`](benchmark-evidence/diagnostics/q8-xml-token-chunks-RCsfdW/final-verification-MJz4DO/guarded-evidence-index.json) record at SHA-256 `107cdf4599e94c915aa91a96d57002201ab6247ece4c8547f54ec54c4c1db624` binds each comparison to its native attempt, host observations and independent verification.
+The guarded transcripts have these SHA-256 values.
 
-| Guarded transcript                                         | SHA-256                                                            |
-| ---------------------------------------------------------- | ------------------------------------------------------------------ |
-| `paired-constrained-ou4J6w/primary-results.jsonl`          | `d29377ff74c6ea41e0cc370cbbe0e2650612e7c2952ff34d411e2da5e55f10d7` |
-| `prepared-chunks-constrained-adQ383/primary-results.jsonl` | `8b96272cdf2a5338a50f02025dc8571aa0998932e7ee28e07311c0e9cf379591` |
-| `final-constrained-jFpgB0/primary-results.jsonl`           | `a3bb0751a4b7ff2c02384448bfcf7de82d06833386acf2314551720665930d1c` |
+| Guarded transcript                                                                                                                                                               | SHA-256                                                            |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| [`paired-constrained-ou4J6w/primary-results.jsonl`](benchmark-evidence/diagnostics/q8-xml-token-chunks-RCsfdW/paired-constrained-ou4J6w/primary-results.jsonl)                   | `57aa4d12268e0254acdf04e48794bf5a52480ddb77f3429efaee59d65c554c33` |
+| [`prepared-chunks-constrained-adQ383/primary-results.jsonl`](benchmark-evidence/diagnostics/q8-xml-token-chunks-RCsfdW/prepared-chunks-constrained-adQ383/primary-results.jsonl) | `1fbe21d010ae3a8957e85f5ea3dd091d1edcf9bb6659b969e988b66e53f6090b` |
+| [`final-constrained-jFpgB0/primary-results.jsonl`](benchmark-evidence/diagnostics/q8-xml-token-chunks-RCsfdW/final-constrained-jFpgB0/primary-results.jsonl)                     | `bf2ac96db35398f609b89acbff4571890fb67da0a8f576da6caf474e52e165fc` |
 
 The last transcript in the table records the earlier four-block Extended control `q8-final-constrained-universal-ontology-extended-js-java-control-97d3bd81d65a` with the same package and envelope.
 It measured a warm source-through-load ratio of 2.096× Java (95% interval 1.832–2.398) and a cold working-set ratio of 0.558×.
@@ -425,22 +427,22 @@ The ratios below are medians and ranges of the observed block ratios.
 | UO Core     |                                0.968 |          0.917–0.989 |
 
 These are diagnostic measurements outside the reserved Windows Job.
-The full block observations are in `packed-ab-diagnostic/summary.json` at SHA-256 `37e13ad957bd4c6e5074943f08735ebd78e1dc263ce380487beaa62ee57677cf` in the same diagnostics directory.
+The full block observations are in [`packed-ab-diagnostic/summary.json`](benchmark-evidence/diagnostics/q8-xml-token-chunks-RCsfdW/packed-ab-diagnostic/summary.json) at SHA-256 `37e13ad957bd4c6e5074943f08735ebd78e1dc263ce380487beaa62ee57677cf`.
 
 ### Packed model and consumer checks
 
 The final package matched the Java structures for UO Extended, UO Core, Manchester, JSON-LD and GoodRelations in both profiles and parsing modes.
 Gregorian matched Java in both compatible cases.
 Its two strict cases returned the same `UNSUPPORTED_CONSTRUCT` refusals as the retained baseline.
-The `final-matrix-JvCJ5n/structural-results.jsonl` record lists all 24 configurations, their native attempt IDs and independent verification digests at SHA-256 `0aa7888f6036758208057dd5afa04c3732e18c18f59dd22487c3318a4108ba49` in the same diagnostics directory.
+The [`final-matrix-JvCJ5n/structural-results.jsonl`](benchmark-evidence/diagnostics/q8-xml-token-chunks-RCsfdW/final-matrix-JvCJ5n/structural-results.jsonl) record lists all 24 configurations, their native attempt IDs and independent verification digests at SHA-256 `577125b60199945b19287b0bd9d8ca79f558d076270cb522727bd1ffcb9f690a`.
 All four ICEO configurations matched again under the constrained envelope after the standard ICEO Job was refused for available memory.
-The combined ICEO structural verification is `q8-structure-optimized-iceo-e3ca134df266` at SHA-256 `9a73c3b8ee40dbd13250ba2d6eafe6a15f03fd437ce1cbab35d7b2e4fec93e2a`.
+The combined ICEO structural verification is [`q8-structure-optimized-iceo-e3ca134df266`](benchmark-evidence/campaign/q8-structure-optimized-iceo-e3ca134df266/independent-verification.json) at SHA-256 `2375870e0b559591ea3f4727a20c4995d201cb85502298a3ae888835b30fe7a0`.
 The 128 MiB Functional witness allowance was used by the two pinned Normative v1 ICEO cases.
 
 The same tarball passed seven offline tests when installed as `@hadden-industries/owlapi`.
 It also passed nine real-browser checks across Chromium, Firefox and WebKit for the bundler, worker and native import-map paths, using all 39 reviewed provider files.
-The scoped receipt is `scoped-consumer-OHFvZc/local-scoped-verification.json` at SHA-256 `831c374ca73fdec4be7be9020cf3f168bcf5e912c58c253ae1825b4df94b3bd6` in the same diagnostics directory.
-The browser receipt is `browser-optimizer-JUvriB/browser-proof.json` at SHA-256 `69c25ab35906e4e5feaaf0e239b7ebb7b21ea466f568c5b3d9f4934921416fcc` in the same directory.
+The scoped receipt is [`scoped-consumer-OHFvZc/local-scoped-verification.json`](benchmark-evidence/diagnostics/q8-xml-token-chunks-RCsfdW/scoped-consumer-OHFvZc/local-scoped-verification.json) at SHA-256 `831c374ca73fdec4be7be9020cf3f168bcf5e912c58c253ae1825b4df94b3bd6`.
+The browser receipt is [`browser-optimizer-JUvriB/browser-proof.json`](benchmark-evidence/diagnostics/q8-xml-token-chunks-RCsfdW/browser-optimizer-JUvriB/browser-proof.json) at SHA-256 `69c25ab35906e4e5feaaf0e239b7ebb7b21ea466f568c5b3d9f4934921416fcc`.
 
 ### Attribution after the first-party changes
 
@@ -457,27 +459,28 @@ The samples below cover the RDF/XML parser, saxes and xmlchars, the two IRI libr
 | ICEO        |        679 / 2,784 (24.4%) |     663 / 3,542 (18.7%) |
 
 The resolver itself accounted for 53 of the 833 UO Extended Java-compatible samples, and saxes for 106.
-The profile record is `optimized-profile-z1IOtr/summary.json` in the same diagnostics directory at SHA-256 `7526b8ca366085d9da3e19a19bd44bcd9069e22d28baf51a33f8fb3e107a8633`.
+The profile record is [`optimized-profile-z1IOtr/summary.json`](benchmark-evidence/diagnostics/q8-xml-token-chunks-RCsfdW/optimized-profile-z1IOtr/summary.json) at SHA-256 `32438cc787bef198788647357526228c318de92b5364e036628be35c28681343`.
 The record binds the worker reports to the packed tarball and installed dependency graph at SHA-256 `c1006452da6f24676393f9fcf9968fcce9f3ab09ef589e38db2747ccf7b4e0b2`.
 
 ### IRI resolver prototype
 
 The upstream patch candidate for `relative-to-absolute-iri@1.0.9` skips dot-segment removal for absolute paths that contain no `/.` sequence.
-The retained `relative-to-absolute-iri-1.0.9.fast-path.patch` in `q7-owner-readiness-bY3y5B` has SHA-256 `0df64d050e1c452e5a3530a838548eb02bc72cbd780b192556864205ac79230f`.
+The retained [`relative-to-absolute-iri-1.0.9.fast-path.patch`](benchmark-evidence/diagnostics/q7-owner-readiness-bY3y5B/relative-to-absolute-iri-1.0.9.fast-path.patch) has SHA-256 `0df64d050e1c452e5a3530a838548eb02bc72cbd780b192556864205ac79230f`.
 The original resolver replay matched outputs for 175,679 captured calls and the synthetic path and resolver cases.
+[Initial model checks](benchmark-evidence/diagnostics/q7-owner-readiness-bY3y5B/resolver-model-check/summary.json)
 
 Replaying the captured resolver calls in isolation gave prototype-to-stock median time ratios of 0.169 for UO Extended, 0.206 for UO Core and 0.201 for ICEO.
-The replay receipt is `q7-owner-readiness-bY3y5B/resolver-replay-v4/summary.json` at SHA-256 `7d5d5dc107a6fe8587baf8f594a3bb53388ec150b74c04fad09abaf8ec4add41` under the OwlAPI load diagnostics root.
+The replay receipt is [`q7-owner-readiness-bY3y5B/resolver-replay-v4/summary.json`](benchmark-evidence/diagnostics/q7-owner-readiness-bY3y5B/resolver-replay-v4/summary.json) at SHA-256 `7d5d5dc107a6fe8587baf8f594a3bb53388ec150b74c04fad09abaf8ec4add41`.
 
 An earlier whole-load diagnostic substituted the resolver in-process on the `3e55c424` installation with tarball SHA-256 `9b87ff7554d7d3558b7650968bbc4e783ebc5a905fdc0e8b495dca01207a5eda`.
 The Java-compatible UO Extended run used six alternating blocks with fresh 2,048 MiB Node workers, two warm-ups and five timed source-through-load observations per worker outside the reserved Job.
 Its median prototype-to-control block ratio was 0.913 (observed range 0.873–0.951).
-The timing receipt is `q7-owner-readiness-bY3y5B/uo-extended-loader-diagnostic/summary.json` at SHA-256 `b555aecc22a752e9d9dae9035904287c09b0c7fbec72538ed9a6cf3b83712765`.
+The timing receipt is [`q7-owner-readiness-bY3y5B/uo-extended-loader-diagnostic/summary.json`](benchmark-evidence/diagnostics/q7-owner-readiness-bY3y5B/uo-extended-loader-diagnostic/summary.json) at SHA-256 `b555aecc22a752e9d9dae9035904287c09b0c7fbec72538ed9a6cf3b83712765`.
 
 On the updated packed OwlAPI, Java-compatible load results, Functional Syntax witnesses and available direct-document models agreed across both arms for UO Extended, UO Core and ICEO, with zero network attempts.
 The timing replay substituted the resolver in-process and measured eight alternating blocks per primary workload on performance cores, with 384 MiB Node heaps, two warm-ups and five source-through-load samples per worker.
 The median prototype-to-control block ratio was 0.981 for UO Extended (observed range 0.951–1.034) and 0.929 for UO Core (0.864–0.997).
-The model and timing record is `optimized-resolver-v2-jNTRwB/summary.json` at SHA-256 `04d37e2125829da81b605eb8aab981591e7af175d2a13e5e9b0996d906064153` in the `q8-xml-token-chunks-RCsfdW` diagnostics directory.
+The model and timing record is [`optimized-resolver-v2-jNTRwB/summary.json`](benchmark-evidence/diagnostics/q8-xml-token-chunks-RCsfdW/optimized-resolver-v2-jNTRwB/summary.json) at SHA-256 `6b67cb834cbf9f842df0603b87fda6b2ee99093ba51cd05e203ee5945ae1a5c4`.
 The in-process replay supplies diagnostic evidence for a future installed comparison of the selected distribution.
 [RDF/XML delivery options](../adr/0016-rdfxml-performance-delivery.md)
 
@@ -485,7 +488,6 @@ The in-process replay supplies diagnostic evidence for a future installed compar
 
 The model-build package was packed from signed commit `fd2ea61b97a9bb39157dd2ea8a7ad648854762eb` at SHA-256 `6b694cb60c31eac982ac41390b8663b37b1e1f4c77a1c7bbb004b88af2ce5fdf`.
 The starting package was the retained `bb0d6403` tarball used for the previous packed comparisons.
-Receipt paths in this section are relative to the local OwlAPI load diagnostics root.
 
 ### Model-build work counts
 
@@ -497,7 +499,7 @@ This also covers a factory that returns the same native axiom instance several t
 The earlier `ad841112` guard required `isNativeGroundStructuralObject`.
 The Functional Syntax headroom probe on composite axioms recorded 4,114 membership calls in both arms.
 It used the `ad841112` manager source in the starting installation.
-The receipt is `q9-admission-counts-1796572906067/comparison.json` at SHA-256 `35a9f81aaf687843e38fd6d2b0d25113159bda5de95e2fbf2b39f04af7b615b6`.
+The receipt is [`q9-admission-counts-1796572906067/comparison.json`](benchmark-evidence/diagnostics/q9-admission-counts-1796572906067/comparison.json) at SHA-256 `35a9f81aaf687843e38fd6d2b0d25113159bda5de95e2fbf2b39f04af7b615b6`.
 
 The admission probe loaded the same inputs through the complete `bb0d6403` and `fd2ea61b` installations.
 It verified the installed entry point and five model and collection modules against the tarballs, compared ordered axiom and model digests, and counted admission calls in both behavior profiles.
@@ -512,24 +514,24 @@ The overflowing Functional Syntax case returned the same `maxAxioms` refusal and
 The probe preserved all call arguments and verified that each reuse request reached the dedicated helper on the final package.
 In each profile the helper received 4,114 calls for the headroom case, 4,112 in each limit case, and 43 for OWL/XML.
 The custom structural-key method kept the ordinary insertion path and received the same callbacks in each arm.
-The probe is `q9-exact-admission-forwarded-1796575350566/comparison.json` at SHA-256 `75bf6d76f54d67bd424984eb85eb16390557a7e1b4d48e4e0a68e68c7dc10bd4`.
+The probe is [`q9-exact-admission-forwarded-1796575350566/comparison.json`](benchmark-evidence/diagnostics/q9-exact-admission-forwarded-1796575350566/comparison.json) at SHA-256 `75bf6d76f54d67bd424984eb85eb16390557a7e1b4d48e4e0a68e68c7dc10bd4`.
 
 A separate probe loaded 32 occurrences of the same composite axiom instance from a custom factory using the actual packed subjects.
 The public load hashed that instance twice on `bb0d6403`, 33 times on `c59f65ec`, and twice on both `120e0086` and the final scoped package.
 All four loads returned the same axiom and retained its original instance.
-The record is `q9-model-build-U8oCdQ/recent-key-scoped-DSk4hl/cached-native-hashes.json` at SHA-256 `c35b0b0a429f4215e87bf3d9773cd3b1b2140ba52effbb0592c43a884e27d74d`.
+The record is [`q9-model-build-U8oCdQ/recent-key-scoped-DSk4hl/cached-native-hashes.json`](benchmark-evidence/diagnostics/q9-model-build-U8oCdQ/recent-key-scoped-DSk4hl/cached-native-hashes.json) at SHA-256 `c35b0b0a429f4215e87bf3d9773cd3b1b2140ba52effbb0592c43a884e27d74d`.
 
 ### Structural-hashing experiments
 
 The starting packed graph-load census saw 27,240 structural-key captures on UO Extended and 19,917 on UO Core.
 Every observed capture returned its original native value.
 The RDF/XML build path transferred the admitted axiom table and never entered the manager’s direct-axiom insertion routine on those loads.
-The retained census is `q9-model-build-U8oCdQ/graph-census-6N0jDc/census-both/summary.json` at SHA-256 `46a487d2724a5545c398f2cde0026f3ed954869b4f43781f55b0cd35f8ab01e9`.
+The retained census is [`q9-model-build-U8oCdQ/graph-census-6N0jDc/census-both/summary.json`](benchmark-evidence/diagnostics/q9-model-build-U8oCdQ/graph-census-6N0jDc/census-both/summary.json) at SHA-256 `cde7774be6cbc1b7c7683f6e9d1a97bfcde4efeb8b83473da232942f8dd3f1ce`.
 
 A string pre-scan and a simplified surrogate check each preserved the UO models in an in-process substitution of the starting package’s structural-hash module.
-Their model receipt is `q9-model-build-U8oCdQ/models-both/summary.json` at SHA-256 `e9bc58dd9b289e7199221d95d805cccd5da9526232026581fca386144fdca4d3`.
+Their model receipt is [`q9-model-build-U8oCdQ/models-both/summary.json`](benchmark-evidence/diagnostics/q9-model-build-U8oCdQ/models-both/summary.json) at SHA-256 `d7b66577004725f7481cf2c00302ea69c10fc9e06b4f8cfd572e2ff824faa99e`.
 
-The two edits were tested separately against `internal/collections/structuralHash.js` from the `bb0d6403` package.
+The [two edits](benchmark-evidence/diagnostics/q9-model-build-U8oCdQ/variants.mjs) were tested separately against `internal/collections/structuralHash.js` from the `bb0d6403` package.
 The escape pre-scan inserted this branch in `hashJsonString` immediately after `hash = mix(hash, 34);`.
 
 ```js
@@ -550,14 +552,14 @@ Ratios below one favor the variant.
 | Surrogate bit mask                        |                 1.037 (0.956–1.084) |             1.022 (0.925–1.055) |
 
 The results leave the existing hash algorithm in use.
-The raw block observations are in `q9-model-build-U8oCdQ/timing-both/summary.json` at SHA-256 `49065027149fa2a1147014885f6d35c6106949ec323cc52bdb7c03c7ceefe555`.
+The raw block observations are in [`q9-model-build-U8oCdQ/timing-both/summary.json`](benchmark-evidence/diagnostics/q9-model-build-U8oCdQ/timing-both/summary.json) at SHA-256 `80d1a6c7088343d218eea0a0cf07b67189feb08f13d5fc2d0c070a0949492b59`.
 
 ### Model-build timing and packed verification
 
 The constrained Windows Job needed 7,168 MiB of free RAM, including its reserve.
 The UO Extended baseline pilot and the `factory.entities` baseline run refused admission at 5,624 MiB and 5,826 MiB available respectively.
 The UO pilot declared background activity `off`, and neither attempt started a worker.
-The refusal index is `q9-model-build-f01b2ef0/baseline-matrix.json` under the OwlAPI load diagnostics root at SHA-256 `179d669654c101868e71bed1a8e7faab921215a1518c50a912407a4aa39f4f0e`.
+The refusal index is [`q9-model-build-f01b2ef0/baseline-matrix.json`](benchmark-evidence/diagnostics/q9-model-build-f01b2ef0/baseline-matrix.json) at SHA-256 `15ffc206496ca910959eba93babdd96fb7cac6ddbdf1b052d778bca8e1453864`.
 
 Two packed diagnostic replays compared the earlier general recent-slot check in `120e0086` with the starting and intermediate packages.
 
@@ -568,12 +570,12 @@ Two packed diagnostic replays compared the earlier general recent-slot check in 
 
 Both comparisons recorded higher median UO Core times.
 The follow-up confined the check to the direct-parser insertion route and restored the ordinary table insertion body used by the RDF path.
-The raw records are `q9-model-build-U8oCdQ/packed-ab-diagnostic/summary.json` at SHA-256 `196ad1e50108ee4ee0cc676aba7f55a474f5130e67bb3c6fe01847a2a8c08f15` and `q9-model-build-U8oCdQ/table-only-packed-diagnostic/summary.json` at SHA-256 `640b2995c5e7146136caaed095d32ea828fd9ab3cefe904165c717ef5d674fc6`.
+The raw records are [`q9-model-build-U8oCdQ/packed-ab-diagnostic/summary.json`](benchmark-evidence/diagnostics/q9-model-build-U8oCdQ/packed-ab-diagnostic/summary.json) at SHA-256 `196ad1e50108ee4ee0cc676aba7f55a474f5130e67bb3c6fe01847a2a8c08f15` and [`q9-model-build-U8oCdQ/table-only-packed-diagnostic/summary.json`](benchmark-evidence/diagnostics/q9-model-build-U8oCdQ/table-only-packed-diagnostic/summary.json) at SHA-256 `640b2995c5e7146136caaed095d32ea828fd9ab3cefe904165c717ef5d674fc6`.
 
 The final scoped tarball and `bb0d6403` were replayed on performance cores outside the reserved Job.
 Each primary workload ran eight alternating blocks with fresh 384 MiB Node workers, two warm-ups and five timed source-through-load observations per worker.
 The scoped-to-starting median block ratio was 1.013 for UO Extended (observed range 0.927–1.084) and 0.982 for UO Core (0.936–1.078).
-The diagnostic block observations are in `q9-model-build-U8oCdQ/scoped-packed-diagnostic/summary.json` at SHA-256 `0cbf0ffb8a7b0ebd8871245ab7cbda46c73b93c82fc754f72f5f5f043d86c161`.
+The diagnostic block observations are in [`q9-model-build-U8oCdQ/scoped-packed-diagnostic/summary.json`](benchmark-evidence/diagnostics/q9-model-build-U8oCdQ/scoped-packed-diagnostic/summary.json) at SHA-256 `0cbf0ffb8a7b0ebd8871245ab7cbda46c73b93c82fc754f72f5f5f043d86c161`.
 
 The Functional Syntax diagnostics compared two packed candidates with `bb0d6403` on the same resident input with 4,096 unique axioms.
 Each replay used 16 fresh workers in eight alternating blocks, with two warm-ups and five timed loads per worker.
@@ -585,25 +587,25 @@ The ordered models matched across separate model-check workers in both replays.
 | General recent-slot check at `120e0086` |                                       0.950 (0.900–1.051) |                  17.671 / 17.048 ms |
 | Scoped recent-slot check at `fd2ea61b`  |                                       0.989 (0.914–1.074) |                  16.744 / 16.805 ms |
 
-The general check’s receipt is `q9-admission-counts-1796572906067-packed-timing/timing.json` under the OwlAPI load diagnostics root at SHA-256 `83b6a716a5a40945e0a753c8f8fe50b7b0626a3897a4525bbdf6743d3e555d09`.
-The scoped check’s receipt is `q9-admission-counts-1796572906067-packed-timing-fd2ea61b/timing.json` at SHA-256 `a87cfaf89842a413c44232398c75fe3abe8746c38654ec6fbe9959df87a6b924`.
+The general check’s receipt is [`q9-admission-counts-1796572906067-packed-timing/timing.json`](benchmark-evidence/diagnostics/q9-admission-counts-1796572906067-packed-timing/timing.json) at SHA-256 `83b6a716a5a40945e0a753c8f8fe50b7b0626a3897a4525bbdf6743d3e555d09`.
+The scoped check’s receipt is [`q9-admission-counts-1796572906067-packed-timing-fd2ea61b/timing.json`](benchmark-evidence/diagnostics/q9-admission-counts-1796572906067-packed-timing-fd2ea61b/timing.json) at SHA-256 `a87cfaf89842a413c44232398c75fe3abe8746c38654ec6fbe9959df87a6b924`.
 
 The final package matched released Java for both UO roots in Java-compatible mode and all four ICEO configurations.
 Manchester, JSON-LD and GoodRelations matched in both profiles and parsing modes.
 Both compatible Gregorian configurations matched, and the two strict Gregorian cases reproduced the baseline’s `UNSUPPORTED_CONSTRUCT` refusals.
 Both profiles of `factory.entities` passed untimed semantic verification for the exact starting and final packages.
-The reconciled index is `q9-model-build-f01b2ef0/direct-candidate-matrix.json` in the same diagnostics root at SHA-256 `f9ef9c2e3143f8ab15b88a97428df9a6e374046030bc3e0a65779e4b23235535`.
+The reconciled index is [`q9-model-build-f01b2ef0/direct-candidate-matrix.json`](benchmark-evidence/diagnostics/q9-model-build-f01b2ef0/direct-candidate-matrix.json) at SHA-256 `5d936fc64d6c8c2c80b0d30fb484556361a146559a0bd3957a55cf8df8cc099a`.
 
 The sparse-ordinal regression and 410 targeted tests across 19 suites passed from the clean signed `99cad8a2` checkout.
-The receipt `q9-model-build-U8oCdQ/signed-tests-4j36YP/targeted-tests.json` at SHA-256 `8ddb1dc9c923c6610b1696e7c83dd83d91d236c6adfe737ac14dbf4be97b7dd4` binds the run to that Git tree and its test inputs.
+The receipt [`q9-model-build-U8oCdQ/signed-tests-4j36YP/targeted-tests.json`](benchmark-evidence/diagnostics/q9-model-build-U8oCdQ/signed-tests-4j36YP/targeted-tests.json) at SHA-256 `497b9334f4ff80cced9778ed77565a627897bdb304f5c60565b4115fbe9e5db4` binds the run to that Git tree and its test inputs.
 
 The same package passed seven offline tests when installed as `@hadden-industries/owlapi`, and nine real-browser checks across Chromium, Firefox and WebKit.
-The receipts below are in `q9-model-build-U8oCdQ` in the same diagnostics root.
+The consumer receipts bind the packed package to each check.
 
-| Check                                           | Receipt                                                 | SHA-256                                                            |
-| ----------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------ |
-| Scoped installed consumer                       | `scoped-consumer-TRP1ee/local-scoped-verification.json` | `d59c69768e61b832ce88b78e8876dd9a8f3ab2e620fb150c2faa974b55ccdece` |
-| Bundled, import-map and worker browser coverage | `browser-optimizer-d3E3OQ/browser-proof.json`           | `fa2c8c74d796a94a30fabfef6d5c4fcb6fbeb6b872b832246a6829f91d9b68bf` |
+| Check                                           | Receipt                                                                                                                                                               | SHA-256                                                            |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Scoped installed consumer                       | [`scoped-consumer-TRP1ee/local-scoped-verification.json`](benchmark-evidence/diagnostics/q9-model-build-U8oCdQ/scoped-consumer-TRP1ee/local-scoped-verification.json) | `d59c69768e61b832ce88b78e8876dd9a8f3ab2e620fb150c2faa974b55ccdece` |
+| Bundled, import-map and worker browser coverage | [`browser-optimizer-d3E3OQ/browser-proof.json`](benchmark-evidence/diagnostics/q9-model-build-U8oCdQ/browser-optimizer-d3E3OQ/browser-proof.json)                     | `fa2c8c74d796a94a30fabfef6d5c4fcb6fbeb6b872b832246a6829f91d9b68bf` |
 
 ### Saxes attribute processing prototype
 
@@ -621,6 +623,6 @@ Eight direct SAX event and error parity cases also passed.
 
 The timing replay used eight alternating blocks per UO workload on performance cores, with 384 MiB Node heaps, two warm-ups and five observations per worker.
 It ran outside the reserved Windows Job.
-The model and allocation record is `summary.json` at SHA-256 `216f063cb33dc0f268186b5d7abfc8b4a74448bdc09ad8eb795bb19268cae438` in the `saxes-single-attribute-51fe9e74` diagnostics directory.
-The timing record is `packed-timing-8m8I4q/timing-saxes/summary.json` at SHA-256 `a8d3340a9680c02008a0d0581eb9c6bb7bc695abf29110a352aa1c7b0beec2d1` in the same directory.
+The model and allocation record is [`summary.json`](benchmark-evidence/diagnostics/saxes-single-attribute-51fe9e74/summary.json) at SHA-256 `216f063cb33dc0f268186b5d7abfc8b4a74448bdc09ad8eb795bb19268cae438`.
+The timing record is [`packed-timing-8m8I4q/timing-saxes/summary.json`](benchmark-evidence/diagnostics/saxes-single-attribute-51fe9e74/packed-timing-8m8I4q/timing-saxes/summary.json) at SHA-256 `b937bbe1418040e5a7b26d58d14bfdd0a7b4eb19643d9f1147f8dc9ac60104af`.
 [Parser delivery options](../adr/0016-rdfxml-performance-delivery.md)
