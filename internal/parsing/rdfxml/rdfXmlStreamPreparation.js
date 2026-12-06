@@ -357,6 +357,7 @@ export async function* prepareRdfXmlStream({
           : "The XML document has no root element",
       );
     const providerChunk = preparedParts ? output.join("") : preparedChunk;
+    preparedParts = undefined;
     return final && wrapped
       ? providerChunk + "</owlapiRdf:RDF>"
       : providerChunk;
