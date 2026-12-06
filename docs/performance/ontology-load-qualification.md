@@ -12,6 +12,9 @@ Each attempt also binds its own campaign revision and measurement code.
 
 ## Previous tuning trials
 
+The cumulative follow-on comparison started with `998ef9e3` and measured the XML preparation and RDF reconstruction changes at `bb0d6403`.
+The model-build trials started from `bb0d6403` and retained the scoped changes at `fd2ea61b`.
+
 - **Discarded string-hashing shortcuts.**
   The escape pre-scan and surrogate bit mask preserved both UO models.
   The diagnostic warm-load comparisons showed no consistent improvement.
@@ -26,9 +29,9 @@ Each attempt also binds its own campaign revision and measurement code.
   The retained revision `fd2ea61b` uses the check only for direct-parser admission.
   [Packed comparisons](#model-build-timing-and-packed-verification)
 - **Deferred single-offset row decoding.**
-  Computing the block and slot once inside `CompactRdfGraph.statementAt` passed small graph checks.
-  Windows memory admission blocked the paired timing trial.
-  The later packed profiles did not list `statementAt` among their highest-cost frames.
+  The plan records an earlier prototype that computed the block and slot once inside `CompactRdfGraph.statementAt` and passed small graph checks.
+  Windows memory admission blocked the paired timing trial with 3,017 MiB available against a 3,883 MiB floor.
+  The later packed profiles did not list `statementAt` among their highest-cost self or inclusive frames.
   The plan calls for reconsidering it when a profile shows material cost there.
   [Row-decode candidate](../plans/2026-12-01-ontology-load-performance-and-benchmark-evidence.md#slice-004--consolidate-translator-scans-and-bound-lookup-ordering) · [Packed profiles](#attribution-after-the-first-party-changes)
 - **Retained XML preparation changes.**
@@ -537,7 +540,9 @@ if (!/["\\\u0000-\u001f\ud800-\udfff]/u.test(text)) {
 
 The surrogate bit-mask variant replaced `(unit < 0xd800 || unit > 0xdfff)` with `(unit & 0xf800) !== 0xd800` within the same function.
 
-Six alternating blocks per variant and workload measured these diagnostic warm-load ratios.
+Six alternating blocks per variant and workload measured diagnostic warm source-through-load times.
+Each block ratio divides the variant’s median time by the starting package’s median time.
+Ratios below one favor the variant.
 
 | Hash variant                              | UO Extended median (observed range) | UO Core median (observed range) |
 | ----------------------------------------- | ----------------------------------: | ------------------------------: |
