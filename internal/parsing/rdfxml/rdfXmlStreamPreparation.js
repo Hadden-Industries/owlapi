@@ -289,7 +289,7 @@ export async function* prepareRdfXmlStream({
 
   async function prepareChunk(text, final = false) {
     output = [];
-    const preparedParts = [];
+    let preparedParts;
     for (const token of tokens.read(text, final)) {
       if (token.kind === "doctype") {
         if (rootSeen || prepareEntities)
@@ -304,13 +304,13 @@ export async function* prepareRdfXmlStream({
         tokens.setEntityNameLimit(entityPreparation.longestEntityName);
         const lines = token.text.replace(/[^\r\n]/gu, "");
         output.push(lines);
-        preparedParts.push(lines);
+        preparedParts?.push(lines);
         continue;
       }
       const prepared = prepareEntities
         ? prepareEntities(token.text)
         : token.text;
-      preparedParts.push(prepared);
+      const firstOutput = output.length;
       if (
         token.kind === "text" &&
         prepared !== token.text &&
@@ -324,8 +324,16 @@ export async function* prepareRdfXmlStream({
         const pending = emitToken({ kind: token.kind, text: prepared });
         if (pending) await pending;
       }
+      if (
+        !preparedParts &&
+        (output.length !== firstOutput + 1 || output[firstOutput] !== prepared)
+      ) {
+        // Keep authored bytes for the XML limits once the provider text differs.
+        preparedParts = output.slice(0, firstOutput);
+      }
+      preparedParts?.push(prepared);
     }
-    const preparedChunk = preparedParts.join("");
+    const preparedChunk = (preparedParts ?? output).join("");
     if (!foundXmlLiteralMarker) {
       const probe = xmlLiteralProbe + preparedChunk;
       foundXmlLiteralMarker =
@@ -339,16 +347,16 @@ export async function* prepareRdfXmlStream({
       configuration.maxExpandedXmlBytes,
       expandedBytes + tokens.pendingExpandedBytes(Boolean(prepareEntities)),
     );
-    if (final) {
-      if (!rootSeen || elements.length)
-        throw new XmlParseError(
-          rootSeen
-            ? "The XML element is not closed"
-            : "The XML document has no root element",
-        );
-      if (wrapped) output.push("</owlapiRdf:RDF>");
-    }
-    return output.join("");
+    if (final && (!rootSeen || elements.length))
+      throw new XmlParseError(
+        rootSeen
+          ? "The XML element is not closed"
+          : "The XML document has no root element",
+      );
+    const providerChunk = preparedParts ? output.join("") : preparedChunk;
+    return final && wrapped
+      ? providerChunk + "</owlapiRdf:RDF>"
+      : providerChunk;
   }
 
   const invalidEncoding = (cause) =>

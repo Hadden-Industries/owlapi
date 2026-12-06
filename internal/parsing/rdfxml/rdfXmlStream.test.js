@@ -183,6 +183,29 @@ test("keeps literal namespaces, authored base, and inherited language on a wrapp
   }
 });
 
+test("counts authored bytes when wrapping the root and normalizing parseType", async () => {
+  const text = `<!--é--><rdf:Description xmlns:rdf="${rdf}" xmlns:ex="urn:example:" rdf:about="urn:s"><ex:p rdf:parseType="other"><em>🐈</em></ex:p></rdf:Description>`;
+  const authoredBytes = new TextEncoder().encode(text).byteLength;
+  const source = streamSource(text, authoredBytes);
+  const adapter = new RdfXmlSyntaxAdapter();
+  const configuration = { behaviorProfileId: "java-owlapi-5.5.1" };
+  const graph = await adapter.parse(source, {
+    ...configuration,
+    maxExpandedXmlBytes: authoredBytes,
+  });
+  expect(graph.size).toBe(1);
+  await expect(
+    adapter.parse(source, {
+      ...configuration,
+      maxExpandedXmlBytes: authoredBytes - 1,
+    }),
+  ).rejects.toMatchObject({
+    resource: "maxExpandedXmlBytes",
+    limit: authoredBytes - 1,
+    observed: authoredBytes,
+  });
+});
+
 test("keeps XML provider preflight ahead of the expanded byte limit in the same chunk", async () => {
   const namespaces = Array.from(
     { length: 200 },
