@@ -126,7 +126,7 @@ test("root check and format preserve domain literals and excluded historical byt
   const clean = npm(["run", "check:markdown"], root);
   assert.equal(clean.status, 0, clean.stderr);
 });
-test("root check propagates native success, quality failure and configuration failure without writes", () => {
+test("root check propagates success, quality failure and configuration failure without writes", () => {
   const root = fixture();
   const path = join(root, "README.md");
   for (const [content, expected] of [

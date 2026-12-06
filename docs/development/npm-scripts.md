@@ -84,14 +84,17 @@ Use formatting to preserve string values.
 Use normalization when you intend to convert strings to Unicode NFC.
 The normalizer rejects key collisions.
 
-The root lockfile selects the exact Markdown Quality and JSON Quality releases within the manifest's minimums.
+The root manifest pins Markdown Quality to `4.0.0`.
+The root lockfile selects the exact JSON Quality release within its development range.
 The JSON Quality development minimum is `>=1.0.2`.
-Markdown Quality requires `>=3.0.4`.
 The lockfile records the npm resolutions for ESLint, ESLint Markdown, and their transitive dependencies.
 `package-lock.json` pins the SHA-512 integrity of the published JSON Quality core, Linux x64 and Windows x64 tarballs.
 The matching [JSON Quality release](https://github.com/Hadden-Industries/json-quality/releases) records their SHA-256 digests.
 OwlAPI records registry signatures, provenance and archive contents in its [npm package evidence](../provenance/npm-package-evidence.json).
-`npm ci --ignore-scripts` also installs the matching Markdown Quality native package.
+`npm ci --ignore-scripts` installs Markdown Quality with its bundled Snapper WebAssembly formatter.
+The 4.0.0 migration guide covers configuration schema 4, execution schema 3 and the worker controls.
+[Migration guide](https://github.com/Hadden-Industries/markdown-quality/blob/v4.0.0/docs/migration-guide.md#from-304-to-400)
+
 See the [contributor checks](../../CONTRIBUTING.md#check-your-changes) for the full gates and workflow-specific checks.
 
 ## Name and order scripts

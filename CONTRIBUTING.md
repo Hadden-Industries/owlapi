@@ -128,7 +128,8 @@ Generated API views, upstream fixtures, and historical evidence retain their own
 
 Use the Node and npm development versions declared in [the package manifest](package.json).
 Install the locked tools with `npm ci --ignore-scripts`.
-This root installation includes Markdown Quality and its matching optional native package; canonical checks never install dependencies.
+Markdown Quality 4.0.0 includes the Snapper WebAssembly formatter in its core package.
+Canonical checks use the installed dependencies.
 JavaScript development, linting, formatting and unit tests use the npm installation.
 Older checkouts can remove the root `.development-tools/` and the Ruff-only `.venv/`.
 
@@ -219,7 +220,7 @@ The policy uses schema version 4.
 The package's contract cohort binds source contracts, event schemas and the native protocol together.
 The former JSON aggregate checking APIs and Base64 document request envelopes are retired.
 
-Markdown tooling uses the root registry dependency and npm-owned optional native packages.
+Markdown tooling uses the root registry package and its bundled Snapper WebAssembly formatter.
 Historical archive evidence and its original author values retain their provenance ownership; the current development inventory is generated from the installed root graph.
 
 Consumer runtime qualification remains separate from repository development tooling; run repository quality commands under the declared development runtime.

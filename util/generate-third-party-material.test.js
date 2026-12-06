@@ -4,7 +4,6 @@ import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
-import semver from "semver";
 import { createHash } from "node:crypto";
 
 describe("third-party-material prospective generation", () => {
@@ -162,18 +161,12 @@ describe("third-party-material prospective generation", () => {
       expect(shared.licenseAssessments[0].concludedLicenseExpression).toBe(
         "AGPL-3.0-only",
       );
-      const manifest = JSON.parse(
-        readFileSync(join(repositoryRoot, "package.json"), "utf8"),
-      );
       const lock = JSON.parse(
         readFileSync(join(repositoryRoot, "package-lock.json"), "utf8"),
       );
       const name = "@hadden-industries/markdown-quality";
-      const range = manifest.devDependencies[name];
-      const lockedTool = lock.packages[`node_modules/${name}`];
-      expect(range).toMatch(/^>=\d+\.\d+\.\d+$/u);
-      expect(lock.packages[""].devDependencies[name]).toBe(range);
-      expect(semver.satisfies(lockedTool.version, range)).toBe(true);
+      const markdownPath = `node_modules/${name}`;
+      const lockedTool = lock.packages[markdownPath];
       expect(lockedTool.dependencies).toMatchObject({
         "@eslint/markdown": expect.any(String),
         eslint: expect.any(String),
@@ -192,24 +185,19 @@ describe("third-party-material prospective generation", () => {
           path.startsWith("tooling/markdown/"),
         ),
       ).toBe(false);
-      for (const packageName of [
-        name,
-        `${name}-win32-x64`,
-        `${name}-linux-x64`,
-      ]) {
-        const locked = lock.packages[`node_modules/${packageName}`];
-        expect(locked.version).toBe(shared.versionOrRevision);
-        expect(locked.resolved).toMatch(/^https:\/\/registry\.npmjs\.org\//u);
-        expect(locked.integrity).toMatch(/^sha512-/u);
-        const component = prospective.components.find(
-          ({ dependencyPath }) =>
-            dependencyPath === `node_modules/${packageName}`,
-        );
-        expect(component).toMatchObject({
+      const markdownComponents = prospective.components.filter(
+        ({ dependencyPath }) =>
+          dependencyPath === markdownPath ||
+          dependencyPath.startsWith(`${markdownPath}-`),
+      );
+      expect(markdownComponents).toEqual([
+        expect.objectContaining({
+          dependencyPath: markdownPath,
           relationship: "DEVELOPMENT_ONLY",
-          version: locked.version,
-        });
-      }
+          registryUrl: lockedTool.resolved,
+          version: lockedTool.version,
+        }),
+      ]);
       for (const [dependencyPath, locked] of Object.entries(
         lock.packages,
       ).filter(([, entry]) => entry.inBundle)) {
@@ -221,12 +209,6 @@ describe("third-party-material prospective generation", () => {
         expect(component.registryUrl).toBe(
           lock.packages[component.bundled.ownerDependencyPath].resolved,
         );
-        if (component.name === "eslint") {
-          expect(component.tarballDeclaredLicenseExpression).toBe("MIT");
-          expect(component.bundled.ownerDependencyPath).toBe(
-            `node_modules/${name}`,
-          );
-        }
       }
       const historical = prospective.materials.find(
         ({ id }) => id === "markdown-quality-retained-native-attribution",

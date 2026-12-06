@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "exclude": [
     "**/__pycache__/**",
     "**/.env.*",

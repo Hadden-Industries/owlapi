@@ -467,38 +467,22 @@ const createQualityToolingFacts = () => {
   const manifest = readJson(packageJsonPath);
   const lock = readJson(lockfilePath);
   const markdown = lock.packages[`node_modules/${markdownName}`];
-  const minimum = manifest.devDependencies?.[markdownName];
-  const installed = readJson(
-    resolve(repositoryRoot, "node_modules", markdownName, "package.json"),
-  );
+  const pinnedVersion = manifest.devDependencies?.[markdownName];
+  const markdownRoot = resolve(repositoryRoot, "node_modules", markdownName);
+  const installed = readJson(resolve(markdownRoot, "package.json"));
   if (
-    typeof minimum !== "string" ||
-    !minimum.startsWith(">=") ||
-    !semver.valid(minimum.slice(2)) ||
-    lock.packages[""].devDependencies?.[markdownName] !== minimum ||
-    !semver.satisfies(markdown?.version, minimum) ||
+    !semver.valid(pinnedVersion) ||
+    lock.packages[""].devDependencies?.[markdownName] !== pinnedVersion ||
+    markdown?.version !== pinnedVersion ||
     installed.name !== markdownName ||
-    installed.version !== markdown?.version ||
+    installed.version !== pinnedVersion ||
+    !existsSync(resolve(markdownRoot, "assets/wasm/snapper_bg.wasm")) ||
     !markdown.resolved?.startsWith("https://registry.npmjs.org/") ||
     !markdown.integrity?.startsWith("sha512-")
   )
     throw new Error(
-      "Markdown inventory requires the installed root registry dependency and frozen lock",
+      "Markdown inventory requires an exact root registry pin and matching installed core with its bundled Wasm formatter",
     );
-  for (const platform of ["linux-x64", "win32-x64"]) {
-    const name = `${markdownName}-${platform}`;
-    const native = lock.packages[`node_modules/${name}`];
-    if (
-      markdown.optionalDependencies?.[name] !== markdown.version ||
-      native?.version !== markdown.version ||
-      native.optional !== true ||
-      !native.resolved?.startsWith("https://registry.npmjs.org/") ||
-      !native.integrity?.startsWith("sha512-")
-    )
-      throw new Error(
-        `Markdown inventory requires the matching locked optional native package: ${name}`,
-      );
-  }
   return [
     {
       id: "shared-markdown-quality-development-tool",
@@ -515,7 +499,7 @@ const createQualityToolingFacts = () => {
         "package-lock.json",
       ],
       attribution:
-        "Copyright (c) 2026 Hadden Industries Ltd. The installed root registry development dependency and matching optional native packages are identified by package-lock.json versions, registry URLs and npm integrities. Their complete current dependency and legal evidence belongs to the authenticated root npm inventory. No tool binary or dependency graph is packed into the OwlAPI application. Former isolated archives, WebVOWL-derived prose examples and copied qualification mechanics are retired.",
+        "Copyright (c) 2026 Hadden Industries Ltd. The root registry development package bundles the Snapper WebAssembly formatter. The root lockfile pins the package version, registry URL and npm integrity. The authenticated npm inventory records the archive contents, dependencies and legal evidence. OwlAPI uses the tool for development checks. Former isolated archives, WebVOWL-derived prose examples and copied qualification mechanics are retired.",
     },
     {
       id: "markdown-quality-retained-native-attribution",
