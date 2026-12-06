@@ -2,82 +2,36 @@
   "id": "obo-iceo",
   "javaSeries": {
     "caseId": "07b81b88c68fa872795ad9c455de5a2a5b47482fb70fb9fd9a010f3073733b9a",
-    "executionId": "2a884cdf0959de7af790a3ca679bf8701f01984dc026a5d4d6789b7f8010fb73",
+    "executionId": "f37b012f2fcb2fc2d34fee5f329b72ddcd79b37eac570aeeb25b4b4c918e550e",
     "cold": [
       {
         "axioms": 366115,
         "checkpoints": [
           {
-            "heapTotalBytes": 534773760,
-            "heapUsedBytes": 47213152,
-            "peakRssBytes": 113475584,
+            "heapTotalBytes": 538968064,
+            "heapUsedBytes": 46555216,
+            "peakRssBytes": 113545216,
             "phase": "before",
-            "rssBytes": 113475584
+            "rssBytes": 113545216
           },
           {
-            "heapTotalBytes": 534773760,
-            "heapUsedBytes": 358891056,
-            "peakRssBytes": 670666752,
+            "heapTotalBytes": 538968064,
+            "heapUsedBytes": 360266720,
+            "peakRssBytes": 692248576,
             "phase": "after",
-            "rssBytes": 670650368
+            "rssBytes": 692232192
           }
         ],
         "networkAttempts": 0,
         "sampleId": "java-cold-0",
         "status": "completed",
         "wallNanos": [
-          1793887300
-        ]
-      },
-      {
-        "axioms": 366115,
-        "checkpoints": [
-          {
-            "heapTotalBytes": 534773760,
-            "heapUsedBytes": 46812224,
-            "peakRssBytes": 113016832,
-            "phase": "before",
-            "rssBytes": 113016832
-          },
-          {
-            "heapTotalBytes": 534773760,
-            "heapUsedBytes": 370716752,
-            "peakRssBytes": 671256576,
-            "phase": "after",
-            "rssBytes": 671244288
-          }
+          1938899000
         ],
-        "networkAttempts": 0,
-        "sampleId": "java-cold-1",
-        "status": "completed",
-        "wallNanos": [
-          1866282600
-        ]
-      },
-      {
-        "axioms": 366115,
-        "checkpoints": [
-          {
-            "heapTotalBytes": 534773760,
-            "heapUsedBytes": 46281552,
-            "peakRssBytes": 113147904,
-            "phase": "before",
-            "rssBytes": 113147904
-          },
-          {
-            "heapTotalBytes": 534773760,
-            "heapUsedBytes": 369249344,
-            "peakRssBytes": 678346752,
-            "phase": "after",
-            "rssBytes": 678346752
-          }
-        ],
-        "networkAttempts": 0,
-        "sampleId": "java-cold-2",
-        "status": "completed",
-        "wallNanos": [
-          1718573700
-        ]
+        "workerWindow": {
+          "finishedAtMs": 1796559109836,
+          "startedAtMs": 1796559106980
+        }
       }
     ],
     "warm": {
@@ -87,12 +41,13 @@
       "sampleId": "java-warm-0",
       "status": "completed",
       "wallNanos": [
-        1023964400,
-        1007480400,
-        1045296900,
-        1043673800,
-        981592800
-      ]
+        1102950400,
+        1093246200
+      ],
+      "workerWindow": {
+        "finishedAtMs": 1796559124797,
+        "startedAtMs": 1796559119994
+      }
     },
     "basis": "77d46b9855a11753fd630b40ea70f6a3e40180166bb34e9d5a13125d51a2afc4",
     "load": {
@@ -122,8 +77,8 @@
   "cases": [
     {
       "caseId": "06ce3d9156e894b423935ebfaee2302bf32adb4c33e9e1cde06bd6a6cdea213b",
-      "executionId": "80f83a5165f83bf22db40de76397a3088e363f33b329f534491b275c2949a3c2",
-      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "executionId": "f37b012f2fcb2fc2d34fee5f329b72ddcd79b37eac570aeeb25b4b4c918e550e",
+      "subject": "54db4412802e266ceb63de9ed3d1b952bdeeecdab1b23d27372eed8f9b9b1f02",
       "settings": {
         "behaviorProfileId": "normative-v1",
         "jsLoaderOptions": {
@@ -132,10 +87,10 @@
         },
         "parsingMode": "compatible"
       },
-      "status": "diagnostic-only",
+      "status": "passed",
       "measures": {
         "behavior": "observed",
-        "performance": "js-only",
+        "performance": "qualified",
         "structure": "match"
       },
       "offline": true,
@@ -180,11 +135,341 @@
       },
       "native": {
         "effectiveSettings": {
+          "format": "RDFXMLDocumentFormat",
           "syntax": "rdfxml",
           "strict": false,
           "loadAnnotationAxioms": true,
           "documentIRI": "http://purl.obolibrary.org/obo/iceo.owl",
+          "missingImports": "THROW_EXCEPTION"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/2019/1/ICEO",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 366115,
+              "directImports": 0,
+              "ontologyAnnotations": 12,
+              "anonymousIndividuals": 16
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/2019/1/ICEO",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "functionalReparse": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/2019/1/ICEO",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 366115,
+              "directImports": 0,
+              "ontologyAnnotations": 12,
+              "anonymousIndividuals": 16
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/2019/1/ICEO",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 765371900,
+            "componentConstruction": 528300,
+            "bijection": 15120800
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 366115,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 446262,
+                "externalBytes": 5108049,
+                "heapTotalBytes": 28512256,
+                "heapUsedBytes": 22796496,
+                "peakRssBytes": 83701760,
+                "phase": "before",
+                "rssBytes": 83701760
+              },
+              {
+                "arrayBufferBytes": 16441097,
+                "externalBytes": 21036092,
+                "heapTotalBytes": 220393472,
+                "heapUsedBytes": 149210008,
+                "peakRssBytes": 308318208,
+                "phase": "after",
+                "rssBytes": 306933760
+              }
+            ],
+            "documentLimits": {
+              "maxExpandedXmlBytes": 67108864,
+              "maxInputBytes": 67108864
+            },
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              4196787500
+            ],
+            "workerWindow": {
+              "finishedAtMs": 1796559161128,
+              "startedAtMs": 1796559156428
+            }
+          }
+        ],
+        "warm": {
+          "axioms": 366115,
+          "checkpoints": [],
+          "documentLimits": {
+            "maxExpandedXmlBytes": 67108864,
+            "maxInputBytes": 67108864
+          },
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            4149561000,
+            4075651900
+          ],
+          "workerWindow": {
+            "finishedAtMs": 1796559173689,
+            "startedAtMs": 1796559161129
+          }
+        }
+      },
+      "sourceThroughLoad": {
+        "protocol": {
+          "clock": "source-through-load",
+          "coldSamples": 1,
+          "javaTransport": "file-stream",
+          "jsTransport": "auto",
+          "repetitions": 2,
+          "warmups": 1
+        },
+        "trials": {
+          "cold": [
+            {
+              "axioms": 366115,
+              "checkpoints": [
+                {
+                  "arrayBufferBytes": 446262,
+                  "externalBytes": 5108162,
+                  "heapTotalBytes": 28512256,
+                  "heapUsedBytes": 23053872,
+                  "peakRssBytes": 83783680,
+                  "phase": "before",
+                  "rssBytes": 83783680
+                },
+                {
+                  "arrayBufferBytes": 14606089,
+                  "externalBytes": 19189607,
+                  "heapTotalBytes": 216657920,
+                  "heapUsedBytes": 144799744,
+                  "peakRssBytes": 307335168,
+                  "phase": "after",
+                  "rssBytes": 301174784
+                }
+              ],
+              "clock": "source-through-load",
+              "clockSource": "process.hrtime.bigint",
+              "documentLimits": {
+                "maxExpandedXmlBytes": 67108864,
+                "maxInputBytes": 67108864
+              },
+              "networkAttempts": 0,
+              "sampleId": "source-js-cold-0",
+              "sourceToLoadNanos": [
+                4294236000
+              ],
+              "sourceToLoadRefusalNanos": [],
+              "sourceTransport": {
+                "imports": [],
+                "root": "lazy-stream"
+              },
+              "status": "completed",
+              "wallNanos": [
+                4294082400
+              ],
+              "workerWindow": {
+                "finishedAtMs": 1796559178491,
+                "startedAtMs": 1796559173690
+              }
+            }
+          ],
+          "warm": {
+            "axioms": 366115,
+            "checkpoints": [],
+            "clock": "source-through-load",
+            "clockSource": "process.hrtime.bigint",
+            "documentLimits": {
+              "maxExpandedXmlBytes": 67108864,
+              "maxInputBytes": 67108864
+            },
+            "networkAttempts": 0,
+            "sampleId": "source-js-warm-0",
+            "sourceToLoadNanos": [
+              4158904500,
+              4061720400
+            ],
+            "sourceToLoadRefusalNanos": [],
+            "sourceTransport": {
+              "imports": [],
+              "root": "lazy-stream"
+            },
+            "status": "completed",
+            "wallNanos": [
+              4158880900,
+              4061707200
+            ],
+            "workerWindow": {
+              "finishedAtMs": 1796559191065,
+              "startedAtMs": 1796559178493
+            }
+          }
+        },
+        "work": {
+          "status": "qualified",
+          "equivalentLoad": true,
+          "completedSamples": true,
+          "coldComplete": true
+        },
+        "javaSeries": {
+          "caseId": "07b81b88c68fa872795ad9c455de5a2a5b47482fb70fb9fd9a010f3073733b9a",
+          "executionId": "f37b012f2fcb2fc2d34fee5f329b72ddcd79b37eac570aeeb25b4b4c918e550e"
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "07b81b88c68fa872795ad9c455de5a2a5b47482fb70fb9fd9a010f3073733b9a",
+        "executionId": "f37b012f2fcb2fc2d34fee5f329b72ddcd79b37eac570aeeb25b4b4c918e550e"
+      },
+      "peakWorkingSet": {
+        "verdict": {
+          "status": "within-budget",
+          "maximumRatio": 2,
+          "jsPeakBytes": 307335168,
+          "javaPeakBytes": 806694912,
+          "ratio": 0.38098066992642693,
+          "envelope": "standard",
+          "budgetSha256": "1592ffefff0e5a353365f2e8e69791a4ddf04630570475d092c5b46a02832460"
+        },
+        "envelope": {
+          "budgetSha256": "1592ffefff0e5a353365f2e8e69791a4ddf04630570475d092c5b46a02832460",
+          "javaCollector": "G1",
+          "javaInitialHeapMiB": 512,
+          "javaMaxHeapMiB": 2048,
+          "name": "standard",
+          "nodeHeapMiB": 2048,
+          "processorClass": "performance",
+          "windowsJobMiB": 4096
+        },
+        "java": {
+          "caseId": "07b81b88c68fa872795ad9c455de5a2a5b47482fb70fb9fd9a010f3073733b9a",
+          "executionId": "f37b012f2fcb2fc2d34fee5f329b72ddcd79b37eac570aeeb25b4b4c918e550e",
+          "sha256": "bcfa0cd9a2000f97d09e9dfd73691a61a36fab4152893727d5171ad471a0e666"
+        }
+      }
+    },
+    {
+      "caseId": "07b81b88c68fa872795ad9c455de5a2a5b47482fb70fb9fd9a010f3073733b9a",
+      "executionId": "f37b012f2fcb2fc2d34fee5f329b72ddcd79b37eac570aeeb25b4b4c918e550e",
+      "subject": "54db4412802e266ceb63de9ed3d1b952bdeeecdab1b23d27372eed8f9b9b1f02",
+      "settings": {
+        "behaviorProfileId": "java-owlapi-5.5.1",
+        "parsingMode": "compatible"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "java-owlapi-5.5.1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/iceo.owl",
+          "parsingMode": "compatible",
+          "remoteImports": true,
+          "remoteJsonLdContexts": true,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 366115,
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/2019/1/ICEO",
+              "versionIRI": null
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [
+                {
+                  "code": "RDF_DATASET_GRAPHS_MERGED",
+                  "message": "RDF graph membership was removed by the merge policy",
+                  "severity": "warning",
+                  "sourceGraphCount": 1
+                }
+              ],
+              "documentIRI": "http://purl.obolibrary.org/obo/iceo.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/2019/1/ICEO",
+            "versionIRI": null
+          },
+          "imports": [],
+          "ontologyAnnotations": 12,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
           "missingImports": "THROW_EXCEPTION",
+          "documentIRI": "http://purl.obolibrary.org/obo/iceo.owl",
+          "loadAnnotationAxioms": true,
+          "strict": false,
+          "syntax": "rdfxml",
           "format": "RDFXMLDocumentFormat"
         },
         "xmlSettings": {
@@ -246,9 +531,9 @@
           "category": null,
           "path": null,
           "elapsedNanos": {
-            "groundComparison": 826302700,
-            "componentConstruction": 1155700,
-            "bijection": 23325800
+            "groundComparison": 708309400,
+            "componentConstruction": 699900,
+            "bijection": 17170500
           }
         },
         "importRequests": {},
@@ -260,22 +545,335 @@
             "axioms": 366115,
             "checkpoints": [
               {
-                "arrayBufferBytes": 37598422,
-                "externalBytes": 79536464,
-                "heapTotalBytes": 30253056,
-                "heapUsedBytes": 14883144,
-                "peakRssBytes": 196096000,
+                "arrayBufferBytes": 446262,
+                "externalBytes": 5107945,
+                "heapTotalBytes": 28250112,
+                "heapUsedBytes": 22793784,
+                "peakRssBytes": 83693568,
                 "phase": "before",
-                "rssBytes": 195956736
+                "rssBytes": 83693568
               },
               {
-                "arrayBufferBytes": 35072916,
-                "externalBytes": 76945462,
-                "heapTotalBytes": 357048320,
-                "heapUsedBytes": 288861928,
-                "peakRssBytes": 543674368,
+                "arrayBufferBytes": 14606089,
+                "externalBytes": 19189607,
+                "heapTotalBytes": 228450304,
+                "heapUsedBytes": 178606008,
+                "peakRssBytes": 314101760,
                 "phase": "after",
-                "rssBytes": 543674368
+                "rssBytes": 313147392
+              }
+            ],
+            "networkAttempts": 0,
+            "sampleId": "js-cold-0",
+            "status": "completed",
+            "wallNanos": [
+              3296076600
+            ],
+            "workerWindow": {
+              "finishedAtMs": 1796559106979,
+              "startedAtMs": 1796559103168
+            }
+          }
+        ],
+        "warm": {
+          "axioms": 366115,
+          "checkpoints": [],
+          "networkAttempts": 0,
+          "sampleId": "js-warm-0",
+          "status": "completed",
+          "wallNanos": [
+            3221651200,
+            3409437600
+          ],
+          "workerWindow": {
+            "finishedAtMs": 1796559119993,
+            "startedAtMs": 1796559109837
+          }
+        }
+      },
+      "sourceThroughLoad": {
+        "protocol": {
+          "clock": "source-through-load",
+          "coldSamples": 1,
+          "javaTransport": "file-stream",
+          "jsTransport": "auto",
+          "repetitions": 2,
+          "warmups": 1
+        },
+        "trials": {
+          "cold": [
+            {
+              "axioms": 366115,
+              "checkpoints": [
+                {
+                  "arrayBufferBytes": 446262,
+                  "externalBytes": 5108058,
+                  "heapTotalBytes": 27987968,
+                  "heapUsedBytes": 22789736,
+                  "peakRssBytes": 83566592,
+                  "phase": "before",
+                  "rssBytes": 83566592
+                },
+                {
+                  "arrayBufferBytes": 18762995,
+                  "externalBytes": 23357990,
+                  "heapTotalBytes": 242688000,
+                  "heapUsedBytes": 176646904,
+                  "peakRssBytes": 332447744,
+                  "phase": "after",
+                  "rssBytes": 332447744
+                }
+              ],
+              "clock": "source-through-load",
+              "clockSource": "process.hrtime.bigint",
+              "networkAttempts": 0,
+              "sampleId": "source-js-cold-0",
+              "sourceToLoadNanos": [
+                3270265100
+              ],
+              "sourceToLoadRefusalNanos": [],
+              "sourceTransport": {
+                "imports": [],
+                "root": "lazy-stream"
+              },
+              "status": "completed",
+              "wallNanos": [
+                3270108200
+              ],
+              "workerWindow": {
+                "finishedAtMs": 1796559128564,
+                "startedAtMs": 1796559124798
+              }
+            }
+          ],
+          "warm": {
+            "axioms": 366115,
+            "checkpoints": [],
+            "clock": "source-through-load",
+            "clockSource": "process.hrtime.bigint",
+            "networkAttempts": 0,
+            "sampleId": "source-js-warm-0",
+            "sourceToLoadNanos": [
+              3164147200,
+              3133216800
+            ],
+            "sourceToLoadRefusalNanos": [],
+            "sourceTransport": {
+              "imports": [],
+              "root": "lazy-stream"
+            },
+            "status": "completed",
+            "wallNanos": [
+              3164122300,
+              3133204700
+            ],
+            "workerWindow": {
+              "finishedAtMs": 1796559140824,
+              "startedAtMs": 1796559131057
+            }
+          }
+        },
+        "work": {
+          "status": "qualified",
+          "equivalentLoad": true,
+          "completedSamples": true,
+          "coldComplete": true
+        },
+        "javaSeries": {
+          "caseId": "07b81b88c68fa872795ad9c455de5a2a5b47482fb70fb9fd9a010f3073733b9a",
+          "executionId": "f37b012f2fcb2fc2d34fee5f329b72ddcd79b37eac570aeeb25b4b4c918e550e"
+        }
+      },
+      "work": {
+        "status": "qualified"
+      },
+      "javaSeries": {
+        "caseId": "07b81b88c68fa872795ad9c455de5a2a5b47482fb70fb9fd9a010f3073733b9a",
+        "executionId": "f37b012f2fcb2fc2d34fee5f329b72ddcd79b37eac570aeeb25b4b4c918e550e"
+      },
+      "peakWorkingSet": {
+        "verdict": {
+          "status": "within-budget",
+          "maximumRatio": 2,
+          "jsPeakBytes": 332447744,
+          "javaPeakBytes": 806694912,
+          "ratio": 0.4121108724682275,
+          "envelope": "standard",
+          "budgetSha256": "1592ffefff0e5a353365f2e8e69791a4ddf04630570475d092c5b46a02832460"
+        },
+        "envelope": {
+          "budgetSha256": "1592ffefff0e5a353365f2e8e69791a4ddf04630570475d092c5b46a02832460",
+          "javaCollector": "G1",
+          "javaInitialHeapMiB": 512,
+          "javaMaxHeapMiB": 2048,
+          "name": "standard",
+          "nodeHeapMiB": 2048,
+          "processorClass": "performance",
+          "windowsJobMiB": 4096
+        },
+        "java": {
+          "caseId": "07b81b88c68fa872795ad9c455de5a2a5b47482fb70fb9fd9a010f3073733b9a",
+          "executionId": "f37b012f2fcb2fc2d34fee5f329b72ddcd79b37eac570aeeb25b4b4c918e550e",
+          "sha256": "bcfa0cd9a2000f97d09e9dfd73691a61a36fab4152893727d5171ad471a0e666"
+        }
+      }
+    },
+    {
+      "caseId": "2f06c85120f0ee524bc4f02e3b7d9fbc48e8de7bd4af928cfd138dcf705df2f8",
+      "executionId": "f37b012f2fcb2fc2d34fee5f329b72ddcd79b37eac570aeeb25b4b4c918e550e",
+      "subject": "54db4412802e266ceb63de9ed3d1b952bdeeecdab1b23d27372eed8f9b9b1f02",
+      "settings": {
+        "behaviorProfileId": "normative-v1",
+        "jsLoaderOptions": {
+          "maxExpandedXmlBytes": 67108864,
+          "maxInputBytes": 67108864
+        },
+        "parsingMode": "strict"
+      },
+      "status": "passed",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "js": {
+        "effectiveSettings": {
+          "behaviorProfileId": "normative-v1",
+          "defaultBehaviorProfileId": "normative-v1",
+          "documentIRI": "http://purl.obolibrary.org/obo/iceo.owl",
+          "maxExpandedXmlBytes": 67108864,
+          "maxInputBytes": 67108864,
+          "parsingMode": "strict",
+          "remoteImports": false,
+          "remoteJsonLdContexts": false,
+          "syntax": "rdfxml"
+        },
+        "operation": "loadOntologyGraphFromOntologyDocument",
+        "load": {
+          "axioms": 366115,
+          "closure": [
+            {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/2019/1/ICEO",
+              "versionIRI": null
+            }
+          ],
+          "diagnostics": [
+            {
+              "diagnostics": [],
+              "documentIRI": "http://purl.obolibrary.org/obo/iceo.owl"
+            }
+          ],
+          "identity": {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/2019/1/ICEO",
+            "versionIRI": null
+          },
+          "imports": [],
+          "ontologyAnnotations": 12,
+          "status": "completed",
+          "witnesses": {}
+        },
+        "importRequests": [],
+        "networkRequests": []
+      },
+      "native": {
+        "effectiveSettings": {
+          "format": "RDFXMLDocumentFormat",
+          "syntax": "rdfxml",
+          "strict": false,
+          "loadAnnotationAxioms": true,
+          "documentIRI": "http://purl.obolibrary.org/obo/iceo.owl",
+          "missingImports": "THROW_EXCEPTION"
+        },
+        "xmlSettings": {
+          "jdk.xml.entityExpansionLimit": null,
+          "jdk.xml.totalEntitySizeLimit": null,
+          "jdk.xml.maxGeneralEntitySizeLimit": null,
+          "jdk.xml.maxParameterEntitySizeLimit": null,
+          "javax.xml.accessExternalDTD": "",
+          "javax.xml.accessExternalSchema": ""
+        },
+        "javaLoad": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/2019/1/ICEO",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 366115,
+              "directImports": 0,
+              "ontologyAnnotations": 12,
+              "anonymousIndividuals": 16
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/2019/1/ICEO",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "functionalReparse": {
+          "ontology": {
+            "identity": {
+              "ontologyIRI": "http://purl.obolibrary.org/obo/2019/1/ICEO",
+              "versionIRI": null
+            },
+            "counts": {
+              "axioms": 366115,
+              "directImports": 0,
+              "ontologyAnnotations": 12,
+              "anonymousIndividuals": 16
+            },
+            "imports": [],
+            "closure": [
+              {
+                "ontologyIRI": "http://purl.obolibrary.org/obo/2019/1/ICEO",
+                "versionIRI": null
+              }
+            ],
+            "unparsedRdf": []
+          },
+          "status": "completed"
+        },
+        "structure": {
+          "status": "match",
+          "category": null,
+          "path": null,
+          "elapsedNanos": {
+            "groundComparison": 792403900,
+            "componentConstruction": 605900,
+            "bijection": 18060100
+          }
+        },
+        "importRequests": {},
+        "networkAttempts": 0
+      },
+      "jsTrials": {
+        "cold": [
+          {
+            "axioms": 366115,
+            "checkpoints": [
+              {
+                "arrayBufferBytes": 446262,
+                "externalBytes": 5108045,
+                "heapTotalBytes": 28512256,
+                "heapUsedBytes": 23048760,
+                "peakRssBytes": 84541440,
+                "phase": "before",
+                "rssBytes": 84070400
+              },
+              {
+                "arrayBufferBytes": 17238569,
+                "externalBytes": 21833564,
+                "heapTotalBytes": 232218624,
+                "heapUsedBytes": 191022768,
+                "peakRssBytes": 321441792,
+                "phase": "after",
+                "rssBytes": 318029824
               }
             ],
             "documentLimits": {
@@ -286,74 +884,12 @@
             "sampleId": "js-cold-0",
             "status": "completed",
             "wallNanos": [
-              7255059000
-            ]
-          },
-          {
-            "axioms": 366115,
-            "checkpoints": [
-              {
-                "arrayBufferBytes": 37598422,
-                "externalBytes": 79536464,
-                "heapTotalBytes": 29990912,
-                "heapUsedBytes": 14894904,
-                "peakRssBytes": 196317184,
-                "phase": "before",
-                "rssBytes": 196317184
-              },
-              {
-                "arrayBufferBytes": 35072916,
-                "externalBytes": 76945462,
-                "heapTotalBytes": 357584896,
-                "heapUsedBytes": 318238544,
-                "peakRssBytes": 546549760,
-                "phase": "after",
-                "rssBytes": 541044736
-              }
+              4133043100
             ],
-            "documentLimits": {
-              "maxExpandedXmlBytes": 67108864,
-              "maxInputBytes": 67108864
-            },
-            "networkAttempts": 0,
-            "sampleId": "js-cold-1",
-            "status": "completed",
-            "wallNanos": [
-              7300002400
-            ]
-          },
-          {
-            "axioms": 366115,
-            "checkpoints": [
-              {
-                "arrayBufferBytes": 37598422,
-                "externalBytes": 79536464,
-                "heapTotalBytes": 29990912,
-                "heapUsedBytes": 14925496,
-                "peakRssBytes": 195661824,
-                "phase": "before",
-                "rssBytes": 195522560
-              },
-              {
-                "arrayBufferBytes": 14817297,
-                "externalBytes": 56678777,
-                "heapTotalBytes": 300683264,
-                "heapUsedBytes": 229400992,
-                "peakRssBytes": 564543488,
-                "phase": "after",
-                "rssBytes": 564543488
-              }
-            ],
-            "documentLimits": {
-              "maxExpandedXmlBytes": 67108864,
-              "maxInputBytes": 67108864
-            },
-            "networkAttempts": 0,
-            "sampleId": "js-cold-2",
-            "status": "completed",
-            "wallNanos": [
-              7290325700
-            ]
+            "workerWindow": {
+              "finishedAtMs": 1796559206573,
+              "startedAtMs": 1796559201912
+            }
           }
         ],
         "warm": {
@@ -367,12 +903,114 @@
           "sampleId": "js-warm-0",
           "status": "completed",
           "wallNanos": [
-            10531554100,
-            10056534700,
-            10273845800,
-            10300493100,
-            10272318000
-          ]
+            3955495700,
+            4052907300
+          ],
+          "workerWindow": {
+            "finishedAtMs": 1796559218782,
+            "startedAtMs": 1796559206575
+          }
+        }
+      },
+      "sourceThroughLoad": {
+        "protocol": {
+          "clock": "source-through-load",
+          "coldSamples": 1,
+          "javaTransport": "file-stream",
+          "jsTransport": "auto",
+          "repetitions": 2,
+          "warmups": 1
+        },
+        "trials": {
+          "cold": [
+            {
+              "axioms": 366115,
+              "checkpoints": [
+                {
+                  "arrayBufferBytes": 446262,
+                  "externalBytes": 5108158,
+                  "heapTotalBytes": 28250112,
+                  "heapUsedBytes": 22797032,
+                  "peakRssBytes": 83566592,
+                  "phase": "before",
+                  "rssBytes": 83566592
+                },
+                {
+                  "arrayBufferBytes": 17238569,
+                  "externalBytes": 21833564,
+                  "heapTotalBytes": 214421504,
+                  "heapUsedBytes": 153227152,
+                  "peakRssBytes": 302997504,
+                  "phase": "after",
+                  "rssBytes": 299843584
+                }
+              ],
+              "clock": "source-through-load",
+              "clockSource": "process.hrtime.bigint",
+              "documentLimits": {
+                "maxExpandedXmlBytes": 67108864,
+                "maxInputBytes": 67108864
+              },
+              "networkAttempts": 0,
+              "sampleId": "source-js-cold-0",
+              "sourceToLoadNanos": [
+                4039799500
+              ],
+              "sourceToLoadRefusalNanos": [],
+              "sourceTransport": {
+                "imports": [],
+                "root": "lazy-stream"
+              },
+              "status": "completed",
+              "wallNanos": [
+                4039642900
+              ],
+              "workerWindow": {
+                "finishedAtMs": 1796559223314,
+                "startedAtMs": 1796559218783
+              }
+            }
+          ],
+          "warm": {
+            "axioms": 366115,
+            "checkpoints": [],
+            "clock": "source-through-load",
+            "clockSource": "process.hrtime.bigint",
+            "documentLimits": {
+              "maxExpandedXmlBytes": 67108864,
+              "maxInputBytes": 67108864
+            },
+            "networkAttempts": 0,
+            "sampleId": "source-js-warm-0",
+            "sourceToLoadNanos": [
+              3929138100,
+              3862502900
+            ],
+            "sourceToLoadRefusalNanos": [],
+            "sourceTransport": {
+              "imports": [],
+              "root": "lazy-stream"
+            },
+            "status": "completed",
+            "wallNanos": [
+              3929111600,
+              3862490800
+            ],
+            "workerWindow": {
+              "finishedAtMs": 1796559235285,
+              "startedAtMs": 1796559223315
+            }
+          }
+        },
+        "work": {
+          "status": "qualified",
+          "equivalentLoad": true,
+          "completedSamples": true,
+          "coldComplete": true
+        },
+        "javaSeries": {
+          "caseId": "07b81b88c68fa872795ad9c455de5a2a5b47482fb70fb9fd9a010f3073733b9a",
+          "executionId": "f37b012f2fcb2fc2d34fee5f329b72ddcd79b37eac570aeeb25b4b4c918e550e"
         }
       },
       "work": {
@@ -380,16 +1018,42 @@
       },
       "javaSeries": {
         "caseId": "07b81b88c68fa872795ad9c455de5a2a5b47482fb70fb9fd9a010f3073733b9a",
-        "executionId": "2a884cdf0959de7af790a3ca679bf8701f01984dc026a5d4d6789b7f8010fb73"
+        "executionId": "f37b012f2fcb2fc2d34fee5f329b72ddcd79b37eac570aeeb25b4b4c918e550e"
+      },
+      "peakWorkingSet": {
+        "verdict": {
+          "status": "within-budget",
+          "maximumRatio": 2,
+          "jsPeakBytes": 302997504,
+          "javaPeakBytes": 806694912,
+          "ratio": 0.37560358878276895,
+          "envelope": "standard",
+          "budgetSha256": "1592ffefff0e5a353365f2e8e69791a4ddf04630570475d092c5b46a02832460"
+        },
+        "envelope": {
+          "budgetSha256": "1592ffefff0e5a353365f2e8e69791a4ddf04630570475d092c5b46a02832460",
+          "javaCollector": "G1",
+          "javaInitialHeapMiB": 512,
+          "javaMaxHeapMiB": 2048,
+          "name": "standard",
+          "nodeHeapMiB": 2048,
+          "processorClass": "performance",
+          "windowsJobMiB": 4096
+        },
+        "java": {
+          "caseId": "07b81b88c68fa872795ad9c455de5a2a5b47482fb70fb9fd9a010f3073733b9a",
+          "executionId": "f37b012f2fcb2fc2d34fee5f329b72ddcd79b37eac570aeeb25b4b4c918e550e",
+          "sha256": "bcfa0cd9a2000f97d09e9dfd73691a61a36fab4152893727d5171ad471a0e666"
+        }
       }
     },
     {
-      "caseId": "07b81b88c68fa872795ad9c455de5a2a5b47482fb70fb9fd9a010f3073733b9a",
-      "executionId": "2a884cdf0959de7af790a3ca679bf8701f01984dc026a5d4d6789b7f8010fb73",
-      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
+      "caseId": "7ec73c281263af6bddd339e4556443d55f13ad0bfbfe8343edba52c45aa55f99",
+      "executionId": "f37b012f2fcb2fc2d34fee5f329b72ddcd79b37eac570aeeb25b4b4c918e550e",
+      "subject": "54db4412802e266ceb63de9ed3d1b952bdeeecdab1b23d27372eed8f9b9b1f02",
       "settings": {
         "behaviorProfileId": "java-owlapi-5.5.1",
-        "parsingMode": "compatible"
+        "parsingMode": "strict"
       },
       "status": "passed",
       "measures": {
@@ -403,7 +1067,7 @@
           "behaviorProfileId": "java-owlapi-5.5.1",
           "defaultBehaviorProfileId": "normative-v1",
           "documentIRI": "http://purl.obolibrary.org/obo/iceo.owl",
-          "parsingMode": "compatible",
+          "parsingMode": "strict",
           "remoteImports": true,
           "remoteJsonLdContexts": true,
           "syntax": "rdfxml"
@@ -510,9 +1174,9 @@
           "category": null,
           "path": null,
           "elapsedNanos": {
-            "groundComparison": 838643800,
-            "componentConstruction": 1424900,
-            "bijection": 23502000
+            "groundComparison": 712871900,
+            "componentConstruction": 478200,
+            "bijection": 18511700
           }
         },
         "importRequests": {},
@@ -524,88 +1188,34 @@
             "axioms": 366115,
             "checkpoints": [
               {
-                "arrayBufferBytes": 37598422,
-                "externalBytes": 79536464,
-                "heapTotalBytes": 29990912,
-                "heapUsedBytes": 14872392,
-                "peakRssBytes": 203288576,
+                "arrayBufferBytes": 446262,
+                "externalBytes": 5107941,
+                "heapTotalBytes": 28512256,
+                "heapUsedBytes": 23048576,
+                "peakRssBytes": 84021248,
                 "phase": "before",
-                "rssBytes": 203149312
+                "rssBytes": 84021248
               },
               {
-                "arrayBufferBytes": 33125356,
-                "externalBytes": 74997902,
-                "heapTotalBytes": 377769984,
-                "heapUsedBytes": 339211584,
-                "peakRssBytes": 567648256,
+                "arrayBufferBytes": 17238569,
+                "externalBytes": 21833564,
+                "heapTotalBytes": 234749952,
+                "heapUsedBytes": 182259680,
+                "peakRssBytes": 322826240,
                 "phase": "after",
-                "rssBytes": 567648256
+                "rssBytes": 322826240
               }
             ],
             "networkAttempts": 0,
             "sampleId": "js-cold-0",
             "status": "completed",
             "wallNanos": [
-              5868951900
-            ]
-          },
-          {
-            "axioms": 366115,
-            "checkpoints": [
-              {
-                "arrayBufferBytes": 37598422,
-                "externalBytes": 79536464,
-                "heapTotalBytes": 29990912,
-                "heapUsedBytes": 14870944,
-                "peakRssBytes": 203411456,
-                "phase": "before",
-                "rssBytes": 203411456
-              },
-              {
-                "arrayBufferBytes": 33125356,
-                "externalBytes": 74997902,
-                "heapTotalBytes": 378212352,
-                "heapUsedBytes": 337017456,
-                "peakRssBytes": 567930880,
-                "phase": "after",
-                "rssBytes": 567930880
-              }
+              3278906200
             ],
-            "networkAttempts": 0,
-            "sampleId": "js-cold-1",
-            "status": "completed",
-            "wallNanos": [
-              5869729200
-            ]
-          },
-          {
-            "axioms": 366115,
-            "checkpoints": [
-              {
-                "arrayBufferBytes": 37598422,
-                "externalBytes": 79536464,
-                "heapTotalBytes": 29728768,
-                "heapUsedBytes": 14867200,
-                "peakRssBytes": 203272192,
-                "phase": "before",
-                "rssBytes": 203272192
-              },
-              {
-                "arrayBufferBytes": 33125356,
-                "externalBytes": 74997902,
-                "heapTotalBytes": 377630720,
-                "heapUsedBytes": 338586528,
-                "peakRssBytes": 567386112,
-                "phase": "after",
-                "rssBytes": 567386112
-              }
-            ],
-            "networkAttempts": 0,
-            "sampleId": "js-cold-2",
-            "status": "completed",
-            "wallNanos": [
-              5872972700
-            ]
+            "workerWindow": {
+              "finishedAtMs": 1796559248661,
+              "startedAtMs": 1796559244876
+            }
           }
         ],
         "warm": {
@@ -615,523 +1225,106 @@
           "sampleId": "js-warm-0",
           "status": "completed",
           "wallNanos": [
-            5634758600,
-            5768050400,
-            5541539100,
-            5608802600,
-            5529977500
-          ]
+            3101014700,
+            3099240000
+          ],
+          "workerWindow": {
+            "finishedAtMs": 1796559258286,
+            "startedAtMs": 1796559248662
+          }
         }
       },
-      "work": {
-        "status": "qualified"
-      },
-      "javaSeries": {
-        "caseId": "07b81b88c68fa872795ad9c455de5a2a5b47482fb70fb9fd9a010f3073733b9a",
-        "executionId": "2a884cdf0959de7af790a3ca679bf8701f01984dc026a5d4d6789b7f8010fb73"
-      }
-    },
-    {
-      "caseId": "2f06c85120f0ee524bc4f02e3b7d9fbc48e8de7bd4af928cfd138dcf705df2f8",
-      "executionId": "07fad6ae0905469e251d87d23ebce6d0db1126802bad8f1803863c0df1e9495a",
-      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
-      "settings": {
-        "behaviorProfileId": "normative-v1",
-        "jsLoaderOptions": {
-          "maxExpandedXmlBytes": 67108864,
-          "maxInputBytes": 67108864
+      "sourceThroughLoad": {
+        "protocol": {
+          "clock": "source-through-load",
+          "coldSamples": 1,
+          "javaTransport": "file-stream",
+          "jsTransport": "auto",
+          "repetitions": 2,
+          "warmups": 1
         },
-        "parsingMode": "strict"
-      },
-      "status": "diagnostic-only",
-      "measures": {
-        "behavior": "observed",
-        "performance": "js-only",
-        "structure": "match"
-      },
-      "offline": true,
-      "js": {
-        "effectiveSettings": {
-          "behaviorProfileId": "normative-v1",
-          "defaultBehaviorProfileId": "normative-v1",
-          "documentIRI": "http://purl.obolibrary.org/obo/iceo.owl",
-          "maxExpandedXmlBytes": 67108864,
-          "maxInputBytes": 67108864,
-          "parsingMode": "strict",
-          "remoteImports": false,
-          "remoteJsonLdContexts": false,
-          "syntax": "rdfxml"
-        },
-        "operation": "loadOntologyGraphFromOntologyDocument",
-        "load": {
-          "axioms": 366115,
-          "closure": [
+        "trials": {
+          "cold": [
             {
-              "ontologyIRI": "http://purl.obolibrary.org/obo/2019/1/ICEO",
-              "versionIRI": null
-            }
-          ],
-          "diagnostics": [
-            {
-              "diagnostics": [],
-              "documentIRI": "http://purl.obolibrary.org/obo/iceo.owl"
-            }
-          ],
-          "identity": {
-            "ontologyIRI": "http://purl.obolibrary.org/obo/2019/1/ICEO",
-            "versionIRI": null
-          },
-          "imports": [],
-          "ontologyAnnotations": 12,
-          "status": "completed",
-          "witnesses": {}
-        },
-        "importRequests": [],
-        "networkRequests": []
-      },
-      "native": {
-        "effectiveSettings": {
-          "strict": false,
-          "loadAnnotationAxioms": true,
-          "documentIRI": "http://purl.obolibrary.org/obo/iceo.owl",
-          "missingImports": "THROW_EXCEPTION",
-          "format": "RDFXMLDocumentFormat",
-          "syntax": "rdfxml"
-        },
-        "xmlSettings": {
-          "jdk.xml.entityExpansionLimit": null,
-          "jdk.xml.totalEntitySizeLimit": null,
-          "jdk.xml.maxGeneralEntitySizeLimit": null,
-          "jdk.xml.maxParameterEntitySizeLimit": null,
-          "javax.xml.accessExternalDTD": "",
-          "javax.xml.accessExternalSchema": ""
-        },
-        "javaLoad": {
-          "ontology": {
-            "identity": {
-              "ontologyIRI": "http://purl.obolibrary.org/obo/2019/1/ICEO",
-              "versionIRI": null
-            },
-            "counts": {
               "axioms": 366115,
-              "directImports": 0,
-              "ontologyAnnotations": 12,
-              "anonymousIndividuals": 16
-            },
-            "imports": [],
-            "closure": [
-              {
-                "ontologyIRI": "http://purl.obolibrary.org/obo/2019/1/ICEO",
-                "versionIRI": null
-              }
-            ],
-            "unparsedRdf": []
-          },
-          "status": "completed"
-        },
-        "functionalReparse": {
-          "ontology": {
-            "identity": {
-              "ontologyIRI": "http://purl.obolibrary.org/obo/2019/1/ICEO",
-              "versionIRI": null
-            },
-            "counts": {
-              "axioms": 366115,
-              "directImports": 0,
-              "ontologyAnnotations": 12,
-              "anonymousIndividuals": 16
-            },
-            "imports": [],
-            "closure": [
-              {
-                "ontologyIRI": "http://purl.obolibrary.org/obo/2019/1/ICEO",
-                "versionIRI": null
-              }
-            ],
-            "unparsedRdf": []
-          },
-          "status": "completed"
-        },
-        "structure": {
-          "status": "match",
-          "category": null,
-          "path": null,
-          "elapsedNanos": {
-            "groundComparison": 767578300,
-            "componentConstruction": 1040000,
-            "bijection": 16563400
-          }
-        },
-        "importRequests": {},
-        "networkAttempts": 0
-      },
-      "jsTrials": {
-        "cold": [
-          {
-            "axioms": 366115,
-            "checkpoints": [
-              {
-                "arrayBufferBytes": 37598422,
-                "externalBytes": 79536464,
-                "heapTotalBytes": 29990912,
-                "heapUsedBytes": 14914224,
-                "peakRssBytes": 195928064,
-                "phase": "before",
-                "rssBytes": 195928064
-              },
-              {
-                "arrayBufferBytes": 35072916,
-                "externalBytes": 76945462,
-                "heapTotalBytes": 343990272,
-                "heapUsedBytes": 289326304,
-                "peakRssBytes": 529281024,
-                "phase": "after",
-                "rssBytes": 527855616
-              }
-            ],
-            "documentLimits": {
-              "maxExpandedXmlBytes": 67108864,
-              "maxInputBytes": 67108864
-            },
-            "networkAttempts": 0,
-            "sampleId": "js-cold-0",
-            "status": "completed",
-            "wallNanos": [
-              6856192800
-            ]
-          },
-          {
-            "axioms": 366115,
-            "checkpoints": [
-              {
-                "arrayBufferBytes": 37598422,
-                "externalBytes": 79536464,
-                "heapTotalBytes": 30515200,
-                "heapUsedBytes": 14882472,
-                "peakRssBytes": 196485120,
-                "phase": "before",
-                "rssBytes": 196292608
-              },
-              {
-                "arrayBufferBytes": 35072916,
-                "externalBytes": 76945462,
-                "heapTotalBytes": 344227840,
-                "heapUsedBytes": 295439784,
-                "peakRssBytes": 529702912,
-                "phase": "after",
-                "rssBytes": 527085568
-              }
-            ],
-            "documentLimits": {
-              "maxExpandedXmlBytes": 67108864,
-              "maxInputBytes": 67108864
-            },
-            "networkAttempts": 0,
-            "sampleId": "js-cold-1",
-            "status": "completed",
-            "wallNanos": [
-              6901607200
-            ]
-          },
-          {
-            "axioms": 366115,
-            "checkpoints": [
-              {
-                "arrayBufferBytes": 37598422,
-                "externalBytes": 79536464,
-                "heapTotalBytes": 29728768,
-                "heapUsedBytes": 14865544,
-                "peakRssBytes": 195760128,
-                "phase": "before",
-                "rssBytes": 195624960
-              },
-              {
-                "arrayBufferBytes": 35072916,
-                "externalBytes": 76945462,
-                "heapTotalBytes": 344776704,
-                "heapUsedBytes": 291149000,
-                "peakRssBytes": 529674240,
-                "phase": "after",
-                "rssBytes": 528654336
-              }
-            ],
-            "documentLimits": {
-              "maxExpandedXmlBytes": 67108864,
-              "maxInputBytes": 67108864
-            },
-            "networkAttempts": 0,
-            "sampleId": "js-cold-2",
-            "status": "completed",
-            "wallNanos": [
-              6800394600
-            ]
-          }
-        ],
-        "warm": {
-          "axioms": 366115,
-          "checkpoints": [],
-          "documentLimits": {
-            "maxExpandedXmlBytes": 67108864,
-            "maxInputBytes": 67108864
-          },
-          "networkAttempts": 0,
-          "sampleId": "js-warm-0",
-          "status": "completed",
-          "wallNanos": [
-            6838002100,
-            6519486700,
-            6573401200,
-            6503254900,
-            6478843100
-          ]
-        }
-      },
-      "work": {
-        "status": "qualified"
-      },
-      "javaSeries": {
-        "caseId": "07b81b88c68fa872795ad9c455de5a2a5b47482fb70fb9fd9a010f3073733b9a",
-        "executionId": "2a884cdf0959de7af790a3ca679bf8701f01984dc026a5d4d6789b7f8010fb73"
-      }
-    },
-    {
-      "caseId": "7ec73c281263af6bddd339e4556443d55f13ad0bfbfe8343edba52c45aa55f99",
-      "executionId": "fc1c0d762f7a9de46cbb49aaf0eaa0882d36e92ed316bb851aeaf4bb7f64deb6",
-      "subject": "0959731ce49cf7edd311e7db77289c62e98a53662972fe7d3b49cc7370689e9a",
-      "settings": {
-        "behaviorProfileId": "java-owlapi-5.5.1",
-        "parsingMode": "strict"
-      },
-      "status": "passed",
-      "measures": {
-        "behavior": "observed",
-        "performance": "qualified",
-        "structure": "match"
-      },
-      "offline": true,
-      "js": {
-        "effectiveSettings": {
-          "behaviorProfileId": "java-owlapi-5.5.1",
-          "defaultBehaviorProfileId": "normative-v1",
-          "documentIRI": "http://purl.obolibrary.org/obo/iceo.owl",
-          "parsingMode": "strict",
-          "remoteImports": true,
-          "remoteJsonLdContexts": true,
-          "syntax": "rdfxml"
-        },
-        "operation": "loadOntologyGraphFromOntologyDocument",
-        "load": {
-          "axioms": 366115,
-          "closure": [
-            {
-              "ontologyIRI": "http://purl.obolibrary.org/obo/2019/1/ICEO",
-              "versionIRI": null
-            }
-          ],
-          "diagnostics": [
-            {
-              "diagnostics": [
+              "checkpoints": [
                 {
-                  "code": "RDF_DATASET_GRAPHS_MERGED",
-                  "message": "RDF graph membership was removed by the merge policy",
-                  "severity": "warning",
-                  "sourceGraphCount": 1
+                  "arrayBufferBytes": 446262,
+                  "externalBytes": 5108054,
+                  "heapTotalBytes": 28512256,
+                  "heapUsedBytes": 23046288,
+                  "peakRssBytes": 83849216,
+                  "phase": "before",
+                  "rssBytes": 83849216
+                },
+                {
+                  "arrayBufferBytes": 17238569,
+                  "externalBytes": 21833564,
+                  "heapTotalBytes": 246108160,
+                  "heapUsedBytes": 199431848,
+                  "peakRssBytes": 331653120,
+                  "phase": "after",
+                  "rssBytes": 331653120
                 }
               ],
-              "documentIRI": "http://purl.obolibrary.org/obo/iceo.owl"
+              "clock": "source-through-load",
+              "clockSource": "process.hrtime.bigint",
+              "networkAttempts": 0,
+              "sampleId": "source-js-cold-0",
+              "sourceToLoadNanos": [
+                3165697400
+              ],
+              "sourceToLoadRefusalNanos": [],
+              "sourceTransport": {
+                "imports": [],
+                "root": "lazy-stream"
+              },
+              "status": "completed",
+              "wallNanos": [
+                3165536600
+              ],
+              "workerWindow": {
+                "finishedAtMs": 1796559261994,
+                "startedAtMs": 1796559258287
+              }
             }
           ],
-          "identity": {
-            "ontologyIRI": "http://purl.obolibrary.org/obo/2019/1/ICEO",
-            "versionIRI": null
-          },
-          "imports": [],
-          "ontologyAnnotations": 12,
-          "status": "completed",
-          "witnesses": {}
-        },
-        "importRequests": [],
-        "networkRequests": []
-      },
-      "native": {
-        "effectiveSettings": {
-          "syntax": "rdfxml",
-          "format": "RDFXMLDocumentFormat",
-          "missingImports": "THROW_EXCEPTION",
-          "documentIRI": "http://purl.obolibrary.org/obo/iceo.owl",
-          "loadAnnotationAxioms": true,
-          "strict": false
-        },
-        "xmlSettings": {
-          "jdk.xml.entityExpansionLimit": null,
-          "jdk.xml.totalEntitySizeLimit": null,
-          "jdk.xml.maxGeneralEntitySizeLimit": null,
-          "jdk.xml.maxParameterEntitySizeLimit": null,
-          "javax.xml.accessExternalDTD": "",
-          "javax.xml.accessExternalSchema": ""
-        },
-        "javaLoad": {
-          "status": "completed",
-          "ontology": {
-            "identity": {
-              "ontologyIRI": "http://purl.obolibrary.org/obo/2019/1/ICEO",
-              "versionIRI": null
-            },
-            "counts": {
-              "axioms": 366115,
-              "directImports": 0,
-              "ontologyAnnotations": 12,
-              "anonymousIndividuals": 16
-            },
-            "imports": [],
-            "closure": [
-              {
-                "ontologyIRI": "http://purl.obolibrary.org/obo/2019/1/ICEO",
-                "versionIRI": null
-              }
-            ],
-            "unparsedRdf": []
-          }
-        },
-        "functionalReparse": {
-          "status": "completed",
-          "ontology": {
-            "identity": {
-              "ontologyIRI": "http://purl.obolibrary.org/obo/2019/1/ICEO",
-              "versionIRI": null
-            },
-            "counts": {
-              "axioms": 366115,
-              "directImports": 0,
-              "ontologyAnnotations": 12,
-              "anonymousIndividuals": 16
-            },
-            "imports": [],
-            "closure": [
-              {
-                "ontologyIRI": "http://purl.obolibrary.org/obo/2019/1/ICEO",
-                "versionIRI": null
-              }
-            ],
-            "unparsedRdf": []
-          }
-        },
-        "structure": {
-          "status": "match",
-          "category": null,
-          "path": null,
-          "elapsedNanos": {
-            "groundComparison": 765835600,
-            "componentConstruction": 1182700,
-            "bijection": 21179300
-          }
-        },
-        "importRequests": {},
-        "networkAttempts": 0
-      },
-      "jsTrials": {
-        "cold": [
-          {
+          "warm": {
             "axioms": 366115,
-            "checkpoints": [
-              {
-                "arrayBufferBytes": 37598422,
-                "externalBytes": 79536464,
-                "heapTotalBytes": 29728768,
-                "heapUsedBytes": 14872344,
-                "peakRssBytes": 201170944,
-                "phase": "before",
-                "rssBytes": 201170944
-              },
-              {
-                "arrayBufferBytes": 32863212,
-                "externalBytes": 74735758,
-                "heapTotalBytes": 364838912,
-                "heapUsedBytes": 311779736,
-                "peakRssBytes": 549978112,
-                "phase": "after",
-                "rssBytes": 549978112
-              }
-            ],
+            "checkpoints": [],
+            "clock": "source-through-load",
+            "clockSource": "process.hrtime.bigint",
             "networkAttempts": 0,
-            "sampleId": "js-cold-0",
+            "sampleId": "source-js-warm-0",
+            "sourceToLoadNanos": [
+              3157957400,
+              2998609200
+            ],
+            "sourceToLoadRefusalNanos": [],
+            "sourceTransport": {
+              "imports": [],
+              "root": "lazy-stream"
+            },
             "status": "completed",
             "wallNanos": [
-              5345271500
-            ]
-          },
-          {
-            "axioms": 366115,
-            "checkpoints": [
-              {
-                "arrayBufferBytes": 37598422,
-                "externalBytes": 79536464,
-                "heapTotalBytes": 29466624,
-                "heapUsedBytes": 14871664,
-                "peakRssBytes": 200912896,
-                "phase": "before",
-                "rssBytes": 200912896
-              },
-              {
-                "arrayBufferBytes": 32863212,
-                "externalBytes": 74735758,
-                "heapTotalBytes": 364498944,
-                "heapUsedBytes": 317697176,
-                "peakRssBytes": 550223872,
-                "phase": "after",
-                "rssBytes": 550223872
-              }
+              3157933900,
+              2998597400
             ],
-            "networkAttempts": 0,
-            "sampleId": "js-cold-1",
-            "status": "completed",
-            "wallNanos": [
-              5291602300
-            ]
-          },
-          {
-            "axioms": 366115,
-            "checkpoints": [
-              {
-                "arrayBufferBytes": 37598422,
-                "externalBytes": 79536464,
-                "heapTotalBytes": 29728768,
-                "heapUsedBytes": 14870192,
-                "peakRssBytes": 201252864,
-                "phase": "before",
-                "rssBytes": 201252864
-              },
-              {
-                "arrayBufferBytes": 33125356,
-                "externalBytes": 74997902,
-                "heapTotalBytes": 365563904,
-                "heapUsedBytes": 313410632,
-                "peakRssBytes": 551010304,
-                "phase": "after",
-                "rssBytes": 551010304
-              }
-            ],
-            "networkAttempts": 0,
-            "sampleId": "js-cold-2",
-            "status": "completed",
-            "wallNanos": [
-              5377360400
-            ]
+            "workerWindow": {
+              "finishedAtMs": 1796559271513,
+              "startedAtMs": 1796559261995
+            }
           }
-        ],
-        "warm": {
-          "axioms": 366115,
-          "checkpoints": [],
-          "networkAttempts": 0,
-          "sampleId": "js-warm-0",
-          "status": "completed",
-          "wallNanos": [
-            5247639500,
-            5195549400,
-            5229129600,
-            5260487000,
-            5276336500
-          ]
+        },
+        "work": {
+          "status": "qualified",
+          "equivalentLoad": true,
+          "completedSamples": true,
+          "coldComplete": true
+        },
+        "javaSeries": {
+          "caseId": "07b81b88c68fa872795ad9c455de5a2a5b47482fb70fb9fd9a010f3073733b9a",
+          "executionId": "f37b012f2fcb2fc2d34fee5f329b72ddcd79b37eac570aeeb25b4b4c918e550e"
         }
       },
       "work": {
@@ -1139,7 +1332,33 @@
       },
       "javaSeries": {
         "caseId": "07b81b88c68fa872795ad9c455de5a2a5b47482fb70fb9fd9a010f3073733b9a",
-        "executionId": "2a884cdf0959de7af790a3ca679bf8701f01984dc026a5d4d6789b7f8010fb73"
+        "executionId": "f37b012f2fcb2fc2d34fee5f329b72ddcd79b37eac570aeeb25b4b4c918e550e"
+      },
+      "peakWorkingSet": {
+        "verdict": {
+          "status": "within-budget",
+          "maximumRatio": 2,
+          "jsPeakBytes": 331653120,
+          "javaPeakBytes": 806694912,
+          "ratio": 0.4111258358847812,
+          "envelope": "standard",
+          "budgetSha256": "1592ffefff0e5a353365f2e8e69791a4ddf04630570475d092c5b46a02832460"
+        },
+        "envelope": {
+          "budgetSha256": "1592ffefff0e5a353365f2e8e69791a4ddf04630570475d092c5b46a02832460",
+          "javaCollector": "G1",
+          "javaInitialHeapMiB": 512,
+          "javaMaxHeapMiB": 2048,
+          "name": "standard",
+          "nodeHeapMiB": 2048,
+          "processorClass": "performance",
+          "windowsJobMiB": 4096
+        },
+        "java": {
+          "caseId": "07b81b88c68fa872795ad9c455de5a2a5b47482fb70fb9fd9a010f3073733b9a",
+          "executionId": "f37b012f2fcb2fc2d34fee5f329b72ddcd79b37eac570aeeb25b4b4c918e550e",
+          "sha256": "bcfa0cd9a2000f97d09e9dfd73691a61a36fab4152893727d5171ad471a0e666"
+        }
       }
     }
   ],
@@ -1157,5 +1376,108 @@
     "imports": [],
     "importPolicy": "mapped",
     "observationPoint": "public-direct-load"
+  },
+  "javaSourceThroughLoad": {
+    "caseId": "07b81b88c68fa872795ad9c455de5a2a5b47482fb70fb9fd9a010f3073733b9a",
+    "executionId": "f37b012f2fcb2fc2d34fee5f329b72ddcd79b37eac570aeeb25b4b4c918e550e",
+    "cold": [
+      {
+        "axioms": 366115,
+        "checkpoints": [
+          {
+            "heapTotalBytes": 538968064,
+            "heapUsedBytes": 37375040,
+            "peakRssBytes": 107712512,
+            "phase": "before",
+            "rssBytes": 107712512
+          },
+          {
+            "heapTotalBytes": 649068544,
+            "heapUsedBytes": 360860736,
+            "peakRssBytes": 806694912,
+            "phase": "after",
+            "rssBytes": 805924864
+          }
+        ],
+        "clock": "source-through-load",
+        "clockSource": "System.nanoTime",
+        "networkAttempts": 0,
+        "sampleId": "source-java-cold-0",
+        "sourceToLoadNanos": [
+          1729722500
+        ],
+        "sourceToLoadRefusalNanos": [],
+        "sourceTransport": {
+          "imports": [],
+          "root": "file-stream"
+        },
+        "status": "completed",
+        "wallNanos": [
+          1729396700
+        ],
+        "workerWindow": {
+          "finishedAtMs": 1796559131056,
+          "startedAtMs": 1796559128565
+        }
+      }
+    ],
+    "warm": {
+      "axioms": 366115,
+      "checkpoints": [],
+      "clock": "source-through-load",
+      "clockSource": "System.nanoTime",
+      "networkAttempts": 0,
+      "sampleId": "source-java-warm-0",
+      "sourceToLoadNanos": [
+        1110213700,
+        1354761900
+      ],
+      "sourceToLoadRefusalNanos": [],
+      "sourceTransport": {
+        "imports": [],
+        "root": "file-stream"
+      },
+      "status": "completed",
+      "wallNanos": [
+        1110180500,
+        1354735800
+      ],
+      "workerWindow": {
+        "finishedAtMs": 1796559145415,
+        "startedAtMs": 1796559140826
+      }
+    },
+    "protocol": {
+      "clock": "source-through-load",
+      "coldSamples": 1,
+      "javaTransport": "file-stream",
+      "jsTransport": "auto",
+      "repetitions": 2,
+      "warmups": 1
+    },
+    "basis": "eaa70accd91f9dc5c4e460b6077c45861e12a79a8a8d5b830a0c36fddbf04636",
+    "load": {
+      "ontology": {
+        "identity": {
+          "ontologyIRI": "http://purl.obolibrary.org/obo/2019/1/ICEO",
+          "versionIRI": null
+        },
+        "counts": {
+          "axioms": 366115,
+          "directImports": 0,
+          "ontologyAnnotations": 12,
+          "anonymousIndividuals": 16
+        },
+        "imports": [],
+        "closure": [
+          {
+            "ontologyIRI": "http://purl.obolibrary.org/obo/2019/1/ICEO",
+            "versionIRI": null
+          }
+        ],
+        "unparsedRdf": []
+      },
+      "status": "completed"
+    }
   }
 }
