@@ -285,6 +285,39 @@ test("cross-execution reuse requires a verified common measurement host", () => 
   ).toBeUndefined();
 });
 
+test.each([
+  [{}, { backgroundCpuLimit: "off" }],
+  [{ backgroundCpuLimit: "off" }, { backgroundCpuLimit: 10 }],
+  [
+    { backgroundCpuLimit: "off", backgroundCpuProtocol: 1 },
+    { backgroundCpuLimit: "off", backgroundCpuProtocol: 2 },
+  ],
+])(
+  "manager-load reuse rejects different background CPU policies (%j, %j)",
+  (js, java) => {
+    const { current, incoming, observation } = fixture();
+    const shard = incoming.ontologies[0];
+    shard.cases = [];
+    shard.nativeObservation = {
+      caseId: observation.caseId,
+      executionId: runB,
+      javaLoad: observation.native.javaLoad,
+    };
+    current.index.hosts.host = { cohort: "same-machine" };
+    current.index.protocols.budgets.measurement = js;
+    incoming.executions[runB].protocol = "updated";
+    incoming.protocols = {
+      updated: { ...current.index.protocols.budgets, measurement: java },
+    };
+    const revise = () =>
+      mergeReportUpdate(current, incoming, { repository }).ontologies[0]
+        .cases[0];
+    expect(revise().javaSeries).toBeUndefined();
+    incoming.protocols.updated.measurement = { ...js };
+    expect(revise().javaSeries.executionId).toBe(runB);
+  },
+);
+
 test("a failed legacy Java series leaves peers unpaired and sealed execution receipts cannot be replaced", () => {
   const { current, incoming, observation } = fixture();
   const shard = incoming.ontologies[0];
@@ -434,6 +467,18 @@ test("a source-through-load refresh requires its own compatible Java method and 
     executionId: runB,
   });
   expect(mergeReportUpdate(paired, incoming, { repository })).toBe(paired);
+
+  incoming.protocols["campaign-b"].measurement.backgroundCpuLimit = "off";
+  const changedPolicy = mergeReportUpdate(current, incoming, { repository });
+  expect(changedPolicy.ontologies[0].cases[0].sourceThroughLoad).toEqual(
+    expect.objectContaining({
+      pairingIssue: expect.stringMatching(/background CPU policy/u),
+    }),
+  );
+  expect(
+    changedPolicy.ontologies[0].cases[0].sourceThroughLoad.javaSeries,
+  ).toBeUndefined();
+  current.index.protocols.budgets.measurement.backgroundCpuLimit = "off";
 
   observation.measures = { performance: "js-only" };
   observation.sourceThroughLoad.work = {

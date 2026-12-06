@@ -1,6 +1,7 @@
 import { expect, test } from "@jest/globals";
 import {
   assessCampaignMeasurement,
+  backgroundCpuProtocol,
   sealMeasurementHost,
 } from "./comparison-measurement.mjs";
 
@@ -57,6 +58,8 @@ function assess(
     activity = interval(5_000_000, 3_750_000),
     pilotTimingEligible,
     finalOnly = false,
+    protocol,
+    lateAccountingRead = false,
   } = {},
 ) {
   const executionId = "checked-attempt";
@@ -69,6 +72,7 @@ function assess(
     roster,
     ...(limit === undefined ? {} : { backgroundCpuLimit: limit }),
     ...(pilotTimingEligible === undefined ? {} : { pilotTimingEligible }),
+    ...(protocol === undefined ? {} : { backgroundCpuProtocol: protocol }),
   };
   const observations = [
     observation("start", 1000, null, { intervalMs: 1000 }),
@@ -86,6 +90,14 @@ function assess(
       { status: "exited", exitCode: 0 },
     ),
   ];
+  if (protocol !== undefined) {
+    for (const point of observations.slice(1)) {
+      const stamp = Date.parse(point.timestamp);
+      const delay = lateAccountingRead && stamp === 2100 ? 120 : 0;
+      point.cpu.accountingSampleStartedAtMs = stamp + delay + 1;
+      point.cpu.accountingSampleFinishedAtMs = stamp + delay + 2;
+    }
+  }
   return assessCampaignMeasurement({
     executionId,
     plan,
@@ -126,6 +138,23 @@ test("strict and historical attempts retain monitored-producer vetoes", () => {
   for (const limit of ["strict", undefined])
     expect(assess(limit).reasons).toContain("monitored-producer-overlap");
   expect(assess(undefined)).not.toHaveProperty("backgroundActivity");
+});
+
+test("the actual CPU read bounds include a worker that starts after the poll marker", () => {
+  expect(assess(25).status).toBe("timing-review");
+  expect(
+    assess(25, { protocol: backgroundCpuProtocol, lateAccountingRead: true }),
+  ).toMatchObject({
+    status: "diagnostic",
+    reasons: ["background-cpu-limit-exceeded"],
+    completedWorkers: 1,
+    backgroundActivity: {
+      intervals: 2,
+      coveredIntervals: 2,
+      meanCorePercent: 56.25,
+      peakCorePercent: 100,
+    },
+  });
 });
 
 test("missing accounting and a diagnostic pilot preserve completed workers", () => {

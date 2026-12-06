@@ -38,6 +38,7 @@ import {
   captureReportSeries,
   captureSourceReportSeries,
   defaultReportDirectory,
+  matchingReportBackgroundCpuPolicy,
   nativeReportBasis,
   nativeSourceReportBasis,
   projectOntologyObservation,
@@ -618,6 +619,11 @@ function rebindJava(index, shard, c) {
       series.basis &&
     (c.executionId === series.executionId ||
       Boolean(index.hosts[index.executions[c.executionId]?.host]?.cohort)) &&
+    matchingReportBackgroundCpuPolicy(
+      index,
+      c.executionId,
+      series.executionId,
+    ) &&
     same(
       nativeResources(index, c.executionId),
       nativeResources(index, series.executionId),

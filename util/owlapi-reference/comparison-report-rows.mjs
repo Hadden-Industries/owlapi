@@ -4,6 +4,7 @@ import { comparisonCases } from "./comparison-cases.mjs";
 import { comparisonIdentity } from "./comparison-evidence.mjs";
 import { ontologyTimePosition } from "./comparison-verdicts.mjs";
 import {
+  matchingReportBackgroundCpuPolicy,
   reportApiTiming,
   reportLoadSummary,
   reportShardPath,
@@ -273,7 +274,17 @@ export function comparisonReportRows({
         c.javaSeries?.caseId === series.caseId &&
         c.javaSeries?.executionId === series.executionId,
       );
-      const comparison = sameSeries && !c.pairingIssue ? c.work : null;
+      const pairingIssue =
+        c.pairingIssue ??
+        (sameSeries &&
+        !matchingReportBackgroundCpuPolicy(
+          index,
+          c.executionId,
+          series.executionId,
+        )
+          ? "Java series uses a different background CPU policy."
+          : null);
+      const comparison = sameSeries && !pairingIssue ? c.work : null;
       const paired = Boolean(
         comparison && java && measured && comparison.status !== "unavailable",
       );
@@ -316,7 +327,7 @@ export function comparisonReportRows({
               "java",
             )));
       assert.ok(
-        c.work?.status !== "qualified" || paired || c.pairingIssue,
+        c.work?.status !== "qualified" || paired || pairingIssue,
         "Missing qualified Java series",
       );
       for (const iri of [
@@ -359,7 +370,7 @@ export function comparisonReportRows({
               comparison.completedSamples === true &&
               java.outcome === "load")),
         reason:
-          c.pairingIssue ??
+          pairingIssue ??
           comparison?.reason ??
           c.work?.reason ??
           (hostDiagnostic

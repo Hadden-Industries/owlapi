@@ -45,6 +45,9 @@ const monitoredProducers = new Set([
   "searchindexer",
 ]);
 
+// Earlier activity plans used the enclosing host poll timestamps.
+export const backgroundCpuProtocol = 2;
+
 /** CLI text and the frozen attempt share one canonical activity policy. */
 export function normalizeBackgroundCpuLimit(value = "off") {
   if (value === "off" || value === "strict") return value;
@@ -139,12 +142,28 @@ function validCpuAccounting(activity, mask) {
   );
 }
 
+function accountingBounds(point, protocol) {
+  if (protocol === undefined) {
+    const stamp = time(point);
+    return { start: stamp, end: stamp };
+  }
+  const {
+    accountingSampleStartedAtMs: start,
+    accountingSampleFinishedAtMs: end,
+  } = point?.cpu ?? {};
+  return counter(start) && counter(end) && end >= start
+    ? { start, end }
+    : { start: NaN, end: NaN };
+}
+
 /** Rebuild the upper estimate from each full accounting interval touching a worker. */
-function backgroundActivity(limit, events, windows) {
+function backgroundActivity(limit, events, windows, protocol) {
   if (normalizeBackgroundCpuLimit(limit) !== limit)
     throw Error(
       "The measurement plan does not contain a canonical background CPU limit",
     );
+  if (protocol !== undefined && protocol !== backgroundCpuProtocol)
+    throw Error("Unknown background CPU accounting protocol");
   const [start, admission] = events;
   const points = events.slice(1);
   const final = points.at(-1);
@@ -152,10 +171,12 @@ function backgroundActivity(limit, events, windows) {
   const mask = declaresPerformanceAffinity(processor)
     ? processor.appliedMask.toLowerCase()
     : null;
-  const timestamps = points.map(time);
-  const ordered = timestamps.every(
-    (stamp, i) =>
-      Number.isFinite(stamp) && (i === 0 || stamp > timestamps[i - 1]),
+  const bounds = points.map((point) => accountingBounds(point, protocol));
+  const ordered = bounds.every(
+    ({ start, end }, i) =>
+      Number.isFinite(start) &&
+      Number.isFinite(end) &&
+      (i === 0 || (start > bounds[i - 1].start && end > bounds[i - 1].end)),
   );
   const coveredWindow =
     start?.kind === "start" &&
@@ -169,7 +190,7 @@ function backgroundActivity(limit, events, windows) {
     windows.length > 0 &&
     windows.every(
       ({ startedAtMs, finishedAtMs }) =>
-        startedAtMs >= time(admission) && finishedAtMs <= time(final),
+        startedAtMs >= bounds[0]?.end && finishedAtMs <= bounds.at(-1)?.start,
     );
   let intervals = 0;
   let coveredIntervals = 0;
@@ -179,8 +200,9 @@ function backgroundActivity(limit, events, windows) {
   let firstWorker = 0;
   if (ordered) {
     for (let i = 1; i < points.length; i++) {
-      const before = timestamps[i - 1];
-      const after = timestamps[i];
+      // Include a worker that overlaps either uncertainty bound of the read.
+      const before = bounds[i - 1].start;
+      const after = bounds[i].end;
       while (windows[firstWorker]?.finishedAtMs <= before) firstWorker++;
       if (firstWorker === windows.length) break;
       if (windows[firstWorker].startedAtMs >= after) continue;
@@ -343,6 +365,7 @@ export function assessCampaignMeasurement({
           plan.backgroundCpuLimit,
           original.observations,
           windows,
+          plan.backgroundCpuProtocol,
         );
   const hostReason =
     plan.platform === "win32" && plan.protectedJob

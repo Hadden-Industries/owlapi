@@ -103,6 +103,8 @@ public static class OwlApiComparisonJob {
         public double? aggregatePercent;
         public ClassLoad[] byClass = new ClassLoad[0];
         public PerformanceCoreActivity performanceCoreActivity;
+        // Unix millisecond bounds of this observation's per-processor CPU read.
+        public long? accountingSampleStartedAtMs, accountingSampleFinishedAtMs;
     }
 
     // Raw 100 ns counters for the interval ending at this observation.
@@ -199,6 +201,9 @@ public static class OwlApiComparisonJob {
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
+
+    [DllImport("kernel32.dll")]
+    private static extern void GetSystemTimePreciseAsFileTime(out long utcFileTime);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool IsProcessInJob(SafeFileHandle process, SafeFileHandle handle, out bool inJob);
@@ -335,15 +340,19 @@ public static class OwlApiComparisonJob {
             // Job CPU can be subtracted only on the full configured Job mask.
             bool observeJob = jobAffinityMask != 0 && EffectiveAffinity() == jobAffinityMask;
             long? jobBefore = observeJob ? ReadJobCpu() : null;
-            long readStarted = jobBefore.HasValue ? Stopwatch.GetTimestamp() : 0;
             int returned;
-            if (NtQuerySystemInformation(8, buffer, length, out returned) != 0 || returned != length) {
+            long utcStarted, utcFinished;
+            GetSystemTimePreciseAsFileTime(out utcStarted);
+            long readStarted = jobBefore.HasValue ? Stopwatch.GetTimestamp() : 0;
+            int status = NtQuerySystemInformation(8, buffer, length, out returned);
+            long readFinished = jobBefore.HasValue ? Stopwatch.GetTimestamp() : 0;
+            GetSystemTimePreciseAsFileTime(out utcFinished);
+            if (status != 0 || returned != length) {
                 previousCpu = previousIdle = null;
                 previousActivityBoundary = null;
                 return result;
             }
             if (jobBefore.HasValue) {
-                long readFinished = Stopwatch.GetTimestamp();
                 long? jobAfter = ReadJobCpu();
                 if (jobAfter >= jobBefore && readFinished >= readStarted) {
                     boundary = new CpuActivityBoundary {
@@ -353,6 +362,13 @@ public static class OwlApiComparisonJob {
                         JobAfter = jobAfter.Value
                     };
                 }
+            }
+            const long UnixEpochFileTime = 116444736000000000L;
+            if (utcStarted >= UnixEpochFileTime && utcFinished >= utcStarted) {
+                // Round outward so comparing integer worker timestamps cannot narrow the interval.
+                result.accountingSampleStartedAtMs = (utcStarted - UnixEpochFileTime) / TimeSpan.TicksPerMillisecond;
+                result.accountingSampleFinishedAtMs =
+                    (utcFinished - UnixEpochFileTime + TimeSpan.TicksPerMillisecond - 1) / TimeSpan.TicksPerMillisecond;
             }
             for (int i = 0; i < cpu.Length; i++) {
                 IntPtr entry = IntPtr.Add(buffer, i * EntrySize);

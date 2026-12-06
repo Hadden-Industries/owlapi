@@ -153,6 +153,66 @@ function verifiedHost(executionId, caseId, budgetMiB = null, trials = []) {
 }
 
 describe("portable Java and JavaScript report", () => {
+  it("rejects a redeclared manager-load pair with a different activity policy", async () => {
+    const snapshot = await readComparisonReport();
+    const shard = snapshot.ontologies.find(({ id }) => id === "obo-ado");
+    const observed = shard.cases.find(
+      (row) =>
+        row.work.status === "qualified" &&
+        row.javaSeries &&
+        row.executionId !== row.javaSeries.executionId,
+    );
+    const selectedRow = () =>
+      comparisonReportRows(snapshot).ont.find(
+        ({ id }) => id === observed.caseId,
+      );
+    expect(selectedRow().comparable).toBe(true);
+
+    const run = snapshot.index.executions[observed.executionId];
+    const oldProtocol = snapshot.index.protocols[run.protocol];
+    const protocol = {
+      ...oldProtocol,
+      measurement: { backgroundCpuLimit: "off" },
+    };
+    run.protocol = comparisonIdentity(protocol);
+    snapshot.index.protocols[run.protocol] = protocol;
+    expect(selectedRow()).toMatchObject({
+      comparable: false,
+      hasJavaDenominator: false,
+      ratios: { cold: null, warm: null, peak: null },
+    });
+
+    const directory = await mkdtemp(
+      join(await realpath(tmpdir()), "owlapi-cpu-policy-report-"),
+    );
+    try {
+      snapshot.index.ontologies = [shard.id];
+      snapshot.ontologies = [shard];
+      snapshot.index.api = [];
+      snapshot.api = [];
+      await stageComparisonReport(directory, snapshot);
+      await expect(readComparisonReport(directory)).rejects.toThrow(
+        /Java series uses a different background CPU policy/u,
+      );
+      const indexPath = join(directory, "evidence", "index.json");
+      const stagedIndex = JSON.parse(await readFile(indexPath, "utf8"));
+      const staged = stagedIndex.protocols[run.protocol];
+      staged.measurement.pilotTimingEligible = true;
+      staged.balanced = { pilot: { timingEligible: false } };
+      await writeFile(indexPath, JSON.stringify(stagedIndex));
+      await expect(readComparisonReport(directory)).rejects.toThrow(
+        /timing eligibility differs from the retained pilot/u,
+      );
+      staged.measurement.pilotTimingEligible = false;
+      await writeFile(indexPath, JSON.stringify(stagedIndex));
+      await expect(readComparisonReport(directory)).rejects.toThrow(
+        /Java series uses a different background CPU policy/u,
+      );
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   it("indexes worker slots once per replay and does not reuse an index across evidence changes", () => {
     const raw = {
       caseId: "c".repeat(64),

@@ -446,14 +446,24 @@ export function reportTrialVerifier(index) {
 }
 
 function assertPortableHost(executionId, run, protocol) {
+  const plan = protocol?.measurement;
+  if (Object.hasOwn(plan ?? {}, "backgroundCpuLimit")) {
+    const pilot = protocol.balanced?.pilot;
+    assert.ok(
+      pilot
+        ? typeof pilot.timingEligible === "boolean" &&
+            plan.pilotTimingEligible === pilot.timingEligible
+        : plan.pilotTimingEligible === undefined,
+      "Portable measurement timing eligibility differs from the retained pilot",
+    );
+  }
   const original = run.measurementEvidence;
   if (!original) return;
   assert.ok(
-    protocol?.measurement && run.measurement,
+    plan && run.measurement,
     "Host evidence has no frozen measurement protocol",
   );
   const { seal, workers, cases } = original;
-  const plan = protocol.measurement;
   const plannedCases = [
     ...new Set(plan.roster.map(({ caseId }) => caseId)),
   ].sort();
@@ -862,6 +872,27 @@ export function reportLoadSummary(series) {
   };
 }
 
+/** Cross-execution denominators require the same recorded activity policy. */
+export function matchingReportBackgroundCpuPolicy(
+  index,
+  jsExecution,
+  javaExecution,
+) {
+  if (jsExecution === javaExecution) return true;
+  const policy = (execution) => {
+    const measurement =
+      index.protocols?.[index.executions[execution]?.protocol]?.measurement;
+    return [
+      measurement?.backgroundCpuLimit ?? null,
+      measurement?.backgroundCpuProtocol ?? null,
+    ];
+  };
+  return (
+    comparisonIdentity(policy(jsExecution)) ===
+    comparisonIdentity(policy(javaExecution))
+  );
+}
+
 /** A source-through-load pair can only use a verified Java series for that clock. */
 export function sourceLoadPairIssue(
   index,
@@ -970,6 +1001,14 @@ export function sourceLoadPairIssue(
   if (!recordedClaim && (!jsAttested || !javaAttested))
     return "The successful trials have no retained host receipts.";
   if (observed.executionId !== series.executionId) {
+    if (
+      !matchingReportBackgroundCpuPolicy(
+        index,
+        observed.executionId,
+        series.executionId,
+      )
+    )
+      return "The Java source-through-load background CPU policy differs.";
     const basis = ({
       node,
       jdk,
@@ -1498,6 +1537,14 @@ export async function readComparisonReport(
             );
             assert.equal(c.javaSeries.caseId, row.javaSeries.caseId);
             assert.equal(c.javaSeries.executionId, row.javaSeries.executionId);
+            assert.ok(
+              matchingReportBackgroundCpuPolicy(
+                index,
+                c.executionId,
+                row.javaSeries.executionId,
+              ),
+              "Java series uses a different background CPU policy",
+            );
             assert.equal(
               nativeReportBasis({ ...row.definition, ...c.settings }, c.native),
               row.javaSeries.basis,

@@ -70,6 +70,7 @@ import {
 } from "./comparison-performance.mjs";
 import {
   assessCampaignMeasurement,
+  backgroundCpuProtocol,
   declaresPerformanceAffinity,
   normalizeBackgroundCpuLimit,
   plannedLoadWorkers,
@@ -2213,6 +2214,7 @@ async function verifyComparison(entries, measurements, options) {
       plan.launchId !== selection.launchId ||
       plan.reservedHost !== selection.reservedHost ||
       plan.backgroundCpuLimit !== selection.backgroundCpuLimit ||
+      plan.backgroundCpuProtocol !== selection.backgroundCpuProtocol ||
       plan.pilotTimingEligible !== selection.pilotTimingEligible ||
       comparisonIdentity(plan.requestedMemory) !==
         comparisonIdentity(selection.requestedMemory) ||
@@ -3678,6 +3680,7 @@ function earlyMeasurementPlan(request, environment) {
       process.platform === "win32" && environment.memoryGuard !== false,
     reservedHost: environment.reservedHost === true,
     backgroundCpuLimit: environment.backgroundCpuLimit,
+    backgroundCpuProtocol,
     ...(environment.balanced?.pilot
       ? { pilotTimingEligible: environment.balanced.pilot.timingEligible }
       : {}),
@@ -3737,7 +3740,8 @@ function checkPilotHost(options, toolchain, observations) {
     ({ kind }) => kind === "admission",
   )?.processor;
   if (
-    !host?.cohort ||
+    !host ||
+    (pilot.timingEligible && !host.cohort) ||
     comparisonIdentity(host) !== comparisonIdentity(pilot.host) ||
     comparisonIdentity(processor ?? null) !==
       comparisonIdentity(pilot.processor) ||
@@ -3847,6 +3851,7 @@ async function configureBalancedCampaign(request, environment) {
     originalPlan?.mode !== "pilot" ||
     !["diagnostic", "timing-review"].includes(proof.measurement?.status) ||
     original?.backgroundCpuLimit !== environment.backgroundCpuLimit ||
+    original?.backgroundCpuProtocol !== backgroundCpuProtocol ||
     attempt.candidate?.mode !== "INSTALLED_CANDIDATE" ||
     attempt.node !== process.version ||
     originalPlan.kind !== kind ||
@@ -3973,7 +3978,9 @@ async function configureBalancedCampaign(request, environment) {
         toolchain,
         processor: measurement.processor,
         jdk: attempt.oracle.jdk,
-        timingEligible: measurement.status === "timing-review",
+        timingEligible:
+          measurement.status === "timing-review" &&
+          Boolean(attempt.protocols.reportCampaign.host?.cohort),
       },
       plan: balancedLoadPlan({
         kind,
