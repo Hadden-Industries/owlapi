@@ -99,7 +99,9 @@ export class XmlChunkTokens {
         continue;
       }
 
-      if (!this.#markup) {
+      const start = offset;
+      let state = this.#markup;
+      if (!state) {
         const remaining = text.length - offset;
         if (remaining < 9 && !final) {
           const prefix = text.slice(offset);
@@ -125,35 +127,35 @@ export class XmlChunkTokens {
               : text.startsWith("<!", offset)
                 ? "declaration"
                 : "open");
-        const state = {
+        state = {
           kind,
           delimiter: lexical?.[1],
           suffix: "",
           subsetDepth: 0,
-          parts: [],
+          parts: undefined,
           bytes: 0,
         };
-        this.#markup = state;
-        const start = offset;
         offset += lexical?.[0].length ?? 1;
-        state.parts.push(text.slice(start, offset));
-        state.bytes = offset - start;
       }
 
-      const state = this.#markup;
       const end = state.delimiter
         ? scanDelimited(text, offset, state)
         : scanTag(text, offset, state);
-      const part = text.slice(offset, end < 0 ? text.length : end);
-      state.parts.push(part);
+      let markup = text.slice(start, end < 0 ? text.length : end);
       if (end < 0) {
         // The UTF-8 decoder emits complete scalar values. The XML markers
         // are ASCII, so retaining a markup fragment cannot split a pair.
-        state.bytes += utf8Length(part);
+        (state.parts ??= []).push(markup);
+        state.bytes += utf8Length(markup);
+        this.#markup = state;
         break;
       }
+      if (state.parts) {
+        state.parts.push(markup);
+        markup = state.parts.join("");
+      }
       this.#markup = undefined;
-      yield { kind: state.kind, text: state.parts.join("") };
+      yield { kind: state.kind, text: markup };
       offset = end;
     }
     if (final && this.#markup)
