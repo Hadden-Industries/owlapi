@@ -1,0 +1,36 @@
+{
+  "status": "COMPLETE",
+  "scope": "packed-source diagnostic",
+  "tar": "9dd74c59e666f540739b77a8e3e99057a7346686ea94514541c508abf7d42bdd",
+  "mode": "census",
+  "record": [
+    {
+      "label": "extended",
+      "axioms": 4984,
+      "hashStrings": 84462,
+      "units": 4295627,
+      "escapeStrings": 168,
+      "captures": 27240,
+      "nativeCaptures": 27240,
+      "bufferAdds": 22050,
+      "annotationCopies": 478,
+      "emptyBaseCopies": 478,
+      "managerRecords": 0,
+      "strings": 10520
+    },
+    {
+      "label": "core",
+      "axioms": 2252,
+      "hashStrings": 63156,
+      "units": 3188834,
+      "escapeStrings": 165,
+      "captures": 19917,
+      "nativeCaptures": 19917,
+      "bufferAdds": 16558,
+      "annotationCopies": 387,
+      "emptyBaseCopies": 387,
+      "managerRecords": 0,
+      "strings": 7984
+    }
+  ]
+}

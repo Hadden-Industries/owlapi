@@ -1,0 +1,443 @@
+{
+  "baseline": "9dd74c59e666f540739b77a8e3e99057a7346686ea94514541c508abf7d42bdd",
+  "candidate": "6b694cb60c31eac982ac41390b8663b37b1e1f4c77a1c7bbb004b88af2ce5fdf",
+  "fixtureGitBlob": "62925a6956b9127f45b1c587ad9da514cd601a12",
+  "allOutcomesAndCallbacksMatch": true,
+  "allRequestedReuseReachedHelper": true,
+  "rows": [
+    {
+      "scenario": "java-owlapi-5.5.1/headroom",
+      "has": [
+        4114,
+        0
+      ],
+      "add": [
+        4096,
+        4114
+      ],
+      "hasTrue": [
+        18,
+        0
+      ],
+      "addTrue": [
+        4096,
+        4096
+      ],
+      "total": [
+        8210,
+        4114
+      ],
+      "reuseRequested": [
+        0,
+        4114
+      ],
+      "recentHelper": [
+        0,
+        4114
+      ],
+      "overrideCalls": [
+        0,
+        0
+      ],
+      "sourceSha256": "7835337ae2aff1d0dbdbf3db581d4c702252b76e2e2b7a2aa073995ae1e531cd",
+      "outcome": {
+        "status": "accepted",
+        "count": 4096,
+        "orderedAxiomsSha256": "5b12a0445dedc7ff8270c726b8cb187546b3315bd1457b858e5ef4ce03eb9d23",
+        "modelSha256": "ec4e10050f5cbe3760882267ea7c771ac425653f9c8e2c9690f7e7207b360cb4"
+      },
+      "match": true
+    },
+    {
+      "scenario": "java-owlapi-5.5.1/at-limit",
+      "has": [
+        4114,
+        2
+      ],
+      "add": [
+        4096,
+        4112
+      ],
+      "hasTrue": [
+        18,
+        2
+      ],
+      "addTrue": [
+        4096,
+        4096
+      ],
+      "total": [
+        8210,
+        4114
+      ],
+      "reuseRequested": [
+        0,
+        4112
+      ],
+      "recentHelper": [
+        0,
+        4112
+      ],
+      "overrideCalls": [
+        0,
+        0
+      ],
+      "sourceSha256": "7835337ae2aff1d0dbdbf3db581d4c702252b76e2e2b7a2aa073995ae1e531cd",
+      "outcome": {
+        "status": "accepted",
+        "count": 4096,
+        "orderedAxiomsSha256": "5b12a0445dedc7ff8270c726b8cb187546b3315bd1457b858e5ef4ce03eb9d23",
+        "modelSha256": "ec4e10050f5cbe3760882267ea7c771ac425653f9c8e2c9690f7e7207b360cb4"
+      },
+      "match": true
+    },
+    {
+      "scenario": "java-owlapi-5.5.1/new-over-limit",
+      "has": [
+        4115,
+        3
+      ],
+      "add": [
+        4096,
+        4112
+      ],
+      "hasTrue": [
+        18,
+        2
+      ],
+      "addTrue": [
+        4096,
+        4096
+      ],
+      "total": [
+        8211,
+        4115
+      ],
+      "reuseRequested": [
+        0,
+        4112
+      ],
+      "recentHelper": [
+        0,
+        4112
+      ],
+      "overrideCalls": [
+        0,
+        0
+      ],
+      "sourceSha256": "aec6c454ae6894e3fb6efa63e4da3d1ce0f3ee2ae94c8cabe4afb3e7a01ba178",
+      "outcome": {
+        "status": "rejected",
+        "errorName": "ResourceLimitError",
+        "errorCode": "RESOURCE_LIMIT_EXCEEDED",
+        "resource": "maxAxioms",
+        "limit": 4096,
+        "rolledBack": true
+      },
+      "match": true
+    },
+    {
+      "scenario": "java-owlapi-5.5.1/pinned-owlxml",
+      "has": [
+        43,
+        0
+      ],
+      "add": [
+        43,
+        43
+      ],
+      "hasTrue": [
+        0,
+        0
+      ],
+      "addTrue": [
+        43,
+        43
+      ],
+      "total": [
+        86,
+        43
+      ],
+      "reuseRequested": [
+        0,
+        43
+      ],
+      "recentHelper": [
+        0,
+        43
+      ],
+      "overrideCalls": [
+        0,
+        0
+      ],
+      "sourceSha256": "9b1e106ec9e6151cf3fe9a16b8b749914a2e0ff3b6606623c4c9319389909c25",
+      "outcome": {
+        "status": "accepted",
+        "count": 43,
+        "orderedAxiomsSha256": "9a9b7d8ebf31fe721f222d0bc616c0572df984636adcf637fa3226ccb27a61c3",
+        "modelSha256": "07699390aa6346abec1009b59006a83664fcc22c552af9373c3b3b859017d8b8"
+      },
+      "match": true
+    },
+    {
+      "scenario": "java-owlapi-5.5.1/protocol-override",
+      "has": [
+        4114,
+        4114
+      ],
+      "add": [
+        4096,
+        4096
+      ],
+      "hasTrue": [
+        18,
+        18
+      ],
+      "addTrue": [
+        4096,
+        4096
+      ],
+      "total": [
+        8210,
+        8210
+      ],
+      "reuseRequested": [
+        0,
+        0
+      ],
+      "recentHelper": [
+        0,
+        0
+      ],
+      "overrideCalls": [
+        16413,
+        16413
+      ],
+      "sourceSha256": "7835337ae2aff1d0dbdbf3db581d4c702252b76e2e2b7a2aa073995ae1e531cd",
+      "outcome": {
+        "status": "accepted",
+        "count": 4096,
+        "orderedAxiomsSha256": "5b12a0445dedc7ff8270c726b8cb187546b3315bd1457b858e5ef4ce03eb9d23",
+        "modelSha256": "ec4e10050f5cbe3760882267ea7c771ac425653f9c8e2c9690f7e7207b360cb4"
+      },
+      "match": true
+    },
+    {
+      "scenario": "normative-v1/headroom",
+      "has": [
+        4114,
+        0
+      ],
+      "add": [
+        4096,
+        4114
+      ],
+      "hasTrue": [
+        18,
+        0
+      ],
+      "addTrue": [
+        4096,
+        4096
+      ],
+      "total": [
+        8210,
+        4114
+      ],
+      "reuseRequested": [
+        0,
+        4114
+      ],
+      "recentHelper": [
+        0,
+        4114
+      ],
+      "overrideCalls": [
+        0,
+        0
+      ],
+      "sourceSha256": "7835337ae2aff1d0dbdbf3db581d4c702252b76e2e2b7a2aa073995ae1e531cd",
+      "outcome": {
+        "status": "accepted",
+        "count": 4096,
+        "orderedAxiomsSha256": "5b12a0445dedc7ff8270c726b8cb187546b3315bd1457b858e5ef4ce03eb9d23",
+        "modelSha256": "ec4e10050f5cbe3760882267ea7c771ac425653f9c8e2c9690f7e7207b360cb4"
+      },
+      "match": true
+    },
+    {
+      "scenario": "normative-v1/at-limit",
+      "has": [
+        4114,
+        2
+      ],
+      "add": [
+        4096,
+        4112
+      ],
+      "hasTrue": [
+        18,
+        2
+      ],
+      "addTrue": [
+        4096,
+        4096
+      ],
+      "total": [
+        8210,
+        4114
+      ],
+      "reuseRequested": [
+        0,
+        4112
+      ],
+      "recentHelper": [
+        0,
+        4112
+      ],
+      "overrideCalls": [
+        0,
+        0
+      ],
+      "sourceSha256": "7835337ae2aff1d0dbdbf3db581d4c702252b76e2e2b7a2aa073995ae1e531cd",
+      "outcome": {
+        "status": "accepted",
+        "count": 4096,
+        "orderedAxiomsSha256": "5b12a0445dedc7ff8270c726b8cb187546b3315bd1457b858e5ef4ce03eb9d23",
+        "modelSha256": "ec4e10050f5cbe3760882267ea7c771ac425653f9c8e2c9690f7e7207b360cb4"
+      },
+      "match": true
+    },
+    {
+      "scenario": "normative-v1/new-over-limit",
+      "has": [
+        4115,
+        3
+      ],
+      "add": [
+        4096,
+        4112
+      ],
+      "hasTrue": [
+        18,
+        2
+      ],
+      "addTrue": [
+        4096,
+        4096
+      ],
+      "total": [
+        8211,
+        4115
+      ],
+      "reuseRequested": [
+        0,
+        4112
+      ],
+      "recentHelper": [
+        0,
+        4112
+      ],
+      "overrideCalls": [
+        0,
+        0
+      ],
+      "sourceSha256": "aec6c454ae6894e3fb6efa63e4da3d1ce0f3ee2ae94c8cabe4afb3e7a01ba178",
+      "outcome": {
+        "status": "rejected",
+        "errorName": "ResourceLimitError",
+        "errorCode": "RESOURCE_LIMIT_EXCEEDED",
+        "resource": "maxAxioms",
+        "limit": 4096,
+        "rolledBack": true
+      },
+      "match": true
+    },
+    {
+      "scenario": "normative-v1/pinned-owlxml",
+      "has": [
+        43,
+        0
+      ],
+      "add": [
+        43,
+        43
+      ],
+      "hasTrue": [
+        0,
+        0
+      ],
+      "addTrue": [
+        43,
+        43
+      ],
+      "total": [
+        86,
+        43
+      ],
+      "reuseRequested": [
+        0,
+        43
+      ],
+      "recentHelper": [
+        0,
+        43
+      ],
+      "overrideCalls": [
+        0,
+        0
+      ],
+      "sourceSha256": "9b1e106ec9e6151cf3fe9a16b8b749914a2e0ff3b6606623c4c9319389909c25",
+      "outcome": {
+        "status": "accepted",
+        "count": 43,
+        "orderedAxiomsSha256": "ffe70f2ee5fa89f205774f300ab56a3da997395a41e79e5732fada6aeb1466e8",
+        "modelSha256": "039d302ec74564ff3c02ff7921cca342d55790dc8926445790f1ef1783877a48"
+      },
+      "match": true
+    },
+    {
+      "scenario": "normative-v1/protocol-override",
+      "has": [
+        4114,
+        4114
+      ],
+      "add": [
+        4096,
+        4096
+      ],
+      "hasTrue": [
+        18,
+        18
+      ],
+      "addTrue": [
+        4096,
+        4096
+      ],
+      "total": [
+        8210,
+        8210
+      ],
+      "reuseRequested": [
+        0,
+        0
+      ],
+      "recentHelper": [
+        0,
+        0
+      ],
+      "overrideCalls": [
+        12310,
+        12310
+      ],
+      "sourceSha256": "7835337ae2aff1d0dbdbf3db581d4c702252b76e2e2b7a2aa073995ae1e531cd",
+      "outcome": {
+        "status": "accepted",
+        "count": 4096,
+        "orderedAxiomsSha256": "5b12a0445dedc7ff8270c726b8cb187546b3315bd1457b858e5ef4ce03eb9d23",
+        "modelSha256": "ec4e10050f5cbe3760882267ea7c771ac425653f9c8e2c9690f7e7207b360cb4"
+      },
+      "match": true
+    }
+  ]
+}

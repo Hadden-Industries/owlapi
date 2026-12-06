@@ -1,0 +1,37 @@
+{
+  "scope": "executed key lookup counts only",
+  "outcomes": {
+    "pre-predicate": {
+      "uo-extended": {
+        "axioms": 4984,
+        "keyCalls": 19012,
+        "tarballSha256": "150df275d52643bc71e1abdc73789e6bfd14bb2351d2e14550c891b13ee66743",
+        "originalAttempt": "q8-structure-pre-predicate-5b892d9d01bb",
+        "translatorUrl": "file:///C:/Users/maksy/GitHub/owlapi/.release/java-js-comparison/subjects/523750e3f2f1d8b161aa98e1fb9a681a6bc3f3ba91c9418c90c5acf0fcaf78b0/consumer/node_modules/owlapi/internal/mapping/rdfToOwlTranslator.js"
+      },
+      "uo-core": {
+        "axioms": 2252,
+        "keyCalls": 13936,
+        "tarballSha256": "150df275d52643bc71e1abdc73789e6bfd14bb2351d2e14550c891b13ee66743",
+        "originalAttempt": "q8-structure-pre-predicate-5b892d9d01bb",
+        "translatorUrl": "file:///C:/Users/maksy/GitHub/owlapi/.release/java-js-comparison/subjects/523750e3f2f1d8b161aa98e1fb9a681a6bc3f3ba91c9418c90c5acf0fcaf78b0/consumer/node_modules/owlapi/internal/mapping/rdfToOwlTranslator.js"
+      }
+    },
+    "optimized-primary": {
+      "uo-extended": {
+        "axioms": 4984,
+        "keyCalls": 4294,
+        "tarballSha256": "9dd74c59e666f540739b77a8e3e99057a7346686ea94514541c508abf7d42bdd",
+        "originalAttempt": "q8-structure-optimized-primary-36af9cb825c3",
+        "translatorUrl": "file:///C:/Users/maksy/GitHub/owlapi/.release/java-js-comparison/subjects/c17a2bf8d1e22c747e80207213601e60536cddc8c6cd0bc7e01ed311c37c3b10/consumer/node_modules/owlapi/internal/mapping/rdfToOwlTranslator.js"
+      },
+      "uo-core": {
+        "axioms": 2252,
+        "keyCalls": 3297,
+        "tarballSha256": "9dd74c59e666f540739b77a8e3e99057a7346686ea94514541c508abf7d42bdd",
+        "originalAttempt": "q8-structure-optimized-primary-36af9cb825c3",
+        "translatorUrl": "file:///C:/Users/maksy/GitHub/owlapi/.release/java-js-comparison/subjects/c17a2bf8d1e22c747e80207213601e60536cddc8c6cd0bc7e01ed311c37c3b10/consumer/node_modules/owlapi/internal/mapping/rdfToOwlTranslator.js"
+      }
+    }
+  }
+}

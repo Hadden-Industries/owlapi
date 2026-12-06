@@ -1,0 +1,138 @@
+{
+  "action": "verify",
+  "balanced": {
+    "analysis": {
+      "blocks": [
+        {
+          "a": 253590200,
+          "b": 216059450,
+          "block": 0,
+          "differenceMs": -37.53075,
+          "logRatio": -0.1601659769868566,
+          "ratio": 0.8520023644446828,
+          "status": "completed"
+        },
+        {
+          "a": 248852500,
+          "b": 213946700,
+          "block": 1,
+          "differenceMs": -34.9058,
+          "logRatio": -0.15113343288733047,
+          "ratio": 0.8597329743522769,
+          "status": "completed"
+        },
+        {
+          "a": 245850300,
+          "b": 211103050,
+          "block": 2,
+          "differenceMs": -34.74725,
+          "logRatio": -0.15237641123470713,
+          "ratio": 0.8586650087471929,
+          "status": "completed"
+        },
+        {
+          "a": 249759550,
+          "b": 219428950,
+          "block": 3,
+          "differenceMs": -30.3306,
+          "logRatio": -0.1294701651246057,
+          "ratio": 0.8785607997772258,
+          "status": "completed"
+        },
+        {
+          "a": 246187750,
+          "b": 211732300,
+          "block": 4,
+          "differenceMs": -34.45545,
+          "logRatio": -0.15077171531651057,
+          "ratio": 0.8600440111256551,
+          "status": "completed"
+        }
+      ],
+      "interval": {
+        "estimate": 0.8617556300682607,
+        "lower": 0.8495844686314885,
+        "upper": 0.8741011557691991
+      },
+      "sign": {
+        "above": 0,
+        "below": 5,
+        "confidence": 1,
+        "equal": 0,
+        "lower": null,
+        "upper": null
+      },
+      "status": "speedup"
+    },
+    "caseId": "2c4b938fd98b1ca3a80a6cf0c0f50c48b756ae3f998065e0a77f0acc29aa4cf8",
+    "mode": "confirmation",
+    "status": "speedup",
+    "timePosition": {
+      "status": "diagnostic"
+    }
+  },
+  "cases": [
+    {
+      "caseId": "2c4b938fd98b1ca3a80a6cf0c0f50c48b756ae3f998065e0a77f0acc29aa4cf8",
+      "input": "universal-ontology/extended",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "status": "passed"
+    }
+  ],
+  "executionId": "4148737c22cdd44b61269965afd9cacc6e62ad8b0168627aec13bdcc7d01b7e0",
+  "measurement": {
+    "backgroundActivity": {
+      "complete": true,
+      "coveredIntervals": 73,
+      "intervals": 73,
+      "limit": "off",
+      "meanCorePercent": 42.15531616339197,
+      "peakCorePercent": 271.7898358903321
+    },
+    "completedWorkers": 36,
+    "hostEvidenceSha256": "7f86789745b3ec723bf30cdbfd56bfe31924f6b05a5394270881a36093ab9c1b",
+    "missing": [],
+    "observedWorkers": 36,
+    "plannedWorkers": 36,
+    "processor": {
+      "appliedMask": "0xffff",
+      "availableLogicalProcessors": 16,
+      "classification": "performance-only",
+      "coreClasses": [
+        {
+          "coreCount": 8,
+          "efficiencyClass": 0,
+          "logicalProcessors": 8,
+          "mask": "0xff0000"
+        },
+        {
+          "coreCount": 8,
+          "efficiencyClass": 1,
+          "logicalProcessors": 16,
+          "mask": "0xffff"
+        }
+      ],
+      "smt": true,
+      "totalLogicalProcessors": 24
+    },
+    "reasons": [],
+    "status": "timing-review"
+  },
+  "peakWorkingSet": {
+    "2c4b938fd98b1ca3a80a6cf0c0f50c48b756ae3f998065e0a77f0acc29aa4cf8": {
+      "budgetSha256": "1592ffefff0e5a353365f2e8e69791a4ddf04630570475d092c5b46a02832460",
+      "envelope": "standard",
+      "javaPeakBytes": 295350272,
+      "jsPeakBytes": 146735104,
+      "maximumRatio": 2,
+      "ratio": 0.4968172299499355,
+      "status": "within-budget"
+    }
+  },
+  "schemaVersion": 2
+}

@@ -1,0 +1,40 @@
+{
+  "status": "PASS",
+  "scope": "local scoped consumer",
+  "packageName": "@hadden-industries/owlapi",
+  "packageVersion": "0.1.0",
+  "tarballSha256": "9b87ff7554d7d3558b7650968bbc4e783ebc5a905fdc0e8b495dca01207a5eda",
+  "lockSha256": "b39a69497c4d16cb474a0016747b3af7789f8525081d1e777f59a335ce9fbf6c",
+  "node": "v26.14.0",
+  "npm": "12.2.3",
+  "tests": [
+    {
+      "script": "installed-package-smoke.mjs",
+      "exit": 0
+    },
+    {
+      "script": "installed-package-boundary.mjs",
+      "exit": 0
+    },
+    {
+      "script": "installed-package-import-purity.mjs",
+      "exit": 0
+    },
+    {
+      "script": "installed-package-no-network.mjs",
+      "exit": 0
+    },
+    {
+      "script": "installed-package-import-closure.mjs",
+      "exit": 0
+    },
+    {
+      "script": "installed-node-transport.mjs",
+      "exit": 0
+    },
+    {
+      "script": "installed-documentation.mjs",
+      "exit": 0
+    }
+  ]
+}

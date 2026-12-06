@@ -1,0 +1,524 @@
+{
+  "status": "COMPLETE",
+  "scope": "diagnostic in-process resolver substitution in the final packed OwlAPI",
+  "node": "v26.14.0",
+  "commit": "bb0d640307594488330c9992b4c131a616bb5c29",
+  "tarballSha256": "9dd74c59e666f540739b77a8e3e99057a7346686ea94514541c508abf7d42bdd",
+  "dependencyGraphSha256": "c1006452da6f24676393f9fcf9968fcce9f3ab09ef589e38db2747ccf7b4e0b2",
+  "contentSha256": "836de06255774c9b8a339c0183ae0f45553ace12cb55392f1963b9f339e907ab",
+  "patchSha256": "0df64d050e1c452e5a3530a838548eb02bc72cbd780b192556864205ac79230f",
+  "resolverSha256": "90f014e45fb494632a87951d695d6d9ba3243f9da381cad99789833053a9545b",
+  "clock": "source-through-load",
+  "warmups": 2,
+  "repetitions": 5,
+  "timingHeapMiB": 384,
+  "models": [
+    {
+      "input": "universal-ontology/extended",
+      "attempt": "q8-structure-optimized-primary-36af9cb825c3",
+      "axioms": 4984,
+      "calls": 16928,
+      "witness": {
+        "byteLength": 991239,
+        "name": "js-model.ofn",
+        "sha256": "442922d1fe29286398152f8b6526c82f1693a1f235667a40a59791d6e3912827"
+      },
+      "documents": 7,
+      "networkAttempts": 0
+    },
+    {
+      "input": "universal-ontology/core",
+      "attempt": "q8-structure-optimized-primary-36af9cb825c3",
+      "axioms": 2252,
+      "calls": 12667,
+      "witness": {
+        "byteLength": 447587,
+        "name": "js-model.ofn",
+        "sha256": "449c30092d2453f889bbc10c40b2f6bf91d45b650d77d26caccea9b91c0b83a2"
+      },
+      "documents": 6,
+      "networkAttempts": 0
+    },
+    {
+      "input": "obo-iceo",
+      "attempt": "q8-structure-optimized-iceo-e3ca134df266",
+      "axioms": 366115,
+      "calls": 146084,
+      "witness": {
+        "byteLength": 49683539,
+        "name": "js-model.ofn",
+        "sha256": "34a22cd2f417afcc418e5a06f5e2b8a9208266a4ea564ed2852f013a8defac56"
+      },
+      "documents": 0,
+      "networkAttempts": 0
+    }
+  ],
+  "timings": [
+    {
+      "input": "universal-ontology/extended",
+      "attempt": "q8-structure-optimized-primary-36af9cb825c3",
+      "blocks": [
+        {
+          "block": 1,
+          "order": [
+            "baseline",
+            "prototype"
+          ],
+          "ratio": 0.9611098356865917,
+          "baseline": {
+            "values": [
+              249590100,
+              259785400,
+              256503700,
+              225675100,
+              240531800
+            ],
+            "medianNs": 249590100
+          },
+          "prototype": {
+            "values": [
+              229632800,
+              242257700,
+              241483000,
+              226220700,
+              239883500
+            ],
+            "medianNs": 239883500
+          }
+        },
+        {
+          "block": 2,
+          "order": [
+            "prototype",
+            "baseline"
+          ],
+          "ratio": 0.980316500161732,
+          "prototype": {
+            "values": [
+              236842800,
+              250561500,
+              210694600,
+              237908600,
+              238653900
+            ],
+            "medianNs": 237908600
+          },
+          "baseline": {
+            "values": [
+              229455000,
+              242685500,
+              244934100,
+              253492600,
+              234410400
+            ],
+            "medianNs": 242685500
+          }
+        },
+        {
+          "block": 3,
+          "order": [
+            "baseline",
+            "prototype"
+          ],
+          "ratio": 0.982026926401033,
+          "baseline": {
+            "values": [
+              242401500,
+              247954200,
+              244275300,
+              229996800,
+              242218700
+            ],
+            "medianNs": 242401500
+          },
+          "prototype": {
+            "values": [
+              232758300,
+              244004800,
+              238044800,
+              221994900,
+              255083800
+            ],
+            "medianNs": 238044800
+          }
+        },
+        {
+          "block": 4,
+          "order": [
+            "prototype",
+            "baseline"
+          ],
+          "ratio": 0.9539402655431202,
+          "prototype": {
+            "values": [
+              229975600,
+              256648800,
+              238776900,
+              227849300,
+              232026700
+            ],
+            "medianNs": 232026700
+          },
+          "baseline": {
+            "values": [
+              243229800,
+              218182200,
+              209484900,
+              285598900,
+              247694800
+            ],
+            "medianNs": 243229800
+          }
+        },
+        {
+          "block": 5,
+          "order": [
+            "baseline",
+            "prototype"
+          ],
+          "ratio": 0.9513409940397619,
+          "baseline": {
+            "values": [
+              226539700,
+              239833700,
+              251969800,
+              269518700,
+              256196000
+            ],
+            "medianNs": 251969800
+          },
+          "prototype": {
+            "values": [
+              239709200,
+              257368900,
+              235491700,
+              234519300,
+              261388600
+            ],
+            "medianNs": 239709200
+          }
+        },
+        {
+          "block": 6,
+          "order": [
+            "prototype",
+            "baseline"
+          ],
+          "ratio": 1.034088360040738,
+          "prototype": {
+            "values": [
+              240639600,
+              247601200,
+              215954300,
+              239817400,
+              255575500
+            ],
+            "medianNs": 240639600
+          },
+          "baseline": {
+            "values": [
+              234313800,
+              232707000,
+              235672800,
+              223316700,
+              227978400
+            ],
+            "medianNs": 232707000
+          }
+        },
+        {
+          "block": 7,
+          "order": [
+            "baseline",
+            "prototype"
+          ],
+          "ratio": 0.9878599151547973,
+          "baseline": {
+            "values": [
+              232826900,
+              214883000,
+              257224100,
+              246947800,
+              243738000
+            ],
+            "medianNs": 243738000
+          },
+          "prototype": {
+            "values": [
+              237686200,
+              265597500,
+              219589900,
+              240779000,
+              241865000
+            ],
+            "medianNs": 240779000
+          }
+        },
+        {
+          "block": 8,
+          "order": [
+            "prototype",
+            "baseline"
+          ],
+          "ratio": 0.9934292237030111,
+          "prototype": {
+            "values": [
+              235353100,
+              247437100,
+              206744000,
+              230759800,
+              228616000
+            ],
+            "medianNs": 230759800
+          },
+          "baseline": {
+            "values": [
+              229187200,
+              235400200,
+              235752900,
+              232286100,
+              212695000
+            ],
+            "medianNs": 232286100
+          }
+        }
+      ],
+      "medianRatio": 0.9811717132813824,
+      "minimumRatio": 0.9513409940397619,
+      "maximumRatio": 1.034088360040738
+    },
+    {
+      "input": "universal-ontology/core",
+      "attempt": "q8-structure-optimized-primary-36af9cb825c3",
+      "blocks": [
+        {
+          "block": 1,
+          "order": [
+            "baseline",
+            "prototype"
+          ],
+          "ratio": 0.9161014738666454,
+          "baseline": {
+            "values": [
+              180387900,
+              182863400,
+              188062400,
+              184406100,
+              194915500
+            ],
+            "medianNs": 184406100
+          },
+          "prototype": {
+            "values": [
+              166145200,
+              172576600,
+              164545500,
+              199794100,
+              168934700
+            ],
+            "medianNs": 168934700
+          }
+        },
+        {
+          "block": 2,
+          "order": [
+            "prototype",
+            "baseline"
+          ],
+          "ratio": 0.8637305253700186,
+          "prototype": {
+            "values": [
+              189555200,
+              178276400,
+              167152300,
+              162258300,
+              167654500
+            ],
+            "medianNs": 167654500
+          },
+          "baseline": {
+            "values": [
+              177000500,
+              230650200,
+              194105100,
+              174858500,
+              202949000
+            ],
+            "medianNs": 194105100
+          }
+        },
+        {
+          "block": 3,
+          "order": [
+            "baseline",
+            "prototype"
+          ],
+          "ratio": 0.997467564085539,
+          "baseline": {
+            "values": [
+              179112300,
+              168659000,
+              159979200,
+              195558300,
+              171692400
+            ],
+            "medianNs": 171692400
+          },
+          "prototype": {
+            "values": [
+              176612600,
+              166077800,
+              173555500,
+              171257600,
+              161451000
+            ],
+            "medianNs": 171257600
+          }
+        },
+        {
+          "block": 4,
+          "order": [
+            "prototype",
+            "baseline"
+          ],
+          "ratio": 0.9416676767091235,
+          "prototype": {
+            "values": [
+              178691800,
+              167909900,
+              178301900,
+              179083400,
+              180323700
+            ],
+            "medianNs": 178691800
+          },
+          "baseline": {
+            "values": [
+              189761000,
+              180802700,
+              175775300,
+              193024100,
+              206165800
+            ],
+            "medianNs": 189761000
+          }
+        },
+        {
+          "block": 5,
+          "order": [
+            "baseline",
+            "prototype"
+          ],
+          "ratio": 0.9158730470948333,
+          "baseline": {
+            "values": [
+              185181300,
+              183022200,
+              163084600,
+              192108500,
+              180636900
+            ],
+            "medianNs": 183022200
+          },
+          "prototype": {
+            "values": [
+              178862000,
+              167625100,
+              170444600,
+              161742900,
+              161542200
+            ],
+            "medianNs": 167625100
+          }
+        },
+        {
+          "block": 6,
+          "order": [
+            "prototype",
+            "baseline"
+          ],
+          "ratio": 0.9755424888404307,
+          "prototype": {
+            "values": [
+              177885000,
+              179656300,
+              195739100,
+              195377400,
+              193979600
+            ],
+            "medianNs": 193979600
+          },
+          "baseline": {
+            "values": [
+              201372400,
+              195340600,
+              192660200,
+              198842800,
+              226499900
+            ],
+            "medianNs": 198842800
+          }
+        },
+        {
+          "block": 7,
+          "order": [
+            "baseline",
+            "prototype"
+          ],
+          "ratio": 0.873373073471907,
+          "baseline": {
+            "values": [
+              219974100,
+              202103300,
+              194186300,
+              199932200,
+              190901000
+            ],
+            "medianNs": 199932200
+          },
+          "prototype": {
+            "values": [
+              190785100,
+              191218400,
+              174615400,
+              166743700,
+              173139200
+            ],
+            "medianNs": 174615400
+          }
+        },
+        {
+          "block": 8,
+          "order": [
+            "prototype",
+            "baseline"
+          ],
+          "ratio": 0.9493450869942377,
+          "prototype": {
+            "values": [
+              181065100,
+              185911700,
+              161358200,
+              178275900,
+              172962800
+            ],
+            "medianNs": 178275900
+          },
+          "baseline": {
+            "values": [
+              199286200,
+              211943800,
+              187788300,
+              180760100,
+              179792000
+            ],
+            "medianNs": 187788300
+          }
+        }
+      ],
+      "medianRatio": 0.9288845752878845,
+      "minimumRatio": 0.8637305253700186,
+      "maximumRatio": 0.997467564085539
+    }
+  ]
+}

@@ -1,0 +1,270 @@
+{
+  "action": "verify",
+  "balanced": {
+    "analysis": {
+      "blocks": [
+        {
+          "a": 90788275,
+          "b": 248672400,
+          "block": 0,
+          "differenceMs": 157.884125,
+          "logRatio": 1.0076062202568168,
+          "ratio": 2.739036511047269,
+          "status": "completed"
+        },
+        {
+          "a": 87359350,
+          "b": 218827925,
+          "block": 1,
+          "differenceMs": 131.468575,
+          "logRatio": 0.9182556188820952,
+          "ratio": 2.5049170466584285,
+          "status": "completed"
+        },
+        {
+          "a": 86355975,
+          "b": 223848650,
+          "block": 2,
+          "differenceMs": 137.492675,
+          "logRatio": 0.9524921565096878,
+          "ratio": 2.5921616888698207,
+          "status": "completed"
+        },
+        {
+          "a": 88759525,
+          "b": 219028225,
+          "block": 3,
+          "differenceMs": 130.2687,
+          "logRatio": 0.9032698562501764,
+          "ratio": 2.467658823095324,
+          "status": "completed"
+        },
+        {
+          "a": 89190000,
+          "b": 227315350,
+          "block": 4,
+          "differenceMs": 138.12535,
+          "logRatio": 0.9355693347963782,
+          "ratio": 2.5486640879022313,
+          "status": "completed"
+        },
+        {
+          "a": 84952250,
+          "b": 224152700,
+          "block": 5,
+          "differenceMs": 139.20045,
+          "logRatio": 0.970238182098621,
+          "ratio": 2.638572845333702,
+          "status": "completed"
+        },
+        {
+          "a": 86118525,
+          "b": 232754425,
+          "block": 6,
+          "differenceMs": 146.6359,
+          "logRatio": 0.9942593827065,
+          "ratio": 2.7027219172646073,
+          "status": "completed"
+        },
+        {
+          "a": 91484950,
+          "b": 213377300,
+          "block": 7,
+          "differenceMs": 121.89235,
+          "logRatio": 0.8468874823225123,
+          "ratio": 2.3323759809673614,
+          "status": "completed"
+        },
+        {
+          "a": 84060400,
+          "b": 210369775,
+          "block": 8,
+          "differenceMs": 126.309375,
+          "logRatio": 0.9173312275297513,
+          "ratio": 2.502602592897488,
+          "status": "completed"
+        },
+        {
+          "a": 89086575,
+          "b": 224972650,
+          "block": 9,
+          "differenceMs": 135.886075,
+          "logRatio": 0.9263701895366763,
+          "ratio": 2.5253260662451105,
+          "status": "completed"
+        },
+        {
+          "a": 89945125,
+          "b": 214205875,
+          "block": 10,
+          "differenceMs": 124.26075,
+          "logRatio": 0.8677378231233822,
+          "ratio": 2.3815173418236952,
+          "status": "completed"
+        },
+        {
+          "a": 92345050,
+          "b": 222544525,
+          "block": 11,
+          "differenceMs": 130.199475,
+          "logRatio": 0.8795950891704784,
+          "ratio": 2.409923704627373,
+          "status": "completed"
+        },
+        {
+          "a": 81386850,
+          "b": 214605825,
+          "block": 12,
+          "differenceMs": 133.218975,
+          "logRatio": 0.9695892613043752,
+          "ratio": 2.6368611759762173,
+          "status": "completed"
+        },
+        {
+          "a": 82579425,
+          "b": 219762700,
+          "block": 13,
+          "differenceMs": 137.183275,
+          "logRatio": 0.9787877703531888,
+          "ratio": 2.6612282659996724,
+          "status": "completed"
+        },
+        {
+          "a": 86827375,
+          "b": 216547275,
+          "block": 14,
+          "differenceMs": 129.7199,
+          "logRatio": 0.9138869317537857,
+          "ratio": 2.493997716733922,
+          "status": "completed"
+        },
+        {
+          "a": 82758725,
+          "b": 223505250,
+          "block": 15,
+          "differenceMs": 140.746525,
+          "logRatio": 0.99350545694519,
+          "ratio": 2.700685033511572,
+          "status": "completed"
+        },
+        {
+          "a": 82114350,
+          "b": 218786575,
+          "block": 16,
+          "differenceMs": 136.672225,
+          "logRatio": 0.9799839232311095,
+          "ratio": 2.664413406426526,
+          "status": "completed"
+        },
+        {
+          "a": 83258700,
+          "b": 222702200,
+          "block": 17,
+          "differenceMs": 139.4435,
+          "logRatio": 0.9838828250703495,
+          "ratio": 2.6748219705568306,
+          "status": "completed"
+        },
+        {
+          "a": 92448975,
+          "b": 219644200,
+          "block": 18,
+          "differenceMs": 127.195225,
+          "logRatio": 0.8653520937302308,
+          "ratio": 2.37584245796127,
+          "status": "completed"
+        }
+      ],
+      "interval": {
+        "estimate": 2.552528034059171,
+        "lower": 2.4927407380473543,
+        "upper": 2.6137493022085017
+      },
+      "sign": {
+        "above": 19,
+        "below": 0,
+        "confidence": 0.9807891845703125,
+        "equal": 0,
+        "lower": 2.467658823095324,
+        "upper": 2.664413406426526
+      },
+      "status": "inconclusive"
+    },
+    "caseId": "2c4b938fd98b1ca3a80a6cf0c0f50c48b756ae3f998065e0a77f0acc29aa4cf8",
+    "mode": "confirmation",
+    "status": "inconclusive",
+    "timePosition": {
+      "interval": {
+        "estimate": 2.552528034059171,
+        "lower": 2.4927407380473543,
+        "upper": 2.6137493022085017
+      },
+      "oneSidedP": 0.9999999999999876,
+      "status": "above-aim"
+    }
+  },
+  "cases": [
+    {
+      "caseId": "2c4b938fd98b1ca3a80a6cf0c0f50c48b756ae3f998065e0a77f0acc29aa4cf8",
+      "input": "universal-ontology/extended",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "status": "passed"
+    }
+  ],
+  "executionId": "39fdcf67285811affa6615598580e310dfd6bc31fe66676225fad3ebd78d7019",
+  "measurement": {
+    "backgroundActivity": {
+      "complete": true,
+      "coveredIntervals": 220,
+      "intervals": 220,
+      "limit": "off",
+      "meanCorePercent": 89.85643270579344,
+      "peakCorePercent": 1162.7821333915924
+    },
+    "completedWorkers": 92,
+    "hostEvidenceSha256": "3d1301edbab2fd203615aa64a90894eb3ca6590b2e1a6a85d85bfd3dba779a7d",
+    "missing": [],
+    "observedWorkers": 92,
+    "plannedWorkers": 92,
+    "processor": {
+      "appliedMask": "0xffff",
+      "availableLogicalProcessors": 16,
+      "classification": "performance-only",
+      "coreClasses": [
+        {
+          "coreCount": 8,
+          "efficiencyClass": 0,
+          "logicalProcessors": 8,
+          "mask": "0xff0000"
+        },
+        {
+          "coreCount": 8,
+          "efficiencyClass": 1,
+          "logicalProcessors": 16,
+          "mask": "0xffff"
+        }
+      ],
+      "smt": true,
+      "totalLogicalProcessors": 24
+    },
+    "reasons": [],
+    "status": "timing-review"
+  },
+  "peakWorkingSet": {
+    "2c4b938fd98b1ca3a80a6cf0c0f50c48b756ae3f998065e0a77f0acc29aa4cf8": {
+      "budgetSha256": "1592ffefff0e5a353365f2e8e69791a4ddf04630570475d092c5b46a02832460",
+      "envelope": "standard",
+      "javaPeakBytes": 307994624,
+      "jsPeakBytes": 152723456,
+      "maximumRatio": 2,
+      "ratio": 0.49586403170465726,
+      "status": "within-budget"
+    }
+  },
+  "schemaVersion": 2
+}

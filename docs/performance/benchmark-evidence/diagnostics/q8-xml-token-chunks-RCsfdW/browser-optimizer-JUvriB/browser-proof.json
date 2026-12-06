@@ -1,0 +1,26 @@
+{
+  "status": "PASS",
+  "scope": "local real-browser checks",
+  "subjectCommit": "bb0d640307594488330c9992b4c131a616bb5c29",
+  "tarballSha256": "9dd74c59e666f540739b77a8e3e99057a7346686ea94514541c508abf7d42bdd",
+  "browsers": [
+    "chromium",
+    "firefox",
+    "webkit"
+  ],
+  "runtimes": [
+    "bundler",
+    "worker",
+    "import-map"
+  ],
+  "verifiedProviderFiles": 39,
+  "stats": {
+    "startTime": "2026-12-06T13:49:07.795Z",
+    "duration": 6860.59,
+    "expected": 9,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "reportSha256": "38a53081c90f67b88faedb38e87ce1ab4e1c5dbcef116962ad96e24a4ad212a8"
+}

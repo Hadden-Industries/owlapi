@@ -1,0 +1,103 @@
+{
+  "identity": {
+    "packedCommit": "bb0d640307594488330c9992b4c131a616bb5c29",
+    "packedTarballSha256": "9dd74c59e666f540739b77a8e3e99057a7346686ea94514541c508abf7d42bdd",
+    "packedContentSha256": "836de06255774c9b8a339c0183ae0f45553ace12cb55392f1963b9f339e907ab",
+    "packedDependencyGraphSha256": "c1006452da6f24676393f9fcf9968fcce9f3ab09ef589e38db2747ccf7b4e0b2",
+    "originalSha256": "7f21d0fa4bf2af7103e53c2611526be15cdc0a70acbfc8aed52a7ee51ba1eeac",
+    "modifiedSha256": "3e6c9fac434a115d6b3137ab23af7f680e28a30fc4415ede4a22c6e35b4b08c3",
+    "parserSha256": "0cad34055cec1ab0285cde73c29358b6c73a398fc0bc0f4eeb61206b3b271cb7",
+    "workerSha256": "756b44f837c4756409accc5361ae004917da8cbb9bbfadf51ffd13a8ececd6f1",
+    "preloadSha256": "d2b4920e31335f102c7e5e2549c8667dd5d3c70e447e601264bfbb21776f40c0",
+    "node": "v26.14.0",
+    "saxes": "C:\\Users\\maksy\\GitHub\\owlapi\\.release\\java-js-comparison\\subjects\\c17a2bf8d1e22c747e80207213601e60536cddc8c6cd0bc7e01ed311c37c3b10\\consumer\\node_modules\\@rubensworks\\saxes\\saxes.js"
+  },
+  "outcomes": [
+    {
+      "label": "extended-java-owlapi-5.5.1",
+      "caseId": "2c4b938fd98b1ca3a80a6cf0c0f50c48b756ae3f998065e0a77f0acc29aa4cf8",
+      "archivedRequestSha256": "81ccb55a9197ce8f92c539f8de456505c5a4928ba425d95d5de0a64155c47650",
+      "models": {
+        "js-direct-0.ofn": "1fa4843a3a33da1aadae66425bcdee05a5bdbe5404f28ef12e143ccf1ed1a6ea",
+        "js-direct-1.ofn": "0c49e75c847e3b1e070d5ddcc3dfc81a7cbed479708ffb3182acbed26ef403c0",
+        "js-direct-2.ofn": "c884fb2e3469761abeacf11cfb001f106a51831ffcc4ec534f2d7e01c6f22cd0",
+        "js-direct-3.ofn": "15015e1e5a0e0e991c983ceb00e96622484bd6a0c5caf92fee404ba705a10205",
+        "js-direct-4.ofn": "a6e3f9cb4c82fd223b2ebbbfcc07e80ff13f7fe3a3dd8e5b10ad6399ad8648aa",
+        "js-direct-5.ofn": "449c30092d2453f889bbc10c40b2f6bf91d45b650d77d26caccea9b91c0b83a2",
+        "js-direct-6.ofn": "442922d1fe29286398152f8b6526c82f1693a1f235667a40a59791d6e3912827",
+        "js-model.ofn": "442922d1fe29286398152f8b6526c82f1693a1f235667a40a59791d6e3912827"
+      },
+      "eliminatedSetAllocations": 23677,
+      "retainedSetAllocations": 6
+    },
+    {
+      "label": "extended-normative-v1",
+      "caseId": "42ec87e8cd842d209b7a13acb45a5f6274c989219cfc9078c0c94b5c767be3b8",
+      "archivedRequestSha256": "68e99454b3020b19853424742ca6e5845e09dc99e40cc7b2f4fa84d626c24a2b",
+      "models": {
+        "js-direct-0.ofn": "237f3377284a65d45fcbab43545f8da6ab637c74723fdf4e6f11518a177ac48b",
+        "js-direct-1.ofn": "ba0f3117b5878f4665db5f56d2ddd874ed8af9a2868791e8904736b3882a3dcf",
+        "js-direct-2.ofn": "bf14d000201f48e9564736100d765c3987ad096748bea618d2cb38700b354181",
+        "js-direct-3.ofn": "a10fb1328ed49bf0e1d8a58c9a2e9a3c05dc51491dc4a33e59e8e7c224f9b438",
+        "js-direct-4.ofn": "c250d542a954a3124cb16c41e4be27393c260afc6c8d96ae8ea9c194ae4c5fcc",
+        "js-direct-5.ofn": "5161cfe8812b04f5288f3bb7303ed6bdf6f9ed24dc9d23a11a7a3555d15b8c0f",
+        "js-direct-6.ofn": "0f1a83c7259fca464bac33a4439eebd900ef8bda648dc759b18ea9162d447554",
+        "js-model.ofn": "237f3377284a65d45fcbab43545f8da6ab637c74723fdf4e6f11518a177ac48b"
+      },
+      "eliminatedSetAllocations": 23677,
+      "retainedSetAllocations": 6
+    },
+    {
+      "label": "core-java-owlapi-5.5.1",
+      "caseId": "fc7a22d0a8a2509f23d58913d2be8678bcc721018202206bee8e9eee35e47baa",
+      "archivedRequestSha256": "d71b2813af4b9898e903de10486600bf153586b31cdad9a7fc0854243649bf56",
+      "models": {
+        "js-direct-0.ofn": "1fa4843a3a33da1aadae66425bcdee05a5bdbe5404f28ef12e143ccf1ed1a6ea",
+        "js-direct-1.ofn": "0c49e75c847e3b1e070d5ddcc3dfc81a7cbed479708ffb3182acbed26ef403c0",
+        "js-direct-2.ofn": "c884fb2e3469761abeacf11cfb001f106a51831ffcc4ec534f2d7e01c6f22cd0",
+        "js-direct-3.ofn": "15015e1e5a0e0e991c983ceb00e96622484bd6a0c5caf92fee404ba705a10205",
+        "js-direct-4.ofn": "a6e3f9cb4c82fd223b2ebbbfcc07e80ff13f7fe3a3dd8e5b10ad6399ad8648aa",
+        "js-direct-5.ofn": "449c30092d2453f889bbc10c40b2f6bf91d45b650d77d26caccea9b91c0b83a2",
+        "js-model.ofn": "449c30092d2453f889bbc10c40b2f6bf91d45b650d77d26caccea9b91c0b83a2"
+      },
+      "eliminatedSetAllocations": 17849,
+      "retainedSetAllocations": 5
+    },
+    {
+      "label": "core-normative-v1",
+      "caseId": "71e884a68b8210f8c66fa572b2991cf6e82ae28179891d89b23cd3201e78ec6f",
+      "archivedRequestSha256": "812903a573b1aa1a13d9aa641870ed7750523336fe1ffa5920e3c9c4214f1622",
+      "models": {
+        "js-direct-0.ofn": "ba0f3117b5878f4665db5f56d2ddd874ed8af9a2868791e8904736b3882a3dcf",
+        "js-direct-1.ofn": "bf14d000201f48e9564736100d765c3987ad096748bea618d2cb38700b354181",
+        "js-direct-2.ofn": "a10fb1328ed49bf0e1d8a58c9a2e9a3c05dc51491dc4a33e59e8e7c224f9b438",
+        "js-direct-3.ofn": "c250d542a954a3124cb16c41e4be27393c260afc6c8d96ae8ea9c194ae4c5fcc",
+        "js-direct-4.ofn": "5161cfe8812b04f5288f3bb7303ed6bdf6f9ed24dc9d23a11a7a3555d15b8c0f",
+        "js-direct-5.ofn": "0f1a83c7259fca464bac33a4439eebd900ef8bda648dc759b18ea9162d447554",
+        "js-model.ofn": "ba0f3117b5878f4665db5f56d2ddd874ed8af9a2868791e8904736b3882a3dcf"
+      },
+      "eliminatedSetAllocations": 17849,
+      "retainedSetAllocations": 5
+    },
+    {
+      "label": "obo-iceo-java-owlapi-5.5.1",
+      "caseId": "07b81b88c68fa872795ad9c455de5a2a5b47482fb70fb9fd9a010f3073733b9a",
+      "archivedRequestSha256": "661e6007fecd814e3428747bb6efc871c2f1c32a16b33cd6a2b5dd0ba917cb46",
+      "models": {
+        "js-model.ofn": "34a22cd2f417afcc418e5a06f5e2b8a9208266a4ea564ed2852f013a8defac56"
+      },
+      "eliminatedSetAllocations": 147056,
+      "retainedSetAllocations": 1
+    },
+    {
+      "label": "obo-iceo-normative-v1",
+      "caseId": "06ce3d9156e894b423935ebfaee2302bf32adb4c33e9e1cde06bd6a6cdea213b",
+      "archivedRequestSha256": "cc827469457df41f4bcaa10b95a43f7d8f69020e9def68a088edc9f16e8e7d8b",
+      "models": {
+        "js-model.ofn": "90b3c8b397a900434a01fac4ef9ed2db7df76e9a51d9d778596cbe95b06b2908"
+      },
+      "eliminatedSetAllocations": 147056,
+      "retainedSetAllocations": 1
+    }
+  ]
+}

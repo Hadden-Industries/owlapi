@@ -1,0 +1,253 @@
+{
+  "baseline": "bb8c8b14ce55f9e5a21583a2e7c9ec543869a543",
+  "baselineSourceSha256": "294adcf70499f34c4534609e23b89b8a47e975a9e5b21eb76fc317449caadbea",
+  "candidateSourceSha256": "55cdaa8f62a1904b08e859bae1ae74173d25fdbdbf8cc930c4773bf42aa769e4",
+  "comparisons": [
+    {
+      "label": "uo-extended",
+      "attempt": "q4v4-universal-ontology-extended-js-js-confirm-6ecf0f7e4b4b",
+      "documents": [
+        {
+          "id": "universal-ontology/extended",
+          "documentSha256": "92ad97ccb1acf4f2413dc3f1100433adbaa965ce98821f863de9df22eced7f24",
+          "baseline": {
+            "markupTokens": 10804,
+            "chunks": 12,
+            "transcriptSha256": "0d9b8ab104f26f5a5a511e9147853784c4a54b5c86ab3802e6dfa3b4e8371a0f",
+            "arrays": 10804,
+            "joins": 10804
+          },
+          "candidate": {
+            "markupTokens": 10804,
+            "chunks": 12,
+            "transcriptSha256": "0d9b8ab104f26f5a5a511e9147853784c4a54b5c86ab3802e6dfa3b4e8371a0f",
+            "arrays": 7,
+            "joins": 7
+          }
+        },
+        {
+          "id": "universal-ontology/skos.rdf",
+          "documentSha256": "378fe72e82a529a3338e00c1fb157112d9941c94ac5c8bc7e88a8463ea879e96",
+          "baseline": {
+            "markupTokens": 546,
+            "chunks": 1,
+            "transcriptSha256": "0c09cca1ebbadb6a4945046a4b89428ac47e345c20351b739f349d00d047c79e",
+            "arrays": 546,
+            "joins": 546
+          },
+          "candidate": {
+            "markupTokens": 546,
+            "chunks": 1,
+            "transcriptSha256": "0c09cca1ebbadb6a4945046a4b89428ac47e345c20351b739f349d00d047c79e",
+            "arrays": 0,
+            "joins": 0
+          }
+        },
+        {
+          "id": "universal-ontology/time.rdf",
+          "documentSha256": "8ce934e406401e0e6cb9b6d4407bb69103d62c94107e2a1a30b4a31cc2772e58",
+          "baseline": {
+            "markupTokens": 2489,
+            "chunks": 3,
+            "transcriptSha256": "a2f38b138560b5443fd3c8d8a4ddc25928bcbd741dbdeb928f52fe05bec96df6",
+            "arrays": 2489,
+            "joins": 2489
+          },
+          "candidate": {
+            "markupTokens": 2489,
+            "chunks": 3,
+            "transcriptSha256": "a2f38b138560b5443fd3c8d8a4ddc25928bcbd741dbdeb928f52fe05bec96df6",
+            "arrays": 0,
+            "joins": 0
+          }
+        },
+        {
+          "id": "universal-ontology/iso11179-3",
+          "documentSha256": "b621c3d545343cbfab9e8c41cf296046df32722204b8ff76251b7b5a6f3a2e74",
+          "baseline": {
+            "markupTokens": 8481,
+            "chunks": 10,
+            "transcriptSha256": "3f535caf6fdb01d55495cd54c942cca36f88910ee21ab61ec5403d1aaa7a8487",
+            "arrays": 8481,
+            "joins": 8481
+          },
+          "candidate": {
+            "markupTokens": 8481,
+            "chunks": 10,
+            "transcriptSha256": "3f535caf6fdb01d55495cd54c942cca36f88910ee21ab61ec5403d1aaa7a8487",
+            "arrays": 7,
+            "joins": 7
+          }
+        },
+        {
+          "id": "universal-ontology/core",
+          "documentSha256": "214f21e9116c0515bd52e5e8e893c83fcf93eb4ce586a49dbd8afc8a05e2c190",
+          "baseline": {
+            "markupTokens": 5503,
+            "chunks": 6,
+            "transcriptSha256": "c862561870689120bf8ba21985208b99d3325f2d8161c23c56d9b8ad323f9822",
+            "arrays": 5503,
+            "joins": 5503
+          },
+          "candidate": {
+            "markupTokens": 5503,
+            "chunks": 6,
+            "transcriptSha256": "c862561870689120bf8ba21985208b99d3325f2d8161c23c56d9b8ad323f9822",
+            "arrays": 4,
+            "joins": 4
+          }
+        },
+        {
+          "id": "universal-ontology/reference-data",
+          "documentSha256": "1354d260a8bf33d0e67b6145b45438be719203f71e0280d61fc498b697860260",
+          "baseline": {
+            "markupTokens": 15715,
+            "chunks": 18,
+            "transcriptSha256": "8dddb74136fc300d74b79f2d90d63d83236a73aaffec5167c4e26dc4df5c8871",
+            "arrays": 15715,
+            "joins": 15715
+          },
+          "candidate": {
+            "markupTokens": 15715,
+            "chunks": 18,
+            "transcriptSha256": "8dddb74136fc300d74b79f2d90d63d83236a73aaffec5167c4e26dc4df5c8871",
+            "arrays": 13,
+            "joins": 13
+          }
+        }
+      ],
+      "baselineArrays": 43538,
+      "candidateArrays": 31,
+      "baselineJoins": 43538,
+      "candidateJoins": 31
+    },
+    {
+      "label": "uo-core",
+      "attempt": "q4v2-npm-7aafc1aa-universal-ontology-core-standard",
+      "documents": [
+        {
+          "id": "universal-ontology/core",
+          "documentSha256": "214f21e9116c0515bd52e5e8e893c83fcf93eb4ce586a49dbd8afc8a05e2c190",
+          "baseline": {
+            "markupTokens": 5503,
+            "chunks": 6,
+            "transcriptSha256": "c862561870689120bf8ba21985208b99d3325f2d8161c23c56d9b8ad323f9822",
+            "arrays": 5503,
+            "joins": 5503
+          },
+          "candidate": {
+            "markupTokens": 5503,
+            "chunks": 6,
+            "transcriptSha256": "c862561870689120bf8ba21985208b99d3325f2d8161c23c56d9b8ad323f9822",
+            "arrays": 4,
+            "joins": 4
+          }
+        },
+        {
+          "id": "universal-ontology/skos.rdf",
+          "documentSha256": "378fe72e82a529a3338e00c1fb157112d9941c94ac5c8bc7e88a8463ea879e96",
+          "baseline": {
+            "markupTokens": 546,
+            "chunks": 1,
+            "transcriptSha256": "0c09cca1ebbadb6a4945046a4b89428ac47e345c20351b739f349d00d047c79e",
+            "arrays": 546,
+            "joins": 546
+          },
+          "candidate": {
+            "markupTokens": 546,
+            "chunks": 1,
+            "transcriptSha256": "0c09cca1ebbadb6a4945046a4b89428ac47e345c20351b739f349d00d047c79e",
+            "arrays": 0,
+            "joins": 0
+          }
+        },
+        {
+          "id": "universal-ontology/time.rdf",
+          "documentSha256": "8ce934e406401e0e6cb9b6d4407bb69103d62c94107e2a1a30b4a31cc2772e58",
+          "baseline": {
+            "markupTokens": 2489,
+            "chunks": 3,
+            "transcriptSha256": "a2f38b138560b5443fd3c8d8a4ddc25928bcbd741dbdeb928f52fe05bec96df6",
+            "arrays": 2489,
+            "joins": 2489
+          },
+          "candidate": {
+            "markupTokens": 2489,
+            "chunks": 3,
+            "transcriptSha256": "a2f38b138560b5443fd3c8d8a4ddc25928bcbd741dbdeb928f52fe05bec96df6",
+            "arrays": 0,
+            "joins": 0
+          }
+        },
+        {
+          "id": "universal-ontology/iso11179-3",
+          "documentSha256": "b621c3d545343cbfab9e8c41cf296046df32722204b8ff76251b7b5a6f3a2e74",
+          "baseline": {
+            "markupTokens": 8481,
+            "chunks": 10,
+            "transcriptSha256": "3f535caf6fdb01d55495cd54c942cca36f88910ee21ab61ec5403d1aaa7a8487",
+            "arrays": 8481,
+            "joins": 8481
+          },
+          "candidate": {
+            "markupTokens": 8481,
+            "chunks": 10,
+            "transcriptSha256": "3f535caf6fdb01d55495cd54c942cca36f88910ee21ab61ec5403d1aaa7a8487",
+            "arrays": 7,
+            "joins": 7
+          }
+        },
+        {
+          "id": "universal-ontology/reference-data",
+          "documentSha256": "1354d260a8bf33d0e67b6145b45438be719203f71e0280d61fc498b697860260",
+          "baseline": {
+            "markupTokens": 15715,
+            "chunks": 18,
+            "transcriptSha256": "8dddb74136fc300d74b79f2d90d63d83236a73aaffec5167c4e26dc4df5c8871",
+            "arrays": 15715,
+            "joins": 15715
+          },
+          "candidate": {
+            "markupTokens": 15715,
+            "chunks": 18,
+            "transcriptSha256": "8dddb74136fc300d74b79f2d90d63d83236a73aaffec5167c4e26dc4df5c8871",
+            "arrays": 13,
+            "joins": 13
+          }
+        }
+      ],
+      "baselineArrays": 32734,
+      "candidateArrays": 24,
+      "baselineJoins": 32734,
+      "candidateJoins": 24
+    },
+    {
+      "label": "iceo",
+      "attempt": "q6-iceo-report-f1c74bf69b2f",
+      "documents": [
+        {
+          "id": "obo-iceo",
+          "documentSha256": "b647e59b45ce38ddd30c06213058d9a58164b20a73dbf297e7b327a93c8c7f51",
+          "baseline": {
+            "markupTokens": 892107,
+            "chunks": 570,
+            "transcriptSha256": "f409d033373ddb49d5510bae261b7dadb6d134f2ace5c0d2272651e4ffafa85c",
+            "arrays": 892107,
+            "joins": 892107
+          },
+          "candidate": {
+            "markupTokens": 892107,
+            "chunks": 570,
+            "transcriptSha256": "f409d033373ddb49d5510bae261b7dadb6d134f2ace5c0d2272651e4ffafa85c",
+            "arrays": 369,
+            "joins": 369
+          }
+        }
+      ],
+      "baselineArrays": 892107,
+      "candidateArrays": 369,
+      "baselineJoins": 892107,
+      "candidateJoins": 369
+    }
+  ]
+}

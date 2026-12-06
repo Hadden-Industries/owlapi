@@ -1,0 +1,182 @@
+{
+  "status": "COMPLETE",
+  "scope": "diagnostic in-process substitution with fresh workers",
+  "input": "universal-ontology/extended",
+  "profile": "java-owlapi-5.5.1",
+  "clock": "source-through-load",
+  "warmups": 2,
+  "repetitions": 5,
+  "blocks": [
+    {
+      "block": 1,
+      "order": [
+        "baseline",
+        "prototype"
+      ],
+      "baseline": {
+        "samplesNs": [
+          220051200,
+          225671100,
+          217872000,
+          227565800,
+          200268200
+        ],
+        "medianNs": 220051200
+      },
+      "prototype": {
+        "samplesNs": [
+          214934500,
+          207758400,
+          204385600,
+          199648700,
+          203535500
+        ],
+        "medianNs": 204385600
+      },
+      "ratio": 0.9288092952912776
+    },
+    {
+      "block": 2,
+      "order": [
+        "prototype",
+        "baseline"
+      ],
+      "prototype": {
+        "samplesNs": [
+          209393800,
+          200397500,
+          197492300,
+          193265600,
+          204382000
+        ],
+        "medianNs": 200397500
+      },
+      "baseline": {
+        "samplesNs": [
+          220606200,
+          210440200,
+          225572500,
+          211636200,
+          284803900
+        ],
+        "medianNs": 220606200
+      },
+      "ratio": 0.9083946870033571
+    },
+    {
+      "block": 3,
+      "order": [
+        "baseline",
+        "prototype"
+      ],
+      "baseline": {
+        "samplesNs": [
+          224050000,
+          233167200,
+          219449800,
+          201279200,
+          198365400
+        ],
+        "medianNs": 219449800
+      },
+      "prototype": {
+        "samplesNs": [
+          211741700,
+          213332200,
+          198206500,
+          194155200,
+          192369300
+        ],
+        "medianNs": 198206500
+      },
+      "ratio": 0.9031974510799281
+    },
+    {
+      "block": 4,
+      "order": [
+        "prototype",
+        "baseline"
+      ],
+      "prototype": {
+        "samplesNs": [
+          215748800,
+          206123300,
+          199019600,
+          202010100,
+          203834400
+        ],
+        "medianNs": 203834400
+      },
+      "baseline": {
+        "samplesNs": [
+          232866700,
+          214419700,
+          217771100,
+          214430400,
+          207804000
+        ],
+        "medianNs": 214430400
+      },
+      "ratio": 0.9505853647617128
+    },
+    {
+      "block": 5,
+      "order": [
+        "baseline",
+        "prototype"
+      ],
+      "baseline": {
+        "samplesNs": [
+          231226100,
+          221451900,
+          213964600,
+          218240000,
+          208357900
+        ],
+        "medianNs": 218240000
+      },
+      "prototype": {
+        "samplesNs": [
+          221401000,
+          223123500,
+          191309500,
+          200311100,
+          193210500
+        ],
+        "medianNs": 200311100
+      },
+      "ratio": 0.9178477822580645
+    },
+    {
+      "block": 6,
+      "order": [
+        "prototype",
+        "baseline"
+      ],
+      "prototype": {
+        "samplesNs": [
+          214672000,
+          200772000,
+          192078100,
+          194686800,
+          187920000
+        ],
+        "medianNs": 194686800
+      },
+      "baseline": {
+        "samplesNs": [
+          226907200,
+          215149000,
+          227749800,
+          223109900,
+          218726800
+        ],
+        "medianNs": 223109900
+      },
+      "ratio": 0.8726049359530886
+    }
+  ],
+  "medianRatio": 0.9131212346307108,
+  "minimumRatio": 0.8726049359530886,
+  "maximumRatio": 0.9505853647617128
+}

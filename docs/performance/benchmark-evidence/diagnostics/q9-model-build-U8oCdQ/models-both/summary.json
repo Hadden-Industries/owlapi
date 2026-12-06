@@ -1,0 +1,20 @@
+{
+  "status": "COMPLETE",
+  "scope": "packed-source diagnostic",
+  "tar": "9dd74c59e666f540739b77a8e3e99057a7346686ea94514541c508abf7d42bdd",
+  "mode": "models",
+  "record": [
+    {
+      "label": "extended",
+      "axioms": 4984,
+      "witness": "442922d1fe29286398152f8b6526c82f1693a1f235667a40a59791d6e3912827",
+      "documents": 7
+    },
+    {
+      "label": "core",
+      "axioms": 2252,
+      "witness": "449c30092d2453f889bbc10c40b2f6bf91d45b650d77d26caccea9b91c0b83a2",
+      "documents": 6
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "status": "COMPLETE",
+  "sourceSha256": "6a0cc22b1133360606437cfbf1e44a689d0c19ff49aeb7c2e33648091b9e0338",
+  "repetitions": 32,
+  "results": [
+    {
+      "attempt": "q8-structure-optimized-primary-36af9cb825c3",
+      "commit": "bb0d640307594488330c9992b4c131a616bb5c29",
+      "tarballSha256": "9dd74c59e666f540739b77a8e3e99057a7346686ea94514541c508abf7d42bdd",
+      "hashes": 2,
+      "modelSha256": "1986d71f8d55ca6ecab3839679e587d4b57cd299bb817261739c0732f70abd49"
+    },
+    {
+      "attempt": "q9-model-build-f01b2ef0-corrected-structural",
+      "commit": "c59f65ecc59fbb5b5ed886554a13e39a4ca01fbb",
+      "tarballSha256": "b3ff11778406ec3339694c4188d001e7287148f1b62637c0e8920685ad840546",
+      "hashes": 33,
+      "modelSha256": "1986d71f8d55ca6ecab3839679e587d4b57cd299bb817261739c0732f70abd49"
+    },
+    {
+      "attempt": "q9-model-build-f01b2ef0-final-uo",
+      "commit": "120e0086759fee9290faa269562f20834eb81719",
+      "tarballSha256": "a7e62aca69fe8578fa567ba37fe12727ffa681950a6a888fe8b90ab9bce0f87a",
+      "hashes": 2,
+      "modelSha256": "1986d71f8d55ca6ecab3839679e587d4b57cd299bb817261739c0732f70abd49"
+    },
+    {
+      "attempt": "q9-model-build-f01b2ef0-direct-uo",
+      "commit": "fd2ea61b97a9bb39157dd2ea8a7ad648854762eb",
+      "tarballSha256": "6b694cb60c31eac982ac41390b8663b37b1e1f4c77a1c7bbb004b88af2ce5fdf",
+      "hashes": 2,
+      "modelSha256": "1986d71f8d55ca6ecab3839679e587d4b57cd299bb817261739c0732f70abd49"
+    }
+  ]
+}

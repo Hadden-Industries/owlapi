@@ -1,0 +1,3626 @@
+{
+  "part": "profile",
+  "mode": "PACKED",
+  "qualification": "DIAGNOSTIC_ONLY",
+  "node": "v26.14.0",
+  "profiler": {
+    "files": {
+      "ontology-loads.mjs": "12ae5eba09cfd3ddd89042f0718988c6e5e220701b7723a1ba157ce24f4c8664",
+      "profile-load-worker.mjs": "f6072168b84630a82a032bf094b8b145eaa7bd1eb91073d57d910c691c6fb52e",
+      "js-stages.mjs": "1d8c1c6f155e8f050213e54bcf1e6ad9934e38abc108cc3cab23b1cc11fc19ef",
+      "v8-samples.mjs": "81daa4adb12bd9f6701e49f00eae027fa86315bfde52e94292d91a4a21c26e09",
+      "webvowl-open.mjs": "dcb27c68b35ad21c2fcc4afbd1e1fc40497968549b83d9005562c1bf6556fce3",
+      "ReadLoadRecording.java": "b0e6db558cae4ddd6dac0171b7521f39dbb44af991eaf8a5efb14050ba65f2d9",
+      "../run-comparison-js.mjs": "e03608bd78cd054874b59c5cf1262a72bb8868170cc02476d4c8f3f61e03b3b3",
+      "../RunOntologyComparisonCase.java": "444d3ddeb6ffdab447973d5ab409b7ea9e8d14fc80cf05c74311afca5e7a2e95",
+      "../comparison-campaign.mjs": "cd34c9b334a6a23151f532f520014de384e3aac4fded44a9a15191535eb15eaf",
+      "../comparison-cases.mjs": "684a677fa5d22cf439cfb2c9f3cdfd19968187ef6ed9e4a4544a4ac8a3a64b3a",
+      "../comparison-evidence.mjs": "be960e024c562013bd057e8831f9fed5aa2062571ccf02db4efd9031c26fc247",
+      "../comparison-fixtures.json": "a1530b517e277f73e26ccb4f457de953ab02a9eed6c1e2f5d323c6e9c53f7fb1",
+      "../comparison-fixtures.mjs": "5f111911d7d07ac7de63257474700883b25f755fdabb5488cd80d8a2dc1c3475",
+      "../comparison-oracle.mjs": "80951793aa075a17f1da5d44bd174a03c1c52b2c554b94cf1eb16ed13ffba790",
+      "../comparison-performance.mjs": "2d629b89555d6bb061b37654fcf9eb29f32bfebe7e1185953a77b21df282a4ee",
+      "../comparison-release-evidence.mjs": "9ef449f629071b101dbadcecf898553deef665844789b49c5ae31868f4bfc1b3",
+      "../comparison-report-evidence.mjs": "a72574ab665ade26da4da49e5acd15335b876c4d51bf0c557ab53033cdfd7899",
+      "../comparison-subject.mjs": "949b2e4cd14afd5334d403cdd3b904d916b64f41a9959f3a778f74dd1d43e2a5",
+      "../../../package-lock.json": "bca7db42cbf65455ba28132123023c7dc952df0286bcbf6a7d9ebfedb29db3f7"
+    },
+    "sha256": "a82247c65fba73bf414fd3b273e7638578ed558bbe48ce9172c5ea451d22cda2"
+  },
+  "subject": {
+    "tarballSha256": "9b87ff7554d7d3558b7650968bbc4e783ebc5a905fdc0e8b495dca01207a5eda",
+    "dependencyGraphSha256": "f3c9af6ba8599ca5e439d6ec2ebf893b0bbbaa610edde33d49a0e179e1412c18",
+    "contentSha256": "e0768e505d2c86eeef8ff33e4c92f101886240b14e7183d1653e4813159a8cba"
+  },
+  "rows": {
+    "universal-ontology/extended": {
+      "name": "universal-ontology/extended",
+      "engines": {
+        "java-owlapi-5.5.1": {
+          "warmups": 2,
+          "repetitions": 4,
+          "timeoutMs": 132000,
+          "repetitionPolicy": "explicit",
+          "axioms": 4984,
+          "moduleIdentity": {
+            "publicManager": true,
+            "parserHooks": "matched-actual-execution"
+          },
+          "countersUnavailable": [
+            "streamPreparation",
+            "fullScans",
+            "rowVisits",
+            "statementRowAllocations",
+            "matchedOrderCalls",
+            "sortedRows",
+            "processIo"
+          ],
+          "iterations": [
+            {
+              "totalMs": 229.59590000000014,
+              "phaseMs": {
+                "manager/other": 6.819600000000264,
+                "rdfxmlSyntax": 125.98819999999989,
+                "prepare": 18.333200000000147,
+                "n3Syntax": 1.8058000000000902,
+                "reconstruct": 76.64909999999975
+              },
+              "phaseCalls": {
+                "rdfxmlSyntax": 6,
+                "prepare": 7,
+                "n3Syntax": 1,
+                "reconstruct": 7
+              },
+              "documentMs": {
+                "universal-ontology/extended": 54.879099999999994,
+                "universal-ontology/core": 29.16719999999998,
+                "universal-ontology/time-gregorian.ttl": 2.725200000000086,
+                "universal-ontology/time.rdf": 10.734899999999811,
+                "universal-ontology/reference-data": 78.76739999999995,
+                "universal-ontology/iso11179-3": 43.774400000000014,
+                "universal-ontology/skos.rdf": 2.7281000000000404
+              },
+              "stages": [
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/extended",
+                  "offsetMs": 0.30490000000008877,
+                  "durationMs": 30.66210000000001
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/extended",
+                  "graph": {
+                    "quads": 6372,
+                    "distinctTerms": 3112
+                  },
+                  "offsetMs": 30.995499999999993,
+                  "durationMs": 4.22300000000007
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/core",
+                  "offsetMs": 35.41240000000005,
+                  "durationMs": 16.153500000000008
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/core",
+                  "graph": {
+                    "quads": 3289,
+                    "distinctTerms": 1517
+                  },
+                  "offsetMs": 51.6028,
+                  "durationMs": 2.0387000000000626
+                },
+                {
+                  "phase": "n3Syntax",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "offsetMs": 53.84649999999999,
+                  "durationMs": 1.8058000000000902
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "graph": {
+                    "quads": 197,
+                    "distinctTerms": 196
+                  },
+                  "offsetMs": 55.662700000000086,
+                  "durationMs": 0.2461999999999307
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/time.rdf",
+                  "offsetMs": 56.07580000000007,
+                  "durationMs": 6.152899999999931
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/time.rdf",
+                  "graph": {
+                    "quads": 1316,
+                    "distinctTerms": 816
+                  },
+                  "offsetMs": 62.23930000000007,
+                  "durationMs": 0.8546999999999798
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/time.rdf",
+                  "offsetMs": 63.18850000000009,
+                  "durationMs": 3.7272999999999
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "offsetMs": 67.41520000000003,
+                  "durationMs": 0.6732000000000653
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/reference-data",
+                  "offsetMs": 68.33440000000007,
+                  "durationMs": 46.75999999999999
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/reference-data",
+                  "graph": {
+                    "quads": 9548,
+                    "distinctTerms": 4506
+                  },
+                  "offsetMs": 115.1155,
+                  "durationMs": 6.201400000000035
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/iso11179-3",
+                  "offsetMs": 121.49560000000008,
+                  "durationMs": 24.727899999999977
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/iso11179-3",
+                  "graph": {
+                    "quads": 5189,
+                    "distinctTerms": 2384
+                  },
+                  "offsetMs": 146.2365000000001,
+                  "durationMs": 4.403099999999995
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/skos.rdf",
+                  "offsetMs": 150.82330000000002,
+                  "durationMs": 1.5317999999999756
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/skos.rdf",
+                  "graph": {
+                    "quads": 256,
+                    "distinctTerms": 162
+                  },
+                  "offsetMs": 152.3623,
+                  "durationMs": 0.36610000000007403
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/skos.rdf",
+                  "offsetMs": 152.83040000000005,
+                  "durationMs": 0.8301999999999907
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/iso11179-3",
+                  "offsetMs": 153.97450000000003,
+                  "durationMs": 14.643400000000042
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/reference-data",
+                  "offsetMs": 169.4353000000001,
+                  "durationMs": 25.805999999999926
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/core",
+                  "offsetMs": 196.78020000000004,
+                  "durationMs": 10.974999999999909
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/extended",
+                  "offsetMs": 209.17420000000004,
+                  "durationMs": 19.993999999999915
+                }
+              ],
+              "rootTransport": "stream",
+              "cpuMicros": {
+                "user": 297000,
+                "system": 16000
+              },
+              "rssBytesAtLoadEnd": 208609280,
+              "gcOverlapMs": 3.495600003749132
+            },
+            {
+              "totalMs": 234.39969999999994,
+              "phaseMs": {
+                "manager/other": 7.576800000000503,
+                "rdfxmlSyntax": 124.27679999999987,
+                "prepare": 18.47429999999963,
+                "n3Syntax": 1.6994999999999436,
+                "reconstruct": 82.3723
+              },
+              "phaseCalls": {
+                "rdfxmlSyntax": 6,
+                "prepare": 7,
+                "n3Syntax": 1,
+                "reconstruct": 7
+              },
+              "documentMs": {
+                "universal-ontology/extended": 56.86680000000001,
+                "universal-ontology/core": 29.333499999999958,
+                "universal-ontology/time-gregorian.ttl": 2.5419999999999163,
+                "universal-ontology/time.rdf": 10.694199999999682,
+                "universal-ontology/reference-data": 80.7174,
+                "universal-ontology/iso11179-3": 43.34219999999982,
+                "universal-ontology/skos.rdf": 3.3268000000000484
+              },
+              "stages": [
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/extended",
+                  "offsetMs": 0.12199999999984357,
+                  "durationMs": 29.452400000000125
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/extended",
+                  "graph": {
+                    "quads": 6372,
+                    "distinctTerms": 3112
+                  },
+                  "offsetMs": 29.588799999999992,
+                  "durationMs": 5.999599999999873
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/core",
+                  "offsetMs": 35.78639999999996,
+                  "durationMs": 16.36220000000003
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/core",
+                  "graph": {
+                    "quads": 3289,
+                    "distinctTerms": 1517
+                  },
+                  "offsetMs": 52.162199999999984,
+                  "durationMs": 2.2550999999998567
+                },
+                {
+                  "phase": "n3Syntax",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "offsetMs": 54.60770000000002,
+                  "durationMs": 1.6994999999999436
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "graph": {
+                    "quads": 197,
+                    "distinctTerms": 196
+                  },
+                  "offsetMs": 56.31769999999983,
+                  "durationMs": 0.2119000000000142
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/time.rdf",
+                  "offsetMs": 56.665700000000015,
+                  "durationMs": 6.287599999999884
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/time.rdf",
+                  "graph": {
+                    "quads": 1316,
+                    "distinctTerms": 816
+                  },
+                  "offsetMs": 62.96199999999999,
+                  "durationMs": 0.8753999999998996
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/time.rdf",
+                  "offsetMs": 63.89840000000004,
+                  "durationMs": 3.531199999999899
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "offsetMs": 67.85519999999997,
+                  "durationMs": 0.6305999999999585
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/reference-data",
+                  "offsetMs": 68.73349999999982,
+                  "durationMs": 45.153999999999996
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/reference-data",
+                  "graph": {
+                    "quads": 9548,
+                    "distinctTerms": 4506
+                  },
+                  "offsetMs": 113.90099999999984,
+                  "durationMs": 5.339300000000094
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/iso11179-3",
+                  "offsetMs": 119.44100000000003,
+                  "durationMs": 24.907399999999825
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/iso11179-3",
+                  "graph": {
+                    "quads": 5189,
+                    "distinctTerms": 2384
+                  },
+                  "offsetMs": 144.35979999999995,
+                  "durationMs": 3.4248999999999796
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/skos.rdf",
+                  "offsetMs": 148.0093999999999,
+                  "durationMs": 2.113200000000006
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/skos.rdf",
+                  "graph": {
+                    "quads": 256,
+                    "distinctTerms": 162
+                  },
+                  "offsetMs": 150.13049999999998,
+                  "durationMs": 0.36809999999991305
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/skos.rdf",
+                  "offsetMs": 150.5546999999999,
+                  "durationMs": 0.8455000000001291
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/iso11179-3",
+                  "offsetMs": 151.58899999999994,
+                  "durationMs": 15.009900000000016
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/reference-data",
+                  "offsetMs": 167.76350000000002,
+                  "durationMs": 30.224099999999908
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/core",
+                  "offsetMs": 199.44759999999997,
+                  "durationMs": 10.716200000000072
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/extended",
+                  "offsetMs": 212.52219999999988,
+                  "durationMs": 21.414800000000014
+                }
+              ],
+              "rootTransport": "stream",
+              "cpuMicros": {
+                "user": 281000,
+                "system": 47000
+              },
+              "rssBytesAtLoadEnd": 219504640,
+              "gcOverlapMs": 3.386700000613928
+            },
+            {
+              "totalMs": 230.42819999999983,
+              "phaseMs": {
+                "manager/other": 6.067199999999502,
+                "rdfxmlSyntax": 130.72340000000008,
+                "prepare": 16.48739999999998,
+                "n3Syntax": 1.4382000000000517,
+                "reconstruct": 75.71200000000022
+              },
+              "phaseCalls": {
+                "rdfxmlSyntax": 6,
+                "prepare": 7,
+                "n3Syntax": 1,
+                "reconstruct": 7
+              },
+              "documentMs": {
+                "universal-ontology/extended": 54.57560000000012,
+                "universal-ontology/core": 27.871900000000096,
+                "universal-ontology/time-gregorian.ttl": 2.286000000000058,
+                "universal-ontology/time.rdf": 10.566800000000057,
+                "universal-ontology/reference-data": 81.22900000000004,
+                "universal-ontology/iso11179-3": 44.892199999999775,
+                "universal-ontology/skos.rdf": 2.93950000000018
+              },
+              "stages": [
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/extended",
+                  "offsetMs": 0.1191999999998643,
+                  "durationMs": 31.535499999999956
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/extended",
+                  "graph": {
+                    "quads": 6372,
+                    "distinctTerms": 3112
+                  },
+                  "offsetMs": 31.667999999999893,
+                  "durationMs": 4.097500000000082
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/core",
+                  "offsetMs": 35.91899999999987,
+                  "durationMs": 16.111699999999928
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/core",
+                  "graph": {
+                    "quads": 3289,
+                    "distinctTerms": 1517
+                  },
+                  "offsetMs": 52.04289999999992,
+                  "durationMs": 1.9391000000000531
+                },
+                {
+                  "phase": "n3Syntax",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "offsetMs": 54.13209999999981,
+                  "durationMs": 1.4382000000000517
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "graph": {
+                    "quads": 197,
+                    "distinctTerms": 196
+                  },
+                  "offsetMs": 55.57899999999995,
+                  "durationMs": 0.1855000000000473
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/time.rdf",
+                  "offsetMs": 55.89629999999988,
+                  "durationMs": 5.92470000000003
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/time.rdf",
+                  "graph": {
+                    "quads": 1316,
+                    "distinctTerms": 816
+                  },
+                  "offsetMs": 61.8291999999999,
+                  "durationMs": 1.0948000000000775
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/time.rdf",
+                  "offsetMs": 62.978799999999865,
+                  "durationMs": 3.54729999999995
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "offsetMs": 66.95759999999996,
+                  "durationMs": 0.6622999999999593
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/reference-data",
+                  "offsetMs": 67.84199999999987,
+                  "durationMs": 48.677000000000135
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/reference-data",
+                  "graph": {
+                    "quads": 9548,
+                    "distinctTerms": 4506
+                  },
+                  "offsetMs": 116.5338999999999,
+                  "durationMs": 5.675199999999904
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/iso11179-3",
+                  "offsetMs": 122.44899999999984,
+                  "durationMs": 26.82230000000004
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/iso11179-3",
+                  "graph": {
+                    "quads": 5189,
+                    "distinctTerms": 2384
+                  },
+                  "offsetMs": 149.2844,
+                  "durationMs": 3.0395999999998367
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/skos.rdf",
+                  "offsetMs": 152.5061999999998,
+                  "durationMs": 1.6521999999999935
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/skos.rdf",
+                  "graph": {
+                    "quads": 256,
+                    "distinctTerms": 162
+                  },
+                  "offsetMs": 154.16909999999984,
+                  "durationMs": 0.4556999999999789
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/skos.rdf",
+                  "offsetMs": 154.69199999999978,
+                  "durationMs": 0.8316000000002077
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/iso11179-3",
+                  "offsetMs": 155.7077999999999,
+                  "durationMs": 15.030299999999897
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/reference-data",
+                  "offsetMs": 171.31579999999985,
+                  "durationMs": 26.876800000000003
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/core",
+                  "offsetMs": 199.5641999999998,
+                  "durationMs": 9.821100000000115
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/extended",
+                  "offsetMs": 211.16649999999981,
+                  "durationMs": 18.942600000000084
+                }
+              ],
+              "rootTransport": "stream",
+              "cpuMicros": {
+                "user": 282000,
+                "system": 15000
+              },
+              "rssBytesAtLoadEnd": 228696064,
+              "gcOverlapMs": 3.7834000065922737
+            },
+            {
+              "totalMs": 215.89060000000018,
+              "phaseMs": {
+                "manager/other": 5.385700000000043,
+                "rdfxmlSyntax": 122.52749999999969,
+                "prepare": 15.381999999999834,
+                "n3Syntax": 1.0389999999999873,
+                "reconstruct": 71.55640000000062
+              },
+              "phaseCalls": {
+                "rdfxmlSyntax": 6,
+                "prepare": 7,
+                "n3Syntax": 1,
+                "reconstruct": 7
+              },
+              "documentMs": {
+                "universal-ontology/extended": 52.48829999999998,
+                "universal-ontology/core": 27.919200000000046,
+                "universal-ontology/time-gregorian.ttl": 1.847400000000107,
+                "universal-ontology/time.rdf": 10.259700000000294,
+                "universal-ontology/reference-data": 74.22780000000012,
+                "universal-ontology/iso11179-3": 41.20399999999995,
+                "universal-ontology/skos.rdf": 2.55849999999964
+              },
+              "stages": [
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/extended",
+                  "offsetMs": 0.13730000000009568,
+                  "durationMs": 30.346499999999878
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/extended",
+                  "graph": {
+                    "quads": 6372,
+                    "distinctTerms": 3112
+                  },
+                  "offsetMs": 30.497100000000046,
+                  "durationMs": 3.802799999999934
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/core",
+                  "offsetMs": 34.437200000000075,
+                  "durationMs": 16.142699999999877
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/core",
+                  "graph": {
+                    "quads": 3289,
+                    "distinctTerms": 1517
+                  },
+                  "offsetMs": 50.59210000000007,
+                  "durationMs": 2.1029000000000906
+                },
+                {
+                  "phase": "n3Syntax",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "offsetMs": 52.850000000000136,
+                  "durationMs": 1.0389999999999873
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "graph": {
+                    "quads": 197,
+                    "distinctTerms": 196
+                  },
+                  "offsetMs": 53.89800000000014,
+                  "durationMs": 0.17489999999997963
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/time.rdf",
+                  "offsetMs": 54.177400000000034,
+                  "durationMs": 5.797600000000102
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/time.rdf",
+                  "graph": {
+                    "quads": 1316,
+                    "distinctTerms": 816
+                  },
+                  "offsetMs": 59.983000000000175,
+                  "durationMs": 0.8134000000000015
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/time.rdf",
+                  "offsetMs": 60.84699999999998,
+                  "durationMs": 3.64870000000019
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "offsetMs": 64.87959999999998,
+                  "durationMs": 0.6335000000001401
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/reference-data",
+                  "offsetMs": 65.7219,
+                  "durationMs": 44.55230000000006
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/reference-data",
+                  "graph": {
+                    "quads": 9548,
+                    "distinctTerms": 4506
+                  },
+                  "offsetMs": 110.28700000000003,
+                  "durationMs": 5.24109999999996
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/iso11179-3",
+                  "offsetMs": 115.6753000000001,
+                  "durationMs": 24.238599999999906
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/iso11179-3",
+                  "graph": {
+                    "quads": 5189,
+                    "distinctTerms": 2384
+                  },
+                  "offsetMs": 139.92579999999998,
+                  "durationMs": 2.92470000000003
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/skos.rdf",
+                  "offsetMs": 143.03840000000014,
+                  "durationMs": 1.4497999999998683
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/skos.rdf",
+                  "graph": {
+                    "quads": 256,
+                    "distinctTerms": 162
+                  },
+                  "offsetMs": 144.49570000000017,
+                  "durationMs": 0.32219999999983884
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/skos.rdf",
+                  "offsetMs": 144.8646000000001,
+                  "durationMs": 0.7864999999999327
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/iso11179-3",
+                  "offsetMs": 145.8148000000001,
+                  "durationMs": 14.040700000000015
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/reference-data",
+                  "offsetMs": 160.50340000000006,
+                  "durationMs": 24.434400000000096
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/core",
+                  "offsetMs": 186.2908,
+                  "durationMs": 9.673600000000079
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/extended",
+                  "offsetMs": 197.19399999999996,
+                  "durationMs": 18.33900000000017
+                }
+              ],
+              "rootTransport": "stream",
+              "cpuMicros": {
+                "user": 250000,
+                "system": 15000
+              },
+              "rssBytesAtLoadEnd": 238125056,
+              "gcOverlapMs": 3.9981000013649464
+            }
+          ],
+          "totalSamples": 912,
+          "excludedInspector": 11,
+          "families": {
+            "internal/mapping": 160,
+            "internal/rdfjs": 124,
+            "internal/parsing": 120,
+            "@rubensworks/saxes": 104,
+            "internal/collections": 64,
+            "model/structural.js": 56,
+            "Node runtime": 49,
+            "relative-to-absolute-iri": 49,
+            "rdfxml-streaming-parser": 46,
+            "validate-iri": 35,
+            "model/owlDataFactory.js": 31,
+            "GC": 22,
+            "internal/utf8Length.js": 12,
+            "idle": 9,
+            "model/owlOntologyManager.js": 8,
+            "readable-stream": 6,
+            "engine/other": 4,
+            "internal/loading": 3,
+            "internal/model": 3,
+            "n3": 3,
+            "xmlchars": 3,
+            "@rdfjs/data-model": 1
+          },
+          "self": {
+            "#prepareReconstructionInput @ internal/mapping/rdfToOwlTranslator.js:6377": 36,
+            "validateIri @ node_modules/validate-iri/lib/Validate.js:72": 35,
+            "getCode10 @ node_modules/@rubensworks/saxes/saxes.js:507": 33,
+            "#termId @ internal/rdfjs/compactRdfGraph.js:104": 31,
+            "read @ internal/parsing/xml/xmlChunkTokens.js:70": 27,
+            "prepareChunk @ internal/parsing/rdfxml/rdfXmlStreamPreparation.js:290": 26,
+            "#term @ internal/rdfjs/compactRdfGraph.js:261": 23,
+            "openElement @ internal/parsing/rdfxml/rdfXmlStreamPreparation.js:61": 23,
+            "(garbage collector)": 22,
+            "hashJsonString @ internal/collections/structuralHash.js:92": 22,
+            "processAttribsNS @ node_modules/@rubensworks/saxes/saxes.js:1878": 21,
+            "(anonymous) @ node_modules/relative-to-absolute-iri/lib/Resolve.js:189": 19,
+            "onTag @ node_modules/rdfxml-streaming-parser/lib/RdfXmlParser.js:152": 19,
+            "removeDotSegments @ node_modules/relative-to-absolute-iri/lib/Resolve.js:121": 18,
+            "hashNative @ internal/collections/structuralHash.js:116": 15,
+            "#axiomReificationNodes @ internal/mapping/rdfToOwlTranslator.js:3039": 13,
+            "#findBucket @ internal/rdfjs/compactRdfGraph.js:176": 13,
+            "mix @ internal/collections/structuralHash.js:39": 13,
+            "#internIri @ model/owlDataFactory.js:371": 12,
+            "#readKeysAndAssertions @ internal/mapping/rdfToOwlTranslator.js:3904": 12,
+            "OWLStructuralObject @ model/structural.js:505": 12,
+            "scanTag @ internal/parsing/xml/xmlChunkTokens.js:17": 12,
+            "utf8Length @ internal/utf8Length.js:2": 12,
+            "#mergeRoleProofs @ internal/mapping/rdfToOwlTranslator.js:916": 11
+          },
+          "inclusive": {
+            "(root)": 912,
+            "processTicksAndRejections @ node:internal/process/task_queues:72": 865,
+            "runMicrotasks": 861,
+            "#parse @ internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js:1074": 321,
+            "_write @ node_modules/rdfxml-streaming-parser/node_modules/readable-stream/lib/internal/streams/writable.js:246": 312,
+            "Writable.write @ node_modules/rdfxml-streaming-parser/node_modules/readable-stream/lib/internal/streams/writable.js:287": 312,
+            "_transform @ node_modules/rdfxml-streaming-parser/lib/RdfXmlParser.js:53": 309,
+            "Transform._write @ node_modules/rdfxml-streaming-parser/node_modules/readable-stream/lib/internal/streams/transform.js:149": 309,
+            "writeOrBuffer @ node_modules/rdfxml-streaming-parser/node_modules/readable-stream/lib/internal/streams/writable.js:311": 309,
+            "write @ node_modules/@rubensworks/saxes/saxes.js:443": 303,
+            "onTag @ node_modules/rdfxml-streaming-parser/lib/RdfXmlParser.js:152": 161,
+            "#readKeysAndAssertions @ internal/mapping/rdfToOwlTranslator.js:3904": 158,
+            "prepareRdfXmlStream @ internal/parsing/rdfxml/rdfXmlStreamPreparation.js:169": 131,
+            "prepareChunk @ internal/parsing/rdfxml/rdfXmlStreamPreparation.js:290": 126,
+            "openSelfClosingTag @ node_modules/@rubensworks/saxes/saxes.js:1967": 110,
+            "sOpenTagSlash @ node_modules/@rubensworks/saxes/saxes.js:1428": 110,
+            "onTagProperty @ node_modules/rdfxml-streaming-parser/lib/RdfXmlParser.js:389": 109,
+            "openTag @ node_modules/@rubensworks/saxes/saxes.js:1949": 89,
+            "sAttribValueClosed @ node_modules/@rubensworks/saxes/saxes.js:1549": 81,
+            "#readDeclarations @ internal/mapping/rdfToOwlTranslator.js:1881": 74,
+            "prepare @ internal/mapping/rdfToOwlTranslator.js:6446": 70,
+            "valueToUri @ node_modules/rdfxml-streaming-parser/lib/RdfXmlParser.js:86": 70,
+            "emitTriple @ node_modules/rdfxml-streaming-parser/lib/RdfXmlParser.js:577": 67,
+            "Readable.push @ node_modules/rdfxml-streaming-parser/node_modules/readable-stream/lib/internal/streams/readable.js:245": 67,
+            "readableAddChunk @ node_modules/rdfxml-streaming-parser/node_modules/readable-stream/lib/internal/streams/readable.js:253": 66,
+            "#addAxiomWithAnnotationGroups @ internal/mapping/rdfToOwlTranslator.js:3090": 64,
+            "emit @ node:events:489": 64,
+            "addChunk @ node_modules/rdfxml-streaming-parser/node_modules/readable-stream/lib/internal/streams/readable.js:313": 63,
+            "(anonymous) @ internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js:1134": 61,
+            "add @ internal/model/ontologyBuildBuffer.js:20": 59,
+            "addAxiom @ internal/mapping/rdfToOwlTranslator.js:558": 59,
+            "add @ internal/model/axiomSemantics.js:147": 58,
+            "addPrepared @ internal/collections/structuralHashTable.js:170": 58,
+            "hashCapturedKey @ internal/collections/structuralHash.js:173": 55,
+            "add @ internal/rdfjs/compactRdfGraph.js:207": 53,
+            "span @ profiling/js-stages.mjs:58": 52,
+            "emitToken @ internal/parsing/rdfxml/rdfXmlStreamPreparation.js:201": 50,
+            "hashNative @ internal/collections/structuralHash.js:116": 50,
+            "resolve @ node_modules/relative-to-absolute-iri/lib/Resolve.js:14": 49,
+            "#prepareReconstructionInput @ internal/mapping/rdfToOwlTranslator.js:6377": 45,
+            "#classExpression @ internal/mapping/rdfToOwlTranslator.js:4737": 40,
+            "#outgoing @ internal/mapping/rdfToOwlTranslator.js:6275": 40,
+            "openElement @ internal/parsing/rdfxml/rdfXmlStreamPreparation.js:61": 40,
+            "outgoing @ internal/mapping/rdfReadView.js:327": 40,
+            "removeDotSegmentsOfPath @ node_modules/relative-to-absolute-iri/lib/Resolve.js:197": 40
+          },
+          "closureSha256": [
+            "0c49e75c847e3b1e070d5ddcc3dfc81a7cbed479708ffb3182acbed26ef403c0",
+            "15015e1e5a0e0e991c983ceb00e96622484bd6a0c5caf92fee404ba705a10205",
+            "1fa4843a3a33da1aadae66425bcdee05a5bdbe5404f28ef12e143ccf1ed1a6ea",
+            "442922d1fe29286398152f8b6526c82f1693a1f235667a40a59791d6e3912827",
+            "449c30092d2453f889bbc10c40b2f6bf91d45b650d77d26caccea9b91c0b83a2",
+            "a6e3f9cb4c82fd223b2ebbbfcc07e80ff13f7fe3a3dd8e5b10ad6399ad8648aa",
+            "c884fb2e3469761abeacf11cfb001f106a51831ffcc4ec534f2d7e01c6f22cd0"
+          ],
+          "control": {
+            "witness": {
+              "identity": {
+                "ontologyIRI": "https://haddenindustries.com/ontology/universal/extended/",
+                "versionIRI": "https://haddenindustries.com/ontology/universal/extended/20260912"
+              },
+              "axioms": 4984,
+              "ontologyAnnotations": 20,
+              "imports": [
+                "https://haddenindustries.com/ontology/universal/core/20260912"
+              ]
+            },
+            "sourceTransport": "stream",
+            "networkAttempts": 0,
+            "repetitions": 4,
+            "closureSha256": [
+              "0c49e75c847e3b1e070d5ddcc3dfc81a7cbed479708ffb3182acbed26ef403c0",
+              "15015e1e5a0e0e991c983ceb00e96622484bd6a0c5caf92fee404ba705a10205",
+              "1fa4843a3a33da1aadae66425bcdee05a5bdbe5404f28ef12e143ccf1ed1a6ea",
+              "442922d1fe29286398152f8b6526c82f1693a1f235667a40a59791d6e3912827",
+              "449c30092d2453f889bbc10c40b2f6bf91d45b650d77d26caccea9b91c0b83a2",
+              "a6e3f9cb4c82fd223b2ebbbfcc07e80ff13f7fe3a3dd8e5b10ad6399ad8648aa",
+              "c884fb2e3469761abeacf11cfb001f106a51831ffcc4ec534f2d7e01c6f22cd0"
+            ],
+            "closureScope": "final-iteration-only",
+            "closureWindow": "after-worker-measurement"
+          },
+          "settings": {
+            "behaviorProfileId": "java-owlapi-5.5.1",
+            "parsingMode": "compatible",
+            "loaderOptions": {}
+          }
+        },
+        "normative-v1": {
+          "warmups": 2,
+          "repetitions": 4,
+          "timeoutMs": 132000,
+          "repetitionPolicy": "explicit",
+          "axioms": 4984,
+          "moduleIdentity": {
+            "publicManager": true,
+            "parserHooks": "matched-actual-execution"
+          },
+          "countersUnavailable": [
+            "streamPreparation",
+            "fullScans",
+            "rowVisits",
+            "statementRowAllocations",
+            "matchedOrderCalls",
+            "sortedRows",
+            "processIo"
+          ],
+          "iterations": [
+            {
+              "totalMs": 285.91880000000015,
+              "phaseMs": {
+                "manager/other": 3.5965000000001055,
+                "rdfxmlSyntax": 139.14019999999982,
+                "prepare": 22.838700000000244,
+                "n3Syntax": 2.1523999999999432,
+                "reconstruct": 118.19100000000003
+              },
+              "phaseCalls": {
+                "rdfxmlSyntax": 6,
+                "prepare": 7,
+                "n3Syntax": 1,
+                "reconstruct": 7
+              },
+              "documentMs": {
+                "universal-ontology/extended": 66.48260000000005,
+                "universal-ontology/core": 36.19659999999976,
+                "universal-ontology/time-gregorian.ttl": 3.437099999999873,
+                "universal-ontology/time.rdf": 14.23720000000003,
+                "universal-ontology/reference-data": 104.76860000000033,
+                "universal-ontology/iso11179-3": 53.67370000000005,
+                "universal-ontology/skos.rdf": 3.526499999999942
+              },
+              "stages": [
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/extended",
+                  "offsetMs": 0.18000000000006366,
+                  "durationMs": 31.6099999999999
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/extended",
+                  "graph": {
+                    "quads": 6372,
+                    "distinctTerms": 3112
+                  },
+                  "offsetMs": 31.81619999999998,
+                  "durationMs": 5.514900000000125
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/core",
+                  "offsetMs": 37.60550000000012,
+                  "durationMs": 18.41079999999988
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/core",
+                  "graph": {
+                    "quads": 3289,
+                    "distinctTerms": 1517
+                  },
+                  "offsetMs": 56.03740000000016,
+                  "durationMs": 2.7982999999999265
+                },
+                {
+                  "phase": "n3Syntax",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "offsetMs": 58.99610000000007,
+                  "durationMs": 2.1523999999999432
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "graph": {
+                    "quads": 197,
+                    "distinctTerms": 196
+                  },
+                  "offsetMs": 61.16039999999998,
+                  "durationMs": 0.2536000000000058
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/time.rdf",
+                  "offsetMs": 61.54390000000012,
+                  "durationMs": 6.818199999999933
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/time.rdf",
+                  "graph": {
+                    "quads": 1316,
+                    "distinctTerms": 816
+                  },
+                  "offsetMs": 68.37930000000006,
+                  "durationMs": 1.394900000000007
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/reference-data",
+                  "offsetMs": 69.99090000000001,
+                  "durationMs": 54.48590000000013
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/reference-data",
+                  "graph": {
+                    "quads": 9548,
+                    "distinctTerms": 4506
+                  },
+                  "offsetMs": 124.50839999999994,
+                  "durationMs": 8.188500000000204
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/iso11179-3",
+                  "offsetMs": 132.88200000000006,
+                  "durationMs": 26.010899999999992
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/iso11179-3",
+                  "graph": {
+                    "quads": 5189,
+                    "distinctTerms": 2384
+                  },
+                  "offsetMs": 158.90930000000003,
+                  "durationMs": 4.234300000000076
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/skos.rdf",
+                  "offsetMs": 163.27750000000015,
+                  "durationMs": 1.804399999999987
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/skos.rdf",
+                  "graph": {
+                    "quads": 256,
+                    "distinctTerms": 162
+                  },
+                  "offsetMs": 165.08950000000004,
+                  "durationMs": 0.4541999999999007
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/extended",
+                  "offsetMs": 166.81269999999995,
+                  "durationMs": 29.357700000000023
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/core",
+                  "offsetMs": 196.25150000000008,
+                  "durationMs": 14.987499999999955
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "offsetMs": 211.3175000000001,
+                  "durationMs": 1.031099999999924
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/time.rdf",
+                  "offsetMs": 212.40139999999997,
+                  "durationMs": 6.0241000000000895
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/reference-data",
+                  "offsetMs": 218.48469999999998,
+                  "durationMs": 42.0942
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/iso11179-3",
+                  "offsetMs": 260.65700000000015,
+                  "durationMs": 23.428499999999985
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/skos.rdf",
+                  "offsetMs": 284.16869999999994,
+                  "durationMs": 1.2679000000000542
+                }
+              ],
+              "rootTransport": "stream",
+              "cpuMicros": {
+                "user": 344000,
+                "system": 15000
+              },
+              "rssBytesAtLoadEnd": 220639232,
+              "gcOverlapMs": 2.4928000047802925
+            },
+            {
+              "totalMs": 253.9944999999998,
+              "phaseMs": {
+                "manager/other": 2.9133999999994558,
+                "rdfxmlSyntax": 125.67140000000018,
+                "prepare": 20.66319999999996,
+                "n3Syntax": 1.6189999999999145,
+                "reconstruct": 103.12750000000028
+              },
+              "phaseCalls": {
+                "rdfxmlSyntax": 6,
+                "prepare": 7,
+                "n3Syntax": 1,
+                "reconstruct": 7
+              },
+              "documentMs": {
+                "universal-ontology/extended": 61.30870000000027,
+                "universal-ontology/core": 31.662199999999984,
+                "universal-ontology/time-gregorian.ttl": 2.8390999999999167,
+                "universal-ontology/time.rdf": 12.417300000000068,
+                "universal-ontology/reference-data": 88.58870000000024,
+                "universal-ontology/iso11179-3": 50.35289999999986,
+                "universal-ontology/skos.rdf": 3.9121999999999844
+              },
+              "stages": [
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/extended",
+                  "offsetMs": 0.08739999999988868,
+                  "durationMs": 30.00960000000009
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/extended",
+                  "graph": {
+                    "quads": 6372,
+                    "distinctTerms": 3112
+                  },
+                  "offsetMs": 30.110799999999927,
+                  "durationMs": 5.113900000000058
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/core",
+                  "offsetMs": 35.357099999999946,
+                  "durationMs": 15.922800000000052
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/core",
+                  "graph": {
+                    "quads": 3289,
+                    "distinctTerms": 1517
+                  },
+                  "offsetMs": 51.292199999999866,
+                  "durationMs": 2.550999999999931
+                },
+                {
+                  "phase": "n3Syntax",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "offsetMs": 53.98329999999987,
+                  "durationMs": 1.6189999999999145
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "graph": {
+                    "quads": 197,
+                    "distinctTerms": 196
+                  },
+                  "offsetMs": 55.6114,
+                  "durationMs": 0.2220999999999549
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/time.rdf",
+                  "offsetMs": 55.962099999999964,
+                  "durationMs": 5.51299999999992
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/time.rdf",
+                  "graph": {
+                    "quads": 1316,
+                    "distinctTerms": 816
+                  },
+                  "offsetMs": 61.481599999999844,
+                  "durationMs": 1.0452000000000226
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/reference-data",
+                  "offsetMs": 62.62379999999985,
+                  "durationMs": 46.22680000000014
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/reference-data",
+                  "graph": {
+                    "quads": 9548,
+                    "distinctTerms": 4506
+                  },
+                  "offsetMs": 108.86429999999996,
+                  "durationMs": 7.483600000000024
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/iso11179-3",
+                  "offsetMs": 116.50540000000001,
+                  "durationMs": 25.644399999999905
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/iso11179-3",
+                  "graph": {
+                    "quads": 5189,
+                    "distinctTerms": 2384
+                  },
+                  "offsetMs": 142.1619999999998,
+                  "durationMs": 3.7688000000000557
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/skos.rdf",
+                  "offsetMs": 146.0650999999998,
+                  "durationMs": 2.3548000000000684
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/skos.rdf",
+                  "graph": {
+                    "quads": 256,
+                    "distinctTerms": 162
+                  },
+                  "offsetMs": 148.42949999999996,
+                  "durationMs": 0.47859999999991487
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/extended",
+                  "offsetMs": 150.1719999999998,
+                  "durationMs": 26.185200000000123
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/core",
+                  "offsetMs": 176.4210999999998,
+                  "durationMs": 13.188400000000001
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "offsetMs": 189.66649999999981,
+                  "durationMs": 0.9980000000000473
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/time.rdf",
+                  "offsetMs": 190.7099999999998,
+                  "durationMs": 5.859100000000126
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/reference-data",
+                  "offsetMs": 196.61369999999988,
+                  "durationMs": 34.87830000000008
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/iso11179-3",
+                  "offsetMs": 231.55829999999992,
+                  "durationMs": 20.939699999999903
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/skos.rdf",
+                  "offsetMs": 252.55649999999991,
+                  "durationMs": 1.078800000000001
+                }
+              ],
+              "rootTransport": "stream",
+              "cpuMicros": {
+                "user": 297000,
+                "system": 0
+              },
+              "rssBytesAtLoadEnd": 224280576,
+              "gcOverlapMs": 3.4107999987900257
+            },
+            {
+              "totalMs": 257.9296999999999,
+              "phaseMs": {
+                "manager/other": 2.9229000000002543,
+                "rdfxmlSyntax": 121.22879999999986,
+                "prepare": 20.415199999999686,
+                "n3Syntax": 1.3871999999998934,
+                "reconstruct": 111.97560000000021
+              },
+              "phaseCalls": {
+                "rdfxmlSyntax": 6,
+                "prepare": 7,
+                "n3Syntax": 1,
+                "reconstruct": 7
+              },
+              "documentMs": {
+                "universal-ontology/extended": 60.71990000000028,
+                "universal-ontology/core": 32.91640000000007,
+                "universal-ontology/time-gregorian.ttl": 2.5699999999999363,
+                "universal-ontology/time.rdf": 12.726400000000012,
+                "universal-ontology/reference-data": 91.07069999999976,
+                "universal-ontology/iso11179-3": 52.076399999999694,
+                "universal-ontology/skos.rdf": 2.9269999999999072
+              },
+              "stages": [
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/extended",
+                  "offsetMs": 0.08619999999996253,
+                  "durationMs": 29.041300000000092
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/extended",
+                  "graph": {
+                    "quads": 6372,
+                    "distinctTerms": 3112
+                  },
+                  "offsetMs": 29.139599999999973,
+                  "durationMs": 5.309400000000096
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/core",
+                  "offsetMs": 34.6101000000001,
+                  "durationMs": 16.314499999999953
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/core",
+                  "graph": {
+                    "quads": 3289,
+                    "distinctTerms": 1517
+                  },
+                  "offsetMs": 50.93560000000002,
+                  "durationMs": 2.9156000000000404
+                },
+                {
+                  "phase": "n3Syntax",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "offsetMs": 53.97530000000006,
+                  "durationMs": 1.3871999999998934
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "graph": {
+                    "quads": 197,
+                    "distinctTerms": 196
+                  },
+                  "offsetMs": 55.37130000000002,
+                  "durationMs": 0.21199999999998909
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/time.rdf",
+                  "offsetMs": 55.67679999999996,
+                  "durationMs": 6.441500000000133
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/time.rdf",
+                  "graph": {
+                    "quads": 1316,
+                    "distinctTerms": 816
+                  },
+                  "offsetMs": 62.1264000000001,
+                  "durationMs": 0.9853999999997995
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/reference-data",
+                  "offsetMs": 63.21080000000006,
+                  "durationMs": 43.15829999999983
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/reference-data",
+                  "graph": {
+                    "quads": 9548,
+                    "distinctTerms": 4506
+                  },
+                  "offsetMs": 106.38359999999989,
+                  "durationMs": 6.912000000000035
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/iso11179-3",
+                  "offsetMs": 113.42270000000008,
+                  "durationMs": 24.80029999999988
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/iso11179-3",
+                  "graph": {
+                    "quads": 5189,
+                    "distinctTerms": 2384
+                  },
+                  "offsetMs": 138.2360000000001,
+                  "durationMs": 3.690099999999802
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/skos.rdf",
+                  "offsetMs": 142.0476000000001,
+                  "durationMs": 1.4728999999999814
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/skos.rdf",
+                  "graph": {
+                    "quads": 256,
+                    "distinctTerms": 162
+                  },
+                  "offsetMs": 143.5281,
+                  "durationMs": 0.39069999999992433
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/extended",
+                  "offsetMs": 145.10349999999994,
+                  "durationMs": 26.36920000000009
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/core",
+                  "offsetMs": 171.5347999999999,
+                  "durationMs": 13.686300000000074
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "offsetMs": 185.2902999999999,
+                  "durationMs": 0.9708000000000538
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/time.rdf",
+                  "offsetMs": 186.3137999999999,
+                  "durationMs": 5.29950000000008
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/reference-data",
+                  "offsetMs": 191.66820000000007,
+                  "durationMs": 41.0003999999999
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/iso11179-3",
+                  "offsetMs": 232.74260000000004,
+                  "durationMs": 23.586000000000013
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/skos.rdf",
+                  "offsetMs": 256.3904,
+                  "durationMs": 1.0634000000000015
+                }
+              ],
+              "rootTransport": "stream",
+              "cpuMicros": {
+                "user": 313000,
+                "system": 0
+              },
+              "rssBytesAtLoadEnd": 233029632,
+              "gcOverlapMs": 2.7700000032782555
+            },
+            {
+              "totalMs": 255.53629999999976,
+              "phaseMs": {
+                "manager/other": 2.745900000000347,
+                "rdfxmlSyntax": 126.57689999999911,
+                "prepare": 20.26200000000017,
+                "n3Syntax": 0.9971999999997934,
+                "reconstruct": 104.95430000000033
+              },
+              "phaseCalls": {
+                "rdfxmlSyntax": 6,
+                "prepare": 7,
+                "n3Syntax": 1,
+                "reconstruct": 7
+              },
+              "documentMs": {
+                "universal-ontology/extended": 62.911699999999655,
+                "universal-ontology/core": 32.038599999999406,
+                "universal-ontology/time-gregorian.ttl": 2.113800000000083,
+                "universal-ontology/time.rdf": 12.66760000000022,
+                "universal-ontology/reference-data": 89.70890000000009,
+                "universal-ontology/iso11179-3": 50.47429999999986,
+                "universal-ontology/skos.rdf": 2.875500000000102
+              },
+              "stages": [
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/extended",
+                  "offsetMs": 0.10669999999981883,
+                  "durationMs": 31.09569999999985
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/extended",
+                  "graph": {
+                    "quads": 6372,
+                    "distinctTerms": 3112
+                  },
+                  "offsetMs": 31.215799999999945,
+                  "durationMs": 4.899399999999787
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/core",
+                  "offsetMs": 36.23880000000008,
+                  "durationMs": 16.097899999999754
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/core",
+                  "graph": {
+                    "quads": 3289,
+                    "distinctTerms": 1517
+                  },
+                  "offsetMs": 52.347999999999956,
+                  "durationMs": 2.67029999999977
+                },
+                {
+                  "phase": "n3Syntax",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "offsetMs": 55.15129999999999,
+                  "durationMs": 0.9971999999997934
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "graph": {
+                    "quads": 197,
+                    "distinctTerms": 196
+                  },
+                  "offsetMs": 56.15769999999975,
+                  "durationMs": 0.20540000000028158
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/time.rdf",
+                  "offsetMs": 56.44599999999991,
+                  "durationMs": 5.730599999999868
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/time.rdf",
+                  "graph": {
+                    "quads": 1316,
+                    "distinctTerms": 816
+                  },
+                  "offsetMs": 62.18399999999974,
+                  "durationMs": 1.0675000000001091
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/reference-data",
+                  "offsetMs": 63.34979999999996,
+                  "durationMs": 46.63869999999997
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/reference-data",
+                  "graph": {
+                    "quads": 9548,
+                    "distinctTerms": 4506
+                  },
+                  "offsetMs": 110.00340000000006,
+                  "durationMs": 7.282600000000002
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/iso11179-3",
+                  "offsetMs": 117.41620000000012,
+                  "durationMs": 25.61999999999989
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/iso11179-3",
+                  "graph": {
+                    "quads": 5189,
+                    "distinctTerms": 2384
+                  },
+                  "offsetMs": 143.04880000000003,
+                  "durationMs": 3.7083999999999833
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/skos.rdf",
+                  "offsetMs": 146.87660000000005,
+                  "durationMs": 1.393999999999778
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/skos.rdf",
+                  "graph": {
+                    "quads": 256,
+                    "distinctTerms": 162
+                  },
+                  "offsetMs": 148.27779999999984,
+                  "durationMs": 0.4284000000002379
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/extended",
+                  "offsetMs": 149.8368999999998,
+                  "durationMs": 26.916600000000017
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/core",
+                  "offsetMs": 176.82569999999987,
+                  "durationMs": 13.270399999999881
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "offsetMs": 190.1551999999997,
+                  "durationMs": 0.911200000000008
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/time.rdf",
+                  "offsetMs": 191.11319999999978,
+                  "durationMs": 5.869500000000244
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/reference-data",
+                  "offsetMs": 197.0275999999999,
+                  "durationMs": 35.78760000000011
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/iso11179-3",
+                  "offsetMs": 232.8773000000001,
+                  "durationMs": 21.145899999999983
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/skos.rdf",
+                  "offsetMs": 254.1504,
+                  "durationMs": 1.0531000000000859
+                }
+              ],
+              "rootTransport": "stream",
+              "cpuMicros": {
+                "user": 282000,
+                "system": 31000
+              },
+              "rssBytesAtLoadEnd": 243523584,
+              "gcOverlapMs": 3.573399994522333
+            }
+          ],
+          "totalSamples": 1035,
+          "excludedInspector": 8,
+          "families": {
+            "internal/mapping": 242,
+            "Node runtime": 123,
+            "internal/parsing": 122,
+            "@rubensworks/saxes": 116,
+            "internal/rdfjs": 96,
+            "internal/collections": 70,
+            "rdfxml-streaming-parser": 49,
+            "relative-to-absolute-iri": 48,
+            "model/structural.js": 43,
+            "model/owlDataFactory.js": 27,
+            "validate-iri": 26,
+            "GC": 18,
+            "idle": 14,
+            "internal/utf8Length.js": 11,
+            "n3": 7,
+            "readable-stream": 7,
+            "engine/other": 4,
+            "xmlchars": 4,
+            "internal/model": 3,
+            "@rdfjs/data-model": 2,
+            "io/streamDocumentSource.js": 2,
+            "model/owlOntologyManager.js": 1
+          },
+          "self": {
+            "now": 65,
+            "#guessedDeclarations @ internal/mapping/rdfToOwlTranslator.js:826": 56,
+            "#prepareReconstructionInput @ internal/mapping/rdfToOwlTranslator.js:6377": 36,
+            "#termId @ internal/rdfjs/compactRdfGraph.js:104": 34,
+            "hashJsonString @ internal/collections/structuralHash.js:92": 32,
+            "processAttribsNS @ node_modules/@rubensworks/saxes/saxes.js:1878": 28,
+            "getCode10 @ node_modules/@rubensworks/saxes/saxes.js:507": 27,
+            "#term @ internal/rdfjs/compactRdfGraph.js:261": 26,
+            "validateIri @ node_modules/validate-iri/lib/Validate.js:72": 26,
+            "(anonymous) @ node_modules/relative-to-absolute-iri/lib/Resolve.js:189": 23,
+            "prepareChunk @ internal/parsing/rdfxml/rdfXmlStreamPreparation.js:290": 21,
+            "onTag @ node_modules/rdfxml-streaming-parser/lib/RdfXmlParser.js:152": 20,
+            "read @ internal/parsing/xml/xmlChunkTokens.js:70": 20,
+            "monotonicNow @ internal/mapping/rdfToOwlTranslator.js:189": 19,
+            "(garbage collector)": 18,
+            "scanTag @ internal/parsing/xml/xmlChunkTokens.js:17": 18,
+            "emitToken @ internal/parsing/rdfxml/rdfXmlStreamPreparation.js:201": 16,
+            "OWLStructuralObject @ model/structural.js:505": 16,
+            "removeDotSegments @ node_modules/relative-to-absolute-iri/lib/Resolve.js:121": 16,
+            "(idle)": 14,
+            "hashNative @ internal/collections/structuralHash.js:116": 14,
+            "openElement @ internal/parsing/rdfxml/rdfXmlStreamPreparation.js:61": 14,
+            "get @ node:internal/util:638": 12,
+            "mix @ internal/collections/structuralHash.js:39": 12
+          },
+          "inclusive": {
+            "(root)": 1035,
+            "processTicksAndRejections @ node:internal/process/task_queues:72": 987,
+            "runMicrotasks": 982,
+            "#parse @ internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js:1074": 325,
+            "Writable.write @ node_modules/rdfxml-streaming-parser/node_modules/readable-stream/lib/internal/streams/writable.js:287": 316,
+            "_write @ node_modules/rdfxml-streaming-parser/node_modules/readable-stream/lib/internal/streams/writable.js:246": 315,
+            "_transform @ node_modules/rdfxml-streaming-parser/lib/RdfXmlParser.js:53": 314,
+            "Transform._write @ node_modules/rdfxml-streaming-parser/node_modules/readable-stream/lib/internal/streams/transform.js:149": 314,
+            "writeOrBuffer @ node_modules/rdfxml-streaming-parser/node_modules/readable-stream/lib/internal/streams/writable.js:311": 314,
+            "write @ node_modules/@rubensworks/saxes/saxes.js:443": 311,
+            "onTag @ node_modules/rdfxml-streaming-parser/lib/RdfXmlParser.js:152": 164,
+            "#reconstruct @ internal/mapping/rdfToOwlTranslator.js:6544": 132,
+            "#readKeysAndAssertions @ internal/mapping/rdfToOwlTranslator.js:3904": 131,
+            "prepareRdfXmlStream @ internal/parsing/rdfxml/rdfXmlStreamPreparation.js:169": 118,
+            "prepareChunk @ internal/parsing/rdfxml/rdfXmlStreamPreparation.js:290": 115,
+            "openSelfClosingTag @ node_modules/@rubensworks/saxes/saxes.js:1967": 114,
+            "sOpenTagSlash @ node_modules/@rubensworks/saxes/saxes.js:1428": 114,
+            "parserMetaData @ internal/mapping/rdfToOwlTranslator.js:885": 109,
+            "onTagProperty @ node_modules/rdfxml-streaming-parser/lib/RdfXmlParser.js:389": 108,
+            "openTag @ node_modules/@rubensworks/saxes/saxes.js:1949": 105,
+            "monotonicNow @ internal/mapping/rdfToOwlTranslator.js:189": 103,
+            "#guessedDeclarations @ internal/mapping/rdfToOwlTranslator.js:826": 97,
+            "sAttribValueClosed @ node_modules/@rubensworks/saxes/saxes.js:1549": 90,
+            "#readDeclarations @ internal/mapping/rdfToOwlTranslator.js:1881": 82,
+            "check @ internal/mapping/rdfToOwlTranslator.js:479": 79,
+            "now @ node:internal/perf/performance:137": 76,
+            "prepare @ internal/mapping/rdfToOwlTranslator.js:6446": 76,
+            "cooperate @ internal/mapping/rdfToOwlTranslator.js:519": 73,
+            "valueToUri @ node_modules/rdfxml-streaming-parser/lib/RdfXmlParser.js:86": 71,
+            "#addAxiomWithAnnotationGroups @ internal/mapping/rdfToOwlTranslator.js:3090": 68,
+            "#classExpression @ internal/mapping/rdfToOwlTranslator.js:4737": 67,
+            "addPrepared @ internal/collections/structuralHashTable.js:170": 67,
+            "emitTriple @ node_modules/rdfxml-streaming-parser/lib/RdfXmlParser.js:577": 66,
+            "now": 65,
+            "Readable.push @ node_modules/rdfxml-streaming-parser/node_modules/readable-stream/lib/internal/streams/readable.js:245": 65,
+            "readableAddChunk @ node_modules/rdfxml-streaming-parser/node_modules/readable-stream/lib/internal/streams/readable.js:253": 65,
+            "hashCapturedKey @ internal/collections/structuralHash.js:173": 64,
+            "(anonymous) @ internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js:1134": 62,
+            "emit @ node:events:489": 62,
+            "span @ profiling/js-stages.mjs:58": 62,
+            "add @ internal/model/ontologyBuildBuffer.js:20": 61,
+            "addAxiom @ internal/mapping/rdfToOwlTranslator.js:558": 61,
+            "addChunk @ node_modules/rdfxml-streaming-parser/node_modules/readable-stream/lib/internal/streams/readable.js:313": 61,
+            "add @ internal/model/axiomSemantics.js:147": 59,
+            "hashNative @ internal/collections/structuralHash.js:116": 58
+          },
+          "closureSha256": [
+            "0f1a83c7259fca464bac33a4439eebd900ef8bda648dc759b18ea9162d447554",
+            "237f3377284a65d45fcbab43545f8da6ab637c74723fdf4e6f11518a177ac48b",
+            "5161cfe8812b04f5288f3bb7303ed6bdf6f9ed24dc9d23a11a7a3555d15b8c0f",
+            "a10fb1328ed49bf0e1d8a58c9a2e9a3c05dc51491dc4a33e59e8e7c224f9b438",
+            "ba0f3117b5878f4665db5f56d2ddd874ed8af9a2868791e8904736b3882a3dcf",
+            "bf14d000201f48e9564736100d765c3987ad096748bea618d2cb38700b354181",
+            "c250d542a954a3124cb16c41e4be27393c260afc6c8d96ae8ea9c194ae4c5fcc"
+          ],
+          "control": {
+            "witness": {
+              "identity": {
+                "ontologyIRI": "https://haddenindustries.com/ontology/universal/extended/",
+                "versionIRI": "https://haddenindustries.com/ontology/universal/extended/20260912"
+              },
+              "axioms": 4984,
+              "ontologyAnnotations": 20,
+              "imports": [
+                "https://haddenindustries.com/ontology/universal/core/20260912"
+              ]
+            },
+            "sourceTransport": "stream",
+            "networkAttempts": 0,
+            "repetitions": 4,
+            "closureSha256": [
+              "0f1a83c7259fca464bac33a4439eebd900ef8bda648dc759b18ea9162d447554",
+              "237f3377284a65d45fcbab43545f8da6ab637c74723fdf4e6f11518a177ac48b",
+              "5161cfe8812b04f5288f3bb7303ed6bdf6f9ed24dc9d23a11a7a3555d15b8c0f",
+              "a10fb1328ed49bf0e1d8a58c9a2e9a3c05dc51491dc4a33e59e8e7c224f9b438",
+              "ba0f3117b5878f4665db5f56d2ddd874ed8af9a2868791e8904736b3882a3dcf",
+              "bf14d000201f48e9564736100d765c3987ad096748bea618d2cb38700b354181",
+              "c250d542a954a3124cb16c41e4be27393c260afc6c8d96ae8ea9c194ae4c5fcc"
+            ],
+            "closureScope": "final-iteration-only",
+            "closureWindow": "after-worker-measurement"
+          },
+          "settings": {
+            "behaviorProfileId": "normative-v1",
+            "parsingMode": "compatible",
+            "loaderOptions": {
+              "remoteImports": true,
+              "remoteJsonLdContexts": false
+            }
+          }
+        }
+      },
+      "document": {
+        "id": "universal-ontology/extended",
+        "sha256": "92ad97ccb1acf4f2413dc3f1100433adbaa965ce98821f863de9df22eced7f24",
+        "byteLength": 730907,
+        "syntax": "rdfxml",
+        "documentIRI": "https://haddenindustries.com/ontology/universal/extended/20260912"
+      },
+      "imports": [
+        {
+          "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+          "id": "universal-ontology/skos.rdf",
+          "sha256": "378fe72e82a529a3338e00c1fb157112d9941c94ac5c8bc7e88a8463ea879e96",
+          "byteLength": 29264,
+          "syntax": "rdfxml",
+          "documentIRI": "http://www.w3.org/2004/02/skos/core"
+        },
+        {
+          "ontologyIRI": "http://www.w3.org/2006/time",
+          "id": "universal-ontology/time.rdf",
+          "sha256": "8ce934e406401e0e6cb9b6d4407bb69103d62c94107e2a1a30b4a31cc2772e58",
+          "byteLength": 136737,
+          "syntax": "rdfxml",
+          "documentIRI": "http://www.w3.org/2006/time"
+        },
+        {
+          "ontologyIRI": "http://www.w3.org/ns/time/gregorian",
+          "id": "universal-ontology/time-gregorian.ttl",
+          "sha256": "e7a5e5f6ba555bf2086169ed05bdde9901f146ffc25f3d0aa62798170b2b5880",
+          "byteLength": 7414,
+          "syntax": "turtle",
+          "documentIRI": "http://www.w3.org/ns/time/gregorian"
+        },
+        {
+          "ontologyIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912",
+          "id": "universal-ontology/iso11179-3",
+          "sha256": "b621c3d545343cbfab9e8c41cf296046df32722204b8ff76251b7b5a6f3a2e74",
+          "byteLength": 602693,
+          "syntax": "rdfxml",
+          "documentIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+        },
+        {
+          "ontologyIRI": "https://haddenindustries.com/ontology/universal/core/20260912",
+          "id": "universal-ontology/core",
+          "sha256": "214f21e9116c0515bd52e5e8e893c83fcf93eb4ce586a49dbd8afc8a05e2c190",
+          "byteLength": 376694,
+          "syntax": "rdfxml",
+          "documentIRI": "https://haddenindustries.com/ontology/universal/core/20260912"
+        },
+        {
+          "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912",
+          "id": "universal-ontology/reference-data",
+          "sha256": "1354d260a8bf33d0e67b6145b45438be719203f71e0280d61fc498b697860260",
+          "byteLength": 1139625,
+          "syntax": "rdfxml",
+          "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+        }
+      ]
+    },
+    "universal-ontology/core": {
+      "name": "universal-ontology/core",
+      "engines": {
+        "java-owlapi-5.5.1": {
+          "warmups": 2,
+          "repetitions": 4,
+          "timeoutMs": 132000,
+          "repetitionPolicy": "explicit",
+          "axioms": 2252,
+          "moduleIdentity": {
+            "publicManager": true,
+            "parserHooks": "matched-actual-execution"
+          },
+          "countersUnavailable": [
+            "streamPreparation",
+            "fullScans",
+            "rowVisits",
+            "statementRowAllocations",
+            "matchedOrderCalls",
+            "sortedRows",
+            "processIo"
+          ],
+          "iterations": [
+            {
+              "totalMs": 180.76189999999997,
+              "phaseMs": {
+                "manager/other": 4.996099999999956,
+                "rdfxmlSyntax": 97.13139999999999,
+                "prepare": 13.202200000000175,
+                "n3Syntax": 1.9318999999999278,
+                "reconstruct": 63.500299999999925
+              },
+              "phaseCalls": {
+                "rdfxmlSyntax": 5,
+                "prepare": 6,
+                "n3Syntax": 1,
+                "reconstruct": 6
+              },
+              "documentMs": {
+                "universal-ontology/core": 30.65840000000003,
+                "universal-ontology/time-gregorian.ttl": 2.8146000000000413,
+                "universal-ontology/time.rdf": 11.586300000000051,
+                "universal-ontology/reference-data": 83.0974,
+                "universal-ontology/iso11179-3": 44.38279999999986,
+                "universal-ontology/skos.rdf": 3.2263000000000375
+              },
+              "stages": [
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/core",
+                  "offsetMs": 0.21469999999999345,
+                  "durationMs": 17.819600000000037
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/core",
+                  "graph": {
+                    "quads": 3289,
+                    "distinctTerms": 1517
+                  },
+                  "offsetMs": 18.06529999999998,
+                  "durationMs": 2.5424000000000433
+                },
+                {
+                  "phase": "n3Syntax",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "offsetMs": 20.888500000000022,
+                  "durationMs": 1.9318999999999278
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "graph": {
+                    "quads": 197,
+                    "distinctTerms": 196
+                  },
+                  "offsetMs": 22.83089999999993,
+                  "durationMs": 0.20800000000008367
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/time.rdf",
+                  "offsetMs": 23.16859999999997,
+                  "durationMs": 6.544399999999996
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/time.rdf",
+                  "graph": {
+                    "quads": 1316,
+                    "distinctTerms": 816
+                  },
+                  "offsetMs": 29.73759999999993,
+                  "durationMs": 0.8711000000000695
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/time.rdf",
+                  "offsetMs": 30.71849999999995,
+                  "durationMs": 4.170799999999986
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "offsetMs": 35.38779999999997,
+                  "durationMs": 0.6747000000000298
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/reference-data",
+                  "offsetMs": 36.43700000000001,
+                  "durationMs": 46.135599999999954
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/reference-data",
+                  "graph": {
+                    "quads": 9548,
+                    "distinctTerms": 4506
+                  },
+                  "offsetMs": 82.59479999999996,
+                  "durationMs": 5.812800000000038
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/iso11179-3",
+                  "offsetMs": 88.61950000000002,
+                  "durationMs": 24.724399999999946
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/iso11179-3",
+                  "graph": {
+                    "quads": 5189,
+                    "distinctTerms": 2384
+                  },
+                  "offsetMs": 113.36090000000002,
+                  "durationMs": 3.3823999999999614
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/skos.rdf",
+                  "offsetMs": 116.95449999999994,
+                  "durationMs": 1.9074000000000524
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/skos.rdf",
+                  "graph": {
+                    "quads": 256,
+                    "distinctTerms": 162
+                  },
+                  "offsetMs": 118.89760000000001,
+                  "durationMs": 0.3854999999999791
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/skos.rdf",
+                  "offsetMs": 119.40599999999995,
+                  "durationMs": 0.933400000000006
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/iso11179-3",
+                  "offsetMs": 120.52499999999998,
+                  "durationMs": 16.275999999999954
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/reference-data",
+                  "offsetMs": 137.6381,
+                  "durationMs": 31.149
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/core",
+                  "offsetMs": 170.02859999999998,
+                  "durationMs": 10.296399999999949
+                }
+              ],
+              "rootTransport": "stream",
+              "cpuMicros": {
+                "user": 156000,
+                "system": 31000
+              },
+              "rssBytesAtLoadEnd": 188805120,
+              "gcOverlapMs": 2.8699000030755997
+            },
+            {
+              "totalMs": 176.3976,
+              "phaseMs": {
+                "manager/other": 4.924599999999714,
+                "rdfxmlSyntax": 99.16409999999996,
+                "prepare": 13.18830000000014,
+                "n3Syntax": 1.8111999999999853,
+                "reconstruct": 57.30940000000021
+              },
+              "phaseCalls": {
+                "rdfxmlSyntax": 5,
+                "prepare": 6,
+                "n3Syntax": 1,
+                "reconstruct": 6
+              },
+              "documentMs": {
+                "universal-ontology/core": 28.48620000000028,
+                "universal-ontology/time-gregorian.ttl": 2.652099999999905,
+                "universal-ontology/time.rdf": 11.158999999999878,
+                "universal-ontology/reference-data": 81.87110000000007,
+                "universal-ontology/iso11179-3": 44.358000000000175,
+                "universal-ontology/skos.rdf": 2.9465999999999894
+              },
+              "stages": [
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/core",
+                  "offsetMs": 0.13269999999999982,
+                  "durationMs": 16.34540000000004
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/core",
+                  "graph": {
+                    "quads": 3289,
+                    "distinctTerms": 1517
+                  },
+                  "offsetMs": 16.49369999999999,
+                  "durationMs": 2.372600000000034
+                },
+                {
+                  "phase": "n3Syntax",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "offsetMs": 19.042400000000043,
+                  "durationMs": 1.8111999999999853
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "graph": {
+                    "quads": 197,
+                    "distinctTerms": 196
+                  },
+                  "offsetMs": 20.862600000000043,
+                  "durationMs": 0.20679999999993015
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/time.rdf",
+                  "offsetMs": 21.193100000000072,
+                  "durationMs": 6.29609999999991
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/time.rdf",
+                  "graph": {
+                    "quads": 1316,
+                    "distinctTerms": 816
+                  },
+                  "offsetMs": 27.497900000000072,
+                  "durationMs": 1.2001999999999953
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/time.rdf",
+                  "offsetMs": 28.766200000000026,
+                  "durationMs": 3.6626999999999725
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "offsetMs": 32.887500000000045,
+                  "durationMs": 0.6340999999999894
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/reference-data",
+                  "offsetMs": 33.818500000000085,
+                  "durationMs": 48.98350000000005
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/reference-data",
+                  "graph": {
+                    "quads": 9548,
+                    "distinctTerms": 4506
+                  },
+                  "offsetMs": 82.8152,
+                  "durationMs": 5.565800000000081
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/iso11179-3",
+                  "offsetMs": 88.56819999999993,
+                  "durationMs": 25.948100000000068
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/iso11179-3",
+                  "graph": {
+                    "quads": 5189,
+                    "distinctTerms": 2384
+                  },
+                  "offsetMs": 114.52880000000005,
+                  "durationMs": 3.401200000000017
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/skos.rdf",
+                  "offsetMs": 118.08640000000014,
+                  "durationMs": 1.5909999999998945
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/skos.rdf",
+                  "graph": {
+                    "quads": 256,
+                    "distinctTerms": 162
+                  },
+                  "offsetMs": 119.6839,
+                  "durationMs": 0.4417000000000826
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/skos.rdf",
+                  "offsetMs": 120.18419999999992,
+                  "durationMs": 0.9139000000000124
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/iso11179-3",
+                  "offsetMs": 121.29189999999994,
+                  "durationMs": 15.00870000000009
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/reference-data",
+                  "offsetMs": 137.5096000000001,
+                  "durationMs": 27.32179999999994
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/core",
+                  "offsetMs": 166.25209999999993,
+                  "durationMs": 9.768200000000206
+                }
+              ],
+              "rootTransport": "stream",
+              "cpuMicros": {
+                "user": 203000,
+                "system": 16000
+              },
+              "rssBytesAtLoadEnd": 196984832,
+              "gcOverlapMs": 3.131599996238947
+            },
+            {
+              "totalMs": 173.18270000000007,
+              "phaseMs": {
+                "manager/other": 4.682699999999386,
+                "rdfxmlSyntax": 95.67810000000031,
+                "prepare": 12.216900000000123,
+                "n3Syntax": 1.3665999999998348,
+                "reconstruct": 59.23840000000041
+              },
+              "phaseCalls": {
+                "rdfxmlSyntax": 5,
+                "prepare": 6,
+                "n3Syntax": 1,
+                "reconstruct": 6
+              },
+              "documentMs": {
+                "universal-ontology/core": 28.618799999999965,
+                "universal-ontology/time-gregorian.ttl": 2.20920000000001,
+                "universal-ontology/time.rdf": 11.354300000000194,
+                "universal-ontology/reference-data": 80.47700000000032,
+                "universal-ontology/iso11179-3": 43.191800000000285,
+                "universal-ontology/skos.rdf": 2.6488999999999123
+              },
+              "stages": [
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/core",
+                  "offsetMs": 0.120600000000195,
+                  "durationMs": 16.161200000000008
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/core",
+                  "graph": {
+                    "quads": 3289,
+                    "distinctTerms": 1517
+                  },
+                  "offsetMs": 16.294800000000123,
+                  "durationMs": 2.1714999999999236
+                },
+                {
+                  "phase": "n3Syntax",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "offsetMs": 18.63070000000016,
+                  "durationMs": 1.3665999999998348
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "graph": {
+                    "quads": 197,
+                    "distinctTerms": 196
+                  },
+                  "offsetMs": 20.00520000000006,
+                  "durationMs": 0.19190000000003238
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/time.rdf",
+                  "offsetMs": 20.319600000000037,
+                  "durationMs": 6.7676000000001295
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/time.rdf",
+                  "graph": {
+                    "quads": 1316,
+                    "distinctTerms": 816
+                  },
+                  "offsetMs": 27.095400000000154,
+                  "durationMs": 0.8621000000000549
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/time.rdf",
+                  "offsetMs": 28.022900000000163,
+                  "durationMs": 3.7246000000000095
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "offsetMs": 32.31770000000006,
+                  "durationMs": 0.6507000000001426
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/reference-data",
+                  "offsetMs": 33.18170000000009,
+                  "durationMs": 46.56690000000003
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/reference-data",
+                  "graph": {
+                    "quads": 9548,
+                    "distinctTerms": 4506
+                  },
+                  "offsetMs": 79.76070000000004,
+                  "durationMs": 5.678000000000111
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/iso11179-3",
+                  "offsetMs": 85.60050000000001,
+                  "durationMs": 24.69670000000019
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/iso11179-3",
+                  "graph": {
+                    "quads": 5189,
+                    "distinctTerms": 2384
+                  },
+                  "offsetMs": 110.3089,
+                  "durationMs": 2.958900000000085
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/skos.rdf",
+                  "offsetMs": 113.42050000000017,
+                  "durationMs": 1.4856999999999516
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/skos.rdf",
+                  "graph": {
+                    "quads": 256,
+                    "distinctTerms": 162
+                  },
+                  "offsetMs": 114.91360000000009,
+                  "durationMs": 0.3544999999999163
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/skos.rdf",
+                  "offsetMs": 115.33740000000012,
+                  "durationMs": 0.8087000000000444
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/iso11179-3",
+                  "offsetMs": 116.34500000000003,
+                  "durationMs": 15.536200000000008
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/reference-data",
+                  "offsetMs": 132.63030000000003,
+                  "durationMs": 28.232100000000173
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/core",
+                  "offsetMs": 162.39900000000011,
+                  "durationMs": 10.286100000000033
+                }
+              ],
+              "rootTransport": "stream",
+              "cpuMicros": {
+                "user": 171000,
+                "system": 31000
+              },
+              "rssBytesAtLoadEnd": 205152256,
+              "gcOverlapMs": 3.315200001001358
+            },
+            {
+              "totalMs": 162.9502,
+              "phaseMs": {
+                "manager/other": 4.140799999999217,
+                "rdfxmlSyntax": 90.30530000000044,
+                "prepare": 12.16159999999968,
+                "n3Syntax": 1.4104000000002088,
+                "reconstruct": 54.932100000000446
+              },
+              "phaseCalls": {
+                "rdfxmlSyntax": 5,
+                "prepare": 6,
+                "n3Syntax": 1,
+                "reconstruct": 6
+              },
+              "documentMs": {
+                "universal-ontology/core": 26.81749999999988,
+                "universal-ontology/time-gregorian.ttl": 2.1681000000003223,
+                "universal-ontology/time.rdf": 10.280500000000302,
+                "universal-ontology/reference-data": 75.05210000000011,
+                "universal-ontology/iso11179-3": 41.59879999999998,
+                "universal-ontology/skos.rdf": 2.8924000000001797
+              },
+              "stages": [
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/core",
+                  "offsetMs": 0.10850000000004911,
+                  "durationMs": 14.951999999999998
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/core",
+                  "graph": {
+                    "quads": 3289,
+                    "distinctTerms": 1517
+                  },
+                  "offsetMs": 15.072700000000168,
+                  "durationMs": 2.1728999999997995
+                },
+                {
+                  "phase": "n3Syntax",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "offsetMs": 17.384199999999964,
+                  "durationMs": 1.4104000000002088
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "graph": {
+                    "quads": 197,
+                    "distinctTerms": 196
+                  },
+                  "offsetMs": 18.80210000000011,
+                  "durationMs": 0.1794999999999618
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/time.rdf",
+                  "offsetMs": 19.140800000000127,
+                  "durationMs": 5.4990999999999985
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/time.rdf",
+                  "graph": {
+                    "quads": 1316,
+                    "distinctTerms": 816
+                  },
+                  "offsetMs": 24.64760000000001,
+                  "durationMs": 0.8852000000001681
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/time.rdf",
+                  "offsetMs": 25.581699999999955,
+                  "durationMs": 3.8962000000001353
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "offsetMs": 29.922000000000025,
+                  "durationMs": 0.5782000000001517
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/reference-data",
+                  "offsetMs": 30.690399999999954,
+                  "durationMs": 43.89590000000021
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/reference-data",
+                  "graph": {
+                    "quads": 9548,
+                    "distinctTerms": 4506
+                  },
+                  "offsetMs": 74.59900000000016,
+                  "durationMs": 5.561399999999821
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/iso11179-3",
+                  "offsetMs": 80.31770000000006,
+                  "durationMs": 24.330200000000104
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/iso11179-3",
+                  "graph": {
+                    "quads": 5189,
+                    "distinctTerms": 2384
+                  },
+                  "offsetMs": 104.6590000000001,
+                  "durationMs": 2.8338999999998578
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/skos.rdf",
+                  "offsetMs": 107.8315,
+                  "durationMs": 1.6281000000001313
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/skos.rdf",
+                  "graph": {
+                    "quads": 256,
+                    "distinctTerms": 162
+                  },
+                  "offsetMs": 109.46620000000007,
+                  "durationMs": 0.5287000000000717
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/skos.rdf",
+                  "offsetMs": 110.04380000000015,
+                  "durationMs": 0.7355999999999767
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/iso11179-3",
+                  "offsetMs": 110.95900000000006,
+                  "durationMs": 14.43470000000002
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/reference-data",
+                  "offsetMs": 126.1223,
+                  "durationMs": 25.594800000000077
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/core",
+                  "offsetMs": 152.9411,
+                  "durationMs": 9.692600000000084
+                }
+              ],
+              "rootTransport": "stream",
+              "cpuMicros": {
+                "user": 187000,
+                "system": 0
+              },
+              "rssBytesAtLoadEnd": 213241856,
+              "gcOverlapMs": 2.4465999975800514
+            }
+          ],
+          "totalSamples": 694,
+          "excludedInspector": 9,
+          "families": {
+            "internal/mapping": 128,
+            "internal/parsing": 97,
+            "internal/rdfjs": 85,
+            "@rubensworks/saxes": 81,
+            "internal/collections": 48,
+            "model/structural.js": 47,
+            "relative-to-absolute-iri": 45,
+            "rdfxml-streaming-parser": 34,
+            "Node runtime": 31,
+            "validate-iri": 21,
+            "GC": 19,
+            "model/owlDataFactory.js": 15,
+            "idle": 11,
+            "internal/model": 8,
+            "internal/utf8Length.js": 8,
+            "n3": 5,
+            "model/owlOntologyManager.js": 4,
+            "readable-stream": 4,
+            "xmlchars": 2,
+            "engine/other": 1
+          },
+          "self": {
+            "#prepareReconstructionInput @ internal/mapping/rdfToOwlTranslator.js:6377": 31,
+            "#termId @ internal/rdfjs/compactRdfGraph.js:104": 29,
+            "#term @ internal/rdfjs/compactRdfGraph.js:261": 23,
+            "read @ internal/parsing/xml/xmlChunkTokens.js:70": 21,
+            "validateIri @ node_modules/validate-iri/lib/Validate.js:72": 21,
+            "(anonymous) @ node_modules/relative-to-absolute-iri/lib/Resolve.js:189": 20,
+            "prepareChunk @ internal/parsing/rdfxml/rdfXmlStreamPreparation.js:290": 20,
+            "(garbage collector)": 19,
+            "onTag @ node_modules/rdfxml-streaming-parser/lib/RdfXmlParser.js:152": 18,
+            "openElement @ internal/parsing/rdfxml/rdfXmlStreamPreparation.js:61": 18,
+            "getCode10 @ node_modules/@rubensworks/saxes/saxes.js:507": 16,
+            "hashJsonString @ internal/collections/structuralHash.js:92": 15,
+            "removeDotSegments @ node_modules/relative-to-absolute-iri/lib/Resolve.js:121": 15,
+            "write @ node_modules/@rubensworks/saxes/saxes.js:443": 15,
+            "#axiomReificationNodes @ internal/mapping/rdfToOwlTranslator.js:3039": 13,
+            "hashNative @ internal/collections/structuralHash.js:116": 13,
+            "OWLStructuralObject @ model/structural.js:505": 13,
+            "processAttribsNS @ node_modules/@rubensworks/saxes/saxes.js:1878": 13,
+            "(idle)": 11,
+            "mix @ internal/collections/structuralHash.js:39": 9,
+            "resolve @ node_modules/relative-to-absolute-iri/lib/Resolve.js:14": 9,
+            "scanTag @ internal/parsing/xml/xmlChunkTokens.js:17": 9,
+            "#readKeysAndAssertions @ internal/mapping/rdfToOwlTranslator.js:3904": 8,
+            "emitToken @ internal/parsing/rdfxml/rdfXmlStreamPreparation.js:201": 8
+          },
+          "inclusive": {
+            "(root)": 694,
+            "processTicksAndRejections @ node:internal/process/task_queues:72": 656,
+            "runMicrotasks": 653,
+            "#parse @ internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js:1074": 240,
+            "_write @ node_modules/rdfxml-streaming-parser/node_modules/readable-stream/lib/internal/streams/writable.js:246": 238,
+            "Writable.write @ node_modules/rdfxml-streaming-parser/node_modules/readable-stream/lib/internal/streams/writable.js:287": 238,
+            "_transform @ node_modules/rdfxml-streaming-parser/lib/RdfXmlParser.js:53": 237,
+            "Transform._write @ node_modules/rdfxml-streaming-parser/node_modules/readable-stream/lib/internal/streams/transform.js:149": 237,
+            "writeOrBuffer @ node_modules/rdfxml-streaming-parser/node_modules/readable-stream/lib/internal/streams/writable.js:311": 237,
+            "write @ node_modules/@rubensworks/saxes/saxes.js:443": 233,
+            "#readKeysAndAssertions @ internal/mapping/rdfToOwlTranslator.js:3904": 120,
+            "onTag @ node_modules/rdfxml-streaming-parser/lib/RdfXmlParser.js:152": 120,
+            "prepareRdfXmlStream @ internal/parsing/rdfxml/rdfXmlStreamPreparation.js:169": 92,
+            "prepareChunk @ internal/parsing/rdfxml/rdfXmlStreamPreparation.js:290": 91,
+            "openTag @ node_modules/@rubensworks/saxes/saxes.js:1949": 77,
+            "openSelfClosingTag @ node_modules/@rubensworks/saxes/saxes.js:1967": 76,
+            "sOpenTagSlash @ node_modules/@rubensworks/saxes/saxes.js:1428": 76,
+            "onTagProperty @ node_modules/rdfxml-streaming-parser/lib/RdfXmlParser.js:389": 73,
+            "sAttribValueClosed @ node_modules/@rubensworks/saxes/saxes.js:1549": 68,
+            "valueToUri @ node_modules/rdfxml-streaming-parser/lib/RdfXmlParser.js:86": 60,
+            "prepare @ internal/mapping/rdfToOwlTranslator.js:6446": 57,
+            "#addAxiomWithAnnotationGroups @ internal/mapping/rdfToOwlTranslator.js:3090": 50,
+            "#readDeclarations @ internal/mapping/rdfToOwlTranslator.js:1881": 50,
+            "emit @ node:events:489": 49,
+            "emitTriple @ node_modules/rdfxml-streaming-parser/lib/RdfXmlParser.js:577": 49,
+            "Readable.push @ node_modules/rdfxml-streaming-parser/node_modules/readable-stream/lib/internal/streams/readable.js:245": 49,
+            "readableAddChunk @ node_modules/rdfxml-streaming-parser/node_modules/readable-stream/lib/internal/streams/readable.js:253": 49,
+            "(anonymous) @ internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js:1134": 48,
+            "addChunk @ node_modules/rdfxml-streaming-parser/node_modules/readable-stream/lib/internal/streams/readable.js:313": 48,
+            "add @ internal/model/ontologyBuildBuffer.js:20": 46,
+            "addAxiom @ internal/mapping/rdfToOwlTranslator.js:558": 46,
+            "resolve @ node_modules/relative-to-absolute-iri/lib/Resolve.js:14": 45,
+            "add @ internal/model/axiomSemantics.js:147": 43,
+            "span @ profiling/js-stages.mjs:58": 43,
+            "addPrepared @ internal/collections/structuralHashTable.js:170": 41,
+            "#prepareReconstructionInput @ internal/mapping/rdfToOwlTranslator.js:6377": 40,
+            "add @ internal/rdfjs/compactRdfGraph.js:207": 38,
+            "hashCapturedKey @ internal/collections/structuralHash.js:173": 38,
+            "hashNative @ internal/collections/structuralHash.js:116": 37,
+            "removeDotSegmentsOfPath @ node_modules/relative-to-absolute-iri/lib/Resolve.js:197": 36,
+            "removeDotSegments @ node_modules/relative-to-absolute-iri/lib/Resolve.js:121": 35,
+            "(anonymous) @ profiling/js-stages.mjs:134": 33,
+            "emitToken @ internal/parsing/rdfxml/rdfXmlStreamPreparation.js:201": 33,
+            "RdfToOwlTranslator.prepare @ profiling/js-stages.mjs:123": 33,
+            "#prepare @ internal/parsing/rdfxml/parser.js:65": 32
+          },
+          "closureSha256": [
+            "0c49e75c847e3b1e070d5ddcc3dfc81a7cbed479708ffb3182acbed26ef403c0",
+            "15015e1e5a0e0e991c983ceb00e96622484bd6a0c5caf92fee404ba705a10205",
+            "1fa4843a3a33da1aadae66425bcdee05a5bdbe5404f28ef12e143ccf1ed1a6ea",
+            "449c30092d2453f889bbc10c40b2f6bf91d45b650d77d26caccea9b91c0b83a2",
+            "a6e3f9cb4c82fd223b2ebbbfcc07e80ff13f7fe3a3dd8e5b10ad6399ad8648aa",
+            "c884fb2e3469761abeacf11cfb001f106a51831ffcc4ec534f2d7e01c6f22cd0"
+          ],
+          "control": {
+            "witness": {
+              "identity": {
+                "ontologyIRI": "https://haddenindustries.com/ontology/universal/core/",
+                "versionIRI": "https://haddenindustries.com/ontology/universal/core/20260912"
+              },
+              "axioms": 2252,
+              "ontologyAnnotations": 20,
+              "imports": [
+                "http://www.w3.org/ns/time/gregorian",
+                "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+              ]
+            },
+            "sourceTransport": "stream",
+            "networkAttempts": 0,
+            "repetitions": 4,
+            "closureSha256": [
+              "0c49e75c847e3b1e070d5ddcc3dfc81a7cbed479708ffb3182acbed26ef403c0",
+              "15015e1e5a0e0e991c983ceb00e96622484bd6a0c5caf92fee404ba705a10205",
+              "1fa4843a3a33da1aadae66425bcdee05a5bdbe5404f28ef12e143ccf1ed1a6ea",
+              "449c30092d2453f889bbc10c40b2f6bf91d45b650d77d26caccea9b91c0b83a2",
+              "a6e3f9cb4c82fd223b2ebbbfcc07e80ff13f7fe3a3dd8e5b10ad6399ad8648aa",
+              "c884fb2e3469761abeacf11cfb001f106a51831ffcc4ec534f2d7e01c6f22cd0"
+            ],
+            "closureScope": "final-iteration-only",
+            "closureWindow": "after-worker-measurement"
+          },
+          "settings": {
+            "behaviorProfileId": "java-owlapi-5.5.1",
+            "parsingMode": "compatible",
+            "loaderOptions": {}
+          }
+        },
+        "normative-v1": {
+          "warmups": 2,
+          "repetitions": 4,
+          "timeoutMs": 132000,
+          "repetitionPolicy": "explicit",
+          "axioms": 2252,
+          "moduleIdentity": {
+            "publicManager": true,
+            "parserHooks": "matched-actual-execution"
+          },
+          "countersUnavailable": [
+            "streamPreparation",
+            "fullScans",
+            "rowVisits",
+            "statementRowAllocations",
+            "matchedOrderCalls",
+            "sortedRows",
+            "processIo"
+          ],
+          "iterations": [
+            {
+              "totalMs": 206.4602,
+              "phaseMs": {
+                "manager/other": 2.5899999999998045,
+                "rdfxmlSyntax": 99.01760000000002,
+                "prepare": 17.614500000000135,
+                "n3Syntax": 2.6082000000000107,
+                "reconstruct": 84.62990000000002
+              },
+              "phaseCalls": {
+                "rdfxmlSyntax": 5,
+                "prepare": 6,
+                "n3Syntax": 1,
+                "reconstruct": 6
+              },
+              "documentMs": {
+                "universal-ontology/core": 35.794500000000085,
+                "universal-ontology/time-gregorian.ttl": 4.0978999999999814,
+                "universal-ontology/time.rdf": 13.731800000000021,
+                "universal-ontology/reference-data": 93.86779999999999,
+                "universal-ontology/iso11179-3": 52.86189999999999,
+                "universal-ontology/skos.rdf": 3.516300000000115
+              },
+              "stages": [
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/core",
+                  "offsetMs": 0.15610000000003765,
+                  "durationMs": 17.18870000000004
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/core",
+                  "graph": {
+                    "quads": 3289,
+                    "distinctTerms": 1517
+                  },
+                  "offsetMs": 17.370900000000006,
+                  "durationMs": 3.4423000000000457
+                },
+                {
+                  "phase": "n3Syntax",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "offsetMs": 21.074500000000057,
+                  "durationMs": 2.6082000000000107
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "graph": {
+                    "quads": 197,
+                    "distinctTerms": 196
+                  },
+                  "offsetMs": 23.692999999999984,
+                  "durationMs": 0.421100000000024
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/time.rdf",
+                  "offsetMs": 24.22210000000007,
+                  "durationMs": 5.822299999999927
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/time.rdf",
+                  "graph": {
+                    "quads": 1316,
+                    "distinctTerms": 816
+                  },
+                  "offsetMs": 30.05529999999999,
+                  "durationMs": 1.1725000000000136
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/reference-data",
+                  "offsetMs": 31.34190000000001,
+                  "durationMs": 47.898900000000026
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/reference-data",
+                  "graph": {
+                    "quads": 9548,
+                    "distinctTerms": 4506
+                  },
+                  "offsetMs": 79.25940000000003,
+                  "durationMs": 7.881799999999998
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/iso11179-3",
+                  "offsetMs": 87.32230000000004,
+                  "durationMs": 26.29589999999996
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/iso11179-3",
+                  "graph": {
+                    "quads": 5189,
+                    "distinctTerms": 2384
+                  },
+                  "offsetMs": 113.644,
+                  "durationMs": 4.1638000000000375
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/skos.rdf",
+                  "offsetMs": 117.97199999999998,
+                  "durationMs": 1.811800000000062
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/skos.rdf",
+                  "graph": {
+                    "quads": 256,
+                    "distinctTerms": 162
+                  },
+                  "offsetMs": 119.79280000000006,
+                  "durationMs": 0.5330000000000155
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/core",
+                  "offsetMs": 121.12570000000005,
+                  "durationMs": 15.163499999999999
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "offsetMs": 136.35220000000004,
+                  "durationMs": 1.0685999999999467
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/time.rdf",
+                  "offsetMs": 137.46519999999998,
+                  "durationMs": 6.73700000000008
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/reference-data",
+                  "offsetMs": 144.25350000000003,
+                  "durationMs": 38.087099999999964
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/iso11179-3",
+                  "offsetMs": 182.40880000000004,
+                  "durationMs": 22.402199999999993
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/skos.rdf",
+                  "offsetMs": 204.87800000000004,
+                  "durationMs": 1.1715000000000373
+                }
+              ],
+              "rootTransport": "stream",
+              "cpuMicros": {
+                "user": 312000,
+                "system": 0
+              },
+              "rssBytesAtLoadEnd": 189665280,
+              "gcOverlapMs": 2.0320000015199184
+            },
+            {
+              "totalMs": 196.86170000000016,
+              "phaseMs": {
+                "manager/other": 2.0677999999998065,
+                "rdfxmlSyntax": 96.21699999999987,
+                "prepare": 15.929200000000037,
+                "n3Syntax": 1.6655000000000655,
+                "reconstruct": 80.98220000000038
+              },
+              "phaseCalls": {
+                "rdfxmlSyntax": 5,
+                "prepare": 6,
+                "n3Syntax": 1,
+                "reconstruct": 6
+              },
+              "documentMs": {
+                "universal-ontology/core": 33.02300000000014,
+                "universal-ontology/time-gregorian.ttl": 2.829600000000255,
+                "universal-ontology/time.rdf": 14.69320000000016,
+                "universal-ontology/reference-data": 89.38850000000002,
+                "universal-ontology/iso11179-3": 51.713599999999815,
+                "universal-ontology/skos.rdf": 3.145999999999958
+              },
+              "stages": [
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/core",
+                  "offsetMs": 0.09010000000012042,
+                  "durationMs": 16.24019999999996
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/core",
+                  "graph": {
+                    "quads": 3289,
+                    "distinctTerms": 1517
+                  },
+                  "offsetMs": 16.3438000000001,
+                  "durationMs": 2.8477000000000317
+                },
+                {
+                  "phase": "n3Syntax",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "offsetMs": 19.326500000000124,
+                  "durationMs": 1.6655000000000655
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "graph": {
+                    "quads": 197,
+                    "distinctTerms": 196
+                  },
+                  "offsetMs": 20.999900000000025,
+                  "durationMs": 0.22720000000003893
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/time.rdf",
+                  "offsetMs": 21.324100000000044,
+                  "durationMs": 7.444600000000037
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/time.rdf",
+                  "graph": {
+                    "quads": 1316,
+                    "distinctTerms": 816
+                  },
+                  "offsetMs": 28.777000000000044,
+                  "durationMs": 1.0747000000001208
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/reference-data",
+                  "offsetMs": 29.95920000000001,
+                  "durationMs": 45.65039999999999
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/reference-data",
+                  "graph": {
+                    "quads": 9548,
+                    "distinctTerms": 4506
+                  },
+                  "offsetMs": 75.62340000000017,
+                  "durationMs": 7.0072999999999865
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/iso11179-3",
+                  "offsetMs": 82.75640000000021,
+                  "durationMs": 25.3304999999998
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/iso11179-3",
+                  "graph": {
+                    "quads": 5189,
+                    "distinctTerms": 2384
+                  },
+                  "offsetMs": 108.09860000000003,
+                  "durationMs": 4.288999999999987
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/skos.rdf",
+                  "offsetMs": 112.50950000000012,
+                  "durationMs": 1.551300000000083
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/skos.rdf",
+                  "graph": {
+                    "quads": 256,
+                    "distinctTerms": 162
+                  },
+                  "offsetMs": 114.06740000000013,
+                  "durationMs": 0.48329999999987194
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/core",
+                  "offsetMs": 115.25610000000006,
+                  "durationMs": 13.935100000000148
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "offsetMs": 129.25170000000003,
+                  "durationMs": 0.9369000000001506
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/time.rdf",
+                  "offsetMs": 130.2383000000002,
+                  "durationMs": 6.173900000000003
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/reference-data",
+                  "offsetMs": 136.46170000000006,
+                  "durationMs": 36.730800000000045
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/iso11179-3",
+                  "offsetMs": 173.26560000000018,
+                  "durationMs": 22.094100000000026
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/skos.rdf",
+                  "offsetMs": 195.42410000000018,
+                  "durationMs": 1.1114000000000033
+                }
+              ],
+              "rootTransport": "stream",
+              "cpuMicros": {
+                "user": 312000,
+                "system": 15000
+              },
+              "rssBytesAtLoadEnd": 196087808,
+              "gcOverlapMs": 2.5425999984145164
+            },
+            {
+              "totalMs": 191.12969999999996,
+              "phaseMs": {
+                "manager/other": 2.134699999999839,
+                "rdfxmlSyntax": 95.4978000000001,
+                "prepare": 15.076399999999921,
+                "n3Syntax": 1.365400000000136,
+                "reconstruct": 77.05539999999996
+              },
+              "phaseCalls": {
+                "rdfxmlSyntax": 5,
+                "prepare": 6,
+                "n3Syntax": 1,
+                "reconstruct": 6
+              },
+              "documentMs": {
+                "universal-ontology/core": 33.087800000000016,
+                "universal-ontology/time-gregorian.ttl": 2.4405000000001564,
+                "universal-ontology/time.rdf": 12.731999999999971,
+                "universal-ontology/reference-data": 88.67810000000009,
+                "universal-ontology/iso11179-3": 49.145499999999856,
+                "universal-ontology/skos.rdf": 2.911100000000033
+              },
+              "stages": [
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/core",
+                  "offsetMs": 0.08859999999981483,
+                  "durationMs": 16.722600000000057
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/core",
+                  "graph": {
+                    "quads": 3289,
+                    "distinctTerms": 1517
+                  },
+                  "offsetMs": 16.82420000000002,
+                  "durationMs": 2.649499999999989
+                },
+                {
+                  "phase": "n3Syntax",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "offsetMs": 19.61299999999983,
+                  "durationMs": 1.365400000000136
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "graph": {
+                    "quads": 197,
+                    "distinctTerms": 196
+                  },
+                  "offsetMs": 20.986400000000003,
+                  "durationMs": 0.20109999999999673
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/time.rdf",
+                  "offsetMs": 21.280699999999797,
+                  "durationMs": 6.646200000000135
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/time.rdf",
+                  "graph": {
+                    "quads": 1316,
+                    "distinctTerms": 816
+                  },
+                  "offsetMs": 27.934799999999996,
+                  "durationMs": 0.9798999999998159
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/reference-data",
+                  "offsetMs": 29.030599999999822,
+                  "durationMs": 45.99700000000007
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/reference-data",
+                  "graph": {
+                    "quads": 9548,
+                    "distinctTerms": 4506
+                  },
+                  "offsetMs": 75.04059999999981,
+                  "durationMs": 7.002500000000055
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/iso11179-3",
+                  "offsetMs": 82.17409999999995,
+                  "durationMs": 24.617899999999963
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/iso11179-3",
+                  "graph": {
+                    "quads": 5189,
+                    "distinctTerms": 2384
+                  },
+                  "offsetMs": 106.80569999999989,
+                  "durationMs": 3.8596999999999753
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/skos.rdf",
+                  "offsetMs": 110.78899999999999,
+                  "durationMs": 1.5140999999998712
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/skos.rdf",
+                  "graph": {
+                    "quads": 256,
+                    "distinctTerms": 162
+                  },
+                  "offsetMs": 112.3101999999999,
+                  "durationMs": 0.38370000000008986
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/core",
+                  "offsetMs": 113.48879999999986,
+                  "durationMs": 13.71569999999997
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "offsetMs": 127.26199999999994,
+                  "durationMs": 0.8740000000000236
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/time.rdf",
+                  "offsetMs": 128.1764999999998,
+                  "durationMs": 5.10590000000002
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/reference-data",
+                  "offsetMs": 133.32669999999985,
+                  "durationMs": 35.67859999999996
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/iso11179-3",
+                  "offsetMs": 169.06709999999998,
+                  "durationMs": 20.667899999999918
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/skos.rdf",
+                  "offsetMs": 189.78669999999988,
+                  "durationMs": 1.013300000000072
+                }
+              ],
+              "rootTransport": "stream",
+              "cpuMicros": {
+                "user": 219000,
+                "system": 31000
+              },
+              "rssBytesAtLoadEnd": 201900032,
+              "gcOverlapMs": 2.4930000007152557
+            },
+            {
+              "totalMs": 189.94949999999994,
+              "phaseMs": {
+                "manager/other": 2.287400000001071,
+                "rdfxmlSyntax": 93.7987999999998,
+                "prepare": 15.135699999999588,
+                "n3Syntax": 1.007899999999836,
+                "reconstruct": 77.71969999999965
+              },
+              "phaseCalls": {
+                "rdfxmlSyntax": 5,
+                "prepare": 6,
+                "n3Syntax": 1,
+                "reconstruct": 6
+              },
+              "documentMs": {
+                "universal-ontology/core": 31.97069999999985,
+                "universal-ontology/time-gregorian.ttl": 2.194699999999557,
+                "universal-ontology/time.rdf": 12.562999999999874,
+                "universal-ontology/reference-data": 87.95829999999978,
+                "universal-ontology/iso11179-3": 49.11550000000011,
+                "universal-ontology/skos.rdf": 3.8598999999996977
+              },
+              "stages": [
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/core",
+                  "offsetMs": 0.07619999999997162,
+                  "durationMs": 16.118600000000015
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/core",
+                  "graph": {
+                    "quads": 3289,
+                    "distinctTerms": 1517
+                  },
+                  "offsetMs": 16.20830000000001,
+                  "durationMs": 2.4892999999999574
+                },
+                {
+                  "phase": "n3Syntax",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "offsetMs": 18.824600000000146,
+                  "durationMs": 1.007899999999836
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "graph": {
+                    "quads": 197,
+                    "distinctTerms": 196
+                  },
+                  "offsetMs": 19.841100000000097,
+                  "durationMs": 0.2604999999998654
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/time.rdf",
+                  "offsetMs": 20.210800000000063,
+                  "durationMs": 6.282799999999952
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/time.rdf",
+                  "graph": {
+                    "quads": 1316,
+                    "distinctTerms": 816
+                  },
+                  "offsetMs": 26.501600000000053,
+                  "durationMs": 0.9927000000000135
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/reference-data",
+                  "offsetMs": 27.62810000000013,
+                  "durationMs": 45.0967999999998
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/reference-data",
+                  "graph": {
+                    "quads": 9548,
+                    "distinctTerms": 4506
+                  },
+                  "offsetMs": 72.73700000000008,
+                  "durationMs": 7.027499999999918
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/iso11179-3",
+                  "offsetMs": 79.88400000000001,
+                  "durationMs": 24.138100000000122
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/iso11179-3",
+                  "graph": {
+                    "quads": 5189,
+                    "distinctTerms": 2384
+                  },
+                  "offsetMs": 104.03410000000008,
+                  "durationMs": 3.7001000000000204
+                },
+                {
+                  "phase": "rdfxmlSyntax",
+                  "document": "universal-ontology/skos.rdf",
+                  "offsetMs": 107.85480000000007,
+                  "durationMs": 2.162499999999909
+                },
+                {
+                  "phase": "prepare",
+                  "document": "universal-ontology/skos.rdf",
+                  "graph": {
+                    "quads": 256,
+                    "distinctTerms": 162
+                  },
+                  "offsetMs": 110.02480000000014,
+                  "durationMs": 0.665599999999813
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/core",
+                  "offsetMs": 111.54840000000013,
+                  "durationMs": 13.36279999999988
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/time-gregorian.ttl",
+                  "offsetMs": 124.96590000000015,
+                  "durationMs": 0.9262999999998556
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/time.rdf",
+                  "offsetMs": 125.93430000000012,
+                  "durationMs": 5.287499999999909
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/reference-data",
+                  "offsetMs": 131.26649999999995,
+                  "durationMs": 35.83400000000006
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/iso11179-3",
+                  "offsetMs": 167.18190000000004,
+                  "durationMs": 21.27729999999997
+                },
+                {
+                  "phase": "reconstruct",
+                  "document": "universal-ontology/skos.rdf",
+                  "offsetMs": 188.51639999999998,
+                  "durationMs": 1.0317999999999756
+                }
+              ],
+              "rootTransport": "stream",
+              "cpuMicros": {
+                "user": 188000,
+                "system": 32000
+              },
+              "rssBytesAtLoadEnd": 209108992,
+              "gcOverlapMs": 2.479000002145767
+            }
+          ],
+          "totalSamples": 743,
+          "excludedInspector": 8,
+          "families": {
+            "internal/mapping": 144,
+            "Node runtime": 102,
+            "internal/parsing": 90,
+            "@rubensworks/saxes": 84,
+            "internal/rdfjs": 84,
+            "internal/collections": 45,
+            "relative-to-absolute-iri": 40,
+            "rdfxml-streaming-parser": 34,
+            "model/structural.js": 29,
+            "validate-iri": 23,
+            "model/owlDataFactory.js": 19,
+            "GC": 14,
+            "idle": 9,
+            "internal/utf8Length.js": 7,
+            "n3": 7,
+            "internal/model": 4,
+            "readable-stream": 3,
+            "model/owlOntologyManager.js": 2,
+            "xmlchars": 2,
+            "engine/other": 1
+          },
+          "self": {
+            "now": 41,
+            "#guessedDeclarations @ internal/mapping/rdfToOwlTranslator.js:826": 30,
+            "#termId @ internal/rdfjs/compactRdfGraph.js:104": 23,
+            "openElement @ internal/parsing/rdfxml/rdfXmlStreamPreparation.js:61": 23,
+            "validateIri @ node_modules/validate-iri/lib/Validate.js:72": 23,
+            "read @ internal/parsing/xml/xmlChunkTokens.js:70": 22,
+            "prepareChunk @ internal/parsing/rdfxml/rdfXmlStreamPreparation.js:290": 20,
+            "processAttribsNS @ node_modules/@rubensworks/saxes/saxes.js:1878": 20,
+            "#term @ internal/rdfjs/compactRdfGraph.js:261": 16,
+            "getCode10 @ node_modules/@rubensworks/saxes/saxes.js:507": 16,
+            "hashJsonString @ internal/collections/structuralHash.js:92": 16,
+            "removeDotSegments @ node_modules/relative-to-absolute-iri/lib/Resolve.js:121": 15,
+            "(garbage collector)": 14,
+            "monotonicNow @ internal/mapping/rdfToOwlTranslator.js:189": 14,
+            "(anonymous) @ node_modules/relative-to-absolute-iri/lib/Resolve.js:189": 13,
+            "handleTextInRoot @ node_modules/@rubensworks/saxes/saxes.js:1624": 13,
+            "check @ internal/mapping/rdfToOwlTranslator.js:479": 12,
+            "OWLStructuralObject @ model/structural.js:505": 12,
+            "onTag @ node_modules/rdfxml-streaming-parser/lib/RdfXmlParser.js:152": 11,
+            "resolve @ node_modules/relative-to-absolute-iri/lib/Resolve.js:14": 11,
+            "onTagProperty @ node_modules/rdfxml-streaming-parser/lib/RdfXmlParser.js:389": 10,
+            "(anonymous) @ node:internal/validators:547": 9,
+            "(idle)": 9,
+            "openTag @ node_modules/@rubensworks/saxes/saxes.js:1949": 9
+          },
+          "inclusive": {
+            "(root)": 743,
+            "processTicksAndRejections @ node:internal/process/task_queues:72": 712,
+            "runMicrotasks": 705,
+            "#parse @ internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js:1074": 237,
+            "_write @ node_modules/rdfxml-streaming-parser/node_modules/readable-stream/lib/internal/streams/writable.js:246": 229,
+            "Writable.write @ node_modules/rdfxml-streaming-parser/node_modules/readable-stream/lib/internal/streams/writable.js:287": 228,
+            "_transform @ node_modules/rdfxml-streaming-parser/lib/RdfXmlParser.js:53": 224,
+            "Transform._write @ node_modules/rdfxml-streaming-parser/node_modules/readable-stream/lib/internal/streams/transform.js:149": 224,
+            "writeOrBuffer @ node_modules/rdfxml-streaming-parser/node_modules/readable-stream/lib/internal/streams/writable.js:311": 224,
+            "write @ node_modules/@rubensworks/saxes/saxes.js:443": 221,
+            "onTag @ node_modules/rdfxml-streaming-parser/lib/RdfXmlParser.js:152": 105,
+            "#readKeysAndAssertions @ internal/mapping/rdfToOwlTranslator.js:3904": 99,
+            "prepareRdfXmlStream @ internal/parsing/rdfxml/rdfXmlStreamPreparation.js:169": 99,
+            "prepareChunk @ internal/parsing/rdfxml/rdfXmlStreamPreparation.js:290": 98,
+            "#reconstruct @ internal/mapping/rdfToOwlTranslator.js:6544": 89,
+            "parserMetaData @ internal/mapping/rdfToOwlTranslator.js:885": 77,
+            "openSelfClosingTag @ node_modules/@rubensworks/saxes/saxes.js:1967": 76,
+            "sOpenTagSlash @ node_modules/@rubensworks/saxes/saxes.js:1428": 76,
+            "onTagProperty @ node_modules/rdfxml-streaming-parser/lib/RdfXmlParser.js:389": 74,
+            "monotonicNow @ internal/mapping/rdfToOwlTranslator.js:189": 72,
+            "#guessedDeclarations @ internal/mapping/rdfToOwlTranslator.js:826": 70,
+            "openTag @ node_modules/@rubensworks/saxes/saxes.js:1949": 66,
+            "cooperate @ internal/mapping/rdfToOwlTranslator.js:519": 63,
+            "sAttribValueClosed @ node_modules/@rubensworks/saxes/saxes.js:1549": 63,
+            "check @ internal/mapping/rdfToOwlTranslator.js:479": 59,
+            "#readDeclarations @ internal/mapping/rdfToOwlTranslator.js:1881": 55,
+            "valueToUri @ node_modules/rdfxml-streaming-parser/lib/RdfXmlParser.js:86": 55,
+            "#addAxiomWithAnnotationGroups @ internal/mapping/rdfToOwlTranslator.js:3090": 52,
+            "now @ node:internal/perf/performance:137": 52,
+            "add @ internal/model/ontologyBuildBuffer.js:20": 46,
+            "addAxiom @ internal/mapping/rdfToOwlTranslator.js:558": 46,
+            "add @ internal/model/axiomSemantics.js:147": 44,
+            "emitToken @ internal/parsing/rdfxml/rdfXmlStreamPreparation.js:201": 44,
+            "addPrepared @ internal/collections/structuralHashTable.js:170": 42,
+            "now": 41,
+            "Readable.push @ node_modules/rdfxml-streaming-parser/node_modules/readable-stream/lib/internal/streams/readable.js:245": 41,
+            "readableAddChunk @ node_modules/rdfxml-streaming-parser/node_modules/readable-stream/lib/internal/streams/readable.js:253": 41,
+            "emit @ node:events:489": 40,
+            "emitTriple @ node_modules/rdfxml-streaming-parser/lib/RdfXmlParser.js:577": 40,
+            "resolve @ node_modules/relative-to-absolute-iri/lib/Resolve.js:14": 40,
+            "addChunk @ node_modules/rdfxml-streaming-parser/node_modules/readable-stream/lib/internal/streams/readable.js:313": 39,
+            "openElement @ internal/parsing/rdfxml/rdfXmlStreamPreparation.js:61": 39,
+            "(anonymous) @ internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js:1134": 38,
+            "hashCapturedKey @ internal/collections/structuralHash.js:173": 36,
+            "prepare @ internal/mapping/rdfToOwlTranslator.js:6446": 33
+          },
+          "closureSha256": [
+            "0f1a83c7259fca464bac33a4439eebd900ef8bda648dc759b18ea9162d447554",
+            "5161cfe8812b04f5288f3bb7303ed6bdf6f9ed24dc9d23a11a7a3555d15b8c0f",
+            "a10fb1328ed49bf0e1d8a58c9a2e9a3c05dc51491dc4a33e59e8e7c224f9b438",
+            "ba0f3117b5878f4665db5f56d2ddd874ed8af9a2868791e8904736b3882a3dcf",
+            "bf14d000201f48e9564736100d765c3987ad096748bea618d2cb38700b354181",
+            "c250d542a954a3124cb16c41e4be27393c260afc6c8d96ae8ea9c194ae4c5fcc"
+          ],
+          "control": {
+            "witness": {
+              "identity": {
+                "ontologyIRI": "https://haddenindustries.com/ontology/universal/core/",
+                "versionIRI": "https://haddenindustries.com/ontology/universal/core/20260912"
+              },
+              "axioms": 2252,
+              "ontologyAnnotations": 20,
+              "imports": [
+                "http://www.w3.org/ns/time/gregorian",
+                "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+              ]
+            },
+            "sourceTransport": "stream",
+            "networkAttempts": 0,
+            "repetitions": 4,
+            "closureSha256": [
+              "0f1a83c7259fca464bac33a4439eebd900ef8bda648dc759b18ea9162d447554",
+              "5161cfe8812b04f5288f3bb7303ed6bdf6f9ed24dc9d23a11a7a3555d15b8c0f",
+              "a10fb1328ed49bf0e1d8a58c9a2e9a3c05dc51491dc4a33e59e8e7c224f9b438",
+              "ba0f3117b5878f4665db5f56d2ddd874ed8af9a2868791e8904736b3882a3dcf",
+              "bf14d000201f48e9564736100d765c3987ad096748bea618d2cb38700b354181",
+              "c250d542a954a3124cb16c41e4be27393c260afc6c8d96ae8ea9c194ae4c5fcc"
+            ],
+            "closureScope": "final-iteration-only",
+            "closureWindow": "after-worker-measurement"
+          },
+          "settings": {
+            "behaviorProfileId": "normative-v1",
+            "parsingMode": "compatible",
+            "loaderOptions": {
+              "remoteImports": true,
+              "remoteJsonLdContexts": false
+            }
+          }
+        }
+      },
+      "document": {
+        "id": "universal-ontology/core",
+        "sha256": "214f21e9116c0515bd52e5e8e893c83fcf93eb4ce586a49dbd8afc8a05e2c190",
+        "byteLength": 376694,
+        "syntax": "rdfxml",
+        "documentIRI": "https://haddenindustries.com/ontology/universal/core/20260912"
+      },
+      "imports": [
+        {
+          "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+          "id": "universal-ontology/skos.rdf",
+          "sha256": "378fe72e82a529a3338e00c1fb157112d9941c94ac5c8bc7e88a8463ea879e96",
+          "byteLength": 29264,
+          "syntax": "rdfxml",
+          "documentIRI": "http://www.w3.org/2004/02/skos/core"
+        },
+        {
+          "ontologyIRI": "http://www.w3.org/2006/time",
+          "id": "universal-ontology/time.rdf",
+          "sha256": "8ce934e406401e0e6cb9b6d4407bb69103d62c94107e2a1a30b4a31cc2772e58",
+          "byteLength": 136737,
+          "syntax": "rdfxml",
+          "documentIRI": "http://www.w3.org/2006/time"
+        },
+        {
+          "ontologyIRI": "http://www.w3.org/ns/time/gregorian",
+          "id": "universal-ontology/time-gregorian.ttl",
+          "sha256": "e7a5e5f6ba555bf2086169ed05bdde9901f146ffc25f3d0aa62798170b2b5880",
+          "byteLength": 7414,
+          "syntax": "turtle",
+          "documentIRI": "http://www.w3.org/ns/time/gregorian"
+        },
+        {
+          "ontologyIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912",
+          "id": "universal-ontology/iso11179-3",
+          "sha256": "b621c3d545343cbfab9e8c41cf296046df32722204b8ff76251b7b5a6f3a2e74",
+          "byteLength": 602693,
+          "syntax": "rdfxml",
+          "documentIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+        },
+        {
+          "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912",
+          "id": "universal-ontology/reference-data",
+          "sha256": "1354d260a8bf33d0e67b6145b45438be719203f71e0280d61fc498b697860260",
+          "byteLength": 1139625,
+          "syntax": "rdfxml",
+          "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+        }
+      ]
+    }
+  },
+  "status": "COMPLETE"
+}

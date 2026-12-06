@@ -1,0 +1,120 @@
+{
+  "action": "verify",
+  "balanced": {
+    "analysis": {
+      "blocks": [
+        {
+          "a": 277941000,
+          "b": 235164125,
+          "block": 0,
+          "differenceMs": -42.776875,
+          "logRatio": -0.16712518632207068,
+          "ratio": 0.846093685350488,
+          "status": "completed"
+        },
+        {
+          "a": 265590050,
+          "b": 228991100,
+          "block": 1,
+          "differenceMs": -36.59895,
+          "logRatio": -0.14827081638098047,
+          "ratio": 0.8621975860917982,
+          "status": "completed"
+        },
+        {
+          "a": 269822000,
+          "b": 251401000,
+          "block": 2,
+          "differenceMs": -18.421,
+          "logRatio": -0.07071320845919574,
+          "ratio": 0.9317290658285833,
+          "status": "completed"
+        }
+      ],
+      "interval": {
+        "estimate": 0.8792349976968143,
+        "lower": 0.774422911745944,
+        "upper": 0.9982325799633934
+      },
+      "sign": {
+        "above": 0,
+        "below": 3,
+        "confidence": 1,
+        "equal": 0,
+        "lower": null,
+        "upper": null
+      },
+      "status": "speedup"
+    },
+    "caseId": "2c4b938fd98b1ca3a80a6cf0c0f50c48b756ae3f998065e0a77f0acc29aa4cf8",
+    "mode": "confirmation",
+    "status": "speedup",
+    "timePosition": {
+      "status": "diagnostic"
+    }
+  },
+  "cases": [
+    {
+      "caseId": "2c4b938fd98b1ca3a80a6cf0c0f50c48b756ae3f998065e0a77f0acc29aa4cf8",
+      "input": "universal-ontology/extended",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "status": "passed"
+    }
+  ],
+  "executionId": "5bb69951f22ce1b5530c586039eb8ab40dc7bf26301a8cdd389d406317bf6689",
+  "measurement": {
+    "backgroundActivity": {
+      "complete": true,
+      "coveredIntervals": 63,
+      "intervals": 63,
+      "limit": "off",
+      "meanCorePercent": 249.28758343670384,
+      "peakCorePercent": 651.7313768210153
+    },
+    "completedWorkers": 28,
+    "hostEvidenceSha256": "4800bb5b52d207a5b1f1eabe4166dcf6fa4510af36f8799d6e0b3a235e1d4d15",
+    "missing": [],
+    "observedWorkers": 28,
+    "plannedWorkers": 28,
+    "processor": {
+      "appliedMask": "0xffff",
+      "availableLogicalProcessors": 16,
+      "classification": "performance-only",
+      "coreClasses": [
+        {
+          "coreCount": 8,
+          "efficiencyClass": 0,
+          "logicalProcessors": 8,
+          "mask": "0xff0000"
+        },
+        {
+          "coreCount": 8,
+          "efficiencyClass": 1,
+          "logicalProcessors": 16,
+          "mask": "0xffff"
+        }
+      ],
+      "smt": true,
+      "totalLogicalProcessors": 24
+    },
+    "reasons": [],
+    "status": "timing-review"
+  },
+  "peakWorkingSet": {
+    "2c4b938fd98b1ca3a80a6cf0c0f50c48b756ae3f998065e0a77f0acc29aa4cf8": {
+      "budgetSha256": "1592ffefff0e5a353365f2e8e69791a4ddf04630570475d092c5b46a02832460",
+      "envelope": "standard",
+      "javaPeakBytes": 309227520,
+      "jsPeakBytes": 155197440,
+      "maximumRatio": 2,
+      "ratio": 0.5018875422213391,
+      "status": "within-budget"
+    }
+  },
+  "schemaVersion": 2
+}

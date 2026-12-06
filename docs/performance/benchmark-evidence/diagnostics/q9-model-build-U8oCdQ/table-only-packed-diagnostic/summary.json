@@ -1,0 +1,492 @@
+{
+  "status": "COMPLETE",
+  "scope": "table-only diagnostic packed JS replay outside Windows Job on performance cores",
+  "clock": "source-through-load",
+  "nodeHeapMiB": 384,
+  "warmups": 2,
+  "repetitions": 5,
+  "outcomes": [
+    {
+      "input": "uo-extended",
+      "axioms": 4984,
+      "before": {
+        "attempt": "q9-model-build-f01b2ef0-corrected-structural",
+        "tarballSha256": "b3ff11778406ec3339694c4188d001e7287148f1b62637c0e8920685ad840546"
+      },
+      "after": {
+        "attempt": "q9-model-build-f01b2ef0-final-uo",
+        "tarballSha256": "a7e62aca69fe8578fa567ba37fe12727ffa681950a6a888fe8b90ab9bce0f87a"
+      },
+      "blocks": [
+        {
+          "block": 1,
+          "order": [
+            "baseline",
+            "optimized"
+          ],
+          "baseline": {
+            "nanos": [
+              252025900,
+              231329100,
+              231057000,
+              225402600,
+              227870900
+            ],
+            "medianNs": 231057000
+          },
+          "optimized": {
+            "nanos": [
+              225266400,
+              225581700,
+              233269900,
+              215192500,
+              228725800
+            ],
+            "medianNs": 225581700
+          },
+          "ratio": 0.9763032498474402
+        },
+        {
+          "block": 2,
+          "order": [
+            "optimized",
+            "baseline"
+          ],
+          "optimized": {
+            "nanos": [
+              244228000,
+              213463800,
+              264959400,
+              242253800,
+              256416000
+            ],
+            "medianNs": 244228000
+          },
+          "baseline": {
+            "nanos": [
+              227717200,
+              222952300,
+              265526500,
+              249825400,
+              234660000
+            ],
+            "medianNs": 234660000
+          },
+          "ratio": 1.0407738856217505
+        },
+        {
+          "block": 3,
+          "order": [
+            "baseline",
+            "optimized"
+          ],
+          "baseline": {
+            "nanos": [
+              246587800,
+              248585100,
+              225425400,
+              243272900,
+              252728900
+            ],
+            "medianNs": 246587800
+          },
+          "optimized": {
+            "nanos": [
+              251772700,
+              257761800,
+              231879200,
+              230720600,
+              261023800
+            ],
+            "medianNs": 251772700
+          },
+          "ratio": 1.0210265876900642
+        },
+        {
+          "block": 4,
+          "order": [
+            "optimized",
+            "baseline"
+          ],
+          "optimized": {
+            "nanos": [
+              256539100,
+              226462700,
+              227686000,
+              224486100,
+              276588500
+            ],
+            "medianNs": 227686000
+          },
+          "baseline": {
+            "nanos": [
+              233845300,
+              254017500,
+              258695000,
+              259685800,
+              215238900
+            ],
+            "medianNs": 254017500
+          },
+          "ratio": 0.8963398191069513
+        },
+        {
+          "block": 5,
+          "order": [
+            "baseline",
+            "optimized"
+          ],
+          "baseline": {
+            "nanos": [
+              225294000,
+              214429300,
+              262129600,
+              240706400,
+              252733600
+            ],
+            "medianNs": 240706400
+          },
+          "optimized": {
+            "nanos": [
+              244966300,
+              228825900,
+              234545600,
+              279305600,
+              240336400
+            ],
+            "medianNs": 240336400
+          },
+          "ratio": 0.9984628576556336
+        },
+        {
+          "block": 6,
+          "order": [
+            "optimized",
+            "baseline"
+          ],
+          "optimized": {
+            "nanos": [
+              242998000,
+              262942300,
+              236594800,
+              254844400,
+              206173500
+            ],
+            "medianNs": 242998000
+          },
+          "baseline": {
+            "nanos": [
+              251901500,
+              218013700,
+              223499300,
+              219834000,
+              293852700
+            ],
+            "medianNs": 223499300
+          },
+          "ratio": 1.0872427788364438
+        },
+        {
+          "block": 7,
+          "order": [
+            "baseline",
+            "optimized"
+          ],
+          "baseline": {
+            "nanos": [
+              244782100,
+              249691400,
+              262636600,
+              239472800,
+              253289400
+            ],
+            "medianNs": 249691400
+          },
+          "optimized": {
+            "nanos": [
+              243713200,
+              252820000,
+              239402800,
+              235007000,
+              271433800
+            ],
+            "medianNs": 243713200
+          },
+          "ratio": 0.9760576455576764
+        },
+        {
+          "block": 8,
+          "order": [
+            "optimized",
+            "baseline"
+          ],
+          "optimized": {
+            "nanos": [
+              240832400,
+              252389300,
+              241062500,
+              247685300,
+              271183500
+            ],
+            "medianNs": 247685300
+          },
+          "baseline": {
+            "nanos": [
+              246515500,
+              271138300,
+              230760500,
+              242236900,
+              216437400
+            ],
+            "medianNs": 242236900
+          },
+          "ratio": 1.02249203156084
+        }
+      ],
+      "medianRatio": 1.0097447226728489,
+      "minimumRatio": 0.8963398191069513,
+      "maximumRatio": 1.0872427788364438
+    },
+    {
+      "input": "uo-core",
+      "axioms": 2252,
+      "before": {
+        "attempt": "q9-model-build-f01b2ef0-corrected-structural",
+        "tarballSha256": "b3ff11778406ec3339694c4188d001e7287148f1b62637c0e8920685ad840546"
+      },
+      "after": {
+        "attempt": "q9-model-build-f01b2ef0-final-uo",
+        "tarballSha256": "a7e62aca69fe8578fa567ba37fe12727ffa681950a6a888fe8b90ab9bce0f87a"
+      },
+      "blocks": [
+        {
+          "block": 1,
+          "order": [
+            "baseline",
+            "optimized"
+          ],
+          "baseline": {
+            "nanos": [
+              194423700,
+              185510000,
+              224284600,
+              198634700,
+              177924700
+            ],
+            "medianNs": 194423700
+          },
+          "optimized": {
+            "nanos": [
+              189301400,
+              210154400,
+              212390200,
+              186112400,
+              188257000
+            ],
+            "medianNs": 189301400
+          },
+          "ratio": 0.9736539321080712
+        },
+        {
+          "block": 2,
+          "order": [
+            "optimized",
+            "baseline"
+          ],
+          "optimized": {
+            "nanos": [
+              188985600,
+              203259900,
+              199401700,
+              203731500,
+              201987200
+            ],
+            "medianNs": 201987200
+          },
+          "baseline": {
+            "nanos": [
+              193564400,
+              207823700,
+              187155100,
+              187603400,
+              179752600
+            ],
+            "medianNs": 187603400
+          },
+          "ratio": 1.0766713183236551
+        },
+        {
+          "block": 3,
+          "order": [
+            "baseline",
+            "optimized"
+          ],
+          "baseline": {
+            "nanos": [
+              186668000,
+              207861300,
+              182932200,
+              199095300,
+              189890800
+            ],
+            "medianNs": 189890800
+          },
+          "optimized": {
+            "nanos": [
+              201869700,
+              213388300,
+              199395600,
+              190559400,
+              203831600
+            ],
+            "medianNs": 201869700
+          },
+          "ratio": 1.0630830982859623
+        },
+        {
+          "block": 4,
+          "order": [
+            "optimized",
+            "baseline"
+          ],
+          "optimized": {
+            "nanos": [
+              185877700,
+              185890900,
+              186233900,
+              195098000,
+              176139700
+            ],
+            "medianNs": 185890900
+          },
+          "baseline": {
+            "nanos": [
+              192802500,
+              227378800,
+              186279700,
+              181957900,
+              186256700
+            ],
+            "medianNs": 186279700
+          },
+          "ratio": 0.9979128160502728
+        },
+        {
+          "block": 5,
+          "order": [
+            "baseline",
+            "optimized"
+          ],
+          "baseline": {
+            "nanos": [
+              196151500,
+              202921600,
+              175600400,
+              180540100,
+              175869700
+            ],
+            "medianNs": 180540100
+          },
+          "optimized": {
+            "nanos": [
+              180366100,
+              213488500,
+              194943900,
+              190073300,
+              192911100
+            ],
+            "medianNs": 192911100
+          },
+          "ratio": 1.0685221731903327
+        },
+        {
+          "block": 6,
+          "order": [
+            "optimized",
+            "baseline"
+          ],
+          "optimized": {
+            "nanos": [
+              181374800,
+              174730200,
+              179392700,
+              182960500,
+              171185800
+            ],
+            "medianNs": 179392700
+          },
+          "baseline": {
+            "nanos": [
+              208616700,
+              210624200,
+              188371500,
+              197227500,
+              177748600
+            ],
+            "medianNs": 197227500
+          },
+          "ratio": 0.909572448061249
+        },
+        {
+          "block": 7,
+          "order": [
+            "baseline",
+            "optimized"
+          ],
+          "baseline": {
+            "nanos": [
+              191019900,
+              187305500,
+              220629100,
+              187254100,
+              197292500
+            ],
+            "medianNs": 191019900
+          },
+          "optimized": {
+            "nanos": [
+              211108000,
+              196676300,
+              189502300,
+              208146700,
+              198916900
+            ],
+            "medianNs": 198916900
+          },
+          "ratio": 1.0413412424569377
+        },
+        {
+          "block": 8,
+          "order": [
+            "optimized",
+            "baseline"
+          ],
+          "optimized": {
+            "nanos": [
+              191995200,
+              181935900,
+              201844700,
+              196979600,
+              184781400
+            ],
+            "medianNs": 191995200
+          },
+          "baseline": {
+            "nanos": [
+              184955400,
+              179078600,
+              186777200,
+              170697100,
+              173571900
+            ],
+            "medianNs": 179078600
+          },
+          "ratio": 1.072128104642319
+        }
+      ],
+      "medianRatio": 1.05221217037145,
+      "minimumRatio": 0.909572448061249,
+      "maximumRatio": 1.0766713183236551
+    }
+  ]
+}

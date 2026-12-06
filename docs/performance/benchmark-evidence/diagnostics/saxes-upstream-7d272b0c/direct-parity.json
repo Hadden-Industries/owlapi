@@ -1,0 +1,745 @@
+{
+  "bareAttribute": [
+    {
+      "event": "opentag",
+      "value": {
+        "name": "r",
+        "attributes": {
+          "a": {
+            "name": "a",
+            "prefix": "",
+            "local": "a",
+            "value": "1",
+            "uri": ""
+          }
+        },
+        "ns": [],
+        "prefix": "",
+        "local": "r",
+        "uri": "",
+        "isSelfClosing": true
+      }
+    },
+    {
+      "event": "closetag",
+      "value": {
+        "name": "r",
+        "attributes": {
+          "a": {
+            "name": "a",
+            "prefix": "",
+            "local": "a",
+            "value": "1",
+            "uri": ""
+          }
+        },
+        "ns": [],
+        "prefix": "",
+        "local": "r",
+        "uri": "",
+        "isSelfClosing": true
+      }
+    },
+    {
+      "event": "end"
+    }
+  ],
+  "namespaceDeclaration": [
+    {
+      "event": "opentag",
+      "value": {
+        "name": "r",
+        "attributes": {
+          "xmlns": {
+            "name": "xmlns",
+            "prefix": "",
+            "local": "xmlns",
+            "value": "urn:default",
+            "uri": "http://www.w3.org/2000/xmlns/"
+          }
+        },
+        "ns": [
+          [
+            "",
+            "urn:default"
+          ]
+        ],
+        "prefix": "",
+        "local": "r",
+        "uri": "urn:default",
+        "isSelfClosing": false
+      }
+    },
+    {
+      "event": "opentag",
+      "value": {
+        "name": "c",
+        "attributes": {
+          "a": {
+            "name": "a",
+            "prefix": "",
+            "local": "a",
+            "value": "1",
+            "uri": ""
+          }
+        },
+        "ns": [],
+        "prefix": "",
+        "local": "c",
+        "uri": "urn:default",
+        "isSelfClosing": true
+      }
+    },
+    {
+      "event": "closetag",
+      "value": {
+        "name": "c",
+        "attributes": {
+          "a": {
+            "name": "a",
+            "prefix": "",
+            "local": "a",
+            "value": "1",
+            "uri": ""
+          }
+        },
+        "ns": [],
+        "prefix": "",
+        "local": "c",
+        "uri": "urn:default",
+        "isSelfClosing": true
+      }
+    },
+    {
+      "event": "closetag",
+      "value": {
+        "name": "r",
+        "attributes": {
+          "xmlns": {
+            "name": "xmlns",
+            "prefix": "",
+            "local": "xmlns",
+            "value": "urn:default",
+            "uri": "http://www.w3.org/2000/xmlns/"
+          }
+        },
+        "ns": [
+          [
+            "",
+            "urn:default"
+          ]
+        ],
+        "prefix": "",
+        "local": "r",
+        "uri": "urn:default",
+        "isSelfClosing": false
+      }
+    },
+    {
+      "event": "end"
+    }
+  ],
+  "inheritedNamespace": [
+    {
+      "event": "opentag",
+      "value": {
+        "name": "r",
+        "attributes": {
+          "xmlns:p": {
+            "name": "xmlns:p",
+            "prefix": "xmlns",
+            "local": "p",
+            "value": "urn:p",
+            "uri": "http://www.w3.org/2000/xmlns/"
+          }
+        },
+        "ns": [
+          [
+            "p",
+            "urn:p"
+          ]
+        ],
+        "prefix": "",
+        "local": "r",
+        "uri": "",
+        "isSelfClosing": false
+      }
+    },
+    {
+      "event": "opentag",
+      "value": {
+        "name": "p:c",
+        "attributes": {
+          "p:a": {
+            "name": "p:a",
+            "prefix": "p",
+            "local": "a",
+            "value": "1",
+            "uri": "urn:p"
+          }
+        },
+        "ns": [],
+        "prefix": "p",
+        "local": "c",
+        "uri": "urn:p",
+        "isSelfClosing": true
+      }
+    },
+    {
+      "event": "closetag",
+      "value": {
+        "name": "p:c",
+        "attributes": {
+          "p:a": {
+            "name": "p:a",
+            "prefix": "p",
+            "local": "a",
+            "value": "1",
+            "uri": "urn:p"
+          }
+        },
+        "ns": [],
+        "prefix": "p",
+        "local": "c",
+        "uri": "urn:p",
+        "isSelfClosing": true
+      }
+    },
+    {
+      "event": "closetag",
+      "value": {
+        "name": "r",
+        "attributes": {
+          "xmlns:p": {
+            "name": "xmlns:p",
+            "prefix": "xmlns",
+            "local": "p",
+            "value": "urn:p",
+            "uri": "http://www.w3.org/2000/xmlns/"
+          }
+        },
+        "ns": [
+          [
+            "p",
+            "urn:p"
+          ]
+        ],
+        "prefix": "",
+        "local": "r",
+        "uri": "",
+        "isSelfClosing": false
+      }
+    },
+    {
+      "event": "end"
+    }
+  ],
+  "literalEntitiesAndSplit": [
+    {
+      "event": "opentag",
+      "value": {
+        "name": "r",
+        "attributes": {
+          "xmlns:p": {
+            "name": "xmlns:p",
+            "prefix": "xmlns",
+            "local": "p",
+            "value": "urn:p",
+            "uri": "http://www.w3.org/2000/xmlns/"
+          }
+        },
+        "ns": [
+          [
+            "p",
+            "urn:p"
+          ]
+        ],
+        "prefix": "",
+        "local": "r",
+        "uri": "",
+        "isSelfClosing": false
+      }
+    },
+    {
+      "event": "opentag",
+      "value": {
+        "name": "p:c",
+        "attributes": {
+          "p:a": {
+            "name": "p:a",
+            "prefix": "p",
+            "local": "a",
+            "value": "x&y",
+            "uri": "urn:p"
+          },
+          "xml:lang": {
+            "name": "xml:lang",
+            "prefix": "xml",
+            "local": "lang",
+            "value": "en",
+            "uri": "http://www.w3.org/XML/1998/namespace"
+          }
+        },
+        "ns": [],
+        "prefix": "p",
+        "local": "c",
+        "uri": "urn:p",
+        "isSelfClosing": false
+      }
+    },
+    {
+      "event": "text",
+      "value": "text"
+    },
+    {
+      "event": "closetag",
+      "value": {
+        "name": "p:c",
+        "attributes": {
+          "p:a": {
+            "name": "p:a",
+            "prefix": "p",
+            "local": "a",
+            "value": "x&y",
+            "uri": "urn:p"
+          },
+          "xml:lang": {
+            "name": "xml:lang",
+            "prefix": "xml",
+            "local": "lang",
+            "value": "en",
+            "uri": "http://www.w3.org/XML/1998/namespace"
+          }
+        },
+        "ns": [],
+        "prefix": "p",
+        "local": "c",
+        "uri": "urn:p",
+        "isSelfClosing": false
+      }
+    },
+    {
+      "event": "closetag",
+      "value": {
+        "name": "r",
+        "attributes": {
+          "xmlns:p": {
+            "name": "xmlns:p",
+            "prefix": "xmlns",
+            "local": "p",
+            "value": "urn:p",
+            "uri": "http://www.w3.org/2000/xmlns/"
+          }
+        },
+        "ns": [
+          [
+            "p",
+            "urn:p"
+          ]
+        ],
+        "prefix": "",
+        "local": "r",
+        "uri": "",
+        "isSelfClosing": false
+      }
+    },
+    {
+      "event": "end"
+    }
+  ],
+  "unboundPrefix": [
+    {
+      "event": "opentag",
+      "value": {
+        "name": "r",
+        "attributes": {},
+        "ns": [],
+        "prefix": "",
+        "local": "r",
+        "uri": "",
+        "isSelfClosing": false
+      }
+    },
+    {
+      "event": "text",
+      "value": "\n"
+    },
+    {
+      "event": "error",
+      "message": "diagnostic.xml:2:12: unbound namespace prefix: \"q\".",
+      "name": "Error"
+    },
+    {
+      "event": "opentag",
+      "value": {
+        "name": "c",
+        "attributes": {
+          "q:a": {
+            "name": "q:a",
+            "prefix": "q",
+            "local": "a",
+            "value": "1",
+            "uri": "q"
+          }
+        },
+        "ns": [],
+        "prefix": "",
+        "local": "c",
+        "uri": "",
+        "isSelfClosing": true
+      }
+    },
+    {
+      "event": "closetag",
+      "value": {
+        "name": "c",
+        "attributes": {
+          "q:a": {
+            "name": "q:a",
+            "prefix": "q",
+            "local": "a",
+            "value": "1",
+            "uri": "q"
+          }
+        },
+        "ns": [],
+        "prefix": "",
+        "local": "c",
+        "uri": "",
+        "isSelfClosing": true
+      }
+    },
+    {
+      "event": "closetag",
+      "value": {
+        "name": "r",
+        "attributes": {},
+        "ns": [],
+        "prefix": "",
+        "local": "r",
+        "uri": "",
+        "isSelfClosing": false
+      }
+    },
+    {
+      "event": "end"
+    }
+  ],
+  "duplicateLocalName": [
+    {
+      "event": "error",
+      "message": "diagnostic.xml:1:16: duplicate attribute: a.",
+      "name": "Error"
+    },
+    {
+      "event": "opentag",
+      "value": {
+        "name": "r",
+        "attributes": {
+          "a": {
+            "name": "a",
+            "prefix": "",
+            "local": "a",
+            "value": "2",
+            "uri": ""
+          }
+        },
+        "ns": [],
+        "prefix": "",
+        "local": "r",
+        "uri": "",
+        "isSelfClosing": true
+      }
+    },
+    {
+      "event": "closetag",
+      "value": {
+        "name": "r",
+        "attributes": {
+          "a": {
+            "name": "a",
+            "prefix": "",
+            "local": "a",
+            "value": "2",
+            "uri": ""
+          }
+        },
+        "ns": [],
+        "prefix": "",
+        "local": "r",
+        "uri": "",
+        "isSelfClosing": true
+      }
+    },
+    {
+      "event": "end"
+    }
+  ],
+  "duplicateExpandedName": [
+    {
+      "event": "opentag",
+      "value": {
+        "name": "r",
+        "attributes": {
+          "xmlns:p": {
+            "name": "xmlns:p",
+            "prefix": "xmlns",
+            "local": "p",
+            "value": "urn:p",
+            "uri": "http://www.w3.org/2000/xmlns/"
+          },
+          "xmlns:q": {
+            "name": "xmlns:q",
+            "prefix": "xmlns",
+            "local": "q",
+            "value": "urn:p",
+            "uri": "http://www.w3.org/2000/xmlns/"
+          }
+        },
+        "ns": [
+          [
+            "p",
+            "urn:p"
+          ],
+          [
+            "q",
+            "urn:p"
+          ]
+        ],
+        "prefix": "",
+        "local": "r",
+        "uri": "",
+        "isSelfClosing": false
+      }
+    },
+    {
+      "event": "error",
+      "message": "diagnostic.xml:1:55: duplicate attribute: {urn:p}a.",
+      "name": "Error"
+    },
+    {
+      "event": "opentag",
+      "value": {
+        "name": "c",
+        "attributes": {
+          "p:a": {
+            "name": "p:a",
+            "prefix": "p",
+            "local": "a",
+            "value": "1",
+            "uri": "urn:p"
+          },
+          "q:a": {
+            "name": "q:a",
+            "prefix": "q",
+            "local": "a",
+            "value": "2",
+            "uri": "urn:p"
+          }
+        },
+        "ns": [],
+        "prefix": "",
+        "local": "c",
+        "uri": "",
+        "isSelfClosing": true
+      }
+    },
+    {
+      "event": "closetag",
+      "value": {
+        "name": "c",
+        "attributes": {
+          "p:a": {
+            "name": "p:a",
+            "prefix": "p",
+            "local": "a",
+            "value": "1",
+            "uri": "urn:p"
+          },
+          "q:a": {
+            "name": "q:a",
+            "prefix": "q",
+            "local": "a",
+            "value": "2",
+            "uri": "urn:p"
+          }
+        },
+        "ns": [],
+        "prefix": "",
+        "local": "c",
+        "uri": "",
+        "isSelfClosing": true
+      }
+    },
+    {
+      "event": "closetag",
+      "value": {
+        "name": "r",
+        "attributes": {
+          "xmlns:p": {
+            "name": "xmlns:p",
+            "prefix": "xmlns",
+            "local": "p",
+            "value": "urn:p",
+            "uri": "http://www.w3.org/2000/xmlns/"
+          },
+          "xmlns:q": {
+            "name": "xmlns:q",
+            "prefix": "xmlns",
+            "local": "q",
+            "value": "urn:p",
+            "uri": "http://www.w3.org/2000/xmlns/"
+          }
+        },
+        "ns": [
+          [
+            "p",
+            "urn:p"
+          ],
+          [
+            "q",
+            "urn:p"
+          ]
+        ],
+        "prefix": "",
+        "local": "r",
+        "uri": "",
+        "isSelfClosing": false
+      }
+    },
+    {
+      "event": "end"
+    }
+  ],
+  "distinctExpandedNames": [
+    {
+      "event": "opentag",
+      "value": {
+        "name": "r",
+        "attributes": {
+          "xmlns:p": {
+            "name": "xmlns:p",
+            "prefix": "xmlns",
+            "local": "p",
+            "value": "urn:p",
+            "uri": "http://www.w3.org/2000/xmlns/"
+          },
+          "xmlns:q": {
+            "name": "xmlns:q",
+            "prefix": "xmlns",
+            "local": "q",
+            "value": "urn:q",
+            "uri": "http://www.w3.org/2000/xmlns/"
+          }
+        },
+        "ns": [
+          [
+            "p",
+            "urn:p"
+          ],
+          [
+            "q",
+            "urn:q"
+          ]
+        ],
+        "prefix": "",
+        "local": "r",
+        "uri": "",
+        "isSelfClosing": false
+      }
+    },
+    {
+      "event": "opentag",
+      "value": {
+        "name": "c",
+        "attributes": {
+          "p:a": {
+            "name": "p:a",
+            "prefix": "p",
+            "local": "a",
+            "value": "1",
+            "uri": "urn:p"
+          },
+          "q:a": {
+            "name": "q:a",
+            "prefix": "q",
+            "local": "a",
+            "value": "2",
+            "uri": "urn:q"
+          }
+        },
+        "ns": [],
+        "prefix": "",
+        "local": "c",
+        "uri": "",
+        "isSelfClosing": true
+      }
+    },
+    {
+      "event": "closetag",
+      "value": {
+        "name": "c",
+        "attributes": {
+          "p:a": {
+            "name": "p:a",
+            "prefix": "p",
+            "local": "a",
+            "value": "1",
+            "uri": "urn:p"
+          },
+          "q:a": {
+            "name": "q:a",
+            "prefix": "q",
+            "local": "a",
+            "value": "2",
+            "uri": "urn:q"
+          }
+        },
+        "ns": [],
+        "prefix": "",
+        "local": "c",
+        "uri": "",
+        "isSelfClosing": true
+      }
+    },
+    {
+      "event": "closetag",
+      "value": {
+        "name": "r",
+        "attributes": {
+          "xmlns:p": {
+            "name": "xmlns:p",
+            "prefix": "xmlns",
+            "local": "p",
+            "value": "urn:p",
+            "uri": "http://www.w3.org/2000/xmlns/"
+          },
+          "xmlns:q": {
+            "name": "xmlns:q",
+            "prefix": "xmlns",
+            "local": "q",
+            "value": "urn:q",
+            "uri": "http://www.w3.org/2000/xmlns/"
+          }
+        },
+        "ns": [
+          [
+            "p",
+            "urn:p"
+          ],
+          [
+            "q",
+            "urn:q"
+          ]
+        ],
+        "prefix": "",
+        "local": "r",
+        "uri": "",
+        "isSelfClosing": false
+      }
+    },
+    {
+      "event": "end"
+    }
+  ]
+}

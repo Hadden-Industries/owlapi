@@ -1,0 +1,11 @@
+diff --git a/lib/Resolve.ts b/lib/Resolve.ts
+--- a/lib/Resolve.ts
++++ b/lib/Resolve.ts
+@@ -131,4 +131,7 @@
+ export function removeDotSegments(path: string): string {
++  if (path[0] === '/' && !path.includes('/.')) {
++    return path;
++  }
+   // Prepare a buffer with segments between each '/.
+   // Each segment represents an array of characters.
+   const segmentBuffers: string[][] = [];

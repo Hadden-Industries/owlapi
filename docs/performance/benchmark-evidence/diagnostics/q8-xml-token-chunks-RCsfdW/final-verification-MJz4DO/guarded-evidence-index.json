@@ -1,0 +1,311 @@
+{
+  "standardAdmission": {
+    "attempt": "q8-xml-universal-ontology-extended-js-java-control-4bef13c81b99",
+    "hostObservationsSha256": "46163b9f7e69db16028392dd22dfa33355fbb54aac3bcd5ac975422677336b98",
+    "status": "refused",
+    "reason": "memory-admission",
+    "budgetMiB": 4096,
+    "availableRamBytes": 7348445184,
+    "reserveBytes": 6442450944,
+    "commitHeadroomBytes": 33087217664
+  },
+  "transcripts": [
+    {
+      "name": "paired-constrained-ou4J6w",
+      "sha256": "d29377ff74c6ea41e0cc370cbbe0e2650612e7c2952ff34d411e2da5e55f10d7"
+    },
+    {
+      "name": "prepared-chunks-constrained-adQ383",
+      "sha256": "8b96272cdf2a5338a50f02025dc8571aa0998932e7ee28e07311c0e9cf379591"
+    },
+    {
+      "name": "final-constrained-jFpgB0",
+      "sha256": "a3bb0751a4b7ff2c02384448bfcf7de82d06833386acf2314551720665930d1c"
+    }
+  ],
+  "attempts": [
+    {
+      "attempt": "q8-xml-constrained-universal-ontology-extended-js-js-confirm-4770f5c9b15b",
+      "subject": {
+        "tarball": "b8183ffd22bec08b700d5d671a22d6bdc65dbd8218a6802ade256dba11c59097",
+        "commit": "ab8677649db0ecb94afe939e000fdcb6cf91feb1"
+      },
+      "planKeys": [
+        "attemptName",
+        "backgroundCpuLimit",
+        "backgroundCpuProtocol",
+        "envelope",
+        "launchId",
+        "measurementScope",
+        "packed",
+        "pilotTimingEligible",
+        "platform",
+        "protectedJob",
+        "requestedMemory",
+        "requestedProtocol",
+        "requestedSubject",
+        "reservedHost",
+        "roster",
+        "sourceTiming"
+      ],
+      "planSha256": "61efce9653a9703d12808bb79aedae6516a34523109005a4ef8a623306563e44",
+      "openingFileSha256": "092564fb940ec74157565fd1b6f1733dc8c43f46231526cf81b6c510da86ac58",
+      "verificationSha256": "8651db038efdaa1b3489318626f7fe9f062c9e59eb7b4c8362fffa95196c7f31",
+      "hostObservationsSha256": "b547ccd13cb7d374d799e26650db822f05b505234c2400ef8232dadde7cf9596",
+      "envAdmission": {
+        "budgetMiB": 1024,
+        "availableRamBytes": 7637778432,
+        "reserveBytes": 6442450944,
+        "commitHeadroomBytes": 33540698112,
+        "reason": null,
+        "status": "admitted"
+      },
+      "minimumAvailableRamBytes": 7090806784,
+      "background": {
+        "limit": "off",
+        "intervals": 60,
+        "coveredIntervals": 60,
+        "complete": true,
+        "meanCorePercent": 47.0643928324554,
+        "peakCorePercent": 397.550690197692
+      },
+      "memory": {
+        "2c4b938fd98b1ca3a80a6cf0c0f50c48b756ae3f998065e0a77f0acc29aa4cf8": {
+          "status": "within-budget",
+          "maximumRatio": 2,
+          "jsPeakBytes": 167653376,
+          "javaPeakBytes": 304857088,
+          "ratio": 0.549940882463589,
+          "envelope": "constrainedHost",
+          "budgetSha256": "1592ffefff0e5a353365f2e8e69791a4ddf04630570475d092c5b46a02832460"
+        }
+      }
+    },
+    {
+      "attempt": "q8-prep-constrained-universal-ontology-extended-js-js-confirm-951b7d2ce02b",
+      "subject": {
+        "tarball": "de9a3f3b21557ebabe43f2c02c95336c3e433a3d9da7c965651759ed5bb68643",
+        "commit": "8c1bb6abac9dbcf5396e1d6bee7da92faddd67cf"
+      },
+      "planKeys": [
+        "attemptName",
+        "backgroundCpuLimit",
+        "backgroundCpuProtocol",
+        "envelope",
+        "launchId",
+        "measurementScope",
+        "packed",
+        "pilotTimingEligible",
+        "platform",
+        "protectedJob",
+        "requestedMemory",
+        "requestedProtocol",
+        "requestedSubject",
+        "reservedHost",
+        "roster",
+        "sourceTiming"
+      ],
+      "planSha256": "a02aebd312b31be56f31ed0ee3f6290af19b8051012a02f1dabe9cb40d021aec",
+      "openingFileSha256": "68faed8f205120266ad1a4847083595bcff668be9a7e5ca034c575b5e2baf9ff",
+      "verificationSha256": "656a7cb5add8dc543224ec93c249058537e6798bb9e13491fc8d5d8147b50d9a",
+      "hostObservationsSha256": "6d78ec9313127c316a29b970f330d6d0b907e97b927cfdd0767ce50f9bf6896f",
+      "envAdmission": {
+        "budgetMiB": 1024,
+        "availableRamBytes": 7630680064,
+        "reserveBytes": 6442450944,
+        "commitHeadroomBytes": 33533857792,
+        "reason": null,
+        "status": "admitted"
+      },
+      "minimumAvailableRamBytes": 7060287488,
+      "background": {
+        "limit": "off",
+        "intervals": 114,
+        "coveredIntervals": 114,
+        "complete": true,
+        "meanCorePercent": 59.48008246085594,
+        "peakCorePercent": 694.4377378764906
+      },
+      "memory": {
+        "2c4b938fd98b1ca3a80a6cf0c0f50c48b756ae3f998065e0a77f0acc29aa4cf8": {
+          "status": "within-budget",
+          "maximumRatio": 2,
+          "jsPeakBytes": 167944192,
+          "javaPeakBytes": 292298752,
+          "ratio": 0.5745634931756397,
+          "envelope": "constrainedHost",
+          "budgetSha256": "1592ffefff0e5a353365f2e8e69791a4ddf04630570475d092c5b46a02832460"
+        }
+      }
+    },
+    {
+      "attempt": "q8-prep-constrained-universal-ontology-core-js-js-confirm-e081a9720cd0",
+      "subject": {
+        "tarball": "de9a3f3b21557ebabe43f2c02c95336c3e433a3d9da7c965651759ed5bb68643",
+        "commit": "8c1bb6abac9dbcf5396e1d6bee7da92faddd67cf"
+      },
+      "planKeys": [
+        "attemptName",
+        "backgroundCpuLimit",
+        "backgroundCpuProtocol",
+        "envelope",
+        "launchId",
+        "measurementScope",
+        "packed",
+        "pilotTimingEligible",
+        "platform",
+        "protectedJob",
+        "requestedMemory",
+        "requestedProtocol",
+        "requestedSubject",
+        "reservedHost",
+        "roster",
+        "sourceTiming"
+      ],
+      "planSha256": "7a3e96914c028276ce826eff34ffcdfad7adeb745aa788348ff1a54fcf207989",
+      "openingFileSha256": "0e4fabe9db778a7d02ea3998f8608975e41babfe94068fbb88e42205b6772621",
+      "verificationSha256": "07d1ea1104bba80a81bee1bb4876c87c1c0a8aad72f35120b9623b60444c8206",
+      "hostObservationsSha256": "799a9c21c34aae68369d6eec5aa9c1e35fba8b860cc444f5a89c19e0a5c93bbe",
+      "envAdmission": {
+        "budgetMiB": 1024,
+        "availableRamBytes": 7681060864,
+        "reserveBytes": 6442450944,
+        "commitHeadroomBytes": 33666211840,
+        "reason": null,
+        "status": "admitted"
+      },
+      "minimumAvailableRamBytes": 7248302080,
+      "background": {
+        "limit": "off",
+        "intervals": 103,
+        "coveredIntervals": 103,
+        "complete": true,
+        "meanCorePercent": 43.74232862496698,
+        "peakCorePercent": 335.8313881647646
+      },
+      "memory": {
+        "fc7a22d0a8a2509f23d58913d2be8678bcc721018202206bee8e9eee35e47baa": {
+          "status": "within-budget",
+          "maximumRatio": 2,
+          "jsPeakBytes": 133677056,
+          "javaPeakBytes": 281489408,
+          "ratio": 0.47489195756879066,
+          "envelope": "constrainedHost",
+          "budgetSha256": "1592ffefff0e5a353365f2e8e69791a4ddf04630570475d092c5b46a02832460"
+        }
+      }
+    },
+    {
+      "attempt": "q8-final-constrained-universal-ontology-core-js-java-control-f5af86f68b85",
+      "subject": {
+        "tarball": "9dd74c59e666f540739b77a8e3e99057a7346686ea94514541c508abf7d42bdd",
+        "commit": "bb0d640307594488330c9992b4c131a616bb5c29"
+      },
+      "planKeys": [
+        "attemptName",
+        "backgroundCpuLimit",
+        "backgroundCpuProtocol",
+        "envelope",
+        "launchId",
+        "measurementScope",
+        "packed",
+        "platform",
+        "protectedJob",
+        "requestedMemory",
+        "requestedProtocol",
+        "requestedSubject",
+        "reservedHost",
+        "roster",
+        "sourceTiming"
+      ],
+      "planSha256": "37187baeffa4cf81d3b0ff2e5b790039230715d2a50b1cc80a5fca27a661da86",
+      "openingFileSha256": "492a15bb97e7f951c75c684218ea06e2648ecc3d165bd030c098ec6a1c3b0b28",
+      "verificationSha256": "8f62004c55f13ba5b0bf66b9c1a34f04dea261309847ee9b8829447846ecee68",
+      "hostObservationsSha256": "b130783588ccf36e2287b1539c3e8eca479e4266a4148e0e0ea776d1edda7e1c",
+      "envAdmission": {
+        "budgetMiB": 1024,
+        "availableRamBytes": 8282988544,
+        "reserveBytes": 6442450944,
+        "commitHeadroomBytes": 34486820864,
+        "reason": null,
+        "status": "admitted"
+      },
+      "minimumAvailableRamBytes": 7550144512,
+      "background": {
+        "limit": "off",
+        "intervals": 30,
+        "coveredIntervals": 30,
+        "complete": true,
+        "meanCorePercent": 59.234214085857325,
+        "peakCorePercent": 203.36266061430032
+      },
+      "memory": {
+        "fc7a22d0a8a2509f23d58913d2be8678bcc721018202206bee8e9eee35e47baa": {
+          "status": "within-budget",
+          "maximumRatio": 2,
+          "jsPeakBytes": 133906432,
+          "javaPeakBytes": 278822912,
+          "ratio": 0.48025619931836877,
+          "envelope": "constrainedHost",
+          "budgetSha256": "1592ffefff0e5a353365f2e8e69791a4ddf04630570475d092c5b46a02832460"
+        }
+      }
+    },
+    {
+      "attempt": "q8-final-constrained-universal-ontology-extended-js-java-control-b487aacfb067",
+      "subject": {
+        "tarball": "9dd74c59e666f540739b77a8e3e99057a7346686ea94514541c508abf7d42bdd",
+        "commit": "bb0d640307594488330c9992b4c131a616bb5c29"
+      },
+      "planKeys": [
+        "attemptName",
+        "backgroundCpuLimit",
+        "backgroundCpuProtocol",
+        "envelope",
+        "launchId",
+        "measurementScope",
+        "packed",
+        "platform",
+        "protectedJob",
+        "requestedMemory",
+        "requestedProtocol",
+        "requestedSubject",
+        "reservedHost",
+        "roster",
+        "sourceTiming"
+      ],
+      "planSha256": "e2dba6c07a7491d010e0a77ba28f0f2b031d89baf5428c07f988af9666bcf0f8",
+      "openingFileSha256": "d1e8104e23a485746dabcb523787fcc1033eb07b3201fa0e603392c14ff39c81",
+      "verificationSha256": "f134daf4392926a2b248aec9818f39ac35b3d6ea4da1b9ebbc431f64958a061e",
+      "hostObservationsSha256": "3f5ad0f10901c2e2655614dc34bcaa7f5f73c61e945b0af73c05f6bd01280c5d",
+      "envAdmission": {
+        "budgetMiB": 1024,
+        "availableRamBytes": 8358821888,
+        "reserveBytes": 6442450944,
+        "commitHeadroomBytes": 34417483776,
+        "reason": null,
+        "status": "admitted"
+      },
+      "minimumAvailableRamBytes": 7786754048,
+      "background": {
+        "limit": "off",
+        "intervals": 33,
+        "coveredIntervals": 33,
+        "complete": true,
+        "meanCorePercent": 44.750000225435144,
+        "peakCorePercent": 105.50044047054487
+      },
+      "memory": {
+        "2c4b938fd98b1ca3a80a6cf0c0f50c48b756ae3f998065e0a77f0acc29aa4cf8": {
+          "status": "within-budget",
+          "maximumRatio": 2,
+          "jsPeakBytes": 167739392,
+          "javaPeakBytes": 307314688,
+          "ratio": 0.5458228927866929,
+          "envelope": "constrainedHost",
+          "budgetSha256": "1592ffefff0e5a353365f2e8e69791a4ddf04630570475d092c5b46a02832460"
+        }
+      }
+    }
+  ]
+}

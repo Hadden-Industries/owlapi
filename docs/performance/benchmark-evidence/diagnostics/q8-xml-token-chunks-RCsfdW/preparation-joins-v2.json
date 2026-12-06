@@ -1,0 +1,1381 @@
+{
+  "baseline": "ab8677649db0ecb94afe939e000fdcb6cf91feb1",
+  "baselineSourceSha256": "283410f3d1cd62cc00f7c4f7a108b7fbec8270ba0978bb4947f53591b635b01a",
+  "candidateSourceSha256": "f6443274dfa045f8d9115104b5f3d6a8e8523b3ab46a7fafa4ac9c8d94453557",
+  "comparisons": [
+    {
+      "label": "uo-extended",
+      "attempt": "q4v4-universal-ontology-extended-js-js-confirm-6ecf0f7e4b4b",
+      "documents": [
+        {
+          "id": "universal-ontology/extended",
+          "inputSha256": "92ad97ccb1acf4f2413dc3f1100433adbaa965ce98821f863de9df22eced7f24",
+          "baseline": {
+            "providerTextSha256": "92ad97ccb1acf4f2413dc3f1100433adbaa965ce98821f863de9df22eced7f24",
+            "literalTraceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "metadata": {
+              "baseIRI": "https://haddenindustries.com/ontology/universal/extended/",
+              "namespaces": [
+                [
+                  "",
+                  "https://haddenindustries.com/ontology/universal/extended/"
+                ],
+                [
+                  "md",
+                  "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/"
+                ],
+                [
+                  "uc",
+                  "https://haddenindustries.com/ontology/universal/core/"
+                ],
+                [
+                  "owl",
+                  "http://www.w3.org/2002/07/owl#"
+                ],
+                [
+                  "rdf",
+                  "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                ],
+                [
+                  "urd",
+                  "https://haddenindustries.com/ontology/universal/reference-data/"
+                ],
+                [
+                  "xml",
+                  "http://www.w3.org/XML/1998/namespace"
+                ],
+                [
+                  "xsd",
+                  "http://www.w3.org/2001/XMLSchema#"
+                ],
+                [
+                  "dcat",
+                  "http://www.w3.org/ns/dcat#"
+                ],
+                [
+                  "rdfs",
+                  "http://www.w3.org/2000/01/rdf-schema#"
+                ],
+                [
+                  "skos",
+                  "http://www.w3.org/2004/02/skos/core#"
+                ],
+                [
+                  "schema",
+                  "http://schema.org/"
+                ],
+                [
+                  "dcterms",
+                  "http://purl.org/dc/terms/"
+                ],
+                [
+                  "vann",
+                  "http://purl.org/vocab/vann/"
+                ]
+              ]
+            },
+            "authoredArrays": 13,
+            "joins": 26
+          },
+          "candidate": {
+            "providerTextSha256": "92ad97ccb1acf4f2413dc3f1100433adbaa965ce98821f863de9df22eced7f24",
+            "literalTraceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "metadata": {
+              "baseIRI": "https://haddenindustries.com/ontology/universal/extended/",
+              "namespaces": [
+                [
+                  "",
+                  "https://haddenindustries.com/ontology/universal/extended/"
+                ],
+                [
+                  "md",
+                  "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/"
+                ],
+                [
+                  "uc",
+                  "https://haddenindustries.com/ontology/universal/core/"
+                ],
+                [
+                  "owl",
+                  "http://www.w3.org/2002/07/owl#"
+                ],
+                [
+                  "rdf",
+                  "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                ],
+                [
+                  "urd",
+                  "https://haddenindustries.com/ontology/universal/reference-data/"
+                ],
+                [
+                  "xml",
+                  "http://www.w3.org/XML/1998/namespace"
+                ],
+                [
+                  "xsd",
+                  "http://www.w3.org/2001/XMLSchema#"
+                ],
+                [
+                  "dcat",
+                  "http://www.w3.org/ns/dcat#"
+                ],
+                [
+                  "rdfs",
+                  "http://www.w3.org/2000/01/rdf-schema#"
+                ],
+                [
+                  "skos",
+                  "http://www.w3.org/2004/02/skos/core#"
+                ],
+                [
+                  "schema",
+                  "http://schema.org/"
+                ],
+                [
+                  "dcterms",
+                  "http://purl.org/dc/terms/"
+                ],
+                [
+                  "vann",
+                  "http://purl.org/vocab/vann/"
+                ]
+              ]
+            },
+            "authoredArrays": 0,
+            "joins": 13
+          }
+        },
+        {
+          "id": "universal-ontology/skos.rdf",
+          "inputSha256": "378fe72e82a529a3338e00c1fb157112d9941c94ac5c8bc7e88a8463ea879e96",
+          "baseline": {
+            "providerTextSha256": "378fe72e82a529a3338e00c1fb157112d9941c94ac5c8bc7e88a8463ea879e96",
+            "literalTraceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "metadata": {
+              "baseIRI": "http://www.w3.org/2004/02/skos/core",
+              "namespaces": [
+                [
+                  "dct",
+                  "http://purl.org/dc/terms/"
+                ],
+                [
+                  "owl",
+                  "http://www.w3.org/2002/07/owl#"
+                ],
+                [
+                  "rdf",
+                  "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                ],
+                [
+                  "rdfs",
+                  "http://www.w3.org/2000/01/rdf-schema#"
+                ],
+                [
+                  "skos",
+                  "http://www.w3.org/2004/02/skos/core#"
+                ]
+              ]
+            },
+            "authoredArrays": 2,
+            "joins": 4
+          },
+          "candidate": {
+            "providerTextSha256": "378fe72e82a529a3338e00c1fb157112d9941c94ac5c8bc7e88a8463ea879e96",
+            "literalTraceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "metadata": {
+              "baseIRI": "http://www.w3.org/2004/02/skos/core",
+              "namespaces": [
+                [
+                  "dct",
+                  "http://purl.org/dc/terms/"
+                ],
+                [
+                  "owl",
+                  "http://www.w3.org/2002/07/owl#"
+                ],
+                [
+                  "rdf",
+                  "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                ],
+                [
+                  "rdfs",
+                  "http://www.w3.org/2000/01/rdf-schema#"
+                ],
+                [
+                  "skos",
+                  "http://www.w3.org/2004/02/skos/core#"
+                ]
+              ]
+            },
+            "authoredArrays": 0,
+            "joins": 2
+          }
+        },
+        {
+          "id": "universal-ontology/time.rdf",
+          "inputSha256": "8ce934e406401e0e6cb9b6d4407bb69103d62c94107e2a1a30b4a31cc2772e58",
+          "baseline": {
+            "providerTextSha256": "8ce934e406401e0e6cb9b6d4407bb69103d62c94107e2a1a30b4a31cc2772e58",
+            "literalTraceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "metadata": {
+              "baseIRI": "http://www.w3.org/2006/time",
+              "namespaces": [
+                [
+                  "dct",
+                  "http://purl.org/dc/terms/"
+                ],
+                [
+                  "rdf",
+                  "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                ],
+                [
+                  "",
+                  "http://www.w3.org/2006/time#"
+                ],
+                [
+                  "owl",
+                  "http://www.w3.org/2002/07/owl#"
+                ],
+                [
+                  "skos",
+                  "http://www.w3.org/2004/02/skos/core#"
+                ],
+                [
+                  "rdfs",
+                  "http://www.w3.org/2000/01/rdf-schema#"
+                ],
+                [
+                  "xsd",
+                  "http://www.w3.org/2001/XMLSchema#"
+                ]
+              ]
+            },
+            "authoredArrays": 4,
+            "joins": 8
+          },
+          "candidate": {
+            "providerTextSha256": "8ce934e406401e0e6cb9b6d4407bb69103d62c94107e2a1a30b4a31cc2772e58",
+            "literalTraceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "metadata": {
+              "baseIRI": "http://www.w3.org/2006/time",
+              "namespaces": [
+                [
+                  "dct",
+                  "http://purl.org/dc/terms/"
+                ],
+                [
+                  "rdf",
+                  "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                ],
+                [
+                  "",
+                  "http://www.w3.org/2006/time#"
+                ],
+                [
+                  "owl",
+                  "http://www.w3.org/2002/07/owl#"
+                ],
+                [
+                  "skos",
+                  "http://www.w3.org/2004/02/skos/core#"
+                ],
+                [
+                  "rdfs",
+                  "http://www.w3.org/2000/01/rdf-schema#"
+                ],
+                [
+                  "xsd",
+                  "http://www.w3.org/2001/XMLSchema#"
+                ]
+              ]
+            },
+            "authoredArrays": 0,
+            "joins": 4
+          }
+        },
+        {
+          "id": "universal-ontology/iso11179-3",
+          "inputSha256": "b621c3d545343cbfab9e8c41cf296046df32722204b8ff76251b7b5a6f3a2e74",
+          "baseline": {
+            "providerTextSha256": "b621c3d545343cbfab9e8c41cf296046df32722204b8ff76251b7b5a6f3a2e74",
+            "literalTraceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "metadata": {
+              "baseIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/",
+              "namespaces": [
+                [
+                  "",
+                  "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/"
+                ],
+                [
+                  "owl",
+                  "http://www.w3.org/2002/07/owl#"
+                ],
+                [
+                  "rdf",
+                  "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                ],
+                [
+                  "xml",
+                  "http://www.w3.org/XML/1998/namespace"
+                ],
+                [
+                  "xsd",
+                  "http://www.w3.org/2001/XMLSchema#"
+                ],
+                [
+                  "rdfs",
+                  "http://www.w3.org/2000/01/rdf-schema#"
+                ],
+                [
+                  "skos",
+                  "http://www.w3.org/2004/02/skos/core#"
+                ],
+                [
+                  "schema",
+                  "http://schema.org/"
+                ],
+                [
+                  "dcterms",
+                  "http://purl.org/dc/terms/"
+                ],
+                [
+                  "vann",
+                  "http://purl.org/vocab/vann/"
+                ]
+              ]
+            },
+            "authoredArrays": 11,
+            "joins": 22
+          },
+          "candidate": {
+            "providerTextSha256": "b621c3d545343cbfab9e8c41cf296046df32722204b8ff76251b7b5a6f3a2e74",
+            "literalTraceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "metadata": {
+              "baseIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/",
+              "namespaces": [
+                [
+                  "",
+                  "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/"
+                ],
+                [
+                  "owl",
+                  "http://www.w3.org/2002/07/owl#"
+                ],
+                [
+                  "rdf",
+                  "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                ],
+                [
+                  "xml",
+                  "http://www.w3.org/XML/1998/namespace"
+                ],
+                [
+                  "xsd",
+                  "http://www.w3.org/2001/XMLSchema#"
+                ],
+                [
+                  "rdfs",
+                  "http://www.w3.org/2000/01/rdf-schema#"
+                ],
+                [
+                  "skos",
+                  "http://www.w3.org/2004/02/skos/core#"
+                ],
+                [
+                  "schema",
+                  "http://schema.org/"
+                ],
+                [
+                  "dcterms",
+                  "http://purl.org/dc/terms/"
+                ],
+                [
+                  "vann",
+                  "http://purl.org/vocab/vann/"
+                ]
+              ]
+            },
+            "authoredArrays": 0,
+            "joins": 11
+          }
+        },
+        {
+          "id": "universal-ontology/core",
+          "inputSha256": "214f21e9116c0515bd52e5e8e893c83fcf93eb4ce586a49dbd8afc8a05e2c190",
+          "baseline": {
+            "providerTextSha256": "214f21e9116c0515bd52e5e8e893c83fcf93eb4ce586a49dbd8afc8a05e2c190",
+            "literalTraceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "metadata": {
+              "baseIRI": "https://haddenindustries.com/ontology/universal/core/",
+              "namespaces": [
+                [
+                  "",
+                  "https://haddenindustries.com/ontology/universal/core/"
+                ],
+                [
+                  "md",
+                  "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/"
+                ],
+                [
+                  "owl",
+                  "http://www.w3.org/2002/07/owl#"
+                ],
+                [
+                  "rdf",
+                  "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                ],
+                [
+                  "urd",
+                  "https://haddenindustries.com/ontology/universal/reference-data/"
+                ],
+                [
+                  "xml",
+                  "http://www.w3.org/XML/1998/namespace"
+                ],
+                [
+                  "xsd",
+                  "http://www.w3.org/2001/XMLSchema#"
+                ],
+                [
+                  "dcat",
+                  "http://www.w3.org/ns/dcat#"
+                ],
+                [
+                  "greg",
+                  "http://www.w3.org/ns/time/gregorian/"
+                ],
+                [
+                  "rdfs",
+                  "http://www.w3.org/2000/01/rdf-schema#"
+                ],
+                [
+                  "skos",
+                  "http://www.w3.org/2004/02/skos/core#"
+                ],
+                [
+                  "time",
+                  "http://www.w3.org/2006/time#"
+                ],
+                [
+                  "schema",
+                  "http://schema.org/"
+                ],
+                [
+                  "dcterms",
+                  "http://purl.org/dc/terms/"
+                ],
+                [
+                  "vann",
+                  "http://purl.org/vocab/vann/"
+                ]
+              ]
+            },
+            "authoredArrays": 7,
+            "joins": 14
+          },
+          "candidate": {
+            "providerTextSha256": "214f21e9116c0515bd52e5e8e893c83fcf93eb4ce586a49dbd8afc8a05e2c190",
+            "literalTraceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "metadata": {
+              "baseIRI": "https://haddenindustries.com/ontology/universal/core/",
+              "namespaces": [
+                [
+                  "",
+                  "https://haddenindustries.com/ontology/universal/core/"
+                ],
+                [
+                  "md",
+                  "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/"
+                ],
+                [
+                  "owl",
+                  "http://www.w3.org/2002/07/owl#"
+                ],
+                [
+                  "rdf",
+                  "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                ],
+                [
+                  "urd",
+                  "https://haddenindustries.com/ontology/universal/reference-data/"
+                ],
+                [
+                  "xml",
+                  "http://www.w3.org/XML/1998/namespace"
+                ],
+                [
+                  "xsd",
+                  "http://www.w3.org/2001/XMLSchema#"
+                ],
+                [
+                  "dcat",
+                  "http://www.w3.org/ns/dcat#"
+                ],
+                [
+                  "greg",
+                  "http://www.w3.org/ns/time/gregorian/"
+                ],
+                [
+                  "rdfs",
+                  "http://www.w3.org/2000/01/rdf-schema#"
+                ],
+                [
+                  "skos",
+                  "http://www.w3.org/2004/02/skos/core#"
+                ],
+                [
+                  "time",
+                  "http://www.w3.org/2006/time#"
+                ],
+                [
+                  "schema",
+                  "http://schema.org/"
+                ],
+                [
+                  "dcterms",
+                  "http://purl.org/dc/terms/"
+                ],
+                [
+                  "vann",
+                  "http://purl.org/vocab/vann/"
+                ]
+              ]
+            },
+            "authoredArrays": 0,
+            "joins": 7
+          }
+        },
+        {
+          "id": "universal-ontology/reference-data",
+          "inputSha256": "1354d260a8bf33d0e67b6145b45438be719203f71e0280d61fc498b697860260",
+          "baseline": {
+            "providerTextSha256": "1354d260a8bf33d0e67b6145b45438be719203f71e0280d61fc498b697860260",
+            "literalTraceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "metadata": {
+              "baseIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
+              "namespaces": [
+                [
+                  "",
+                  "https://haddenindustries.com/ontology/universal/reference-data/"
+                ],
+                [
+                  "md",
+                  "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/"
+                ],
+                [
+                  "owl",
+                  "http://www.w3.org/2002/07/owl#"
+                ],
+                [
+                  "rdf",
+                  "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                ],
+                [
+                  "xml",
+                  "http://www.w3.org/XML/1998/namespace"
+                ],
+                [
+                  "xsd",
+                  "http://www.w3.org/2001/XMLSchema#"
+                ],
+                [
+                  "dcat",
+                  "http://www.w3.org/ns/dcat#"
+                ],
+                [
+                  "rdfs",
+                  "http://www.w3.org/2000/01/rdf-schema#"
+                ],
+                [
+                  "skos",
+                  "http://www.w3.org/2004/02/skos/core#"
+                ],
+                [
+                  "schema",
+                  "http://schema.org/"
+                ],
+                [
+                  "dcterms",
+                  "http://purl.org/dc/terms/"
+                ],
+                [
+                  "vann",
+                  "http://purl.org/vocab/vann/"
+                ]
+              ]
+            },
+            "authoredArrays": 19,
+            "joins": 38
+          },
+          "candidate": {
+            "providerTextSha256": "1354d260a8bf33d0e67b6145b45438be719203f71e0280d61fc498b697860260",
+            "literalTraceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "metadata": {
+              "baseIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
+              "namespaces": [
+                [
+                  "",
+                  "https://haddenindustries.com/ontology/universal/reference-data/"
+                ],
+                [
+                  "md",
+                  "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/"
+                ],
+                [
+                  "owl",
+                  "http://www.w3.org/2002/07/owl#"
+                ],
+                [
+                  "rdf",
+                  "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                ],
+                [
+                  "xml",
+                  "http://www.w3.org/XML/1998/namespace"
+                ],
+                [
+                  "xsd",
+                  "http://www.w3.org/2001/XMLSchema#"
+                ],
+                [
+                  "dcat",
+                  "http://www.w3.org/ns/dcat#"
+                ],
+                [
+                  "rdfs",
+                  "http://www.w3.org/2000/01/rdf-schema#"
+                ],
+                [
+                  "skos",
+                  "http://www.w3.org/2004/02/skos/core#"
+                ],
+                [
+                  "schema",
+                  "http://schema.org/"
+                ],
+                [
+                  "dcterms",
+                  "http://purl.org/dc/terms/"
+                ],
+                [
+                  "vann",
+                  "http://purl.org/vocab/vann/"
+                ]
+              ]
+            },
+            "authoredArrays": 0,
+            "joins": 19
+          }
+        }
+      ],
+      "baselineAuthoredArrays": 56,
+      "candidateAuthoredArrays": 0,
+      "baselineJoins": 112,
+      "candidateJoins": 56
+    },
+    {
+      "label": "uo-core",
+      "attempt": "q4v2-npm-7aafc1aa-universal-ontology-core-standard",
+      "documents": [
+        {
+          "id": "universal-ontology/core",
+          "inputSha256": "214f21e9116c0515bd52e5e8e893c83fcf93eb4ce586a49dbd8afc8a05e2c190",
+          "baseline": {
+            "providerTextSha256": "214f21e9116c0515bd52e5e8e893c83fcf93eb4ce586a49dbd8afc8a05e2c190",
+            "literalTraceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "metadata": {
+              "baseIRI": "https://haddenindustries.com/ontology/universal/core/",
+              "namespaces": [
+                [
+                  "",
+                  "https://haddenindustries.com/ontology/universal/core/"
+                ],
+                [
+                  "md",
+                  "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/"
+                ],
+                [
+                  "owl",
+                  "http://www.w3.org/2002/07/owl#"
+                ],
+                [
+                  "rdf",
+                  "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                ],
+                [
+                  "urd",
+                  "https://haddenindustries.com/ontology/universal/reference-data/"
+                ],
+                [
+                  "xml",
+                  "http://www.w3.org/XML/1998/namespace"
+                ],
+                [
+                  "xsd",
+                  "http://www.w3.org/2001/XMLSchema#"
+                ],
+                [
+                  "dcat",
+                  "http://www.w3.org/ns/dcat#"
+                ],
+                [
+                  "greg",
+                  "http://www.w3.org/ns/time/gregorian/"
+                ],
+                [
+                  "rdfs",
+                  "http://www.w3.org/2000/01/rdf-schema#"
+                ],
+                [
+                  "skos",
+                  "http://www.w3.org/2004/02/skos/core#"
+                ],
+                [
+                  "time",
+                  "http://www.w3.org/2006/time#"
+                ],
+                [
+                  "schema",
+                  "http://schema.org/"
+                ],
+                [
+                  "dcterms",
+                  "http://purl.org/dc/terms/"
+                ],
+                [
+                  "vann",
+                  "http://purl.org/vocab/vann/"
+                ]
+              ]
+            },
+            "authoredArrays": 7,
+            "joins": 14
+          },
+          "candidate": {
+            "providerTextSha256": "214f21e9116c0515bd52e5e8e893c83fcf93eb4ce586a49dbd8afc8a05e2c190",
+            "literalTraceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "metadata": {
+              "baseIRI": "https://haddenindustries.com/ontology/universal/core/",
+              "namespaces": [
+                [
+                  "",
+                  "https://haddenindustries.com/ontology/universal/core/"
+                ],
+                [
+                  "md",
+                  "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/"
+                ],
+                [
+                  "owl",
+                  "http://www.w3.org/2002/07/owl#"
+                ],
+                [
+                  "rdf",
+                  "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                ],
+                [
+                  "urd",
+                  "https://haddenindustries.com/ontology/universal/reference-data/"
+                ],
+                [
+                  "xml",
+                  "http://www.w3.org/XML/1998/namespace"
+                ],
+                [
+                  "xsd",
+                  "http://www.w3.org/2001/XMLSchema#"
+                ],
+                [
+                  "dcat",
+                  "http://www.w3.org/ns/dcat#"
+                ],
+                [
+                  "greg",
+                  "http://www.w3.org/ns/time/gregorian/"
+                ],
+                [
+                  "rdfs",
+                  "http://www.w3.org/2000/01/rdf-schema#"
+                ],
+                [
+                  "skos",
+                  "http://www.w3.org/2004/02/skos/core#"
+                ],
+                [
+                  "time",
+                  "http://www.w3.org/2006/time#"
+                ],
+                [
+                  "schema",
+                  "http://schema.org/"
+                ],
+                [
+                  "dcterms",
+                  "http://purl.org/dc/terms/"
+                ],
+                [
+                  "vann",
+                  "http://purl.org/vocab/vann/"
+                ]
+              ]
+            },
+            "authoredArrays": 0,
+            "joins": 7
+          }
+        },
+        {
+          "id": "universal-ontology/skos.rdf",
+          "inputSha256": "378fe72e82a529a3338e00c1fb157112d9941c94ac5c8bc7e88a8463ea879e96",
+          "baseline": {
+            "providerTextSha256": "378fe72e82a529a3338e00c1fb157112d9941c94ac5c8bc7e88a8463ea879e96",
+            "literalTraceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "metadata": {
+              "baseIRI": "http://www.w3.org/2004/02/skos/core",
+              "namespaces": [
+                [
+                  "dct",
+                  "http://purl.org/dc/terms/"
+                ],
+                [
+                  "owl",
+                  "http://www.w3.org/2002/07/owl#"
+                ],
+                [
+                  "rdf",
+                  "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                ],
+                [
+                  "rdfs",
+                  "http://www.w3.org/2000/01/rdf-schema#"
+                ],
+                [
+                  "skos",
+                  "http://www.w3.org/2004/02/skos/core#"
+                ]
+              ]
+            },
+            "authoredArrays": 2,
+            "joins": 4
+          },
+          "candidate": {
+            "providerTextSha256": "378fe72e82a529a3338e00c1fb157112d9941c94ac5c8bc7e88a8463ea879e96",
+            "literalTraceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "metadata": {
+              "baseIRI": "http://www.w3.org/2004/02/skos/core",
+              "namespaces": [
+                [
+                  "dct",
+                  "http://purl.org/dc/terms/"
+                ],
+                [
+                  "owl",
+                  "http://www.w3.org/2002/07/owl#"
+                ],
+                [
+                  "rdf",
+                  "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                ],
+                [
+                  "rdfs",
+                  "http://www.w3.org/2000/01/rdf-schema#"
+                ],
+                [
+                  "skos",
+                  "http://www.w3.org/2004/02/skos/core#"
+                ]
+              ]
+            },
+            "authoredArrays": 0,
+            "joins": 2
+          }
+        },
+        {
+          "id": "universal-ontology/time.rdf",
+          "inputSha256": "8ce934e406401e0e6cb9b6d4407bb69103d62c94107e2a1a30b4a31cc2772e58",
+          "baseline": {
+            "providerTextSha256": "8ce934e406401e0e6cb9b6d4407bb69103d62c94107e2a1a30b4a31cc2772e58",
+            "literalTraceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "metadata": {
+              "baseIRI": "http://www.w3.org/2006/time",
+              "namespaces": [
+                [
+                  "dct",
+                  "http://purl.org/dc/terms/"
+                ],
+                [
+                  "rdf",
+                  "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                ],
+                [
+                  "",
+                  "http://www.w3.org/2006/time#"
+                ],
+                [
+                  "owl",
+                  "http://www.w3.org/2002/07/owl#"
+                ],
+                [
+                  "skos",
+                  "http://www.w3.org/2004/02/skos/core#"
+                ],
+                [
+                  "rdfs",
+                  "http://www.w3.org/2000/01/rdf-schema#"
+                ],
+                [
+                  "xsd",
+                  "http://www.w3.org/2001/XMLSchema#"
+                ]
+              ]
+            },
+            "authoredArrays": 4,
+            "joins": 8
+          },
+          "candidate": {
+            "providerTextSha256": "8ce934e406401e0e6cb9b6d4407bb69103d62c94107e2a1a30b4a31cc2772e58",
+            "literalTraceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "metadata": {
+              "baseIRI": "http://www.w3.org/2006/time",
+              "namespaces": [
+                [
+                  "dct",
+                  "http://purl.org/dc/terms/"
+                ],
+                [
+                  "rdf",
+                  "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                ],
+                [
+                  "",
+                  "http://www.w3.org/2006/time#"
+                ],
+                [
+                  "owl",
+                  "http://www.w3.org/2002/07/owl#"
+                ],
+                [
+                  "skos",
+                  "http://www.w3.org/2004/02/skos/core#"
+                ],
+                [
+                  "rdfs",
+                  "http://www.w3.org/2000/01/rdf-schema#"
+                ],
+                [
+                  "xsd",
+                  "http://www.w3.org/2001/XMLSchema#"
+                ]
+              ]
+            },
+            "authoredArrays": 0,
+            "joins": 4
+          }
+        },
+        {
+          "id": "universal-ontology/iso11179-3",
+          "inputSha256": "b621c3d545343cbfab9e8c41cf296046df32722204b8ff76251b7b5a6f3a2e74",
+          "baseline": {
+            "providerTextSha256": "b621c3d545343cbfab9e8c41cf296046df32722204b8ff76251b7b5a6f3a2e74",
+            "literalTraceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "metadata": {
+              "baseIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/",
+              "namespaces": [
+                [
+                  "",
+                  "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/"
+                ],
+                [
+                  "owl",
+                  "http://www.w3.org/2002/07/owl#"
+                ],
+                [
+                  "rdf",
+                  "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                ],
+                [
+                  "xml",
+                  "http://www.w3.org/XML/1998/namespace"
+                ],
+                [
+                  "xsd",
+                  "http://www.w3.org/2001/XMLSchema#"
+                ],
+                [
+                  "rdfs",
+                  "http://www.w3.org/2000/01/rdf-schema#"
+                ],
+                [
+                  "skos",
+                  "http://www.w3.org/2004/02/skos/core#"
+                ],
+                [
+                  "schema",
+                  "http://schema.org/"
+                ],
+                [
+                  "dcterms",
+                  "http://purl.org/dc/terms/"
+                ],
+                [
+                  "vann",
+                  "http://purl.org/vocab/vann/"
+                ]
+              ]
+            },
+            "authoredArrays": 11,
+            "joins": 22
+          },
+          "candidate": {
+            "providerTextSha256": "b621c3d545343cbfab9e8c41cf296046df32722204b8ff76251b7b5a6f3a2e74",
+            "literalTraceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "metadata": {
+              "baseIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/",
+              "namespaces": [
+                [
+                  "",
+                  "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/"
+                ],
+                [
+                  "owl",
+                  "http://www.w3.org/2002/07/owl#"
+                ],
+                [
+                  "rdf",
+                  "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                ],
+                [
+                  "xml",
+                  "http://www.w3.org/XML/1998/namespace"
+                ],
+                [
+                  "xsd",
+                  "http://www.w3.org/2001/XMLSchema#"
+                ],
+                [
+                  "rdfs",
+                  "http://www.w3.org/2000/01/rdf-schema#"
+                ],
+                [
+                  "skos",
+                  "http://www.w3.org/2004/02/skos/core#"
+                ],
+                [
+                  "schema",
+                  "http://schema.org/"
+                ],
+                [
+                  "dcterms",
+                  "http://purl.org/dc/terms/"
+                ],
+                [
+                  "vann",
+                  "http://purl.org/vocab/vann/"
+                ]
+              ]
+            },
+            "authoredArrays": 0,
+            "joins": 11
+          }
+        },
+        {
+          "id": "universal-ontology/reference-data",
+          "inputSha256": "1354d260a8bf33d0e67b6145b45438be719203f71e0280d61fc498b697860260",
+          "baseline": {
+            "providerTextSha256": "1354d260a8bf33d0e67b6145b45438be719203f71e0280d61fc498b697860260",
+            "literalTraceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "metadata": {
+              "baseIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
+              "namespaces": [
+                [
+                  "",
+                  "https://haddenindustries.com/ontology/universal/reference-data/"
+                ],
+                [
+                  "md",
+                  "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/"
+                ],
+                [
+                  "owl",
+                  "http://www.w3.org/2002/07/owl#"
+                ],
+                [
+                  "rdf",
+                  "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                ],
+                [
+                  "xml",
+                  "http://www.w3.org/XML/1998/namespace"
+                ],
+                [
+                  "xsd",
+                  "http://www.w3.org/2001/XMLSchema#"
+                ],
+                [
+                  "dcat",
+                  "http://www.w3.org/ns/dcat#"
+                ],
+                [
+                  "rdfs",
+                  "http://www.w3.org/2000/01/rdf-schema#"
+                ],
+                [
+                  "skos",
+                  "http://www.w3.org/2004/02/skos/core#"
+                ],
+                [
+                  "schema",
+                  "http://schema.org/"
+                ],
+                [
+                  "dcterms",
+                  "http://purl.org/dc/terms/"
+                ],
+                [
+                  "vann",
+                  "http://purl.org/vocab/vann/"
+                ]
+              ]
+            },
+            "authoredArrays": 19,
+            "joins": 38
+          },
+          "candidate": {
+            "providerTextSha256": "1354d260a8bf33d0e67b6145b45438be719203f71e0280d61fc498b697860260",
+            "literalTraceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "metadata": {
+              "baseIRI": "https://haddenindustries.com/ontology/universal/reference-data/",
+              "namespaces": [
+                [
+                  "",
+                  "https://haddenindustries.com/ontology/universal/reference-data/"
+                ],
+                [
+                  "md",
+                  "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/"
+                ],
+                [
+                  "owl",
+                  "http://www.w3.org/2002/07/owl#"
+                ],
+                [
+                  "rdf",
+                  "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                ],
+                [
+                  "xml",
+                  "http://www.w3.org/XML/1998/namespace"
+                ],
+                [
+                  "xsd",
+                  "http://www.w3.org/2001/XMLSchema#"
+                ],
+                [
+                  "dcat",
+                  "http://www.w3.org/ns/dcat#"
+                ],
+                [
+                  "rdfs",
+                  "http://www.w3.org/2000/01/rdf-schema#"
+                ],
+                [
+                  "skos",
+                  "http://www.w3.org/2004/02/skos/core#"
+                ],
+                [
+                  "schema",
+                  "http://schema.org/"
+                ],
+                [
+                  "dcterms",
+                  "http://purl.org/dc/terms/"
+                ],
+                [
+                  "vann",
+                  "http://purl.org/vocab/vann/"
+                ]
+              ]
+            },
+            "authoredArrays": 0,
+            "joins": 19
+          }
+        }
+      ],
+      "baselineAuthoredArrays": 43,
+      "candidateAuthoredArrays": 0,
+      "baselineJoins": 86,
+      "candidateJoins": 43
+    },
+    {
+      "label": "iceo",
+      "attempt": "q6-iceo-report-f1c74bf69b2f",
+      "documents": [
+        {
+          "id": "obo-iceo",
+          "inputSha256": "b647e59b45ce38ddd30c06213058d9a58164b20a73dbf297e7b327a93c8c7f51",
+          "baseline": {
+            "providerTextSha256": "b647e59b45ce38ddd30c06213058d9a58164b20a73dbf297e7b327a93c8c7f51",
+            "literalTraceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "metadata": {
+              "baseIRI": "http://purl.obolibrary.org/obo/2019/1/ICEO/",
+              "namespaces": [
+                [
+                  "",
+                  "http://purl.obolibrary.org/obo/2019/1/ICEO/"
+                ],
+                [
+                  "ncbitaxon",
+                  "http://purl.obolibrary.org/obo/ncbitaxon#"
+                ],
+                [
+                  "rdf",
+                  "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                ],
+                [
+                  "terms",
+                  "http://purl.org/dc/terms/"
+                ],
+                [
+                  "owl",
+                  "http://www.w3.org/2002/07/owl#"
+                ],
+                [
+                  "oboInOwl",
+                  "http://www.geneontology.org/formats/oboInOwl#"
+                ],
+                [
+                  "xml",
+                  "http://www.w3.org/XML/1998/namespace"
+                ],
+                [
+                  "xsd",
+                  "http://www.w3.org/2001/XMLSchema#"
+                ],
+                [
+                  "rdfs",
+                  "http://www.w3.org/2000/01/rdf-schema#"
+                ],
+                [
+                  "obo",
+                  "http://purl.obolibrary.org/obo/"
+                ],
+                [
+                  "foaf",
+                  "http://xmlns.com/foaf/0.1/"
+                ],
+                [
+                  "dc",
+                  "http://purl.org/dc/elements/1.1/"
+                ]
+              ]
+            },
+            "authoredArrays": 571,
+            "joins": 1142
+          },
+          "candidate": {
+            "providerTextSha256": "b647e59b45ce38ddd30c06213058d9a58164b20a73dbf297e7b327a93c8c7f51",
+            "literalTraceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "metadata": {
+              "baseIRI": "http://purl.obolibrary.org/obo/2019/1/ICEO/",
+              "namespaces": [
+                [
+                  "",
+                  "http://purl.obolibrary.org/obo/2019/1/ICEO/"
+                ],
+                [
+                  "ncbitaxon",
+                  "http://purl.obolibrary.org/obo/ncbitaxon#"
+                ],
+                [
+                  "rdf",
+                  "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                ],
+                [
+                  "terms",
+                  "http://purl.org/dc/terms/"
+                ],
+                [
+                  "owl",
+                  "http://www.w3.org/2002/07/owl#"
+                ],
+                [
+                  "oboInOwl",
+                  "http://www.geneontology.org/formats/oboInOwl#"
+                ],
+                [
+                  "xml",
+                  "http://www.w3.org/XML/1998/namespace"
+                ],
+                [
+                  "xsd",
+                  "http://www.w3.org/2001/XMLSchema#"
+                ],
+                [
+                  "rdfs",
+                  "http://www.w3.org/2000/01/rdf-schema#"
+                ],
+                [
+                  "obo",
+                  "http://purl.obolibrary.org/obo/"
+                ],
+                [
+                  "foaf",
+                  "http://xmlns.com/foaf/0.1/"
+                ],
+                [
+                  "dc",
+                  "http://purl.org/dc/elements/1.1/"
+                ]
+              ]
+            },
+            "authoredArrays": 0,
+            "joins": 571
+          }
+        }
+      ],
+      "baselineAuthoredArrays": 571,
+      "candidateAuthoredArrays": 0,
+      "baselineJoins": 1142,
+      "candidateJoins": 571
+    }
+  ],
+  "entityFragmentExample": {
+    "baseline": {
+      "providerTextSha256": "b85e4a33becf70782fd4d95d2d27203657182530d77dbd929f53413cc3acd98a",
+      "literalTraceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "metadata": {
+        "baseIRI": "urn:example:entity-fragment",
+        "namespaces": [
+          [
+            "rdf",
+            "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+          ],
+          [
+            "ex",
+            "urn:example:"
+          ]
+        ]
+      },
+      "authoredArrays": 2,
+      "joins": 4
+    },
+    "candidate": {
+      "providerTextSha256": "b85e4a33becf70782fd4d95d2d27203657182530d77dbd929f53413cc3acd98a",
+      "literalTraceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "metadata": {
+        "baseIRI": "urn:example:entity-fragment",
+        "namespaces": [
+          [
+            "rdf",
+            "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+          ],
+          [
+            "ex",
+            "urn:example:"
+          ]
+        ]
+      },
+      "authoredArrays": 0,
+      "joins": 2
+    }
+  }
+}

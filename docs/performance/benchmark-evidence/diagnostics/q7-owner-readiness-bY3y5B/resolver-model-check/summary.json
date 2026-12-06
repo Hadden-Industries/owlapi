@@ -1,0 +1,39 @@
+{
+  "scope": "local in-process resolver prototype",
+  "status": "COMPLETE",
+  "rows": [
+    {
+      "input": "uo-extended",
+      "axioms": 4984,
+      "calls": 16928,
+      "witness": {
+        "byteLength": 991239,
+        "name": "js-model.ofn",
+        "sha256": "442922d1fe29286398152f8b6526c82f1693a1f235667a40a59791d6e3912827"
+      },
+      "documents": 7
+    },
+    {
+      "input": "uo-core",
+      "axioms": 2252,
+      "calls": 12667,
+      "witness": {
+        "byteLength": 447587,
+        "name": "js-model.ofn",
+        "sha256": "449c30092d2453f889bbc10c40b2f6bf91d45b650d77d26caccea9b91c0b83a2"
+      },
+      "documents": 6
+    },
+    {
+      "input": "iceo",
+      "axioms": 366115,
+      "calls": 146084,
+      "witness": {
+        "byteLength": 49683539,
+        "name": "js-model.ofn",
+        "sha256": "34a22cd2f417afcc418e5a06f5e2b8a9208266a4ea564ed2852f013a8defac56"
+      },
+      "documents": 0
+    }
+  ]
+}

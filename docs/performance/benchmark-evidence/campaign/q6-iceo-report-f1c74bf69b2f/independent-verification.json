@@ -1,0 +1,127 @@
+{
+  "action": "verify",
+  "cases": [
+    {
+      "caseId": "07b81b88c68fa872795ad9c455de5a2a5b47482fb70fb9fd9a010f3073733b9a",
+      "input": "obo-iceo",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "status": "passed"
+    },
+    {
+      "caseId": "06ce3d9156e894b423935ebfaee2302bf32adb4c33e9e1cde06bd6a6cdea213b",
+      "input": "obo-iceo",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "status": "passed"
+    },
+    {
+      "caseId": "2f06c85120f0ee524bc4f02e3b7d9fbc48e8de7bd4af928cfd138dcf705df2f8",
+      "input": "obo-iceo",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "status": "passed"
+    },
+    {
+      "caseId": "7ec73c281263af6bddd339e4556443d55f13ad0bfbfe8343edba52c45aa55f99",
+      "input": "obo-iceo",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "status": "passed"
+    }
+  ],
+  "executionId": "f37b012f2fcb2fc2d34fee5f329b72ddcd79b37eac570aeeb25b4b4c918e550e",
+  "measurement": {
+    "backgroundActivity": {
+      "complete": true,
+      "coveredIntervals": 139,
+      "intervals": 139,
+      "limit": "off",
+      "meanCorePercent": 46.28935818704208,
+      "peakCorePercent": 602.8402700606
+    },
+    "completedWorkers": 20,
+    "hostEvidenceSha256": "0ec4868576320b3bafaed16d066ce2852914a03ebae98fea36a8ca83dc7edd34",
+    "missing": [],
+    "observedWorkers": 20,
+    "plannedWorkers": 20,
+    "processor": {
+      "appliedMask": "0xffff",
+      "availableLogicalProcessors": 16,
+      "classification": "performance-only",
+      "coreClasses": [
+        {
+          "coreCount": 8,
+          "efficiencyClass": 0,
+          "logicalProcessors": 8,
+          "mask": "0xff0000"
+        },
+        {
+          "coreCount": 8,
+          "efficiencyClass": 1,
+          "logicalProcessors": 16,
+          "mask": "0xffff"
+        }
+      ],
+      "smt": true,
+      "totalLogicalProcessors": 24
+    },
+    "reasons": [],
+    "status": "timing-review"
+  },
+  "peakWorkingSet": {
+    "06ce3d9156e894b423935ebfaee2302bf32adb4c33e9e1cde06bd6a6cdea213b": {
+      "budgetSha256": "1592ffefff0e5a353365f2e8e69791a4ddf04630570475d092c5b46a02832460",
+      "envelope": "standard",
+      "javaPeakBytes": 806694912,
+      "jsPeakBytes": 307335168,
+      "maximumRatio": 2,
+      "ratio": 0.38098066992642693,
+      "status": "within-budget"
+    },
+    "07b81b88c68fa872795ad9c455de5a2a5b47482fb70fb9fd9a010f3073733b9a": {
+      "budgetSha256": "1592ffefff0e5a353365f2e8e69791a4ddf04630570475d092c5b46a02832460",
+      "envelope": "standard",
+      "javaPeakBytes": 806694912,
+      "jsPeakBytes": 332447744,
+      "maximumRatio": 2,
+      "ratio": 0.4121108724682275,
+      "status": "within-budget"
+    },
+    "2f06c85120f0ee524bc4f02e3b7d9fbc48e8de7bd4af928cfd138dcf705df2f8": {
+      "budgetSha256": "1592ffefff0e5a353365f2e8e69791a4ddf04630570475d092c5b46a02832460",
+      "envelope": "standard",
+      "javaPeakBytes": 806694912,
+      "jsPeakBytes": 302997504,
+      "maximumRatio": 2,
+      "ratio": 0.37560358878276895,
+      "status": "within-budget"
+    },
+    "7ec73c281263af6bddd339e4556443d55f13ad0bfbfe8343edba52c45aa55f99": {
+      "budgetSha256": "1592ffefff0e5a353365f2e8e69791a4ddf04630570475d092c5b46a02832460",
+      "envelope": "standard",
+      "javaPeakBytes": 806694912,
+      "jsPeakBytes": 331653120,
+      "maximumRatio": 2,
+      "ratio": 0.4111258358847812,
+      "status": "within-budget"
+    }
+  },
+  "schemaVersion": 2
+}

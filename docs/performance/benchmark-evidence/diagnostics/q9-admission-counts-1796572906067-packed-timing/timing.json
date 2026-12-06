@@ -1,0 +1,490 @@
+{
+  "subjects": {
+    "A": {
+      "commit": "bb0d640307594488330c9992b4c131a616bb5c29",
+      "key": "c17a2bf8d1e22c747e80207213601e60536cddc8c6cd0bc7e01ed311c37c3b10",
+      "sha256": "9dd74c59e666f540739b77a8e3e99057a7346686ea94514541c508abf7d42bdd",
+      "packageRoot": "C:\\Users\\maksy\\GitHub\\owlapi\\.release\\java-js-comparison\\subjects\\c17a2bf8d1e22c747e80207213601e60536cddc8c6cd0bc7e01ed311c37c3b10\\consumer\\node_modules\\owlapi",
+      "installed": {
+        "candidate": {
+          "package": {
+            "name": "@hadden-industries/owlapi",
+            "version": "0.1.0"
+          },
+          "schemaVersion": 2,
+          "sourceState": "GIT_PINNED_CAMPAIGN",
+          "tarball": {
+            "bytes": 584063,
+            "fileName": "package.tgz",
+            "sha256": "9dd74c59e666f540739b77a8e3e99057a7346686ea94514541c508abf7d42bdd"
+          }
+        },
+        "contentSha256": "836de06255774c9b8a339c0183ae0f45553ace12cb55392f1963b9f339e907ab",
+        "dependencyGraphSha256": "c1006452da6f24676393f9fcf9968fcce9f3ab09ef589e38db2747ccf7b4e0b2",
+        "importMapSha256": "86a2cd0a842db3e7f9b05524f9ba7e704ed5b4e542b198669629626dfeffabac",
+        "integrity": "sha512-0uAui7iemPoVfmSQDUYikn0v58AJOGovLWzb6cEC+wJoLnEUj3SRmlXBwPEskPS8NwxN56q/mhwR4juxEr6S3g==",
+        "mode": "INSTALLED_CANDIDATE",
+        "tarballSha256": "9dd74c59e666f540739b77a8e3e99057a7346686ea94514541c508abf7d42bdd"
+      }
+    },
+    "B": {
+      "commit": "120e0086759fee9290faa269562f20834eb81719",
+      "key": "4382cf9fa5d978637d84bc38fd07d1e7dfe984ecc5f91352e00381cea7ecdb5c",
+      "sha256": "a7e62aca69fe8578fa567ba37fe12727ffa681950a6a888fe8b90ab9bce0f87a",
+      "packageRoot": "C:\\Users\\maksy\\GitHub\\owlapi\\.release\\java-js-comparison\\subjects\\4382cf9fa5d978637d84bc38fd07d1e7dfe984ecc5f91352e00381cea7ecdb5c\\consumer\\node_modules\\owlapi",
+      "installed": {
+        "candidate": {
+          "package": {
+            "name": "@hadden-industries/owlapi",
+            "version": "0.1.0"
+          },
+          "schemaVersion": 2,
+          "sourceState": "GIT_PINNED_CAMPAIGN",
+          "tarball": {
+            "bytes": 584361,
+            "fileName": "package.tgz",
+            "sha256": "a7e62aca69fe8578fa567ba37fe12727ffa681950a6a888fe8b90ab9bce0f87a"
+          }
+        },
+        "contentSha256": "9d5363853204bac7316b1a96ee8afc8193a9e08c3ae6597b1dc24ef90cd805b9",
+        "dependencyGraphSha256": "e4086c1f42fb297e9d6c1f62ed7c1b5e2eda2a11f7f857b547ec23ca4dadc157",
+        "importMapSha256": "86a2cd0a842db3e7f9b05524f9ba7e704ed5b4e542b198669629626dfeffabac",
+        "integrity": "sha512-BqCJf2sGjcecG1BS6QDUbkjkLXzHgvfCBZps805PVyVIoxYe6YyWY9ecEupBclUnVn0guLDyW0l4CvYZPGI5wA==",
+        "mode": "INSTALLED_CANDIDATE",
+        "tarballSha256": "a7e62aca69fe8578fa567ba37fe12727ffa681950a6a888fe8b90ab9bce0f87a"
+      }
+    }
+  },
+  "profile": "java-owlapi-5.5.1",
+  "warmups": 2,
+  "observations": 5,
+  "blocks": 8,
+  "heapArgs": [
+    "--max-old-space-size=384"
+  ],
+  "affinityMask": "65535",
+  "clock": "resident input, public load call only",
+  "node": "v26.14.0",
+  "fixtureSha256": "7835337ae2aff1d0dbdbf3db581d4c702252b76e2e2b7a2aa073995ae1e531cd",
+  "driverSha256": "2d9700f6c540e98e6bac4f7242afe47d84731c45501403f4f0e17afc45a0e860",
+  "modelSha256": "ec4e10050f5cbe3760882267ea7c771ac425653f9c8e2c9690f7e7207b360cb4",
+  "orderedAxiomsSha256": "5b12a0445dedc7ff8270c726b8cb187546b3315bd1457b858e5ef4ce03eb9d23",
+  "measurements": [
+    {
+      "block": 1,
+      "order": [
+        "A",
+        "B"
+      ],
+      "workers": {
+        "A": {
+          "which": "A",
+          "affinityMask": "65535",
+          "node": "v26.14.0",
+          "execArgv": [
+            "--max-old-space-size=384"
+          ],
+          "pid": 24348,
+          "warmupNanos": [
+            37764200,
+            22263300
+          ],
+          "observedNanos": [
+            18609100,
+            17740300,
+            19665100,
+            15706700,
+            15299600
+          ]
+        },
+        "B": {
+          "which": "B",
+          "affinityMask": "65535",
+          "node": "v26.14.0",
+          "execArgv": [
+            "--max-old-space-size=384"
+          ],
+          "pid": 14220,
+          "warmupNanos": [
+            37092100,
+            21729900
+          ],
+          "observedNanos": [
+            17165600,
+            15731300,
+            17094400,
+            15854100,
+            16314200
+          ]
+        }
+      },
+      "candidateToBaselineBlockMedianRatio": 0.9196124079074198
+    },
+    {
+      "block": 2,
+      "order": [
+        "B",
+        "A"
+      ],
+      "workers": {
+        "B": {
+          "which": "B",
+          "affinityMask": "65535",
+          "node": "v26.14.0",
+          "execArgv": [
+            "--max-old-space-size=384"
+          ],
+          "pid": 29192,
+          "warmupNanos": [
+            37556100,
+            21085600
+          ],
+          "observedNanos": [
+            17202200,
+            15083000,
+            18502600,
+            16045600,
+            14690000
+          ]
+        },
+        "A": {
+          "which": "A",
+          "affinityMask": "65535",
+          "node": "v26.14.0",
+          "execArgv": [
+            "--max-old-space-size=384"
+          ],
+          "pid": 40292,
+          "warmupNanos": [
+            36815900,
+            21553200
+          ],
+          "observedNanos": [
+            18057300,
+            15998200,
+            18488700,
+            15225300,
+            15474400
+          ]
+        }
+      },
+      "candidateToBaselineBlockMedianRatio": 1.0029628333187484
+    },
+    {
+      "block": 3,
+      "order": [
+        "A",
+        "B"
+      ],
+      "workers": {
+        "A": {
+          "which": "A",
+          "affinityMask": "65535",
+          "node": "v26.14.0",
+          "execArgv": [
+            "--max-old-space-size=384"
+          ],
+          "pid": 7836,
+          "warmupNanos": [
+            37253000,
+            21387200
+          ],
+          "observedNanos": [
+            18067700,
+            18001000,
+            18346700,
+            15765800,
+            16575700
+          ]
+        },
+        "B": {
+          "which": "B",
+          "affinityMask": "65535",
+          "node": "v26.14.0",
+          "execArgv": [
+            "--max-old-space-size=384"
+          ],
+          "pid": 39804,
+          "warmupNanos": [
+            40664600,
+            24488700
+          ],
+          "observedNanos": [
+            18247800,
+            17261600,
+            18169400,
+            15225200,
+            16233000
+          ]
+        }
+      },
+      "candidateToBaselineBlockMedianRatio": 0.9589245041942114
+    },
+    {
+      "block": 4,
+      "order": [
+        "B",
+        "A"
+      ],
+      "workers": {
+        "B": {
+          "which": "B",
+          "affinityMask": "65535",
+          "node": "v26.14.0",
+          "execArgv": [
+            "--max-old-space-size=384"
+          ],
+          "pid": 36004,
+          "warmupNanos": [
+            37016300,
+            21043600
+          ],
+          "observedNanos": [
+            19030800,
+            16308100,
+            22955700,
+            15459100,
+            20228200
+          ]
+        },
+        "A": {
+          "which": "A",
+          "affinityMask": "65535",
+          "node": "v26.14.0",
+          "execArgv": [
+            "--max-old-space-size=384"
+          ],
+          "pid": 7672,
+          "warmupNanos": [
+            43246100,
+            26484100
+          ],
+          "observedNanos": [
+            19902800,
+            21403200,
+            19199700,
+            17379700,
+            17612700
+          ]
+        }
+      },
+      "candidateToBaselineBlockMedianRatio": 0.9912029875466805
+    },
+    {
+      "block": 5,
+      "order": [
+        "A",
+        "B"
+      ],
+      "workers": {
+        "A": {
+          "which": "A",
+          "affinityMask": "65535",
+          "node": "v26.14.0",
+          "execArgv": [
+            "--max-old-space-size=384"
+          ],
+          "pid": 40348,
+          "warmupNanos": [
+            36416700,
+            21831300
+          ],
+          "observedNanos": [
+            18843000,
+            16297300,
+            17730000,
+            15378600,
+            15401900
+          ]
+        },
+        "B": {
+          "which": "B",
+          "affinityMask": "65535",
+          "node": "v26.14.0",
+          "execArgv": [
+            "--max-old-space-size=384"
+          ],
+          "pid": 39284,
+          "warmupNanos": [
+            36158800,
+            20966400
+          ],
+          "observedNanos": [
+            17312000,
+            15333200,
+            17622200,
+            15292400,
+            14677600
+          ]
+        }
+      },
+      "candidateToBaselineBlockMedianRatio": 0.9408429617175851
+    },
+    {
+      "block": 6,
+      "order": [
+        "B",
+        "A"
+      ],
+      "workers": {
+        "B": {
+          "which": "B",
+          "affinityMask": "65535",
+          "node": "v26.14.0",
+          "execArgv": [
+            "--max-old-space-size=384"
+          ],
+          "pid": 36064,
+          "warmupNanos": [
+            35691900,
+            20760800
+          ],
+          "observedNanos": [
+            17355600,
+            17275900,
+            19811700,
+            17401400,
+            17001600
+          ]
+        },
+        "A": {
+          "which": "A",
+          "affinityMask": "65535",
+          "node": "v26.14.0",
+          "execArgv": [
+            "--max-old-space-size=384"
+          ],
+          "pid": 11500,
+          "warmupNanos": [
+            37199700,
+            22542800
+          ],
+          "observedNanos": [
+            18390200,
+            16515800,
+            20276700,
+            16016300,
+            15762700
+          ]
+        }
+      },
+      "candidateToBaselineBlockMedianRatio": 1.0508482786180506
+    },
+    {
+      "block": 7,
+      "order": [
+        "A",
+        "B"
+      ],
+      "workers": {
+        "A": {
+          "which": "A",
+          "affinityMask": "65535",
+          "node": "v26.14.0",
+          "execArgv": [
+            "--max-old-space-size=384"
+          ],
+          "pid": 4548,
+          "warmupNanos": [
+            37695400,
+            22060800
+          ],
+          "observedNanos": [
+            17743500,
+            17436500,
+            19583500,
+            15362000,
+            15940900
+          ]
+        },
+        "B": {
+          "which": "B",
+          "affinityMask": "65535",
+          "node": "v26.14.0",
+          "execArgv": [
+            "--max-old-space-size=384"
+          ],
+          "pid": 24156,
+          "warmupNanos": [
+            37937000,
+            21080400
+          ],
+          "observedNanos": [
+            17572600,
+            15951500,
+            18981700,
+            15146800,
+            15159400
+          ]
+        }
+      },
+      "candidateToBaselineBlockMedianRatio": 0.9148338255957331
+    },
+    {
+      "block": 8,
+      "order": [
+        "B",
+        "A"
+      ],
+      "workers": {
+        "B": {
+          "which": "B",
+          "affinityMask": "65535",
+          "node": "v26.14.0",
+          "execArgv": [
+            "--max-old-space-size=384"
+          ],
+          "pid": 9220,
+          "warmupNanos": [
+            35091000,
+            21846700
+          ],
+          "observedNanos": [
+            17555100,
+            16189500,
+            17695300,
+            14451500,
+            15211900
+          ]
+        },
+        "A": {
+          "which": "A",
+          "affinityMask": "65535",
+          "node": "v26.14.0",
+          "execArgv": [
+            "--max-old-space-size=384"
+          ],
+          "pid": 35312,
+          "warmupNanos": [
+            37414200,
+            24018600
+          ],
+          "observedNanos": [
+            20566000,
+            18850600,
+            17995300,
+            15751000,
+            16940600
+          ]
+        }
+      },
+      "candidateToBaselineBlockMedianRatio": 0.8996515756892077
+    }
+  ],
+  "summary": {
+    "A": {
+      "count": 40,
+      "minimumNanos": 15225300,
+      "medianNanos": 17671350,
+      "maximumNanos": 21403200
+    },
+    "B": {
+      "count": 40,
+      "minimumNanos": 14451500,
+      "medianNanos": 17048000,
+      "maximumNanos": 22955700
+    },
+    "candidateToBaselinePooledMedianRatio": 0.9647253888356011,
+    "medianBlockRatio": 0.9498837329558982
+  }
+}

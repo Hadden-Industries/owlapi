@@ -1,0 +1,146 @@
+{
+  "allOutcomesEqual": true,
+  "fixtureGitBlob": "62925a6956b9127f45b1c587ad9da514cd601a12",
+  "counts": [
+    {
+      "scenario": "java-owlapi-5.5.1/headroom",
+      "has": [
+        4114,
+        4114
+      ],
+      "add": [
+        4096,
+        4096
+      ],
+      "outcome": {
+        "status": "accepted",
+        "count": 4096,
+        "orderedAxiomsSha256": "5b12a0445dedc7ff8270c726b8cb187546b3315bd1457b858e5ef4ce03eb9d23",
+        "modelSha256": "ec4e10050f5cbe3760882267ea7c771ac425653f9c8e2c9690f7e7207b360cb4"
+      }
+    },
+    {
+      "scenario": "java-owlapi-5.5.1/at-limit",
+      "has": [
+        4114,
+        4114
+      ],
+      "add": [
+        4096,
+        4096
+      ],
+      "outcome": {
+        "status": "accepted",
+        "count": 4096,
+        "orderedAxiomsSha256": "5b12a0445dedc7ff8270c726b8cb187546b3315bd1457b858e5ef4ce03eb9d23",
+        "modelSha256": "ec4e10050f5cbe3760882267ea7c771ac425653f9c8e2c9690f7e7207b360cb4"
+      }
+    },
+    {
+      "scenario": "java-owlapi-5.5.1/new-over-limit",
+      "has": [
+        4115,
+        4115
+      ],
+      "add": [
+        4096,
+        4096
+      ],
+      "outcome": {
+        "status": "rejected",
+        "errorName": "ResourceLimitError",
+        "errorCode": "RESOURCE_LIMIT_EXCEEDED",
+        "resource": "maxAxioms",
+        "limit": 4096,
+        "rolledBack": true
+      }
+    },
+    {
+      "scenario": "java-owlapi-5.5.1/pinned-owlxml",
+      "has": [
+        43,
+        38
+      ],
+      "add": [
+        43,
+        43
+      ],
+      "outcome": {
+        "status": "accepted",
+        "count": 43,
+        "orderedAxiomsSha256": "9a9b7d8ebf31fe721f222d0bc616c0572df984636adcf637fa3226ccb27a61c3",
+        "modelSha256": "07699390aa6346abec1009b59006a83664fcc22c552af9373c3b3b859017d8b8"
+      }
+    },
+    {
+      "scenario": "normative-v1/headroom",
+      "has": [
+        4114,
+        4114
+      ],
+      "add": [
+        4096,
+        4096
+      ],
+      "outcome": {
+        "status": "accepted",
+        "count": 4096,
+        "orderedAxiomsSha256": "5b12a0445dedc7ff8270c726b8cb187546b3315bd1457b858e5ef4ce03eb9d23",
+        "modelSha256": "ec4e10050f5cbe3760882267ea7c771ac425653f9c8e2c9690f7e7207b360cb4"
+      }
+    },
+    {
+      "scenario": "normative-v1/at-limit",
+      "has": [
+        4114,
+        4114
+      ],
+      "add": [
+        4096,
+        4096
+      ],
+      "outcome": {
+        "status": "accepted",
+        "count": 4096,
+        "orderedAxiomsSha256": "5b12a0445dedc7ff8270c726b8cb187546b3315bd1457b858e5ef4ce03eb9d23",
+        "modelSha256": "ec4e10050f5cbe3760882267ea7c771ac425653f9c8e2c9690f7e7207b360cb4"
+      }
+    },
+    {
+      "scenario": "normative-v1/new-over-limit",
+      "has": [
+        4115,
+        4115
+      ],
+      "add": [
+        4096,
+        4096
+      ],
+      "outcome": {
+        "status": "rejected",
+        "errorName": "ResourceLimitError",
+        "errorCode": "RESOURCE_LIMIT_EXCEEDED",
+        "resource": "maxAxioms",
+        "limit": 4096,
+        "rolledBack": true
+      }
+    },
+    {
+      "scenario": "normative-v1/pinned-owlxml",
+      "has": [
+        43,
+        38
+      ],
+      "add": [
+        43,
+        43
+      ],
+      "outcome": {
+        "status": "accepted",
+        "count": 43,
+        "orderedAxiomsSha256": "ffe70f2ee5fa89f205774f300ab56a3da997395a41e79e5732fada6aeb1466e8",
+        "modelSha256": "039d302ec74564ff3c02ff7921cca342d55790dc8926445790f1ef1783877a48"
+      }
+    }
+  ]
+}

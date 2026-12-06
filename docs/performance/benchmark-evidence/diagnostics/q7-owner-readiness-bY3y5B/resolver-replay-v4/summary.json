@@ -1,0 +1,190 @@
+{
+  "status": "COMPLETE",
+  "scope": "local diagnostic only",
+  "rows": [
+    {
+      "label": "uo-extended",
+      "attempt": "q4v4-universal-ontology-extended-js-js-confirm-6ecf0f7e4b4b",
+      "caseId": "2c4b938fd98b1ca3a80a6cf0c0f50c48b756ae3f998065e0a77f0acc29aa4cf8",
+      "axioms": 4984,
+      "tarballSha256": "9b87ff7554d7d3558b7650968bbc4e783ebc5a905fdc0e8b495dca01207a5eda",
+      "qualification": "diagnostic resolver replay on captured parser calls",
+      "input": "universal-ontology/extended",
+      "profile": "java-owlapi-5.5.1",
+      "documentSha256": "92ad97ccb1acf4f2413dc3f1100433adbaa965ce98821f863de9df22eced7f24",
+      "importPins": [
+        {
+          "id": "universal-ontology/skos.rdf",
+          "sha256": "378fe72e82a529a3338e00c1fb157112d9941c94ac5c8bc7e88a8463ea879e96"
+        },
+        {
+          "id": "universal-ontology/time.rdf",
+          "sha256": "8ce934e406401e0e6cb9b6d4407bb69103d62c94107e2a1a30b4a31cc2772e58"
+        },
+        {
+          "id": "universal-ontology/time-gregorian.ttl",
+          "sha256": "e7a5e5f6ba555bf2086169ed05bdde9901f146ffc25f3d0aa62798170b2b5880"
+        },
+        {
+          "id": "universal-ontology/iso11179-3",
+          "sha256": "b621c3d545343cbfab9e8c41cf296046df32722204b8ff76251b7b5a6f3a2e74"
+        },
+        {
+          "id": "universal-ontology/core",
+          "sha256": "214f21e9116c0515bd52e5e8e893c83fcf93eb4ce586a49dbd8afc8a05e2c190"
+        },
+        {
+          "id": "universal-ontology/reference-data",
+          "sha256": "1354d260a8bf33d0e67b6145b45438be719203f71e0280d61fc498b697860260"
+        }
+      ],
+      "resolverVersion": "1.0.9",
+      "resolverSourceSha256": "90f014e45fb494632a87951d695d6d9ba3243f9da381cad99789833053a9545b",
+      "capturedCalls": 16928,
+      "normalizationCalls": 14463,
+      "directPaths": 14463,
+      "avoidedIterations": 501395,
+      "avoidedSegmentBuffers": 45138,
+      "avoidedJoins": 59601,
+      "exactResolverObservations": 16928,
+      "directPathEdgeCases": 19608,
+      "resolverEdgePairs": 90,
+      "baselineSamplesNs": [
+        15455200,
+        19116500,
+        17988200,
+        17241700,
+        17502900,
+        16957600,
+        16817600,
+        17082600
+      ],
+      "prototypeSamplesNs": [
+        3477800,
+        3531700,
+        2907700,
+        2902600,
+        2911400,
+        2775200,
+        2727400,
+        2713100
+      ],
+      "medianBaselineNs": 17162150,
+      "medianPrototypeNs": 2905150,
+      "resolverReplayRatio": 0.1692765766526921
+    },
+    {
+      "label": "uo-core",
+      "attempt": "q4v2-npm-7aafc1aa-universal-ontology-core-standard",
+      "caseId": "fc7a22d0a8a2509f23d58913d2be8678bcc721018202206bee8e9eee35e47baa",
+      "axioms": 2252,
+      "tarballSha256": "9b87ff7554d7d3558b7650968bbc4e783ebc5a905fdc0e8b495dca01207a5eda",
+      "qualification": "diagnostic resolver replay on captured parser calls",
+      "input": "universal-ontology/core",
+      "profile": "java-owlapi-5.5.1",
+      "documentSha256": "214f21e9116c0515bd52e5e8e893c83fcf93eb4ce586a49dbd8afc8a05e2c190",
+      "importPins": [
+        {
+          "id": "universal-ontology/skos.rdf",
+          "sha256": "378fe72e82a529a3338e00c1fb157112d9941c94ac5c8bc7e88a8463ea879e96"
+        },
+        {
+          "id": "universal-ontology/time.rdf",
+          "sha256": "8ce934e406401e0e6cb9b6d4407bb69103d62c94107e2a1a30b4a31cc2772e58"
+        },
+        {
+          "id": "universal-ontology/time-gregorian.ttl",
+          "sha256": "e7a5e5f6ba555bf2086169ed05bdde9901f146ffc25f3d0aa62798170b2b5880"
+        },
+        {
+          "id": "universal-ontology/iso11179-3",
+          "sha256": "b621c3d545343cbfab9e8c41cf296046df32722204b8ff76251b7b5a6f3a2e74"
+        },
+        {
+          "id": "universal-ontology/reference-data",
+          "sha256": "1354d260a8bf33d0e67b6145b45438be719203f71e0280d61fc498b697860260"
+        }
+      ],
+      "resolverVersion": "1.0.9",
+      "resolverSourceSha256": "90f014e45fb494632a87951d695d6d9ba3243f9da381cad99789833053a9545b",
+      "capturedCalls": 12667,
+      "normalizationCalls": 10763,
+      "directPaths": 10763,
+      "avoidedIterations": 372080,
+      "avoidedSegmentBuffers": 34487,
+      "avoidedJoins": 45250,
+      "exactResolverObservations": 12667,
+      "directPathEdgeCases": 19608,
+      "resolverEdgePairs": 90,
+      "baselineSamplesNs": [
+        12311300,
+        14689600,
+        14446900,
+        14743800,
+        14081800,
+        13991200,
+        14102800,
+        14190400
+      ],
+      "prototypeSamplesNs": [
+        3272900,
+        3123700,
+        3748100,
+        3094900,
+        2728300,
+        2612900,
+        2734500,
+        2669500
+      ],
+      "medianBaselineNs": 14146600,
+      "medianPrototypeNs": 2914700,
+      "resolverReplayRatio": 0.20603537245698614
+    },
+    {
+      "label": "iceo",
+      "attempt": "q6-iceo-report-f1c74bf69b2f",
+      "caseId": "07b81b88c68fa872795ad9c455de5a2a5b47482fb70fb9fd9a010f3073733b9a",
+      "axioms": 366115,
+      "tarballSha256": "9b87ff7554d7d3558b7650968bbc4e783ebc5a905fdc0e8b495dca01207a5eda",
+      "qualification": "diagnostic resolver replay on captured parser calls",
+      "input": "obo-iceo",
+      "profile": "java-owlapi-5.5.1",
+      "documentSha256": "b647e59b45ce38ddd30c06213058d9a58164b20a73dbf297e7b327a93c8c7f51",
+      "importPins": [],
+      "resolverVersion": "1.0.9",
+      "resolverSourceSha256": "90f014e45fb494632a87951d695d6d9ba3243f9da381cad99789833053a9545b",
+      "capturedCalls": 146084,
+      "normalizationCalls": 146084,
+      "directPaths": 146084,
+      "avoidedIterations": 2660180,
+      "avoidedSegmentBuffers": 292280,
+      "avoidedJoins": 438364,
+      "exactResolverObservations": 146084,
+      "directPathEdgeCases": 19608,
+      "resolverEdgePairs": 90,
+      "baselineSamplesNs": [
+        100711400,
+        107622400,
+        110449100,
+        101455400,
+        100923200,
+        98158200,
+        99040900,
+        100708500
+      ],
+      "prototypeSamplesNs": [
+        21573700,
+        23197100,
+        20795200,
+        20406400,
+        20023500,
+        19186600,
+        20104400,
+        19460300
+      ],
+      "medianBaselineNs": 100817300,
+      "medianPrototypeNs": 20255400,
+      "resolverReplayRatio": 0.20091194665994824
+    }
+  ]
+}

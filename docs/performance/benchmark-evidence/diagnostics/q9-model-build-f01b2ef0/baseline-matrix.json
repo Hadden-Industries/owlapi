@@ -1,0 +1,95 @@
+{
+  "envelope": "constrainedHost",
+  "minimumRamMiB": 7168,
+  "baseline": "bb0d640307594488330c9992b4c131a616bb5c29",
+  "baselineFiles": [
+    {
+      "Algorithm": "SHA256",
+      "Hash": "AD5E1773B354BA04B0C6EDD765027D0E3B5697F7AC427C3252D5E92075728386",
+      "Path": "C:\\Users\\maksy\\GitHub\\owlapi\\.release\\java-js-comparison\\packed\\bb0d640307594488330c9992b4c131a616bb5c29\\candidate-manifest.json"
+    },
+    {
+      "Algorithm": "SHA256",
+      "Hash": "9DD74C59E666F540739B77A8E3E99057A7346686EA94514541C508ABF7D42BDD",
+      "Path": "C:\\Users\\maksy\\GitHub\\owlapi\\.release\\java-js-comparison\\packed\\bb0d640307594488330c9992b4c131a616bb5c29\\hadden-industries-owlapi-0.1.0.tgz"
+    }
+  ],
+  "rows": [
+    {
+      "mode": "baseline A/A",
+      "attempt": "q9-model-build-f01b2ef0-extended-pilot",
+      "freeRamMiB": 5624,
+      "status": "memory-admission-refused",
+      "coldWorkingSetRatio": null,
+      "input": "universal-ontology/extended",
+      "completedWorkers": 0,
+      "requiredWorkers": 32
+    },
+    {
+      "status": "pending-memory-admission",
+      "coldWorkingSetRatio": null,
+      "input": "universal-ontology/core"
+    },
+    {
+      "status": "memory-admission-refused",
+      "freeRamMiB": 5826,
+      "attempt": "q9-model-build-f01b2ef0-factory-entities-baseline",
+      "coldWorkingSetRatio": null,
+      "input": "factory.entities",
+      "commitHeadroomMiB": 29886
+    },
+    {
+      "status": "pending-exact-candidate",
+      "coldWorkingSetRatio": null,
+      "mode": "candidate",
+      "input": "factory.entities"
+    }
+  ],
+  "artifacts": [
+    {
+      "Algorithm": "SHA256",
+      "Hash": "BF3967012D080053470FD00615D484BEE1BAE1B74C43580716BDF2B95FEAAB2B",
+      "Path": "C:\\Users\\maksy\\AppData\\Local\\OwlAPI\\load-performance-evidence-diagnostics\\q9-model-build-f01b2ef0\\extended-pilot-matrix.json"
+    },
+    {
+      "Algorithm": "SHA256",
+      "Hash": "9A3A72DAA0624DF3EC7EF91D05A6283B35DE41AD977AF906E004CA6D3B6683B4",
+      "Path": "C:\\Users\\maksy\\AppData\\Local\\OwlAPI\\load-performance-evidence-diagnostics\\q9-model-build-f01b2ef0\\extended-pilot-prepare.json"
+    },
+    {
+      "Algorithm": "SHA256",
+      "Hash": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+      "Path": "C:\\Users\\maksy\\AppData\\Local\\OwlAPI\\load-performance-evidence-diagnostics\\q9-model-build-f01b2ef0\\extended-pilot-prepare.stderr.txt"
+    },
+    {
+      "Algorithm": "SHA256",
+      "Hash": "C04E8648D02F33E666F39747B44BA76466F98FD7EF63806AC40C40487C3F977B",
+      "Path": "C:\\Users\\maksy\\AppData\\Local\\OwlAPI\\load-performance-evidence-diagnostics\\q9-model-build-f01b2ef0\\extended-pilot-run.json"
+    },
+    {
+      "Algorithm": "SHA256",
+      "Hash": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+      "Path": "C:\\Users\\maksy\\AppData\\Local\\OwlAPI\\load-performance-evidence-diagnostics\\q9-model-build-f01b2ef0\\extended-pilot-run.stderr.txt"
+    },
+    {
+      "Algorithm": "SHA256",
+      "Hash": "CF45C8F6EF0F7D2CDED7925B973CB1DA2E949685F82BC008435E0C1CE930E23C",
+      "Path": "C:\\Users\\maksy\\AppData\\Local\\OwlAPI\\load-performance-evidence-diagnostics\\q9-model-build-f01b2ef0\\extended-pilot-verify.json"
+    },
+    {
+      "Algorithm": "SHA256",
+      "Hash": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+      "Path": "C:\\Users\\maksy\\AppData\\Local\\OwlAPI\\load-performance-evidence-diagnostics\\q9-model-build-f01b2ef0\\extended-pilot-verify.stderr.txt"
+    },
+    {
+      "Algorithm": "SHA256",
+      "Hash": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+      "Path": "C:\\Users\\maksy\\AppData\\Local\\OwlAPI\\load-performance-evidence-diagnostics\\q9-model-build-f01b2ef0\\factory-entities-baseline-run.json"
+    },
+    {
+      "Algorithm": "SHA256",
+      "Hash": "0F85235869E5EF7796522A0CFBFEDDCE412AB9F38CDB3ACB92AC364AC2E558CD",
+      "Path": "C:\\Users\\maksy\\AppData\\Local\\OwlAPI\\load-performance-evidence-diagnostics\\q9-model-build-f01b2ef0\\factory-entities-baseline-run.stderr.txt"
+    }
+  ]
+}

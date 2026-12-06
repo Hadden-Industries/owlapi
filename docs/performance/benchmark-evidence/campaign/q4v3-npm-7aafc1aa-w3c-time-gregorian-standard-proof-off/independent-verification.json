@@ -1,0 +1,67 @@
+{
+  "action": "verify",
+  "cases": [
+    {
+      "caseId": "27b1358c17a82abeb3fa9385051ce3cb72f09e86a3de21e35a6c4b8d590eeffd",
+      "input": "w3c-time-gregorian",
+      "measures": {
+        "behavior": "observed",
+        "performance": "qualified",
+        "structure": "match"
+      },
+      "offline": true,
+      "status": "passed"
+    }
+  ],
+  "executionId": "53008fade0cb34676de5bc17cfaf4e520a148ccd267886ed87e0347194b6388a",
+  "measurement": {
+    "backgroundActivity": {
+      "complete": true,
+      "coveredIntervals": 10,
+      "intervals": 10,
+      "limit": "off",
+      "meanCorePercent": 144.226058780607,
+      "peakCorePercent": 274.059734922034
+    },
+    "completedWorkers": 12,
+    "hostEvidenceSha256": "5fcfd24a240e3be86338680ce28b5d2d99e82606dc336d444ac05e3691032118",
+    "missing": [],
+    "observedWorkers": 12,
+    "plannedWorkers": 12,
+    "processor": {
+      "appliedMask": "0xffff",
+      "availableLogicalProcessors": 16,
+      "classification": "performance-only",
+      "coreClasses": [
+        {
+          "coreCount": 8,
+          "efficiencyClass": 0,
+          "logicalProcessors": 8,
+          "mask": "0xff0000"
+        },
+        {
+          "coreCount": 8,
+          "efficiencyClass": 1,
+          "logicalProcessors": 16,
+          "mask": "0xffff"
+        }
+      ],
+      "smt": true,
+      "totalLogicalProcessors": 24
+    },
+    "reasons": [],
+    "status": "timing-review"
+  },
+  "peakWorkingSet": {
+    "27b1358c17a82abeb3fa9385051ce3cb72f09e86a3de21e35a6c4b8d590eeffd": {
+      "budgetSha256": "1592ffefff0e5a353365f2e8e69791a4ddf04630570475d092c5b46a02832460",
+      "envelope": "standard",
+      "javaPeakBytes": 148692992,
+      "jsPeakBytes": 95000576,
+      "maximumRatio": 2,
+      "ratio": 0.6389041926064679,
+      "status": "within-budget"
+    }
+  },
+  "schemaVersion": 2
+}

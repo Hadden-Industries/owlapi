@@ -1,0 +1,18 @@
+{
+  "commit": "0f36739ccb43a87c50408e1e713382cda09e0b05",
+  "tagObject": "b69525f86970bbd09598143892e42c0beabf1262",
+  "binding": {
+    "gitHead": "0f36739ccb43a87c50408e1e713382cda09e0b05",
+    "version": "6.0.1",
+    "dist.integrity": "sha512-UW4OTIsOtJ5KSXo2Tchi4lhZqu+tlHrOAs4nNti7CrtB53kAZl3/hyrTi6HkMihxdbDM6m2Zc3swc/ZewEe1xw=="
+  },
+  "sourceArchiveSha256": "97b69400570b92cbe803807fe4af84fd8fbce73f673e36a5b2b3621a8042bb31",
+  "sourceSha256": "c4e612fced3f6d72d5cc7d157b875a66502c8114b55281310221b02cb2db050b",
+  "patchSha256": "205b98ee9969ba71398e4caa2607feb651799eca42e5dc7acc94ce11c5504232",
+  "compilerIntegrity": "sha512-XH627E9vkeqhlZFQuL+UsyAXEnibT0kWR2FWONlr4sTjvxyJYnyefgrkyECLzM5NenmKzRAy2rR/OlYLA1HkZw==",
+  "packedSaxesSha256": "7f21d0fa4bf2af7103e53c2611526be15cdc0a70acbfc8aed52a7ee51ba1eeac",
+  "rebuiltBaselineSha256": "7f21d0fa4bf2af7103e53c2611526be15cdc0a70acbfc8aed52a7ee51ba1eeac",
+  "rebuiltVariantSha256": "5df05aa95a380ac1bd4abad6c5ee28a44ea597a602919ad7ac1dbdf2665b64f0",
+  "gitApplyCheck": "passed",
+  "gitReverseApplyCheck": "passed"
+}

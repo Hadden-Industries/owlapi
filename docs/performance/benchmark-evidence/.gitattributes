@@ -1,0 +1,4 @@
+# Preserve the exact prototype patches and their upstream notice.
+diagnostics/q7-owner-readiness-bY3y5B/relative-to-absolute-iri-1.0.9.fast-path.patch -text !eol -whitespace
+diagnostics/saxes-upstream-7d272b0c/saxes-6.0.1-single-attribute.patch -text !eol -whitespace
+licenses/saxes-6.0.1-ISC.txt -text !eol
