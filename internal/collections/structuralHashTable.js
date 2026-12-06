@@ -146,16 +146,13 @@ export class StructuralHashTable {
     }
     const hash = this.#operations.hash(key, processSalt) >>> 0;
     const slot = this.#buckets[this.#find(key, hash)] - 1;
-    this.#rememberSlot(slot);
-    return slot;
-  }
-  #rememberSlot(slot) {
     if (
       this.#operations === ordinary ||
       this.#operations === axiomBodyOperations
     ) {
       this.#recentSlot = slot;
     }
+    return slot;
   }
   valueForCapturedKey(key) {
     return this.#values[this.#lookup(key)];
@@ -170,14 +167,21 @@ export class StructuralHashTable {
   add(value, replace = false) {
     return this.addPrepared(value, this.#operations.key(value), replace);
   }
-  addPrepared(value, key, replace = false) {
-    // A native value can also be its captured key. Reuse its recent slot when
-    // the caller wants to keep the existing representative.
-    const retainNative = !replace && key === value;
+  addPreparedRememberingRecent(value, key) {
     const recent = this.#recentSlot;
-    if (retainNative && recent >= 0 && this.#keyAtSlot(recent) === key) {
+    if (key === value && recent >= 0 && this.#keyAtSlot(recent) === key) {
       return recent - (this.#deleted?.countBefore(recent) ?? 0);
     }
+    const id = this.addPrepared(value, key);
+    if (
+      this.#operations === ordinary ||
+      this.#operations === axiomBodyOperations
+    ) {
+      this.#recentSlot = this.#slotAt(id);
+    }
+    return id;
+  }
+  addPrepared(value, key, replace = false) {
     const hash = this.#operations.hash(key, processSalt) >>> 0;
     let bucket = this.#buckets.length ? this.#find(key, hash) : 0;
     const existing = this.#buckets[bucket];
@@ -190,8 +194,6 @@ export class StructuralHashTable {
         } else {
           (this.#otherKeys ??= new Map()).set(slot, key);
         }
-      } else if (retainNative) {
-        this.#rememberSlot(slot);
       }
       return slot - (this.#deleted?.countBefore(slot) ?? 0);
     }
@@ -213,7 +215,12 @@ export class StructuralHashTable {
     this.#buckets[bucket] = slot + 1;
     // Repeated membership of the just inserted representative needs no hash.
     // Only an ordinal is retained. Public protocol capture still runs first.
-    this.#rememberSlot(slot);
+    if (
+      this.#operations === ordinary ||
+      this.#operations === axiomBodyOperations
+    ) {
+      this.#recentSlot = slot;
+    }
     return id;
   }
   delete(value) {

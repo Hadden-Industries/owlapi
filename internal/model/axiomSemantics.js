@@ -144,12 +144,16 @@ export class StructuralAxiomSet {
     );
   }
 
-  add(axiom) {
+  add(axiom, reuseRecentNative = false) {
     requireAxiom(axiom);
     const key = captureStructuralKey(axiom);
     if (!this.#shared) {
       const oldSize = this.#base.size;
-      if (this.#base.addPrepared(axiom, key) < oldSize) {
+      const id =
+        reuseRecentNative && key === axiom
+          ? this.#base.addPreparedRememberingRecent(axiom, key)
+          : this.#base.addPrepared(axiom, key);
+      if (id < oldSize) {
         return false;
       }
     } else {

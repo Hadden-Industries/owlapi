@@ -302,7 +302,7 @@ class ParseTransaction {
         "toStructuralTuple",
       )?.value === nativeStructuralMethods.toStructuralTuple
     ) {
-      return axioms.add(axiom);
+      return axioms.add(axiom, true);
     }
     if (axioms.has(axiom)) {
       return false;

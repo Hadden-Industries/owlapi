@@ -17,7 +17,7 @@ export class OntologyBuildBuffer {
     return records.get(this).axioms.has(axiom);
   }
 
-  add(axiom) {
+  add(axiom, reuseRecentNative = false) {
     const { axioms, maxAxioms } = records.get(this);
     if (axioms.size >= maxAxioms && !axioms.has(axiom)) {
       throw new ResourceLimitError("The ontology axiom limit was exceeded", {
@@ -25,7 +25,7 @@ export class OntologyBuildBuffer {
         resource: "maxAxioms",
       });
     }
-    return axioms.add(axiom);
+    return axioms.add(axiom, reuseRecentNative);
   }
 
   [Symbol.iterator]() {

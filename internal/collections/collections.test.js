@@ -159,8 +159,8 @@ test("reuses a duplicate native slot with the current insertion ordinal", () => 
   table.add(last);
 
   expect(table.delete(first)).toBe(true);
-  expect(table.add(last)).toBe(1);
-  expect(table.add(last)).toBe(1);
+  expect(table.addPreparedRememberingRecent(last, last)).toBe(1);
+  expect(table.addPreparedRememberingRecent(last, last)).toBe(1);
   const replacement = IRI.create("last");
   expect(table.add(replacement, true)).toBe(1);
   expect([...table.values()]).toEqual([middle, replacement]);
