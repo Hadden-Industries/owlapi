@@ -62,6 +62,8 @@ const sourceFiles = [
   "../comparison-evidence.mjs",
   "../comparison-fixtures.json",
   "../comparison-fixtures.mjs",
+  "../comparison-functional-witness.mjs",
+  "../../../scripts/release-file-utils.mjs",
   "../comparison-oracle.mjs",
   "../comparison-performance.mjs",
   "../comparison-release-evidence.mjs",

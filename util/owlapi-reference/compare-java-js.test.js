@@ -12,6 +12,7 @@ import {
   runComparison,
 } from "./compare-java-js.mjs";
 import { matchingPilotHost } from "./comparison-campaign.mjs";
+import { iceoCorpusWitnessLimit } from "./comparison-functional-witness.mjs";
 
 import {
   bindLinuxBehaviorBaseline,
@@ -86,6 +87,49 @@ import {
   matchesScopedRules,
   observeScopedRules,
 } from "./comparison-scoped-swrl.mjs";
+
+test("the pinned ICEO corpus grants the larger witness only to its Normative v1 cases", () => {
+  const cases = comparisonCases({ suite: "paired-corpus" });
+  const covered = cases.filter(
+    ({ functionalWitnessLimit }) => functionalWitnessLimit !== undefined,
+  );
+  expect(
+    covered.map(({ caseId, definition, functionalWitnessLimit }) => ({
+      caseId,
+      profile: definition.behaviorProfileId,
+      mode: definition.parsingMode,
+      bytes: functionalWitnessLimit,
+    })),
+  ).toEqual([
+    {
+      caseId:
+        "06ce3d9156e894b423935ebfaee2302bf32adb4c33e9e1cde06bd6a6cdea213b",
+      profile: "normative-v1",
+      mode: "compatible",
+      bytes: 128 * 1024 ** 2,
+    },
+    {
+      caseId:
+        "2f06c85120f0ee524bc4f02e3b7d9fbc48e8de7bd4af928cfd138dcf705df2f8",
+      profile: "normative-v1",
+      mode: "strict",
+      bytes: 128 * 1024 ** 2,
+    },
+  ]);
+  const [{ definition, input }] = covered;
+  expect(
+    iceoCorpusWitnessLimit({ ...input, sha256: "0".repeat(64) }, definition),
+  ).toBeUndefined();
+  expect(
+    iceoCorpusWitnessLimit(input, { ...definition, imports: [input] }),
+  ).toBeUndefined();
+  const [outsideCorpus] = comparisonCases({
+    input: ["obo-iceo"],
+    profile: "normative-v1",
+    parsingMode: "compatible",
+  });
+  expect(outsideCorpus).not.toHaveProperty("functionalWitnessLimit");
+});
 
 test("native host, worker roster and collector gaps govern timing eligibility", () => {
   const executionId = "checked-attempt";

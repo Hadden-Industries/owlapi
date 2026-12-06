@@ -150,6 +150,8 @@ const comparisonInputs = [
   "./comparison-rdfxml-expansion.mjs",
   "./ExpandRdfXmlEntities.java",
   "./run-comparison-js.mjs",
+  "./comparison-functional-witness.mjs",
+  "../../scripts/release-file-utils.mjs",
   "./comparison-evidence.mjs",
   "./comparison-fixtures.mjs",
   "./comparison-fixtures.json",
@@ -1314,7 +1316,7 @@ async function observeCase(
   measurements,
   executionId,
 ) {
-  const { caseId, definition } = entry;
+  const { caseId, definition, functionalWitnessLimit } = entry;
   const compareLoadedDocuments =
     (definition.originalRdfXml ||
       definition.compareMappedModels ||
@@ -1346,6 +1348,9 @@ async function observeCase(
     input: entry.input.id,
     ...(definition.expectedScopedRules ? { observeScopedRules: true } : {}),
     compareStructure,
+    ...(compareStructure && functionalWitnessLimit !== undefined
+      ? { functionalWitnessLimit }
+      : {}),
     ...(compareLoadedDocuments ? { compareLoadedDocuments } : {}),
     scenario: definition.scenario,
     packageDirectory: environment.packageDirectory,
@@ -2328,7 +2333,7 @@ async function verifyComparison(entries, measurements, options) {
   if (byId.size !== entries.length)
     throw new Error("Duplicate comparison receipt");
   const cases = [];
-  for (const { caseId, definition, input } of entries) {
+  for (const { caseId, definition, input, functionalWitnessLimit } of entries) {
     try {
       const row = byId.get(caseId);
       if (!row || row.input !== input.id)
@@ -2456,6 +2461,20 @@ async function verifyComparison(entries, measurements, options) {
             "Engine load summary differs from its worker observation",
           );
       }
+      const expectedWitnessLimit =
+        js.load.status === "completed" &&
+        (measurements.includes("structure") ||
+          measurements.includes("performance"))
+          ? functionalWitnessLimit
+          : undefined;
+      if (
+        js.functional?.maxOutputBytes !== expectedWitnessLimit ||
+        (expectedWitnessLimit !== undefined &&
+          js.functional?.artifact?.byteLength > expectedWitnessLimit)
+      )
+        throw Error(
+          "The Functional witness differs from the corpus output allowance",
+        );
       await verifyWorkerArtifacts(caseDirectory, js, native);
       const performance = measurements.includes("performance")
         ? await readEvidence(

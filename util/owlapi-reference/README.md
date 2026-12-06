@@ -65,6 +65,9 @@ Its JavaScript transport can be selected with `--source-transport lazy-stream` o
 Automatic transport records the actual root and import choices.
 Independent verification checks the outer interval, nested manager interval and source timing through failures.
 
+The two pinned ICEO Normative v1 direct-load cases use a 128 MiB Functional Syntax witness allowance in the paired corpus.
+The worker writes this witness after loading for Java structural verification.
+
 The explicit paired-corpus inputs `syntax-manchester` and `syntax-jsonld` exercise first-party controls.
 Select `syntax-obo-xco` with `--measure behavior` for native Java loading and the JavaScript parser refusal on the pinned OBO publisher original.
 `--campaign DIRECTORY` selects another ignored workspace.

@@ -4,6 +4,7 @@ import {
   generatedFixture,
 } from "./comparison-fixtures.mjs";
 import { comparisonIdentity, sha256 } from "./comparison-evidence.mjs";
+import { iceoCorpusWitnessLimit } from "./comparison-functional-witness.mjs";
 import { scopedRuleExpectation } from "./comparison-scoped-swrl.mjs";
 import { oracleVersion, pinnedSourceOracle } from "./comparison-oracle.mjs";
 import { configurationComparisonCases } from "./comparison-configuration.mjs";
@@ -869,11 +870,17 @@ export function comparisonCases(request, catalogue = comparisonCatalogue) {
             : {}),
           ...profile,
         };
+        const functionalWitnessLimit = pairedCorpus
+          ? iceoCorpusWitnessLimit(input, definition)
+          : undefined;
         return {
           caseId: comparisonIdentity(definition),
           definition,
           input,
           imports,
+          ...(functionalWitnessLimit === undefined
+            ? {}
+            : { functionalWitnessLimit }),
           ...(expansion ? { originalRdfXml: expansion.original } : {}),
         };
       }),

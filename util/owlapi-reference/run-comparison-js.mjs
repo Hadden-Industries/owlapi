@@ -5,6 +5,10 @@ import { readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { comparisonSyntaxes } from "./comparison-fixtures.mjs";
 import {
+  createFunctionalWitnessWriter,
+  iceoCorpusWitnessLimit,
+} from "./comparison-functional-witness.mjs";
+import {
   comparisonStageFailure as failure,
   publishComparisonChunks,
   publishComparisonFile,
@@ -71,7 +75,7 @@ function cgmesWitnesses(ontology, input) {
 
 async function storeModel(
   api,
-  manager,
+  writer,
   ontology,
   format,
   name,
@@ -84,7 +88,7 @@ async function storeModel(
       artifact = await publishComparisonChunks(directory, name, chunks);
     });
     try {
-      await manager.saveOntology(
+      await writer.saveOntology(
         ontology,
         api.OWLDocumentFormats[format],
         target,
@@ -96,11 +100,7 @@ async function storeModel(
   }
   const target = new api.StringDocumentTarget();
   try {
-    await manager.saveOntology(
-      ontology,
-      api.OWLDocumentFormats[format],
-      target,
-    );
+    await writer.saveOntology(ontology, api.OWLDocumentFormats[format], target);
   } catch (error) {
     const prefix = target.toString();
     return {
@@ -1021,15 +1021,35 @@ async function observe(request, directory) {
         directory,
       );
     }
+    const limit = request.functionalWitnessLimit;
+    let writer = manager;
+    if (limit !== undefined) {
+      if (
+        request.input !== request.document.id ||
+        limit !== iceoCorpusWitnessLimit(request.document, request)
+      )
+        throw Error(
+          "The requested output limit is outside the ICEO corpus case",
+        );
+      writer = await createFunctionalWitnessWriter(
+        request.packageDirectory,
+        manager,
+        limit,
+      );
+      if (writer.maxOutputBytes !== limit)
+        throw Error("The ICEO witness writer did not use the corpus allowance");
+    }
     result.functional = await storeModel(
       api,
-      manager,
+      writer,
       ontology,
       "FUNCTIONAL",
       "js-model.ofn",
       directory,
       usesByteStream(request.document),
     );
+    if (limit !== undefined)
+      result.functional.maxOutputBytes = writer.maxOutputBytes;
   }
   return result;
 }
