@@ -333,7 +333,10 @@ The coverage record is `structural-rechecks-pcXRTQ/reification-key-coverage.json
 
 ### Guarded measurements
 
-The first standard-envelope control was refused at physical-memory admission with 7,008 MiB available against 10,240 MiB required for the Windows Job and reserve.
+The first standard-envelope UO Extended control was refused at physical-memory admission with 7,008 MiB available against 10,240 MiB required for the Windows Job and reserve.
+The UO Core standard-envelope control was also refused at physical-memory admission.
+Neither run started a worker.
+The initial transcript is `primary-results.jsonl` in the same diagnostics directory at SHA-256 `4b2f01244938564b04ea20203e1744fdb1acc8a56634007d0918193c7a246955`.
 The completed paired runs used the constrained-host envelope with 384 MiB heaps, performance-core mask `0xffff` and the predeclared `off` activity setting.
 All rows below independently matched structure and completed their planned workers.
 
@@ -347,9 +350,13 @@ All rows below independently matched structure and completed their planned worke
 
 The first three rows isolate individual changes, and each of those warm intervals includes equality.
 The intermediate package digests are `b8183ffd22bec08b700d5d671a22d6bdc65dbd8218a6802ade256dba11c59097` for `ab867764` and `de9a3f3b21557ebabe43f2c02c95336c3e433a3d9da7c965651759ed5bb68643` for `8c1bb6ab`.
+The token-only UO Core pilot requested 22 blocks against the prespecified cap of 20, and its cross-engine control was refused at physical-memory admission.
 The cumulative JS/JS Extended pilot requested 55 blocks against the prespecified cap of 20.
 The cumulative Core pilot and the final Extended JS/Java pilot did not settle on a warm-up count.
 The two final rows are descriptive four-block controls, with cold working-set ratios below the 2.00× budget.
+The earlier four-block Extended control with the same package and envelope measured 2.096× Java (95% interval 1.832–2.398) and a 0.558× cold working-set ratio.
+All 24 workers completed and all 33 background intervals were covered.
+The `final-constrained-jFpgB0/primary-results.jsonl` transcript identifies this run as `q8-final-constrained-universal-ontology-extended-js-java-control-97d3bd81d65a`.
 The reification change is retained for the demonstrated lookup reduction and compatible results.
 
 All monitored background CPU intervals for the five comparisons were covered.
@@ -426,6 +433,14 @@ The upstream patch candidate for `relative-to-absolute-iri@1.0.9` skips dot-segm
 The retained `relative-to-absolute-iri-1.0.9.fast-path.patch` in `q7-owner-readiness-bY3y5B` has SHA-256 `0df64d050e1c452e5a3530a838548eb02bc72cbd780b192556864205ac79230f`.
 The original resolver replay matched outputs for 175,679 captured calls and the synthetic path and resolver cases.
 
+Replaying the captured resolver calls in isolation gave prototype-to-stock median time ratios of 0.169 for UO Extended, 0.206 for UO Core and 0.201 for ICEO.
+The replay receipt is `q7-owner-readiness-bY3y5B/resolver-replay-v4/summary.json` at SHA-256 `7d5d5dc107a6fe8587baf8f594a3bb53388ec150b74c04fad09abaf8ec4add41` under the OwlAPI load diagnostics root.
+
+An earlier whole-load diagnostic substituted the resolver in-process on the `3e55c424` installation with tarball SHA-256 `9b87ff7554d7d3558b7650968bbc4e783ebc5a905fdc0e8b495dca01207a5eda`.
+The Java-compatible UO Extended run used six alternating blocks with fresh 2,048 MiB Node workers, two warm-ups and five timed source-through-load observations per worker outside the reserved Job.
+Its median prototype-to-control block ratio was 0.913 (observed range 0.873–0.951).
+The timing receipt is `q7-owner-readiness-bY3y5B/uo-extended-loader-diagnostic/summary.json` at SHA-256 `b555aecc22a752e9d9dae9035904287c09b0c7fbec72538ed9a6cf3b83712765`.
+
 On the updated packed OwlAPI, Java-compatible load results, Functional Syntax witnesses and available direct-document models agreed across both arms for UO Extended, UO Core and ICEO, with zero network attempts.
 The timing replay substituted the resolver in-process and measured eight alternating blocks per primary workload on performance cores, with 384 MiB Node heaps, two warm-ups and five source-through-load samples per worker.
 The median prototype-to-control block ratio was 0.981 for UO Extended (observed range 0.951–1.034) and 0.929 for UO Core (0.864–0.997).
@@ -493,8 +508,14 @@ The UO Extended baseline pilot and the `factory.entities` baseline run refused a
 The UO pilot declared background activity `off`, and neither attempt started a worker.
 The refusal index is `q9-model-build-f01b2ef0/baseline-matrix.json` under the OwlAPI load diagnostics root at SHA-256 `179d669654c101868e71bed1a8e7faab921215a1518c50a912407a4aa39f4f0e`.
 
-Two packed diagnostic replays showed higher median UO Core times with the earlier general recent-slot check in `120e0086`.
-The median ratio was 1.053 against `bb0d6403` (observed range 0.938–1.103) and 1.052 against `c59f65ec` (0.910–1.077).
+Two packed diagnostic replays compared the earlier general recent-slot check in `120e0086` with the starting and intermediate packages.
+
+| Comparator | UO Extended median ratio (observed range) | UO Core median ratio (observed range) |
+| ---------- | ----------------------------------------: | ------------------------------------: |
+| `bb0d6403` |                       1.004 (0.923–1.039) |                   1.053 (0.938–1.103) |
+| `c59f65ec` |                       1.010 (0.896–1.087) |                   1.052 (0.910–1.077) |
+
+Both comparisons recorded higher median UO Core times.
 The follow-up confined the check to the direct-parser insertion route and restored the ordinary table insertion body used by the RDF path.
 The raw records are `packed-ab-diagnostic/summary.json` at SHA-256 `196ad1e50108ee4ee0cc676aba7f55a474f5130e67bb3c6fe01847a2a8c08f15` and `table-only-packed-diagnostic/summary.json` at SHA-256 `640b2995c5e7146136caaed095d32ea828fd9ab3cefe904165c717ef5d674fc6` in `q9-model-build-U8oCdQ`.
 
@@ -503,13 +524,18 @@ Each primary workload ran eight alternating blocks with fresh 384 MiB Node worke
 The scoped-to-starting median block ratio was 1.013 for UO Extended (observed range 0.927–1.084) and 0.982 for UO Core (0.936–1.078).
 The diagnostic block observations are in `scoped-packed-diagnostic/summary.json` at SHA-256 `0cbf0ffb8a7b0ebd8871245ab7cbda46c73b93c82fc754f72f5f5f043d86c161` in the same directory.
 
-The separate Functional Syntax replay compared the starting and final scoped packages on the same resident input with 4,096 unique axioms.
-With eight alternating blocks, two warm-ups and five timed loads per arm, the median candidate-to-starting block ratio was 0.989 (observed range 0.914–1.074).
-The pooled sample medians were 16.744 ms for the starting package and 16.805 ms for the scoped package.
-The 16 fresh workers used the Java-compatible profile, 384 MiB Node heaps and performance-core affinity.
-The ordered models matched across separate model-check workers.
-The resident-input timing is diagnostic.
-Its record is `q9-admission-counts-1796572906067-packed-timing-fd2ea61b/timing.json` in the same diagnostics root at SHA-256 `a87cfaf89842a413c44232398c75fe3abe8746c38654ec6fbe9959df87a6b924`.
+The Functional Syntax diagnostics compared two packed candidates with `bb0d6403` on the same resident input with 4,096 unique axioms.
+Each replay used 16 fresh workers in eight alternating blocks, with two warm-ups and five timed loads per worker.
+The workers used the Java-compatible profile, 384 MiB Node heaps and performance-core affinity.
+The ordered models matched across separate model-check workers in both replays.
+
+| Candidate                               | Median candidate-to-starting block ratio (observed range) | Pooled median, starting / candidate |
+| --------------------------------------- | --------------------------------------------------------: | ----------------------------------: |
+| General recent-slot check at `120e0086` |                                       0.950 (0.900–1.051) |                  17.671 / 17.048 ms |
+| Scoped recent-slot check at `fd2ea61b`  |                                       0.989 (0.914–1.074) |                  16.744 / 16.805 ms |
+
+The general check’s receipt is `q9-admission-counts-1796572906067-packed-timing/timing.json` at SHA-256 `83b6a716a5a40945e0a753c8f8fe50b7b0626a3897a4525bbdf6743d3e555d09`.
+The scoped check’s receipt is `q9-admission-counts-1796572906067-packed-timing-fd2ea61b/timing.json` at SHA-256 `a87cfaf89842a413c44232398c75fe3abe8746c38654ec6fbe9959df87a6b924`.
 
 The final package matched released Java for both UO roots in Java-compatible mode and all four ICEO configurations.
 Manchester, JSON-LD and GoodRelations matched in both profiles and parsing modes.
