@@ -297,7 +297,7 @@ The source-through-load clock, host evidence, compatibility checks and applicabl
 ## Follow-on load optimizations
 
 The follow-on package was packed from signed commit `bb0d640307594488330c9992b4c131a616bb5c29` at SHA-256 `9dd74c59e666f540739b77a8e3e99057a7346686ea94514541c508abf7d42bdd`.
-The optimization baseline uses the retained `998ef9e3` package identified above.
+The cumulative diagnostic replay uses the retained `998ef9e3` package identified above.
 
 - The shared XML tokenizer now slices complete markup directly and keeps fragment arrays for tokens that cross decoded chunks.
 - RDF/XML preparation reuses emitted text for marker detection and expanded-byte accounting whenever the authored text agrees.
@@ -313,30 +313,56 @@ The token transcripts, pending counts, prepared bytes, literal traces and metada
 | UO Core RDF/XML documents     |                                    32,734 → 24 |                                86 → 43 |
 | ICEO                          |                                  892,107 → 369 |                            1,142 → 571 |
 
-The token and preparation proofs are `token-fragments-v2.json` and `preparation-joins-v2.json` in the local `q8-xml-token-chunks-RCsfdW` diagnostics directory.
+The token probe compared source revisions `bb8c8b14` and `ab867764`.
+Its proof is `token-fragments-v2.json` at SHA-256 `958ad92cf4ca16b52de162894377552cb63cc93757fd687ad7813cd17db1a2ad` in the local `q8-xml-token-chunks-RCsfdW` diagnostics directory.
+The preparation probe compared source revisions `ab867764` and `0cfeec47`, preceding the release of the fallback reference in `bb0d6403`.
+Its proof is `preparation-joins-v2.json` at SHA-256 `7fb1db990f4d7bd266ace2cf574e6c9ddeeb66742a8a0e3e2389c6d7dada5e1a` in the same directory.
 The preparation proof also records a content entity that expands to several unchanged tokens and uses two joins where the baseline used four.
 V8 coverage on the installed packages records reification-key calls falling from 19,012 to 4,294 for UO Extended and from 13,936 to 3,297 for UO Core.
 Both produced the same axiom counts and independently matched Java on either side of the change.
-The coverage record is `structural-rechecks-pcXRTQ/reification-key-coverage.json` in the same diagnostics directory.
+The coverage record is `structural-rechecks-pcXRTQ/reification-key-coverage.json` at SHA-256 `186080a6b27c8cf7820d4acaaafb051e47deeeb517af10c389f934325e29fdc0` in the same diagnostics directory.
 
 ### Guarded measurements
 
-The standard envelope’s Windows Job was refused at physical-memory admission.
-The completed paired runs used the constrained-host envelope and its 384 MiB heaps with the predeclared `off` activity setting.
+The first standard-envelope control was refused at physical-memory admission with 7,008 MiB available against 10,240 MiB required for the Windows Job and reserve.
+The completed paired runs used the constrained-host envelope with 384 MiB heaps, performance-core mask `0xffff` and the predeclared `off` activity setting.
 All rows below independently matched structure and completed their planned workers.
 
-| Change and warm workload          | Optimized / starting JS ratio and 95% interval | Completed workers | Cold candidate JS / Java peak working set |
-| --------------------------------- | ---------------------------------------------- | ----------------: | ----------------------------------------: |
-| Token slices, UO Extended         | 0.968 (0.923–1.014)                            |                28 |                                    0.550× |
-| Prepared chunk reuse, UO Extended | 0.984 (0.951–1.018)                            |                44 |                                    0.575× |
-| Prepared chunk reuse, UO Core     | 0.994 (0.983–1.005)                            |                48 |                                    0.475× |
+| Change and warm workload          | Candidate / comparator  | Warm ratio and 95% interval | Completed workers | Cold candidate JS / Java peak working set |
+| --------------------------------- | ----------------------- | --------------------------: | ----------------: | ----------------------------------------: |
+| Token slices, UO Extended         | `ab867764` / `998ef9e3` |         0.968 (0.923–1.014) |                28 |                                    0.550× |
+| Prepared chunk reuse, UO Extended | `8c1bb6ab` / `ab867764` |         0.984 (0.951–1.018) |                44 |                                    0.575× |
+| Prepared chunk reuse, UO Core     | `8c1bb6ab` / `ab867764` |         0.994 (0.983–1.005) |                48 |                                    0.475× |
+| Final UO Extended control         | `bb0d6403` / Java 5.5.1 |         2.045 (1.942–2.154) |                24 |                                    0.546× |
+| Final UO Core control             | `bb0d6403` / Java 5.5.1 |         2.251 (2.036–2.489) |                24 |                                    0.480× |
 
-Each warm interval includes equality.
+The first three rows isolate individual changes, and each of those warm intervals includes equality.
+The intermediate package digests are `b8183ffd22bec08b700d5d671a22d6bdc65dbd8218a6802ade256dba11c59097` for `ab867764` and `de9a3f3b21557ebabe43f2c02c95336c3e433a3d9da7c965651759ed5bb68643` for `8c1bb6ab`.
 The cumulative JS/JS Extended pilot requested 55 blocks against the prespecified cap of 20.
 The cumulative Core pilot and the final Extended JS/Java pilot did not settle on a warm-up count.
-The final descriptive four-block controls measured 2.045× Java (1.942–2.154) for Extended and 2.251× (2.036–2.489) for Core.
-Both controls matched structure, completed all 24 workers and met the cold working-set budget.
-The guarded records are `primary-results.jsonl` in the `paired-constrained-ou4J6w`, `prepared-chunks-constrained-adQ383` and `final-constrained-jFpgB0` subdirectories of the same diagnostics directory.
+The two final rows are descriptive four-block controls, with cold working-set ratios below the 2.00× budget.
+The reification change is retained for the demonstrated lookup reduction and compatible results.
+
+All monitored background CPU intervals for the five comparisons were covered.
+CPU percentages are shares of one core summed across the monitored background activity.
+
+| Comparison                        | Covered intervals | Mean background CPU | Peak background CPU | Minimum available RAM |
+| --------------------------------- | ----------------: | ------------------: | ------------------: | --------------------: |
+| Token slices, UO Extended         |           60 / 60 |               47.1% |              397.6% |             6,762 MiB |
+| Prepared chunk reuse, UO Extended |         114 / 114 |               59.5% |              694.4% |             6,733 MiB |
+| Prepared chunk reuse, UO Core     |         103 / 103 |               43.7% |              335.8% |             6,912 MiB |
+| Final UO Extended control         |           33 / 33 |               44.8% |              105.5% |             7,426 MiB |
+| Final UO Core control             |           30 / 30 |               59.2% |              203.4% |             7,200 MiB |
+
+The `final-verification-MJz4DO/guarded-evidence-index.json` record binds each comparison to its native attempt, host observations and independent verification.
+Its SHA-256 is `107cdf4599e94c915aa91a96d57002201ab6247ece4c8547f54ec54c4c1db624` in the same diagnostics directory.
+The guarded transcripts are retained there with these SHA-256 values.
+
+| Guarded transcript                                         | SHA-256                                                            |
+| ---------------------------------------------------------- | ------------------------------------------------------------------ |
+| `paired-constrained-ou4J6w/primary-results.jsonl`          | `d29377ff74c6ea41e0cc370cbbe0e2650612e7c2952ff34d411e2da5e55f10d7` |
+| `prepared-chunks-constrained-adQ383/primary-results.jsonl` | `8b96272cdf2a5338a50f02025dc8571aa0998932e7ee28e07311c0e9cf379591` |
+| `final-constrained-jFpgB0/primary-results.jsonl`           | `a3bb0751a4b7ff2c02384448bfcf7de82d06833386acf2314551720665930d1c` |
 
 ### Diagnostic packed comparisons
 
@@ -354,14 +380,18 @@ The full block observations are in `packed-ab-diagnostic/summary.json` at SHA-25
 
 ### Packed model and consumer checks
 
-The final package matched the Java structures for UO Extended, UO Core, Manchester and JSON-LD.
+The final package matched the Java structures for UO Extended, UO Core, Manchester, JSON-LD and GoodRelations in both profiles and parsing modes.
+Gregorian matched Java in both compatible cases.
+Its two strict cases returned the same `UNSUPPORTED_CONSTRUCT` refusals as the retained baseline.
+The `final-matrix-JvCJ5n/structural-results.jsonl` record lists all 24 configurations, their native attempt IDs and independent verification digests at SHA-256 `0aa7888f6036758208057dd5afa04c3732e18c18f59dd22487c3318a4108ba49` in the same diagnostics directory.
 All four ICEO configurations matched again under the constrained envelope after the standard ICEO Job was refused for available memory.
 The combined ICEO structural verification is `q8-structure-optimized-iceo-e3ca134df266` at SHA-256 `9a73c3b8ee40dbd13250ba2d6eafe6a15f03fd437ce1cbab35d7b2e4fec93e2a`.
 The 128 MiB Functional witness allowance was used by the two pinned Normative v1 ICEO cases.
 
 The same tarball passed seven offline tests when installed as `@hadden-industries/owlapi`.
 It also passed nine real-browser checks across Chromium, Firefox and WebKit for the bundler, worker and native import-map paths, using all 39 reviewed provider files.
-The receipts are `scoped-consumer-OHFvZc/local-scoped-verification.json` and `browser-optimizer-JUvriB/browser-proof.json` in the same diagnostics directory.
+The scoped receipt is `scoped-consumer-OHFvZc/local-scoped-verification.json` at SHA-256 `831c374ca73fdec4be7be9020cf3f168bcf5e912c58c253ae1825b4df94b3bd6` in the same diagnostics directory.
+The browser receipt is `browser-optimizer-JUvriB/browser-proof.json` at SHA-256 `69c25ab35906e4e5feaaf0e239b7ebb7b21ea466f568c5b3d9f4934921416fcc` in the same directory.
 
 ### Attribution after the first-party changes
 
