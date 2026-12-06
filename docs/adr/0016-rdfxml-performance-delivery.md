@@ -51,3 +51,16 @@ Require matching offline models for UO Extended, UO Core and ICEO.
 Run the unchanged W3C RDF/XML conformance suite for expected graphs and required parser refusals, alongside the differential, package-boundary and browser suites.
 [RDF/XML conformance tests](../../internal/parsing/rdfxml/rdfXml.conformance.test.js) Prepare rights and notices against the exact release bytes.
 The owner selects the delivery route once those results are available.
+
+## Resolver prototype evidence
+
+A local patch to the upstream `relative-to-absolute-iri@1.0.9` source skips dot-segment removal for absolute paths without `/.`.
+It matched the existing resolver’s outputs on captured calls from UO Extended, UO Core and ICEO.
+The updated packed OwlAPI also produced matching model witnesses on all three Java-compatible loads with the existing resolver and the in-process prototype.
+The median warm-load ratio in the diagnostic replay corresponds to 1.9% lower time on UO Extended and 7.1% lower time on UO Core.
+The Extended range included a slower block.
+[Optimized package and resolver evidence](../performance/ontology-load-qualification.md#iri-resolver-prototype)
+
+The pinned upstream release remains the proposed route for this patch.
+The owner can assess a scoped fork if a verified gain warrants it and an upstream release cannot meet the desired delivery window.
+The diagnostic result supports proceeding with the upstream prototype and calibrating a comparison on released package bytes before adoption.

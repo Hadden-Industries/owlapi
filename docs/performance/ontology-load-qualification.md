@@ -293,3 +293,103 @@ The checked report renders at HTML SHA-256 `a4c934886d3284c34334535fec70bf8f8f67
 
 Only the release owner binds an accepted disposition to the exact candidate tarball.
 The source-through-load clock, host evidence, compatibility checks and applicable budgets are separate inputs to that decision.
+
+## Follow-on load optimizations
+
+The follow-on package was packed from signed commit `bb0d640307594488330c9992b4c131a616bb5c29` at SHA-256 `9dd74c59e666f540739b77a8e3e99057a7346686ea94514541c508abf7d42bdd`.
+The optimization baseline uses the retained `998ef9e3` package identified above.
+
+- The shared XML tokenizer now slices complete markup directly and keeps fragment arrays for tokens that cross decoded chunks.
+- RDF/XML preparation reuses emitted text for marker detection and expanded-byte accounting whenever the authored text agrees.
+  It keeps a separate authored prefix for root wrapping and `parseType` normalization and releases those fragments before yielding the provider chunk.
+- RDF reconstruction tracks predicates represented by axiom reifications and skips composite-key lookups for unrelated predicates.
+
+The executed-work probes read the pinned RDF/XML inputs with the same decoded chunk boundaries before and after each change.
+The token transcripts, pending counts, prepared bytes, literal traces and metadata matched across both arms.
+
+| Workload                      | Markup fragment arrays and joins per operation | Stream-preparation joins per operation |
+| ----------------------------- | ---------------------------------------------: | -------------------------------------: |
+| UO Extended RDF/XML documents |                                    43,538 → 31 |                               112 → 56 |
+| UO Core RDF/XML documents     |                                    32,734 → 24 |                                86 → 43 |
+| ICEO                          |                                  892,107 → 369 |                            1,142 → 571 |
+
+The token and preparation proofs are `token-fragments-v2.json` and `preparation-joins-v2.json` in the local `q8-xml-token-chunks-RCsfdW` diagnostics directory.
+The preparation proof also records a content entity that expands to several unchanged tokens and uses two joins where the baseline used four.
+V8 coverage on the installed packages records reification-key calls falling from 19,012 to 4,294 for UO Extended and from 13,936 to 3,297 for UO Core.
+Both produced the same axiom counts and independently matched Java on either side of the change.
+The coverage record is `structural-rechecks-pcXRTQ/reification-key-coverage.json` in the same diagnostics directory.
+
+### Guarded measurements
+
+The standard envelope’s Windows Job was refused at physical-memory admission.
+The completed paired runs used the constrained-host envelope and its 384 MiB heaps with the predeclared `off` activity setting.
+All rows below independently matched structure and completed their planned workers.
+
+| Change and warm workload          | Optimized / starting JS ratio and 95% interval | Completed workers | Cold candidate JS / Java peak working set |
+| --------------------------------- | ---------------------------------------------- | ----------------: | ----------------------------------------: |
+| Token slices, UO Extended         | 0.968 (0.923–1.014)                            |                28 |                                    0.550× |
+| Prepared chunk reuse, UO Extended | 0.984 (0.951–1.018)                            |                44 |                                    0.575× |
+| Prepared chunk reuse, UO Core     | 0.994 (0.983–1.005)                            |                48 |                                    0.475× |
+
+Each warm interval includes equality.
+The cumulative JS/JS Extended pilot requested 55 blocks against the prespecified cap of 20.
+The cumulative Core pilot and the final Extended JS/Java pilot did not settle on a warm-up count.
+The final descriptive four-block controls measured 2.045× Java (1.942–2.154) for Extended and 2.251× (2.036–2.489) for Core.
+Both controls matched structure, completed all 24 workers and met the cold working-set budget.
+The guarded records are `primary-results.jsonl` in the `paired-constrained-ou4J6w`, `prepared-chunks-constrained-adQ383` and `final-constrained-jFpgB0` subdirectories of the same diagnostics directory.
+
+### Diagnostic packed comparisons
+
+The separate JavaScript-only replay compared the original and final packed packages on performance cores.
+It used eight alternating A/B and B/A blocks per input, fresh workers, two warm-ups and five source-through-load samples per worker.
+The ratios below are medians and ranges of the observed block ratios.
+
+| Workload    | Median optimized / starting JS ratio | Observed ratio range |
+| ----------- | -----------------------------------: | -------------------: |
+| UO Extended |                                0.953 |          0.875–1.018 |
+| UO Core     |                                0.968 |          0.917–0.989 |
+
+These are diagnostic measurements outside the reserved Windows Job.
+The full block observations are in `packed-ab-diagnostic/summary.json` at SHA-256 `37e13ad957bd4c6e5074943f08735ebd78e1dc263ce380487beaa62ee57677cf` in the same diagnostics directory.
+
+### Packed model and consumer checks
+
+The final package matched the Java structures for UO Extended, UO Core, Manchester and JSON-LD.
+All four ICEO configurations matched again under the constrained envelope after the standard ICEO Job was refused for available memory.
+The combined ICEO structural verification is `q8-structure-optimized-iceo-e3ca134df266` at SHA-256 `9a73c3b8ee40dbd13250ba2d6eafe6a15f03fd437ce1cbab35d7b2e4fec93e2a`.
+The 128 MiB Functional witness allowance was used by the two pinned Normative v1 ICEO cases.
+
+The same tarball passed seven offline tests when installed as `@hadden-industries/owlapi`.
+It also passed nine real-browser checks across Chromium, Firefox and WebKit for the bundler, worker and native import-map paths, using all 39 reviewed provider files.
+The receipts are `scoped-consumer-OHFvZc/local-scoped-verification.json` and `browser-optimizer-JUvriB/browser-proof.json` in the same diagnostics directory.
+
+### Attribution after the first-party changes
+
+The final packed OwlAPI was profiled again with the same mapped inputs and compatible parsing mode in both behavior profiles.
+UO Extended and Core used four profiled operations per profile, and ICEO used one.
+All six profiled runs matched their uninstrumented closure controls with zero network attempts and the same ICEO-specific witness policy as before.
+
+The samples below cover the RDF/XML parser, saxes and xmlchars, the two IRI libraries, and the parser’s stream implementation.
+
+| Workload    | Java-compatible JavaScript | Normative v1 JavaScript |
+| ----------- | -------------------------: | ----------------------: |
+| UO Extended |          231 / 833 (27.7%) |       229 / 955 (24.0%) |
+| UO Core     |          186 / 625 (29.8%) |       188 / 730 (25.8%) |
+| ICEO        |        679 / 2,784 (24.4%) |     663 / 3,542 (18.7%) |
+
+The resolver itself accounted for 53 of the 833 UO Extended Java-compatible samples, and saxes for 106.
+The profile record is `optimized-profile-z1IOtr/summary.json` in the same diagnostics directory at SHA-256 `7526b8ca366085d9da3e19a19bd44bcd9069e22d28baf51a33f8fb3e107a8633`.
+The record binds the worker reports to the packed tarball and installed dependency graph at SHA-256 `c1006452da6f24676393f9fcf9968fcce9f3ab09ef589e38db2747ccf7b4e0b2`.
+
+### IRI resolver prototype
+
+The upstream patch candidate for `relative-to-absolute-iri@1.0.9` skips dot-segment removal for absolute paths that contain no `/.` sequence.
+The retained `relative-to-absolute-iri-1.0.9.fast-path.patch` in `q7-owner-readiness-bY3y5B` has SHA-256 `0df64d050e1c452e5a3530a838548eb02bc72cbd780b192556864205ac79230f`.
+The original resolver replay matched outputs for 175,679 captured calls and the synthetic path and resolver cases.
+
+On the updated packed OwlAPI, Java-compatible load results, Functional Syntax witnesses and available direct-document models agreed across both arms for UO Extended, UO Core and ICEO, with zero network attempts.
+The timing replay substituted the resolver in-process and measured eight alternating blocks per primary workload on performance cores, with 384 MiB Node heaps, two warm-ups and five source-through-load samples per worker.
+The median prototype-to-control block ratio was 0.981 for UO Extended (observed range 0.951–1.034) and 0.929 for UO Core (0.864–0.997).
+The model and timing record is `optimized-resolver-v2-jNTRwB/summary.json` at SHA-256 `04d37e2125829da81b605eb8aab981591e7af175d2a13e5e9b0996d906064153` in the `q8-xml-token-chunks-RCsfdW` diagnostics directory.
+The in-process replay supplies diagnostic evidence for a future installed comparison of the selected distribution.
+[RDF/XML delivery options](../adr/0016-rdfxml-performance-delivery.md)
