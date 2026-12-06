@@ -1,6 +1,6 @@
 # Implementation plan for reliable load timings and faster ontology loading
 
-**Accepted implementation plan · Owner decisions Q1 and Q2 of 1 December 2026 and Q3 of 3 December 2026 · Inspected at `a3b290f1` on 3 December 2026 · Accepted for implementation on 6 December 2026 from `6c10ffde` · HISEW risk route R2**
+**Accepted implementation plan · Owner decisions Q1 and Q2 of 1 December 2026, Q3 of 3 December 2026 and Q4 of 6 December 2026 · Initial acceptance at `25c50d39` · Activity policy revision from `fe95398a` · HISEW risk route R2**
 
 Make ontologies around the size of **Universal Ontology (UO) Extended** load faster, and make the timing evidence behind speed and release claims trustworthy.
 UO Extended is a 730,907-byte RDF/XML root whose mapped closure has seven documents totalling 3,023,334 bytes. On the tracked i9-12900K report it loads in **253.16 ms in JavaScript (JS) versus 97.57 ms in released Java OWLAPI 5.5.1 (`2.59×`)**; UO Core and UO Reference Data sit at `2.21×` and `2.11×`. Reaching the owner’s aspirational **≤2.00× Java** on UO Extended needs about a **23% cut** in JS warm load time. First-party code accounts for 64% of UO Extended’s sampled load CPU, so first-party work alone must remove about 36% of its own time: plausible, not assured. If first-party work cannot reach the aim on this class, the scope extends into the third-party RDF/XML and IRI packages (DEC-005).
@@ -50,11 +50,17 @@ One person may integrate several slices.
   Optimize primarily for ontologies around the size of UO Extended, and do not get stuck on the large roots from the outset.
   If first-party changes cannot reach the aim, expand the scope into third-party packages as well.
   Efficiency cores must not be used for measurement.
+- **Q4 · 6 December 2026.**
+  Run and retain measurements at every observed level of background activity.
+  Remove the default zero-activity veto and preserve it as an explicit strict option.
+  Allow an operator to predeclare a quantitative limit or record activity without a limit.
+  Keep the fixed envelope, processor affinity, equivalent-work checks and complete trial roster.
+  Use the available workstation for the primary-class pilot and continue with clearly labelled diagnostic comparisons when an observation cannot qualify.
 - **Eligibility rule for timing claims.**
   Equivalent models and an admitted native series support the report’s work comparison.
   A release timing claim also needs all of the following:
   - the exact installed `--packed` subject;
-  - an exclusive, observed measurement window on performance cores with timestamped host telemetry;
+  - a reserved benchmark window on performance cores with timestamped host telemetry and the activity disposition defined in DEC-001;
   - the complete prespecified block roster;
   - the frozen envelope and the applicable approved budget.
 - **Without that evidence.**
@@ -594,10 +600,10 @@ Existing semantic contracts and independent resource-safety controls apply throu
 
 The current harness facts are listed under [code facts](#code-facts-the-design-depends-on).
 
-- **Exclusive window by construction.**
+- **Reserve the benchmark window.**
   Prefer an exclusive runner or a reserved host window, with preparation, tests, builds and archive crawls outside it.
   Heavy repository producers (archive verification, release qualification, full test suites and builds) take the same host lock as the comparison campaign and wait for it, so they cannot start inside a measurement window.
-  Telemetry still detects producers outside the repository’s control.
+  Ordinary system and application activity may continue during the reservation.
 - **Performance cores only (Q3).**
   Determine core classes with Windows `GetLogicalProcessorInformationEx` for `RelationProcessorCore`; the highest `EfficiencyClass` marks the performance cores.
   - Apply the performance-core mask to the campaign’s Job object (`JOB_OBJECT_LIMIT_AFFINITY`), so the controller and every JS and Java worker inherit it however the campaign was launched.
@@ -611,13 +617,27 @@ The current harness facts are listed under [code facts](#code-facts-the-design-d
   - aggregate and per-core-class CPU load;
   - processor frequency, power plan and thermal throttling, where Windows exposes them;
   - predeclared monitored-producer activity.
+- **Background activity policy (Q4).**
+  Store `--background-cpu-limit off|strict|PERCENT` in the attempt before any measured worker starts.
+  `off` is the default and records every activity level for review.
+  `strict` opts into the original monitored-producer zero-activity rule and its coverage requirement.
+  A numerical limit applies to the highest estimated outside-Job CPU usage over the polling intervals that intersect measured worker windows.
+  A value of 100 represents one fully busy logical performance processor. Values above 100 can account for activity on multiple processors.
+  Collect total busy time on the applied performance-core mask and bracket it with cumulative CPU accounting for the owned Windows Job, including its terminated children.
+  Preserve the underlying counters for replay. Account for each full polling interval that intersects a worker window and label the result as an estimate.
+  Keep named producer snapshots as diagnostics. Aggregate processor and Job counters provide quantitative coverage without requiring a complete process census.
+  Record excess activity and missing coverage in the result. The launch, model verification and retention continue for every activity disposition.
+  Independent A/A calibration sizes the planned comparison. The permitted precision and the paired interval govern the claim under the recorded policy.
+  [Windows Job accounting](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-jobobject_basic_accounting_information) · [Benchmark replication](https://kar.kent.ac.uk/33611/)
 - **Other platforms.**
   Where the Windows Job wrapper does not apply, emit an explicit unknown-exclusivity context and classify timing as diagnostic unless an exclusive runner is attested.
   A valid attestation identifies a dedicated self-hosted runner that runs one job at a time with the processor-class mask applied.
   GitHub-hosted runners cannot attest exclusivity.
 - **Loss of assurance.**
-  If unrelated work cannot be excluded, a monitor drops coverage or the reservation ends early, keep the explicit overlapping or unknown context and classify the timing as diagnostic.
-  A low CPU snapshot or a shared host cohort alone proves no exclusivity.
+  An incomplete worker roster, missing required accounting, an activity limit failure or an ended reservation leaves timing diagnostic.
+  A complete, independently verified diagnostic pilot may still size and launch a diagnostic comparison.
+  Timing review requires the qualifying pilot and comparison evidence to agree on method, envelope, host and activity policy.
+  Preserve historical host classifications under the policy that produced them.
 
 #### DEC-002 — Give each clock an explicit, unbiased boundary
 
@@ -828,14 +848,16 @@ If the 1 December verifier records still exist on the measurement host, archive 
 
 **Proof.**
 
-- A known concurrent series like the five Gregorian observations stays diagnostic.
-- A quiet matched replay on performance cores with continuous telemetry is eligible for timing review.
+- The historical concurrent Gregorian series retains its diagnostic disposition.
+- A complete matched replay on performance cores with valid CPU accounting can reach timing review with background activity under the default policy.
+- A numeric limit and the strict option independently reproduce accepted and exceeded dispositions without interrupting workers or omitting evidence.
+- The verifier rejects changed activity policies, reordered or missing worker slots, and missing quantitative coverage. A fully observed diagnostic pilot can launch a diagnostic confirmation.
 - A campaign launched from an unpinned shell still executes on performance cores, as its recorded mask shows.
 - Each of these produces the appropriate partial, diagnostic, unavailable or invalid outcome: a forced efficiency-core mask, a missing Java peer, a native memory-admission refusal before any sample, an unexclusive Linux or macOS run, a mixed attempt and a modified digest.
 - A zero exit plus missing evidence supplies no successful pair.
 - Existing Windows refusal and cleanup continue to work under the public CLI, and exploratory comparisons remain available when dedicated host assurance is absent.
 
-**Paths (predicted):** `util/owlapi-reference/run-comparison-job.ps1`, `compare-java-js.mjs`, `comparison-performance.mjs`, `comparison-campaign.mjs`, and the entry scripts of archive verification and release qualification.
+**Paths (predicted):** `util/owlapi-reference/run-comparison-job.ps1`, `compare-java-js.mjs`, `comparison-measurement.mjs`, the portable comparison-report readers, and the comparison run guide.
 **Checks:** `compare-java-js.test.js`, `comparison-campaign.test.js`.
 **After:** the R2 entry gate.
 
