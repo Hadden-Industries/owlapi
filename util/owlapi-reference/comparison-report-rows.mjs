@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { summarizeBenchmarkMemory } from "./comparison-performance.mjs";
+import { comparisonCases } from "./comparison-cases.mjs";
 import { comparisonIdentity } from "./comparison-evidence.mjs";
 import { ontologyTimePosition } from "./comparison-verdicts.mjs";
 import {
@@ -7,6 +8,7 @@ import {
   reportLoadSummary,
   reportShardPath,
   reportSourceLoadSummary,
+  reportTimingDisposition,
   sourceLoadPairIssue,
 } from "./comparison-report-evidence.mjs";
 
@@ -60,6 +62,7 @@ function diagnosticCounts(load) {
 export function comparisonReportRows({
   index,
   catalogue,
+  catalogueRevisions,
   ontologies,
   api,
   selectedFixtures,
@@ -68,6 +71,7 @@ export function comparisonReportRows({
     groups = [],
     nativeRoots = [],
     nativeSourceRoots = [],
+    balancedRows = [],
     benchmarkHistory = [],
     nativeWorkloads = [];
   const roster = new Map(
@@ -84,12 +88,18 @@ export function comparisonReportRows({
       cases: 0,
     });
   for (const shard of ontologies) {
+    const firstRow = rows.length;
     const file = reportShardPath("ontologies", shard.id);
     const protocolFor = ({ executionId }) =>
       index.protocols?.[index.executions[executionId]?.protocol];
-    const balancedSelected = shard.cases.some(
+    const historicalBalanced = (shard.benchmarkHistory ?? []).find(
+      ({ observation }) =>
+        protocolFor(observation)?.balanced?.plan?.kind === "js-java",
+    );
+    const currentBalanced = shard.cases.some(
       (c) => protocolFor(c)?.balanced?.plan?.kind === "js-java",
     );
+    const balancedSelected = currentBalanced || historicalBalanced;
     const peakSelected = shard.cases.some(
       (c) => index.executions[c.executionId]?.peakWorkingSetPolicy,
     );
@@ -101,6 +111,7 @@ export function comparisonReportRows({
         file,
         exec: c.executionId,
         subject: index.subjects[c.subject],
+        subjectId: c.subject,
         profile: c.settings.behaviorProfileId,
         mode: c.settings.parsingMode,
         envelope: protocol?.envelope?.name ?? null,
@@ -185,7 +196,7 @@ export function comparisonReportRows({
         ? ontologyTimePosition(
             plan,
             balanced.analysis,
-            source.measurement?.status === "timing-review",
+            reportTimingDisposition(source)?.status === "timing-review",
           )
         : { status: "missing" };
       const refused =
@@ -221,7 +232,7 @@ export function comparisonReportRows({
       const sourceComparable = Boolean(sourceClock?.javaSeries && !sourceIssue);
       const diagnosticHost = (run) =>
         (run?.measurement || index.protocols?.[run?.protocol]?.measurement) &&
-        run.measurement?.status !== "timing-review";
+        reportTimingDisposition(run)?.status !== "timing-review";
       const hostDiagnostic =
         diagnosticHost(source) ||
         diagnosticHost(index.executions[series?.executionId]);
@@ -339,6 +350,45 @@ export function comparisonReportRows({
           : {}),
       });
     }
+    if (balancedSelected) {
+      const observed = rows
+        .slice(firstRow)
+        .filter(({ profile, mode }) => profile && mode);
+      const byConfiguration = new Map(
+        observed.map((row) => [row.profile + "/" + row.mode, row]),
+      );
+      const selection =
+        catalogueRevisions?.get(
+          currentBalanced
+            ? shard.catalogueCommit
+            : historicalBalanced.catalogueCommit,
+        ) ?? catalogue;
+      for (const { caseId, definition } of comparisonCases(
+        { suite: "paired-corpus", input: [shard.id] },
+        selection,
+      )) {
+        const { behaviorProfileId: profile, parsingMode: mode } = definition;
+        const key = profile + "/" + mode;
+        balancedRows.push(
+          byConfiguration.get(key) ?? {
+            id: caseId,
+            root: shard.id,
+            file,
+            profile,
+            mode,
+            collection: fixture.collection,
+            balancedTiming: {
+              status: "missing",
+              plannedWorkers: null,
+              observedWorkers: 0,
+              completedWorkers: 0,
+            },
+          },
+        );
+        byConfiguration.delete(key);
+      }
+      balancedRows.push(...byConfiguration.values());
+    }
   }
   for (const shard of api) {
     const javaTime = reportApiTiming(shard.javaTime),
@@ -426,6 +476,7 @@ export function comparisonReportRows({
     api: groups,
     nativeRoots,
     nativeSourceRoots,
+    balancedRows,
     benchmarkHistory,
     nativeWorkloads,
     roster,

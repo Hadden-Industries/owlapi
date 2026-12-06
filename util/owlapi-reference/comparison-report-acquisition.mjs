@@ -204,6 +204,7 @@ export async function readVerifiedReportAttempt(directory) {
     );
   }
   let admissionBudgetMiB;
+  let measurementEvidence;
   if (protocols.measurement) {
     const plan = protocols.measurement;
     const seal = await readReportFile(directory, "measurement-host.json");
@@ -254,8 +255,30 @@ export async function readVerifiedReportAttempt(directory) {
           original[field],
           "Worker receipt differs from the attested sample",
         );
-      samples.push(sample);
+      const {
+        caseId: workerCase,
+        executionId,
+        sampleId: workerSlot,
+        status,
+        workerWindow,
+        sampleSha256,
+      } = sample;
+      samples.push({
+        caseId: workerCase,
+        executionId,
+        sampleId: workerSlot,
+        status,
+        workerWindow,
+        sampleSha256,
+      });
     }
+    const caseVerdicts = [...verified.values()].map(
+      ({ caseId, status, measures }) => ({
+        caseId,
+        status,
+        performance: measures?.performance ?? null,
+      }),
+    );
     const rebuilt = assessCampaignMeasurement({
       executionId: attempt.executionId,
       plan,
@@ -274,12 +297,14 @@ export async function readVerifiedReportAttempt(directory) {
     admissionBudgetMiB = seal.original.observations.find(
       ({ kind, status }) => kind === "admission" && status === "admitted",
     )?.budgetMiB;
+    measurementEvidence = { seal, workers: samples, cases: caseVerdicts };
   }
   return {
     directory,
     attempt,
     cases,
     measurement: proof.measurement,
+    measurementEvidence,
     balanced,
     peakWorkingSet,
     admissionBudgetMiB,

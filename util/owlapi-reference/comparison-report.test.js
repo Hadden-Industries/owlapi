@@ -55,6 +55,79 @@ function run(directory, ...args) {
   });
 }
 
+function verifiedHost(executionId, caseId, budgetMiB = null) {
+  const sampleId = "source-js-warm-0";
+  const plan = {
+    platform: "win32",
+    protectedJob: true,
+    packed: true,
+    reservedHost: true,
+    roster: [{ caseId, sampleId }],
+  };
+  const processor = {
+    classification: "performance-only",
+    appliedMask: "0x3",
+    availableLogicalProcessors: 2,
+    totalLogicalProcessors: 2,
+    coreClasses: [{ efficiencyClass: 1, mask: "0x3" }],
+  };
+  const telemetry = {
+    availableRamBytes: 10000,
+    commitHeadroomBytes: 10000,
+    cpu: { aggregatePercent: 0, byClass: [{ efficiencyClass: 1, percent: 0 }] },
+    producers: {
+      coverage: "known",
+      activity: [
+        "codex",
+        "git",
+        "java",
+        "javac",
+        "msbuild",
+        "node",
+        "rg",
+        "searchindexer",
+      ].map((name) => ({ name, active: 0, present: 0, unknown: 0 })),
+    },
+  };
+  const event = (kind, ms, fields = {}) => ({
+    schemaVersion: 1,
+    kind,
+    timestamp: new Date(ms).toISOString(),
+    ...fields,
+  });
+  const seal = sealMeasurementHost(
+    executionId,
+    plan,
+    [
+      event("start", 1, { intervalMs: 1000 }),
+      event("admission", 2, { status: "admitted", processor, budgetMiB }),
+      event("periodic", 3, telemetry),
+      event("final", 6, { ...telemetry, status: "exited", exitCode: 0 }),
+    ],
+    "exited",
+  );
+  const workers = [
+    {
+      caseId,
+      executionId,
+      sampleId,
+      status: "completed",
+      sampleSha256: "e".repeat(64),
+      workerWindow: { startedAtMs: 4, finishedAtMs: 5 },
+    },
+  ];
+  const cases = [{ caseId, status: "passed", performance: "qualified" }];
+  const measurement = assessCampaignMeasurement({
+    executionId,
+    plan,
+    seal,
+    samples: workers,
+    pairedWork: true,
+  });
+  expect(measurement.status).toBe("timing-review");
+  return { plan, measurement, measurementEvidence: { seal, workers, cases } };
+}
+
 describe("portable Java and JavaScript report", () => {
   it("replays unrounded benchmark verdicts and counts selected configurations with missing evidence", async () => {
     const snapshot = await readComparisonReport();
@@ -106,25 +179,18 @@ describe("portable Java and JavaScript report", () => {
       coldSamples: 1,
       repetitions: 1,
     };
+    const host = verifiedHost(
+      observed.executionId,
+      observed.caseId,
+      envelope.windowsJobMiB,
+    );
     const probe = {
       envelope,
       balanced: { plan, transport: "eager-string" },
       sourceThroughLoad: sourceProtocol,
-      measurement: { protectedJob: true },
+      measurement: host.plan,
     };
-    const measurement = {
-      status: "timing-review",
-      reasons: [],
-      plannedWorkers: 8,
-      observedWorkers: 8,
-      completedWorkers: 8,
-      hostEvidenceSha256: "e".repeat(64),
-      processor: {
-        classification: "performance-only",
-        appliedMask: "0x3",
-        coreClasses: [{ efficiencyClass: 1, mask: "0x3" }],
-      },
-    };
+    const { measurement, measurementEvidence } = host;
     const method = "d".repeat(64);
     snapshot.index.methods[method] = { base: commit };
     snapshot.index.protocols[comparisonIdentity(probe)] = probe;
@@ -132,6 +198,7 @@ describe("portable Java and JavaScript report", () => {
       harness: method,
       protocol: comparisonIdentity(probe),
       measurement,
+      measurementEvidence,
       peakWorkingSetPolicy: policy,
     });
     const definition = { ...shard.definition, ...observed.settings };
@@ -229,6 +296,7 @@ describe("portable Java and JavaScript report", () => {
       status,
       javaSeries = java,
       warmFailed = false,
+      hostMeasurement = measurement,
     ) => {
       observed.sourceThroughLoad = {
         protocol: sourceProtocol,
@@ -271,7 +339,7 @@ describe("portable Java and JavaScript report", () => {
         observation: observed,
         definition,
         javaSeries,
-        measurement,
+        measurement: hostMeasurement,
       });
     };
     expect(memory(1700, "within-budget").verdict.ratio).toBe(1.7);
@@ -280,6 +348,18 @@ describe("portable Java and JavaScript report", () => {
       /unrounded fresh-process evidence/u,
     );
     expect(memory(2004, "unassessed", null).verdict.status).toBe("unassessed");
+    expect(
+      memory(1700, "unassessed", java, false, {
+        ...measurement,
+        processor: { classification: "includes-efficiency" },
+      }).verdict.status,
+    ).toBe("unassessed");
+    expect(
+      memory(1700, "unassessed", java, false, {
+        ...measurement,
+        processor: null,
+      }).verdict.status,
+    ).toBe("unassessed");
     expect(memory(1700, "within-budget", java, true).verdict.status).toBe(
       "within-budget",
     );
@@ -301,7 +381,7 @@ describe("portable Java and JavaScript report", () => {
       expect(missing.peakWorkingSet.status).toBe("unassessed");
       const html = renderComparisonReport(replayed);
       expect(html).toContain(
-        "1 of 2 current configurations across the selected ontology roots have a complete paired interval.",
+        "1 of 4 current configurations across the selected ontology roots have a complete paired interval.",
       );
       expect(html).toContain(
         "1 of 2 current configurations across the selected ontology roots have a verdict.",
@@ -309,13 +389,92 @@ describe("portable Java and JavaScript report", () => {
       expect(html).toContain("2.004×");
       expect(html).toContain("Above budget");
       expect(html).toContain("Above aim");
+      const methodRows = comparisonReportRows(replayed);
+      methodRows.balancedRows.find(
+        ({ id }) => id === observed.caseId,
+      ).balancedTiming.metric = "wallNanos";
+      expect(renderComparisonReport(replayed, methodRows)).toContain(
+        "Manager call · Java gzip-buffered stream",
+      );
+
+      const indexFile = join(directory, "evidence", "index.json");
+      const originalIndex = await readFile(indexFile, "utf8");
+      const legacyIndex = JSON.parse(originalIndex);
+      delete legacyIndex.executions[observed.executionId].measurementEvidence;
+      await writeFile(indexFile, JSON.stringify(legacyIndex));
+      const legacy = await readComparisonReport(directory);
+      expect(
+        comparisonReportRows(legacy).balancedRows.find(
+          ({ id }) => id === observed.caseId,
+        ).balancedTiming.status,
+      ).toBe("diagnostic");
+
+      const alteredIndex = JSON.parse(originalIndex);
+      const execution = alteredIndex.executions[observed.executionId];
+      const seal = execution.measurementEvidence.seal;
+      seal.original.observations[2].producers.activity[0].active = 1;
+      seal.sha256 = comparisonIdentity(seal.original);
+      execution.measurement.hostEvidenceSha256 = seal.sha256;
+      await writeFile(indexFile, JSON.stringify(alteredIndex));
+      await expect(readComparisonReport(directory)).rejects.toThrow(
+        /Portable host disposition differs from the retained originals/u,
+      );
+      await writeFile(indexFile, originalIndex);
+
+      const shardPath = join(
+        directory,
+        reportShardPath("ontologies", shard.id),
+      );
+      const originalShard = await readFile(shardPath, "utf8");
+      const oldPeak = JSON.parse(originalShard);
+      const oldRef = oldPeak.cases.find(
+        ({ caseId }) => caseId === observed.caseId,
+      ).peakWorkingSet.java;
+      delete oldRef.sha256;
+      oldRef.cold = structuredClone(oldPeak.javaSourceThroughLoad.cold);
+      await writeFile(shardPath, JSON.stringify(oldPeak));
+      const migrated = await readComparisonReport(directory);
+      expect(
+        migrated.ontologies[0].cases.find(
+          ({ caseId }) => caseId === observed.caseId,
+        ).peakWorkingSet,
+      ).toEqual(observed.peakWorkingSet);
+      oldRef.cold[0].checkpoints[1].peakRssBytes++;
+      await writeFile(shardPath, JSON.stringify(oldPeak));
+      await expect(readComparisonReport(directory)).rejects.toThrow(
+        /Embedded cold trials differ from the original native series/u,
+      );
+      const failedManager = JSON.parse(originalShard);
+      const failure = { kind: "worker-error", status: "failed" };
+      failedManager.javaSeries.warm = failure;
+      for (const c of failedManager.cases) {
+        if (c.jsTrials) c.jsTrials.warm = failure;
+        c.work = { status: "diagnostic-only" };
+      }
+      await writeFile(shardPath, JSON.stringify(failedManager));
+      const independent = comparisonReportRows(
+        await readComparisonReport(directory),
+      ).ont.find(({ id }) => id === observed.caseId);
+      expect(independent.s).toBeNull();
+      expect(independent.java).toBeNull();
+      expect(independent.peakWorkingSet.status).toBe("above-budget");
+      await writeFile(shardPath, originalShard);
 
       const replacementId = "7".repeat(64);
       const startedAt = new Date(
         Date.parse(snapshot.index.measuredAt) + 1000,
       ).toISOString();
       const replacementNative = { ...java, executionId: replacementId };
-      const replacementCase = { ...observed, executionId: replacementId };
+      const replacementSubject = {
+        ...snapshot.index.subjects[observed.subject],
+        contentSha256: "2".repeat(64),
+      };
+      const replacementSubjectId = comparisonIdentity(replacementSubject);
+      const replacementCase = {
+        ...observed,
+        executionId: replacementId,
+        subject: replacementSubjectId,
+      };
       for (const key of [
         "balancedTiming",
         "peakWorkingSet",
@@ -335,16 +494,21 @@ describe("portable Java and JavaScript report", () => {
           ...JSON.parse(budget).envelopes.constrainedHost,
         },
       };
+      delete replacementProtocol.balanced;
       const replacementExecution = {
         ...snapshot.index.executions[observed.executionId],
         startedAt,
         protocol: comparisonIdentity(replacementProtocol),
+        subject: replacementSubjectId,
       };
       delete replacementExecution.peakWorkingSetPolicy;
+      delete replacementExecution.measurementEvidence;
+      shard.cases = [observed];
       const merged = mergeReportUpdate(
         snapshot,
         {
           executions: { [replacementId]: replacementExecution },
+          subjects: { [replacementSubjectId]: replacementSubject },
           protocols: { [replacementExecution.protocol]: replacementProtocol },
           binding: { startedAt },
           catalogueCommit: snapshot.index.catalogue.commit,
@@ -376,8 +540,12 @@ describe("portable Java and JavaScript report", () => {
       const archivedHtml = renderComparisonReport(archived);
       expect(archivedHtml).toContain("Earlier verified benchmark attempts · 1");
       expect(archivedHtml).toContain(
-        "Manager call · Java gzip-buffered stream · JS lazy stream",
+        "0 of 4 current configurations across the selected ontology roots",
       );
+      const archiveLink = `subject-${observed.subject}`;
+      expect(archivedHtml).toContain(`href="#${archiveLink}"`);
+      expect(archivedHtml).toContain(`id="${archiveLink}"`);
+      expect(archivedHtml).not.toContain("#subject-undefined");
       expect(archivedHtml).toContain(
         "Source through load · Java file stream · JS eager string",
       );
@@ -414,21 +582,16 @@ describe("portable Java and JavaScript report", () => {
       repetitions: 2,
     };
     const execution = snapshot.index.executions[executionId];
+    const host = verifiedHost(executionId, caseId);
     const protocolFacts = {
       ...snapshot.index.protocols[execution.protocol],
       sourceThroughLoad: protocol,
+      measurement: host.plan,
     };
     execution.protocol = comparisonIdentity(protocolFacts);
     snapshot.index.protocols[execution.protocol] = protocolFacts;
-    execution.measurement = {
-      status: "timing-review",
-      reasons: [],
-      plannedWorkers: 4,
-      observedWorkers: 4,
-      completedWorkers: 4,
-      hostEvidenceSha256: "e".repeat(64),
-      processor: { classification: "performance-only" },
-    };
+    execution.measurement = host.measurement;
+    execution.measurementEvidence = host.measurementEvidence;
 
     const trials = (engine, axioms, root, inner, outer) => {
       const sample = {

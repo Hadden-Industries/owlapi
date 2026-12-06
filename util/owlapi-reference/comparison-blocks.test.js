@@ -3,6 +3,22 @@ import {
   balancedLoadPlan,
 } from "./comparison-blocks.mjs";
 
+test("pilot analysis requires the process count to match its frozen blocks", () => {
+  const plan = balancedLoadPlan({
+    kind: "js-js",
+    mode: "pilot",
+    blocks: 4,
+    processes: 2,
+    warmups: 0,
+    repetitions: 8,
+    delta: 0.03,
+    maxBlocks: 20,
+  });
+  expect(() => analyzeBalancedLoads({ ...plan, processes: 3 }, [])).toThrow(
+    "dimensions differ from the frozen worker roster",
+  );
+});
+
 const pilot = (kind = "js-js") =>
   balancedLoadPlan({
     kind,

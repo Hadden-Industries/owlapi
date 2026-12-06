@@ -317,9 +317,12 @@ function publicMethods(
   nativeRoots,
   nativeWorkloads,
   sourceTexts,
+  benchmarkHistory,
 ) {
   const active = new Set(
-    [...ont, ...api].map((r) => r.subjectId).filter(Boolean),
+    [...ont, ...api, ...benchmarkHistory]
+      .map((r) => r.subjectId)
+      .filter(Boolean),
   );
   const notes = (index.notes ?? []).filter((note) =>
     note.subjects.some((id) => active.has(id)),
@@ -691,6 +694,7 @@ export function renderComparisonReport(
       api,
       nativeRoots,
       nativeSourceRoots,
+      balancedRows = ont,
       nativeWorkloads,
       roster,
       benchmarkHistory = [],
@@ -920,7 +924,7 @@ export function renderComparisonReport(
       ontologyResources(ont, true) +
       javaOntologyResources(nativeRoots, true) +
       sourceThroughLoadResources(ont, nativeSourceRoots) +
-      balancedTimingResources(ont) +
+      balancedTimingResources(balancedRows) +
       benchmarkHistoryResources(benchmarkHistory) +
       "<h3>API execution time</h3>" +
       p(
@@ -957,6 +961,7 @@ export function renderComparisonReport(
     nativeRoots,
     nativeWorkloads,
     snapshot.sourceTexts,
+    benchmarkHistory,
   );
   const date = new Intl.DateTimeFormat("en-GB", {
     year: "numeric",

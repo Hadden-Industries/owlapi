@@ -1955,6 +1955,9 @@ async function verifyNativeObservations(entries, measurements, options) {
     );
   }
   const observations = [];
+  const report = await optionalEvidence(join(directory, "report.json"));
+  if (report && (report.action !== "run" || report.executionId !== executionId))
+    throw Error("Native observations refer to a different completed attempt");
   for (const entry of entries) {
     const { caseId, definition } = entry,
       where = join(directory, caseId),
@@ -2003,10 +2006,16 @@ async function verifyNativeObservations(entries, measurements, options) {
       byteLength: bytes.length,
       sha256: sha256(bytes),
     };
-    const full = await readJson(join(where, "result.json")).catch((e) => {
-      if (e.code !== "ENOENT") throw e;
-      return null;
-    });
+    const row = report?.cases.find((result) => result.caseId === caseId);
+    const full = row?.receipt
+      ? await readEvidence(
+          where,
+          row.receipt,
+          "result.json",
+          caseId,
+          executionId,
+        )
+      : await optionalEvidence(join(where, "result.json"));
     if (
       full &&
       (full.executionId !== executionId ||
@@ -2023,6 +2032,26 @@ async function verifyNativeObservations(entries, measurements, options) {
       return null;
     });
     if (seriesBytes) {
+      const seriesPin = {
+        name: "java-performance.json",
+        byteLength: seriesBytes.length,
+        sha256: sha256(seriesBytes),
+      };
+      if (full?.performance) {
+        const owner = await readEvidence(
+          where,
+          full.performance,
+          "performance.json",
+          caseId,
+          executionId,
+        );
+        if (
+          owner.javaBaseline?.caseId !== caseId ||
+          comparisonIdentity(owner.javaBaseline.artifact) !==
+            comparisonIdentity(seriesPin)
+        )
+          throw Error("Native series differs from its completed case pin");
+      }
       const series = JSON.parse(seriesBytes),
         group = options.javaLoadSeries?.get(caseId),
         protocol = protocols.performance;
@@ -2085,13 +2114,24 @@ async function verifyNativeObservations(entries, measurements, options) {
             throw Error(
               "Native source sample differs from its originating verified load",
             );
+          const receipt = await readJson(
+            join(where, sample.sampleId + "-observed.json"),
+          );
+          if (
+            receipt.caseId !== caseId ||
+            receipt.executionId !== executionId ||
+            receipt.sampleId !== sample.sampleId ||
+            receipt.status !== sample.status ||
+            receipt.sampleSha256 !== comparisonIdentity(sample) ||
+            comparisonIdentity(receipt.workerWindow) !==
+              comparisonIdentity(sample.workerWindow)
+          )
+            throw Error(
+              "Native source sample differs from its original worker receipt",
+            );
         }
       }
-      observation.series = {
-        name: "java-performance.json",
-        byteLength: seriesBytes.length,
-        sha256: sha256(seriesBytes),
-      };
+      observation.series = seriesPin;
     }
     observations.push(observation);
   }
@@ -3805,6 +3845,32 @@ async function configureBalancedCampaign(request, environment) {
       sample,
     ]),
   );
+  const nativeSeries = planJavaLoadSeries(entries).get(caseId);
+  const legacy = await verifiedLoadSamples(
+    performance,
+    nativeSeries,
+    output,
+    executionId,
+    attempt.protocols.performance,
+  );
+  const source = performance.sourceThroughLoad;
+  const sourceSamples =
+    source &&
+    (nativeSeries
+      ? { js: source.samples.js, java: nativeSeries.source?.samples }
+      : source.samples);
+  for (const pair of [legacy, sourceSamples].filter(Boolean))
+    for (const { cold, warm } of Object.values(pair)) {
+      for (const sample of [...cold, warm])
+        samples.set(sample.caseId + "/" + sample.sampleId, sample);
+    }
+  if (
+    samples.size !== original.roster.length ||
+    original.roster.some(
+      (slot) => !samples.has(slot.caseId + "/" + slot.sampleId),
+    )
+  )
+    throw Error("The verified pilot is missing original workers");
   const measurement = await verifyMeasuredWorkers(
     output,
     attempt.executionId,

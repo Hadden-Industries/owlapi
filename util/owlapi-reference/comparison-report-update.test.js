@@ -337,8 +337,10 @@ test("a source-through-load refresh requires its own compatible Java method and 
     processor: { classification: "performance-only" },
   };
   current.index.executions[runA].measurement = measurement;
+  current.index.executions[runA].measurementEvidence = {};
   current.index.protocols.budgets.sourceThroughLoad = protocol;
   incoming.executions[runB].measurement = { ...measurement };
+  incoming.executions[runB].measurementEvidence = {};
   incoming.executions[runB].protocol = "campaign-b";
   incoming.protocols = {
     "campaign-b": {

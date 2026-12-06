@@ -136,6 +136,19 @@ export function analyzeBalancedLoads(
   samples,
   { sameInstalledSubject = false } = {},
 ) {
+  if (
+    !Array.isArray(plan.roster) ||
+    plan.blocks < 2 ||
+    plan.roster.length !== plan.blocks ||
+    !Number.isSafeInteger(plan.processes) ||
+    plan.processes < 1 ||
+    plan.roster.some(
+      (block) => !Array.isArray(block) || block.length / 2 !== plan.processes,
+    )
+  )
+    throw Error(
+      "Balanced plan dimensions differ from the frozen worker roster",
+    );
   const slots = plan.roster.flat();
   const positions = new Map(slots.map((slot, index) => [slot.sampleId, index]));
   const byId = new Map();

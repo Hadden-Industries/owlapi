@@ -289,7 +289,7 @@ async function readNativeReportUpdate(directory, options, delta) {
           entry.series,
           "java-performance.json",
         ),
-        s = captureReportSeries(raw.samples, entry.caseId, executionId);
+        s = captureReportSeries(raw.samples, entry.caseId, executionId, true);
       assert.equal(raw.caseId, entry.caseId);
       assert.equal(raw.executionId, executionId);
       s.basis = nativeReportBasis(definition, native);
@@ -491,6 +491,7 @@ export async function readComparisonUpdate(directory, options = {}) {
             nativeSamples,
             owner,
             attempt.executionId,
+            true,
           );
           series.basis = nativeReportBasis(sourceDefinition, nativeFacts);
           series.load = nativeFacts.javaLoad;
@@ -527,6 +528,9 @@ export async function readComparisonUpdate(directory, options = {}) {
         node: attempt.node,
         startedAt: context.binding.startedAt,
         ...(measurement ? { measurement } : {}),
+        ...(run.measurementEvidence
+          ? { measurementEvidence: run.measurementEvidence }
+          : {}),
         ...(peakPolicy ? { peakWorkingSetPolicy: peakPolicy } : {}),
       };
     } else {
@@ -543,6 +547,9 @@ export async function readComparisonUpdate(directory, options = {}) {
         node: attempt.node,
         startedAt: context.binding.startedAt,
         ...(measurement ? { measurement } : {}),
+        ...(run.measurementEvidence
+          ? { measurementEvidence: run.measurementEvidence }
+          : {}),
         ...(peakPolicy ? { peakWorkingSetPolicy: peakPolicy } : {}),
       };
     }
@@ -802,6 +809,7 @@ export function mergeReportUpdate(
     changed ||= Boolean(
       old.executions[id] &&
       ((fields.measurement && !prior.measurement) ||
+        (fields.measurementEvidence && !prior.measurementEvidence) ||
         (fields.peakWorkingSetPolicy && !prior.peakWorkingSetPolicy)),
     );
   }

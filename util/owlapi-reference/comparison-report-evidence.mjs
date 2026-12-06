@@ -11,7 +11,10 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readControllerBlob } from "../../scripts/release-controller-blob.mjs";
 import { analyzeBalancedLoads } from "./comparison-blocks.mjs";
-import { declaresPerformanceAffinity } from "./comparison-measurement.mjs";
+import {
+  assessCampaignMeasurement,
+  declaresPerformanceAffinity,
+} from "./comparison-measurement.mjs";
 import { comparisonIdentity, sha256 } from "./comparison-evidence.mjs";
 import { resolveComparisonCatalogue } from "./comparison-fixtures.mjs";
 import {
@@ -41,6 +44,10 @@ export const defaultReportDirectory = join(
 const hexDigest = /^[0-9a-f]{64}$/u;
 const gitCommit = /^[0-9a-f]{40}$/u;
 const budgetPath = "docs/performance/java-comparison-budgets.json";
+
+const admittedPerformanceCores = (measurement) =>
+  measurement?.processor?.classification === "performance-only" &&
+  declaresPerformanceAffinity(measurement.processor);
 
 /** Recover the exact named envelope and its limit from the measured Git revision. */
 export function reportPeakBudget(envelope, commit, repository) {
@@ -181,7 +188,6 @@ export function projectPeakReportObservation({
     : null;
   const coldSamples = protocol.sourceThroughLoad?.coldSamples;
   const coldComplete = source?.work.coldComplete;
-  const processor = measurement?.processor;
   const matchingColdWork = (trials, engine, expectedAxioms) =>
     Number.isSafeInteger(expectedAxioms) &&
     Array.isArray(trials) &&
@@ -223,9 +229,7 @@ export function projectPeakReportObservation({
     java,
     comparable:
       (coldComplete ?? source?.work.status === "qualified") &&
-      (coldComplete === undefined ||
-        (processor?.classification === "performance-only" &&
-          declaresPerformanceAffinity(processor))) &&
+      admittedPerformanceCores(measurement) &&
       matchingColdWork(
         source.trials.cold,
         "js",
@@ -334,6 +338,50 @@ export function reportMeasurement(measurement) {
     hostEvidenceSha256,
     processor: processor ?? null,
   };
+}
+
+/** Old timing claims remain readable but require retained host originals for qualification. */
+export function reportTimingDisposition(execution) {
+  const measurement = execution?.measurement;
+  return measurement?.status === "timing-review" &&
+    !execution.measurementEvidence
+    ? { ...measurement, status: "diagnostic" }
+    : measurement;
+}
+
+function assertPortableHost(executionId, run, protocol) {
+  const original = run.measurementEvidence;
+  if (!original) return;
+  assert.ok(
+    protocol?.measurement && run.measurement,
+    "Host evidence has no frozen measurement protocol",
+  );
+  const { seal, workers, cases } = original;
+  const plan = protocol.measurement;
+  const plannedCases = [
+    ...new Set(plan.roster.map(({ caseId }) => caseId)),
+  ].sort();
+  assert.deepEqual(
+    cases.map(({ caseId }) => caseId).sort(),
+    plannedCases,
+    "Host evidence differs from the frozen case roster",
+  );
+  for (const { sampleSha256 } of workers) assert.match(sampleSha256, hexDigest);
+  const rebuilt = assessCampaignMeasurement({
+    executionId,
+    plan,
+    seal,
+    samples: workers,
+    pairedWork: cases.every(
+      ({ status, performance }) =>
+        status === "passed" && performance === "qualified",
+    ),
+  });
+  assert.deepEqual(
+    reportMeasurement(run.measurement),
+    reportMeasurement(rebuilt),
+    "Portable host disposition differs from the retained originals",
+  );
 }
 
 /** Generate the same safe, case-insensitive-filesystem-friendly path for a workload on every host. */
@@ -537,6 +585,7 @@ export function projectOntologyObservation({
       performance.samples.js,
       caseId,
       result.executionId,
+      true,
     );
     observation.jsTrials = { cold: trials.cold, warm: trials.warm };
   }
@@ -663,6 +712,7 @@ export function reportLoadSummary(series) {
   if (!series) return null;
   const { cold, warm } = series;
   assert.ok(cold.length && warm);
+  if ([...cold, warm].some(({ kind }) => kind === "worker-error")) return null;
   const field = warm.status === "completed" ? "wallNanos" : "refusalNanos";
   const times = warm[field];
   assert.ok(
@@ -695,7 +745,12 @@ export function reportLoadSummary(series) {
 }
 
 /** A source-through-load pair can only use a verified Java series for that clock. */
-export function sourceLoadPairIssue(index, shard, observed) {
+export function sourceLoadPairIssue(
+  index,
+  shard,
+  observed,
+  { recordedClaim = false } = {},
+) {
   const source = observed.sourceThroughLoad;
   const series = shard.javaSourceThroughLoad;
   if (!series || !observed.native)
@@ -761,9 +816,15 @@ export function sourceLoadPairIssue(index, shard, observed) {
 
   const jsRun = index.executions[observed.executionId];
   const javaRun = index.executions[series.executionId];
-  const jsHost = jsRun?.measurement;
+  const jsHost = recordedClaim
+    ? jsRun?.measurement
+    : reportTimingDisposition(jsRun);
+  const javaHost = recordedClaim
+    ? javaRun?.measurement
+    : reportTimingDisposition(javaRun);
   const pendingJava =
     jsOnly &&
+    (recordedClaim || jsRun?.measurementEvidence) &&
     jsHost?.status === "diagnostic" &&
     jsHost.reasons?.length === 1 &&
     jsHost.reasons[0] === "comparable-work-unverified" &&
@@ -773,7 +834,7 @@ export function sourceLoadPairIssue(index, shard, observed) {
     jsHost.processor?.classification === "performance-only";
   if (
     (jsHost?.status !== "timing-review" && !pendingJava) ||
-    javaRun?.measurement?.status !== "timing-review"
+    javaHost?.status !== "timing-review"
   )
     return "The host measurement was diagnostic or unavailable.";
   if (observed.executionId !== series.executionId) {
@@ -904,18 +965,34 @@ function assertPortableBenchmark(index, c, base, nativeSeries) {
       "Peak working-set verdict has no captured policy",
     );
     const ref = c.peakWorkingSet.java;
+    const embedded = ref && Array.isArray(ref.cold);
     const javaSeries =
       ref && nativeSeries.get(ref.caseId + "/" + ref.executionId);
+    if (embedded && !javaSeries) {
+      c.peakWorkingSet = {
+        ...c.peakWorkingSet,
+        java: null,
+        verdict: { status: "unassessed" },
+      };
+      return;
+    }
     if (ref) {
       assert.ok(
         javaSeries,
         "Peak working-set comparison has no retained native owner",
       );
-      assert.equal(
-        ref.sha256,
-        comparisonIdentity(javaSeries),
-        "Peak working-set comparison differs from its original native series",
-      );
+      if (embedded)
+        assert.deepEqual(
+          ref.cold,
+          javaSeries.cold,
+          "Embedded cold trials differ from the original native series",
+        );
+      else
+        assert.equal(
+          ref.sha256,
+          comparisonIdentity(javaSeries),
+          "Peak working-set comparison differs from its original native series",
+        );
       assert.deepEqual(
         javaSeries.protocol,
         protocol.sourceThroughLoad,
@@ -923,8 +1000,13 @@ function assertPortableBenchmark(index, c, base, nativeSeries) {
       );
       reportSourceLoadSummary(javaSeries, definition, "java");
     }
+    const downgrade =
+      !admittedPerformanceCores(execution.measurement) &&
+      (embedded ||
+        c.sourceThroughLoad?.work.coldComplete === undefined ||
+        !execution.measurementEvidence);
     const rebuilt = projectPeakReportObservation({
-      verdict: c.peakWorkingSet.verdict,
+      verdict: downgrade ? { status: "unassessed" } : c.peakWorkingSet.verdict,
       envelope: protocol.envelope,
       protocol,
       policy: execution.peakWorkingSetPolicy,
@@ -933,6 +1015,15 @@ function assertPortableBenchmark(index, c, base, nativeSeries) {
       javaSeries,
       measurement: execution.measurement,
     });
+    if (embedded || downgrade) {
+      assert.deepEqual(
+        c.peakWorkingSet.envelope,
+        rebuilt.envelope,
+        "Portable peak working-set envelope differs from its originals",
+      );
+      c.peakWorkingSet = rebuilt;
+      return;
+    }
     assert.equal(
       comparisonIdentity(c.peakWorkingSet),
       comparisonIdentity(rebuilt),
@@ -969,8 +1060,9 @@ export async function readComparisonReport(
     Number.isFinite(Date.parse(index.measuredAt)),
     "Invalid report measurement cutoff",
   );
-  for (const run of Object.values(index.executions)) {
+  for (const [executionId, run] of Object.entries(index.executions)) {
     if (run.measurement) reportMeasurement(run.measurement);
+    assertPortableHost(executionId, run, index.protocols?.[run.protocol]);
     if (run.peakWorkingSetPolicy) {
       const { budget, admissionBudgetMiB } = run.peakWorkingSetPolicy;
       const policy = reportPeakBudget(
@@ -987,6 +1079,17 @@ export async function readComparisonReport(
         admissionBudgetMiB === null ||
           (Number.isSafeInteger(admissionBudgetMiB) && admissionBudgetMiB > 0),
       );
+      if (run.measurementEvidence) {
+        const admission =
+          run.measurementEvidence.seal.original.observations.find(
+            ({ kind, status }) => kind === "admission" && status === "admitted",
+          );
+        assert.equal(
+          admissionBudgetMiB,
+          admission?.budgetMiB ?? null,
+          "Peak working-set admission differs from the retained native observation",
+        );
+      }
     }
   }
   const { commit, path } = index.catalogue;
@@ -1005,12 +1108,14 @@ export async function readComparisonReport(
   );
   const byId = new Map(catalogue.fixtures.map((f) => [f.id, f]));
   const revisions = new Map([[commit, byId]]);
+  const catalogueRevisions = new Map([[commit, catalogue]]);
   const catalogueAt = (revision) => {
     if (!revisions.has(revision)) {
       assert.match(revision, gitCommit);
       const pinned = resolveComparisonCatalogue(
         JSON.parse(readControllerBlob(revision, path, repository)),
       );
+      catalogueRevisions.set(revision, pinned);
       revisions.set(revision, new Map(pinned.fixtures.map((f) => [f.id, f])));
     }
     return revisions.get(revision);
@@ -1018,6 +1123,7 @@ export async function readComparisonReport(
   const loaded = {
     index,
     catalogue,
+    catalogueRevisions,
     ontologies: [],
     api: [],
     attachments: new Map(),
@@ -1239,7 +1345,7 @@ export async function readComparisonReport(
             );
             if (source.javaSeries) {
               assert.equal(
-                sourceLoadPairIssue(index, row, c),
+                sourceLoadPairIssue(index, row, c, { recordedClaim: true }),
                 null,
                 "Unqualified Java source-through-load pair",
               );
