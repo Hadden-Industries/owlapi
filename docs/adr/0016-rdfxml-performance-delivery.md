@@ -1,0 +1,51 @@
+# RDF/XML performance delivery
+
+Status is proposed for owner review.
+
+The packed UO Extended source-through-load comparison measured a warm JavaScript-to-Java ratio of 2.55×, with a 95% interval of 2.49–2.61×.
+At the point estimate and a fixed Java time, JavaScript would need about 21.6% less elapsed time to reach 2.00×.
+The result triggers the third-party selection work under DEC-005.
+[Implementation plan](../plans/2026-12-01-ontology-load-performance-and-benchmark-evidence.md#dec-005--keep-each-optimization-local-extend-into-third-party-code-when-first-party-work-falls-short)
+
+Packed V8 diagnostics counted self samples in the RDF/XML parser, saxes and xmlchars, the two IRI libraries, and the parser’s stream implementation.
+Both profiles matched their independent closure controls on each root.
+The ICEO closure check completed using the case-specific witness limit.
+
+| Root        | Java-compatible JavaScript | Normative v1 JavaScript |
+| ----------- | -------------------------: | ----------------------: |
+| UO Extended |          243 / 912 (26.6%) |     250 / 1,035 (24.2%) |
+| UO Core     |          187 / 694 (26.9%) |       186 / 743 (25.0%) |
+| ICEO        |        674 / 2,887 (23.3%) |     670 / 3,804 (17.6%) |
+
+For UO Extended on the Java-compatible profile, saxes represents 104 of the 243 selected samples.
+The resolver and validator account for a further 84.
+These counts size the CPU exposed to targeted changes.
+An experiment for each route still needs to demonstrate a wall-time gain on independently verified models.
+[Ontology load qualification evidence](../performance/ontology-load-qualification.md)
+
+## Delivery options
+
+| Route                                | Work it can recover                                                                                 | Ownership and behaviour                                                                                                                                                                                         |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Upstream release at a pinned version | Target a measured hotspot in parsing, tokenization, IRI resolution or validation at its owner.      | The upstream maintainers own the implementation after acceptance. Establish the gain with a packed install of the released version and allow for upstream review and release timing.                            |
+| Published scoped fork                | Carry the same measured changes on a separate release schedule.                                     | This repository’s maintainers own publication, upstream synchronization, fixes and provider integration. Keep the upstream revision, patch digest, copyright and licence evidence with the package.             |
+| Vendored implementation              | Carry targeted changes and remove adapter handoffs where a measurement demonstrates avoidable work. | The OwlAPI package owner assumes maintenance and redistribution. Preserve each copied component’s copyright and licence material, track modifications and refresh the published package and browser provenance. |
+| First-party replacement              | Test eliminating work shared by XML preparation, tokenization and RDF/XML interpretation.           | The OwlAPI parser owner assumes the full behaviour contract. Test quads, blank-node identity, base and language inheritance, XMLLiteral values, error categories, locations and every loader limit.             |
+
+The direct dependency is `rdfxml-streaming-parser@3.3.0` under MIT.
+The relevant transitives are `@rubensworks/saxes@6.0.1` under ISC and `xmlchars@2.2.0`, `relative-to-absolute-iri@1.0.9`, `validate-iri@1.0.1` and the parser’s `readable-stream@4.8.0` under MIT.
+The material inventory records licence and notice evidence for the separately installed packages, including the immutable ISC source for saxes.
+A changed distribution route needs a matching notice inventory and rights disposition before release.
+[Resolved package lock](../../package-lock.json) · [Package notices](../../NOTICE) · [Material inventory](../provenance/third-party-material.json) · [Pinned saxes licence](https://raw.githubusercontent.com/rubensworks/saxes/0f36739ccb43a87c50408e1e713382cda09e0b05/LICENSE)
+
+## Proposed next decision
+
+Prototype one measured change at its upstream owner.
+Use a scoped fork as the fallback for owner review if an independently demonstrated improvement cannot reach a pinned upstream release within the project’s release window.
+Consider a fused replacement if executed-work evidence identifies material savings across the parser boundary.
+[RDF/XML parser](https://github.com/rdfjs/rdfxml-streaming-parser.js) · [Saxes fork](https://github.com/rubensworks/saxes) · [IRI resolver](https://github.com/rubensworks/relative-to-absolute-iri.js) · [IRI validator](https://github.com/comunica/validate-iri.js)
+
+Before any adoption, compare the installed candidate with the current package using a calibrated balanced experiment.
+Require matching offline models for UO Extended, UO Core, ICEO and the W3C RDF/XML tests, and run the existing differential, package-boundary and browser suites.
+Prepare rights and notices against the exact release bytes.
+The owner selects the delivery route once those results are available.
