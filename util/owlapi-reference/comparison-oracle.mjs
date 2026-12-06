@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
-import { basename, delimiter, isAbsolute, join } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   javaProcessEnvironment,
@@ -280,10 +280,7 @@ export async function expandRdfXmlEntities(
   limits,
   environment,
 ) {
-  const { executeProcess } = comparisonJavaTools(
-    environment,
-    environment.outputDirectory,
-  );
+  const { executeProcess } = comparisonJavaTools(environment, dirname(output));
   const result = await executeProcess("java", [
     sourceFile("ExpandRdfXmlEntities.java"),
     original,

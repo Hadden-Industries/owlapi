@@ -1,59 +1,213 @@
 # Ontology load qualification evidence
 
-The accepted implementation plan governs these observations. The released Java oracle is OWLAPI 5.5.1. The local runs use the Node 26.14.0, npm 12.2.3 and Temurin 25.0.5.1+2 selections pinned by the repository. [Implementation plan](../plans/2026-12-01-ontology-load-performance-and-benchmark-evidence.md)
+The accepted implementation plan governs these observations.
+The released Java oracle is OWLAPI 5.5.1.
+The local runs use the Node 26.14.0, npm 12.2.3 and Temurin 25.0.5.1+2 selections pinned by the repository.
+[Implementation plan](../plans/2026-12-01-ontology-load-performance-and-benchmark-evidence.md)
 
 ## Installed work and timing
 
-The packed Gregorian and GoodRelations controls used the performance-core mask `0xffff`. Both ran offline and independently verified matching structures and loader behavior. Gregorian completed all 16 planned workers, including the cross-engine control blocks. GoodRelations completed all eight workers for the two clocks. These runs used the exploratory launcher, so their times are diagnostic and their working-set budget is unassessed.
+The packed Gregorian and GoodRelations controls used the performance-core mask `0xffff`.
+Both ran offline and independently verified matching structures and loader behavior.
+Gregorian completed all 16 planned workers, including the cross-engine control blocks.
+GoodRelations completed all eight workers for the two clocks.
+These runs used the exploratory launcher, so their times are diagnostic and their working-set budget is unassessed.
 
-The comparator retains the historical manager-load interval beside the source-through-load interval. The Java source clock reads the mapped file stream. The JavaScript arms record the actual root and import transport. Refusals have their own timings and acquisition stages. A report reader can regenerate the November atlas at HTML SHA-256 `9985340e1c34ad1f044755509ab4b5e883ddcc772f3f3bd49fa22b2b78e21b58`.
+The comparator retains the historical manager-load interval beside the source-through-load interval.
+The Java source clock reads the mapped file stream.
+The JavaScript arms record the actual root and import transport.
+Refusals have their own timings and acquisition stages.
+A report reader can regenerate the November atlas at HTML SHA-256 `9985340e1c34ad1f044755509ab4b5e883ddcc772f3f3bd49fa22b2b78e21b58`.
 
-The campaign seals the measurement roster. On Windows, the launcher admits a bounded Job, applies performance-core affinity, and preserves refusal and interruption originals in the attempt directory. The cooperative lock coordinates repository producers under one OS account. Continuous producer coverage or an independently attested dedicated runner is still required for release timing. Snapshot observations alone leave the result diagnostic.
+The campaign seals the measurement roster.
+On Windows, the launcher admits a bounded Job, applies performance-core affinity, and preserves refusal and interruption originals in the attempt directory.
+The cooperative lock coordinates repository producers under one OS account.
+The former activity rule required continuous producer coverage or an independently attested dedicated runner.
+Snapshot observations under that rule left timing diagnostic.
 
-The standard UO Extended and Core pilot attempts were refused before sampling with insufficient free physical memory for the 4,096 MiB Job plus the 6 GiB reserve. Later guarded UO Extended controls admitted both envelopes on the same host. Each independently verified all 24 planned workers and matching behavior and structure. Monitored producer overlap left their timing intervals diagnostic.
+The standard UO Extended and Core pilot attempts were refused before sampling with insufficient free physical memory for the 4,096 MiB Job plus the 6 GiB reserve.
+Later guarded UO Extended controls admitted both envelopes on the same host.
+Each independently verified all 24 planned workers and matching behavior and structure.
+Monitored producer overlap left their timing intervals diagnostic.
 
 | UO Extended compatible control | JS median peak working set | Java median peak working set | Observed ratio |
-|---|---:|---:|---:|
-| Standard envelope | 165.8 MiB | 283.7 MiB | 0.585× |
-| Constrained-host envelope | 168.3 MiB | 294.2 MiB | 0.572× |
+| ------------------------------ | -------------------------: | ---------------------------: | -------------: |
+| Standard envelope              |                  165.8 MiB |                    283.7 MiB |         0.585× |
+| Constrained-host envelope      |                  168.3 MiB |                    294.2 MiB |         0.572× |
 
-Both controls are within the inclusive 2.00× budget for these cold workloads. Their warm paired timing estimates retain diagnostic status.
+Both controls are within the inclusive 2.00× budget for these cold workloads.
+Their warm paired timing estimates retain diagnostic status.
 
-Later standard-envelope UO Extended and Core pilots each completed and independently verified all 24 planned workers. At a 0.03 minimum log effect, both diagnostic calibrations selected two processes per variant and six planned blocks. Extended selected two warm-ups and five measured repetitions. Core selected five warm-ups and six measured repetitions. Monitored producer overlap prevents using those calibrations for qualifying confirmation.
+Later standard-envelope UO Extended and Core pilots each completed and independently verified all 24 planned workers.
+At a 0.03 minimum log effect, both diagnostic calibrations selected two processes per variant and six planned blocks.
+Extended selected two warm-ups and five measured repetitions.
+Core selected five warm-ups and six measured repetitions.
+Monitored producer overlap prevents using those calibrations for qualifying confirmation.
+
+## Reserved comparisons with recorded activity
+
+The 6 December standard-envelope observations used the Java-compatible JavaScript profile, compatible parsing, the source-through-load clock and performance-core mask `0xffff`.
+The campaigns reserved the cooperative host window and used `--background-cpu-limit off`.
+All workers completed with matching structures and behavior.
+Outside-Job activity is the upper estimate in percent of one logical performance core over the full accounting intervals that intersect workers.
+
+| Warm comparison                        | Workers completed / planned | JS ratio and 95% interval              | Background peak | Cold JS / Java peak working set |
+| -------------------------------------- | --------------------------: | -------------------------------------- | --------------: | ------------------------------: |
+| UO Extended optimized JS / starting JS |                     28 / 28 | 0.87923 (0.77442–0.99823), speedup     |          651.7% |                          0.502× |
+| UO Extended JS / Java                  |                     92 / 92 | 2.55253 (2.49274–2.61375), above aim   |         1162.8% |                          0.496× |
+| UO Core JS / Java                      |                     24 / 24 | 1.74878 (1.60324–1.90753), descriptive |          840.6% |                          0.491× |
+| UO Reference Data JS / Java            |                     24 / 24 | 1.14314 (0.98908–1.32118), descriptive |          550.3% |                          0.580× |
+| UO ISO/IEC 11179-3 JS / Java           |                     24 / 24 | 0.88387 (0.83670–0.93370), descriptive |          321.4% |                          0.794× |
+| Gregorian JS / Java                    |                     24 / 24 | 0.71306 (0.68852–0.73848), descriptive |          272.6% |                          0.726× |
+| GoodRelations JS / Java                |                     24 / 24 | 0.69890 (0.68161–0.71663), descriptive |          322.7% |                          0.711× |
+
+The first row compares the packed starting product at `084410e9959a1ff3d51929057b6fa13486c265fa` with the optimized packed product.
+The UO Extended pilots planned three JS/JS A/B blocks and nineteen JS/Java confirmation blocks, respectively.
+The UO Core pilots completed all 32 planned workers each.
+At the 0.03 minimum log effect, Core’s JS/JS and JS/Java pilots requested 577 and 133 blocks, respectively, beyond the declared cap of 20.
+The four-block cross-engine control supplies the descriptive Core observation.
+
+These attempts used the measured harness at `1d282149ab23df25b8cc89ebcd6e7e83de5e4de7`.
+The independent verification receipts for the two confirmed UO Extended results are `independent-verification.json` in the following attempt directories under `.release/java-js-comparison/runs/`.
+
+| Attempt                                                       | Verification receipt SHA-256                                       |
+| ------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `q4-universal-ontology-extended-js-js-confirm-b33a04d70c88`   | `69c49b6c880f7aa5a12550a8dc7c25a51e9e94f226b9c8857493401a0b90f017` |
+| `q4-universal-ontology-extended-js-java-confirm-ed37aa0c1a14` | `9e4fdb905e84fa7eca49c8183ea8080162d45fac9f4a3b581b16e95dd1eed732` |
+
+Two packed Gregorian control runs on the timestamped protocol at `79e804bb1aaca3e1419798196c2d6faafaac8113` independently verified matching structure and all 12 workers each.
+The `off` run covered nine CPU intervals, recorded a 483.2% peak on the one-core scale, and reached timing review.
+The numeric zero run also covered nine intervals, recorded a 626.2% peak, and received diagnostic status for exceeding its selected limit.
+
+The signed interval repair at `ce54969b3300fa3ffee72a5878b489a3134cca65` records the bounds of failed CPU reads and accounts for the complete millisecond of each worker finish timestamp.
+The repeated packed Gregorian controls again matched and completed all 12 workers each.
+The `off` run reached timing review with a 274.1% peak.
+The zero-limit run recorded a 574.3% peak and retained its full set of diagnostic observations.
+
+## Frozen corpus baseline
+
+The post-0.1.0 packed baseline selected 89 roots and 356 standard-envelope configurations.
+Each root ran the Java-compatible and Normative v1 profiles in both compatible and strict parsing.
+The sweep froze one cold sample per engine, one warm-up and two repetitions for each measured warm series.
+It retained both the manager and source-through-load clocks and the existing shared native series per distinct Java configuration.
+The first launcher stopped after settling 33 standard roots and four supplemental attempts.
+The resumed segments start at the unfinished root and use the signed interval repair.
+Each retained attempt binds its own measured method and installed package.
+The unbalanced observations are descriptive.
+The UO Extended confirmation above supplies the calibrated time-position result.
+
+All 356 standard configurations and 16 supplemental configurations have retained dispositions.
+The ledger links each row to the signed subject, measured method, independent verification, recorded worker roster and applicable working-set verdict.
+It preserves both clocks, typed refusals and structural witness failures.
+
+| Disposition                    | Standard configurations | Supplemental configurations |
+| ------------------------------ | ----------------------: | --------------------------: |
+| Passed with matching structure |                     212 |                           9 |
+| Load refused                   |                      92 |                           6 |
+| Non-equivalent observations    |                      34 |                           0 |
+| Verification blocked           |                      18 |                           1 |
+| Missing                        |                       0 |                           0 |
+
+All 212 assessed standard cold working-set comparisons are within budget.
+The remaining 144 standard configurations have unassessed working-set verdicts.
+The full ledger is `corpus-configuration-stitched-ledger.json` in the local `q4-v2-corpus-7aafc1aa` diagnostics directory, at SHA-256 `6752d9313fc4200d0fd584f863400d45ba84448accccc6f0c3f80e1ad549d2a2`.
+The replay completed with zero evidence errors.
+
+OMIT’s first preparation recorded a missing Java scratch directory.
+The retry used the pinned derivative and completed 12 of 20 workers with full background-accounting coverage.
+The Java-compatible, compatible configuration matched structure with an incomplete behavior result.
+The Normative v1 compatible witness was blocked during Functional Syntax storage, and both strict configurations retained loader refusals.
+The ledger preserves both attempts.
+An offline fresh-cache `prepare --attempt` check regenerated the pinned OVAE derivative from its original and left the future measurement directory available.
+
+FLOPO also ran all four configurations under the constrained-host envelope.
+Its Java-compatible, compatible configuration matched the Java model in both envelopes.
+Both Normative v1 compatible loads completed, with their structural witnesses blocked.
+Both strict configurations returned `UNSUPPORTED_CONSTRUCT` in each envelope.
+
+| FLOPO matched cold workload | JS peak working set | Java peak working set |  Ratio |
+| --------------------------- | ------------------: | --------------------: | -----: |
+| Standard envelope           |           524.8 MiB |             758.7 MiB | 0.692× |
+| Constrained-host envelope   |           384.1 MiB |             560.4 MiB | 0.685× |
+
+Both observations satisfy the 2.00× budget for the matched cold workload under their respective envelopes.
 
 ## Executed load work
 
-The translator probe used the same 2,253 quads and emitted 2,252 axioms in each parsing mode. It observed these counts before the retained review repairs.
+The translator probe used the same 2,253 quads and emitted 2,252 axioms in each parsing mode.
+It observed these counts before the retained review repairs.
 
 | Parsing mode | Full statement scans before and after | Statement rows materialized before and after |
-|---|---:|---:|
-| Compatible | 38 → 6 | 91,621 → 16,528 |
-| Strict | 21 → 6 | 53,320 → 16,525 |
-| Preserve | 32 → 9 | 78,103 → 23,284 |
+| ------------ | ------------------------------------: | -------------------------------------------: |
+| Compatible   |                                38 → 6 |                              91,621 → 16,528 |
+| Strict       |                                21 → 6 |                              53,320 → 16,525 |
+| Preserve     |                                32 → 9 |                              78,103 → 23,284 |
 
-The dispatch adds two passes over integer row positions. The filtered traversals preserve provider and whole-match replay order and reach their cooperation checkpoints as they advance. The graph probe also crossed the 65,536-row block boundary.
+The dispatch adds two passes over integer row positions.
+The filtered traversals preserve provider and whole-match replay order and reach their cooperation checkpoints as they advance.
+The graph probe also crossed the 65,536-row block boundary.
 
-The RDF/XML chunk probe emitted the same quad after removing 193 UTF-8 encoding calls and reducing targeted attribute-tokenizer calls from 12 to 10. Separate fixture tests exercised the exact expanded-byte limit with and without entities, held-back multibyte fragments, XMLLiteral lexical values and provider-limit precedence.
+The RDF/XML chunk probe emitted the same quad after removing 193 UTF-8 encoding calls and reducing targeted attribute-tokenizer calls from 12 to 10.
+Separate fixture tests exercised the exact expanded-byte limit with and without entities, held-back multibyte fragments, XMLLiteral lexical values and provider-limit precedence.
 
-The factory probe emitted 191 axioms with 192 fewer empty-annotation normalization checks. The change applies to omitted arguments on the declaration and annotation assertion factory methods. Explicit iterables still follow their validation path.
+The factory probe emitted 191 axioms with 192 fewer empty-annotation normalization checks.
+The change applies to omitted arguments on the declaration and annotation assertion factory methods.
+Explicit iterables still follow their validation path.
 
-These are executed-work observations. Retention of the changes rests on the reduced traversal, materialization and normalization work, plus compatibility checks. The per-ontology time aim and the working-set ceiling have their own measurements.
+These are executed-work observations.
+Retention of the changes rests on the reduced traversal, materialization and normalization work, plus compatibility checks.
+The per-ontology time aim and the working-set ceiling have their own measurements.
 
 ## Attribution and remaining coverage
 
-The corrected installed profile on package SHA-256 `9bcf5feeedc5871fa5d3426d377956876cab57b3e9e9431c2595d77712caac4d` measured four iterations per profile on UO Extended and Core. Both matched their offline final-closure controls and made zero network attempts. First-party code accounted for approximately 60–61% of Extended’s sampled CPU. OWL mapping, RDF graph handling and first-party parsing remained the main first-party cost centers. The profiler also resolves hoisted dependencies into their own families, including `@rubensworks/saxes` and `relative-to-absolute-iri`.
+The corrected installed profile on package SHA-256 `9bcf5feeedc5871fa5d3426d377956876cab57b3e9e9431c2595d77712caac4d` measured four iterations per profile on UO Extended and Core.
+Both matched their offline final-closure controls and made zero network attempts.
+First-party code accounted for approximately 60–61% of Extended’s sampled CPU.
+OWL mapping, RDF graph handling and first-party parsing remained the main first-party cost centers.
+The profiler also resolves hoisted dependencies into their own families, including `@rubensworks/saxes` and `relative-to-absolute-iri`.
 
-The installed ICEO diagnostic reached the post-load closure check and stopped at the 32 MiB Functional Syntax output limit. It retained the typed refusal. An attributable completed ICEO run, native JFR attribution, and several private per-pass counters remain unavailable. The per-ontology target remains open after the diagnostic UO profiles. A third-party delivery decision needs a qualified result on the primary class and the licence, notice and compatibility review specified in the plan.
+The repeat packed UO Extended and Core profiles on the optimized product measured four iterations per profile.
+Both roots and profiles matched their uninstrumented closure controls with zero network attempts.
+The profile digest is `3b0943e3be33baaa57a3de5177df3ea6d9cc0f96ea08aa2892b05c84e15d9306`.
+The profile is `profile-uo-primary.json` in the local `q4-v2-corpus-7aafc1aa` evidence directory.
 
-The packed Manchester and JSON-LD controls independently verified offline behavior and matching structures under the Java-compatible profile. The publisher-original XCO OBO control independently verified 20,806 axioms in released Java and the ordinary JavaScript parser refusal `UNPARSABLE_ONTOLOGY`. Paired time and peak-memory coverage for that OBO input are unavailable.
+Native Java Flight Recorder diagnostics reused the pinned source-through-load requests for UO Extended, UO Core and ICEO, with confirmed root axiom counts and zero network attempts.
+They retained 96, 83 and 731 main-thread samples inside the outer public load windows, respectively.
+The profile summaries and native recordings are in `jfr-native-7aae886c-9e99-4ede-9608-72aca5a5c388` in the same diagnostics directory.
+The summary digest is `d034e71a16f544f17286fa9289df187109c4483fc3091456e6fe949b635f5a2b`.
+
+The first installed ICEO diagnostic reached the post-load closure check and recorded a typed refusal at the 32 MiB Functional Syntax output limit.
+The rerun completed on the packed product with the ICEO-specific limit of 128 MiB for the Normative v1 closure witness in both profiling arms.
+The Java-compatible profile used its unrestricted writer setting in both arms.
+Each profile reported 366,115 axioms and zero network attempts.
+The profiled and control closure digests matched within each profile.
+Repeat the packed profiling case with `--only obo-iceo --iceo-witness-output-mib 128 --samples 1`.
+The retained diagnostic profile has SHA-256 `92d88596571d537f574c4e96461641e96a135d6be7a450eac8d5f31fdd931a76` and is in `iceo-witness-128mib-20261206T052225499Z/profile.json` under the local OwlAPI load diagnostics directory.
+The separate four-configuration ICEO baseline completed all 20 workers.
+Both Java-compatible configurations matched the released Java oracle and had cold peak working-set ratios of 0.517× and 0.457×.
+The Normative v1 loads completed in both parsing modes, with structural witnesses blocked at the corpus writer’s 32 MiB output limit.
+The UO Extended result triggered a third-party software selection comparison for owner review.
+[RDF/XML delivery options](../adr/0016-rdfxml-performance-delivery.md)
+
+The packed Manchester and JSON-LD controls independently verified offline behavior and matching structures under the Java-compatible profile.
+The publisher-original XCO OBO control independently verified 20,806 axioms in released Java and the ordinary JavaScript parser refusal `UNPARSABLE_ONTOLOGY`.
+Paired time and peak-memory coverage for that OBO input are unavailable.
 
 ## Local consumer qualification
 
-The package built from signed product commit `998ef9e3` has tarball SHA-256 `9b87ff7554d7d3558b7650968bbc4e783ebc5a905fdc0e8b495dca01207a5eda`. The real browser checks passed in Chromium, Firefox, and WebKit for the bundler, reviewed import map, and DedicatedWorker paths. Seven installed npm-alias contract checks passed on the same tarball, covering smoke, package boundary, purity, network behavior, import closure, Node transport, and README examples. These results identify the exercised local installation. A separate scoped installation and the audited release qualification remain open.
+The package built from signed product commit `998ef9e3` has tarball SHA-256 `9b87ff7554d7d3558b7650968bbc4e783ebc5a905fdc0e8b495dca01207a5eda`.
+The real browser checks passed in Chromium, Firefox, and WebKit for the bundler, reviewed import map, and DedicatedWorker paths.
+Seven installed npm-alias contract checks passed on the same tarball, covering smoke, package boundary, purity, network behavior, import closure, Node transport, and README examples.
+These results identify the exercised local installation.
+A separate scoped installation and the audited release qualification remain open.
 
 ## Report and release evidence
 
-Prepare the input and retain its original workers, host observations and named envelope. For source timing, verify the same `--load-clock` and transport selection. Each balanced experiment declares a full roster before running it. Each working-set verdict uses the inclusive Java comparison budget. [Comparison commands](../../util/owlapi-reference/README.md) · [Budget](java-comparison-budgets.json)
+Prepare the input and retain its original workers, host observations and named envelope.
+For source timing, verify the same `--load-clock` and transport selection.
+Each balanced experiment declares a full roster before running it.
+Each working-set verdict uses the inclusive Java comparison budget.
+[Comparison commands](../../util/owlapi-reference/README.md) · [Budget](java-comparison-budgets.json)
 
 Use the existing report updater to preview an independently verified attempt.
 
@@ -61,6 +215,9 @@ Use the existing report updater to preview an independently verified attempt.
 npm run report:java-js -- update --from PATH_TO_VERIFIED_ATTEMPT --preview
 ```
 
-Both guarded UO Extended envelopes passed this preview against the signed historical report predecessor. Their raw attempts remain available as diagnostic timing and cold working-set evidence.
+Both guarded UO Extended envelopes passed this preview against the signed historical report predecessor.
+Their raw attempts remain available as diagnostic timing and cold working-set evidence.
+Both new UO Extended confirmations also passed preview against the same report predecessor.
 
-Only the release owner binds an accepted disposition to the exact candidate tarball. The source-through-load clock, host evidence, compatibility checks and applicable budgets are separate inputs to that decision.
+Only the release owner binds an accepted disposition to the exact candidate tarball.
+The source-through-load clock, host evidence, compatibility checks and applicable budgets are separate inputs to that decision.
