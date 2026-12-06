@@ -11,6 +11,7 @@ import {
   comparisonCases,
   runComparison,
 } from "./compare-java-js.mjs";
+import { matchingPilotHost } from "./comparison-campaign.mjs";
 
 import {
   bindLinuxBehaviorBaseline,
@@ -287,6 +288,33 @@ test("balanced blocks retain exact sign ranks, ties and missing workers", () => 
   expect(analysis.interval.upper).toBeLessThan(1);
   expect(analysis.sign.lower).toBeGreaterThan(1);
   expect(analysis.status).toBe("inconclusive");
+});
+
+test("a diagnostic follow-up accepts newly observable cohort identifiers", () => {
+  const prior = { platform: "win32", arch: "x64", cpuModel: "test CPU" };
+  const observed = {
+    ...prior,
+    cohort: "known-machine",
+    bootCohort: "known-boot",
+  };
+  expect(
+    matchingPilotHost(observed, { host: prior, timingEligible: false }),
+  ).toBe(true);
+  expect(
+    matchingPilotHost(observed, { host: prior, timingEligible: true }),
+  ).toBe(false);
+  expect(
+    matchingPilotHost(observed, {
+      host: { ...prior, cohort: "other-machine" },
+      timingEligible: false,
+    }),
+  ).toBe(false);
+  expect(
+    matchingPilotHost(
+      { ...observed, cpuModel: "other CPU" },
+      { host: prior, timingEligible: false },
+    ),
+  ).toBe(false);
 });
 
 test("pilot partitions early iterations and plans with the stated host resolution rule", () => {

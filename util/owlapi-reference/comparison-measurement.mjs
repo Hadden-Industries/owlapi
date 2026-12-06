@@ -45,8 +45,8 @@ const monitoredProducers = new Set([
   "searchindexer",
 ]);
 
-// Earlier activity plans used the enclosing host poll timestamps.
-export const backgroundCpuProtocol = 2;
+// Protocol 2 used native read bounds and treated integer worker ends as exact.
+export const backgroundCpuProtocol = 3;
 
 /** CLI text and the frozen attempt share one canonical activity policy. */
 export function normalizeBackgroundCpuLimit(value = "off") {
@@ -162,8 +162,11 @@ function backgroundActivity(limit, events, windows, protocol) {
     throw Error(
       "The measurement plan does not contain a canonical background CPU limit",
     );
-  if (protocol !== undefined && protocol !== backgroundCpuProtocol)
+  if (![undefined, 2, backgroundCpuProtocol].includes(protocol))
     throw Error("Unknown background CPU accounting protocol");
+  // Date.now() records an integer millisecond. Include the rest of that tick.
+  const finishBound = ({ finishedAtMs }) =>
+    protocol === backgroundCpuProtocol ? finishedAtMs + 1 : finishedAtMs;
   const [start, admission] = events;
   const points = events.slice(1);
   const final = points.at(-1);
@@ -189,8 +192,9 @@ function backgroundActivity(limit, events, windows, protocol) {
     points.slice(1, -1).every((point) => point?.kind === "periodic") &&
     windows.length > 0 &&
     windows.every(
-      ({ startedAtMs, finishedAtMs }) =>
-        startedAtMs >= bounds[0]?.end && finishedAtMs <= bounds.at(-1)?.start,
+      (window) =>
+        window.startedAtMs >= bounds[0]?.end &&
+        finishBound(window) <= bounds.at(-1)?.start,
     );
   let intervals = 0;
   let coveredIntervals = 0;
@@ -203,7 +207,11 @@ function backgroundActivity(limit, events, windows, protocol) {
       // Include a worker that overlaps either uncertainty bound of the read.
       const before = bounds[i - 1].start;
       const after = bounds[i].end;
-      while (windows[firstWorker]?.finishedAtMs <= before) firstWorker++;
+      while (
+        firstWorker < windows.length &&
+        finishBound(windows[firstWorker]) <= before
+      )
+        firstWorker++;
       if (firstWorker === windows.length) break;
       if (windows[firstWorker].startedAtMs >= after) continue;
       intervals++;

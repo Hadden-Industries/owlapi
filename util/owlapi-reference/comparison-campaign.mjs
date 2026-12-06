@@ -141,6 +141,17 @@ async function campaignMeasurementHost(workspace) {
   };
 }
 
+/** Match the host facts that the pilot could attest. */
+export function matchingPilotHost(host, pilot) {
+  if (!host || !pilot.host || (pilot.timingEligible && !host.cohort))
+    return false;
+  const comparable = { ...host };
+  if (!pilot.timingEligible)
+    for (const key of ["cohort", "bootCohort"])
+      if (!Object.hasOwn(pilot.host, key)) delete comparable[key];
+  return comparisonIdentity(comparable) === comparisonIdentity(pilot.host);
+}
+
 /** Resolve the attempt for both the worker and the launcher, including pre-admission refusal. */
 export function comparisonCampaignPaths(environment, repository) {
   const workspace = resolve(

@@ -103,7 +103,7 @@ public static class OwlApiComparisonJob {
         public double? aggregatePercent;
         public ClassLoad[] byClass = new ClassLoad[0];
         public PerformanceCoreActivity performanceCoreActivity;
-        // Unix millisecond bounds of this observation's per-processor CPU read.
+        // Unix millisecond bounds of this observation's per-processor CPU read attempt.
         public long? accountingSampleStartedAtMs, accountingSampleFinishedAtMs;
     }
 
@@ -347,12 +347,8 @@ public static class OwlApiComparisonJob {
             int status = NtQuerySystemInformation(8, buffer, length, out returned);
             long readFinished = jobBefore.HasValue ? Stopwatch.GetTimestamp() : 0;
             GetSystemTimePreciseAsFileTime(out utcFinished);
-            if (status != 0 || returned != length) {
-                previousCpu = previousIdle = null;
-                previousActivityBoundary = null;
-                return result;
-            }
-            if (jobBefore.HasValue) {
+            bool readSucceeded = status == 0 && returned == length;
+            if (readSucceeded && jobBefore.HasValue) {
                 long? jobAfter = ReadJobCpu();
                 if (jobAfter >= jobBefore && readFinished >= readStarted) {
                     boundary = new CpuActivityBoundary {
@@ -369,6 +365,11 @@ public static class OwlApiComparisonJob {
                 result.accountingSampleStartedAtMs = (utcStarted - UnixEpochFileTime) / TimeSpan.TicksPerMillisecond;
                 result.accountingSampleFinishedAtMs =
                     (utcFinished - UnixEpochFileTime + TimeSpan.TicksPerMillisecond - 1) / TimeSpan.TicksPerMillisecond;
+            }
+            if (!readSucceeded) {
+                previousCpu = previousIdle = null;
+                previousActivityBoundary = null;
+                return result;
             }
             for (int i = 0; i < cpu.Length; i++) {
                 IntPtr entry = IntPtr.Add(buffer, i * EntrySize);

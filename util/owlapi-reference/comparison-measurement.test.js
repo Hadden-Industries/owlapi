@@ -60,6 +60,9 @@ function assess(
     finalOnly = false,
     protocol,
     lateAccountingRead = false,
+    firstInterval = interval(12_000_000, 2_000_000),
+    earlyReadFailed = false,
+    workerWindow,
   } = {},
 ) {
   const executionId = "checked-attempt";
@@ -77,10 +80,16 @@ function assess(
   const observations = [
     observation("start", 1000, null, { intervalMs: 1000 }),
     observation("admission", 1100, null, { status: "admitted", processor }),
+    ...(earlyReadFailed
+      ? [
+          observation("periodic", 1500, null),
+          observation("periodic", 1800, null),
+        ]
+      : []),
     ...(finalOnly
       ? []
       : [
-          observation("periodic", 2100, interval(12_000_000, 2_000_000)),
+          observation("periodic", 2100, firstInterval),
           observation("periodic", 3100, activity),
         ]),
     observation(
@@ -106,9 +115,11 @@ function assess(
       ...slot,
       executionId,
       status: "completed",
-      workerWindow: finalOnly
-        ? { startedAtMs: 1200, finishedAtMs: 1400 }
-        : { startedAtMs: 2200, finishedAtMs: 2550 },
+      workerWindow:
+        workerWindow ??
+        (finalOnly
+          ? { startedAtMs: 1200, finishedAtMs: 1400 }
+          : { startedAtMs: 2200, finishedAtMs: 2550 }),
     })),
     pairedWork: true,
   });
@@ -154,6 +165,48 @@ test("the actual CPU read bounds include a worker that starts after the poll mar
       meanCorePercent: 56.25,
       peakCorePercent: 100,
     },
+  });
+});
+
+test("the entire recorded worker finish millisecond can overlap the next interval", () => {
+  const options = {
+    firstInterval: interval(5_000_000, 3_750_000),
+    activity: interval(12_000_000, 2_000_000),
+    workerWindow: { startedAtMs: 1200, finishedAtMs: 2101 },
+  };
+  expect(assess(25, { ...options, protocol: 2 })).toMatchObject({
+    status: "timing-review",
+    backgroundActivity: { intervals: 1, peakCorePercent: 12.5 },
+  });
+  expect(
+    assess(25, { ...options, protocol: backgroundCpuProtocol }),
+  ).toMatchObject({
+    status: "diagnostic",
+    reasons: ["background-cpu-limit-exceeded"],
+    backgroundActivity: { intervals: 2, peakCorePercent: 100 },
+  });
+});
+
+test("a failed CPU read before the worker interval leaves later coverage usable", () => {
+  expect(
+    assess("off", { earlyReadFailed: true, protocol: backgroundCpuProtocol }),
+  ).toMatchObject({
+    status: "timing-review",
+    backgroundActivity: { intervals: 1, coveredIntervals: 1, complete: true },
+  });
+});
+
+test("a final CPU read within the worker finish millisecond leaves coverage uncertain", () => {
+  expect(
+    assess("off", {
+      finalOnly: true,
+      workerWindow: { startedAtMs: 1200, finishedAtMs: 2101 },
+      protocol: backgroundCpuProtocol,
+    }),
+  ).toMatchObject({
+    status: "diagnostic",
+    reasons: ["host-accounting-incomplete"],
+    backgroundActivity: { intervals: 1, coveredIntervals: 1, complete: false },
   });
 });
 

@@ -179,6 +179,7 @@ describe("portable Java and JavaScript report", () => {
     expect(selectedRow()).toMatchObject({
       comparable: false,
       hasJavaDenominator: false,
+      reason: "Java series uses a different background CPU policy.",
       ratios: { cold: null, warm: null, peak: null },
     });
 

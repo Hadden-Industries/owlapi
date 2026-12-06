@@ -15,6 +15,7 @@ import {
   campaignSubject,
   comparisonCampaignPaths,
   currentComparisonRevision,
+  matchingPilotHost,
   publishCampaignRecord,
   retainedCampaignSubject,
 } from "./comparison-campaign.mjs";
@@ -3740,9 +3741,7 @@ function checkPilotHost(options, toolchain, observations) {
     ({ kind }) => kind === "admission",
   )?.processor;
   if (
-    !host ||
-    (pilot.timingEligible && !host.cohort) ||
-    comparisonIdentity(host) !== comparisonIdentity(pilot.host) ||
+    !matchingPilotHost(host, pilot) ||
     comparisonIdentity(processor ?? null) !==
       comparisonIdentity(pilot.processor) ||
     toolchain?.node !== pilot.toolchain?.node ||
