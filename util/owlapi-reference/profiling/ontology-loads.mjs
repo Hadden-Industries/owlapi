@@ -250,10 +250,27 @@ const { values } = parseArgs({
     only: { type: "string" },
     consumer: { type: "string" },
     samples: { type: "string" },
+    "iceo-witness-output-mib": { type: "string" },
     prepare: { type: "boolean", default: false },
   },
 });
 const part = values.part ?? "profile";
+const witnessOutputMiB = values["iceo-witness-output-mib"];
+if (witnessOutputMiB !== undefined) {
+  assert.ok(
+    part === "profile" && values.consumer && values.only === "obo-iceo",
+    "--iceo-witness-output-mib requires --consumer and --only obo-iceo",
+  );
+  assert.ok(
+    /^[1-9]\d*$/u.test(witnessOutputMiB) &&
+      Number.isSafeInteger(Number(witnessOutputMiB) * 1024 ** 2),
+    "--iceo-witness-output-mib must be a positive whole number of MiB",
+  );
+}
+const witnessOutputBytes =
+  witnessOutputMiB === undefined
+    ? undefined
+    : Number(witnessOutputMiB) * 1024 ** 2;
 const app = [
   "application",
   "application-profile",
@@ -391,6 +408,7 @@ async function profilePacked() {
           undefined,
           undefined,
           repetitions,
+          witnessOutputBytes,
         );
         row.engines[engine].settings = {
           behaviorProfileId: req.behaviorProfileId,

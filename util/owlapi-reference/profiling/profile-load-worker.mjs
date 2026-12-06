@@ -36,6 +36,7 @@ export async function profileLoad(
   baselineMs,
   javaHome,
   count,
+  witnessOutputBytes,
 ) {
   const warmups = 2,
     repetitions =
@@ -87,6 +88,7 @@ export async function profileLoad(
         warmups,
         repetitions,
         output,
+        witnessOutputBytes,
       }),
     };
     w.args.unshift(
@@ -128,6 +130,7 @@ export async function profileLoad(
         warmups,
         repetitions,
         output: controlPath,
+        witnessOutputBytes,
       }),
     };
     controlWorker.args.unshift(
@@ -142,15 +145,22 @@ export async function profileLoad(
     );
     assert.deepEqual(sample.witness, control.witness);
     assert.equal(sample.sourceTransport, control.sourceTransport);
-    const closureSha256 = JSON.parse(await readFile(controlPath, "utf8"));
+    const closure = JSON.parse(await readFile(controlPath, "utf8"));
+    const { closureSha256, closureMaxOutputBytes } = closure;
     assert.ok(closureSha256.length > 0);
     assert.deepEqual(report.closureSha256, closureSha256);
+    assert.equal(report.closureMaxOutputBytes, closureMaxOutputBytes);
+    if (witnessOutputBytes !== undefined)
+      assert.ok(
+        closureMaxOutputBytes === "unlimited" ||
+          closureMaxOutputBytes >= witnessOutputBytes,
+      );
     report.control = {
       witness: control.witness,
       sourceTransport: control.sourceTransport,
       networkAttempts: control.networkAttempts,
       repetitions,
-      closureSha256,
+      ...closure,
       closureScope: "final-iteration-only",
       closureWindow: "after-worker-measurement",
     };

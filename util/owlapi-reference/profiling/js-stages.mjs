@@ -149,31 +149,87 @@ if (sampler)
     return prepared;
   };
 
-// Serialize the final closure after the measured window, through the same
-// public writer on the profiled worker and the otherwise uninstrumented control.
+// Serialize the final closure after measurement through the installed writer.
 async function closureWitness(manager, ontology) {
+  const override = settings.witnessOutputBytes;
+  let save = (member, format, target) =>
+    manager.saveOntology(member, format, target);
+  let maxOutputBytes;
+  if (override !== undefined) {
+    assert.ok(
+      request.consumerDirectory &&
+        request.input === "obo-iceo" &&
+        request.document.id === "obo-iceo" &&
+        Number.isSafeInteger(override) &&
+        override > 0,
+      "The output limit override is only available to the packed ICEO witness",
+    );
+    const { resolveOntologyBehaviorDefinition } = await importInstalled(
+      "internal/behavior/ontologyBehaviorContext.js",
+    );
+    const definition = resolveOntologyBehaviorDefinition(
+      manager.getBehaviorProfileId(),
+    );
+    maxOutputBytes = Math.max(
+      definition.documentStoragePolicy.maxOutputBytes,
+      override,
+    );
+    if (maxOutputBytes > definition.documentStoragePolicy.maxOutputBytes) {
+      const { createDefaultStorerRegistry } = await importInstalled(
+        "internal/storage/storerRegistry.js",
+      );
+      const { readOntologyOwner, readOntologySnapshot } = await importInstalled(
+        "model/owlOntology.js",
+      );
+      const { readOntologyWriterConfiguration } = await importInstalled(
+        "model/owlOntologyWriterConfiguration.js",
+      );
+      const registry = createDefaultStorerRegistry();
+      const witnessDefinition = {
+        ...definition,
+        documentStoragePolicy: {
+          ...definition.documentStoragePolicy,
+          maxOutputBytes,
+        },
+      };
+      save = (member, format, target) =>
+        registry.store(
+          readOntologySnapshot(member),
+          format,
+          target,
+          readOntologyWriterConfiguration(
+            readOntologyOwner(member).getOntologyWriterConfiguration(),
+          ),
+          witnessDefinition,
+        );
+    }
+  }
   const hashes = [];
   for (const member of manager.getImportsClosure(ontology)) {
     const hash = createHash("sha256");
     const target = new consumer.StreamDocumentTarget(async (chunks) => {
       for await (const chunk of chunks) hash.update(chunk);
     });
-    await manager.saveOntology(
-      member,
-      consumer.OWLDocumentFormats.FUNCTIONAL,
-      target,
-    );
+    await save(member, consumer.OWLDocumentFormats.FUNCTIONAL, target);
     hashes.push(hash.digest("hex"));
   }
-  return hashes.sort();
+  return {
+    closureSha256: hashes.sort(),
+    ...(maxOutputBytes === undefined
+      ? {}
+      : {
+          closureMaxOutputBytes:
+            maxOutputBytes === Infinity ? "unlimited" : maxOutputBytes,
+        }),
+  };
 }
 
 function sealClosureAfterMeasurement(manager, ontology, report) {
   // The comparison worker emits its timing sample after the manager promise
   // resolves. Serialize once from the last successful load after that sample.
   process.once("beforeExit", async () => {
-    const closureSha256 = await closureWitness(manager, ontology);
-    const result = report ? { ...report, closureSha256 } : closureSha256;
+    const closure = await closureWitness(manager, ontology);
+    const result = { ...report, ...closure };
     await writeFile(settings.output, JSON.stringify(result) + "\n", {
       flag: "wx",
     });

@@ -85,7 +85,7 @@ test("the preload hooks the separately installed public manager and its executed
         },
         imports: [],
         scenario: "direct-load",
-        behaviorProfileId: "java-owlapi-5.5.1",
+        behaviorProfileId: "normative-v1",
         parsingMode: "compatible",
         loaderOptions: {},
         packageDirectory,
@@ -134,32 +134,45 @@ test("the preload hooks the separately installed public manager and its executed
     expect(profile.closureSha256).toHaveLength(1);
     expect(profile.iterations[0].phaseMs.n3Syntax).toBeGreaterThan(0);
     expect(profile.iterations[0].documentMs["test-turtle"]).toBeGreaterThan(0);
-    const controlOutput = join(directory, "control.json");
-    const control = await executeComparisonProcess(
-      process.execPath,
-      [
-        "--import",
-        new URL("./js-stages.mjs", import.meta.url).href,
-        worker,
-        request,
-        join(directory, "unused-control.json"),
-      ],
-      {
-        env: {
-          ...process.env,
-          OWLAPI_LOAD_PROFILE: JSON.stringify({
-            witnessOnly: true,
-            warmups: 0,
-            repetitions: 1,
-            output: controlOutput,
-          }),
+    const control = async (label, witnessOutputBytes) => {
+      const output = join(directory, `${label}.json`);
+      const result = await executeComparisonProcess(
+        process.execPath,
+        [
+          "--import",
+          new URL("./js-stages.mjs", import.meta.url).href,
+          worker,
+          request,
+          join(directory, `unused-${label}.json`),
+        ],
+        {
+          env: {
+            ...process.env,
+            OWLAPI_LOAD_PROFILE: JSON.stringify({
+              witnessOnly: true,
+              warmups: 0,
+              repetitions: 1,
+              output,
+              witnessOutputBytes,
+            }),
+          },
         },
-      },
-    );
-    assert.equal(control.exitCode, 0, control.stderr);
-    expect(JSON.parse(await readFile(controlOutput, "utf8"))).toEqual(
-      profile.closureSha256,
-    );
+      );
+      assert.equal(result.exitCode, 0, result.stderr);
+      return JSON.parse(await readFile(output, "utf8"));
+    };
+    expect(await control("control")).toEqual({
+      closureSha256: profile.closureSha256,
+    });
+    // Use the small fixture to compare writer bytes at both budgets.
+    const iceo = JSON.parse(await readFile(request, "utf8"));
+    iceo.input = iceo.document.id = "obo-iceo";
+    await writeFile(request, JSON.stringify(iceo));
+    const witnessOutputBytes = 128 * 1024 ** 2;
+    expect(await control("control-with-override", witnessOutputBytes)).toEqual({
+      closureSha256: profile.closureSha256,
+      closureMaxOutputBytes: witnessOutputBytes,
+    });
     const raw = join(directory, "raw-profile.json");
     const summary = join(directory, "summary.json");
     const files = { "test-input": sha256(text) };
@@ -190,4 +203,20 @@ test("the preload hooks the separately installed public manager and its executed
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test("the witness output override rejects other catalogue inputs", async () => {
+  const result = await executeComparisonProcess(process.execPath, [
+    fileURLToPath(new URL("./ontology-loads.mjs", import.meta.url)),
+    "--consumer",
+    "unused",
+    "--only",
+    "obo-iceo,universal-ontology/core",
+    "--iceo-witness-output-mib",
+    "128",
+  ]);
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain(
+    "--iceo-witness-output-mib requires --consumer and --only obo-iceo",
+  );
 });
