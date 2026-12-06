@@ -314,11 +314,21 @@ The token transcripts, pending counts, prepared bytes, literal traces and metada
 | ICEO                          |                                  892,107 → 369 |                            1,142 → 571 |
 
 The token probe compared source revisions `bb8c8b14` and `ab867764`.
+The tokenizer bytes at `bb8c8b14` match those extracted from the retained `998ef9e3` package used in the guarded comparison.
 Its proof is `token-fragments-v2.json` at SHA-256 `958ad92cf4ca16b52de162894377552cb63cc93757fd687ad7813cd17db1a2ad` in the local `q8-xml-token-chunks-RCsfdW` diagnostics directory.
-The preparation probe compared source revisions `ab867764` and `0cfeec47`, preceding the release of the fallback reference in `bb0d6403`.
+The initial preparation probe compared `ab867764` with `0cfeec47`, which refined `8c1bb6ab` to retain authored fragments only when provider text was rewritten.
 Its proof is `preparation-joins-v2.json` at SHA-256 `7fb1db990f4d7bd266ace2cf574e6c9ddeeb66742a8a0e3e2389c6d7dada5e1a` in the same directory.
-The preparation proof also records a content entity that expands to several unchanged tokens and uses two joins where the baseline used four.
-V8 coverage on the installed packages records reification-key calls falling from 19,012 to 4,294 for UO Extended and from 13,936 to 3,297 for UO Core.
+New probes instrumented the preparation source extracted from the `ab867764`, `8c1bb6ab` and `bb0d6403` tarballs and reproduced the table’s join counts and output matches for both candidates.
+On the separate content entity that expands to several unchanged tokens, the preparation join counts were four for `ab867764`, three for `8c1bb6ab` and two for `bb0d6403`.
+The packed preparation records are in `packed-preparation-reprobe-WHAB20` in the same diagnostics directory.
+
+| Compared package revisions | Receipt                                    | SHA-256                                                            |
+| -------------------------- | ------------------------------------------ | ------------------------------------------------------------------ |
+| `8c1bb6ab` / `ab867764`    | `guarded-candidate/preparation-joins.json` | `d4a37308ee7844c9eee1ee1867fffe5b761451f017b05072e6561cfcbe3dc26f` |
+| `bb0d6403` / `ab867764`    | `final-package/preparation-joins.json`     | `4f0a765ffb6ea5600be9d9586b245a771fe8176cb56a40f1de742d2f85e25bef` |
+
+V8 coverage compared the installed `0cfeec47` package at SHA-256 `150df275d52643bc71e1abdc73789e6bfd14bb2351d2e14550c891b13ee66743` with the final `bb0d6403` package identified above.
+Reification-key calls fell from 19,012 to 4,294 for UO Extended and from 13,936 to 3,297 for UO Core.
 Both produced the same axiom counts and independently matched Java on either side of the change.
 The coverage record is `structural-rechecks-pcXRTQ/reification-key-coverage.json` at SHA-256 `186080a6b27c8cf7820d4acaaafb051e47deeeb517af10c389f934325e29fdc0` in the same diagnostics directory.
 
