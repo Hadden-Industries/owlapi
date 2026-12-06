@@ -10,6 +10,35 @@ Its SHA-256 is `9b87ff7554d7d3558b7650968bbc4e783ebc5a905fdc0e8b495dca01207a5eda
 The local consumer checks exercised the same tarball.
 Each attempt also binds its own campaign revision and measurement code.
 
+## Previous tuning trials
+
+- **Discarded string-hashing shortcuts.**
+  The escape pre-scan and surrogate bit mask preserved both UO models.
+  The diagnostic warm-load comparisons showed no consistent improvement.
+  [Exact edits and measurements](#structural-hashing-experiments)
+- **Superseded native admission shortcuts.**
+  The ground-object guard in `ad841112` left the composite workload on its existing membership path.
+  The broader shortcut in `c59f65ec` increased hashing from two to 33 calls when the same native axiom instance was repeated.
+  [Admission and repeated-instance probes](#model-build-work-counts)
+- **Superseded shared recent-slot check.**
+  Applying the check to ordinary table insertion in `120e0086` brought the repeated-instance hash count back to two.
+  Two diagnostic UO Core replays had median load times about 5% higher with that version.
+  The retained revision `fd2ea61b` uses the check only for direct-parser admission.
+  [Packed comparisons](#model-build-timing-and-packed-verification)
+- **Deferred single-offset row decoding.**
+  Computing the block and slot once inside `CompactRdfGraph.statementAt` passed small graph checks.
+  Windows memory admission blocked the paired timing trial.
+  The later packed profiles did not list `statementAt` among their highest-cost frames.
+  The plan calls for reconsidering it when a profile shows material cost there.
+  [Row-decode candidate](../plans/2026-12-01-ontology-load-performance-and-benchmark-evidence.md#slice-004--consolidate-translator-scans-and-bound-lookup-ordering) · [Packed profiles](#attribution-after-the-first-party-changes)
+- **Retained XML preparation changes.**
+  The isolated tokenizer and chunk-reuse warm intervals included equality.
+  We retained the changes for their measured reductions in allocations and joins.
+  [Work counts and guarded comparisons](#follow-on-load-optimizations)
+
+The resolver and saxes variants are local prototypes with diagnostic results and a pending installed-package comparison.
+[Parser delivery decision](../adr/0016-rdfxml-performance-delivery.md)
+
 ## Installed work and timing
 
 The packed Gregorian and GoodRelations controls used the performance-core mask `0xffff`.
@@ -462,6 +491,11 @@ The original membership check still observes custom protocols and enforces the l
 This direct-parser path can reuse the hash table’s recent slot when a non-replacing insertion sees the same native value as its captured key.
 This also covers a factory that returns the same native axiom instance several times.
 
+The earlier `ad841112` guard required `isNativeGroundStructuralObject`.
+The Functional Syntax headroom probe on composite axioms recorded 4,114 membership calls in both arms.
+It used the `ad841112` manager source in the starting installation.
+The receipt is `q9-admission-counts-1796572906067/comparison.json` at SHA-256 `35a9f81aaf687843e38fd6d2b0d25113159bda5de95e2fbf2b39f04af7b615b6`.
+
 The admission probe loaded the same inputs through the complete `bb0d6403` and `fd2ea61b` installations.
 It verified the installed entry point and five model and collection modules against the tarballs, compared ordered axiom and model digests, and counted admission calls in both behavior profiles.
 
@@ -491,6 +525,18 @@ The retained census is `q9-model-build-U8oCdQ/graph-census-6N0jDc/census-both/su
 
 A string pre-scan and a simplified surrogate check each preserved the UO models in an in-process substitution of the starting package’s structural-hash module.
 Their model receipt is `q9-model-build-U8oCdQ/models-both/summary.json` at SHA-256 `e9bc58dd9b289e7199221d95d805cccd5da9526232026581fca386144fdca4d3`.
+
+The two edits were tested separately against `internal/collections/structuralHash.js` from the `bb0d6403` package.
+The escape pre-scan inserted this branch in `hashJsonString` immediately after `hash = mix(hash, 34);`.
+
+```js
+if (!/["\\\u0000-\u001f\ud800-\udfff]/u.test(text)) {
+  return mix(hashText(hash, text), 34);
+}
+```
+
+The surrogate bit-mask variant replaced `(unit < 0xd800 || unit > 0xdfff)` with `(unit & 0xf800) !== 0xd800` within the same function.
+
 Six alternating blocks per variant and workload measured these diagnostic warm-load ratios.
 
 | Hash variant                              | UO Extended median (observed range) | UO Core median (observed range) |
@@ -500,7 +546,6 @@ Six alternating blocks per variant and workload measured these diagnostic warm-l
 
 The results leave the existing hash algorithm in use.
 The raw block observations are in `q9-model-build-U8oCdQ/timing-both/summary.json` at SHA-256 `49065027149fa2a1147014885f6d35c6106949ec323cc52bdb7c03c7ceefe555`.
-The retained packed profiles had no `statementAt` entry in their highest-cost self or inclusive frames, so the optional row-offset prototype remains deferred.
 
 ### Model-build timing and packed verification
 
