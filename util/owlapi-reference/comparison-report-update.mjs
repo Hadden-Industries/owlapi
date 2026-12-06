@@ -607,6 +607,9 @@ function rebindJava(index, shard, c) {
     work = c.work;
   const usable =
     series &&
+    ![...series.cold, series.warm].some(
+      (trial) => trial?.kind === "worker-error",
+    ) &&
     c.native &&
     c.jsTrials &&
     work &&
@@ -684,6 +687,7 @@ function retainBenchmarkObservation(
     subject,
     settings,
     measures,
+    ...(observation.status !== undefined ? { status: observation.status } : {}),
     js: {
       load: {
         status: js?.load?.status ?? null,

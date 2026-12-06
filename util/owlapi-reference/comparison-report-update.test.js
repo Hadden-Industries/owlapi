@@ -285,6 +285,30 @@ test("cross-execution reuse requires a verified common measurement host", () => 
   ).toBeUndefined();
 });
 
+test("a failed legacy Java series leaves peers unpaired and sealed execution receipts cannot be replaced", () => {
+  const { current, incoming, observation } = fixture();
+  const shard = incoming.ontologies[0];
+  shard.cases = [];
+  shard.javaSeries.warm = { kind: "worker-error", status: "failed" };
+  current.index.hosts.host = { cohort: "same-machine" };
+  const updated = mergeReportUpdate(current, incoming, { repository });
+  const peer = updated.ontologies[0].cases[0];
+  expect(peer.caseId).toBe(observation.caseId);
+  expect(peer.javaSeries).toBeUndefined();
+  expect(peer.pairingIssue).toMatch(/verified Java input/u);
+
+  current.index.executions[runA].measurementEvidence = {
+    workers: [{ sampleSha256: "1".repeat(64) }],
+  };
+  incoming.executions[runA] = {
+    ...current.index.executions[runA],
+    measurementEvidence: { workers: [{ sampleSha256: "2".repeat(64) }] },
+  };
+  expect(() => mergeReportUpdate(current, incoming, { repository })).toThrow(
+    /Conflicting evidence for an existing execution: measurementEvidence/u,
+  );
+});
+
 test("a source-through-load refresh requires its own compatible Java method and host disposition", () => {
   const { current, incoming, observation } = fixture();
   const native = incoming.ontologies[0];
@@ -369,6 +393,41 @@ test("a source-through-load refresh requires its own compatible Java method and 
     series.warm.sourceTransport,
   );
   native.javaSourceThroughLoad = series;
+  const bindTestTrials = (execution, executionId, method, samples) => {
+    const raw = [...samples.cold, samples.warm].map((trial) => {
+      trial.workerWindow = { startedAtMs: 1, finishedAtMs: 2 };
+      return {
+        kind: "sample",
+        ...trial,
+        caseId: observation.caseId,
+        executionId,
+      };
+    });
+    method.measurement = {
+      roster: raw.map(({ caseId, sampleId }) => ({ caseId, sampleId })),
+    };
+    execution.measurementEvidence = {
+      workers: raw.map((trial) => ({
+        caseId: trial.caseId,
+        sampleId: trial.sampleId,
+        status: trial.status,
+        workerWindow: trial.workerWindow,
+        sampleSha256: comparisonIdentity(trial),
+      })),
+    };
+  };
+  bindTestTrials(
+    current.index.executions[runA],
+    runA,
+    current.index.protocols.budgets,
+    observation.sourceThroughLoad.trials,
+  );
+  bindTestTrials(
+    incoming.executions[runB],
+    runB,
+    incoming.protocols["campaign-b"],
+    series,
+  );
   const paired = mergeReportUpdate(current, incoming, { repository });
   expect(paired.ontologies[0].cases[0].sourceThroughLoad.javaSeries).toEqual({
     caseId: observation.caseId,

@@ -695,6 +695,7 @@ export function renderComparisonReport(
       nativeRoots,
       nativeSourceRoots,
       balancedRows = ont,
+      peakRows = ont,
       nativeWorkloads,
       roster,
       benchmarkHistory = [],
@@ -944,7 +945,7 @@ export function renderComparisonReport(
       ontologySummary(ont, false) +
       ontologyResources(ont, false) +
       javaOntologyResources(nativeRoots, false) +
-      peakWorkingSetResources(ont) +
+      peakWorkingSetResources(peakRows) +
       "<h3>API process memory</h3>" +
       p(
         "API peaks cover first invocation after fixture setup. Peak growth is the change from the pre-invocation high-water mark. Diagnostic rows show the observed footprints, and warm timing-worker heap deltas keep their engine-specific meanings.",

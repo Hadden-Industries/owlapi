@@ -177,6 +177,7 @@ export function projectPeakReportObservation({
   definition,
   javaSeries,
   measurement,
+  hostTrialsAvailable = true,
 }) {
   const source = observation.sourceThroughLoad;
   const java = javaSeries
@@ -228,6 +229,7 @@ export function projectPeakReportObservation({
     js: source?.trials,
     java,
     comparable:
+      hostTrialsAvailable &&
       (coldComplete ?? source?.work.status === "qualified") &&
       admittedPerformanceCores(measurement) &&
       matchingColdWork(
@@ -246,8 +248,12 @@ export function projectPeakReportObservation({
     budget: policy?.budget,
     envelope,
   });
+  const expected =
+    coldComplete === undefined && !admittedPerformanceCores(measurement)
+      ? { status: "unassessed" }
+      : verdict;
   assert.equal(
-    comparisonIdentity(verdict),
+    comparisonIdentity(expected),
     comparisonIdentity(rebuilt),
     "Peak working-set verdict differs from its unrounded fresh-process evidence",
   );
@@ -349,6 +355,58 @@ export function reportTimingDisposition(execution) {
     : measurement;
 }
 
+/** Match retained trials to the worker receipts authenticated at intake. */
+export function reportTrialsAttested(
+  index,
+  caseId,
+  executionId,
+  trials,
+  { compact = false } = {},
+) {
+  const run = index.executions[executionId];
+  if (!run?.measurementEvidence || !trials.length) return false;
+  const roster = index.protocols[run.protocol]?.measurement?.roster ?? [];
+  const receipts = run.measurementEvidence.workers;
+  for (const trial of trials) {
+    const raw = compact
+      ? { kind: "sample", ...trial, caseId, executionId }
+      : trial;
+    assert.equal(
+      raw.caseId,
+      caseId,
+      "Portable trial has a different case identity",
+    );
+    assert.equal(
+      raw.executionId,
+      executionId,
+      "Portable trial has a different execution identity",
+    );
+    const matches = (slot) =>
+      slot.caseId === caseId && slot.sampleId === raw.sampleId;
+    const receipt = receipts.find(matches);
+    assert.ok(
+      roster.some(matches) && receipt,
+      "Portable trial has no attested worker slot",
+    );
+    assert.equal(
+      receipt.sampleSha256,
+      comparisonIdentity(raw),
+      "Portable trial digest differs from its attested worker sample",
+    );
+    assert.equal(
+      receipt.status,
+      raw.status,
+      "Portable trial status differs from its attested worker sample",
+    );
+    assert.equal(
+      comparisonIdentity(receipt.workerWindow ?? null),
+      comparisonIdentity(raw.workerWindow ?? null),
+      "Portable trial window differs from its attested worker sample",
+    );
+  }
+  return true;
+}
+
 function assertPortableHost(executionId, run, protocol) {
   const original = run.measurementEvidence;
   if (!original) return;
@@ -382,6 +440,28 @@ function assertPortableHost(executionId, run, protocol) {
     reportMeasurement(rebuilt),
     "Portable host disposition differs from the retained originals",
   );
+}
+
+function assertAttestedCase(index, observation) {
+  const attestation =
+    index.executions[observation.executionId]?.measurementEvidence;
+  const performance = observation.measures?.performance;
+  if (!attestation || performance === undefined) return;
+  const original = attestation.cases.find(
+    ({ caseId }) => caseId === observation.caseId,
+  );
+  assert.ok(original, "Portable case has no attested work disposition");
+  assert.equal(
+    performance,
+    original.performance,
+    "Portable case work differs from its verified disposition",
+  );
+  if (observation.status !== undefined)
+    assert.equal(
+      observation.status,
+      original.status,
+      "Portable case status differs from its verified disposition",
+    );
 }
 
 /** Generate the same safe, case-insensitive-filesystem-friendly path for a workload on every host. */
@@ -837,6 +917,22 @@ export function sourceLoadPairIssue(
     javaHost?.status !== "timing-review"
   )
     return "The host measurement was diagnostic or unavailable.";
+  const jsAttested = reportTrialsAttested(
+    index,
+    observed.caseId,
+    observed.executionId,
+    [...source.trials.cold, source.trials.warm],
+    { compact: true },
+  );
+  const javaAttested = reportTrialsAttested(
+    index,
+    series.caseId,
+    series.executionId,
+    [...series.cold, series.warm],
+    { compact: true },
+  );
+  if (!recordedClaim && (!jsAttested || !javaAttested))
+    return "The successful trials have no retained host receipts.";
   if (observed.executionId !== series.executionId) {
     const basis = ({
       node,
@@ -953,6 +1049,7 @@ function assertPortableBenchmark(index, c, base, nativeSeries) {
       observation: c,
       definition,
     });
+    reportTrialsAttested(index, c.caseId, c.executionId, samples);
     assert.equal(
       comparisonIdentity(c.balancedTiming),
       comparisonIdentity(rebuilt),
@@ -969,11 +1066,29 @@ function assertPortableBenchmark(index, c, base, nativeSeries) {
     const javaSeries =
       ref && nativeSeries.get(ref.caseId + "/" + ref.executionId);
     if (embedded && !javaSeries) {
-      c.peakWorkingSet = {
-        ...c.peakWorkingSet,
-        java: null,
+      assert.deepEqual(
+        c.peakWorkingSet.envelope,
+        protocol.envelope ?? null,
+        "Portable peak working-set envelope differs from its originals",
+      );
+      reportTrialsAttested(
+        index,
+        c.caseId,
+        c.executionId,
+        c.sourceThroughLoad?.trials.cold ?? [],
+        { compact: true },
+      );
+      c.peakWorkingSet = projectPeakReportObservation({
         verdict: { status: "unassessed" },
-      };
+        envelope: protocol.envelope,
+        protocol,
+        policy: execution.peakWorkingSetPolicy,
+        observation: c,
+        definition,
+        javaSeries: null,
+        measurement: execution.measurement,
+        hostTrialsAvailable: false,
+      });
       return;
     }
     if (ref) {
@@ -1000,11 +1115,34 @@ function assertPortableBenchmark(index, c, base, nativeSeries) {
       );
       reportSourceLoadSummary(javaSeries, definition, "java");
     }
+    const admission =
+      execution.measurementEvidence?.seal.original.observations.find(
+        ({ kind, status }) => kind === "admission" && status === "admitted",
+      );
+    const hostTrialsAvailable =
+      c.peakWorkingSet.verdict.status !== "unassessed" &&
+      admittedPerformanceCores({ processor: admission?.processor }) &&
+      admission?.budgetMiB === protocol.envelope?.windowsJobMiB &&
+      reportTrialsAttested(
+        index,
+        c.caseId,
+        c.executionId,
+        c.sourceThroughLoad?.trials.cold ?? [],
+        { compact: true },
+      ) &&
+      reportTrialsAttested(
+        index,
+        javaSeries?.caseId,
+        javaSeries?.executionId,
+        javaSeries?.cold ?? [],
+        { compact: true },
+      );
     const downgrade =
-      !admittedPerformanceCores(execution.measurement) &&
-      (embedded ||
-        c.sourceThroughLoad?.work.coldComplete === undefined ||
-        !execution.measurementEvidence);
+      !hostTrialsAvailable ||
+      (!admittedPerformanceCores(execution.measurement) &&
+        (embedded ||
+          c.sourceThroughLoad?.work.coldComplete === undefined ||
+          !execution.measurementEvidence));
     const rebuilt = projectPeakReportObservation({
       verdict: downgrade ? { status: "unassessed" } : c.peakWorkingSet.verdict,
       envelope: protocol.envelope,
@@ -1014,6 +1152,7 @@ function assertPortableBenchmark(index, c, base, nativeSeries) {
       definition,
       javaSeries,
       measurement: execution.measurement,
+      hostTrialsAvailable,
     });
     if (embedded || downgrade) {
       assert.deepEqual(
@@ -1248,6 +1387,7 @@ export async function readComparisonReport(
             );
           }
           assertPortableBenchmark(index, observation, definition, nativeSeries);
+          assertAttestedCase(index, observation);
         }
         if (row.nativeObservation) {
           assert.match(row.nativeObservation.caseId, hexDigest);
@@ -1360,6 +1500,7 @@ export async function readComparisonReport(
             }
           }
           assertPortableBenchmark(index, c, row.definition, nativeSeries);
+          assertAttestedCase(index, c);
         } else {
           assert.ok(
             Object.hasOwn(index.apiMethods, c.method) &&

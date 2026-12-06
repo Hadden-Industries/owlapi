@@ -12,6 +12,30 @@ const variance = (values) => {
   );
 };
 const positiveSample = (value) => Number.isSafeInteger(value) && value > 0;
+const blockOrder = ["AB", "BA", "BA", "AB"];
+export const balancedPilotDesign = Object.freeze({
+  blocks: 4,
+  processes: 2,
+  repetitions: 12,
+});
+
+function supportedPilot(processes, warmups, repetitions) {
+  return (
+    processes === balancedPilotDesign.processes &&
+    warmups === 0 &&
+    repetitions >= 6 &&
+    repetitions <= balancedPilotDesign.repetitions
+  );
+}
+
+function workerSlot(block, process, variant) {
+  return {
+    block,
+    process,
+    variant,
+    sampleId: `block-${block}-${variant.toLowerCase()}-${process}`,
+  };
+}
 
 /** Freeze the alternating pair order, each distinct process and the analysis before measuring. */
 export function balancedLoadPlan({
@@ -36,20 +60,16 @@ export function balancedLoadPlan({
     processes < 1 ||
     warmups < 0 ||
     repetitions < 1 ||
-    (mode === "pilot" && (processes < 2 || warmups !== 0 || repetitions < 6)) ||
+    (mode === "pilot" && !supportedPilot(processes, warmups, repetitions)) ||
     !(Number.isFinite(delta) && delta > 0) ||
     !["wallNanos", "sourceToLoadNanos"].includes(metric)
   )
     throw Error("Invalid balanced comparison plan");
-  const order = ["AB", "BA", "BA", "AB"];
   const roster = Array.from({ length: blocks }, (_, block) =>
     Array.from({ length: processes }, (_, process) =>
-      [...order[block % order.length]].map((variant) => ({
-        block,
-        process,
-        variant,
-        sampleId: `block-${block}-${variant.toLowerCase()}-${process}`,
-      })),
+      [...blockOrder[block % blockOrder.length]].map((variant) =>
+        workerSlot(block, process, variant),
+      ),
     ).flat(),
   );
   return {
@@ -142,6 +162,10 @@ export function analyzeBalancedLoads(
     plan.roster.length !== plan.blocks ||
     !Number.isSafeInteger(plan.processes) ||
     plan.processes < 1 ||
+    !Number.isSafeInteger(plan.repetitions) ||
+    plan.repetitions < 1 ||
+    (plan.mode === "pilot" &&
+      !supportedPilot(plan.processes, plan.warmups, plan.repetitions)) ||
     plan.roster.some(
       (block) => !Array.isArray(block) || block.length / 2 !== plan.processes,
     )
@@ -150,6 +174,25 @@ export function analyzeBalancedLoads(
       "Balanced plan dimensions differ from the frozen worker roster",
     );
   const slots = plan.roster.flat();
+  for (const [block, positions] of plan.roster.entries()) {
+    const order = blockOrder[block % blockOrder.length];
+    if (
+      !positions.every((slot, position) => {
+        const expected = workerSlot(
+          block,
+          Math.floor(position / 2),
+          order[position % 2],
+        );
+        return (
+          slot?.sampleId === expected.sampleId &&
+          slot.variant === expected.variant &&
+          slot.block === expected.block &&
+          slot.process === expected.process
+        );
+      })
+    )
+      throw Error("Balanced plan worker order differs from its A/B slots");
+  }
   const positions = new Map(slots.map((slot, index) => [slot.sampleId, index]));
   const byId = new Map();
   let prior = -1;

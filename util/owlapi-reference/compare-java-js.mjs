@@ -21,6 +21,7 @@ import {
 import {
   analyzeBalancedLoads,
   balancedLoadPlan,
+  balancedPilotDesign,
 } from "./comparison-blocks.mjs";
 import { selectComparisonEnvelope } from "./comparison-envelopes.mjs";
 import {
@@ -1585,6 +1586,28 @@ async function optionalEvidence(path) {
   }
 }
 
+function workerReceiptMatches(receipt, sample) {
+  return (
+    receipt.caseId === sample.caseId &&
+    receipt.executionId === sample.executionId &&
+    receipt.sampleId === sample.sampleId &&
+    receipt.status === sample.status &&
+    receipt.sampleSha256 === comparisonIdentity(sample) &&
+    (!receipt.sample ||
+      comparisonIdentity(receipt.sample) === receipt.sampleSha256) &&
+    comparisonIdentity(receipt.workerWindow) ===
+      comparisonIdentity(sample.workerWindow)
+  );
+}
+
+async function verifyNativeSampleReceipt(directory, sample, required) {
+  const file = join(directory, sample.sampleId + "-observed.json");
+  const receipt = required
+    ? await readJson(file)
+    : await optionalEvidence(file);
+  if (receipt && !workerReceiptMatches(receipt, sample))
+    throw Error("Native sample differs from its original worker receipt");
+}
 async function nativeHostObservations(directory) {
   const raw = await readFile(
     join(directory, "host-observations.jsonl"),
@@ -1956,7 +1979,15 @@ async function verifyNativeObservations(entries, measurements, options) {
   }
   const observations = [];
   const report = await optionalEvidence(join(directory, "report.json"));
-  if (report && (report.action !== "run" || report.executionId !== executionId))
+  if (
+    report &&
+    (report.action !== "run" ||
+      report.executionId !== executionId ||
+      !Array.isArray(report.cases) ||
+      comparisonIdentity(report.cases.map(({ caseId }) => caseId)) !==
+        comparisonIdentity(attempt.required) ||
+      report.cases.some(({ receipt }) => !receipt))
+  )
     throw Error("Native observations refer to a different completed attempt");
   for (const entry of entries) {
     const { caseId, definition } = entry,
@@ -2071,22 +2102,31 @@ async function verifyNativeObservations(entries, measurements, options) {
       ].entries()) {
         const warm = i === protocol.coldSamples,
           field = t.status === "completed" ? "wallNanos" : "refusalNanos";
+        const valid =
+          t.kind === "worker-error"
+            ? t.status === "failed"
+            : t.status === native.javaLoad.status &&
+              t.networkAttempts === 0 &&
+              t[field]?.length === (warm ? protocol.repetitions : 1) &&
+              t[field].every((n) => Number.isSafeInteger(n) && n > 0) &&
+              (t.status === "completed"
+                ? t.axioms === native.javaLoad.ontology.counts.axioms
+                : t.category === native.javaLoad.category) &&
+              (warm || hasMemoryCheckpoints(t, ["before", "after"], "java"));
         if (
           t.caseId !== caseId ||
           t.executionId !== executionId ||
           t.sampleId !== (warm ? "java-warm-0" : "java-cold-" + i) ||
-          t.status !== native.javaLoad.status ||
-          t.networkAttempts !== 0 ||
-          t[field]?.length !== (warm ? protocol.repetitions : 1) ||
-          !t[field].every((n) => Number.isSafeInteger(n) && n > 0) ||
-          (t.status === "completed"
-            ? t.axioms !== native.javaLoad.ontology.counts.axioms
-            : t.category !== native.javaLoad.category) ||
-          (!warm && !hasMemoryCheckpoints(t, ["before", "after"], "java"))
+          !valid
         )
           throw Error(
             "Native trial differs from its independently identified load",
           );
+        await verifyNativeSampleReceipt(
+          where,
+          t,
+          Boolean(protocols.measurement),
+        );
       }
       if (protocols.sourceThroughLoad) {
         const source = series.sourceThroughLoad;
@@ -2114,21 +2154,7 @@ async function verifyNativeObservations(entries, measurements, options) {
             throw Error(
               "Native source sample differs from its originating verified load",
             );
-          const receipt = await readJson(
-            join(where, sample.sampleId + "-observed.json"),
-          );
-          if (
-            receipt.caseId !== caseId ||
-            receipt.executionId !== executionId ||
-            receipt.sampleId !== sample.sampleId ||
-            receipt.status !== sample.status ||
-            receipt.sampleSha256 !== comparisonIdentity(sample) ||
-            comparisonIdentity(receipt.workerWindow) !==
-              comparisonIdentity(sample.workerWindow)
-          )
-            throw Error(
-              "Native source sample differs from its original worker receipt",
-            );
+          await verifyNativeSampleReceipt(where, sample, true);
         }
       }
       observation.series = seriesPin;
@@ -3767,11 +3793,11 @@ async function configureBalancedCampaign(request, environment) {
           maxBlocks,
           delta,
           mode: phase,
-          blocks: environment.balancedBlocks ?? 4,
-          processes: phase === "pilot" ? 2 : 1,
+          blocks: environment.balancedBlocks ?? balancedPilotDesign.blocks,
+          processes: phase === "pilot" ? balancedPilotDesign.processes : 1,
           repetitions:
             phase === "pilot"
-              ? 12
+              ? balancedPilotDesign.repetitions
               : measurementProtocol(environment).repetitions,
           warmups:
             phase === "pilot" ? 0 : measurementProtocol(environment).warmups,
@@ -3854,13 +3880,26 @@ async function configureBalancedCampaign(request, environment) {
     attempt.protocols.performance,
   );
   const source = performance.sourceThroughLoad;
+  const expectedSource = attempt.protocols.sourceThroughLoad;
+  if (
+    comparisonIdentity(source?.protocol ?? null) !==
+      comparisonIdentity(expectedSource ?? null) ||
+    (source &&
+      nativeSeries &&
+      comparisonIdentity(nativeSeries.source?.protocol ?? null) !==
+        comparisonIdentity(expectedSource))
+  )
+    throw Error("The verified pilot is missing its original source clock");
   const sourceSamples =
     source &&
     (nativeSeries
       ? { js: source.samples.js, java: nativeSeries.source?.samples }
       : source.samples);
   for (const pair of [legacy, sourceSamples].filter(Boolean))
-    for (const { cold, warm } of Object.values(pair)) {
+    for (const series of Object.values(pair)) {
+      if (!Array.isArray(series?.cold) || !series.warm)
+        throw Error("The verified pilot is missing original workers");
+      const { cold, warm } = series;
       for (const sample of [...cold, warm])
         samples.set(sample.caseId + "/" + sample.sampleId, sample);
     }

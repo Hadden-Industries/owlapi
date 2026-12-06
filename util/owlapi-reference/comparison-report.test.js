@@ -55,14 +55,26 @@ function run(directory, ...args) {
   });
 }
 
-function verifiedHost(executionId, caseId, budgetMiB = null) {
+const testWorkerWindow = { startedAtMs: 4, finishedAtMs: 4 };
+
+const rawSeries = (caseId, executionId, series) =>
+  [...series.cold, series.warm].map((trial) => ({
+    kind: "sample",
+    ...trial,
+    caseId,
+    executionId,
+  }));
+
+function verifiedHost(executionId, caseId, budgetMiB = null, trials = []) {
   const sampleId = "source-js-warm-0";
   const plan = {
     platform: "win32",
     protectedJob: true,
     packed: true,
     reservedHost: true,
-    roster: [{ caseId, sampleId }],
+    roster: trials.length
+      ? trials.map(({ caseId, sampleId }) => ({ caseId, sampleId }))
+      : [{ caseId, sampleId }],
   };
   const processor = {
     classification: "performance-only",
@@ -106,17 +118,28 @@ function verifiedHost(executionId, caseId, budgetMiB = null) {
     ],
     "exited",
   );
-  const workers = [
-    {
-      caseId,
-      executionId,
-      sampleId,
-      status: "completed",
-      sampleSha256: "e".repeat(64),
-      workerWindow: { startedAtMs: 4, finishedAtMs: 5 },
-    },
-  ];
-  const cases = [{ caseId, status: "passed", performance: "qualified" }];
+  const workers = trials.length
+    ? trials.map((sample) => ({
+        caseId: sample.caseId,
+        executionId: sample.executionId,
+        sampleId: sample.sampleId,
+        status: sample.status,
+        sampleSha256: comparisonIdentity(sample),
+        workerWindow: sample.workerWindow,
+      }))
+    : [
+        {
+          caseId,
+          executionId,
+          sampleId,
+          status: "completed",
+          sampleSha256: "e".repeat(64),
+          workerWindow: { startedAtMs: 4, finishedAtMs: 5 },
+        },
+      ];
+  const cases = [...new Set(workers.map(({ caseId }) => caseId))].map(
+    (caseId) => ({ caseId, status: "passed", performance: "qualified" }),
+  );
   const measurement = assessCampaignMeasurement({
     executionId,
     plan,
@@ -203,6 +226,8 @@ describe("portable Java and JavaScript report", () => {
     });
     const definition = { ...shard.definition, ...observed.settings };
     const worker = (sampleId, java) => ({
+      kind: "sample",
+      workerWindow: testWorkerWindow,
       caseId: observed.caseId,
       executionId: observed.executionId,
       sampleId,
@@ -349,6 +374,12 @@ describe("portable Java and JavaScript report", () => {
     );
     expect(memory(2004, "unassessed", null).verdict.status).toBe("unassessed");
     expect(
+      memory(1700, "within-budget", java, false, {
+        ...measurement,
+        processor: null,
+      }).verdict.status,
+    ).toBe("unassessed");
+    expect(
       memory(1700, "unassessed", java, false, {
         ...measurement,
         processor: { classification: "includes-efficiency" },
@@ -364,6 +395,31 @@ describe("portable Java and JavaScript report", () => {
       "within-budget",
     );
     observed.peakWorkingSet = memory(2004, "above-budget");
+    delete observed.jsTrials;
+    delete observed.javaSeries;
+    observed.work = { status: "diagnostic-only" };
+    const actualHost = verifiedHost(
+      observed.executionId,
+      observed.caseId,
+      envelope.windowsJobMiB,
+      [
+        ...blocks,
+        ...rawSeries(
+          observed.caseId,
+          observed.executionId,
+          observed.sourceThroughLoad.trials,
+        ),
+        ...rawSeries(java.caseId, java.executionId, java),
+      ],
+    );
+    const actualProtocol = { ...probe, measurement: actualHost.plan };
+    const actualProtocolId = comparisonIdentity(actualProtocol);
+    snapshot.index.protocols[actualProtocolId] = actualProtocol;
+    Object.assign(snapshot.index.executions[observed.executionId], {
+      protocol: actualProtocolId,
+      measurement: actualHost.measurement,
+      measurementEvidence: actualHost.measurementEvidence,
+    });
 
     const directory = await mkdtemp(
       join(await realpath(tmpdir()), "owlapi-balanced-report-"),
@@ -379,12 +435,28 @@ describe("portable Java and JavaScript report", () => {
         completedWorkers: 0,
       });
       expect(missing.peakWorkingSet.status).toBe("unassessed");
+      const replayedShard = replayed.ontologies[0];
+      replayedShard.cases.push({ ...unmeasured, caseId: "6".repeat(64) });
+      const duplicates = comparisonReportRows(replayed);
+      expect(
+        duplicates.balancedRows.filter(
+          ({ profile, mode }) =>
+            profile === missing.profile && mode === missing.mode,
+        ),
+      ).toHaveLength(2);
+      expect(
+        duplicates.peakRows.filter(
+          ({ profile, mode }) =>
+            profile === missing.profile && mode === missing.mode,
+        ),
+      ).toHaveLength(2);
+      replayedShard.cases.pop();
       const html = renderComparisonReport(replayed);
       expect(html).toContain(
         "1 of 4 current configurations across the selected ontology roots have a complete paired interval.",
       );
       expect(html).toContain(
-        "1 of 2 current configurations across the selected ontology roots have a verdict.",
+        "1 of 4 current configurations across the selected ontology roots have a verdict.",
       );
       expect(html).toContain("2.004×");
       expect(html).toContain("Above budget");
@@ -403,6 +475,11 @@ describe("portable Java and JavaScript report", () => {
       delete legacyIndex.executions[observed.executionId].measurementEvidence;
       await writeFile(indexFile, JSON.stringify(legacyIndex));
       const legacy = await readComparisonReport(directory);
+      expect(
+        comparisonReportRows(legacy).peakRows.find(
+          ({ id }) => id === observed.caseId,
+        ).peakWorkingSet.status,
+      ).toBe("unassessed");
       expect(
         comparisonReportRows(legacy).balancedRows.find(
           ({ id }) => id === observed.caseId,
@@ -426,6 +503,25 @@ describe("portable Java and JavaScript report", () => {
         reportShardPath("ontologies", shard.id),
       );
       const originalShard = await readFile(shardPath, "utf8");
+      const substitutedTrials = JSON.parse(originalShard);
+      const submitted = substitutedTrials.cases.find(
+        ({ caseId }) => caseId === observed.caseId,
+      ).balancedTiming;
+      submitted.samples[0].sourceToLoadNanos[0]++;
+      submitted.analysis = analyzeBalancedLoads(
+        submitted.plan,
+        submitted.samples,
+      );
+      submitted.timePosition = ontologyTimePosition(
+        submitted.plan,
+        submitted.analysis,
+        true,
+      );
+      await writeFile(shardPath, JSON.stringify(substitutedTrials));
+      await expect(readComparisonReport(directory)).rejects.toThrow(
+        /Portable trial digest differs from its attested worker sample/u,
+      );
+
       const oldPeak = JSON.parse(originalShard);
       const oldRef = oldPeak.cases.find(
         ({ caseId }) => caseId === observed.caseId,
@@ -444,6 +540,26 @@ describe("portable Java and JavaScript report", () => {
       await expect(readComparisonReport(directory)).rejects.toThrow(
         /Embedded cold trials differ from the original native series/u,
       );
+      const missingOwner = JSON.parse(originalShard);
+      const old = missingOwner.cases.find(
+        ({ caseId }) => caseId === observed.caseId,
+      ).peakWorkingSet;
+      old.java = {
+        caseId: java.caseId,
+        executionId: java.executionId,
+        cold: java.cold,
+      };
+      old.untrustedNote = "not retained";
+      delete missingOwner.javaSourceThroughLoad;
+      await writeFile(shardPath, JSON.stringify(missingOwner));
+      const orphaned = (
+        await readComparisonReport(directory)
+      ).ontologies[0].cases.find(({ caseId }) => caseId === observed.caseId);
+      expect(orphaned.peakWorkingSet).toEqual({
+        envelope,
+        verdict: { status: "unassessed" },
+        java: null,
+      });
       const failedManager = JSON.parse(originalShard);
       const failure = { kind: "worker-error", status: "failed" };
       failedManager.javaSeries.warm = failure;
@@ -542,6 +658,7 @@ describe("portable Java and JavaScript report", () => {
       expect(archivedHtml).toContain(
         "0 of 4 current configurations across the selected ontology roots",
       );
+      expect(comparisonReportRows(archived).peakRows).toHaveLength(4);
       const archiveLink = `subject-${observed.subject}`;
       expect(archivedHtml).toContain(`href="#${archiveLink}"`);
       expect(archivedHtml).toContain(`id="${archiveLink}"`);
@@ -549,6 +666,19 @@ describe("portable Java and JavaScript report", () => {
       expect(archivedHtml).toContain(
         "Source through load · Java file stream · JS eager string",
       );
+      const archivedIndex = join(archivedDirectory, "evidence", "index.json");
+      const archivedIndexBytes = await readFile(archivedIndex, "utf8");
+      const noSeal = JSON.parse(archivedIndexBytes);
+      delete noSeal.executions[observed.executionId].measurementEvidence;
+      await writeFile(archivedIndex, JSON.stringify(noSeal));
+      const unattestedHistory = comparisonReportRows(
+        await readComparisonReport(archivedDirectory),
+      ).benchmarkHistory[0];
+      expect(unattestedHistory).toMatchObject({
+        timing: "diagnostic",
+        peak: "unassessed",
+      });
+      await writeFile(archivedIndex, archivedIndexBytes);
       const archivedShard = join(
         archivedDirectory,
         reportShardPath("ontologies", shard.id),
@@ -572,6 +702,7 @@ describe("portable Java and JavaScript report", () => {
     );
     const { caseId, executionId } = observed;
     observed.measures = { performance: "qualified" };
+    shard.cases = [observed];
     snapshot.ontologies = [shard];
     snapshot.api = [];
     snapshot.index.ontologies = [shard.id];
@@ -596,6 +727,7 @@ describe("portable Java and JavaScript report", () => {
     const trials = (engine, axioms, root, inner, outer) => {
       const sample = {
         status: "completed",
+        workerWindow: testWorkerWindow,
         axioms,
         networkAttempts: 0,
         clock: "source-through-load",
@@ -657,6 +789,38 @@ describe("portable Java and JavaScript report", () => {
       work: { status: "qualified" },
       javaSeries: { caseId, executionId },
     };
+    const manager = (trials, engine, ownerCaseId, ownerExecutionId) => {
+      for (const [i, trial] of [...trials.cold, trials.warm].entries()) {
+        trial.sampleId ??= `${engine}-${i === trials.cold.length ? "warm-0" : `cold-${i}`}`;
+        trial.workerWindow = testWorkerWindow;
+      }
+      return rawSeries(ownerCaseId, ownerExecutionId, trials);
+    };
+    const managerSamples = manager(
+      observed.jsTrials,
+      "js",
+      caseId,
+      executionId,
+    );
+    if (shard.javaSeries.executionId === executionId)
+      managerSamples.push(
+        ...manager(
+          shard.javaSeries,
+          "java",
+          shard.javaSeries.caseId,
+          executionId,
+        ),
+      );
+    const actualHost = verifiedHost(executionId, caseId, null, [
+      ...managerSamples,
+      ...rawSeries(caseId, executionId, observed.sourceThroughLoad.trials),
+      ...rawSeries(caseId, executionId, java),
+    ]);
+    const actualProtocol = { ...protocolFacts, measurement: actualHost.plan };
+    execution.protocol = comparisonIdentity(actualProtocol);
+    snapshot.index.protocols[execution.protocol] = actualProtocol;
+    execution.measurement = actualHost.measurement;
+    execution.measurementEvidence = actualHost.measurementEvidence;
 
     const directory = await mkdtemp(
       join(await realpath(tmpdir()), "owlapi-source-report-"),
@@ -726,6 +890,11 @@ describe("portable Java and JavaScript report", () => {
       const before = await readFile(shardPath, "utf8");
       const tampered = JSON.parse(before);
       const selected = tampered.cases.find((item) => item.caseId === caseId);
+      selected.sourceThroughLoad.trials.warm.sourceToLoadNanos[0]++;
+      await writeFile(shardPath, JSON.stringify(tampered));
+      await expect(readComparisonReport(directory)).rejects.toThrow(
+        /Portable trial digest differs from its attested worker sample/u,
+      );
       selected.sourceThroughLoad.trials.warm.sourceToLoadNanos[0] = 1;
       await writeFile(shardPath, JSON.stringify(tampered));
       await expect(readComparisonReport(directory)).rejects.toThrow(
