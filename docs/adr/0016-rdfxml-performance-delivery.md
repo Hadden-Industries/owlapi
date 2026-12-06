@@ -9,7 +9,7 @@ The result triggers the third-party selection work under DEC-005.
 
 Packed V8 diagnostics counted self samples in the RDF/XML parser, saxes and xmlchars, the two IRI libraries, and the parser’s stream implementation.
 Both profiles matched their independent closure controls on each root.
-The ICEO closure check completed using the case-specific witness limit.
+The ICEO closure check completed with a 128 MiB witness allowance for Normative v1 and the existing unlimited allowance for the Java-compatible profile.
 
 | Root        | Java-compatible JavaScript | Normative v1 JavaScript |
 | ----------- | -------------------------: | ----------------------: |
@@ -17,9 +17,10 @@ The ICEO closure check completed using the case-specific witness limit.
 | UO Core     |          187 / 694 (26.9%) |       186 / 743 (25.0%) |
 | ICEO        |        674 / 2,887 (23.3%) |     670 / 3,804 (17.6%) |
 
-For UO Extended on the Java-compatible profile, saxes represents 104 of the 243 selected samples.
-The resolver and validator account for a further 84.
-These counts size the CPU exposed to targeted changes.
+For UO Extended on the Java-compatible profile, saxes accounts for 104 of 912 samples (11.4%) and the resolver and validator account for a further 84 (9.2%).
+Upstream, fork and vendored delivery can each carry changes targeting those same samples.
+A fused implementation can also target 88 of 912 samples (9.6%) in the first-party preparation functions `read`, `prepareChunk`, `openElement` and `scanTag`.
+These counts establish which work each route can target.
 An experiment for each route still needs to demonstrate a wall-time gain on independently verified models.
 [Ontology load qualification evidence](../performance/ontology-load-qualification.md)
 
@@ -46,6 +47,7 @@ Consider a fused replacement if executed-work evidence identifies material savin
 [RDF/XML parser](https://github.com/rdfjs/rdfxml-streaming-parser.js) · [Saxes fork](https://github.com/rubensworks/saxes) · [IRI resolver](https://github.com/rubensworks/relative-to-absolute-iri.js) · [IRI validator](https://github.com/comunica/validate-iri.js)
 
 Before any adoption, compare the installed candidate with the current package using a calibrated balanced experiment.
-Require matching offline models for UO Extended, UO Core, ICEO and the W3C RDF/XML tests, and run the existing differential, package-boundary and browser suites.
-Prepare rights and notices against the exact release bytes.
+Require matching offline models for UO Extended, UO Core and ICEO.
+Run the unchanged W3C RDF/XML conformance suite for expected graphs and required parser refusals, alongside the differential, package-boundary and browser suites.
+[RDF/XML conformance tests](../../internal/parsing/rdfxml/rdfXml.conformance.test.js) Prepare rights and notices against the exact release bytes.
 The owner selects the delivery route once those results are available.
