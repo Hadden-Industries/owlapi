@@ -447,7 +447,7 @@ This direct-parser path can reuse the hash table’s recent slot when a non-repl
 This also covers a factory that returns the same native axiom instance several times.
 
 The admission probe loaded the same inputs through the complete `bb0d6403` and `fd2ea61b` installations.
-It verified the installed source against the tarballs, compared ordered axiom and model digests, and counted admission calls in both behavior profiles.
+It verified the installed entry point and five model and collection modules against the tarballs, compared ordered axiom and model digests, and counted admission calls in both behavior profiles.
 
 | Workload                                                                     | Membership calls before → after | Insertion calls before → after |
 | ---------------------------------------------------------------------------- | ------------------------------: | -----------------------------: |
@@ -456,8 +456,10 @@ It verified the installed source against the tarballs, compared ordered axiom an
 | Pinned OWL/XML fixture                                                       |                          43 → 0 |                        43 → 43 |
 
 The overflowing Functional Syntax case returned the same `maxAxioms` refusal and rolled back in both arms.
-The custom structural-key method received the same callbacks in each arm.
-The probe is `q9-exact-packed-admission-1796575057325/comparison.json` at SHA-256 `c05e67f98b38249cdba6cf9160b27b17e0297c6b58151d5e7e1b0d20375d600d`.
+The probe preserved all call arguments and verified that each reuse request reached the dedicated helper on the final package.
+In each profile the helper received 4,114 calls for the headroom case, 4,112 in each limit case, and 43 for OWL/XML.
+The custom structural-key method kept the ordinary insertion path and received the same callbacks in each arm.
+The probe is `q9-exact-admission-forwarded-1796575350566/comparison.json` at SHA-256 `75bf6d76f54d67bd424984eb85eb16390557a7e1b4d48e4e0a68e68c7dc10bd4`.
 
 A separate probe loaded 32 occurrences of the same composite axiom instance from a custom factory using the actual packed subjects.
 The public load hashed that instance twice on `bb0d6403`, 33 times on `c59f65ec`, and twice on both `120e0086` and the final scoped package.
