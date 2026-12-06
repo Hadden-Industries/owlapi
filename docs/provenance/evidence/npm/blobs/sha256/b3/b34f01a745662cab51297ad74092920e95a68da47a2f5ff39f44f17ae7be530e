@@ -1,21 +1,21 @@
 {
-  "artifactId": "f03fe451fe3aefee7808f54a459489a6a2039cd1dd32e4f099f57bd223aa6d10",
+  "artifactId": "54881306e876a0c040b52e433633a716ada1cac5fda1a6806680a9cd65ce699e",
   "evidence": {
     "archiveCoverage": {
-      "authenticatedFileCount": 333,
-      "digestVerifiedFileCount": 333,
+      "authenticatedFileCount": 341,
+      "digestVerifiedFileCount": 341,
       "incompleteIdentityFiles": [],
       "omittedFiles": [],
-      "reportedFileCount": 333
+      "reportedFileCount": 341
     },
-    "artifactId": "f03fe451fe3aefee7808f54a459489a6a2039cd1dd32e4f099f57bd223aa6d10",
+    "artifactId": "54881306e876a0c040b52e433633a716ada1cac5fda1a6806680a9cd65ce699e",
     "dependencies": [
       {
         "datafile_path": "package/package.json",
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^0.23.0",
-        "for_package_purl": "pkg:npm/tar@8.1.0",
+        "for_package_purl": "pkg:npm/tar@8.1.3",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -29,7 +29,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^0.28.0",
-        "for_package_purl": "pkg:npm/tar@8.1.0",
+        "for_package_purl": "pkg:npm/tar@8.1.3",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -43,7 +43,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^0.28.19",
-        "for_package_purl": "pkg:npm/tar@8.1.0",
+        "for_package_purl": "pkg:npm/tar@8.1.3",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -57,7 +57,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^1.0.0",
-        "for_package_purl": "pkg:npm/tar@8.1.0",
+        "for_package_purl": "pkg:npm/tar@8.1.3",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -71,7 +71,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^1.0.2",
-        "for_package_purl": "pkg:npm/tar@8.1.0",
+        "for_package_purl": "pkg:npm/tar@8.1.3",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -85,7 +85,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^1.65.1",
-        "for_package_purl": "pkg:npm/tar@8.1.0",
+        "for_package_purl": "pkg:npm/tar@8.1.3",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -99,7 +99,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^1.67.0",
-        "for_package_purl": "pkg:npm/tar@8.1.0",
+        "for_package_purl": "pkg:npm/tar@8.1.3",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -113,7 +113,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^2.0.2",
-        "for_package_purl": "pkg:npm/tar@8.1.0",
+        "for_package_purl": "pkg:npm/tar@8.1.3",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -127,7 +127,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^25.9.1",
-        "for_package_purl": "pkg:npm/tar@8.1.0",
+        "for_package_purl": "pkg:npm/tar@8.1.3",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -141,7 +141,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^3.8.3",
-        "for_package_purl": "pkg:npm/tar@8.1.0",
+        "for_package_purl": "pkg:npm/tar@8.1.3",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -155,7 +155,7 @@
         "datasource_id": "npm_package_json",
         "extra_data": {},
         "extracted_requirement": "^4.1.2",
-        "for_package_purl": "pkg:npm/tar@8.1.0",
+        "for_package_purl": "pkg:npm/tar@8.1.3",
         "is_direct": true,
         "is_optional": true,
         "is_pinned": false,
@@ -182,7 +182,7 @@
         "extension": ".json",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -200,7 +200,7 @@
             "matches": [
               {
                 "end_line": 47,
-                "from_file": "f03fe451fe3aefee7808f54a459489a6a2039cd1dd32e4f099f57bd223aa6d10/package/package.json",
+                "from_file": "54881306e876a0c040b52e433633a716ada1cac5fda1a6806680a9cd65ce699e/package/package.json",
                 "license_expression": "blueoak-1.0.0",
                 "license_expression_spdx": "BlueOak-1.0.0",
                 "match_coverage": 100,
@@ -216,11 +216,11 @@
             ]
           }
         ],
-        "md5": "e894e2f583a9787219fb52a55dede650",
+        "md5": "70dd5533867eb84451f3a06585f0b74f",
         "name": "package.json",
         "package_data": [
           {
-            "api_data_url": "https://registry.npmjs.org/tar/8.1.0",
+            "api_data_url": "https://registry.npmjs.org/tar/8.1.3",
             "bug_tracking_url": null,
             "code_view_url": null,
             "copyright": null,
@@ -351,7 +351,7 @@
               }
             ],
             "description": "tar for JavaScript",
-            "download_url": "https://registry.npmjs.org/tar/-/tar-8.1.0.tgz",
+            "download_url": "https://registry.npmjs.org/tar/-/tar-8.1.3.tgz",
             "extra_data": {
               "engines": {
                 "node": ">=22"
@@ -372,7 +372,7 @@
                 "matches": [
                   {
                     "end_line": 1,
-                    "from_file": "f03fe451fe3aefee7808f54a459489a6a2039cd1dd32e4f099f57bd223aa6d10/package/package.json",
+                    "from_file": "54881306e876a0c040b52e433633a716ada1cac5fda1a6806680a9cd65ce699e/package/package.json",
                     "license_expression": "blueoak-1.0.0",
                     "license_expression_spdx": "BlueOak-1.0.0",
                     "match_coverage": 100,
@@ -405,10 +405,10 @@
               }
             ],
             "primary_language": "JavaScript",
-            "purl": "pkg:npm/tar@8.1.0",
+            "purl": "pkg:npm/tar@8.1.3",
             "qualifiers": {},
             "release_date": null,
-            "repository_download_url": "https://registry.npmjs.org/tar/-/tar-8.1.0.tgz",
+            "repository_download_url": "https://registry.npmjs.org/tar/-/tar-8.1.3.tgz",
             "repository_homepage_url": "https://www.npmjs.com/package/tar",
             "sha1": null,
             "sha256": null,
@@ -418,16 +418,16 @@
             "subpath": null,
             "type": "npm",
             "vcs_url": "git+https://github.com/isaacs/node-tar.git",
-            "version": "8.1.0"
+            "version": "8.1.3"
           }
         ],
         "path": "package/package.json",
         "percentage_of_license_text": 1.11,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "36960d3afbaa3f2701d3925088cf2889358931c9",
-        "sha1_git": "f5b95007fa8eeb089e80c9efc2d20529377a40b8",
-        "sha256": "086bb1f1b06b1f0f35b2ff86151cd889b2abfa03a4a7ef8728e2240ec31dabad",
+        "sha1": "72f0077739b5b4467bc111e7d836271670792276",
+        "sha1_git": "135c54a9c70375f6f25486257709f6d3e36c0f91",
+        "sha256": "1d936a83e29987e4d6be2fdf94a68c789f255d34324bdd126425c5a6368c0542",
         "size": 3941,
         "size_count": 0,
         "type": "file"
@@ -442,7 +442,7 @@
         "extension": ".md",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -460,7 +460,7 @@
             "matches": [
               {
                 "end_line": 55,
-                "from_file": "f03fe451fe3aefee7808f54a459489a6a2039cd1dd32e4f099f57bd223aa6d10/package/LICENSE.md",
+                "from_file": "54881306e876a0c040b52e433633a716ada1cac5fda1a6806680a9cd65ce699e/package/LICENSE.md",
                 "license_expression": "blueoak-1.0.0",
                 "license_expression_spdx": "BlueOak-1.0.0",
                 "match_coverage": 100,
@@ -500,7 +500,7 @@
         "extension": ".md",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -511,17 +511,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "c8b2e5af7e9e38b680dc1c445623358e",
+        "md5": "c4f98acc9d383bdc47fd23b95d6e8315",
         "name": "README.md",
         "package_data": [],
         "path": "package/README.md",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "889f7c96db85990f3475d0e8b4742dfbd7dc178b",
-        "sha1_git": "577e66473d2fb18df444be5cd3c8d50e6057bf8a",
-        "sha256": "0771da5d590f66ad09a119fd8e89b7ab625ff20505cb47c5938de9cbf5ff2efe",
-        "size": 90176,
+        "sha1": "bd1bf13099c2875b3740dd66d6d34250ab1e35ad",
+        "sha1_git": "750913dc0697c73d0be0a9fe1246b636c8d8bfd3",
+        "sha256": "0b8b1af8054b35a94606b15c54cf2a3726f41def54078f917b6967173abaf170",
+        "size": 91300,
         "size_count": 0,
         "type": "file"
       },
@@ -535,7 +535,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -570,7 +570,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -605,7 +605,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -640,7 +640,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -675,7 +675,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -710,7 +710,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -745,7 +745,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -780,7 +780,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -815,7 +815,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -850,7 +850,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -885,7 +885,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -920,7 +920,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -955,7 +955,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -990,7 +990,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -1025,7 +1025,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -1060,7 +1060,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -1095,7 +1095,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -1130,7 +1130,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -1165,7 +1165,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -1200,7 +1200,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -1235,7 +1235,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -1270,7 +1270,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -1305,7 +1305,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -1340,7 +1340,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -1375,7 +1375,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -1410,7 +1410,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -1445,7 +1445,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -1480,7 +1480,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -1515,7 +1515,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -1550,7 +1550,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -1585,7 +1585,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -1620,7 +1620,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -1655,7 +1655,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -1690,7 +1690,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -1725,7 +1725,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -1760,7 +1760,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -1795,7 +1795,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -1830,7 +1830,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -1865,7 +1865,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -1900,7 +1900,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -1935,7 +1935,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -1970,7 +1970,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -2005,7 +2005,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -2040,7 +2040,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -2075,7 +2075,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -2110,7 +2110,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -2145,7 +2145,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -2180,7 +2180,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -2215,7 +2215,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -2250,7 +2250,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -2285,7 +2285,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -2320,7 +2320,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -2355,7 +2355,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -2390,7 +2390,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -2425,7 +2425,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -2460,7 +2460,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -2495,7 +2495,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -2530,7 +2530,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -2565,7 +2565,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -2600,7 +2600,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -2635,7 +2635,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -2670,7 +2670,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -2705,7 +2705,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -2740,7 +2740,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -2775,7 +2775,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -2810,7 +2810,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -2845,7 +2845,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -2880,7 +2880,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -2915,7 +2915,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -2950,7 +2950,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -2985,7 +2985,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -3020,7 +3020,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -3055,7 +3055,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -3090,7 +3090,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -3125,7 +3125,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -3160,7 +3160,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -3195,7 +3195,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -3230,7 +3230,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -3265,7 +3265,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -3300,7 +3300,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -3335,7 +3335,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -3370,7 +3370,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -3405,7 +3405,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -3440,7 +3440,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -3475,7 +3475,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -3510,7 +3510,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -3545,7 +3545,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -3580,7 +3580,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -3615,7 +3615,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -3626,17 +3626,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "9552af87c663f10757c15c6b50033d0c",
+        "md5": "5f093bb9081370e34900bad2137fe5fd",
         "name": "header.js",
         "package_data": [],
-        "path": "package/dist/commonjs/header.js",
+        "path": "package/dist/esm/header.js",
         "percentage_of_license_text": 0,
         "programming_language": "JavaScript",
         "scan_errors": [],
-        "sha1": "ed6b5a8e26eb1246fa7138d662e4305ac02eff66",
-        "sha1_git": "1e5daba8b87eda041fc99f2f82326bb0584bfaf6",
-        "sha256": "38d6f4f2e3320dfcfdbbd40fefbc96088df90cd6815337cd8a418d4e42f2562c",
-        "size": 15033,
+        "sha1": "d08d8395a39e3971eb44d5fe7953117b81cd5e03",
+        "sha1_git": "1815845f5b1d8706f9530cf769c9d508ec38d6e6",
+        "sha256": "4c8a31856ce755c99cac2c404b57430e119f090740afc91fd561c2e3c13e0fbd",
+        "size": 13527,
         "size_count": 0,
         "type": "file"
       },
@@ -3650,7 +3650,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -3661,17 +3661,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "ff35ab68ff7a55ff4f16e08249268915",
+        "md5": "d5224008e0b7c14282de95063825ced3",
         "name": "header.js",
         "package_data": [],
-        "path": "package/dist/esm/header.js",
+        "path": "package/dist/commonjs/header.js",
         "percentage_of_license_text": 0,
         "programming_language": "JavaScript",
         "scan_errors": [],
-        "sha1": "e0bc3daee03287aff12dd0f27b0fc741456a2de8",
-        "sha1_git": "8b45b8df55e611ad9e2d42d2e73f38c71e68bfb9",
-        "sha256": "544e18ddfa90dd821a88b62b30d64f4dcfe1928041ada5f10a0156de2d1758d9",
-        "size": 13326,
+        "sha1": "a3c0fd9d5a67ced25cf891fecbe78191f3812425",
+        "sha1_git": "96fcca23cedcc7954f2ef81d682aeff444d6848c",
+        "sha256": "9bb299de0ca51195fa7a26456b64c680b96ce36bc6da86c9b9b7837a6d979179",
+        "size": 15234,
         "size_count": 0,
         "type": "file"
       },
@@ -3685,7 +3685,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -3696,17 +3696,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "1c8400ed705f37e60507a9f5b4a3f501",
+        "md5": "23c82377e911900b818f40c0a76a72fd",
         "name": "header.d.ts",
         "package_data": [],
         "path": "package/dist/commonjs/header.d.ts",
         "percentage_of_license_text": 0,
         "programming_language": "TypeScript",
         "scan_errors": [],
-        "sha1": "5ffedff335a01df7b0282cc0a2843c10beb66d31",
-        "sha1_git": "1eb87a46d01814503b880a244989fe85b80cd130",
-        "sha256": "9a3375eb306ef276542719dac2024a03823b0eec9e57a25bad96047f9c37c4bc",
-        "size": 1403,
+        "sha1": "d34897f74b450f13def397aeecbfe368116fee58",
+        "sha1_git": "aec5db770de09c6432e1cecf5a32b965b6ac6b33",
+        "sha256": "dac2a5baf81d2f48c3d15374d5dd7f6b8c173e716262b345f56375ef2466b9d0",
+        "size": 1498,
         "size_count": 0,
         "type": "file"
       },
@@ -3720,7 +3720,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -3731,17 +3731,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "1c8400ed705f37e60507a9f5b4a3f501",
+        "md5": "23c82377e911900b818f40c0a76a72fd",
         "name": "header.d.ts",
         "package_data": [],
         "path": "package/dist/esm/header.d.ts",
         "percentage_of_license_text": 0,
         "programming_language": "TypeScript",
         "scan_errors": [],
-        "sha1": "5ffedff335a01df7b0282cc0a2843c10beb66d31",
-        "sha1_git": "1eb87a46d01814503b880a244989fe85b80cd130",
-        "sha256": "9a3375eb306ef276542719dac2024a03823b0eec9e57a25bad96047f9c37c4bc",
-        "size": 1403,
+        "sha1": "d34897f74b450f13def397aeecbfe368116fee58",
+        "sha1_git": "aec5db770de09c6432e1cecf5a32b965b6ac6b33",
+        "sha256": "dac2a5baf81d2f48c3d15374d5dd7f6b8c173e716262b345f56375ef2466b9d0",
+        "size": 1498,
         "size_count": 0,
         "type": "file"
       },
@@ -3755,7 +3755,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -3766,17 +3766,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "ace10326de686206749c2f32f6940c58",
+        "md5": "fad767f171605201b55f3ca79b0b37ba",
         "name": "header.d.ts.map",
         "package_data": [],
         "path": "package/dist/commonjs/header.d.ts.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "7f222f11f276b57a9fa987638eb210fa37136f73",
-        "sha1_git": "5bfbfa98e8b6f850ae0652a053af21844a536337",
-        "sha256": "4408f81cf6575fc4542a411de1ed3043a5deedf177645eda4d85448110cf014c",
-        "size": 1830,
+        "sha1": "90d47d4953099537ba6dbd973464edfdd2a27d54",
+        "sha1_git": "0dd724ff2d5902c3be3721c8d9ee5c4e6e0baf84",
+        "sha256": "9ce30b794408c210361bb623e476ba919844464e9f40a8aab98f17f51d31efe5",
+        "size": 1905,
         "size_count": 0,
         "type": "file"
       },
@@ -3790,7 +3790,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -3801,17 +3801,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "ace10326de686206749c2f32f6940c58",
+        "md5": "fad767f171605201b55f3ca79b0b37ba",
         "name": "header.d.ts.map",
         "package_data": [],
         "path": "package/dist/esm/header.d.ts.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "7f222f11f276b57a9fa987638eb210fa37136f73",
-        "sha1_git": "5bfbfa98e8b6f850ae0652a053af21844a536337",
-        "sha256": "4408f81cf6575fc4542a411de1ed3043a5deedf177645eda4d85448110cf014c",
-        "size": 1830,
+        "sha1": "90d47d4953099537ba6dbd973464edfdd2a27d54",
+        "sha1_git": "0dd724ff2d5902c3be3721c8d9ee5c4e6e0baf84",
+        "sha256": "9ce30b794408c210361bb623e476ba919844464e9f40a8aab98f17f51d31efe5",
+        "size": 1905,
         "size_count": 0,
         "type": "file"
       },
@@ -3825,7 +3825,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -3836,17 +3836,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "7f567b2e1649fe96cb2621132c151b3a",
+        "md5": "72429242ee1d0f704bd9145362f748d4",
         "name": "header.js.map",
         "package_data": [],
         "path": "package/dist/esm/header.js.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "9af00debc6a3690809af81fb083835c53a3937af",
-        "sha1_git": "bf8f1ac70eb29ef8a7dd02906ca6c4d7da35cdd4",
-        "sha256": "a5722df8243aaa755befd7a795a49456f6dfa0111c85a70414e36eb9d88555b0",
-        "size": 28442,
+        "sha1": "9ed7d181d17a42d58cbfef20e05d53362540f58a",
+        "sha1_git": "f0d72915d27743925684fdb5c0e44cb9b289a987",
+        "sha256": "da4b13a67b6c4582247bd9f5eb305d8c4e175b37f4df0b2130bc137321c8a699",
+        "size": 28786,
         "size_count": 0,
         "type": "file"
       },
@@ -3860,7 +3860,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -3871,17 +3871,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "d0cd4ea5de13e18a5be418b3bb9fd169",
+        "md5": "7aba0f92c69ba1c75326cb170538612b",
         "name": "header.js.map",
         "package_data": [],
         "path": "package/dist/commonjs/header.js.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "e8fef7c197ef13a78306d500eb7723a21ccae04b",
-        "sha1_git": "9b8beeaec35d0cd7e8fa379de8e13784322e01d8",
-        "sha256": "9f69e4fb2c05e906110b9473563b6066aac259400c6636bc39582cee707d15fe",
-        "size": 28423,
+        "sha1": "d3f33f36ac130ca6c1b9658ade17476eb20116e3",
+        "sha1_git": "bcc05afd025ed64fd3a1611b37318fa29d055cfe",
+        "sha256": "f6313167593f1efca267b68f3c1959a28ceefebc75f22647636a698406541aa8",
+        "size": 28767,
         "size_count": 0,
         "type": "file"
       },
@@ -3895,7 +3895,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -3930,7 +3930,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -3965,7 +3965,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -4000,7 +4000,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -4035,7 +4035,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -4070,7 +4070,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -4105,7 +4105,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -4140,7 +4140,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -4175,7 +4175,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -4210,7 +4210,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -4245,7 +4245,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -4280,7 +4280,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -4315,7 +4315,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -4350,7 +4350,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -4385,7 +4385,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -4420,7 +4420,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -4455,7 +4455,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -4466,87 +4466,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "236510a184efc6978ba9f8b9753b0e2b",
-        "name": "index.min.js",
-        "package_data": [],
-        "path": "package/dist/commonjs/index.min.js",
-        "percentage_of_license_text": 0,
-        "programming_language": "JavaScript",
-        "scan_errors": [],
-        "sha1": "4cf402bf938f5d021cdfcf4eb0c27f0cafe50dcc",
-        "sha1_git": "f03fba4d31340b69cd252edcc8d661e5be1f6f98",
-        "sha256": "468da442958129b7c98ac692f5b728f220638f5df0208c751f9cbd1878759797",
-        "size": 76394,
-        "size_count": 0,
-        "type": "file"
-      },
-      {
-        "authors": [],
-        "base_name": "index.min",
-        "copyrights": [],
-        "detected_license_expression": null,
-        "detected_license_expression_spdx": null,
-        "dirs_count": 0,
-        "extension": ".js",
-        "files_count": 0,
-        "for_packages": [
-          "pkg:npm/tar@8.1.0"
-        ],
-        "holders": [],
-        "is_archive": false,
-        "is_binary": false,
-        "is_generated": false,
-        "is_media": false,
-        "is_source": true,
-        "is_text": true,
-        "license_clues": [],
-        "license_detections": [],
-        "md5": "afc75bdfa9b76fa9ab5a004fdb544fb5",
-        "name": "index.min.js",
-        "package_data": [],
-        "path": "package/dist/esm/server/index.min.js",
-        "percentage_of_license_text": 0,
-        "programming_language": "JavaScript",
-        "scan_errors": [],
-        "sha1": "933d86275b44629045d9637dca546e793e5d2c80",
-        "sha1_git": "6432f47d9432daa114100337445c941125866fac",
-        "sha256": "710a0263c37ab886e2e2f9683a799a150b059fd75a70ae52375603b42f3c2d20",
-        "size": 63973,
-        "size_count": 0,
-        "type": "file"
-      },
-      {
-        "authors": [],
-        "base_name": "index.min",
-        "copyrights": [],
-        "detected_license_expression": null,
-        "detected_license_expression_spdx": null,
-        "dirs_count": 0,
-        "extension": ".js",
-        "files_count": 0,
-        "for_packages": [
-          "pkg:npm/tar@8.1.0"
-        ],
-        "holders": [],
-        "is_archive": false,
-        "is_binary": false,
-        "is_generated": false,
-        "is_media": false,
-        "is_source": true,
-        "is_text": true,
-        "license_clues": [],
-        "license_detections": [],
-        "md5": "b1fa951cc8dd856efe44f9221ec8d31a",
+        "md5": "2d13e21a7b311b493b6075bee3bdb7a7",
         "name": "index.min.js",
         "package_data": [],
         "path": "package/dist/esm/index.min.js",
         "percentage_of_license_text": 0,
         "programming_language": "JavaScript",
         "scan_errors": [],
-        "sha1": "fd12c75f07023c5761d5e95e498b23e637989738",
-        "sha1_git": "a440fc6af345df304c87e52a2d5425b99b9f7cc1",
-        "sha256": "a55a89b37b074257855cdc43dbff7055d322d3cc9ccb407d9bcb19bd1bc3ed79",
-        "size": 51862,
+        "sha1": "ffe8bf6d7ce32d391c414cd0500d584dc8b208fa",
+        "sha1_git": "93329ad4f41812ca8961a66f03f65053e69c26c9",
+        "sha256": "6dadcbbedd39c08103200d05bb935ad33e6fbd23aae80fa49e9bca5d72fe78e2",
+        "size": 53106,
         "size_count": 0,
         "type": "file"
       },
@@ -4560,7 +4490,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -4571,17 +4501,87 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "e2d80bda5850eba940b1b7a793a5d1a2",
+        "md5": "379ec128bdb96dbfc4f7fe2d5cf911b1",
         "name": "index.min.js",
         "package_data": [],
         "path": "package/dist/commonjs/server/index.min.js",
         "percentage_of_license_text": 0,
         "programming_language": "JavaScript",
         "scan_errors": [],
-        "sha1": "6ffa30c805af05f4cbe253cd392840f351239849",
-        "sha1_git": "930362f5d8acff8c783cbbabf8995375cd577e7c",
-        "sha256": "fcd43d9d92a149a9c1ac2d9f239d748db627f483c289d1867136944533107e3c",
-        "size": 82678,
+        "sha1": "c55959f157752a7ed7210910aa0d7130501ab1bd",
+        "sha1_git": "a44793f544056312b02e089130a1a3ecfe759d00",
+        "sha256": "a577d38aadacbf5f861e29921b8e2db89a169a35dbdf9633482f6f0bfc093cd0",
+        "size": 84133,
+        "size_count": 0,
+        "type": "file"
+      },
+      {
+        "authors": [],
+        "base_name": "index.min",
+        "copyrights": [],
+        "detected_license_expression": null,
+        "detected_license_expression_spdx": null,
+        "dirs_count": 0,
+        "extension": ".js",
+        "files_count": 0,
+        "for_packages": [
+          "pkg:npm/tar@8.1.3"
+        ],
+        "holders": [],
+        "is_archive": false,
+        "is_binary": false,
+        "is_generated": false,
+        "is_media": false,
+        "is_source": true,
+        "is_text": true,
+        "license_clues": [],
+        "license_detections": [],
+        "md5": "57d293d064a8420658be1b3e3dc6476b",
+        "name": "index.min.js",
+        "package_data": [],
+        "path": "package/dist/commonjs/index.min.js",
+        "percentage_of_license_text": 0,
+        "programming_language": "JavaScript",
+        "scan_errors": [],
+        "sha1": "d7f98a3559fb800c23a03239c2f5d6997628da19",
+        "sha1_git": "2bfd0da64c7f207c4f42789986fa0b74ed15e2dd",
+        "sha256": "62654e18d9444799dee39c7ff40fdd5abb3e563c9d8f5964897ad77c9f48a472",
+        "size": 77847,
+        "size_count": 0,
+        "type": "file"
+      },
+      {
+        "authors": [],
+        "base_name": "index.min",
+        "copyrights": [],
+        "detected_license_expression": null,
+        "detected_license_expression_spdx": null,
+        "dirs_count": 0,
+        "extension": ".js",
+        "files_count": 0,
+        "for_packages": [
+          "pkg:npm/tar@8.1.3"
+        ],
+        "holders": [],
+        "is_archive": false,
+        "is_binary": false,
+        "is_generated": false,
+        "is_media": false,
+        "is_source": true,
+        "is_text": true,
+        "license_clues": [],
+        "license_detections": [],
+        "md5": "b45fee5a4c054b4b0d0d287821621db0",
+        "name": "index.min.js",
+        "package_data": [],
+        "path": "package/dist/esm/server/index.min.js",
+        "percentage_of_license_text": 0,
+        "programming_language": "JavaScript",
+        "scan_errors": [],
+        "sha1": "2eba21342078e86bca578ab96b9271adca75a880",
+        "sha1_git": "fd87da72ff2494367a3a4d7ee0118d0b4ab605bf",
+        "sha256": "f6c7238802e469d4cfafee7d6fb09589ee99c79b1841cbdc6fd8417727445054",
+        "size": 65213,
         "size_count": 0,
         "type": "file"
       },
@@ -4595,7 +4595,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -4606,17 +4606,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "0bc38eb7eb9238707a1e021605093481",
+        "md5": "0204ab74e433793890f7060212ad4aca",
         "name": "index.min.js.map",
         "package_data": [],
         "path": "package/dist/commonjs/index.min.js.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "1338b7c32a7e268119207614ebe469959bb72e23",
-        "sha1_git": "cd883caf277de05cdd847b061e31504f9250a1c2",
-        "sha256": "7916aaf72bfe69a890c347c4c9722a14edb141c0ec4265b459f7258edcbb13c8",
-        "size": 326592,
+        "sha1": "76f675a0a79d1118ce41b614f7c69fd6dbb0cb8c",
+        "sha1_git": "f206a57b21387cf002ef3b6d49f43874ba5ec61d",
+        "sha256": "f2caf221f8ef7b5771b32c3f75f569178f1f585418be220c689229bfb9c405b7",
+        "size": 333413,
         "size_count": 0,
         "type": "file"
       },
@@ -4630,7 +4630,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -4641,87 +4641,87 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "90559f33a3685b72c73afa800f92a2d6",
-        "name": "index.min.js.map",
-        "package_data": [],
-        "path": "package/dist/esm/index.min.js.map",
-        "percentage_of_license_text": 0,
-        "programming_language": null,
-        "scan_errors": [],
-        "sha1": "04b0a45b8002b7c03a83b846dbf1e7ebd6222734",
-        "sha1_git": "b7b1f86b525be28f2dab31de3a0f023474f1c5d2",
-        "sha256": "c1dfc7a877310434c76841f27b5252481f157b911e2785707380e790c1a1fac7",
-        "size": 301718,
-        "size_count": 0,
-        "type": "file"
-      },
-      {
-        "authors": [],
-        "base_name": "index.min.js",
-        "copyrights": [],
-        "detected_license_expression": null,
-        "detected_license_expression_spdx": null,
-        "dirs_count": 0,
-        "extension": ".map",
-        "files_count": 0,
-        "for_packages": [
-          "pkg:npm/tar@8.1.0"
-        ],
-        "holders": [],
-        "is_archive": false,
-        "is_binary": false,
-        "is_generated": false,
-        "is_media": false,
-        "is_source": false,
-        "is_text": true,
-        "license_clues": [],
-        "license_detections": [],
-        "md5": "995c99db126f43829a39e9529d06339e",
-        "name": "index.min.js.map",
-        "package_data": [],
-        "path": "package/dist/commonjs/server/index.min.js.map",
-        "percentage_of_license_text": 0,
-        "programming_language": null,
-        "scan_errors": [],
-        "sha1": "08db05704dc3d959033b4ec4ea3e1034b56f2d1a",
-        "sha1_git": "be33d94725469fd766898e24d82f15eff34af3d7",
-        "sha256": "9ef50bb4065baddd34755e5f18fa939de3e8333c4434a398b65765b234ab9885",
-        "size": 352229,
-        "size_count": 0,
-        "type": "file"
-      },
-      {
-        "authors": [],
-        "base_name": "index.min.js",
-        "copyrights": [],
-        "detected_license_expression": null,
-        "detected_license_expression_spdx": null,
-        "dirs_count": 0,
-        "extension": ".map",
-        "files_count": 0,
-        "for_packages": [
-          "pkg:npm/tar@8.1.0"
-        ],
-        "holders": [],
-        "is_archive": false,
-        "is_binary": false,
-        "is_generated": false,
-        "is_media": false,
-        "is_source": false,
-        "is_text": true,
-        "license_clues": [],
-        "license_detections": [],
-        "md5": "f0967dd93654720ad3ca0d865f46d276",
+        "md5": "119cbb42a756e2f86471af01a6efd3cb",
         "name": "index.min.js.map",
         "package_data": [],
         "path": "package/dist/esm/server/index.min.js.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "d8cfda693a18ade105773aa116b0b4d0708c96c9",
-        "sha1_git": "e5838b2d722e4a92dc2b3f65556720ffdd1ed989",
-        "sha256": "3df939d61aed104cd10451a428dd4122b092e7086c3db1ca3b2897c36d40c40d",
-        "size": 341668,
+        "sha1": "2e05969e42214f74e5cd71a3bbf7dd8e5b483261",
+        "sha1_git": "676d269e49a2b021a1557948d2cf3b5ca602d454",
+        "sha256": "5ec75de43d9b17079205a32d879d04dfe4e0834fd2c8886226ec86ec591f41c5",
+        "size": 348383,
+        "size_count": 0,
+        "type": "file"
+      },
+      {
+        "authors": [],
+        "base_name": "index.min.js",
+        "copyrights": [],
+        "detected_license_expression": null,
+        "detected_license_expression_spdx": null,
+        "dirs_count": 0,
+        "extension": ".map",
+        "files_count": 0,
+        "for_packages": [
+          "pkg:npm/tar@8.1.3"
+        ],
+        "holders": [],
+        "is_archive": false,
+        "is_binary": false,
+        "is_generated": false,
+        "is_media": false,
+        "is_source": false,
+        "is_text": true,
+        "license_clues": [],
+        "license_detections": [],
+        "md5": "c35a0ed03bf0f7cf5122315051b29b33",
+        "name": "index.min.js.map",
+        "package_data": [],
+        "path": "package/dist/commonjs/server/index.min.js.map",
+        "percentage_of_license_text": 0,
+        "programming_language": null,
+        "scan_errors": [],
+        "sha1": "319f3fcfada03369c13589cb6a1aa11e9ac2cdde",
+        "sha1_git": "f06494f8512d84384e6ff28bdd4c2bbdb4409c3c",
+        "sha256": "bb85c6e6a6ddfbd0b9998aab4dfd970745548e295971db7b85f6500e155cf529",
+        "size": 359053,
+        "size_count": 0,
+        "type": "file"
+      },
+      {
+        "authors": [],
+        "base_name": "index.min.js",
+        "copyrights": [],
+        "detected_license_expression": null,
+        "detected_license_expression_spdx": null,
+        "dirs_count": 0,
+        "extension": ".map",
+        "files_count": 0,
+        "for_packages": [
+          "pkg:npm/tar@8.1.3"
+        ],
+        "holders": [],
+        "is_archive": false,
+        "is_binary": false,
+        "is_generated": false,
+        "is_media": false,
+        "is_source": false,
+        "is_text": true,
+        "license_clues": [],
+        "license_detections": [],
+        "md5": "c550d21cb20aa83af4df0a574f1886fe",
+        "name": "index.min.js.map",
+        "package_data": [],
+        "path": "package/dist/esm/index.min.js.map",
+        "percentage_of_license_text": 0,
+        "programming_language": null,
+        "scan_errors": [],
+        "sha1": "1d9d5c311cf7e42209e687cef1ec98e0b18c4ea1",
+        "sha1_git": "cdb1b8e4f7c31390b743e7a637e050d2ff557118",
+        "sha256": "2e75257b8ce455c07757f97d2f5afb78091e9bf5a3b40ff30674bc68bb777fd8",
+        "size": 308414,
         "size_count": 0,
         "type": "file"
       },
@@ -4735,7 +4735,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -4770,7 +4770,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -4805,7 +4805,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -4840,7 +4840,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -4875,7 +4875,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -4910,7 +4910,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -4945,7 +4945,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -4980,7 +4980,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -5015,7 +5015,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -5026,17 +5026,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "7d7b7bc5c109383618332dddad8ccf95",
+        "md5": "89b2de5e2b5074153c3d725ee87314a1",
         "name": "list.js",
         "package_data": [],
-        "path": "package/dist/esm/list.js",
+        "path": "package/dist/commonjs/list.js",
         "percentage_of_license_text": 0,
         "programming_language": "JavaScript",
         "scan_errors": [],
-        "sha1": "d16b444d7f6fd6cc4550e6c0e5c1466e81e68f4a",
-        "sha1_git": "20b1176aae57eeb95fb2cfad979f6feef9da0123",
-        "sha256": "d28c36b91bdcf0e43fdfaf3b07fd1487efbc1bf64430dacf23968adb045395ba",
-        "size": 3891,
+        "sha1": "d46175bc71a827fe998e426ea2d8878ad6f8b38f",
+        "sha1_git": "aeccaf56817ecc019ad34bf8be97d6ffadec1c8a",
+        "sha256": "f07c3a568990326f825115d4930c219a695599a364ef207b8fca8058b11c3e77",
+        "size": 4437,
         "size_count": 0,
         "type": "file"
       },
@@ -5050,7 +5050,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -5061,17 +5061,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "f1c2edcdb502d50470660d9051065e7b",
+        "md5": "adc177787cce8d903c8da8d0645f8dfe",
         "name": "list.js",
         "package_data": [],
-        "path": "package/dist/commonjs/list.js",
+        "path": "package/dist/esm/list.js",
         "percentage_of_license_text": 0,
         "programming_language": "JavaScript",
         "scan_errors": [],
-        "sha1": "8faaca139faf1c8ac094180beee2c49b316b1891",
-        "sha1_git": "6f4db0e1ba209a9e0dba52419d9370d5c41666e0",
-        "sha256": "c2f1dbe86936152f72b02dc09d5bc9f671ec67a7ffb4b280900ac8e48a27d780",
-        "size": 4307,
+        "sha1": "c1dc71ed237b51b62fec314d2a46bdc237654710",
+        "sha1_git": "52adbe6ca7b16a1cf4ec595f092fc16f51a07ea8",
+        "sha256": "be6a003528f0828224c96077787df2279d08483fb2315941d571dfdcaa9f40a1",
+        "size": 4020,
         "size_count": 0,
         "type": "file"
       },
@@ -5085,7 +5085,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -5096,17 +5096,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "0d61df4217634841ab4915acde238f60",
+        "md5": "e449a0e090aa052352f5f28eb66b6cc6",
         "name": "list.d.ts",
         "package_data": [],
         "path": "package/dist/commonjs/list.d.ts",
         "percentage_of_license_text": 0,
         "programming_language": "TypeScript",
         "scan_errors": [],
-        "sha1": "4de8115b5e2a4cb5ce32e11d83b983a3a3d4bc08",
-        "sha1_git": "9e9a23694426adb5a8df642f981b665416d42121",
-        "sha256": "c5cc8c10cf624952cbe9cd7c8b6dbac455a8e9a23eeccec7d2649960710bb1f3",
-        "size": 1279,
+        "sha1": "76373838e38ea154c7e90d1a77a314b49b387ae9",
+        "sha1_git": "d0d43be2e273ac93263d74356a42da7635f192f6",
+        "sha256": "3d80c97384d1e15a16b4de6f294ec89ae3a3f3589d5b1ca7306aa3f815e9b5c2",
+        "size": 1315,
         "size_count": 0,
         "type": "file"
       },
@@ -5120,7 +5120,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -5131,17 +5131,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "0d61df4217634841ab4915acde238f60",
+        "md5": "e449a0e090aa052352f5f28eb66b6cc6",
         "name": "list.d.ts",
         "package_data": [],
         "path": "package/dist/esm/list.d.ts",
         "percentage_of_license_text": 0,
         "programming_language": "TypeScript",
         "scan_errors": [],
-        "sha1": "4de8115b5e2a4cb5ce32e11d83b983a3a3d4bc08",
-        "sha1_git": "9e9a23694426adb5a8df642f981b665416d42121",
-        "sha256": "c5cc8c10cf624952cbe9cd7c8b6dbac455a8e9a23eeccec7d2649960710bb1f3",
-        "size": 1279,
+        "sha1": "76373838e38ea154c7e90d1a77a314b49b387ae9",
+        "sha1_git": "d0d43be2e273ac93263d74356a42da7635f192f6",
+        "sha256": "3d80c97384d1e15a16b4de6f294ec89ae3a3f3589d5b1ca7306aa3f815e9b5c2",
+        "size": 1315,
         "size_count": 0,
         "type": "file"
       },
@@ -5155,7 +5155,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -5166,17 +5166,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "21217d6b89509e5c4f6688f67e1de80c",
+        "md5": "0260afab7aa963d144ae0f274f5154ea",
         "name": "list.d.ts.map",
         "package_data": [],
         "path": "package/dist/commonjs/list.d.ts.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "9028c63cf4bad7c0d02b14e622cee31bfbeaba56",
-        "sha1_git": "1195c7d881ed49f7ef1d752070726124a4452f63",
-        "sha256": "2980bbf6b0e944ae1bbf640be373a5af3aa549321410edfaaa09264117de2cb4",
-        "size": 726,
+        "sha1": "5535241f0233c4ab7aedc598498ae99ad19f72bb",
+        "sha1_git": "ca54221821c13cea490e9f51d54bdeec189ee9e4",
+        "sha256": "0cee199b96e895b2c17b34e1c73a8c779ffa8d9cca50700f16e85742224dc16c",
+        "size": 727,
         "size_count": 0,
         "type": "file"
       },
@@ -5190,7 +5190,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -5201,17 +5201,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "21217d6b89509e5c4f6688f67e1de80c",
+        "md5": "0260afab7aa963d144ae0f274f5154ea",
         "name": "list.d.ts.map",
         "package_data": [],
         "path": "package/dist/esm/list.d.ts.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "9028c63cf4bad7c0d02b14e622cee31bfbeaba56",
-        "sha1_git": "1195c7d881ed49f7ef1d752070726124a4452f63",
-        "sha256": "2980bbf6b0e944ae1bbf640be373a5af3aa549321410edfaaa09264117de2cb4",
-        "size": 726,
+        "sha1": "5535241f0233c4ab7aedc598498ae99ad19f72bb",
+        "sha1_git": "ca54221821c13cea490e9f51d54bdeec189ee9e4",
+        "sha256": "0cee199b96e895b2c17b34e1c73a8c779ffa8d9cca50700f16e85742224dc16c",
+        "size": 727,
         "size_count": 0,
         "type": "file"
       },
@@ -5225,7 +5225,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -5236,52 +5236,52 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "46225da903f84cd457423424514b91ba",
-        "name": "list.js.map",
-        "package_data": [],
-        "path": "package/dist/esm/list.js.map",
-        "percentage_of_license_text": 0,
-        "programming_language": null,
-        "scan_errors": [],
-        "sha1": "bf625d534025fcbebbd09c5da9e1c50ee325b76b",
-        "sha1_git": "ed8643943de9b570cbab6bb14db0518ff32a6b10",
-        "sha256": "b7bb7d17b4a7406c49a9405673023869246cf79f3827e306ebce38a9af1ccc67",
-        "size": 7636,
-        "size_count": 0,
-        "type": "file"
-      },
-      {
-        "authors": [],
-        "base_name": "list.js",
-        "copyrights": [],
-        "detected_license_expression": null,
-        "detected_license_expression_spdx": null,
-        "dirs_count": 0,
-        "extension": ".map",
-        "files_count": 0,
-        "for_packages": [
-          "pkg:npm/tar@8.1.0"
-        ],
-        "holders": [],
-        "is_archive": false,
-        "is_binary": false,
-        "is_generated": false,
-        "is_media": false,
-        "is_source": false,
-        "is_text": true,
-        "license_clues": [],
-        "license_detections": [],
-        "md5": "78f934b59581de729808b81a2ed8aaf8",
+        "md5": "888927364d759bf962f823c7c7d00a76",
         "name": "list.js.map",
         "package_data": [],
         "path": "package/dist/commonjs/list.js.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "f34afc9e1a5c9ef807df419072ef27513c19e636",
-        "sha1_git": "a90a72017081ae777b26a0ee89c4cb6984961133",
-        "sha256": "8292601b5e98a6a9072ce51e5a343a904da12bfdb39e6039cf6c4656e596f61c",
-        "size": 7563,
+        "sha1": "c373f21a0b48a7f725d1979fe48ee56a64d83d32",
+        "sha1_git": "93bf5c8fb25b9629db3a1334fca24c3d05d55ad8",
+        "sha256": "f4f7afa28122ea8041ca65caa75fe49ee40eb0f02c9a85985101ccf63499f87d",
+        "size": 7769,
+        "size_count": 0,
+        "type": "file"
+      },
+      {
+        "authors": [],
+        "base_name": "list.js",
+        "copyrights": [],
+        "detected_license_expression": null,
+        "detected_license_expression_spdx": null,
+        "dirs_count": 0,
+        "extension": ".map",
+        "files_count": 0,
+        "for_packages": [
+          "pkg:npm/tar@8.1.3"
+        ],
+        "holders": [],
+        "is_archive": false,
+        "is_binary": false,
+        "is_generated": false,
+        "is_media": false,
+        "is_source": false,
+        "is_text": true,
+        "license_clues": [],
+        "license_detections": [],
+        "md5": "bdb3d92cb88ea7ba4a24ab6ea67f70d2",
+        "name": "list.js.map",
+        "package_data": [],
+        "path": "package/dist/esm/list.js.map",
+        "percentage_of_license_text": 0,
+        "programming_language": null,
+        "scan_errors": [],
+        "sha1": "4bae33df0dff41b550a691ddfddf36bd6fa91d37",
+        "sha1_git": "5b9909bb2f1b3f6e665399c53acc9005373530b4",
+        "sha256": "fe04e01516695601a1fdb147e086663f974ed6cd05422bc87dce16ae4d429946",
+        "size": 7871,
         "size_count": 0,
         "type": "file"
       },
@@ -5295,7 +5295,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -5330,7 +5330,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -5365,7 +5365,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -5400,7 +5400,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -5435,7 +5435,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -5470,7 +5470,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -5505,7 +5505,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -5540,7 +5540,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -5575,7 +5575,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -5610,7 +5610,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -5645,7 +5645,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -5680,7 +5680,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -5715,7 +5715,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -5750,7 +5750,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -5785,7 +5785,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -5820,7 +5820,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -5855,7 +5855,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -5890,7 +5890,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -5925,7 +5925,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -5960,7 +5960,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -5995,7 +5995,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -6030,7 +6030,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -6065,7 +6065,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -6100,7 +6100,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -6135,7 +6135,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -6170,7 +6170,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -6205,7 +6205,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -6240,7 +6240,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -6275,7 +6275,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -6310,7 +6310,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -6345,7 +6345,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -6380,7 +6380,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -6415,7 +6415,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -6426,17 +6426,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "372804df433aaa5ceb802bf060bbf7f3",
+        "md5": "5313eac9bb694a1dfdb0d4bf38f6ec47",
         "name": "pack.js",
         "package_data": [],
         "path": "package/dist/esm/pack.js",
         "percentage_of_license_text": 0,
         "programming_language": "JavaScript",
         "scan_errors": [],
-        "sha1": "7a72500d5bb4b2bc503ca4238624bb7042e5a20d",
-        "sha1_git": "eb123120ee89e0a9304e79722cd9b05d375559bd",
-        "sha256": "a9c23b00630b6c5ad9c265614622f01a8904412b189e447523513b0da7ca054f",
-        "size": 31877,
+        "sha1": "f1712bc4d3ba74c56954b4a0c7ebec3bc53f3bae",
+        "sha1_git": "408d2e31a4473864d2c1ef1ce67179236e66b71d",
+        "sha256": "e2951448182329f78369efdb3e3b9ebcad06e218d1552172f2a2c10e3975e462",
+        "size": 32141,
         "size_count": 0,
         "type": "file"
       },
@@ -6450,7 +6450,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -6461,17 +6461,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "5b4a98a044203e22d855a7abdca61323",
+        "md5": "97f8b0e5eee09507ee4fa69cd6cf4850",
         "name": "pack.js",
         "package_data": [],
         "path": "package/dist/commonjs/pack.js",
         "percentage_of_license_text": 0,
         "programming_language": "JavaScript",
         "scan_errors": [],
-        "sha1": "a963f5f189220de2d1ff133bf38cf8bc9efcdeb4",
-        "sha1_git": "5f74f9f21d855e9c9d7d8f5551c0f7e23f18ec8c",
-        "sha256": "ad841f77f35b6951f70dad946efde9f2bba59ea843c8cc0fabd29381efafa441",
-        "size": 33879,
+        "sha1": "8dab23ec47e0360f736c16c8ef24ef454dd879f0",
+        "sha1_git": "478bb260a391cae49125e2f8ab2ac8a26206076d",
+        "sha256": "ca7b16aeedacf64236580d138bdc214e1a39b721e08e23f09eb4440084a7a4c6",
+        "size": 34158,
         "size_count": 0,
         "type": "file"
       },
@@ -6485,7 +6485,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -6520,7 +6520,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -6555,7 +6555,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -6566,16 +6566,16 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "d165b26ba8bfcbd026c6a8c0872e85df",
+        "md5": "80d200e95aeffca580ababa5d597ed8d",
         "name": "pack.d.ts.map",
         "package_data": [],
         "path": "package/dist/commonjs/pack.d.ts.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "7a29ab7c3c548569b50b3f46c37c263e49c09803",
-        "sha1_git": "c34f863f9827f649744b5372880ceea0b83024a3",
-        "sha256": "333e0c3fab9acb828f28d3e5d8ec54fde7ebc7742b8fe92c87849725d0dcffe8",
+        "sha1": "f3b52521fd2114699e157a2eb48cd6528b23751e",
+        "sha1_git": "b4fdffba36c64c6d44a7460f028db7bbcbc6f696",
+        "sha256": "9b35bd3da4566c01fc9ca81ceab2fa64fa4d4dbe489e558452a7a98f43febe46",
         "size": 4270,
         "size_count": 0,
         "type": "file"
@@ -6590,7 +6590,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -6601,16 +6601,16 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "d165b26ba8bfcbd026c6a8c0872e85df",
+        "md5": "80d200e95aeffca580ababa5d597ed8d",
         "name": "pack.d.ts.map",
         "package_data": [],
         "path": "package/dist/esm/pack.d.ts.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "7a29ab7c3c548569b50b3f46c37c263e49c09803",
-        "sha1_git": "c34f863f9827f649744b5372880ceea0b83024a3",
-        "sha256": "333e0c3fab9acb828f28d3e5d8ec54fde7ebc7742b8fe92c87849725d0dcffe8",
+        "sha1": "f3b52521fd2114699e157a2eb48cd6528b23751e",
+        "sha1_git": "b4fdffba36c64c6d44a7460f028db7bbcbc6f696",
+        "sha256": "9b35bd3da4566c01fc9ca81ceab2fa64fa4d4dbe489e558452a7a98f43febe46",
         "size": 4270,
         "size_count": 0,
         "type": "file"
@@ -6625,7 +6625,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -6636,17 +6636,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "5faef3b96458e6b6864a57304eb72236",
+        "md5": "82a171aba572429493deed7a20fba815",
         "name": "pack.js.map",
         "package_data": [],
         "path": "package/dist/commonjs/pack.js.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "9564bc88e8590094ae74b8e0c13d57f5a53b7790",
-        "sha1_git": "6b7fec2ba707381566634ca177f89c7e6ddf587b",
-        "sha256": "2063875b6c5f585b2c979c74404b9c43f7b41840ae1a3c02179b96c77fe799af",
-        "size": 65503,
+        "sha1": "828c58ea2bf76352061d88c2d4f3f967426ec19a",
+        "sha1_git": "603700707e30d116359dc99a32a13baca9b148e9",
+        "sha256": "2d9bb0b107e43e8ac1d2b0416c32b50322f0e024f156ddf5fda0c32c75c705ad",
+        "size": 65912,
         "size_count": 0,
         "type": "file"
       },
@@ -6660,7 +6660,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -6671,17 +6671,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "cca3bc0586643c30cc115e435fbd5045",
+        "md5": "8aeb82335482921feafe93943dffdf13",
         "name": "pack.js.map",
         "package_data": [],
         "path": "package/dist/esm/pack.js.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "2d60bbe110f79a2e0dd87e6c0e5a4df81d0aaa15",
-        "sha1_git": "72aea13b90a4e2e1d6b480f230081c023a25b235",
-        "sha256": "4d0665ca9fc40c9ce66a996cdc4281cfaa6f3519d57ecce440a4b2d1661f268b",
-        "size": 65725,
+        "sha1": "1138a227f9146a179773b00c17b2aa565510833f",
+        "sha1_git": "01e24544c3ee1fed42038b0f3ec6ac9436e84eb0",
+        "sha256": "ec64994a309b8d47ec6242b38b007416bc7b3d5f060f3eb010bfdaf7ba871117",
+        "size": 66129,
         "size_count": 0,
         "type": "file"
       },
@@ -6695,7 +6695,7 @@
         "extension": ".json",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -6775,7 +6775,7 @@
         "extension": ".json",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -6855,7 +6855,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -6866,17 +6866,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "bb5e8a150962f5c356c47fb3cfd2cfd7",
+        "md5": "708c4e8d74ffa05628b48db214b4894e",
         "name": "parser.js",
         "package_data": [],
         "path": "package/dist/esm/parser.js",
         "percentage_of_license_text": 0,
         "programming_language": "JavaScript",
         "scan_errors": [],
-        "sha1": "fe2ad369854b34e8167574c102e31a7cc771df6e",
-        "sha1_git": "97ab966405b166e21a0461951b4f20f89daaa423",
-        "sha256": "ecbd2317251ebdda7e3fdc44c3787d7e8f4616f595de06641348bff502e39d46",
-        "size": 17331,
+        "sha1": "a5ee1e23113b2b9e9b5bb90a79624203f96ac9e4",
+        "sha1_git": "0f981f68bf6786ffa697ac509c33b44a8bdaef81",
+        "sha256": "8d61c3c778ddc8b4fc48405f009b2481667479bbf8ca48650204d1ec29f707b3",
+        "size": 20049,
         "size_count": 0,
         "type": "file"
       },
@@ -6890,7 +6890,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -6901,17 +6901,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "bfdd9445a73f48500ae2cbfc5d456718",
+        "md5": "d4fde4384844652967437aded7451a98",
         "name": "parser.js",
         "package_data": [],
         "path": "package/dist/commonjs/parser.js",
         "percentage_of_license_text": 0,
         "programming_language": "JavaScript",
         "scan_errors": [],
-        "sha1": "29b50b8e2533ee9ec260a5cc56942bbef294213f",
-        "sha1_git": "5a63a6b8b15674c36d62380af8a4fff7b93d1e7b",
-        "sha256": "96190e7fe7a3316a7ad8e7eff5f9bd366861cb07d9d3626c1fae5ba0251ce2d1",
-        "size": 17587,
+        "sha1": "92e1a8d150e423c6df79fa22bcdaae4d5c07f6ce",
+        "sha1_git": "937d700b011328738df93b59e943b5c57ea400f8",
+        "sha256": "eac3a909d92aba3fdb48a14a4a4a056f539116201a85d8a83a1d24ad1168e99f",
+        "size": 20305,
         "size_count": 0,
         "type": "file"
       },
@@ -6925,7 +6925,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -6960,7 +6960,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -6995,7 +6995,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -7006,16 +7006,16 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "17dd44966f2b7f1411fa644db7e2466d",
+        "md5": "9c96ba887ab4a3ad824b1352ce6f19e0",
         "name": "parser.d.ts.map",
         "package_data": [],
         "path": "package/dist/commonjs/parser.d.ts.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "2707e74fdb961a5e4c152340798935bb9a29fd93",
-        "sha1_git": "98d5cb5a53ebfd0f1e4511edd834f21e5948f470",
-        "sha256": "53e25bd5da210783d398d2eaf61d897e071d5a5734151c60c5336534ab73eec7",
+        "sha1": "8414555c3670e1fdae45d817cc75ef8b6f71c6fd",
+        "sha1_git": "6976d7f17c4b0f9ef9c10344155d6898e2267b45",
+        "sha256": "1a04663a7366bbfada0d196632b361061ce023c4f5de0f711e9443d4243ff18d",
         "size": 1403,
         "size_count": 0,
         "type": "file"
@@ -7030,7 +7030,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -7041,16 +7041,16 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "17dd44966f2b7f1411fa644db7e2466d",
+        "md5": "9c96ba887ab4a3ad824b1352ce6f19e0",
         "name": "parser.d.ts.map",
         "package_data": [],
         "path": "package/dist/esm/parser.d.ts.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "2707e74fdb961a5e4c152340798935bb9a29fd93",
-        "sha1_git": "98d5cb5a53ebfd0f1e4511edd834f21e5948f470",
-        "sha256": "53e25bd5da210783d398d2eaf61d897e071d5a5734151c60c5336534ab73eec7",
+        "sha1": "8414555c3670e1fdae45d817cc75ef8b6f71c6fd",
+        "sha1_git": "6976d7f17c4b0f9ef9c10344155d6898e2267b45",
+        "sha256": "1a04663a7366bbfada0d196632b361061ce023c4f5de0f711e9443d4243ff18d",
         "size": 1403,
         "size_count": 0,
         "type": "file"
@@ -7065,7 +7065,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -7076,17 +7076,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "23c24522ba2d48766999b6684fe37eee",
+        "md5": "68b086ffb3290aed77d7588ec7d7fa6c",
         "name": "parser.js.map",
         "package_data": [],
-        "path": "package/dist/commonjs/parser.js.map",
+        "path": "package/dist/esm/parser.js.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "16e48d847046fd2d9faef3414a8b02c247e2b312",
-        "sha1_git": "51fbd8685778c39df224e1d6d022ad9c27a1ee96",
-        "sha256": "f9fa1a0b77709981de2633c6dcc7aed33358278ad4cc63bdc5b921f59e2137d3",
-        "size": 30906,
+        "sha1": "5837b384566c56fb3144d8586988fceb0f874fcb",
+        "sha1_git": "0f3dbe9a583173ce43bea27ecdffd3f7426e12a2",
+        "sha256": "226bb714b79ba388057854360be09f3b93c2dee1fe96274a974ec2e544a8435b",
+        "size": 35653,
         "size_count": 0,
         "type": "file"
       },
@@ -7100,7 +7100,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -7111,17 +7111,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "edf7072f4e5ac2bdd590473e3018045d",
+        "md5": "7ecb05b26519232e2741ec6693fe6857",
         "name": "parser.js.map",
         "package_data": [],
-        "path": "package/dist/esm/parser.js.map",
+        "path": "package/dist/commonjs/parser.js.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "b8eefa1f222df19b2a8640100f919353c314c900",
-        "sha1_git": "f12b4bf41ab52ff64efe32069de6a8e412708077",
-        "sha256": "22983574948a1c636c2a485913169908030fc461be3ba4cf79293c4f0c51d3d0",
-        "size": 31046,
+        "sha1": "bf4c461a5ff865c0a7c3d55b03dfba39c75b2d22",
+        "sha1_git": "496c6c30d284edb176014eae08a4a45d261486f7",
+        "sha256": "6e07ef6fe4034a56cf6628ad748e4e334812a0bfe9263df3561380cb5c9f93db",
+        "size": 35515,
         "size_count": 0,
         "type": "file"
       },
@@ -7135,7 +7135,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -7170,7 +7170,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -7205,7 +7205,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -7240,7 +7240,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -7275,7 +7275,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -7310,7 +7310,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -7345,7 +7345,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -7380,7 +7380,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -7415,7 +7415,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -7450,7 +7450,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -7485,7 +7485,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -7520,7 +7520,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -7555,7 +7555,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -7590,7 +7590,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -7625,7 +7625,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -7660,7 +7660,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -7695,7 +7695,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -7706,17 +7706,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "27c680fc5f95a81628f388067e93e198",
+        "md5": "015d8d71a4d637de4479b3c7c0033589",
         "name": "pax.js",
         "package_data": [],
-        "path": "package/dist/commonjs/pax.js",
+        "path": "package/dist/esm/pax.js",
         "percentage_of_license_text": 0,
         "programming_language": "JavaScript",
         "scan_errors": [],
-        "sha1": "0d7ef8c897fcdbb465c7e7dac59f419db804d043",
-        "sha1_git": "f5801f5628e9e51138e29a75d37e3ddee34b1cb3",
-        "sha256": "71c6ea4a74e1048a65f9178e6ec06359ee0c553898dc69cca66ba713660ee4ba",
-        "size": 6798,
+        "sha1": "7df307a9665f9db17acbb418a7d3907e86726669",
+        "sha1_git": "d1ddfe4bc49d712f42d9ec7419144c86b3b6bc45",
+        "sha256": "a4cd7d498e06859ecbb2860f47c078a9b6fe8b5bcfa32fd5c92387f3de6ddea3",
+        "size": 6990,
         "size_count": 0,
         "type": "file"
       },
@@ -7730,7 +7730,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -7741,17 +7741,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "4c8bc7413ba0febd74b33f1a293aa9e0",
+        "md5": "12ef958f18da8339b8a5f1eff4697a10",
         "name": "pax.js",
         "package_data": [],
-        "path": "package/dist/esm/pax.js",
+        "path": "package/dist/commonjs/pax.js",
         "percentage_of_license_text": 0,
         "programming_language": "JavaScript",
         "scan_errors": [],
-        "sha1": "ee87e46769e3256178322fd6d873151eb2879aec",
-        "sha1_git": "e299273ffe677dfd9282cc57802680adcbf215a1",
-        "sha256": "1554082cd00a7610f23ba5730b9f78e62c9078d9f7c50b5cd7c1f42339d3903a",
-        "size": 6599,
+        "sha1": "8b03bcba7f7582adbb71a9190968f42034ccbcc4",
+        "sha1_git": "8b2e736323ff0d6137d93c4b49d3e22014d62d5e",
+        "sha256": "97ff15be5d89487007beedfb108d8731b6f145ddc4c569f0053566299297d14e",
+        "size": 7189,
         "size_count": 0,
         "type": "file"
       },
@@ -7765,7 +7765,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -7776,17 +7776,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "be7731d75404634a7487cbbd9828262d",
+        "md5": "5cb417164bdd8010f13cbc1617323191",
         "name": "pax.d.ts",
         "package_data": [],
         "path": "package/dist/commonjs/pax.d.ts",
         "percentage_of_license_text": 0,
         "programming_language": "TypeScript",
         "scan_errors": [],
-        "sha1": "c1b870d627e0b2b0005479e1d312285eefeb7d04",
-        "sha1_git": "123a4db26e806e9ddc554bb2fcf31926e3c9c0c4",
-        "sha256": "9d701c285e58792e5e375f4f93c6c2372ccc23a54d1ccddb3c35ba872fba8727",
-        "size": 812,
+        "sha1": "d7faa26aa4480ee8092d6413f5bf7cf584b1ae7b",
+        "sha1_git": "7baa50755a04e68cb0c1debf8ef85b24275ad3d8",
+        "sha256": "e9522f66a839d9326373fea450fb7dd3bd673215658f254e29fae31f7a11ce0c",
+        "size": 834,
         "size_count": 0,
         "type": "file"
       },
@@ -7800,7 +7800,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -7811,17 +7811,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "be7731d75404634a7487cbbd9828262d",
+        "md5": "5cb417164bdd8010f13cbc1617323191",
         "name": "pax.d.ts",
         "package_data": [],
         "path": "package/dist/esm/pax.d.ts",
         "percentage_of_license_text": 0,
         "programming_language": "TypeScript",
         "scan_errors": [],
-        "sha1": "c1b870d627e0b2b0005479e1d312285eefeb7d04",
-        "sha1_git": "123a4db26e806e9ddc554bb2fcf31926e3c9c0c4",
-        "sha256": "9d701c285e58792e5e375f4f93c6c2372ccc23a54d1ccddb3c35ba872fba8727",
-        "size": 812,
+        "sha1": "d7faa26aa4480ee8092d6413f5bf7cf584b1ae7b",
+        "sha1_git": "7baa50755a04e68cb0c1debf8ef85b24275ad3d8",
+        "sha256": "e9522f66a839d9326373fea450fb7dd3bd673215658f254e29fae31f7a11ce0c",
+        "size": 834,
         "size_count": 0,
         "type": "file"
       },
@@ -7835,7 +7835,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -7846,17 +7846,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "9f8a4b2cab78672384c01bf21323d1c7",
+        "md5": "4ce81a2e1ffd7a598d54dfc5fc47bf91",
         "name": "pax.d.ts.map",
         "package_data": [],
         "path": "package/dist/commonjs/pax.d.ts.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "32d526cc90b98ed45ac586be7612c1ae64822f86",
-        "sha1_git": "7eefff64ec6181a4386b77a874b1aa7d01b4d5a4",
-        "sha256": "6adddca98a0792e38fe6b2decadf052e8666444d17f3c8d1e8471e1fb613ccef",
-        "size": 985,
+        "sha1": "90dbf6036ef33550b41e47d3cd09567e37267286",
+        "sha1_git": "6f3c49481ae059c1844611127011f054856d2857",
+        "sha256": "5233c3e2a448e006d9e1f17aeef44019f5a15bcea1cfe1914f2caf9c17f02d8b",
+        "size": 1016,
         "size_count": 0,
         "type": "file"
       },
@@ -7870,7 +7870,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -7881,17 +7881,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "9f8a4b2cab78672384c01bf21323d1c7",
+        "md5": "4ce81a2e1ffd7a598d54dfc5fc47bf91",
         "name": "pax.d.ts.map",
         "package_data": [],
         "path": "package/dist/esm/pax.d.ts.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "32d526cc90b98ed45ac586be7612c1ae64822f86",
-        "sha1_git": "7eefff64ec6181a4386b77a874b1aa7d01b4d5a4",
-        "sha256": "6adddca98a0792e38fe6b2decadf052e8666444d17f3c8d1e8471e1fb613ccef",
-        "size": 985,
+        "sha1": "90dbf6036ef33550b41e47d3cd09567e37267286",
+        "sha1_git": "6f3c49481ae059c1844611127011f054856d2857",
+        "sha256": "5233c3e2a448e006d9e1f17aeef44019f5a15bcea1cfe1914f2caf9c17f02d8b",
+        "size": 1016,
         "size_count": 0,
         "type": "file"
       },
@@ -7905,7 +7905,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -7916,87 +7916,52 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "4daa52189389acb5e9065aa470e6492d",
-        "name": "pax.js.map",
-        "package_data": [],
-        "path": "package/dist/esm/pax.js.map",
-        "percentage_of_license_text": 0,
-        "programming_language": null,
-        "scan_errors": [],
-        "sha1": "baab341d12f211db4043564ac960cfb29b88ee87",
-        "sha1_git": "771d099ddd99a43f8839b646af42739642cf97d3",
-        "sha256": "b33fb0980b1b8b93eac55556514721fbe1359ac90d153b927c8f4169ec47dd69",
-        "size": 13418,
-        "size_count": 0,
-        "type": "file"
-      },
-      {
-        "authors": [],
-        "base_name": "pax.js",
-        "copyrights": [],
-        "detected_license_expression": null,
-        "detected_license_expression_spdx": null,
-        "dirs_count": 0,
-        "extension": ".map",
-        "files_count": 0,
-        "for_packages": [
-          "pkg:npm/tar@8.1.0"
-        ],
-        "holders": [],
-        "is_archive": false,
-        "is_binary": false,
-        "is_generated": false,
-        "is_media": false,
-        "is_source": false,
-        "is_text": true,
-        "license_clues": [],
-        "license_detections": [],
-        "md5": "db02124b683bb16f1103124b0c9007dc",
+        "md5": "613e86c2ae897c80c4b2706444ddde19",
         "name": "pax.js.map",
         "package_data": [],
         "path": "package/dist/commonjs/pax.js.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "ab8257971410dd4fadf8204673b0582735bbec2a",
-        "sha1_git": "98ddd5ba4f06cb752a26e287b26c8aeb46da47db",
-        "sha256": "2d8277f1ef57be99b67abf890ef97a4801fe971bd6de27ed6276f811f173fb27",
-        "size": 13362,
+        "sha1": "5779ee3baa2ed0c3c0b4ff7c8b17bcbc6ca67d65",
+        "sha1_git": "a0002ff2154b597a776c6d28641d9e9a47a457cc",
+        "sha256": "800a1100748881c96a4967752e4838dabbfc5254e2ea43dcd8c7c4b222b10a73",
+        "size": 14042,
         "size_count": 0,
         "type": "file"
       },
       {
         "authors": [],
-        "base_name": "read-entry",
+        "base_name": "pax.js",
         "copyrights": [],
         "detected_license_expression": null,
         "detected_license_expression_spdx": null,
         "dirs_count": 0,
-        "extension": ".js",
+        "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
         "is_binary": false,
         "is_generated": false,
         "is_media": false,
-        "is_source": true,
+        "is_source": false,
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "441ccbabc002df1d17550f9b572b02f1",
-        "name": "read-entry.js",
+        "md5": "f8e4f95d8681348c77eade3978b70d47",
+        "name": "pax.js.map",
         "package_data": [],
-        "path": "package/dist/esm/read-entry.js",
+        "path": "package/dist/esm/pax.js.map",
         "percentage_of_license_text": 0,
-        "programming_language": "JavaScript",
+        "programming_language": null,
         "scan_errors": [],
-        "sha1": "eda8223a6aa8b189109ad746dff7ed4eedea8288",
-        "sha1_git": "6083375575ac20bdbf2b0e4eb913220a46985801",
-        "sha256": "5df6c33e509c8b4d9b943c57d84d26b2c814470456a192340857fbd8a3c1169c",
-        "size": 8538,
+        "sha1": "20fa0503a615c1cec16071f67c149909c1ee9d2d",
+        "sha1_git": "fbb8686483e863d7f901ab1bee2dca13106f9d1e",
+        "sha256": "8fd0061d8e410fa8313808a6bba749575655eaab15ce3c325dd50dc32dd25d07",
+        "size": 14098,
         "size_count": 0,
         "type": "file"
       },
@@ -8010,7 +7975,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -8021,17 +7986,52 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "5c033f68ffcd4fc37e1f09e5b0ff125d",
+        "md5": "969a3c53bcd33a19cd50d85d9ddec873",
         "name": "read-entry.js",
         "package_data": [],
         "path": "package/dist/commonjs/read-entry.js",
         "percentage_of_license_text": 0,
         "programming_language": "JavaScript",
         "scan_errors": [],
-        "sha1": "a6efad03bea7d1089dc2c50d50e2ec78cad9de21",
-        "sha1_git": "85807494b8249ce256bc74ac3192d104ccddf3d5",
-        "sha256": "a9c01e651721390ad9aee85ba29dc1060685caa818b9033a7c30173f10bbb3dc",
-        "size": 8807,
+        "sha1": "c3178c0e700f6c8330329ead1068db41c0f5ba36",
+        "sha1_git": "71d9118d47850ed98069227af982be50397394bf",
+        "sha256": "e8497d55815fdc31f8c867fbda1581deec8835168b148af7c031b49bb29b8b60",
+        "size": 9173,
+        "size_count": 0,
+        "type": "file"
+      },
+      {
+        "authors": [],
+        "base_name": "read-entry",
+        "copyrights": [],
+        "detected_license_expression": null,
+        "detected_license_expression_spdx": null,
+        "dirs_count": 0,
+        "extension": ".js",
+        "files_count": 0,
+        "for_packages": [
+          "pkg:npm/tar@8.1.3"
+        ],
+        "holders": [],
+        "is_archive": false,
+        "is_binary": false,
+        "is_generated": false,
+        "is_media": false,
+        "is_source": true,
+        "is_text": true,
+        "license_clues": [],
+        "license_detections": [],
+        "md5": "f364c8bf0a73be3f351f2e08f1e23041",
+        "name": "read-entry.js",
+        "package_data": [],
+        "path": "package/dist/esm/read-entry.js",
+        "percentage_of_license_text": 0,
+        "programming_language": "JavaScript",
+        "scan_errors": [],
+        "sha1": "810dcdebc946c0e806a9fda11755c792ba933faa",
+        "sha1_git": "6c8ac24d5c910e9777a1b9dbb7f3621af57ab2b9",
+        "sha256": "54e058aeadc8ea83af67f73e797ee5df5bc4201786d3f6e78c088ba1f3a2298a",
+        "size": 8904,
         "size_count": 0,
         "type": "file"
       },
@@ -8045,7 +8045,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -8080,7 +8080,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -8115,7 +8115,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -8126,16 +8126,16 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "fdcebd03aa6380d7e97acc9f57d72243",
+        "md5": "ccf5be0282ef8e1353835845215d0afe",
         "name": "read-entry.d.ts.map",
         "package_data": [],
         "path": "package/dist/commonjs/read-entry.d.ts.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "523f80d260dc9f6c05b88aa8b1cbb06afa577c84",
-        "sha1_git": "2e3fc1d005ed1d0f940da4c316414def7251ad25",
-        "sha256": "9a59c9b47445ea0b706fbab9883880cf4c78d21d199026a6ee1fbba933f374fe",
+        "sha1": "a2757a55502d61b696af15e8f735cbe57f11fbef",
+        "sha1_git": "b61a61499c1f5d49d53e44b113f832102aa6eb76",
+        "sha256": "73248a73b0590f0bd48ab35e9557b8ff5941603931d4d866933e867fef9848dc",
         "size": 2360,
         "size_count": 0,
         "type": "file"
@@ -8150,7 +8150,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -8161,16 +8161,16 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "fdcebd03aa6380d7e97acc9f57d72243",
+        "md5": "ccf5be0282ef8e1353835845215d0afe",
         "name": "read-entry.d.ts.map",
         "package_data": [],
         "path": "package/dist/esm/read-entry.d.ts.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "523f80d260dc9f6c05b88aa8b1cbb06afa577c84",
-        "sha1_git": "2e3fc1d005ed1d0f940da4c316414def7251ad25",
-        "sha256": "9a59c9b47445ea0b706fbab9883880cf4c78d21d199026a6ee1fbba933f374fe",
+        "sha1": "a2757a55502d61b696af15e8f735cbe57f11fbef",
+        "sha1_git": "b61a61499c1f5d49d53e44b113f832102aa6eb76",
+        "sha256": "73248a73b0590f0bd48ab35e9557b8ff5941603931d4d866933e867fef9848dc",
         "size": 2360,
         "size_count": 0,
         "type": "file"
@@ -8185,7 +8185,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -8196,17 +8196,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "89cd19604aa911692175fe377013ef9d",
+        "md5": "6ead0e6a244b6c2ecbff1367c07ca603",
         "name": "read-entry.js.map",
         "package_data": [],
         "path": "package/dist/esm/read-entry.js.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "3c6f4336522c653a24b7d2a16e79496ec7d06218",
-        "sha1_git": "4791cb435c65ecf4caed6a63e051c9a61f2e68af",
-        "sha256": "f737aeb06cadd0a0d6fe8261eb359cced477ce31d7c30381d78443c489912194",
-        "size": 16886,
+        "sha1": "465041ce05234e166d70220d9f09d56b416f5752",
+        "sha1_git": "481eb4a91de42d83bc186646b3edd4841e2cf062",
+        "sha256": "416dcbee783b54960b75cd5bd9c417d6c8bdbd8b41caafc319becfba123cd401",
+        "size": 17471,
         "size_count": 0,
         "type": "file"
       },
@@ -8220,7 +8220,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -8231,17 +8231,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "a74b79b9929ae30542b80b4e739a411c",
+        "md5": "cad584197edf934e64577c4e08ec4b32",
         "name": "read-entry.js.map",
         "package_data": [],
         "path": "package/dist/commonjs/read-entry.js.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "90faa1c100affec7de2d0ff051a890b481a44b0b",
-        "sha1_git": "24b509f947291354fb9b1d96ee5b67c9a2d3b97d",
-        "sha256": "f63ec9be07833e7d24880105c6fd9304ffca9fa48ad4a9db0833231ae6c02f4e",
-        "size": 16897,
+        "sha1": "df5061660ce7ccd0092c79c511ffdde8ac914613",
+        "sha1_git": "b9d176b8f8997c89830550e89dddf82f436dce43",
+        "sha256": "c64d568404b3f0875b29cf79fd651716d47f7c689c4bee89df5830152152f26e",
+        "size": 17482,
         "size_count": 0,
         "type": "file"
       },
@@ -8255,7 +8255,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -8290,7 +8290,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -8325,7 +8325,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -8360,7 +8360,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -8395,7 +8395,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -8430,7 +8430,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -8465,7 +8465,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -8500,7 +8500,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -8535,7 +8535,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -8570,7 +8570,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -8605,7 +8605,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -8640,7 +8640,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -8675,7 +8675,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -8710,7 +8710,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -8745,7 +8745,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -8780,7 +8780,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -8815,7 +8815,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -8850,7 +8850,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -8885,7 +8885,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -8920,7 +8920,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -8955,7 +8955,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -8990,7 +8990,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -9025,7 +9025,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -9060,7 +9060,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -9087,6 +9087,286 @@
       },
       {
         "authors": [],
+        "base_name": "strip-dot-slash",
+        "copyrights": [],
+        "detected_license_expression": null,
+        "detected_license_expression_spdx": null,
+        "dirs_count": 0,
+        "extension": ".js",
+        "files_count": 0,
+        "for_packages": [
+          "pkg:npm/tar@8.1.3"
+        ],
+        "holders": [],
+        "is_archive": false,
+        "is_binary": false,
+        "is_generated": false,
+        "is_media": false,
+        "is_source": true,
+        "is_text": true,
+        "license_clues": [],
+        "license_detections": [],
+        "md5": "3845183352563e5a2e62111fc27549f1",
+        "name": "strip-dot-slash.js",
+        "package_data": [],
+        "path": "package/dist/commonjs/strip-dot-slash.js",
+        "percentage_of_license_text": 0,
+        "programming_language": "JavaScript",
+        "scan_errors": [],
+        "sha1": "a80c4634b611222c6600040326c42106e053dcc8",
+        "sha1_git": "ada8b1a612e1a9de332a53aeee7bd1042930ce3c",
+        "sha256": "530c65ca79ce97f6a3ef5fcf3514951cce6de8383be0d48d4011b4706eec6f66",
+        "size": 513,
+        "size_count": 0,
+        "type": "file"
+      },
+      {
+        "authors": [],
+        "base_name": "strip-dot-slash",
+        "copyrights": [],
+        "detected_license_expression": null,
+        "detected_license_expression_spdx": null,
+        "dirs_count": 0,
+        "extension": ".js",
+        "files_count": 0,
+        "for_packages": [
+          "pkg:npm/tar@8.1.3"
+        ],
+        "holders": [],
+        "is_archive": false,
+        "is_binary": false,
+        "is_generated": false,
+        "is_media": false,
+        "is_source": true,
+        "is_text": true,
+        "license_clues": [],
+        "license_detections": [],
+        "md5": "63c933ba2207e1cf1827b2f5044b8721",
+        "name": "strip-dot-slash.js",
+        "package_data": [],
+        "path": "package/dist/esm/strip-dot-slash.js",
+        "percentage_of_license_text": 0,
+        "programming_language": "JavaScript",
+        "scan_errors": [],
+        "sha1": "ea372cc95294334e26a96daf78c7a4a4043831c7",
+        "sha1_git": "5c869d1ff6aaba1f6182f6e100277c5299e9520e",
+        "sha256": "57d60b596db2c8570bc54b2807eaf18a06ceb3f309dce9aa6cb8894879ae20bd",
+        "size": 372,
+        "size_count": 0,
+        "type": "file"
+      },
+      {
+        "authors": [],
+        "base_name": "strip-dot-slash.d",
+        "copyrights": [],
+        "detected_license_expression": null,
+        "detected_license_expression_spdx": null,
+        "dirs_count": 0,
+        "extension": ".ts",
+        "files_count": 0,
+        "for_packages": [
+          "pkg:npm/tar@8.1.3"
+        ],
+        "holders": [],
+        "is_archive": false,
+        "is_binary": false,
+        "is_generated": false,
+        "is_media": false,
+        "is_source": true,
+        "is_text": true,
+        "license_clues": [],
+        "license_detections": [],
+        "md5": "45303c7acf64b1eb311df30ffa22aad0",
+        "name": "strip-dot-slash.d.ts",
+        "package_data": [],
+        "path": "package/dist/commonjs/strip-dot-slash.d.ts",
+        "percentage_of_license_text": 0,
+        "programming_language": "TypeScript",
+        "scan_errors": [],
+        "sha1": "476c221d1d413abf808e44947f94a8c0837d502a",
+        "sha1_git": "ad574ddea46b6400f42660a1d44966cbfe9628e2",
+        "sha256": "ef3c61241356468e37653fc2fa5656faff6e23f5b9ab956725a3ee4f77645526",
+        "size": 107,
+        "size_count": 0,
+        "type": "file"
+      },
+      {
+        "authors": [],
+        "base_name": "strip-dot-slash.d",
+        "copyrights": [],
+        "detected_license_expression": null,
+        "detected_license_expression_spdx": null,
+        "dirs_count": 0,
+        "extension": ".ts",
+        "files_count": 0,
+        "for_packages": [
+          "pkg:npm/tar@8.1.3"
+        ],
+        "holders": [],
+        "is_archive": false,
+        "is_binary": false,
+        "is_generated": false,
+        "is_media": false,
+        "is_source": true,
+        "is_text": true,
+        "license_clues": [],
+        "license_detections": [],
+        "md5": "45303c7acf64b1eb311df30ffa22aad0",
+        "name": "strip-dot-slash.d.ts",
+        "package_data": [],
+        "path": "package/dist/esm/strip-dot-slash.d.ts",
+        "percentage_of_license_text": 0,
+        "programming_language": "TypeScript",
+        "scan_errors": [],
+        "sha1": "476c221d1d413abf808e44947f94a8c0837d502a",
+        "sha1_git": "ad574ddea46b6400f42660a1d44966cbfe9628e2",
+        "sha256": "ef3c61241356468e37653fc2fa5656faff6e23f5b9ab956725a3ee4f77645526",
+        "size": 107,
+        "size_count": 0,
+        "type": "file"
+      },
+      {
+        "authors": [],
+        "base_name": "strip-dot-slash.d.ts",
+        "copyrights": [],
+        "detected_license_expression": null,
+        "detected_license_expression_spdx": null,
+        "dirs_count": 0,
+        "extension": ".map",
+        "files_count": 0,
+        "for_packages": [
+          "pkg:npm/tar@8.1.3"
+        ],
+        "holders": [],
+        "is_archive": false,
+        "is_binary": false,
+        "is_generated": false,
+        "is_media": false,
+        "is_source": false,
+        "is_text": true,
+        "license_clues": [],
+        "license_detections": [],
+        "md5": "0f4da145d0640ced084db917d9b63980",
+        "name": "strip-dot-slash.d.ts.map",
+        "package_data": [],
+        "path": "package/dist/commonjs/strip-dot-slash.d.ts.map",
+        "percentage_of_license_text": 0,
+        "programming_language": null,
+        "scan_errors": [],
+        "sha1": "2f9684896df4bc04e4805525a401623646d3927c",
+        "sha1_git": "ba4a27edbcd8e575cb8e3e2d2b29796319b63a36",
+        "sha256": "15dec4f6c88bef8c3a1a6f2d07ae301ff2e6aa51e72997ae4bc61d31853f7cfa",
+        "size": 172,
+        "size_count": 0,
+        "type": "file"
+      },
+      {
+        "authors": [],
+        "base_name": "strip-dot-slash.d.ts",
+        "copyrights": [],
+        "detected_license_expression": null,
+        "detected_license_expression_spdx": null,
+        "dirs_count": 0,
+        "extension": ".map",
+        "files_count": 0,
+        "for_packages": [
+          "pkg:npm/tar@8.1.3"
+        ],
+        "holders": [],
+        "is_archive": false,
+        "is_binary": false,
+        "is_generated": false,
+        "is_media": false,
+        "is_source": false,
+        "is_text": true,
+        "license_clues": [],
+        "license_detections": [],
+        "md5": "0f4da145d0640ced084db917d9b63980",
+        "name": "strip-dot-slash.d.ts.map",
+        "package_data": [],
+        "path": "package/dist/esm/strip-dot-slash.d.ts.map",
+        "percentage_of_license_text": 0,
+        "programming_language": null,
+        "scan_errors": [],
+        "sha1": "2f9684896df4bc04e4805525a401623646d3927c",
+        "sha1_git": "ba4a27edbcd8e575cb8e3e2d2b29796319b63a36",
+        "sha256": "15dec4f6c88bef8c3a1a6f2d07ae301ff2e6aa51e72997ae4bc61d31853f7cfa",
+        "size": 172,
+        "size_count": 0,
+        "type": "file"
+      },
+      {
+        "authors": [],
+        "base_name": "strip-dot-slash.js",
+        "copyrights": [],
+        "detected_license_expression": null,
+        "detected_license_expression_spdx": null,
+        "dirs_count": 0,
+        "extension": ".map",
+        "files_count": 0,
+        "for_packages": [
+          "pkg:npm/tar@8.1.3"
+        ],
+        "holders": [],
+        "is_archive": false,
+        "is_binary": false,
+        "is_generated": false,
+        "is_media": false,
+        "is_source": false,
+        "is_text": true,
+        "license_clues": [],
+        "license_detections": [],
+        "md5": "0d3ebb54e1d1b386d138fc62702a7925",
+        "name": "strip-dot-slash.js.map",
+        "package_data": [],
+        "path": "package/dist/esm/strip-dot-slash.js.map",
+        "percentage_of_license_text": 0,
+        "programming_language": null,
+        "scan_errors": [],
+        "sha1": "46497178b22cae47200119a2419beb5176f10970",
+        "sha1_git": "a599839ecf8302da841c5b3b3e921dd8ae7797d3",
+        "sha256": "0be405249766cb36e75aefc708fe7e011681272336f813df1dda3697ead7451c",
+        "size": 760,
+        "size_count": 0,
+        "type": "file"
+      },
+      {
+        "authors": [],
+        "base_name": "strip-dot-slash.js",
+        "copyrights": [],
+        "detected_license_expression": null,
+        "detected_license_expression_spdx": null,
+        "dirs_count": 0,
+        "extension": ".map",
+        "files_count": 0,
+        "for_packages": [
+          "pkg:npm/tar@8.1.3"
+        ],
+        "holders": [],
+        "is_archive": false,
+        "is_binary": false,
+        "is_generated": false,
+        "is_media": false,
+        "is_source": false,
+        "is_text": true,
+        "license_clues": [],
+        "license_detections": [],
+        "md5": "2b6ff5e0c2eec849fa2d9e63c394cea7",
+        "name": "strip-dot-slash.js.map",
+        "package_data": [],
+        "path": "package/dist/commonjs/strip-dot-slash.js.map",
+        "percentage_of_license_text": 0,
+        "programming_language": null,
+        "scan_errors": [],
+        "sha1": "647b20af87a237458b2be453460d90919ecfcded",
+        "sha1_git": "d5c224a77e14971ef979ee50f34a91da607ae2af",
+        "sha256": "de008cff9802a904f131fcc9037f8f71a5483eedc9a860e444df7c03491725b7",
+        "size": 775,
+        "size_count": 0,
+        "type": "file"
+      },
+      {
+        "authors": [],
         "base_name": "strip-trailing-slashes",
         "copyrights": [],
         "detected_license_expression": null,
@@ -9095,7 +9375,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -9130,7 +9410,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -9165,7 +9445,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -9200,7 +9480,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -9235,7 +9515,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -9270,7 +9550,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -9305,7 +9585,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -9340,7 +9620,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -9375,7 +9655,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -9410,7 +9690,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -9445,7 +9725,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -9480,7 +9760,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -9515,7 +9795,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -9550,7 +9830,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -9585,7 +9865,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -9620,7 +9900,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -9655,7 +9935,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -9690,7 +9970,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -9725,7 +10005,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -9760,7 +10040,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -9795,7 +10075,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -9830,7 +10110,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -9865,7 +10145,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -9900,7 +10180,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -9935,7 +10215,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -9970,7 +10250,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -10005,7 +10285,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -10040,7 +10320,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -10075,7 +10355,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -10110,7 +10390,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -10145,7 +10425,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -10180,7 +10460,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -10215,7 +10495,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -10250,7 +10530,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -10285,7 +10565,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -10320,7 +10600,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -10355,7 +10635,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -10390,7 +10670,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -10425,7 +10705,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -10460,7 +10740,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -10495,7 +10775,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -10506,17 +10786,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "4db59c5c7d9da33fe7b951a162f22562",
+        "md5": "154bcdbc38d9b362dbdb51015c09156f",
         "name": "update.js",
         "package_data": [],
         "path": "package/dist/esm/update.js",
         "percentage_of_license_text": 0,
         "programming_language": "JavaScript",
         "scan_errors": [],
-        "sha1": "007fe2994038f231598e9c2d91b23f3b5c466aca",
-        "sha1_git": "f61ab4658fbba6a41d52ad467ab9b411c65ee841",
-        "sha256": "edd7731253ae9c04b9770eb601185477c6f5509172e165b2e751dda1017abb0b",
-        "size": 1531,
+        "sha1": "c864f66e157d20ce83257abb2451271a66181076",
+        "sha1_git": "efb80e765d87a9d21fa4f94286fba5437c153133",
+        "sha256": "721155b61280668638b8a2421c80dd6c04102e9eb1eb86313cffe86113bf2fb6",
+        "size": 1957,
         "size_count": 0,
         "type": "file"
       },
@@ -10530,7 +10810,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -10541,17 +10821,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "72a92d85dfff81417924e1338fe83a7b",
+        "md5": "e70e9afa298191704e20c07b52167a1d",
         "name": "update.js",
         "package_data": [],
         "path": "package/dist/commonjs/update.js",
         "percentage_of_license_text": 0,
         "programming_language": "JavaScript",
         "scan_errors": [],
-        "sha1": "6d44b997a242c03716481927845de79068fc2395",
-        "sha1_git": "cb9316df2f1389944ccdd73dc1f5a4df020ddae5",
-        "sha256": "1dca8b2078fa6420d13bf286bb15e6307a9189b954fc563a6ae49a419a1bd982",
-        "size": 1727,
+        "sha1": "6518e9efdfa6ddce33128d35f435bcd3ad590f6b",
+        "sha1_git": "a2bf5fe3b788e89512654c15a56411f178fd3897",
+        "sha256": "698039a97accf9c067be7c0d66225cf4b1c958f1180ce6c5117d91a1b9a84939",
+        "size": 2250,
         "size_count": 0,
         "type": "file"
       },
@@ -10565,7 +10845,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -10576,17 +10856,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "f0018caefcfb2d29af097fc2f96f5360",
+        "md5": "26714a034c6d7dc5e2342938e5a01b76",
         "name": "update.d.ts",
         "package_data": [],
         "path": "package/dist/commonjs/update.d.ts",
         "percentage_of_license_text": 0,
         "programming_language": "TypeScript",
         "scan_errors": [],
-        "sha1": "74e3b0c13387d81977a9b08a19a4420569b97e4b",
-        "sha1_git": "d5dde0401183eee5c0b9a58dc9592e517235c71e",
-        "sha256": "2837c50ac4856a40815a8d32b187ab42c02cf297b9d88e3f9f2a0eeea624d337",
-        "size": 652,
+        "sha1": "2c56a18c6b904c819b7805989a27225a402104d4",
+        "sha1_git": "bb7b22d5a04df0022070c90cb120ddb5068358dc",
+        "sha256": "ee462695412c950a7ea2a1e755fce6afe4415c7d951a6f044dc4b279197ecbb1",
+        "size": 824,
         "size_count": 0,
         "type": "file"
       },
@@ -10600,7 +10880,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -10611,17 +10891,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "f0018caefcfb2d29af097fc2f96f5360",
+        "md5": "26714a034c6d7dc5e2342938e5a01b76",
         "name": "update.d.ts",
         "package_data": [],
         "path": "package/dist/esm/update.d.ts",
         "percentage_of_license_text": 0,
         "programming_language": "TypeScript",
         "scan_errors": [],
-        "sha1": "74e3b0c13387d81977a9b08a19a4420569b97e4b",
-        "sha1_git": "d5dde0401183eee5c0b9a58dc9592e517235c71e",
-        "sha256": "2837c50ac4856a40815a8d32b187ab42c02cf297b9d88e3f9f2a0eeea624d337",
-        "size": 652,
+        "sha1": "2c56a18c6b904c819b7805989a27225a402104d4",
+        "sha1_git": "bb7b22d5a04df0022070c90cb120ddb5068358dc",
+        "sha256": "ee462695412c950a7ea2a1e755fce6afe4415c7d951a6f044dc4b279197ecbb1",
+        "size": 824,
         "size_count": 0,
         "type": "file"
       },
@@ -10635,7 +10915,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -10646,17 +10926,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "223bafb961e76c3d1b3082775cea9137",
+        "md5": "1f8212c2862c3b8f26a01dd112c4a3f2",
         "name": "update.d.ts.map",
         "package_data": [],
         "path": "package/dist/commonjs/update.d.ts.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "0db3893f8f99e6f6ea79cd01d62cd16c06c1c2ba",
-        "sha1_git": "a21e40a54a642b2a5deb907826b014cc52311eae",
-        "sha256": "6f54a2db53e2d5878e8a1544065a7ff3f5a11fa6a05dfec2ec5e48ab214524f0",
-        "size": 491,
+        "sha1": "47ffc915d33fe31770b83d27d1aa017a85c4691b",
+        "sha1_git": "98db1dc22ede734af50013d92a7ee58fbbe0f1db",
+        "sha256": "67e1ea39b674216994300d139c10679aec533736c9f80521606898531eb07a28",
+        "size": 607,
         "size_count": 0,
         "type": "file"
       },
@@ -10670,7 +10950,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -10681,17 +10961,17 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "223bafb961e76c3d1b3082775cea9137",
+        "md5": "1f8212c2862c3b8f26a01dd112c4a3f2",
         "name": "update.d.ts.map",
         "package_data": [],
         "path": "package/dist/esm/update.d.ts.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "0db3893f8f99e6f6ea79cd01d62cd16c06c1c2ba",
-        "sha1_git": "a21e40a54a642b2a5deb907826b014cc52311eae",
-        "sha256": "6f54a2db53e2d5878e8a1544065a7ff3f5a11fa6a05dfec2ec5e48ab214524f0",
-        "size": 491,
+        "sha1": "47ffc915d33fe31770b83d27d1aa017a85c4691b",
+        "sha1_git": "98db1dc22ede734af50013d92a7ee58fbbe0f1db",
+        "sha256": "67e1ea39b674216994300d139c10679aec533736c9f80521606898531eb07a28",
+        "size": 607,
         "size_count": 0,
         "type": "file"
       },
@@ -10705,7 +10985,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -10716,52 +10996,52 @@
         "is_text": true,
         "license_clues": [],
         "license_detections": [],
-        "md5": "15ecb056062a048891e85cb675aca645",
-        "name": "update.js.map",
-        "package_data": [],
-        "path": "package/dist/esm/update.js.map",
-        "percentage_of_license_text": 0,
-        "programming_language": null,
-        "scan_errors": [],
-        "sha1": "129dd571147f8b76e0c50ed491e78fdc734a0b82",
-        "sha1_git": "dc7f81ea7bacd34b88cd9dba9b55abc1c4aa3d1c",
-        "sha256": "133101ba778a382efadf84a034302a4d31c1197b9cea144d5d6c94f4a41a8073",
-        "size": 3428,
-        "size_count": 0,
-        "type": "file"
-      },
-      {
-        "authors": [],
-        "base_name": "update.js",
-        "copyrights": [],
-        "detected_license_expression": null,
-        "detected_license_expression_spdx": null,
-        "dirs_count": 0,
-        "extension": ".map",
-        "files_count": 0,
-        "for_packages": [
-          "pkg:npm/tar@8.1.0"
-        ],
-        "holders": [],
-        "is_archive": false,
-        "is_binary": false,
-        "is_generated": false,
-        "is_media": false,
-        "is_source": false,
-        "is_text": true,
-        "license_clues": [],
-        "license_detections": [],
-        "md5": "7cf93f54ae20e77eca1f578946f666b0",
+        "md5": "6bbbbd8b1b764ffff887cb441158c43b",
         "name": "update.js.map",
         "package_data": [],
         "path": "package/dist/commonjs/update.js.map",
         "percentage_of_license_text": 0,
         "programming_language": null,
         "scan_errors": [],
-        "sha1": "a2cd4fbf9dab649cc1c223814e0a983747a27f96",
-        "sha1_git": "9e4cacb3e8356f775b62550ec396e56a433cf213",
-        "sha256": "e3bb39c34f0e866d608570940cdfde2c76aa750734f100d047df5d4ee088cc1b",
-        "size": 3429,
+        "sha1": "07594b66ecb954254170a6d4b08114ab7c7d2153",
+        "sha1_git": "3d8504deaf5ccd085e89e622e48224cd7e76e90e",
+        "sha256": "5864fa4ff7c171adeb0d77917c5cb559ce76765d890e3c7436507d48f2ea1018",
+        "size": 4338,
+        "size_count": 0,
+        "type": "file"
+      },
+      {
+        "authors": [],
+        "base_name": "update.js",
+        "copyrights": [],
+        "detected_license_expression": null,
+        "detected_license_expression_spdx": null,
+        "dirs_count": 0,
+        "extension": ".map",
+        "files_count": 0,
+        "for_packages": [
+          "pkg:npm/tar@8.1.3"
+        ],
+        "holders": [],
+        "is_archive": false,
+        "is_binary": false,
+        "is_generated": false,
+        "is_media": false,
+        "is_source": false,
+        "is_text": true,
+        "license_clues": [],
+        "license_detections": [],
+        "md5": "c9f4a85e1c1239fcdbdc6a3b934f4ed7",
+        "name": "update.js.map",
+        "package_data": [],
+        "path": "package/dist/esm/update.js.map",
+        "percentage_of_license_text": 0,
+        "programming_language": null,
+        "scan_errors": [],
+        "sha1": "4b31617789e7631cb8af64ef3a77430236131450",
+        "sha1_git": "b1854709b9ebdae5f54eecbebbc57add155209b5",
+        "sha256": "adb1d0e571f569462c12ea461e872eb88a28595d7bb6a4b495ca9ab2d2986712",
+        "size": 4344,
         "size_count": 0,
         "type": "file"
       },
@@ -10775,7 +11055,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -10810,7 +11090,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -10845,7 +11125,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -10880,7 +11160,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -10915,7 +11195,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -10950,7 +11230,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -10985,7 +11265,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -11020,7 +11300,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -11055,7 +11335,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -11090,7 +11370,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -11125,7 +11405,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -11160,7 +11440,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -11195,7 +11475,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -11230,7 +11510,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -11265,7 +11545,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -11300,7 +11580,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -11335,7 +11615,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -11370,7 +11650,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -11405,7 +11685,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -11440,7 +11720,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -11475,7 +11755,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -11510,7 +11790,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -11545,7 +11825,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -11580,7 +11860,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -11615,7 +11895,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -11650,7 +11930,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -11685,7 +11965,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -11720,7 +12000,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -11755,7 +12035,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -11790,7 +12070,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -11825,7 +12105,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -11860,7 +12140,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -11895,7 +12175,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -11930,7 +12210,7 @@
         "extension": ".js",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -11965,7 +12245,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -12000,7 +12280,7 @@
         "extension": ".ts",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -12035,7 +12315,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -12070,7 +12350,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -12105,7 +12385,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -12140,7 +12420,7 @@
         "extension": ".map",
         "files_count": 0,
         "for_packages": [
-          "pkg:npm/tar@8.1.0"
+          "pkg:npm/tar@8.1.3"
         ],
         "holders": [],
         "is_archive": false,
@@ -12175,7 +12455,7 @@
         "reference_matches": [
           {
             "end_line": 1,
-            "from_file": "f03fe451fe3aefee7808f54a459489a6a2039cd1dd32e4f099f57bd223aa6d10/package/package.json",
+            "from_file": "54881306e876a0c040b52e433633a716ada1cac5fda1a6806680a9cd65ce699e/package/package.json",
             "license_expression": "blueoak-1.0.0",
             "license_expression_spdx": "BlueOak-1.0.0",
             "match_coverage": 100,
@@ -12198,7 +12478,7 @@
         "reference_matches": [
           {
             "end_line": 55,
-            "from_file": "f03fe451fe3aefee7808f54a459489a6a2039cd1dd32e4f099f57bd223aa6d10/package/LICENSE.md",
+            "from_file": "54881306e876a0c040b52e433633a716ada1cac5fda1a6806680a9cd65ce699e/package/LICENSE.md",
             "license_expression": "blueoak-1.0.0",
             "license_expression_spdx": "BlueOak-1.0.0",
             "match_coverage": 100,
@@ -12221,7 +12501,7 @@
         "reference_matches": [
           {
             "end_line": 47,
-            "from_file": "f03fe451fe3aefee7808f54a459489a6a2039cd1dd32e4f099f57bd223aa6d10/package/package.json",
+            "from_file": "54881306e876a0c040b52e433633a716ada1cac5fda1a6806680a9cd65ce699e/package/package.json",
             "license_expression": "blueoak-1.0.0",
             "license_expression_spdx": "BlueOak-1.0.0",
             "match_coverage": 100,
@@ -12369,7 +12649,7 @@
     ],
     "packages": [
       {
-        "api_data_url": "https://registry.npmjs.org/tar/8.1.0",
+        "api_data_url": "https://registry.npmjs.org/tar/8.1.3",
         "bug_tracking_url": null,
         "code_view_url": null,
         "copyright": null,
@@ -12382,7 +12662,7 @@
         "declared_license_expression": "blueoak-1.0.0",
         "declared_license_expression_spdx": "BlueOak-1.0.0",
         "description": "tar for JavaScript",
-        "download_url": "https://registry.npmjs.org/tar/-/tar-8.1.0.tgz",
+        "download_url": "https://registry.npmjs.org/tar/-/tar-8.1.3.tgz",
         "extra_data": {
           "engines": {
             "node": ">=22"
@@ -12402,7 +12682,7 @@
             "matches": [
               {
                 "end_line": 1,
-                "from_file": "f03fe451fe3aefee7808f54a459489a6a2039cd1dd32e4f099f57bd223aa6d10/package/package.json",
+                "from_file": "54881306e876a0c040b52e433633a716ada1cac5fda1a6806680a9cd65ce699e/package/package.json",
                 "license_expression": "blueoak-1.0.0",
                 "license_expression_spdx": "BlueOak-1.0.0",
                 "match_coverage": 100,
@@ -12435,10 +12715,10 @@
           }
         ],
         "primary_language": "JavaScript",
-        "purl": "pkg:npm/tar@8.1.0",
+        "purl": "pkg:npm/tar@8.1.3",
         "qualifiers": {},
         "release_date": null,
-        "repository_download_url": "https://registry.npmjs.org/tar/-/tar-8.1.0.tgz",
+        "repository_download_url": "https://registry.npmjs.org/tar/-/tar-8.1.3.tgz",
         "repository_homepage_url": "https://www.npmjs.com/package/tar",
         "sha1": null,
         "sha256": null,
@@ -12448,7 +12728,7 @@
         "subpath": null,
         "type": "npm",
         "vcs_url": "git+https://github.com/isaacs/node-tar.git",
-        "version": "8.1.0"
+        "version": "8.1.3"
       }
     ],
     "scanner": {
