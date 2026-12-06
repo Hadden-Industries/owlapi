@@ -2,8 +2,8 @@
 
 Status is proposed for owner review.
 
-The packed UO Extended source-through-load comparison measured a warm JavaScript-to-Java ratio of 2.55×, with a 95% interval of 2.49–2.61×.
-At the point estimate and a fixed Java time, JavaScript would need about 21.6% less elapsed time to reach 2.00×.
+The repeat packed UO Extended source-through-load comparison measured a warm JavaScript-to-Java ratio of 2.66×, with a 95% interval of 2.47–2.87×.
+At the point estimate and a fixed Java time, JavaScript would need about 24.8% less elapsed time to reach 2.00×.
 The result triggers the third-party selection work under DEC-005.
 [Implementation plan](../plans/2026-12-01-ontology-load-performance-and-benchmark-evidence.md#dec-005--keep-each-optimization-local-extend-into-third-party-code-when-first-party-work-falls-short)
 
