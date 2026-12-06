@@ -44,6 +44,7 @@ Use the same `--background-cpu-limit` on run and verification.
 - `strict` opts into the historical zero-activity rule for monitored producers and its process-coverage requirement.
 
 The verifier estimates outside-Job usage from busy time on the applied performance-core mask and the owned Job's cumulative CPU time, including exited children.
+It uses the lowest Job CPU delta and shortest possible elapsed time between the CPU reads to bound this usage from above.
 It uses the actual bounds of the CPU counter reads to include every complete polling interval that could overlap a worker.
 Verification reports worker counts, mean and peak activity estimates, and any limit or coverage finding.
 Those findings affect timing classification while the workers, model checks and original evidence are retained.

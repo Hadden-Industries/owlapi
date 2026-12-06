@@ -45,8 +45,8 @@ const monitoredProducers = new Set([
   "searchindexer",
 ]);
 
-// Protocol 2 used native read bounds and treated integer worker ends as exact.
-export const backgroundCpuProtocol = 3;
+// Protocol 4 uses a lower bound for elapsed CPU accounting time.
+export const backgroundCpuProtocol = 4;
 
 /** CLI text and the frozen attempt share one canonical activity policy. */
 export function normalizeBackgroundCpuLimit(value = "off") {
@@ -162,11 +162,11 @@ function backgroundActivity(limit, events, windows, protocol) {
     throw Error(
       "The measurement plan does not contain a canonical background CPU limit",
     );
-  if (![undefined, 2, backgroundCpuProtocol].includes(protocol))
+  if (![undefined, 2, 3, backgroundCpuProtocol].includes(protocol))
     throw Error("Unknown background CPU accounting protocol");
   // Date.now() records an integer millisecond. Include the rest of that tick.
   const finishBound = ({ finishedAtMs }) =>
-    protocol === backgroundCpuProtocol ? finishedAtMs + 1 : finishedAtMs;
+    protocol >= 3 ? finishedAtMs + 1 : finishedAtMs;
   const [start, admission] = events;
   const points = events.slice(1);
   const final = points.at(-1);

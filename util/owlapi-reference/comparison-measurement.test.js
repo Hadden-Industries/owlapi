@@ -178,13 +178,12 @@ test("the entire recorded worker finish millisecond can overlap the next interva
     status: "timing-review",
     backgroundActivity: { intervals: 1, peakCorePercent: 12.5 },
   });
-  expect(
-    assess(25, { ...options, protocol: backgroundCpuProtocol }),
-  ).toMatchObject({
-    status: "diagnostic",
-    reasons: ["background-cpu-limit-exceeded"],
-    backgroundActivity: { intervals: 2, peakCorePercent: 100 },
-  });
+  for (const protocol of [3, backgroundCpuProtocol])
+    expect(assess(25, { ...options, protocol })).toMatchObject({
+      status: "diagnostic",
+      reasons: ["background-cpu-limit-exceeded"],
+      backgroundActivity: { intervals: 2, peakCorePercent: 100 },
+    });
 });
 
 test("a failed CPU read before the worker interval leaves later coverage usable", () => {

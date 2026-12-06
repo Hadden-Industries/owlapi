@@ -115,7 +115,7 @@ public static class OwlApiComparisonJob {
 
     private sealed class CpuActivityBoundary {
         public ulong Mask;
-        public long Timestamp, JobBefore, JobAfter;
+        public long ReadStarted, ReadFinished, JobBefore, JobAfter;
     }
 
     public sealed class ProducerActivity {
@@ -353,7 +353,8 @@ public static class OwlApiComparisonJob {
                 if (jobAfter >= jobBefore && readFinished >= readStarted) {
                     boundary = new CpuActivityBoundary {
                         Mask = jobAffinityMask,
-                        Timestamp = readStarted + (readFinished - readStarted) / 2,
+                        ReadStarted = readStarted,
+                        ReadFinished = readFinished,
                         JobBefore = jobBefore.Value,
                         JobAfter = jobAfter.Value
                     };
@@ -409,15 +410,16 @@ public static class OwlApiComparisonJob {
         CpuActivityBoundary current) {
         CpuActivityBoundary previous = previousActivityBoundary;
         if (previous == null || current == null || previous.Mask != current.Mask ||
-            current.Timestamp <= previous.Timestamp || current.JobBefore < previous.JobAfter) return null;
-        long wallTime = (long)((current.Timestamp - previous.Timestamp) * 10000000m / Stopwatch.Frequency);
-        if (wallTime == 0) return null;
+            current.ReadStarted <= previous.ReadFinished || current.JobBefore < previous.JobAfter) return null;
+        // The latest previous read and earliest current read bound elapsed time from below.
+        long minimumElapsed = (long)((current.ReadStarted - previous.ReadFinished) * 10000000m / Stopwatch.Frequency);
+        if (minimumElapsed == 0) return null;
         long total, idle;
         SumCpu(elapsed, inactive, current.Mask, out total, out idle);
         // The two Job reads at each boundary bound the CPU charged between the system reads.
         return new PerformanceCoreActivity {
             mask = "0x" + current.Mask.ToString("x"),
-            elapsed100ns = wallTime,
+            elapsed100ns = minimumElapsed,
             busy100ns = total - idle,
             jobLower100ns = current.JobBefore - previous.JobAfter,
             jobUpper100ns = current.JobAfter - previous.JobBefore
