@@ -149,6 +149,24 @@ test("captures inserted keys, respects protocol overrides, and preserves represe
   expect(table.idOf(equalForeign)).toBe(0);
 });
 
+test("reuses a duplicate native slot with the current insertion ordinal", () => {
+  const first = IRI.create("first");
+  const middle = IRI.create("middle");
+  const last = IRI.create("last");
+  const table = new StructuralHashTable();
+  table.add(first);
+  table.add(middle);
+  table.add(last);
+
+  expect(table.delete(first)).toBe(true);
+  expect(table.add(last)).toBe(1);
+  expect(table.add(last)).toBe(1);
+  const replacement = IRI.create("last");
+  expect(table.add(replacement, true)).toBe(1);
+  expect([...table.values()]).toEqual([middle, replacement]);
+  expect(table.valueAt(1)).toBe(replacement);
+});
+
 test("normal objects have exact frozen fields, on-demand tuples and scoped IRI identity", () => {
   const first = IRI.create("urn:collection:shared");
   const entity = factory.getOWLClass(first);
