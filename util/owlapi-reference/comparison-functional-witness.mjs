@@ -42,7 +42,7 @@ export function assertFunctionalWitnessObservation(
 
   const completed = witness.status === "completed";
   if (
-    (structureMatched && !completed) ||
+    (!completed && (structureMatched || witness.artifact !== undefined)) ||
     (completed &&
       (witness.artifact?.name !== "js-model.ofn" ||
         witness.artifact.byteLength > limit))

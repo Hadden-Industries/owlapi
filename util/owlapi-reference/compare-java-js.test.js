@@ -162,7 +162,7 @@ test("the pinned ICEO corpus grants the larger witness only to its Normative v1 
   ).toBe(true);
 });
 
-test("a matched ICEO observation requires the exact completed Functional witness within its cap", () => {
+test("ICEO verification accepts the exact completed witness or a diagnostic refusal", () => {
   const limit = 128 * 1024 ** 2;
   const witness = {
     status: "completed",
@@ -187,6 +187,13 @@ test("a matched ICEO observation requires the exact completed Functional witness
       false,
     ),
   ).not.toThrow();
+  expect(() =>
+    assertFunctionalWitnessObservation(
+      { ...witness, status: "failed" },
+      limit,
+      false,
+    ),
+  ).toThrow(/bounded Java input/u);
 });
 
 test("native host, worker roster and collector gaps govern timing eligibility", () => {
