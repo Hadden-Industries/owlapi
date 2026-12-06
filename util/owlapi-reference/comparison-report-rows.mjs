@@ -9,7 +9,7 @@ import {
   reportShardPath,
   reportSourceLoadSummary,
   reportTimingDisposition,
-  reportTrialsAttested,
+  reportTrialVerifier,
   sourceLoadPairIssue,
 } from "./comparison-report-evidence.mjs";
 
@@ -59,6 +59,43 @@ function diagnosticCounts(load) {
   return Object.fromEntries(counts);
 }
 
+function managerTrialsAttested(
+  index,
+  trialsAttested,
+  caseId,
+  executionId,
+  trials,
+  engine,
+) {
+  const performance =
+    index.protocols[index.executions[executionId].protocol]?.performance;
+  const { coldSamples, repetitions } = performance ?? {};
+  const warmNanos =
+    trials.warm.status === "completed"
+      ? trials.warm.wallNanos
+      : trials.warm.refusalNanos;
+  if (
+    ![coldSamples, repetitions].every(
+      (count) => Number.isSafeInteger(count) && count > 0,
+    ) ||
+    trials.cold.length !== coldSamples ||
+    !trials.cold.every(
+      ({ sampleId }, i) => sampleId === `${engine}-cold-${i}`,
+    ) ||
+    trials.warm.sampleId !== `${engine}-warm-0` ||
+    warmNanos?.length !== repetitions
+  )
+    return false;
+  try {
+    return trialsAttested(caseId, executionId, [...trials.cold, trials.warm], {
+      compact: true,
+    });
+  } catch (error) {
+    if (error instanceof assert.AssertionError) return false;
+    throw error;
+  }
+}
+
 /** Join selected observations to their own native series and portable Git-backed subjects. */
 export function comparisonReportRows({
   index,
@@ -68,6 +105,7 @@ export function comparisonReportRows({
   api,
   selectedFixtures,
 }) {
+  const trialsAttested = reportTrialVerifier(index);
   const rows = [],
     groups = [],
     nativeRoots = [],
@@ -123,12 +161,7 @@ export function comparisonReportRows({
             c.balancedTiming.analysis,
             reportTimingDisposition(index.executions[c.executionId])?.status ===
               "timing-review" &&
-              reportTrialsAttested(
-                index,
-                c.caseId,
-                c.executionId,
-                c.balancedTiming.samples,
-              ),
+              trialsAttested(c.caseId, c.executionId, c.balancedTiming.samples),
           )
         : { status: "missing" };
     for (const { observation: c } of shard.benchmarkHistory ?? []) {
@@ -252,7 +285,8 @@ export function comparisonReportRows({
           shard.definition,
           "js",
         );
-      const sourceIssue = sourceClock && sourceLoadPairIssue(index, shard, c);
+      const sourceIssue =
+        sourceClock && sourceLoadPairIssue(index, shard, c, { trialsAttested });
       const sourceComparable = Boolean(sourceClock?.javaSeries && !sourceIssue);
       const diagnosticHost = (run) =>
         (run?.measurement || index.protocols?.[run?.protocol]?.measurement) &&
@@ -260,21 +294,27 @@ export function comparisonReportRows({
       const hostDiagnostic =
         diagnosticHost(source) ||
         diagnosticHost(index.executions[series?.executionId]);
-      const bindManager = (caseId, executionId, trials) =>
-        reportTrialsAttested(
-          index,
-          caseId,
-          executionId,
-          [...trials.cold, trials.warm],
-          { compact: true },
-        );
       const managerAttested =
         paired &&
         !hostDiagnostic &&
         ((!source.measurementEvidence &&
           !index.executions[series.executionId]?.measurementEvidence) ||
-          (bindManager(c.caseId, c.executionId, c.jsTrials) &&
-            bindManager(series.caseId, series.executionId, series)));
+          (managerTrialsAttested(
+            index,
+            trialsAttested,
+            c.caseId,
+            c.executionId,
+            c.jsTrials,
+            "js",
+          ) &&
+            managerTrialsAttested(
+              index,
+              trialsAttested,
+              series.caseId,
+              series.executionId,
+              series,
+              "java",
+            )));
       assert.ok(
         c.work?.status !== "qualified" || paired || c.pairingIssue,
         "Missing qualified Java series",
@@ -310,7 +350,7 @@ export function comparisonReportRows({
         java,
         series,
         s: measured,
-        hasJavaDenominator: paired,
+        hasJavaDenominator: managerAttested,
         comparable:
           managerAttested &&
           (comparison.status === "qualified" ||
@@ -324,7 +364,9 @@ export function comparisonReportRows({
           c.work?.reason ??
           (hostDiagnostic
             ? "The host measurement was diagnostic or unavailable."
-            : null),
+            : paired && !managerAttested
+              ? "The manager-load series did not match its attested worker slots."
+              : null),
         ratios: {
           cold: managerAttested
             ? observedRatio(measured.coldNs, java.coldNs)

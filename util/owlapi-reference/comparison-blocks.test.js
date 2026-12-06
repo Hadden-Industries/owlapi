@@ -20,6 +20,12 @@ test("pilot analysis requires the process count to match its frozen blocks", () 
   expect(() => analyzeBalancedLoads({ ...plan, repetitions: 13 }, [])).toThrow(
     "dimensions differ from the frozen worker roster",
   );
+  expect(() =>
+    analyzeBalancedLoads(
+      { ...plan, blocks: 5, roster: [...plan.roster, plan.roster[0]] },
+      [],
+    ),
+  ).toThrow("dimensions differ from the frozen worker roster");
   const roster = structuredClone(plan.roster);
   roster[0][1] = roster[0][0];
   expect(() => analyzeBalancedLoads({ ...plan, roster }, [])).toThrow(

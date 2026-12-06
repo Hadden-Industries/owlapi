@@ -355,56 +355,66 @@ export function reportTimingDisposition(execution) {
     : measurement;
 }
 
-/** Match retained trials to the worker receipts authenticated at intake. */
-export function reportTrialsAttested(
-  index,
-  caseId,
-  executionId,
-  trials,
-  { compact = false } = {},
-) {
-  const run = index.executions[executionId];
-  if (!run?.measurementEvidence || !trials.length) return false;
-  const roster = index.protocols[run.protocol]?.measurement?.roster ?? [];
-  const receipts = run.measurementEvidence.workers;
-  for (const trial of trials) {
-    const raw = compact
-      ? { kind: "sample", ...trial, caseId, executionId }
-      : trial;
-    assert.equal(
-      raw.caseId,
-      caseId,
-      "Portable trial has a different case identity",
-    );
-    assert.equal(
-      raw.executionId,
-      executionId,
-      "Portable trial has a different execution identity",
-    );
-    const matches = (slot) =>
-      slot.caseId === caseId && slot.sampleId === raw.sampleId;
-    const receipt = receipts.find(matches);
-    assert.ok(
-      roster.some(matches) && receipt,
-      "Portable trial has no attested worker slot",
-    );
-    assert.equal(
-      receipt.sampleSha256,
-      comparisonIdentity(raw),
-      "Portable trial digest differs from its attested worker sample",
-    );
-    assert.equal(
-      receipt.status,
-      raw.status,
-      "Portable trial status differs from its attested worker sample",
-    );
-    assert.equal(
-      comparisonIdentity(receipt.workerWindow ?? null),
-      comparisonIdentity(raw.workerWindow ?? null),
-      "Portable trial window differs from its attested worker sample",
-    );
-  }
-  return true;
+/** Index authenticated worker slots once per execution for a single replay. */
+export function reportTrialVerifier(index) {
+  const executions = new Map();
+  const workerKey = ({ caseId, sampleId }) =>
+    JSON.stringify([caseId, sampleId]);
+  return (caseId, executionId, trials, { compact = false } = {}) => {
+    const run = index.executions[executionId];
+    if (!run?.measurementEvidence || !trials.length) return false;
+    if (!executions.has(executionId)) {
+      const roster = index.protocols[run.protocol]?.measurement?.roster ?? [];
+      const workers = run.measurementEvidence.workers;
+      const slots = new Set(roster.map(workerKey));
+      const receipts = new Map(
+        workers.map((worker) => [workerKey(worker), worker]),
+      );
+      assert.ok(
+        slots.size === roster.length && receipts.size === workers.length,
+        "Duplicate attested worker slot",
+      );
+      executions.set(executionId, { slots, receipts });
+    }
+    const { slots, receipts } = executions.get(executionId);
+    for (const trial of trials) {
+      const raw = compact
+        ? { kind: "sample", ...trial, caseId, executionId }
+        : trial;
+      assert.equal(
+        raw.caseId,
+        caseId,
+        "Portable trial has a different case identity",
+      );
+      assert.equal(
+        raw.executionId,
+        executionId,
+        "Portable trial has a different execution identity",
+      );
+      const key = workerKey(raw);
+      const receipt = receipts.get(key);
+      assert.ok(
+        slots.has(key) && receipt,
+        "Portable trial has no attested worker slot",
+      );
+      assert.equal(
+        receipt.sampleSha256,
+        comparisonIdentity(raw),
+        "Portable trial digest differs from its attested worker sample",
+      );
+      assert.equal(
+        receipt.status,
+        raw.status,
+        "Portable trial status differs from its attested worker sample",
+      );
+      assert.equal(
+        comparisonIdentity(receipt.workerWindow ?? null),
+        comparisonIdentity(raw.workerWindow ?? null),
+        "Portable trial window differs from its attested worker sample",
+      );
+    }
+    return true;
+  };
 }
 
 function assertPortableHost(executionId, run, protocol) {
@@ -829,7 +839,7 @@ export function sourceLoadPairIssue(
   index,
   shard,
   observed,
-  { recordedClaim = false } = {},
+  { recordedClaim = false, trialsAttested = reportTrialVerifier(index) } = {},
 ) {
   const source = observed.sourceThroughLoad;
   const series = shard.javaSourceThroughLoad;
@@ -917,15 +927,13 @@ export function sourceLoadPairIssue(
     javaHost?.status !== "timing-review"
   )
     return "The host measurement was diagnostic or unavailable.";
-  const jsAttested = reportTrialsAttested(
-    index,
+  const jsAttested = trialsAttested(
     observed.caseId,
     observed.executionId,
     [...source.trials.cold, source.trials.warm],
     { compact: true },
   );
-  const javaAttested = reportTrialsAttested(
-    index,
+  const javaAttested = trialsAttested(
     series.caseId,
     series.executionId,
     [...series.cold, series.warm],
@@ -1019,7 +1027,7 @@ export async function readReportFile(root, relative) {
   return JSON.parse(await readReportBytes(root, relative));
 }
 
-function assertPortableBenchmark(index, c, base, nativeSeries) {
+function assertPortableBenchmark(index, c, base, nativeSeries, trialsAttested) {
   if (!c.balancedTiming && !c.peakWorkingSet) return;
   const execution = index.executions[c.executionId];
   assert.ok(execution, "Unknown benchmark verdict execution");
@@ -1049,7 +1057,7 @@ function assertPortableBenchmark(index, c, base, nativeSeries) {
       observation: c,
       definition,
     });
-    reportTrialsAttested(index, c.caseId, c.executionId, samples);
+    trialsAttested(c.caseId, c.executionId, samples);
     assert.equal(
       comparisonIdentity(c.balancedTiming),
       comparisonIdentity(rebuilt),
@@ -1071,8 +1079,7 @@ function assertPortableBenchmark(index, c, base, nativeSeries) {
         protocol.envelope ?? null,
         "Portable peak working-set envelope differs from its originals",
       );
-      reportTrialsAttested(
-        index,
+      trialsAttested(
         c.caseId,
         c.executionId,
         c.sourceThroughLoad?.trials.cold ?? [],
@@ -1120,18 +1127,15 @@ function assertPortableBenchmark(index, c, base, nativeSeries) {
         ({ kind, status }) => kind === "admission" && status === "admitted",
       );
     const hostTrialsAvailable =
-      c.peakWorkingSet.verdict.status !== "unassessed" &&
       admittedPerformanceCores({ processor: admission?.processor }) &&
       admission?.budgetMiB === protocol.envelope?.windowsJobMiB &&
-      reportTrialsAttested(
-        index,
+      trialsAttested(
         c.caseId,
         c.executionId,
         c.sourceThroughLoad?.trials.cold ?? [],
         { compact: true },
       ) &&
-      reportTrialsAttested(
-        index,
+      trialsAttested(
         javaSeries?.caseId,
         javaSeries?.executionId,
         javaSeries?.cold ?? [],
@@ -1192,6 +1196,7 @@ export async function readComparisonReport(
   repository = reportRepository,
 ) {
   const index = await readReportFile(directory, "evidence/index.json");
+  const trialsAttested = reportTrialVerifier(index);
   const policies = reviewedReportSourceTexts(repository);
   assertPublicReportText(index, policies);
   assert.equal(index.schemaVersion, 1);
@@ -1386,7 +1391,13 @@ export async function readComparisonReport(
               "js",
             );
           }
-          assertPortableBenchmark(index, observation, definition, nativeSeries);
+          assertPortableBenchmark(
+            index,
+            observation,
+            definition,
+            nativeSeries,
+            trialsAttested,
+          );
           assertAttestedCase(index, observation);
         }
         if (row.nativeObservation) {
@@ -1485,7 +1496,10 @@ export async function readComparisonReport(
             );
             if (source.javaSeries) {
               assert.equal(
-                sourceLoadPairIssue(index, row, c, { recordedClaim: true }),
+                sourceLoadPairIssue(index, row, c, {
+                  recordedClaim: true,
+                  trialsAttested,
+                }),
                 null,
                 "Unqualified Java source-through-load pair",
               );
@@ -1499,7 +1513,13 @@ export async function readComparisonReport(
               );
             }
           }
-          assertPortableBenchmark(index, c, row.definition, nativeSeries);
+          assertPortableBenchmark(
+            index,
+            c,
+            row.definition,
+            nativeSeries,
+            trialsAttested,
+          );
           assertAttestedCase(index, c);
         } else {
           assert.ok(

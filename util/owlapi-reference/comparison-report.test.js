@@ -16,6 +16,7 @@ import {
   projectPeakReportObservation,
   readComparisonReport,
   reportPeakBudget,
+  reportTrialVerifier,
   reportShardPath,
   stageComparisonReport,
 } from "./comparison-report-evidence.mjs";
@@ -152,6 +153,51 @@ function verifiedHost(executionId, caseId, budgetMiB = null, trials = []) {
 }
 
 describe("portable Java and JavaScript report", () => {
+  it("indexes worker slots once per replay and does not reuse an index across evidence changes", () => {
+    const raw = {
+      caseId: "c".repeat(64),
+      executionId: "e".repeat(64),
+      sampleId: "js-warm-0",
+      status: "completed",
+      workerWindow: testWorkerWindow,
+    };
+    const slots = [{ caseId: raw.caseId, sampleId: raw.sampleId }];
+    const receipts = [{ ...raw, sampleSha256: comparisonIdentity(raw) }];
+    let slotReads = 0;
+    let receiptReads = 0;
+    const index = {
+      protocols: {
+        protocol: {
+          measurement: {
+            get roster() {
+              slotReads++;
+              return slots;
+            },
+          },
+        },
+      },
+      executions: {
+        [raw.executionId]: {
+          protocol: "protocol",
+          measurementEvidence: {
+            get workers() {
+              receiptReads++;
+              return receipts;
+            },
+          },
+        },
+      },
+    };
+    const replay = reportTrialVerifier(index);
+    expect(replay(raw.caseId, raw.executionId, [raw])).toBe(true);
+    expect(replay(raw.caseId, raw.executionId, [raw])).toBe(true);
+    expect([slotReads, receiptReads]).toEqual([1, 1]);
+    receipts[0] = { ...receipts[0], sampleSha256: "1".repeat(64) };
+    expect(() =>
+      reportTrialVerifier(index)(raw.caseId, raw.executionId, [raw]),
+    ).toThrow(/Portable trial digest differs/u);
+  });
+
   it("replays unrounded benchmark verdicts and counts selected configurations with missing evidence", async () => {
     const snapshot = await readComparisonReport();
     const shard = snapshot.ontologies.find(({ id }) => id === "goodrelations");
@@ -503,6 +549,14 @@ describe("portable Java and JavaScript report", () => {
         reportShardPath("ontologies", shard.id),
       );
       const originalShard = await readFile(shardPath, "utf8");
+      const suppressedPeak = JSON.parse(originalShard);
+      suppressedPeak.cases.find(
+        ({ caseId }) => caseId === observed.caseId,
+      ).peakWorkingSet.verdict = { status: "unassessed" };
+      await writeFile(shardPath, JSON.stringify(suppressedPeak));
+      await expect(readComparisonReport(directory)).rejects.toThrow(
+        /Peak working-set verdict differs from its unrounded fresh-process evidence/u,
+      );
       const substitutedTrials = JSON.parse(originalShard);
       const submitted = substitutedTrials.cases.find(
         ({ caseId }) => caseId === observed.caseId,
@@ -790,8 +844,10 @@ describe("portable Java and JavaScript report", () => {
       javaSeries: { caseId, executionId },
     };
     const manager = (trials, engine, ownerCaseId, ownerExecutionId) => {
+      trials.cold = trials.cold.slice(0, 1);
+      trials.warm.wallNanos = trials.warm.wallNanos.slice(0, 2);
       for (const [i, trial] of [...trials.cold, trials.warm].entries()) {
-        trial.sampleId ??= `${engine}-${i === trials.cold.length ? "warm-0" : `cold-${i}`}`;
+        trial.sampleId = `${engine}-${i === trials.cold.length ? "warm-0" : `cold-${i}`}`;
         trial.workerWindow = testWorkerWindow;
       }
       return rawSeries(ownerCaseId, ownerExecutionId, trials);
@@ -802,21 +858,26 @@ describe("portable Java and JavaScript report", () => {
       caseId,
       executionId,
     );
-    if (shard.javaSeries.executionId === executionId)
-      managerSamples.push(
-        ...manager(
-          shard.javaSeries,
-          "java",
-          shard.javaSeries.caseId,
-          executionId,
-        ),
-      );
+    shard.javaSeries.executionId = executionId;
+    observed.javaSeries.executionId = executionId;
+    managerSamples.push(
+      ...manager(
+        shard.javaSeries,
+        "java",
+        shard.javaSeries.caseId,
+        executionId,
+      ),
+    );
     const actualHost = verifiedHost(executionId, caseId, null, [
       ...managerSamples,
       ...rawSeries(caseId, executionId, observed.sourceThroughLoad.trials),
       ...rawSeries(caseId, executionId, java),
     ]);
-    const actualProtocol = { ...protocolFacts, measurement: actualHost.plan };
+    const actualProtocol = {
+      ...protocolFacts,
+      performance: { coldSamples: 1, repetitions: 2 },
+      measurement: actualHost.plan,
+    };
     execution.protocol = comparisonIdentity(actualProtocol);
     snapshot.index.protocols[execution.protocol] = actualProtocol;
     execution.measurement = actualHost.measurement;
@@ -829,6 +890,7 @@ describe("portable Java and JavaScript report", () => {
       await stageComparisonReport(directory, snapshot);
       const replayed = await readComparisonReport(directory);
       const rows = comparisonReportRows(replayed);
+      expect(rows.ont.find((row) => row.id === caseId).comparable).toBe(true);
       expect(
         rows.ont.find((row) => row.id === caseId).sourceThroughLoad,
       ).toEqual(
@@ -844,6 +906,19 @@ describe("portable Java and JavaScript report", () => {
       expect(html).toContain("Source-through-load timing");
       expect(html).toContain("Java root · File stream");
       expect(html).toContain("JS root · Eager string");
+      const managerSwapped = replayed.ontologies[0].cases.find(
+        (c) => c.caseId === caseId,
+      );
+      managerSwapped.jsTrials.warm =
+        managerSwapped.sourceThroughLoad.trials.warm;
+      expect(
+        comparisonReportRows(replayed).ont.find((row) => row.id === caseId),
+      ).toMatchObject({
+        comparable: false,
+        hasJavaDenominator: false,
+        ratios: { cold: null, warm: null },
+        sourceThroughLoad: { comparable: true },
+      });
 
       const legacyExecutionId = "f".repeat(64);
       const legacyHost = {

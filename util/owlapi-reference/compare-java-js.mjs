@@ -1593,7 +1593,7 @@ function workerReceiptMatches(receipt, sample) {
     receipt.sampleId === sample.sampleId &&
     receipt.status === sample.status &&
     receipt.sampleSha256 === comparisonIdentity(sample) &&
-    (!receipt.sample ||
+    (!Object.hasOwn(receipt, "sample") ||
       comparisonIdentity(receipt.sample) === receipt.sampleSha256) &&
     comparisonIdentity(receipt.workerWindow) ===
       comparisonIdentity(sample.workerWindow)
@@ -1602,10 +1602,19 @@ function workerReceiptMatches(receipt, sample) {
 
 async function verifyNativeSampleReceipt(directory, sample, required) {
   const file = join(directory, sample.sampleId + "-observed.json");
-  const receipt = required
-    ? await readJson(file)
-    : await optionalEvidence(file);
-  if (receipt && !workerReceiptMatches(receipt, sample))
+  let receipt;
+  try {
+    receipt = await readJson(file);
+  } catch (error) {
+    if (!required && error.code === "ENOENT") return;
+    throw error;
+  }
+  if (
+    !receipt ||
+    typeof receipt !== "object" ||
+    Array.isArray(receipt) ||
+    !workerReceiptMatches(receipt, sample)
+  )
     throw Error("Native sample differs from its original worker receipt");
 }
 async function nativeHostObservations(directory) {

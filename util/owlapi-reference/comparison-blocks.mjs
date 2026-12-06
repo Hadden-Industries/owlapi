@@ -55,12 +55,14 @@ export function balancedLoadPlan({
     ![blocks, processes, warmups, repetitions, maxBlocks].every(
       Number.isSafeInteger,
     ) ||
-    blocks < (mode === "pilot" ? 4 : 2) ||
+    blocks < 2 ||
     blocks > maxBlocks ||
     processes < 1 ||
     warmups < 0 ||
     repetitions < 1 ||
-    (mode === "pilot" && !supportedPilot(processes, warmups, repetitions)) ||
+    (mode === "pilot" &&
+      (blocks !== balancedPilotDesign.blocks ||
+        !supportedPilot(processes, warmups, repetitions))) ||
     !(Number.isFinite(delta) && delta > 0) ||
     !["wallNanos", "sourceToLoadNanos"].includes(metric)
   )
@@ -165,7 +167,8 @@ export function analyzeBalancedLoads(
     !Number.isSafeInteger(plan.repetitions) ||
     plan.repetitions < 1 ||
     (plan.mode === "pilot" &&
-      !supportedPilot(plan.processes, plan.warmups, plan.repetitions)) ||
+      (plan.blocks !== balancedPilotDesign.blocks ||
+        !supportedPilot(plan.processes, plan.warmups, plan.repetitions))) ||
     plan.roster.some(
       (block) => !Array.isArray(block) || block.length / 2 !== plan.processes,
     )
