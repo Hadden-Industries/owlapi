@@ -467,21 +467,21 @@ const createQualityToolingFacts = () => {
   const manifest = readJson(packageJsonPath);
   const lock = readJson(lockfilePath);
   const markdown = lock.packages[`node_modules/${markdownName}`];
-  const pinnedVersion = manifest.devDependencies?.[markdownName];
+  const declaredRange = manifest.devDependencies?.[markdownName];
   const markdownRoot = resolve(repositoryRoot, "node_modules", markdownName);
   const installed = readJson(resolve(markdownRoot, "package.json"));
   if (
-    !semver.valid(pinnedVersion) ||
-    lock.packages[""].devDependencies?.[markdownName] !== pinnedVersion ||
-    markdown?.version !== pinnedVersion ||
+    typeof declaredRange !== "string" ||
+    lock.packages[""].devDependencies?.[markdownName] !== declaredRange ||
+    !semver.satisfies(markdown?.version, declaredRange) ||
     installed.name !== markdownName ||
-    installed.version !== pinnedVersion ||
+    installed.version !== markdown?.version ||
     !existsSync(resolve(markdownRoot, "assets/wasm/snapper_bg.wasm")) ||
     !markdown.resolved?.startsWith("https://registry.npmjs.org/") ||
     !markdown.integrity?.startsWith("sha512-")
   )
     throw new Error(
-      "Markdown inventory requires an exact root registry pin and matching installed core with its bundled Wasm formatter",
+      "Markdown inventory requires a matching registry declaration, lockfile resolution and installed core with its bundled Wasm formatter",
     );
   return [
     {
