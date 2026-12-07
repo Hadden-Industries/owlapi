@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 2,
+  "action": "verify",
+  "executionId": "66bfacff3cc2bfeb55dd300209bf0037f6e7c9147e9393675c2a5f077391309f",
+  "status": "incomplete",
+  "cases": [],
+  "measurement": {
+    "status": "partial",
+    "reasons": [
+      "memory-reserve",
+      "launcher-incomplete",
+      "missing-workers",
+      "comparable-work-unverified"
+    ],
+    "plannedWorkers": 32,
+    "observedWorkers": 11,
+    "completedWorkers": 11,
+    "missing": [
+      {
+        "caseId": "4961aa671b7c7b206e43ebc78282ce9edd2fce79262a169c9891da5a9e06333e",
+        "sampleId": "source-java-cold-1"
+      },
+      {
+        "caseId": "4961aa671b7c7b206e43ebc78282ce9edd2fce79262a169c9891da5a9e06333e",
+        "sampleId": "source-js-cold-2"
+      },
+      {
+        "caseId": "4961aa671b7c7b206e43ebc78282ce9edd2fce79262a169c9891da5a9e06333e",
+        "sampleId": "source-java-cold-2"
+      },
+      {
+        "caseId": "4961aa671b7c7b206e43ebc78282ce9edd2fce79262a169c9891da5a9e06333e",
+        "sampleId": "source-js-warm-0"
+      },
+      {
+        "caseId": "4961aa671b7c7b206e43ebc78282ce9edd2fce79262a169c9891da5a9e06333e",
+        "sampleId": "source-java-warm-0"
+      },
+      {
+        "caseId": "4961aa671b7c7b206e43ebc78282ce9edd2fce79262a169c9891da5a9e06333e",
+        "sampleId": "block-0-a-0"
+      },
+      {
+        "caseId": "4961aa671b7c7b206e43ebc78282ce9edd2fce79262a169c9891da5a9e06333e",
+        "sampleId": "block-0-b-0"
+      },
+      {
+        "caseId": "4961aa671b7c7b206e43ebc78282ce9edd2fce79262a169c9891da5a9e06333e",
+        "sampleId": "block-0-a-1"
+      },
+      {
+        "caseId": "4961aa671b7c7b206e43ebc78282ce9edd2fce79262a169c9891da5a9e06333e",
+        "sampleId": "block-0-b-1"
+      },
+      {
+        "caseId": "4961aa671b7c7b206e43ebc78282ce9edd2fce79262a169c9891da5a9e06333e",
+        "sampleId": "block-1-b-0"
+      },
+      {
+        "caseId": "4961aa671b7c7b206e43ebc78282ce9edd2fce79262a169c9891da5a9e06333e",
+        "sampleId": "block-1-a-0"
+      },
+      {
+        "caseId": "4961aa671b7c7b206e43ebc78282ce9edd2fce79262a169c9891da5a9e06333e",
+        "sampleId": "block-1-b-1"
+      },
+      {
+        "caseId": "4961aa671b7c7b206e43ebc78282ce9edd2fce79262a169c9891da5a9e06333e",
+        "sampleId": "block-1-a-1"
+      },
+      {
+        "caseId": "4961aa671b7c7b206e43ebc78282ce9edd2fce79262a169c9891da5a9e06333e",
+        "sampleId": "block-2-b-0"
+      },
+      {
+        "caseId": "4961aa671b7c7b206e43ebc78282ce9edd2fce79262a169c9891da5a9e06333e",
+        "sampleId": "block-2-a-0"
+      },
+      {
+        "caseId": "4961aa671b7c7b206e43ebc78282ce9edd2fce79262a169c9891da5a9e06333e",
+        "sampleId": "block-2-b-1"
+      },
+      {
+        "caseId": "4961aa671b7c7b206e43ebc78282ce9edd2fce79262a169c9891da5a9e06333e",
+        "sampleId": "block-2-a-1"
+      },
+      {
+        "caseId": "4961aa671b7c7b206e43ebc78282ce9edd2fce79262a169c9891da5a9e06333e",
+        "sampleId": "block-3-a-0"
+      },
+      {
+        "caseId": "4961aa671b7c7b206e43ebc78282ce9edd2fce79262a169c9891da5a9e06333e",
+        "sampleId": "block-3-b-0"
+      },
+      {
+        "caseId": "4961aa671b7c7b206e43ebc78282ce9edd2fce79262a169c9891da5a9e06333e",
+        "sampleId": "block-3-a-1"
+      },
+      {
+        "caseId": "4961aa671b7c7b206e43ebc78282ce9edd2fce79262a169c9891da5a9e06333e",
+        "sampleId": "block-3-b-1"
+      }
+    ],
+    "hostEvidenceSha256": "c91ec9d7536eb6041763686e36b9c83d218ef7b52e0f4c7bc12a13cc0220472a",
+    "backgroundActivity": {
+      "limit": "off",
+      "intervals": 16,
+      "coveredIntervals": 16,
+      "complete": true,
+      "meanCorePercent": 1195.393144289133,
+      "peakCorePercent": 1403.7674947170476
+    },
+    "processor": {
+      "appliedMask": "0xffff",
+      "availableLogicalProcessors": 16,
+      "classification": "performance-only",
+      "coreClasses": [
+        {
+          "coreCount": 8,
+          "efficiencyClass": 0,
+          "logicalProcessors": 8,
+          "mask": "0xff0000"
+        },
+        {
+          "coreCount": 8,
+          "efficiencyClass": 1,
+          "logicalProcessors": 16,
+          "mask": "0xffff"
+        }
+      ],
+      "smt": true,
+      "totalLogicalProcessors": 24
+    }
+  }
+}

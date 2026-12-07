@@ -109,6 +109,7 @@ The first warm comparison uses starting product commit `084410e9959a1ff3d5192905
 The same attempt includes independent cold candidate-JavaScript and released-Java workers for its working-set result.
 The UO Extended pilots planned three JS/JS A/B blocks and nineteen JS/Java confirmation blocks, respectively.
 The UO Core pilots completed all 32 planned workers each.
+Its JavaScript-only pilot used the same starting package in both arms to calibrate timing variation.
 At the 0.03 minimum log effect, Core’s JS/JS and JS/Java pilots requested 577 and 133 blocks, respectively, beyond the declared cap of 20.
 The four-block cross-engine control supplies the descriptive Core observation.
 [Core pilot transcript](benchmark-evidence/diagnostics/q4-primary-5888f2c3-51c5-4ae0-8902-d0888e0fa04a/primary-results.jsonl)
@@ -153,6 +154,31 @@ The verification receipts cover both repeat comparisons.
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
 | [`q4v4-universal-ontology-extended-js-js-confirm-6ecf0f7e4b4b`](benchmark-evidence/campaign/q4v4-universal-ontology-extended-js-js-confirm-6ecf0f7e4b4b/independent-verification.json)     | `c1217e5cca3709b93d8969b1b9be73d6f1ff1379779bfc35722ae3ca4a013bcd` |
 | [`q4v4-universal-ontology-extended-js-java-confirm-8eef9a54de9f`](benchmark-evidence/campaign/q4v4-universal-ontology-extended-js-java-confirm-8eef9a54de9f/independent-verification.json) | `c2f861144d3140e4cc67d673dd718842fb238bae5d34cf5823aae2a0d724e675` |
+
+## Reference Data and ISO/IEC 11179-3 load comparisons
+
+The Reference Data guarded pilot had 7,155 MiB of free RAM against 7,168 MiB required at admission and completed zero of 32 workers.
+The ISO/IEC 11179-3 pilot completed 11 of 32 workers before available RAM fell to 5,894 MiB, below the 6 GiB host reserve.
+Both pilots used the constrained-host envelope.
+[Reference Data guarded receipt](benchmark-evidence/diagnostics/uo-reference-iso11179-3-20261207/reference-data-guarded-pilot.json) · [ISO/IEC 11179-3 guarded receipt](benchmark-evidence/diagnostics/uo-reference-iso11179-3-20261207/iso11179-3-guarded-pilot.json)
+
+A diagnostic paired replay compared the retained `084410e9` starting tarball, whose loader files and locked runtime dependencies match published `0.1.0`, with the final `fd2ea61b` optimized tarball.
+It used the same Java-compatible profile, compatible parsing, pinned offline documents and source-through-load clock.
+Each input ran eight alternating A/B and B/A blocks with fresh 384 MiB Node workers on the performance cores.
+Each worker ran two warm-ups and five timed loads, with one worker active at a time outside the reserved Job.
+
+| Ontology        | Starting median, ms | Optimized median, ms | Paired warm time change | Observed optimized / starting ratio range |
+| --------------- | ------------------: | -------------------: | ----------------------: | ----------------------------------------: |
+| Reference Data  |               211.8 |                153.6 |              26.8% less |                               0.579–1.013 |
+| ISO/IEC 11179-3 |                80.6 |                 67.1 |              17.7% less |                               0.681–1.062 |
+
+The time change uses the median of the paired block ratios.
+The observed ranges include blocks with higher optimized times.
+Root and import model witnesses matched in both comparisons, and no worker attempted a network request.
+[Paired replay and exact timing samples](benchmark-evidence/diagnostics/uo-reference-iso11179-3-20261207/paired-replay.json)
+
+- [Reference Data starting model witness](benchmark-evidence/diagnostics/uo-reference-iso11179-3-20261207/reference-data-baseline-model.json) · [optimized model witness](benchmark-evidence/diagnostics/uo-reference-iso11179-3-20261207/reference-data-optimized-model.json)
+- [ISO/IEC 11179-3 starting model witness](benchmark-evidence/diagnostics/uo-reference-iso11179-3-20261207/iso11179-3-baseline-model.json) · [optimized model witness](benchmark-evidence/diagnostics/uo-reference-iso11179-3-20261207/iso11179-3-optimized-model.json)
 
 ## Frozen corpus baseline
 

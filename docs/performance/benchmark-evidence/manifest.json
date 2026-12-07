@@ -428,6 +428,65 @@
       "sha256": "17f5a37145fff54ea04147366ac745d7807e48c7f5dc02522427f5d8dffc6d06"
     },
     {
+      "path": "diagnostics/uo-reference-iso11179-3-20261207/iso11179-3-baseline-model.json",
+      "byteLength": 3426,
+      "sha256": "983c53e656ff70a5702eedd8eb4326f40b660b69cadb962bcc45dbe4bb011391",
+      "source": {
+        "byteLength": 2585,
+        "sha256": "38674edec6ab1cd643b96a6966985770511a44c9bf42d02b0bf206729f4ee959"
+      }
+    },
+    {
+      "path": "diagnostics/uo-reference-iso11179-3-20261207/iso11179-3-guarded-pilot.json",
+      "byteLength": 4195,
+      "sha256": "36feadcb0a9b3053e42572acd8db1e85b902dc46d44d10e7b93d45e9ce6709d2",
+      "source": {
+        "byteLength": 3116,
+        "sha256": "ae66ee6deb2b27e1468da6b0bcfbd2b272b67753cd07e611c96955aa130d8971"
+      }
+    },
+    {
+      "path": "diagnostics/uo-reference-iso11179-3-20261207/iso11179-3-optimized-model.json",
+      "byteLength": 3426,
+      "sha256": "7a1653eaa7b41fad1d2f81b5201f5eb4664f3d4c064b22a352b41c1561f79b45",
+      "source": {
+        "byteLength": 2585,
+        "sha256": "1a5bf2e8b8591ebd74c736e70445de31add94d61b7fb9065b2d72661f7c1407d"
+      }
+    },
+    {
+      "path": "diagnostics/uo-reference-iso11179-3-20261207/paired-replay.json",
+      "byteLength": 17892,
+      "sha256": "c15ac46e78d866aaf04f4e3c86aee4126b7c989809fe0ecc87a708d95be99e62"
+    },
+    {
+      "path": "diagnostics/uo-reference-iso11179-3-20261207/reference-data-baseline-model.json",
+      "byteLength": 4557,
+      "sha256": "478caeeb314088fcbe867289e4c8ddfc55f8e4eba8e2b5296d63ea60abe437ec",
+      "source": {
+        "byteLength": 3464,
+        "sha256": "c8bb9800a6397c0a7d46be2a9ed28c819783c33925eb63b1db0dc8833c976229"
+      }
+    },
+    {
+      "path": "diagnostics/uo-reference-iso11179-3-20261207/reference-data-guarded-pilot.json",
+      "byteLength": 5589,
+      "sha256": "2277b3c98580a2f9777310a9ae69e50b82fb12051800a130e806c8da84e8ebf7",
+      "source": {
+        "byteLength": 4140,
+        "sha256": "1201c23392c77901f9de92095b654e75aaafd55529b996e89e3897d33abfd812"
+      }
+    },
+    {
+      "path": "diagnostics/uo-reference-iso11179-3-20261207/reference-data-optimized-model.json",
+      "byteLength": 4558,
+      "sha256": "fe2abbbc4d58b042289c751d32f82fb397dabf08773bb729fe60a36607688888",
+      "source": {
+        "byteLength": 3465,
+        "sha256": "93ea78b672bb18f4f338257b9826a759f91055badd3d17d22601135062c135f5"
+      }
+    },
+    {
       "path": "licenses/saxes-6.0.1-ISC.txt",
       "byteLength": 3011,
       "sha256": "0fac2374380621b22e6b50451057721a9c52935b02d16d106a9f04897f061d0e"

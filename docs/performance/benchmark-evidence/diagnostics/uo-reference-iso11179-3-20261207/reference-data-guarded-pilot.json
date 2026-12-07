@@ -1,0 +1,178 @@
+{
+  "schemaVersion": 2,
+  "action": "verify",
+  "status": "incomplete",
+  "cases": [],
+  "measurement": {
+    "status": "unavailable",
+    "reasons": [
+      "memory-admission",
+      "launcher-incomplete",
+      "missing-workers",
+      "comparable-work-unverified"
+    ],
+    "plannedWorkers": 32,
+    "observedWorkers": 0,
+    "completedWorkers": 0,
+    "missing": [
+      {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "sampleId": "js-cold-0"
+      },
+      {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "sampleId": "java-cold-0"
+      },
+      {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "sampleId": "js-cold-1"
+      },
+      {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "sampleId": "java-cold-1"
+      },
+      {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "sampleId": "js-cold-2"
+      },
+      {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "sampleId": "java-cold-2"
+      },
+      {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "sampleId": "js-warm-0"
+      },
+      {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "sampleId": "java-warm-0"
+      },
+      {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "sampleId": "source-js-cold-0"
+      },
+      {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "sampleId": "source-java-cold-0"
+      },
+      {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "sampleId": "source-js-cold-1"
+      },
+      {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "sampleId": "source-java-cold-1"
+      },
+      {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "sampleId": "source-js-cold-2"
+      },
+      {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "sampleId": "source-java-cold-2"
+      },
+      {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "sampleId": "source-js-warm-0"
+      },
+      {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "sampleId": "source-java-warm-0"
+      },
+      {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "sampleId": "block-0-a-0"
+      },
+      {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "sampleId": "block-0-b-0"
+      },
+      {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "sampleId": "block-0-a-1"
+      },
+      {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "sampleId": "block-0-b-1"
+      },
+      {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "sampleId": "block-1-b-0"
+      },
+      {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "sampleId": "block-1-a-0"
+      },
+      {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "sampleId": "block-1-b-1"
+      },
+      {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "sampleId": "block-1-a-1"
+      },
+      {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "sampleId": "block-2-b-0"
+      },
+      {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "sampleId": "block-2-a-0"
+      },
+      {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "sampleId": "block-2-b-1"
+      },
+      {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "sampleId": "block-2-a-1"
+      },
+      {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "sampleId": "block-3-a-0"
+      },
+      {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "sampleId": "block-3-b-0"
+      },
+      {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "sampleId": "block-3-a-1"
+      },
+      {
+        "caseId": "4dde2eb2ee8a243f5836fb3e052b4cd0fee5f770615456ef3e10637cdf8fd6ea",
+        "sampleId": "block-3-b-1"
+      }
+    ],
+    "hostEvidenceSha256": "70466ce5564467dada4490296c233bd7401a640f574a0f53cd06aaa0a6cdf545",
+    "backgroundActivity": {
+      "limit": "off",
+      "intervals": 0,
+      "coveredIntervals": 0,
+      "complete": false,
+      "meanCorePercent": null,
+      "peakCorePercent": null
+    },
+    "processor": {
+      "appliedMask": null,
+      "availableLogicalProcessors": 16,
+      "classification": "unknown",
+      "coreClasses": [
+        {
+          "coreCount": 8,
+          "efficiencyClass": 0,
+          "logicalProcessors": 8,
+          "mask": "0xff0000"
+        },
+        {
+          "coreCount": 8,
+          "efficiencyClass": 1,
+          "logicalProcessors": 16,
+          "mask": "0xffff"
+        }
+      ],
+      "smt": true,
+      "totalLogicalProcessors": 24
+    }
+  }
+}

@@ -1,0 +1,117 @@
+{
+  "caseId": "4961aa671b7c7b206e43ebc78282ce9edd2fce79262a169c9891da5a9e06333e",
+  "documentModels": [
+    {
+      "artifact": {
+        "byteLength": 32839,
+        "name": "js-direct-0.ofn",
+        "sha256": "c884fb2e3469761abeacf11cfb001f106a51831ffcc4ec534f2d7e01c6f22cd0"
+      },
+      "documentIRI": "http://www.w3.org/2004/02/skos/core",
+      "status": "completed"
+    },
+    {
+      "artifact": {
+        "byteLength": 758901,
+        "name": "js-direct-1.ofn",
+        "sha256": "15015e1e5a0e0e991c983ceb00e96622484bd6a0c5caf92fee404ba705a10205"
+      },
+      "documentIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912",
+      "status": "completed"
+    }
+  ],
+  "effectiveSettings": {
+    "behaviorProfileId": "java-owlapi-5.5.1",
+    "defaultBehaviorProfileId": "normative-v1",
+    "documentIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912",
+    "parsingMode": "compatible",
+    "remoteImports": true,
+    "remoteJsonLdContexts": true,
+    "syntax": "rdfxml"
+  },
+  "executionId": "456969b1f8fbb2a144839b613c074b9920d4b47548ec11148a9371df089acdf1",
+  "functional": {
+    "artifact": {
+      "byteLength": 758901,
+      "name": "js-model.ofn",
+      "sha256": "15015e1e5a0e0e991c983ceb00e96622484bd6a0c5caf92fee404ba705a10205"
+    },
+    "status": "completed"
+  },
+  "importRequests": [
+    {
+      "documentIRI": "http://www.w3.org/2004/02/skos/core",
+      "ontologyIRI": "http://www.w3.org/2004/02/skos/core"
+    }
+  ],
+  "load": {
+    "axioms": 3704,
+    "closure": [
+      {
+        "ontologyIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/",
+        "versionIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+      },
+      {
+        "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+        "versionIRI": null
+      }
+    ],
+    "diagnostics": [
+      {
+        "diagnostics": [
+          {
+            "code": "RDF_DATASET_GRAPHS_MERGED",
+            "message": "RDF graph membership was removed by the merge policy",
+            "severity": "warning",
+            "sourceGraphCount": 1
+          }
+        ],
+        "documentIRI": "http://www.w3.org/2004/02/skos/core"
+      },
+      {
+        "diagnostics": [
+          {
+            "code": "RDF_DATASET_GRAPHS_MERGED",
+            "message": "RDF graph membership was removed by the merge policy",
+            "severity": "warning",
+            "sourceGraphCount": 1
+          }
+        ],
+        "documentIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+      }
+    ],
+    "identity": {
+      "ontologyIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/",
+      "versionIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+    },
+    "imports": [
+      "http://www.w3.org/2004/02/skos/core"
+    ],
+    "ontologyAnnotations": 18,
+    "status": "completed",
+    "witnesses": {}
+  },
+  "loadMemory": [
+    {
+      "heapUsed": 20282648,
+      "peakRssKiB": 83980,
+      "phase": "before-load",
+      "rss": 85987328
+    },
+    {
+      "heapUsed": 21369984,
+      "peakRssKiB": 100300,
+      "phase": "input-consumed",
+      "rss": 102694912
+    },
+    {
+      "heapUsed": 32902080,
+      "peakRssKiB": 112544,
+      "phase": "load-completed",
+      "rss": 114405376
+    }
+  ],
+  "networkRequests": [],
+  "operation": "loadOntologyGraphFromOntologyDocument",
+  "schemaVersion": 1
+}
