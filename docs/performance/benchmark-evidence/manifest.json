@@ -428,6 +428,11 @@
       "sha256": "17f5a37145fff54ea04147366ac745d7807e48c7f5dc02522427f5d8dffc6d06"
     },
     {
+      "path": "diagnostics/uo-reference-iso11179-3-20261207/guarded-memory-observations.json",
+      "byteLength": 1875,
+      "sha256": "6447d68476f41e6bd7dd00e4dcebeb45fb73d132d397049a0f88171b0536c7d7"
+    },
+    {
       "path": "diagnostics/uo-reference-iso11179-3-20261207/iso11179-3-baseline-model.json",
       "byteLength": 3426,
       "sha256": "983c53e656ff70a5702eedd8eb4326f40b660b69cadb962bcc45dbe4bb011391",

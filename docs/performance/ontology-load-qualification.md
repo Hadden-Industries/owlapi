@@ -160,7 +160,7 @@ The verification receipts cover both repeat comparisons.
 The Reference Data guarded pilot had 7,155 MiB of free RAM against 7,168 MiB required at admission and completed zero of 32 workers.
 The ISO/IEC 11179-3 pilot completed 11 of 32 workers before available RAM fell to 5,894 MiB, below the 6 GiB host reserve.
 Both pilots used the constrained-host envelope.
-[Reference Data guarded receipt](benchmark-evidence/diagnostics/uo-reference-iso11179-3-20261207/reference-data-guarded-pilot.json) · [ISO/IEC 11179-3 guarded receipt](benchmark-evidence/diagnostics/uo-reference-iso11179-3-20261207/iso11179-3-guarded-pilot.json)
+[Guarded memory observations](benchmark-evidence/diagnostics/uo-reference-iso11179-3-20261207/guarded-memory-observations.json) [Reference Data guarded receipt](benchmark-evidence/diagnostics/uo-reference-iso11179-3-20261207/reference-data-guarded-pilot.json) · [ISO/IEC 11179-3 guarded receipt](benchmark-evidence/diagnostics/uo-reference-iso11179-3-20261207/iso11179-3-guarded-pilot.json)
 
 A diagnostic paired replay compared the retained `084410e9` starting tarball, whose loader files and locked runtime dependencies match published `0.1.0`, with the final `fd2ea61b` optimized tarball.
 It used the same Java-compatible profile, compatible parsing, pinned offline documents and source-through-load clock.
@@ -172,6 +172,7 @@ Each worker ran two warm-ups and five timed loads, with one worker active at a t
 | Reference Data  |               211.8 |                153.6 |              26.8% less |                               0.579–1.013 |
 | ISO/IEC 11179-3 |                80.6 |                 67.1 |              17.7% less |                               0.681–1.062 |
 
+The absolute times are medians of the eight block medians for each package.
 The time change uses the median of the paired block ratios.
 The observed ranges include blocks with higher optimized times.
 Root and import model witnesses matched in both comparisons, and no worker attempted a network request.

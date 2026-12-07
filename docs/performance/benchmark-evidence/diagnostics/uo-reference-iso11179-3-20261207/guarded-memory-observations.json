@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "records": [
+    {
+      "input": "universal-ontology/reference-data",
+      "attempt": "q10-uo-reference-data-jsjs-pilot-ecf77e006230",
+      "receipt": "reference-data-guarded-pilot.json",
+      "hostEvidenceSha256": "70466ce5564467dada4490296c233bd7401a640f574a0f53cd06aaa0a6cdf545",
+      "originalHostFile": {
+        "sha256": "0d90c0b96e2251ad52df4edb57032921dde2d2faad8ccfc97e0429b919e32e60",
+        "byteLength": 3513
+      },
+      "admissionRequiredBytes": 7516192768,
+      "observations": [
+        {
+          "availableRamBytes": 7502569472,
+          "budgetMiB": 1024,
+          "commitHeadroomBytes": 25138536448,
+          "kind": "admission",
+          "reason": "memory-admission",
+          "reserveBytes": 6442450944
+        },
+        {
+          "availableRamBytes": 7501828096,
+          "commitHeadroomBytes": 25138536448,
+          "kind": "final",
+          "reason": "memory-admission"
+        }
+      ]
+    },
+    {
+      "input": "universal-ontology/iso11179-3",
+      "attempt": "q10-uo-iso11179-3-jsjs-pilot-cbd0df767020",
+      "receipt": "iso11179-3-guarded-pilot.json",
+      "hostEvidenceSha256": "c91ec9d7536eb6041763686e36b9c83d218ef7b52e0f4c7bc12a13cc0220472a",
+      "originalHostFile": {
+        "sha256": "ef996975088f5e05bbd71ce65d402d371925fe9a7df090c02607c584cd40b3d6",
+        "byteLength": 32922
+      },
+      "admissionRequiredBytes": 7516192768,
+      "observations": [
+        {
+          "availableRamBytes": 7866392576,
+          "budgetMiB": 1024,
+          "commitHeadroomBytes": 25749864448,
+          "kind": "admission",
+          "reason": null,
+          "reserveBytes": 6442450944
+        },
+        {
+          "availableRamBytes": 6180282368,
+          "commitHeadroomBytes": 22869516288,
+          "kind": "final",
+          "reason": "memory-reserve"
+        }
+      ]
+    }
+  ]
+}
