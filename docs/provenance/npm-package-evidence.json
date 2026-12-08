@@ -62326,7 +62326,7 @@
   },
   "lockfile": {
     "path": "package-lock.json",
-    "sha256": "b0b501379e8385049898fdbbcd01cbdd864aca2be2bf8cc170f1d125c41e1737",
+    "sha256": "00a2296e1c0030d0020ea1c5cb10b659b92cce8e66ca588fb87a664b26990897",
     "version": 4
   },
   "occurrences": [
@@ -64228,7 +64228,7 @@
       "artifactId": "0ecab493c50f69f9010619dc42f95265401e292ecf47eb713a0883abd73ee697",
       "dependencyName": "@rdfjs/types",
       "dependencyPath": "node_modules/@rdfjs/types",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -64518,7 +64518,7 @@
       "artifactId": "a834112217511acec7e8510f7cbd6696c0dcf21e22eab59831905631fedf85b6",
       "dependencyName": "@rubensworks/saxes",
       "dependencyPath": "node_modules/@rubensworks/saxes",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -64842,7 +64842,7 @@
       "artifactId": "d9196aaf231a977304c3401ec0099e60fd87afd15cb509eaeafc4fb8a7948bf7",
       "dependencyName": "@types/node",
       "dependencyPath": "node_modules/@types/node",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -64854,7 +64854,7 @@
       "artifactId": "f097de7b3d692aea2fafb29c5bddc93e3f4dde038bf9b3fabc86ecbc424a037e",
       "dependencyName": "@types/readable-stream",
       "dependencyPath": "node_modules/@types/readable-stream",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -69901,7 +69901,7 @@
       "artifactId": "7d22a62e7b0017774bb526ceac19d829411c886a005b1bfd99d0ecb15f515ecc",
       "dependencyName": "rdf-data-factory",
       "dependencyPath": "node_modules/rdf-data-factory",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -69913,7 +69913,7 @@
       "artifactId": "b3c1f492130c60efde3e05e384ee8c9b3a64c0b3807546717dd3bbe8485c681c",
       "dependencyName": "rdfxml-streaming-parser",
       "dependencyPath": "node_modules/rdfxml-streaming-parser",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -69925,7 +69925,7 @@
       "artifactId": "3172c9e21079e1f10875221255ae520af134527504249b745d416397951ed0d4",
       "dependencyName": "readable-stream",
       "dependencyPath": "node_modules/rdfxml-streaming-parser/node_modules/readable-stream",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -69973,7 +69973,7 @@
       "artifactId": "fef370b82378822d316cf112f41ef0f9af867db6be30d50024891b97a9f63302",
       "dependencyName": "relative-to-absolute-iri",
       "dependencyPath": "node_modules/relative-to-absolute-iri",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -70717,7 +70717,7 @@
       "artifactId": "80367fda6aa51ff20a18ac8c7dd30cac9551b1ee229ef9bc19344ce0635b8f29",
       "dependencyName": "undici-types",
       "dependencyPath": "node_modules/undici-types",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -70849,7 +70849,7 @@
       "artifactId": "1bc9677f0a22da4d7b9e368d955354965ff151eb4379403715ffc53db71a5d49",
       "dependencyName": "validate-iri",
       "dependencyPath": "node_modules/validate-iri",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -70981,7 +70981,7 @@
       "artifactId": "a323b54498658c26adea6c25c9c03fc83878f3d30400060f51b3cb7e7f5e8f81",
       "dependencyName": "xmlchars",
       "dependencyPath": "node_modules/xmlchars",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],

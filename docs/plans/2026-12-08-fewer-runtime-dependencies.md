@@ -7,7 +7,7 @@
 The owner asked on 8 December 2026 to keep looking through third-party code for faster ontology loading, allowing other dependencies or rewritten modules, and to reduce the package's runtime dependencies.
 This plan records the inventory, the decisions taken under that direction and the slices in order.
 SLICE-016 is implemented: the production closure fell from 47 to 38 package locations, and `npm audit --omit=dev` counts 39 packages instead of 48 with no vulnerabilities.
-SLICE-017 is implemented; its dependency removal follows in its own commit.
+SLICE-017 is implemented: `rdfxml-streaming-parser` is now a development dependency, the production closure fell from 38 to 27 package locations, and `npm audit --omit=dev` counts 28 packages with no vulnerabilities.
 The other slices are not implemented yet.
 
 ## Inventory at `b3f00ac3`
@@ -82,6 +82,11 @@ The base was a location-matched copy of `929412a7`, whose load path equals `b3f0
 The browser build still loads the parser on first use.
 Its lazy closure fell from 163,119 to 16,790 minified bytes, and from 46,950 to 5,682 gzip bytes, measured by `util/measure-owlapi-rdfxml-browser-cost.mjs` on both trees.
 The capability matrix now records RDF/XML as a first-party capability, and the reviewed browser import map no longer pins the earlier parser's six provider packages.
+
+A following commit made `rdfxml-streaming-parser` a development dependency.
+The grammar's differential tests, the string-preparation tests and the offline W3C fixture generator keep it as an oracle.
+The memoized provider subclass left with it, and so did its governance record.
+The root evidence reused all 678 archives, and the JSON-LD provider and the artifact action rebuilt byte-identically to record the new lock digest.
 
 The grammar keeps the earlier parser's acceptance rules, messages, emission order and blank-node creation order, and departs from it only where that parser lost or misstated data against the W3C grammar:
 - text that a comment or processing instruction interrupts is joined, not truncated to its last piece;

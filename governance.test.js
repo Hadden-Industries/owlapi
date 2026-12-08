@@ -1953,32 +1953,10 @@ describe("owlapi governance artifacts", () => {
       );
     }
 
-    const rdfXml = governance.dependencies.find(
-      ({ name }) => name === "rdfxml-streaming-parser",
-    );
-    expect(rdfXml.adapterBoundary).toBe(
-      "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js",
-    );
-    expect(rdfXml.conformanceEvidence).toEqual(
-      expect.arrayContaining([
-        "docs/conformance/classification-manifests.json#w3c-rdf-tests.rdfxml",
-        "internal/parsing/rdfxml/rdfXml.conformance.test.js",
-        "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.test.js",
-        "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.resource.test.js",
-      ]),
-    );
-    expect(rdfXml.browserCost).toMatchObject({
-      disposition: "MEASURED_LAZY_CLOSURE",
-      gzipBytes: 46566,
-      initialStaticClosureIncluded: false,
-      minifiedBytes: 163155,
-    });
-    expect(rdfXml.securityDisposition).toMatchObject({
-      assessedOn: "2026-08-26",
-      riskClass: "COMPLEX_SYNTAX_PARSER",
-    });
-    expect(rdfXml.securityDisposition.controls).toContain(
-      "External-entity retrieval is forbidden by the owlapi adapter",
+    // RDF/XML is parsed by first-party code; the earlier provider is kept
+    // only as the differential oracle of the grammar tests.
+    expect(Object.keys(packageJson.devDependencies)).toContain(
+      "rdfxml-streaming-parser",
     );
   });
 
@@ -2923,7 +2901,7 @@ Neither this NOTICE nor the package licence replaces those upstream terms.
     expect(errors).toEqual([]);
     expect(governance.productionAudit).toMatchObject({
       performedOn: governance.recordedOn,
-      productionPackageCount: 39,
+      productionPackageCount: 28,
       vulnerabilityCounts: {
         info: 0,
         low: 0,

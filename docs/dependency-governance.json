@@ -8,7 +8,7 @@
   "recordedOn": "2026-12-08",
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
-    "factsSha256": "e1a20a370223449e424e4ee0c91ad8ebbd9d001a31647c7a87194ee12240fe13",
+    "factsSha256": "b2061458ea43982c00212a1f1d2d281396e65326f793e63d4ad9fd580c6f40d4",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
@@ -19,7 +19,7 @@
     "performedOn": "2026-12-08",
     "command": "npm audit --omit=dev --json",
     "npmVersion": "12.2.3",
-    "productionPackageCount": 39,
+    "productionPackageCount": 28,
     "vulnerabilityCounts": {
       "info": 0,
       "low": 0,
@@ -349,64 +349,6 @@
       "declaredLicenseExpression": "MIT",
       "noticeAction": "Record N3.js and its separately installed transitive dependencies in the repository third-party-material inventory; do not copy their licences into the owlapi tarball NOTICE because npm installs them separately",
       "adapterBoundary": "internal/parsing/rdf/n3SyntaxAdapter.js"
-    },
-    {
-      "name": "rdfxml-streaming-parser",
-      "version": "3.3.0",
-      "role": "RDF/XML syntax-to-RDF/JS adapter only",
-      "standardsGrounding": [
-        "W3C RDF/XML",
-        "RDF/JS streams and quads"
-      ],
-      "conformanceEvidence": [
-        "docs/conformance/classification-manifests.json#w3c-rdf-tests.rdfxml",
-        "internal/parsing/rdfxml/rdfXml.conformance.test.js",
-        "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.test.js",
-        "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.resource.test.js"
-      ],
-      "releaseAuthority": "rdfjs/rdfxml-streaming-parser.js maintainers",
-      "maintenanceStatus": "Pinned production release; the 24 August 2026 upgrade qualification independently passed all 166 active W3C RDF/XML manifest entries plus the project XML, adapter, security, browser, and finite-resource contracts",
-      "runtimeDependencies": [
-        "@rubensworks/saxes",
-        "@types/readable-stream",
-        "buffer",
-        "rdf-data-factory",
-        "readable-stream",
-        "relative-to-absolute-iri",
-        "validate-iri"
-      ],
-      "networkBehavior": "Streaming parser consumes supplied XML; the owlapi adapter forbids external-entity retrieval",
-      "browserCost": {
-        "disposition": "MEASURED_LAZY_CLOSURE",
-        "initialStaticClosureIncluded": false,
-        "measurementReference": "2026-09-29 Node 24.21.0, Vite 8.3.1/Oxc ES2022 build with write=false and preserveEntrySignatures=strict; public-entry dependency chunk and static chunk imports",
-        "minifiedBytes": 163155,
-        "gzipBytes": 46566,
-        "fileCount": 2,
-        "comparisonContext": "Lazy dependency closure in the complete public-entry browser build, including shared static chunk imports. Chunk partitioning can differ from historical isolated-manager measurements; initial graph exclusion is retained."
-      },
-      "securityDisposition": {
-        "assessedOn": "2026-08-26",
-        "riskClass": "COMPLEX_SYNTAX_PARSER",
-        "controls": [
-          "External-entity retrieval is forbidden by the owlapi adapter",
-          "Finite-resource and 50,000-quad workload contracts",
-          "All 166 active W3C RDF/XML manifest entries",
-          "Browser and adapter security tests",
-          "Production audit for the direct and transitive runtime graph"
-        ],
-        "rationale": "RDF/XML accepts hostile XML-shaped input and has a nontrivial streaming dependency graph, so default-deny entity handling, finite-resource tests, standards conformance, and production-audit evidence are all retained as upgrade gates.",
-        "evidence": [
-          "internal/parsing/rdfxml/rdfXml.conformance.test.js",
-          "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.resource.test.js",
-          "internal/parsing/rdfxml/rdfXml.browser.test.js",
-          "26 August 2026 npm production audit: 34 packages, zero vulnerabilities",
-          "13 August 2026 exact GitHub Advisory package-name review: no exact matches for the eight recorded runtime packages"
-        ]
-      },
-      "declaredLicenseExpression": "MIT",
-      "noticeAction": "Record the separately installed dependency graph in the repository third-party-material inventory; do not copy its licences into the owlapi tarball NOTICE because npm installs it separately",
-      "adapterBoundary": "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js"
     },
     {
       "name": "@xmldom/xmldom",

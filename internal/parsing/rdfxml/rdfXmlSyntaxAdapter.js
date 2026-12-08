@@ -28,7 +28,6 @@ import {
   prepareRdfXmlStream,
   rdfXmlRootMetadata,
 } from "./rdfXmlStreamPreparation.js";
-import { memoizedRdfXmlParser } from "./memoizedRdfXmlParser.js";
 import { CompactRdfGraph } from "../../rdfjs/compactRdfGraph.js";
 import { eventLoopTurn } from "../../eventLoopTurn.js";
 
@@ -1105,10 +1104,7 @@ export class RdfXmlSyntaxAdapter {
       );
     }
 
-    const RdfXmlParser = memoizedRdfXmlParser(implementation.RdfXmlParser, {
-      stockResolution: this.#loadImplementation === defaultImplementationLoader,
-    });
-    const parser = new RdfXmlParser({
+    const parser = new implementation.RdfXmlParser({
       allowDuplicateRdfIds: false,
       baseIRI: documentIRI?.value || "",
       dataFactory: rdfDataFactory,

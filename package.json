@@ -179,8 +179,7 @@
     "bcp-47": "3.0.0",
     "iconv-lite": "0.7.3",
     "lzma-native": "8.0.6",
-    "n3": "2.13.12",
-    "rdfxml-streaming-parser": "3.3.0"
+    "n3": "2.13.12"
   },
   "devDependencies": {
     "@cyclonedx/cyclonedx-library": ">=10.5.1",
@@ -205,6 +204,7 @@
     "pacote": "22.0.1",
     "prettier": ">=3.9.10",
     "publint": ">=0.3.25",
+    "rdfxml-streaming-parser": "3.3.0",
     "semver": ">=7.8.6",
     "spdx-expression-parse": ">=5.0.0",
     "tar": ">=8.1.3",
