@@ -55,7 +55,8 @@
     "RDFXML-MEMORY-FOR-SPEED-2026-12-07": "Owner instruction on 7 December 2026 to trade memory headroom for faster RDF/XML loading under the follow-on plan at docs/plans/2026-12-07-rdfxml-memory-for-speed-and-dependency-patches.md, with repository configuration changes authorized.",
     "RDFXML-FIRST-PARTY-PARSER-2026-12-08": "Owner instruction on 8 December 2026 to look through third-party code for faster ontology loading, allowing rewritten modules and fewer runtime dependencies, under DEC-019 of docs/plans/2026-12-08-fewer-runtime-dependencies.md.",
     "LANGUAGE-TAG-FIRST-PARTY-2026-12-08": "Owner instruction on 8 December 2026 to look through third-party code for faster ontology loading, allowing rewritten modules and fewer runtime dependencies, under DEC-020 of docs/plans/2026-12-08-fewer-runtime-dependencies.md.",
-    "JSONLD-RESPONSE-DECODING-2026-12-08": "Owner instruction on 8 December 2026 to look through third-party code for faster ontology loading, allowing rewritten modules and fewer runtime dependencies, under DEC-021 of docs/plans/2026-12-08-fewer-runtime-dependencies.md."
+    "JSONLD-RESPONSE-DECODING-2026-12-08": "Owner instruction on 8 December 2026 to look through third-party code for faster ontology loading, allowing rewritten modules and fewer runtime dependencies, under DEC-021 of docs/plans/2026-12-08-fewer-runtime-dependencies.md.",
+    "NODE-XZ-2026-12-08": "Owner instruction on 8 December 2026 to remove lzma-native and raise the Node floor to 22.2: Node's zlib.crc32 replaces its CRC32 and a project-authored decoder replaces its XZ decoding, under DEC-022 of docs/plans/2026-12-08-fewer-runtime-dependencies.md."
   },
   "provenanceCategories": {
     "A_PROJECT_ORIGINAL": "Project-authored implementation with no identified upstream-derived semantic implementation",
@@ -6011,12 +6012,12 @@
       "id": "JAVA-BEHAVIOR-IO-NODE-CRC32",
       "path": "io/node/crc32.js",
       "phase": 25,
-      "scope": "Project-authored Node-only Buffer adapter to lzma-native's public incremental IEEE CRC32; 64-KiB input slices bound native copies while preserving the initial zero seed, empty input, byte offsets and unsigned checksum result. Used by Node document ZIP decoding and release ZIP integrity validation.",
+      "scope": "Project-authored Node-only Buffer adapter to Node's built-in zlib.crc32, available from the Node 22.2 floor; preserves the initial zero seed, empty input, byte offsets and unsigned checksum result. Used by Node document ZIP decoding and release ZIP integrity validation.",
       "legacyWebVowlSources": [],
       "provenanceCategory": "B_STANDARDS_ADAPTER",
       "normativePublicSources": [
         "https://www.rfc-editor.org/rfc/rfc1952#section-8",
-        "https://registry.npmjs.org/lzma-native/-/lzma-native-8.0.6.tgz (package/README.md#api-crc32 and package/index.js; exact artifact integrity in package-lock.json)"
+        "https://nodejs.org/api/zlib.html#zlibcrc32data-value"
       ],
       "compatibilityReferences": [
         "docs/compatibility/profiles/java-owlapi-5.5.1/compression-provider-selection.md",
@@ -6028,12 +6029,11 @@
         "io/node/nodeDocumentLoader.test.js",
         "scripts/release-artifacts.test.js"
       ],
-      "thirdPartyDependencies": [
-        "lzma-native"
-      ],
+      "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "not-applicable",
-      "decisionRef": "NODE-COMPRESSION-2026-10-21",
-      "recordedOn": "2026-10-21"
+      "decisionRef": "NODE-XZ-2026-12-08",
+      "recordedOn": "2026-12-08",
+      "origin": "Returns to Node's built-in CRC32, which NODE-COMPRESSION-2026-10-21 had replaced with lzma-native's while the floor was Node 22.0."
     },
     {
       "id": "JAVA-BEHAVIOR-IO-NODE-DOCUMENT-BYTES",
@@ -6057,9 +6057,7 @@
         "io/node/nodeDocumentLoader.test.js",
         "io/streamDocument.test.js"
       ],
-      "thirdPartyDependencies": [
-        "lzma-native"
-      ],
+      "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "not-applicable",
       "decisionRef": "JAVA-BEHAVIOR-2026-10-13",
       "recordedOn": "2026-10-14"
@@ -6116,6 +6114,58 @@
       "decisionRef": "JSONLD-RESPONSE-DECODING-2026-12-08",
       "recordedOn": "2026-12-08",
       "origin": "Project-authored over Node's string decoder; its results were matched to iconv-lite 0.7.3 by differential testing without reusing its code."
+    },
+    {
+      "id": "JAVA-BEHAVIOR-IO-NODE-LZMA2-DECODER",
+      "path": "io/node/lzma2Decoder.js",
+      "phase": 25,
+      "scope": "LZMA2 chunk decoding for XZ blocks: range decoding, literal and match models, dictionary, state and property resets, and a dictionary that grows with decoded output up to its declared size.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "A_PROJECT_ORIGINAL",
+      "normativePublicSources": [
+        "https://tukaani.org/xz/xz-file-format.txt",
+        "https://www.7-zip.org/sdk.html"
+      ],
+      "compatibilityReferences": [
+        "docs/compatibility/profiles/java-owlapi-5.5.1/compression-provider-selection.md",
+        "docs/plans/2026-12-08-fewer-runtime-dependencies.md"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "io/node/xzDecoder.test.js",
+        "io/node/nodeDocumentLoader.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "NODE-XZ-2026-12-08",
+      "recordedOn": "2026-12-08",
+      "origin": "Written for this project from the .xz file format specification and the LZMA algorithm of the public-domain LZMA SDK, without copied code, and tested against liblzma through lzma-native 8.0.6 before that package left."
+    },
+    {
+      "id": "JAVA-BEHAVIOR-IO-NODE-XZ-DECODER",
+      "path": "io/node/xzDecoder.js",
+      "phase": 25,
+      "scope": "Decoding of concatenated .xz streams for Node document loading: stream, block and index validation, stream padding, Delta filters, CRC32, CRC64 and SHA-256 checks, and a pipeline stage that decodes only as fast as its output is read.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "A_PROJECT_ORIGINAL",
+      "normativePublicSources": [
+        "https://tukaani.org/xz/xz-file-format.txt",
+        "https://nodejs.org/api/zlib.html#zlibcrc32data-value"
+      ],
+      "compatibilityReferences": [
+        "docs/compatibility/profiles/java-owlapi-5.5.1/compression-provider-selection.md",
+        "docs/plans/2026-12-08-fewer-runtime-dependencies.md"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "io/node/xzDecoder.test.js",
+        "io/node/nodeDocumentLoader.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "NODE-XZ-2026-12-08",
+      "recordedOn": "2026-12-08",
+      "origin": "Written for this project from the .xz file format specification and the LZMA algorithm of the public-domain LZMA SDK, without copied code, and tested against liblzma through lzma-native 8.0.6 before that package left."
     },
     {
       "id": "JAVA-BEHAVIOR-IO-NODE-NODE-DOCUMENT-LOADER",

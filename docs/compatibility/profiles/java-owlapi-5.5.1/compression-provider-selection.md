@@ -40,6 +40,10 @@ Gzip/XZ filename handling, content disposition, double decoding and BOM placemen
 The tests read those immutable capture values; they do not generate expectations using the JS decoder.
 Final acceptance still requires the consolidated reviews, packed consumer checks and provenance gates.
 
+**Update on 8 December 2026.** `lzma-native` left the runtime under DEC-022 of the [plan for fewer runtime dependencies](../../../plans/2026-12-08-fewer-runtime-dependencies.md).
+`io/node/xzDecoder.js` decodes concatenated XZ streams of LZMA2 blocks, optionally behind Delta filters, and refuses branch-conversion filters.
+Before the package left, a differential against liblzma 5.2.3 through `lzma-native` 8.0.6 found no difference in outcome or bytes over 587 encoded cases and 17,100 corrupted variants, and the Java vectors above still pass.
+
 ## Shared CRC32 provider
 
 The 2026-10-21 source review selected the existing `lzma-native` 8.0.6 [public CRC32 interface](https://github.com/addaleax/lzma-native#api-crc32) for both the Node first-entry ZIP reader and release ZIP inspection.
@@ -62,6 +66,10 @@ Fixed CRC32 vectors and the development runtime's independent `node:zlib` implem
 Release ZIP test builders retain that independent implementation, and Java-derived fixtures remain immutable.
 These checks have been added or retained but have not been run for this change: the user explicitly deferred tests.
 Performance, native platform support and older consumer runtimes also remain unqualified.
+
+**Update on 8 December 2026.**
+The consumer floor rose to Node 22.2.0, so `io/node/crc32.js` returns to `node:zlib`'s CRC32 without 64 KiB slices.
+Its test now compares the helper with an independent table-driven CRC32.
 
 ## JSON Unicode decoding
 

@@ -16,37 +16,37 @@
     "version": "0.1.0",
     "lockfile": "package-lock.json",
     "lockfileVersion": 4,
-    "lockfileSha256": "926f1fa5bad27db1648a57fa5e6256d298a8f4c58942104484fb6d9468dfc989",
+    "lockfileSha256": "9c96be1bb85c7910201d893b38f57730d291805a31b851807c41c0797e1c0b48",
     "evidenceManifest": "docs/provenance/npm-package-evidence.json",
-    "evidenceManifestSha256": "d356d02901e103c189672f8f8af3f9ace01db787e3a6bb3ef6991856903b2deb",
-    "evidenceCorpusRoot": "dbf4f807b306448a41d3014f8004fafea24880db1d5b379f8cb9beada5de0912",
+    "evidenceManifestSha256": "c258975f4a17b642bb1fac758a6eaf5a74bf15aafc4c73b2e1aa2775c04ca220",
+    "evidenceCorpusRoot": "d2fd85fb6fd78a614fe9c6d142b0352fdf685dcf3cf71792f22118098378d745",
     "tarballDependenciesBundled": false
   },
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
     "digestAlgorithm": "sha256-sorted-json-v1",
-    "factsSha256": "b5883abf2d8569e340301fd2a09d46f27c195b93b058fa0220989af555dddd2b",
+    "factsSha256": "2774bec8ef0411b25415992e77ad110c717dd59d7afc064244262ef45994fa71",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
     "conclusion": null
   },
   "summary": {
-    "componentCount": 699,
-    "artifactCount": 674,
-    "productionComponentCount": 21,
+    "componentCount": 693,
+    "artifactCount": 668,
+    "productionComponentCount": 15,
     "developmentComponentCount": 678,
-    "authenticatedTarballArtifactCount": 674,
-    "registrySignatureVerifiedArtifactCount": 674,
+    "authenticatedTarballArtifactCount": 668,
+    "registrySignatureVerifiedArtifactCount": 668,
     "provenanceVerifiedArtifactCount": 201,
-    "provenanceNotPublishedArtifactCount": 473,
-    "scanVerifiedArtifactCount": 674,
-    "evidenceBlobCount": 3326,
-    "evidenceRetainedBytes": 74650214,
-    "inspectedLicenceFileCount": 660,
-    "inspectedNoticeFileCount": 342,
-    "productionInspectedLicenceFileCount": 21,
-    "productionInspectedNoticeFileCount": 12,
+    "provenanceNotPublishedArtifactCount": 467,
+    "scanVerifiedArtifactCount": 668,
+    "evidenceBlobCount": 3293,
+    "evidenceRetainedBytes": 74143364,
+    "inspectedLicenceFileCount": 654,
+    "inspectedNoticeFileCount": 338,
+    "productionInspectedLicenceFileCount": 15,
+    "productionInspectedNoticeFileCount": 8,
     "productionComponentsWithoutInspectedLicence": [],
     "productionComponentsWithoutLicenceEvidence": [],
     "licenceDeclarationMismatchCount": 0,
@@ -62,15 +62,14 @@
       "CC-BY-3.0": 1,
       "CC-BY-4.0": 1,
       "CC0-1.0": 4,
-      "ISC": 70,
-      "MIT": 518,
+      "ISC": 69,
+      "MIT": 513,
       "MPL-2.0": 12,
       "PSF-2.0": 1
     },
     "productionDeclaredLicenseCounts": {
       "BSD-3-Clause": 1,
-      "ISC": 1,
-      "MIT": 19
+      "MIT": 14
     },
     "developmentDeclaredLicenseCounts": {
       "(MIT AND Zlib)": 1,
@@ -22404,62 +22403,6 @@
       }
     },
     {
-      "dependencyPath": "node_modules/inherits",
-      "artifactId": "8d9b9af24f6e0aa84f8fc0624128624b02663d89970b5aca0cca219e71e83355",
-      "name": "inherits",
-      "version": "2.0.4",
-      "relationship": "EXTERNAL_RUNTIME_DEPENDENCY",
-      "lockfileDeclaredLicenseExpressions": [
-        "ISC"
-      ],
-      "tarballDeclaredLicenseExpression": "ISC",
-      "scanObservedLicenseExpressions": [
-        "ISC"
-      ],
-      "declaredLicenseExpression": "ISC",
-      "concludedLicenseExpression": "ISC",
-      "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
-      "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
-      "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
-      "licenseFilePresence": "PRESENT",
-      "inspectedFiles": [
-        {
-          "path": "package/LICENSE",
-          "kind": "LICENCE",
-          "sha256": "5ffe28e7ade7d8f10d85d5337a73fd793dac5c462fb9a28fbf8c5046c7fbca3b",
-          "blobSha256": "5ffe28e7ade7d8f10d85d5337a73fd793dac5c462fb9a28fbf8c5046c7fbca3b",
-          "blobPath": "blobs/sha256/5f/5ffe28e7ade7d8f10d85d5337a73fd793dac5c462fb9a28fbf8c5046c7fbca3b"
-        }
-      ],
-      "externalLicenseEvidence": [],
-      "authentication": {
-        "registrySignature": "VERIFIED",
-        "provenance": "NOT_PUBLISHED",
-        "archive": "VERIFIED",
-        "scan": "VERIFIED"
-      },
-      "artifactEvidence": {
-        "archiveSha256": "0673f948d7d08f08adb0787175d3b741e8c51e95ffe5e1aceec39978a838e880",
-        "provenanceSha256": "d42db32a2cd3835ee153b7ce6ae4f25e6be179e2d9bcb21c62ec4b75a92a6991",
-        "registrySignatureSha256": "5fa62bc3a1ad171523e608a907fa76d46787a8c22228d055f3fb127487c28031",
-        "scanSha256": "415536809c853a9f00039db6b3e69b631d9596821ca52b86f09eb94102abbff4"
-      },
-      "registryUrl": "https://registry.npmjs.org/inherits/-/inherits-2.0.4.tgz",
-      "sourceReference": "git://github.com/isaacs/inherits",
-      "sourceUrl": "https://github.com/isaacs/inherits",
-      "packageAuthor": null,
-      "packageTarballScope": false,
-      "noticeDisposition": "EXTERNAL_DEPENDENCY_RECORDED_NOT_PACKED",
-      "rationale": "npm installs this authenticated component outside the owlapi tarball. Its own licence remains authoritative, while every downstream physical bundle must perform a separate distribution-scope review.",
-      "optional": false,
-      "platformSelectors": {
-        "cpu": [],
-        "libc": [],
-        "os": []
-      }
-    },
-    {
       "dependencyPath": "node_modules/ini",
       "artifactId": "c7bb62898aa99f972804f3081b6bd2d85386b8d424296de53f356738ba3a5049",
       "name": "ini",
@@ -27329,134 +27272,6 @@
       }
     },
     {
-      "dependencyPath": "node_modules/lzma-native",
-      "artifactId": "c09c894094a00d0aee9dacf95b3e12ba5fe069c6d6088efbb4ef6b0d374484ac",
-      "name": "lzma-native",
-      "version": "8.0.6",
-      "relationship": "EXTERNAL_RUNTIME_DEPENDENCY",
-      "lockfileDeclaredLicenseExpressions": [
-        "MIT"
-      ],
-      "tarballDeclaredLicenseExpression": "MIT",
-      "scanObservedLicenseExpressions": [
-        "LicenseRef-scancode-public-domain",
-        "LicenseRef-scancode-public-domain AND MIT",
-        "MIT"
-      ],
-      "declaredLicenseExpression": "MIT",
-      "concludedLicenseExpression": "MIT",
-      "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
-      "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
-      "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
-      "licenseFilePresence": "PRESENT",
-      "inspectedFiles": [
-        {
-          "path": "package/LICENSE",
-          "kind": "LICENCE",
-          "sha256": "9415b233c6c5a6fc3ac6977cde3530d149f45a61d86b2fd9611cbca4bf08f4e2",
-          "blobSha256": "9415b233c6c5a6fc3ac6977cde3530d149f45a61d86b2fd9611cbca4bf08f4e2",
-          "blobPath": "blobs/sha256/94/9415b233c6c5a6fc3ac6977cde3530d149f45a61d86b2fd9611cbca4bf08f4e2"
-        },
-        {
-          "path": "package/README.md",
-          "kind": "README_ATTRIBUTION",
-          "sha256": "1602df4be0484608077cb39493d870143a962ffcd455e6e9839a44a6d5a6a092",
-          "blobSha256": "1602df4be0484608077cb39493d870143a962ffcd455e6e9839a44a6d5a6a092",
-          "blobPath": "blobs/sha256/16/1602df4be0484608077cb39493d870143a962ffcd455e6e9839a44a6d5a6a092"
-        }
-      ],
-      "externalLicenseEvidence": [],
-      "authentication": {
-        "registrySignature": "VERIFIED",
-        "provenance": "NOT_PUBLISHED",
-        "archive": "VERIFIED",
-        "scan": "VERIFIED"
-      },
-      "artifactEvidence": {
-        "archiveSha256": "20d3dda0bcac50170f0717186e0428b08aca45013245fe272c0270a1edee738d",
-        "provenanceSha256": "5af191bd85bfb09dd945de6ce5fa9628ff01dcca32c081f3da52b86dd8b273b2",
-        "registrySignatureSha256": "4dd882e372276746928b7f691e3986b4e57e4913a00e1c60d63a90f5abc71e9b",
-        "scanSha256": "de1be8f8b27e3d656085d878dc671f5b9d9f5a8c4dcb1f5c7a01b8e00ff28435"
-      },
-      "registryUrl": "https://registry.npmjs.org/lzma-native/-/lzma-native-8.0.6.tgz",
-      "sourceReference": "https://github.com/addaleax/lzma-native.git",
-      "sourceUrl": "https://github.com/addaleax/lzma-native",
-      "packageAuthor": "Anna Henningsen | anna@addaleax.net",
-      "packageTarballScope": false,
-      "noticeDisposition": "EXTERNAL_DEPENDENCY_RECORDED_NOT_PACKED",
-      "rationale": "npm installs this authenticated component outside the owlapi tarball. Its own licence remains authoritative, while every downstream physical bundle must perform a separate distribution-scope review.",
-      "optional": false,
-      "platformSelectors": {
-        "cpu": [],
-        "libc": [],
-        "os": []
-      }
-    },
-    {
-      "dependencyPath": "node_modules/lzma-native/node_modules/node-addon-api",
-      "artifactId": "b57b40100682bcebe9cb03878d70830afafa52a1cc3ae573a8f8a0a7da750662",
-      "name": "node-addon-api",
-      "version": "3.2.1",
-      "relationship": "EXTERNAL_RUNTIME_DEPENDENCY",
-      "lockfileDeclaredLicenseExpressions": [
-        "MIT"
-      ],
-      "tarballDeclaredLicenseExpression": "MIT",
-      "scanObservedLicenseExpressions": [
-        "MIT"
-      ],
-      "declaredLicenseExpression": "MIT",
-      "concludedLicenseExpression": "MIT",
-      "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
-      "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
-      "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
-      "licenseFilePresence": "PRESENT",
-      "inspectedFiles": [
-        {
-          "path": "package/LICENSE.md",
-          "kind": "LICENCE",
-          "sha256": "4fcf69bbecb999ec8fa0ece62bc8934b7cdd45061ac1a8b1939a09be64cd4352",
-          "blobSha256": "4fcf69bbecb999ec8fa0ece62bc8934b7cdd45061ac1a8b1939a09be64cd4352",
-          "blobPath": "blobs/sha256/4f/4fcf69bbecb999ec8fa0ece62bc8934b7cdd45061ac1a8b1939a09be64cd4352"
-        },
-        {
-          "path": "package/README.md",
-          "kind": "README_ATTRIBUTION",
-          "sha256": "2b5d5dc55bf4608a96857e21ee348429a82c62e1b56ffbcf4a16a79676806547",
-          "blobSha256": "2b5d5dc55bf4608a96857e21ee348429a82c62e1b56ffbcf4a16a79676806547",
-          "blobPath": "blobs/sha256/2b/2b5d5dc55bf4608a96857e21ee348429a82c62e1b56ffbcf4a16a79676806547"
-        }
-      ],
-      "externalLicenseEvidence": [],
-      "authentication": {
-        "registrySignature": "VERIFIED",
-        "provenance": "NOT_PUBLISHED",
-        "archive": "VERIFIED",
-        "scan": "VERIFIED"
-      },
-      "artifactEvidence": {
-        "archiveSha256": "dad71f5cdad035d34068c2187bc85f18b2f9b8855d273446a835ff1baa6e210a",
-        "provenanceSha256": "e61ef444469e99002b887d7b89cf76e4537fee6095bcf663307b108ff23d44bb",
-        "registrySignatureSha256": "68b48e264f01c23a122b8da77a74544a6feee028704213e98bc708a91da1feaf",
-        "scanSha256": "d4e071c11dc14a0f94589b7fecc460693fe11754c9dae6da5538b72c2d50ba6e"
-      },
-      "registryUrl": "https://registry.npmjs.org/node-addon-api/-/node-addon-api-3.2.1.tgz",
-      "sourceReference": "git://github.com/nodejs/node-addon-api.git",
-      "sourceUrl": "https://github.com/nodejs/node-addon-api",
-      "packageAuthor": null,
-      "packageTarballScope": false,
-      "noticeDisposition": "EXTERNAL_DEPENDENCY_RECORDED_NOT_PACKED",
-      "rationale": "npm installs this authenticated component outside the owlapi tarball. Its own licence remains authoritative, while every downstream physical bundle must perform a separate distribution-scope review.",
-      "optional": false,
-      "platformSelectors": {
-        "cpu": [],
-        "libc": [],
-        "os": []
-      }
-    },
-    {
       "dependencyPath": "node_modules/make-dir",
       "artifactId": "882473932199413957489d8dfa23aa4537e0ae4f1265ce39fef894e04ba60f3a",
       "name": "make-dir",
@@ -32297,69 +32112,6 @@
       }
     },
     {
-      "dependencyPath": "node_modules/node-gyp-build",
-      "artifactId": "07538b70170a9ad3ad2c139e841927806f72b45a8808374dbc347983c94ef7ec",
-      "name": "node-gyp-build",
-      "version": "4.8.4",
-      "relationship": "EXTERNAL_RUNTIME_DEPENDENCY",
-      "lockfileDeclaredLicenseExpressions": [
-        "MIT"
-      ],
-      "tarballDeclaredLicenseExpression": "MIT",
-      "scanObservedLicenseExpressions": [
-        "MIT"
-      ],
-      "declaredLicenseExpression": "MIT",
-      "concludedLicenseExpression": "MIT",
-      "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
-      "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
-      "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
-      "licenseFilePresence": "PRESENT",
-      "inspectedFiles": [
-        {
-          "path": "package/LICENSE",
-          "kind": "LICENCE",
-          "sha256": "7b3638496004b2daed183a91c4ba45d3ef6331db6c9d0eb1dd882a505630c172",
-          "blobSha256": "7b3638496004b2daed183a91c4ba45d3ef6331db6c9d0eb1dd882a505630c172",
-          "blobPath": "blobs/sha256/7b/7b3638496004b2daed183a91c4ba45d3ef6331db6c9d0eb1dd882a505630c172"
-        },
-        {
-          "path": "package/README.md",
-          "kind": "README_ATTRIBUTION",
-          "sha256": "7e029ae991bdedf8de9d3af211cbca405ed0829b0d0b6887ecde5c4931841b21",
-          "blobSha256": "7e029ae991bdedf8de9d3af211cbca405ed0829b0d0b6887ecde5c4931841b21",
-          "blobPath": "blobs/sha256/7e/7e029ae991bdedf8de9d3af211cbca405ed0829b0d0b6887ecde5c4931841b21"
-        }
-      ],
-      "externalLicenseEvidence": [],
-      "authentication": {
-        "registrySignature": "VERIFIED",
-        "provenance": "NOT_PUBLISHED",
-        "archive": "VERIFIED",
-        "scan": "VERIFIED"
-      },
-      "artifactEvidence": {
-        "archiveSha256": "63bcb15f8eb6f00492574b9c32889c5f30f384f79ae919c1049fe570c88b61da",
-        "provenanceSha256": "5b1399452f44727d2885660c7c071dd3fbc39dd958b4e03164c4878ecd37f6a6",
-        "registrySignatureSha256": "6eaf547b97458ecb7828c6aeb88e5d43faef3f3e329e152ce216b561d2a1cf42",
-        "scanSha256": "3800038a1f3b1d50318ec7e27fc1ac7792f41cda5b594f363efbff4fb979ecf5"
-      },
-      "registryUrl": "https://registry.npmjs.org/node-gyp-build/-/node-gyp-build-4.8.4.tgz",
-      "sourceReference": "https://github.com/prebuild/node-gyp-build.git",
-      "sourceUrl": "https://github.com/prebuild/node-gyp-build",
-      "packageAuthor": "Mathias Buus (@mafintosh)",
-      "packageTarballScope": false,
-      "noticeDisposition": "EXTERNAL_DEPENDENCY_RECORDED_NOT_PACKED",
-      "rationale": "npm installs this authenticated component outside the owlapi tarball. Its own licence remains authoritative, while every downstream physical bundle must perform a separate distribution-scope review.",
-      "optional": false,
-      "platformSelectors": {
-        "cpu": [],
-        "libc": [],
-        "os": []
-      }
-    },
-    {
       "dependencyPath": "node_modules/node-gyp/node_modules/isexe",
       "artifactId": "26ed0b99ff6080f60d3ce7a266747ca8892d0b5e29bffccc1b1185495a20d25a",
       "name": "isexe",
@@ -36373,63 +36125,6 @@
       "packageTarballScope": false,
       "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
       "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
-      "optional": false,
-      "platformSelectors": {
-        "cpu": [],
-        "libc": [],
-        "os": []
-      }
-    },
-    {
-      "dependencyPath": "node_modules/readable-stream",
-      "artifactId": "55ca5eb5bd3aa743e6e0a76a8d556fdb0d0f34ed52ffd0cf810c051ace0284e7",
-      "name": "readable-stream",
-      "version": "3.6.2",
-      "relationship": "EXTERNAL_RUNTIME_DEPENDENCY",
-      "lockfileDeclaredLicenseExpressions": [
-        "MIT"
-      ],
-      "tarballDeclaredLicenseExpression": "MIT",
-      "scanObservedLicenseExpressions": [
-        "LicenseRef-scancode-dco-1.1",
-        "MIT"
-      ],
-      "declaredLicenseExpression": "MIT",
-      "concludedLicenseExpression": "MIT",
-      "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
-      "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
-      "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
-      "licenseFilePresence": "PRESENT",
-      "inspectedFiles": [
-        {
-          "path": "package/LICENSE",
-          "kind": "LICENCE",
-          "sha256": "ec62dc96da0099b87f4511736c87309335527fb7031639493e06c95728dc8c54",
-          "blobSha256": "ec62dc96da0099b87f4511736c87309335527fb7031639493e06c95728dc8c54",
-          "blobPath": "blobs/sha256/ec/ec62dc96da0099b87f4511736c87309335527fb7031639493e06c95728dc8c54"
-        }
-      ],
-      "externalLicenseEvidence": [],
-      "authentication": {
-        "registrySignature": "VERIFIED",
-        "provenance": "NOT_PUBLISHED",
-        "archive": "VERIFIED",
-        "scan": "VERIFIED"
-      },
-      "artifactEvidence": {
-        "archiveSha256": "f72cc1b3dfeb964d7ffb4e1bf91febef0310941753f7733d3c650336c89f9bbd",
-        "provenanceSha256": "b968086d6216c53bff45b9162e0a0657f9f6aacca0e76b447fc5fb45e6046e2a",
-        "registrySignatureSha256": "ce953540330865b206423d473d53b0c227ea169a866d957e8893dc224b9684a5",
-        "scanSha256": "a0bae7265cd0a46ed61b9ec2a87d379e2b7a5e69f3aac448d58c468d5aae8647"
-      },
-      "registryUrl": "https://registry.npmjs.org/readable-stream/-/readable-stream-3.6.2.tgz",
-      "sourceReference": "git://github.com/nodejs/readable-stream",
-      "sourceUrl": "https://github.com/nodejs/readable-stream",
-      "packageAuthor": null,
-      "packageTarballScope": false,
-      "noticeDisposition": "EXTERNAL_DEPENDENCY_RECORDED_NOT_PACKED",
-      "rationale": "npm installs this authenticated component outside the owlapi tarball. Its own licence remains authoritative, while every downstream physical bundle must perform a separate distribution-scope review.",
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -40934,69 +40629,6 @@
       }
     },
     {
-      "dependencyPath": "node_modules/util-deprecate",
-      "artifactId": "1b698a14cb4a972a1b6c63988af7ee089cd950ba415217ba2b40ba820d6b0ea9",
-      "name": "util-deprecate",
-      "version": "1.0.2",
-      "relationship": "EXTERNAL_RUNTIME_DEPENDENCY",
-      "lockfileDeclaredLicenseExpressions": [
-        "MIT"
-      ],
-      "tarballDeclaredLicenseExpression": "MIT",
-      "scanObservedLicenseExpressions": [
-        "MIT"
-      ],
-      "declaredLicenseExpression": "MIT",
-      "concludedLicenseExpression": "MIT",
-      "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
-      "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
-      "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
-      "licenseFilePresence": "PRESENT",
-      "inspectedFiles": [
-        {
-          "path": "package/LICENSE",
-          "kind": "LICENCE",
-          "sha256": "0154425673db15cdfa80ecba2c9b1f1a867f7197a006764712849bfc3a93cbb7",
-          "blobSha256": "0154425673db15cdfa80ecba2c9b1f1a867f7197a006764712849bfc3a93cbb7",
-          "blobPath": "blobs/sha256/01/0154425673db15cdfa80ecba2c9b1f1a867f7197a006764712849bfc3a93cbb7"
-        },
-        {
-          "path": "package/README.md",
-          "kind": "README_ATTRIBUTION",
-          "sha256": "d30a5eca847bc6edc7b9723884def8942a66f89d12a5735dc22d1ee1216ff2ea",
-          "blobSha256": "d30a5eca847bc6edc7b9723884def8942a66f89d12a5735dc22d1ee1216ff2ea",
-          "blobPath": "blobs/sha256/d3/d30a5eca847bc6edc7b9723884def8942a66f89d12a5735dc22d1ee1216ff2ea"
-        }
-      ],
-      "externalLicenseEvidence": [],
-      "authentication": {
-        "registrySignature": "VERIFIED",
-        "provenance": "NOT_PUBLISHED",
-        "archive": "VERIFIED",
-        "scan": "VERIFIED"
-      },
-      "artifactEvidence": {
-        "archiveSha256": "f0ae57959d23368104b91fead57f2c2f5c9d6869217c76a7fb940f5856d8f79e",
-        "provenanceSha256": "e88dc0ab3e167abd09355472d9b3628317635b088f597df8012cf43d6c226ac1",
-        "registrySignatureSha256": "31ddc4e2d35a6f4ed34c3eb0b9e1c1cacf138c7a0c94cdeaa2e4ca2c4b19d8da",
-        "scanSha256": "04883d9fce36a364d30a57501dddc5f8e496e7d729838d77c9865db7b74ac481"
-      },
-      "registryUrl": "https://registry.npmjs.org/util-deprecate/-/util-deprecate-1.0.2.tgz",
-      "sourceReference": "git://github.com/TooTallNate/util-deprecate.git",
-      "sourceUrl": "https://github.com/TooTallNate/util-deprecate",
-      "packageAuthor": "Nathan Rajlich <nathan@tootallnate.net> (http://n8.io/)",
-      "packageTarballScope": false,
-      "noticeDisposition": "EXTERNAL_DEPENDENCY_RECORDED_NOT_PACKED",
-      "rationale": "npm installs this authenticated component outside the owlapi tarball. Its own licence remains authoritative, while every downstream physical bundle must perform a separate distribution-scope review.",
-      "optional": false,
-      "platformSelectors": {
-        "cpu": [],
-        "libc": [],
-        "os": []
-      }
-    },
-    {
       "dependencyPath": "node_modules/v8-to-istanbul",
       "artifactId": "28f6ee9f8ecc703cd8896af366befde1376ac9f21d5aa943862c8f71a83b8073",
       "name": "v8-to-istanbul",
@@ -42256,7 +41888,7 @@
       "evidenceFiles": [
         {
           "path": "util/scancode-runtime/pyproject.toml",
-          "sha256": "de5488f1c6d40b48846b1feb566a3ac03353bc0d1958f0f2dd47c0eba3d61587"
+          "sha256": "c8140ef2d5e92b469749102a0174e089b6ac29818e8c0824f0e7445629e4ad32"
         },
         {
           "path": "util/scancode-runtime/uv.lock",
@@ -42615,7 +42247,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "55c80117946cbab4e3dbf49123280ffcc7b4c358898567c5b886dbe1eb65bb7c"
+          "sha256": "ff60e3ebda7e46b93756518af1145320aa349d8c51c84118b970e0a1c36be680"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42653,7 +42285,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "55c80117946cbab4e3dbf49123280ffcc7b4c358898567c5b886dbe1eb65bb7c"
+          "sha256": "ff60e3ebda7e46b93756518af1145320aa349d8c51c84118b970e0a1c36be680"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42691,7 +42323,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "55c80117946cbab4e3dbf49123280ffcc7b4c358898567c5b886dbe1eb65bb7c"
+          "sha256": "ff60e3ebda7e46b93756518af1145320aa349d8c51c84118b970e0a1c36be680"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42729,7 +42361,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "55c80117946cbab4e3dbf49123280ffcc7b4c358898567c5b886dbe1eb65bb7c"
+          "sha256": "ff60e3ebda7e46b93756518af1145320aa349d8c51c84118b970e0a1c36be680"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42767,7 +42399,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "55c80117946cbab4e3dbf49123280ffcc7b4c358898567c5b886dbe1eb65bb7c"
+          "sha256": "ff60e3ebda7e46b93756518af1145320aa349d8c51c84118b970e0a1c36be680"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42805,7 +42437,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "55c80117946cbab4e3dbf49123280ffcc7b4c358898567c5b886dbe1eb65bb7c"
+          "sha256": "ff60e3ebda7e46b93756518af1145320aa349d8c51c84118b970e0a1c36be680"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42843,7 +42475,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "55c80117946cbab4e3dbf49123280ffcc7b4c358898567c5b886dbe1eb65bb7c"
+          "sha256": "ff60e3ebda7e46b93756518af1145320aa349d8c51c84118b970e0a1c36be680"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42911,7 +42543,7 @@
       "evidenceFiles": [
         {
           "path": "util/scancode-runtime/pyproject.toml",
-          "sha256": "de5488f1c6d40b48846b1feb566a3ac03353bc0d1958f0f2dd47c0eba3d61587"
+          "sha256": "c8140ef2d5e92b469749102a0174e089b6ac29818e8c0824f0e7445629e4ad32"
         },
         {
           "path": "util/scancode-runtime/uv.lock",
@@ -43669,11 +43301,11 @@
         },
         {
           "path": "package.json",
-          "sha256": "e960952182abb199776feac39b4288c5d52b2e7386829b8050bd9f4727a561ba"
+          "sha256": "da56fb0d9c9905eff38a08e9b6ff697e82f895fdd62fa71f5e6ab0a9b275972e"
         },
         {
           "path": "package-lock.json",
-          "sha256": "926f1fa5bad27db1648a57fa5e6256d298a8f4c58942104484fb6d9468dfc989"
+          "sha256": "9c96be1bb85c7910201d893b38f57730d291805a31b851807c41c0797e1c0b48"
         }
       ],
       "treeEvidence": null,
@@ -43703,7 +43335,7 @@
       "evidenceFiles": [
         {
           "path": "util/scancode-runtime/pyproject.toml",
-          "sha256": "de5488f1c6d40b48846b1feb566a3ac03353bc0d1958f0f2dd47c0eba3d61587"
+          "sha256": "c8140ef2d5e92b469749102a0174e089b6ac29818e8c0824f0e7445629e4ad32"
         },
         {
           "path": "util/scancode-runtime/uv.lock",

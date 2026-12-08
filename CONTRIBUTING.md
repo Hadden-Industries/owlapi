@@ -50,8 +50,8 @@ Use `npm ci` to reproduce it and deliberately refresh the root lock only when up
 > Official support covers the maintained Node.js release lines listed in our [support matrix](docs/release/runtime-policy.json).
 > Other releases receive best-effort support.
 
-The package declares the engine admission range `>=22.0.0`.
-The maintained-family minimums of Node 22.0.0, 24.0.0 and 26.0.0 passed hosted installed-package and native-platform qualification; see the [qualification record](docs/release/node-consumer-qualification.md).
+The package declares the engine admission range `>=22.2.0`.
+The maintained-family minimums of Node 22.2.0, 24.0.0 and 26.0.0 passed hosted installed-package and native-platform qualification; see the [qualification record](docs/release/node-consumer-qualification.md).
 Every release candidate still requires qualification of its own bytes and human release acceptance.
 
 Local npm eligibility is `>=12.2.3`; producer CI, release construction, and governed qualification select exact npm 12.2.3 before project commands or cache probes.

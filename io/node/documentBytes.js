@@ -1,8 +1,8 @@
 import { PassThrough } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip, createInflateRaw } from "node:zlib";
-import lzma from "lzma-native";
 import { crc32 } from "./crc32.js";
+import { decodeXz } from "./xzDecoder.js";
 import { DocumentLoadError, ResourceLimitError } from "../errors.js";
 
 /** Count bytes at the specific resource boundary, including decoded output. */
@@ -220,9 +220,9 @@ async function readFirstZipEntry(stream, config) {
 const decoderFor = (encoding) => {
   if (encoding === "gzip") return createGunzip();
   if (encoding === "deflate") return createInflateRaw();
-  // No memory ceiling is added. The released Java XZInputStream has none.
-  if (encoding === "xz")
-    return lzma.createStream("streamDecoder", { flags: lzma.CONCATENATED });
+  // No memory ceiling is added. The released Java XZInputStream has none; the
+  // dictionary grows only with output, which the decoded-byte limit bounds.
+  if (encoding === "xz") return decodeXz;
   return undefined;
 };
 

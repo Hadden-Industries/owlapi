@@ -113,15 +113,13 @@ export async function readQualifiedZip(
     ...(names ? { expectedNames: new Set(names) } : {}),
     maximumUncompressedBytes: maximumBytes,
   };
-  // Consumer replay can run at Node 22.0.0. Canonical, cold producer
-  // admission uses native zlib and loads no installed dependencies.
-  const entries =
-    typeof zlib.crc32 === "function"
-      ? readZipArchiveFilesWith(bytes, { ...constraints, crc32: zlib.crc32 })
-      : (await import("./release-zip.mjs")).readZipArchiveFiles(
-          bytes,
-          constraints,
-        );
+  // Every supported runtime, from the Node 22.2.0 consumer floor up, has
+  // native zlib CRC32, so cold producer admission loads no installed
+  // dependencies.
+  const entries = readZipArchiveFilesWith(bytes, {
+    ...constraints,
+    crc32: zlib.crc32,
+  });
   if (names)
     assert.deepEqual(
       entries.map(({ path }) => path).sort(),

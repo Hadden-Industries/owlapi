@@ -239,10 +239,10 @@ A custom loader reporting a distinct final IRI gets both document-use checks wit
 Java JSON-LD context transport retains its own final-URL rules.
 
 The adapter implements HTTP, HTTPS and local files.
-It uses Node's native gzip and raw DEFLATE, the selected `lzma-native` binding for XZ and CRC32, and a first-entry ZIP envelope reader.
-Consumers enforcing npm's strict install-script policy must explicitly deny `lzma-native@8.0.6` in their own `allowScripts` map.
+It uses Node's native gzip, raw DEFLATE and CRC32, a project-authored XZ decoder, and a first-entry ZIP envelope reader.
+The package has no native binding or install script.
+The XZ decoder accepts LZMA2 blocks, optionally behind Delta filters, and refuses the branch-conversion filters that serve executables.
 
-The tested Windows hosts use the package's prebuilt native binding, with no install script or compiler invocation.
 It retains Java's original ontology document IRI after redirects.
 Cancellation terminates active response/decoder work. The [transport approval](profiles/java-owlapi-5.5.1/transport-decision.md) and [provider selection](profiles/java-owlapi-5.5.1/compression-provider-selection.md) define the exact host boundary and remaining qualification requirements.
 

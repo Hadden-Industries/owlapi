@@ -8,7 +8,7 @@
   "recordedOn": "2026-12-08",
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
-    "factsSha256": "3c5b3ea279d080301d027602ad22bfd79afcae31433d9d162d2a49509d39cd81",
+    "factsSha256": "3fd6ca82b1b3083dd9c77419f64cfe7f40b199f5764e93e23ef6d88f1d24f168",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
@@ -19,7 +19,7 @@
     "performedOn": "2026-12-08",
     "command": "npm audit --omit=dev --json",
     "npmVersion": "12.2.3",
-    "productionPackageCount": 22,
+    "productionPackageCount": 16,
     "vulnerabilityCounts": {
       "info": 0,
       "low": 0,
@@ -60,20 +60,6 @@
           "package-lock.json#node_modules/fsevents",
           "https://registry.npmjs.org/fsevents/2.3.3",
           "docs/implementation-plan.md §§2.45, 2.54"
-        ]
-      },
-      {
-        "name": "lzma-native",
-        "version": "8.0.6",
-        "allowed": false,
-        "dependencyScope": "PRODUCTION_NODE_XZ_DECODER",
-        "lifecycleScript": "install: node-gyp-build",
-        "requiredForBlockingWorkflows": false,
-        "rationale": "The package includes N-API prebuilds for Windows x64, Linux x64 and macOS arm64. The selected Windows decoder works with scripts disabled; the library loads the packaged binding at use time. Source compilation is not enabled. Installed supported-host qualification remains required.",
-        "evidence": [
-          "package-lock.json#node_modules/lzma-native",
-          "docs/compatibility/profiles/java-owlapi-5.5.1/compression-provider-selection.md",
-          "io/node/nodeDocumentLoader.test.js"
         ]
       }
     ]
@@ -350,56 +336,6 @@
       "declaredLicenseExpression": "MIT",
       "noticeAction": "Record the separately licensed external dependency and its inspected licence evidence in the repository third-party-material inventory; do not copy its licence into the owlapi tarball NOTICE because npm installs it separately",
       "adapterBoundary": "internal/parsing/xml/xmlParserAdapter.js and internal/storage/rdfxml/rdfXmlGraphWriter.js"
-    },
-    {
-      "name": "lzma-native",
-      "version": "8.0.6",
-      "role": "Node-only XZ decoding and bounded incremental IEEE CRC32 for ZIP integrity",
-      "standardsGrounding": [
-        "XZ file format",
-        "Released OWLAPI DocumentSources XZInputStream behavior"
-      ],
-      "conformanceEvidence": [
-        "io/node/nodeDocumentLoader.test.js",
-        "docs/compatibility/profiles/java-owlapi-5.5.1/central-observations.json",
-        "io/node/crc32.test.js",
-        "scripts/release-artifacts.test.js"
-      ],
-      "releaseAuthority": "addaleax/lzma-native maintainers",
-      "maintenanceStatus": "Selected unmodified 8.0.6 prebuilds decode concatenated streams and validate checksums. The Windows prebuild reports liblzma 5.2.3. No new memory or output default is imposed on the Java profile. Native install scripts remain denied; supported-host loading must pass installed qualification.",
-      "runtimeDependencies": [
-        "node-addon-api",
-        "node-gyp-build",
-        "readable-stream"
-      ],
-      "networkBehavior": "No ambient acquisition; the explicit Node adapter authorizes actual resources before providing bytes to the decoder.",
-      "browserCost": {
-        "disposition": "NODE_ONLY_EXCLUDED",
-        "initialStaticClosureIncluded": false,
-        "measurementReference": "scripts/reference-import-map.test.js and the browser package-entry import graph; exact installed qualification remains separately recorded.",
-        "minifiedBytes": null,
-        "gzipBytes": null,
-        "fileCount": null,
-        "comparisonContext": "This decoder is reachable only through the explicit io/node export."
-      },
-      "securityDisposition": {
-        "assessedOn": "2026-10-14",
-        "riskClass": "NODE_ONLY_COMPRESSION_DECODER",
-        "controls": [
-          "Per-access caller authorization precedes acquisition",
-          "Explicit byte limits and cancellation remain enforceable",
-          "Native input/provider boundary vectors are compared with released Java"
-        ],
-        "rationale": "Selected unmodified 8.0.6 prebuilds decode concatenated streams and validate checksums. The Windows prebuild reports liblzma 5.2.3. No new memory or output default is imposed on the Java profile. Native install scripts remain denied; supported-host loading must pass installed qualification.",
-        "evidence": [
-          "io/node/nodeDocumentLoader.test.js",
-          "docs/compatibility/profiles/java-owlapi-5.5.1/compression-provider-selection.md",
-          "docs/provenance/npm-package-evidence.json"
-        ]
-      },
-      "declaredLicenseExpression": "MIT",
-      "noticeAction": "Retain authenticated npm license evidence in the dependency corpus. The package is installed separately and retains its own notices.",
-      "adapterBoundary": "io/node/documentBytes.js"
     }
   ],
   "bundledComponents": [

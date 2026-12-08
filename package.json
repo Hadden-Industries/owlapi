@@ -79,7 +79,7 @@
   ],
   "sideEffects": false,
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=22.2.0"
   },
   "devEngines": {
     "runtime": {
@@ -95,8 +95,7 @@
   },
   "allowScripts": {
     "@parcel/watcher@2.6.0": false,
-    "fsevents@2.3.3": false,
-    "lzma-native@8.0.6": false
+    "fsevents@2.3.3": false
   },
   "browserslist": "baseline widely available",
   "scripts": {
@@ -175,7 +174,6 @@
     "@rdfjs/data-model": "2.1.2",
     "@rdfjs/dataset": "2.0.3",
     "@xmldom/xmldom": "0.9.12",
-    "lzma-native": "8.0.6",
     "n3": "2.13.12"
   },
   "devDependencies": {

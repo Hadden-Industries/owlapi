@@ -141,12 +141,11 @@ Recovery temporarily retains frozen and downloaded bytes, so temporary storage m
 The action runs on GitHub's Node 24 action runtime and uses its current-run runtime authorization.
 It does not request repository write permission or enable cross-run SDK selection.
 The protected publisher executes the same bundle from its `approval-tools` checkout without installing the application's dependency graph.
-Consumer dependencies, exports and the Node 22.0.0 floor are unchanged.
+Consumer dependencies, exports and the Node floor are unchanged.
 
 ZIP parsing has one owner, `scripts/release-zip-core.mjs`.
-The existing compatible wrapper still supplies the bounded `lzma-native` checksum provider.
-The isolated Node 24 action supplies Node's built-in CRC32 instead, so its bundle needs no native add-on.
-These provider choices belong to their different runtime boundaries; they share the same archive-validation algorithm.
+The repository's wrapper and the isolated Node 24 action both use Node's built-in CRC32, so neither needs a native add-on.
+They share the same archive-validation algorithm.
 
 The SDK and Actions core dependencies have an exact isolated lock under `tooling/artifact-transport`.
 The build reuses the repository's Vite toolchain; an offline comparison proved that Vite and ncc could load the SDK, so no second bundler dependency was adopted.

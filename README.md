@@ -130,9 +130,9 @@ See the exact return types and qualifications in [the API reference](./API.md).
 <!-- runtime-policy:start -->
 
 Use Node.js 22 or newer.
-The package declares the engine admission range `>=22.0.0`.
+The package declares the engine admission range `>=22.2.0`.
 
-Official support starts at Node.js 22.0.0, 24.0.0 and 26.0.0 in the maintained release lines.
+Official support starts at Node.js 22.2.0, 24.0.0 and 26.0.0 in the maintained release lines.
 Other release lines receive best-effort support.
 
 <!-- runtime-policy:end -->

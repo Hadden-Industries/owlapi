@@ -10,7 +10,7 @@
     "docs/provenance/npm-package-evidence.schema.json": "c6819103421ce567ea42054882675d5bec427c1cb75de4eeae6bd6497b06239e",
     ".github/actions/retain-artifact/action.yml": "a5e7adc8efa443f8438409068d889ff0e0de3f1245872115a59ffea4c72734f9",
     ".github/actions/collect-artifacts/action.yml": "a9cf39f65db3adadbb9c6fce40717e97df0753deda9273e4964156a81d77ea66",
-    "package-lock.json": "926f1fa5bad27db1648a57fa5e6256d298a8f4c58942104484fb6d9468dfc989",
+    "package-lock.json": "9c96be1bb85c7910201d893b38f57730d291805a31b851807c41c0797e1c0b48",
     "scripts/release-zip-core.mjs": "c776a557d26bb7c40612528fe24c7c1906d25eb7824c1feb3e1205c12b53412d",
     "scripts/build-artifact-action.mjs": "c8e790a10026d0e1ac8374cba97e8399baf9f45b79af9f028291e7fd3d3e2eee",
     "scripts/artifact-tool-evidence.mjs": "a206d0a50274f927aeb00e072480e1a5425fb2eefc1b401eae87e4786ffefb77",
