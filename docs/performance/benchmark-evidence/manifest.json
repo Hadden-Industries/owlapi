@@ -386,8 +386,12 @@
     },
     {
       "path": "diagnostics/q9-model-build-U8oCdQ/variants.mjs",
-      "byteLength": 709,
-      "sha256": "c5f1989cf147141793f8c686cbf3a405271db61dd1747ba152cfe0453a7ed9b5"
+      "byteLength": 883,
+      "sha256": "64452e3d8193aa5d50b47c44d44f756154916df7d4729199763dc0dfeb0a9895",
+      "source": {
+        "byteLength": 709,
+        "sha256": "c5f1989cf147141793f8c686cbf3a405271db61dd1747ba152cfe0453a7ed9b5"
+      }
     },
     {
       "path": "diagnostics/rdfxml-follow-on-20261207/ab-run.mjs",

@@ -144,6 +144,7 @@ test("the classification verifier acknowledges the exact finalized support uploa
   };
   expect(classificationSupportArtifactNotice(env)).toBe(
     "::notice file=.github/workflows/release-classification.yml,line=1,title=owlapi-support-classification-artifact-v1::" +
+      // json-identity-contract: bytes; owner: classification support artifact notice; reason: The workflow notice carries this exact serialization.
       JSON.stringify({
         role: "support-designation",
         runId: 72,
