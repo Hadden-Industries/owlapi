@@ -175,7 +175,8 @@ The parser departs from N3.js only where N3.js did not follow the RDF 1.2 gramma
 - dot segments above the root of a base without an authority keep the scheme, which N3.js dropped.
 
 No local document is affected.
-The five TriG evaluation cases excluded for an N3.js gap pass with both parsers; reclassifying them is a separate change.
+The five RDF 1.2 TriG reifier and annotation evaluation cases that were excluded for an N3.js gap pass with both parsers, and a following commit made them required, so all 418 TriG cases are.
+That commit also gave the conformance fixture generators the repository's json-quality limits, without which the shared classification manifest no longer formatted.
 `n3` stays a runtime dependency for the Turtle storer, and the parser's tests keep it as their oracle.
 
 ### Later candidates

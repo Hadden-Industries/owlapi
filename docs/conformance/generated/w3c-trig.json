@@ -1,11 +1,9 @@
 {
   "counts": {
     "evaluation": 169,
-    "excluded": 5,
     "negativeSyntax": 126,
     "positiveSyntax": 123,
-    "required": 413,
-    "source": 418
+    "required": 418
   },
   "generatedBy": "util/generate-w3c-trig-fixtures.mjs",
   "manifests": {
@@ -15041,9 +15039,7 @@
     {
       "action": "trig12-eval-rt-07.trig",
       "baseIRI": "https://w3c.github.io/rdf-tests/rdf/rdf12/rdf-trig/eval/trig12-eval-rt-07.trig",
-      "classification": "EXCLUDED_WITH_REASON",
-      "exclusionReason": "N3.js 2.3.0 does not yet reproduce the pinned RDF 1.2 TriG reifier/annotation evaluation result; the case remains inventoried for dependency replacement or an upstream fix.",
-      "reasonCategory": "N3JS_RDF12_TRIG_EVALUATION_GAP",
+      "classification": "REQUIRED",
       "id": "trig12-rt-07",
       "source": "PREFIX : <http://example/>\n\n<< :s :p :o ~ >> :q :z .\n",
       "suite": "rdf12Eval",
@@ -15103,9 +15099,7 @@
     {
       "action": "trig12-eval-rt-08.trig",
       "baseIRI": "https://w3c.github.io/rdf-tests/rdf/rdf12/rdf-trig/eval/trig12-eval-rt-08.trig",
-      "classification": "EXCLUDED_WITH_REASON",
-      "exclusionReason": "N3.js 2.3.0 does not yet reproduce the pinned RDF 1.2 TriG reifier/annotation evaluation result; the case remains inventoried for dependency replacement or an upstream fix.",
-      "reasonCategory": "N3JS_RDF12_TRIG_EVALUATION_GAP",
+      "classification": "REQUIRED",
       "id": "trig12-rt-08",
       "source": "PREFIX : <http://example/>\n\n:a :q << :s :p :o ~ >> .\n",
       "suite": "rdf12Eval",
@@ -15613,9 +15607,7 @@
     {
       "action": "trig12-eval-annotation-03.trig",
       "baseIRI": "https://w3c.github.io/rdf-tests/rdf/rdf12/rdf-trig/eval/trig12-eval-annotation-03.trig",
-      "classification": "EXCLUDED_WITH_REASON",
-      "exclusionReason": "N3.js 2.3.0 does not yet reproduce the pinned RDF 1.2 TriG reifier/annotation evaluation result; the case remains inventoried for dependency replacement or an upstream fix.",
-      "reasonCategory": "N3JS_RDF12_TRIG_EVALUATION_GAP",
+      "classification": "REQUIRED",
       "id": "trig12-annotation-03",
       "source": "PREFIX : <http://example/>\n\n:G {\n  :s :p :o {| :a :b |};\n      :p2 :o2 {| :a2 :b2 |},\n          :o3 {| :a3 :b3 |}.\n}\n",
       "suite": "rdf12Eval",
@@ -15831,9 +15823,7 @@
     {
       "action": "trig12-eval-annotation-04.trig",
       "baseIRI": "https://w3c.github.io/rdf-tests/rdf/rdf12/rdf-trig/eval/trig12-eval-annotation-04.trig",
-      "classification": "EXCLUDED_WITH_REASON",
-      "exclusionReason": "N3.js 2.3.0 does not yet reproduce the pinned RDF 1.2 TriG reifier/annotation evaluation result; the case remains inventoried for dependency replacement or an upstream fix.",
-      "reasonCategory": "N3JS_RDF12_TRIG_EVALUATION_GAP",
+      "classification": "REQUIRED",
       "id": "trig12-annotation-04",
       "source": "PREFIX : <http://example/>\n\n:G {:s :p :o {| :a :b {| :a2 :b2 |} |}.}\n",
       "suite": "rdf12Eval",
@@ -16351,9 +16341,7 @@
     {
       "action": "trig12-eval-annotation-09.trig",
       "baseIRI": "https://w3c.github.io/rdf-tests/rdf/rdf12/rdf-trig/eval/trig12-eval-annotation-09.trig",
-      "classification": "EXCLUDED_WITH_REASON",
-      "exclusionReason": "N3.js 2.3.0 does not yet reproduce the pinned RDF 1.2 TriG reifier/annotation evaluation result; the case remains inventoried for dependency replacement or an upstream fix.",
-      "reasonCategory": "N3JS_RDF12_TRIG_EVALUATION_GAP",
+      "classification": "REQUIRED",
       "id": "trig12-annotation-09",
       "source": "PREFIX : <http://example/>\n\n:G {:s :p :o ~ :i1 ~:i2 {| :r :z |} .}\n",
       "suite": "rdf12Eval",

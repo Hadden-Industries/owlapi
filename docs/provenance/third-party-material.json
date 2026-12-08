@@ -25,7 +25,7 @@
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
     "digestAlgorithm": "sha256-sorted-json-v1",
-    "factsSha256": "7864c222bb9254e7bd4b0a95b8f7881d722d4febfc2ba7f3e1346b7f989e620b",
+    "factsSha256": "76ca1e83b31e6bc2d9d7ec238ce88ecc00fa0a228e3a2aa8e1914e0c4827494e",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
@@ -41965,7 +41965,7 @@
       "treeEvidence": {
         "root": "docs/conformance/generated",
         "fileCount": 7,
-        "manifestSha256": "e07a319b70d03f58fca8fd3493518882bbdbd025845fbad25b2373a18ecd0bfe"
+        "manifestSha256": "87d5dc100f1fa65c0c35fc1a3e1f65d82a50d378a8c57359b1d9e638faec63c5"
       },
       "attributionText": [
         "Generated manifests preserve upstream test identities and add project-owned classifications, exclusions, and execution metadata."

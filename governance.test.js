@@ -3669,12 +3669,8 @@ the package licence replaces those terms.
     const triGRequired = triGManifest.entries.filter(
       ({ classification }) => classification === "REQUIRED",
     );
-    const triGExcluded = triGManifest.entries.filter(
-      ({ classification }) => classification === "EXCLUDED_WITH_REASON",
-    );
     expect(triGManifest).toMatchObject({
       evaluationTestCount: 169,
-      excludedTestCount: 5,
       manifestEntryCount: 418,
       manifestEntryCounts: { rdf11: 357, rdf12Eval: 26, rdf12Syntax: 35 },
       manifestSha256: {
@@ -3687,30 +3683,38 @@ the package licence replaces those terms.
       },
       negativeSyntaxTestCount: 126,
       positiveSyntaxTestCount: 123,
-      requiredTestCount: 413,
+      requiredTestCount: 418,
       runner: "internal/parsing/trig/trig.conformance.test.js",
       sourceTestCount: 418,
     });
+    expect(triGManifest).not.toHaveProperty("excludedTestCount");
+    expect(triGManifest).not.toHaveProperty("excludedReasonCategories");
     expect(triGManifest.entries).toHaveLength(418);
-    expect(triGRequired).toHaveLength(413);
-    expect(triGExcluded).toHaveLength(5);
+    expect(triGRequired).toHaveLength(418);
+    // The RDF 1.2 reifier and annotation evaluations that N3.js missed have
+    // been required since the first-party parser replaced it.
     expect(
-      triGExcluded.map(({ id, sourceManifest }) => `${sourceManifest}:${id}`),
+      triGRequired
+        .filter(
+          ({ id, sourceManifest, testType }) =>
+            sourceManifest === "rdf12Eval" &&
+            testType === "EVALUATION" &&
+            [
+              "trig12-rt-07",
+              "trig12-rt-08",
+              "trig12-annotation-03",
+              "trig12-annotation-04",
+              "trig12-annotation-09",
+            ].includes(id),
+        )
+        .map(({ id }) => id),
     ).toEqual([
-      "rdf12Eval:trig12-rt-07",
-      "rdf12Eval:trig12-rt-08",
-      "rdf12Eval:trig12-annotation-03",
-      "rdf12Eval:trig12-annotation-04",
-      "rdf12Eval:trig12-annotation-09",
+      "trig12-rt-07",
+      "trig12-rt-08",
+      "trig12-annotation-03",
+      "trig12-annotation-04",
+      "trig12-annotation-09",
     ]);
-    expect(
-      triGExcluded.every(
-        ({ reasonCategory, sourceManifest, testType }) =>
-          reasonCategory === "N3JS_RDF12_TRIG_EVALUATION_GAP" &&
-          sourceManifest === "rdf12Eval" &&
-          testType === "EVALUATION",
-      ),
-    ).toBe(true);
     for (const artifact of triGManifest.localManifestArtifacts) {
       expect(existsSync(new URL(`./${artifact}`, import.meta.url))).toBe(true);
     }

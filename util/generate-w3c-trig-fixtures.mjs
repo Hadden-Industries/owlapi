@@ -24,18 +24,6 @@ const FIXTURE_URL = new URL(
   "../docs/conformance/generated/w3c-trig.json",
   import.meta.url,
 );
-const N3JS_RDF12_EVALUATION_GAPS = new Set([
-  // Keep this list exact: every entry was rerun after the N3.js 2.3.0 update,
-  // and all other formerly excluded RDF 1.2 evaluation cases now pass.
-  "rdf12Eval:trig12-rt-07",
-  "rdf12Eval:trig12-rt-08",
-  "rdf12Eval:trig12-annotation-03",
-  "rdf12Eval:trig12-annotation-04",
-  "rdf12Eval:trig12-annotation-09",
-]);
-const RDF12_GAP_REASON =
-  "N3.js 2.3.0 does not yet reproduce the pinned RDF 1.2 TriG reifier/annotation evaluation result; the case remains inventoried for dependency replacement or an upstream fix.";
-
 const inputUrl = process.argv[2]
   ? pathToFileURL(`${resolve(process.argv[2])}${sep}`)
   : DEFAULT_INPUT_URL;
@@ -178,19 +166,12 @@ for (const suite of suites) {
       actionTerm.value,
       REVISION,
     );
-    const classification = N3JS_RDF12_EVALUATION_GAPS.has(`${suite.key}:${id}`)
-      ? "EXCLUDED_WITH_REASON"
-      : "REQUIRED";
+    // Every pinned case is required, including the RDF 1.2 reifier and
+    // annotation evaluations that N3.js missed before the first-party parser.
     const test = {
       action,
       baseIRI: actionTerm.value,
-      classification,
-      ...(classification === "REQUIRED"
-        ? {}
-        : {
-            exclusionReason: RDF12_GAP_REASON,
-            reasonCategory: "N3JS_RDF12_TRIG_EVALUATION_GAP",
-          }),
+      classification: "REQUIRED",
       id,
       source,
       suite: suite.key,
@@ -240,22 +221,15 @@ for (const test of tests) {
 const count = (type) => tests.filter((test) => test.type === type).length;
 const counts = {
   evaluation: count("EVALUATION"),
-  excluded: tests.filter(
-    ({ classification }) => classification === "EXCLUDED_WITH_REASON",
-  ).length,
   negativeSyntax: count("NEGATIVE_SYNTAX"),
   positiveSyntax: count("POSITIVE_SYNTAX"),
-  required: tests.filter(({ classification }) => classification === "REQUIRED")
-    .length,
-  source: tests.length,
+  required: tests.length,
 };
 if (
   counts.evaluation !== 169 ||
-  counts.excluded !== 5 ||
   counts.negativeSyntax !== 126 ||
   counts.positiveSyntax !== 123 ||
-  counts.required !== 413 ||
-  counts.source !== 418
+  counts.required !== 418
 ) {
   throw new Error(
     `Unexpected classified W3C TriG counts: ${JSON.stringify(counts)}`,
@@ -270,27 +244,20 @@ if (!classification) {
   throw new Error("Missing w3c-rdf-tests.trig classification manifest");
 }
 Object.assign(classification, {
-  entries: tests.map(
-    ({ action, classification, id, reasonCategory, result, suite, type }) => ({
-      action,
-      classification,
-      id,
-      ...(reasonCategory === undefined ? {} : { reasonCategory }),
-      ...(result === undefined ? {} : { result }),
-      sourceManifest: suite,
-      testType: type,
-    }),
-  ),
+  entries: tests.map(({ action, classification, id, result, suite, type }) => ({
+    action,
+    classification,
+    id,
+    ...(result === undefined ? {} : { result }),
+    sourceManifest: suite,
+    testType: type,
+  })),
   evaluationTestCount: counts.evaluation,
-  excludedReasonCategories: {
-    N3JS_RDF12_TRIG_EVALUATION_GAP: RDF12_GAP_REASON,
-  },
-  excludedTestCount: counts.excluded,
   localManifestArtifacts: suites.map(
     ({ manifestPath }) =>
       `docs/conformance/upstream/w3c-rdf-tests/${manifestPath}`,
   ),
-  manifestEntryCount: counts.source,
+  manifestEntryCount: counts.required,
   manifestEntryCounts,
   manifestSha256: manifestHashes,
   negativeSyntaxTestCount: counts.negativeSyntax,
@@ -302,7 +269,7 @@ Object.assign(classification, {
     "Every RDF 1.1 and RDF 1.2 evaluation case must produce a canonical RDF/JS dataset graph-isomorphic to its N-Quads result; every positive-syntax case must parse at the exact TriG syntax seam; every negative-syntax case must reject before graph selection or RDF-to-OWL reconstruction.",
   runnerScope:
     "Exercise the exact-format TriG syntax-to-RDF/JS boundary independently for the pinned RDF 1.1 manifest and RDF 1.2 syntax and evaluation manifests; OWL reconstruction remains separately governed by the shared RDF-to-OWL translator.",
-  sourceTestCount: counts.source,
+  sourceTestCount: counts.required,
 });
 
 await writeFile(CLASSIFICATIONS_URL, await formatJson(classifications), "utf8");
@@ -320,5 +287,5 @@ await writeFile(
 );
 
 process.stdout.write(
-  `Generated ${counts.source} W3C TriG fixtures (${counts.required} required, ${counts.excluded} excluded with reason).\n`,
+  `Generated ${counts.required} W3C TriG fixtures (${counts.evaluation} evaluation, ${counts.positiveSyntax} positive syntax, ${counts.negativeSyntax} negative syntax).\n`,
 );

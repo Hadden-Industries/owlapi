@@ -74,17 +74,13 @@
         ],
         "generatedArtifact": "docs/conformance/generated/w3c-trig.json",
         "runner": "internal/parsing/trig/trig.conformance.test.js",
-        "sourceCounts": {
+        "requiredCounts": {
           "evaluation": 169,
           "positiveSyntax": 123,
           "negativeSyntax": 126,
           "total": 418
         },
-        "classificationCounts": {
-          "required": 413,
-          "excludedWithReason": 5
-        },
-        "executionResult": "413/413 REQUIRED upstream entries passed; five RDF 1.2 reifier/annotation evaluation cases remain individually EXCLUDED_WITH_REASON for the recorded N3.js 2.3.0 dependency gap"
+        "executionResult": "418/418 REQUIRED upstream entries passed, including the five RDF 1.2 reifier/annotation evaluation cases that were excluded for an N3.js gap until the first-party parser replaced it"
       }
     },
     {
