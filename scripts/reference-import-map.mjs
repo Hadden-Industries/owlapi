@@ -51,13 +51,9 @@ const XML_ADAPTER_URL_SUFFIX = "/internal/parsing/xml/xmlParserAdapter.js";
 const XML_LITERAL_VALIDATOR_URL_SUFFIX =
   "/internal/storage/rdfxml/xmlLiteralValidation.js";
 const RDF_XML_FORMAT_URL_SUFFIX = "/formats/rdfXMLDocumentFormat.js";
+// The package ships its own JSON-LD provider build; no package module may
+// import the npm jsonld package, which is only a development dependency.
 const JSON_LD_SPECIFIER = "jsonld";
-const jsonLdVersion = repositoryManifest.dependencies?.[JSON_LD_SPECIFIER];
-if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u.test(jsonLdVersion ?? "")) {
-  throw new Error(
-    "Reference import-map generation requires an exact jsonld dependency version",
-  );
-}
 
 export const excludeNodeXmlParserFallback = (specifier, parentUrl) => {
   if (specifier !== XML_DOM_PACKAGE) return false;
