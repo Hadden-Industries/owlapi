@@ -194,8 +194,7 @@ GAZ's verified Zenodo archive declares `http://purl.obolibrary.org/obo/TEMP` in 
 The shared client identifies the project to publishers.
 Zenodo serves GAZ from its fixed file endpoint, which accepts a generic file request.
 Preparation verifies all 1,308,877,129 bytes against the original SHA-256 before admitting the download for offline replay.
-[Zenodo client identification](https://developers.zenodo.org/#user-agent) · [GAZ release](https://zenodo.org/records/18247183)
-The OGG publisher's merged OWL download still returns HTTP 404.
+[Zenodo client identification](https://developers.zenodo.org/#user-agent) · [GAZ release](https://zenodo.org/records/18247183) The OGG publisher's merged OWL download still returns HTTP 404.
 
 Use `--suite ogg-archive --profile java-owlapi-5.5.1 --imports mapped` to compare the archived OGG base, worm and fruit-fly source documents.
 Each case pins the OGG file and its own NCBI Taxonomy import from [SourceForge revision 67](https://sourceforge.net/p/ogg/code/67/tree/trunk/src/ontology/).
@@ -392,11 +391,8 @@ The remaining resource-contract observation holds the suite open.
 The `reference-selected-api` suite uses the 15 original selected-API observations.
 [Linux reference capture](../../docs/development/java-toolchain/temurin-25.0.5-linux-x64-behavior.json) · [Native oracle issue](https://github.com/owlcs/owlapi/issues/1187)
 
-The `java-owlapi-5.5.1` behavior work uses the released `f760b3a4` authority,
-Central/source paired captures and the current
-[provenance manifest](../../docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json).
-The [profile evidence README](../../docs/compatibility/profiles/java-owlapi-5.5.1/README.md)
-owns replay instructions and qualification status.
+The `java-owlapi-5.5.1` behavior work uses the released `f760b3a4` authority, Central/source paired captures and the current [provenance manifest](../../docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json).
+The [profile evidence README](../../docs/compatibility/profiles/java-owlapi-5.5.1/README.md) owns replay instructions and qualification status.
 Historical harness sections below keep their original pins; they do not qualify the new behavior profile.
 
 ## Earlier harness authority
@@ -451,7 +447,8 @@ Synthetic integrity fixtures in the module's unit tests are not native graph or 
 This directory is development/test tooling only.
 It is never imported by the package production graph, bundled into WebVOWL, or shipped as an `owlapi` runtime dependency.
 
-`GenerateStructuralSnapshot.java` loads one ontology through the pinned Java OWLAPI revision and emits a project-owned JSON snapshot containing ontology ID, imports, ontology annotations, axiom counts/canonical strings, and direct signature categories. Java output is behavioral evidence; production JavaScript is implemented from normative/public specifications and must not be translated from Java implementation control flow.
+`GenerateStructuralSnapshot.java` loads one ontology through the pinned Java OWLAPI revision and emits a project-owned JSON snapshot containing ontology ID, imports, ontology annotations, axiom counts/canonical strings, and direct signature categories.
+Java output is behavioral evidence; production JavaScript is implemented from normative/public specifications and must not be translated from Java implementation control flow.
 
 ## Pinned oracle
 

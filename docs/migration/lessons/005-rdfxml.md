@@ -10,7 +10,8 @@
 
 ## Implemented scope
 
-Phase 6 registers RDF/XML as the first production RDF syntax. The descriptor performs bounded tri-state detection; the private syntax adapter conditionally loads pinned `rdfxml-streaming-parser` 3.2.0 and emits only project-normalized RDF/JS quads; the parser composes that dataset with the single Phase 5 `RdfToOwlTranslator`; and the manager publishes the result transactionally.
+Phase 6 registers RDF/XML as the first production RDF syntax.
+The descriptor performs bounded tri-state detection; the private syntax adapter conditionally loads pinned `rdfxml-streaming-parser` 3.2.0 and emits only project-normalized RDF/JS quads; the parser composes that dataset with the single Phase 5 `RdfToOwlTranslator`; and the manager publishes the result transactionally.
 
 The adapter owns only concrete-syntax responsibilities: XML security and structure checks, node-element root normalization, source/document IRI handling, Unicode-safe chunking and backpressure, dependency error mapping, RDF/JS normalization, limits, cancellation, timeout, and the RDF/XML-defined canonical lexical form of `rdf:XMLLiteral`.
 It contains no declaration, class-expression, axiom, RDF-list, or OWL compatibility mapping rule.
@@ -98,7 +99,8 @@ Each scheduled delay is capped at the host timer maximum and re-armed while time
 The dependency supplied a valid XMLLiteral value for most inputs but retained all in-scope namespaces where the W3C cases require exclusive XML canonicalization.
 The project therefore classifies `rdf:parseType="Literal"` nodes from the source and replaces only those emitted literal lexical forms.
 Explicit `rdf:datatype` XMLLiteral values are preserved byte-for-byte because RDF/XML does not grant the same parseType canonicalization authority there.
-Non-reserved `rdf:parseType` values are normalized to Literal behavior before the dependency sees them, as RDF/XML requires. The source/DOM pairing rewrites only genuine RDF syntax attributes and cannot alter `parseType`-looking markup inside an XML literal.
+Non-reserved `rdf:parseType` values are normalized to Literal behavior before the dependency sees them, as RDF/XML requires.
+The source/DOM pairing rewrites only genuine RDF syntax attributes and cannot alter `parseType`-looking markup inside an XML literal.
 Optional `rdf:RDF` recognition likewise compares the XML-expanded namespace value, including valid character references rather than the raw attribute spelling.
 
 Resource accounting covers the complete normalized RDF term.
@@ -117,7 +119,8 @@ This is the first concrete proof that the Phase 5 semantic seam is deep enough t
 
 ### `M6-009` and `M6-010` - replacement and lazy loading are measurable
 
-The adapter accepts an injected implementation loader in tests, immediately normalizes all returned quads to project RDF/JS terms, and maps dependency failures to canonical errors. The manager registry constructs the parser only after RDF/XML selection, and the adapter then conditionally loads the third-party implementation.
+The adapter accepts an injected implementation loader in tests, immediately normalizes all returned quads to project RDF/JS terms, and maps dependency failures to canonical errors.
+The manager registry constructs the parser only after RDF/XML selection, and the adapter then conditionally loads the third-party implementation.
 The browser build confirms that this dependency is absent from the initial graph and isolated in one 163,163-byte minified lazy graph; the Node-only DOM fallback is absent.
 
 ### `M6-011` and `M6-012` - compare like with like

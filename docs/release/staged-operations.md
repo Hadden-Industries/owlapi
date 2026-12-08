@@ -158,7 +158,8 @@ No staged release claim follows from these historical observations.
 Before enabling a successor, reconcile prior operations and read back package settings.
 Bind stage-only npm OIDC to `stage-release.yml` / `npm-release`, and tag administration to `release-labels.yml` / `npm-tags`.
 Require owner approval on protected main.
-Disable direct publishing and retire the alpha/rc.3 credentials and provider bindings after reconciliation. Apply separate creation and immutable update/deletion rules to `refs/tags/owlapi-release-history/*`.
+Disable direct publishing and retire the alpha/rc.3 credentials and provider bindings after reconciliation.
+Apply separate creation and immutable update/deletion rules to `refs/tags/owlapi-release-history/*`.
 Qualify one deliberate PR, the main observer and manual full dispatch, an installed-only diagnostic, and a qualification-only release on GitHub.
 Check the native job roster for each route.
 A reuse hit should skip the product rebuild and matrix and complete the release-only gates.

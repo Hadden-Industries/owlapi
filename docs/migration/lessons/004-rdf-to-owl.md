@@ -26,7 +26,8 @@ The completed scope includes:
 
 The offline W3C fixture generator uses the already pinned `rdfxml-streaming-parser` only to materialize immutable RDF/JS fixture data from embedded RDF/XML in the pinned upstream manifest.
 The conformance runner itself constructs `DatasetCore` values from that data and never calls an RDF syntax parser.
-No RDF/XML descriptor, manager registration, adapter, stream type, or syntax-specific rule entered production in Phase 5. No dependency version, lockfile, build/test/lint configuration, resource ceiling, expected-difference rule, public manager contract, or phase order changed.
+No RDF/XML descriptor, manager registration, adapter, stream type, or syntax-specific rule entered production in Phase 5.
+No dependency version, lockfile, build/test/lint configuration, resource ceiling, expected-difference rule, public manager contract, or phase order changed.
 
 ## Assumptions entering the phase
 
@@ -109,7 +110,8 @@ The measured lockfile SHA-256 is `dbf218f2d46d6f9d9aac0a5727afe5a1efe2fb4a349bd6
 | 25,000-item RDF list / 50,002 quads |       1,320.91 |                  273,877,992 |
 | 256-level expression / 257 quads    |          21.54 |                   44,263,032 |
 
-Remeasuring all accepted Functional, Manchester and OWL/XML signals produced no positive wall-time change and a maximum positive peak-heap-delta change of +10.05%, below the unchanged 20% threshold. Vite 8/Oxc browser production measurements are 2,581 minified / 828 gzip bytes for `@rdfjs/data-model`, 4,296 minified / 1,611 gzip bytes for `@rdfjs/dataset`, and 6,885 minified / 2,208 gzip bytes combined.
+Remeasuring all accepted Functional, Manchester and OWL/XML signals produced no positive wall-time change and a maximum positive peak-heap-delta change of +10.05%, below the unchanged 20% threshold.
+Vite 8/Oxc browser production measurements are 2,581 minified / 828 gzip bytes for `@rdfjs/data-model`, 4,296 minified / 1,611 gzip bytes for `@rdfjs/dataset`, and 6,885 minified / 2,208 gzip bytes combined.
 No resource budget or performance threshold changed.
 
 ## Failed approaches and best-supported causes

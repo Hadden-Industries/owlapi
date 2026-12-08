@@ -68,7 +68,8 @@ The accepted production build and static closure traversal instead prove that th
 
 The required Phase 18 checkpoint now exists at `b5902e98da94a1ed99da174acea906aa42f9a46b`.
 Phase 19 may therefore extract the canonical package repository, establish the registry-governed public surface, and publish the retained alpha artefact.
-Packaging must expose the accepted structural capability surface without recreating a compatibility shim around any deleted WebVOWL parser, RDF/XML bridge, converter or exporter. Phase 20, not Phase 19, owns production-recommended initial-development `0.1.0` qualification/publication and the final exact-registry WebVOWL verification.
+Packaging must expose the accepted structural capability surface without recreating a compatibility shim around any deleted WebVOWL parser, RDF/XML bridge, converter or exporter.
+Phase 20, not Phase 19, owns production-recommended initial-development `0.1.0` qualification/publication and the final exact-registry WebVOWL verification.
 
 ## Unresolved questions
 

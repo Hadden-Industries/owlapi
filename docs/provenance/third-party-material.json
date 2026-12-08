@@ -16,16 +16,16 @@
     "version": "0.1.0",
     "lockfile": "package-lock.json",
     "lockfileVersion": 4,
-    "lockfileSha256": "9c96be1bb85c7910201d893b38f57730d291805a31b851807c41c0797e1c0b48",
+    "lockfileSha256": "d6da11ef16653c7e5bf4e5acd1b6150ca7227ee004ce37cfc60176b5716322bb",
     "evidenceManifest": "docs/provenance/npm-package-evidence.json",
-    "evidenceManifestSha256": "c258975f4a17b642bb1fac758a6eaf5a74bf15aafc4c73b2e1aa2775c04ca220",
-    "evidenceCorpusRoot": "d2fd85fb6fd78a614fe9c6d142b0352fdf685dcf3cf71792f22118098378d745",
+    "evidenceManifestSha256": "a7de237618b242f1b1507eb98944f512c812aeade04e2fb379b9af7f93ccfdde",
+    "evidenceCorpusRoot": "01688e51fb7ce0fbbee7880afe19e36102d57d3da8a1b47685539043dc062a7a",
     "tarballDependenciesBundled": false
   },
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
     "digestAlgorithm": "sha256-sorted-json-v1",
-    "factsSha256": "08588165cb2118765097cd1948053f441f7f1e7ae850dac7d7ecb67b622a888b",
+    "factsSha256": "7864c222bb9254e7bd4b0a95b8f7881d722d4febfc2ba7f3e1346b7f989e620b",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
@@ -42,7 +42,7 @@
     "provenanceNotPublishedArtifactCount": 467,
     "scanVerifiedArtifactCount": 668,
     "evidenceBlobCount": 3293,
-    "evidenceRetainedBytes": 74143364,
+    "evidenceRetainedBytes": 74143453,
     "inspectedLicenceFileCount": 654,
     "inspectedNoticeFileCount": 338,
     "productionInspectedLicenceFileCount": 15,
@@ -4383,9 +4383,9 @@
     },
     {
       "dependencyPath": "node_modules/@hadden-industries/markdown-quality",
-      "artifactId": "11b22267ef52d00358396c90ef03459dad7a213d00ecc10972793f73cc3be86b",
+      "artifactId": "6d65a658b4fe4830da1e7d1ec310bcc1bf144d17c5279e8102bb7d9870e4e7f3",
       "name": "@hadden-industries/markdown-quality",
-      "version": "4.0.0",
+      "version": "4.0.1",
       "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "AGPL-3.0-only"
@@ -4435,16 +4435,16 @@
         {
           "path": "package/README.md",
           "kind": "README_ATTRIBUTION",
-          "sha256": "2266d639e763ab9dfa7726f225ca86dbe49d5df2372b74b6c3a297708fd9100a",
-          "blobSha256": "2266d639e763ab9dfa7726f225ca86dbe49d5df2372b74b6c3a297708fd9100a",
-          "blobPath": "blobs/sha256/22/2266d639e763ab9dfa7726f225ca86dbe49d5df2372b74b6c3a297708fd9100a"
+          "sha256": "db387103ecb6fd43279fbb708e7d36f4d8cefff46b3ef6c4eeabb52c2a2469a7",
+          "blobSha256": "db387103ecb6fd43279fbb708e7d36f4d8cefff46b3ef6c4eeabb52c2a2469a7",
+          "blobPath": "blobs/sha256/db/db387103ecb6fd43279fbb708e7d36f4d8cefff46b3ef6c4eeabb52c2a2469a7"
         },
         {
           "path": "package/THIRD-PARTY-NOTICES.md",
           "kind": "THIRD_PARTY_LICENCE",
-          "sha256": "47b0cf5fa36725e68f102814ca3daef0f434155a102ca41cd9d3f7192fea4f05",
-          "blobSha256": "47b0cf5fa36725e68f102814ca3daef0f434155a102ca41cd9d3f7192fea4f05",
-          "blobPath": "blobs/sha256/47/47b0cf5fa36725e68f102814ca3daef0f434155a102ca41cd9d3f7192fea4f05"
+          "sha256": "910eaebfddb098affe2e814a5ed5a4d4919215cd58bfddb83967ec13cf28aec1",
+          "blobSha256": "910eaebfddb098affe2e814a5ed5a4d4919215cd58bfddb83967ec13cf28aec1",
+          "blobPath": "blobs/sha256/91/910eaebfddb098affe2e814a5ed5a4d4919215cd58bfddb83967ec13cf28aec1"
         },
         {
           "path": "package/assets/wasm/LICENSE.snapper",
@@ -4462,12 +4462,12 @@
         "scan": "VERIFIED"
       },
       "artifactEvidence": {
-        "archiveSha256": "c1f055f9595a42a346574026661c6063f08c7fcf30940c933aaa320089cf5a1b",
-        "provenanceSha256": "0afec85e73b1896f8b94760d14d8d8fbb15e1571063674c853ba5604a029199e",
-        "registrySignatureSha256": "eb40c50e9dc0700c6e3ca5091a181b715936d1514820d741e7fb1ad99851f460",
-        "scanSha256": "a6458ccb9081ea92c229d383118495d5a0241dad234d054eabc902f6d10e60be"
+        "archiveSha256": "a28b1b2142e8baa29bba60dd4c29ae82d770a48b3e198bb48a73bf3793368cb4",
+        "provenanceSha256": "48daa60a4be2a5357515afb5a11dfcd5df114d6586d23e938ce6e4d485352548",
+        "registrySignatureSha256": "fd9c0e0997af48e1c5fb13e32ea70ca223ee2f7fc5628cc845c69bdb6b7ebf68",
+        "scanSha256": "3353b839d608419a9fdbb640acb1f8413e8576bd8fbb530cca35c6e66613f296"
       },
-      "registryUrl": "https://registry.npmjs.org/@hadden-industries/markdown-quality/-/markdown-quality-4.0.0.tgz",
+      "registryUrl": "https://registry.npmjs.org/@hadden-industries/markdown-quality/-/markdown-quality-4.0.1.tgz",
       "sourceReference": "https://github.com/Hadden-Industries/markdown-quality.git",
       "sourceUrl": "https://github.com/Hadden-Industries/markdown-quality",
       "packageAuthor": null,
@@ -42247,7 +42247,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "ff60e3ebda7e46b93756518af1145320aa349d8c51c84118b970e0a1c36be680"
+          "sha256": "8c10c65856699a9cb27620268cff30ca5859ebc0cc6fa2183bde58b598a72be7"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42285,7 +42285,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "ff60e3ebda7e46b93756518af1145320aa349d8c51c84118b970e0a1c36be680"
+          "sha256": "8c10c65856699a9cb27620268cff30ca5859ebc0cc6fa2183bde58b598a72be7"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42323,7 +42323,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "ff60e3ebda7e46b93756518af1145320aa349d8c51c84118b970e0a1c36be680"
+          "sha256": "8c10c65856699a9cb27620268cff30ca5859ebc0cc6fa2183bde58b598a72be7"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42361,7 +42361,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "ff60e3ebda7e46b93756518af1145320aa349d8c51c84118b970e0a1c36be680"
+          "sha256": "8c10c65856699a9cb27620268cff30ca5859ebc0cc6fa2183bde58b598a72be7"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42399,7 +42399,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "ff60e3ebda7e46b93756518af1145320aa349d8c51c84118b970e0a1c36be680"
+          "sha256": "8c10c65856699a9cb27620268cff30ca5859ebc0cc6fa2183bde58b598a72be7"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42437,7 +42437,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "ff60e3ebda7e46b93756518af1145320aa349d8c51c84118b970e0a1c36be680"
+          "sha256": "8c10c65856699a9cb27620268cff30ca5859ebc0cc6fa2183bde58b598a72be7"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42475,7 +42475,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "ff60e3ebda7e46b93756518af1145320aa349d8c51c84118b970e0a1c36be680"
+          "sha256": "8c10c65856699a9cb27620268cff30ca5859ebc0cc6fa2183bde58b598a72be7"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -43317,7 +43317,7 @@
       "id": "shared-markdown-quality-development-tool",
       "relationship": "DEVELOPMENT_ONLY",
       "name": "Shared Markdown quality development capability",
-      "versionOrRevision": "4.0.0",
+      "versionOrRevision": "4.0.1",
       "licenseAssessments": [
         {
           "scope": "Development tooling or adapted test/configuration source",
@@ -43335,7 +43335,7 @@
         },
         {
           "path": ".markdown-quality.json",
-          "sha256": "04a99ff1688864d16bc355ed2979ffc12b9f23e8acc97bbca68a6d7ea5777d5d"
+          "sha256": "c15ce05e2869276524b6e43c70badfef48e26521e83cba3bd1389e1673ebe3eb"
         },
         {
           "path": ".markdown-quality-execution.json",
@@ -43347,11 +43347,11 @@
         },
         {
           "path": "package.json",
-          "sha256": "da56fb0d9c9905eff38a08e9b6ff697e82f895fdd62fa71f5e6ab0a9b275972e"
+          "sha256": "2f59cec77355a83991fb67136759a02e9b88a4a4922324cfb605e5ab18d66da6"
         },
         {
           "path": "package-lock.json",
-          "sha256": "9c96be1bb85c7910201d893b38f57730d291805a31b851807c41c0797e1c0b48"
+          "sha256": "d6da11ef16653c7e5bf4e5acd1b6150ca7227ee004ce37cfc60176b5716322bb"
         }
       ],
       "treeEvidence": null,

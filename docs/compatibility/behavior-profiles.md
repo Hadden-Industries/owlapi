@@ -68,7 +68,8 @@ Same-individual and different-individuals atoms each expose `firstArgument` and 
 Each rule exposes frozen `body`, `head` and `annotations` arrays.
 The two sides retain first encounter order for iteration.
 Equality compares each side as a distinct set and includes the direct literal annotations.
-Annotation-insensitive axiom queries and ordinary add/remove operations accept rules. RDF/XML and Functional Syntax render the edited values.
+Annotation-insensitive axiom queries and ordinary add/remove operations accept rules.
+RDF/XML and Functional Syntax render the edited values.
 General factory methods for rule authoring and rule execution are deferred.
 
 The parser rejects the affected document for an unsupported rule, atom, constant or annotation value.
@@ -221,7 +222,8 @@ const manager = OWLManager.createOWLOntologyManager({
 ```
 
 `applicationAccessPolicy` is supplied by the consuming application.
-The callback must return `true` for each concrete operation; omission/false rejects it. Its context exposes the purpose, configuration, credential headers, redirect origin, requested file path or resolved address/path as appropriate.
+The callback must return `true` for each concrete operation; omission/false rejects it.
+Its context exposes the purpose, configuration, credential headers, redirect origin, requested file path or resolved address/path as appropriate.
 
 Operations include `use-document`, `request-document`, `resolve-hostname`, `connect-http`, `resolve-file` and `read-file`.
 For `read-file`, `requiresStablePathAncestors: true` requires the host to guarantee trusted, stable ancestor directories throughout acquisition.
@@ -244,7 +246,8 @@ The package has no native binding or install script.
 The XZ decoder accepts LZMA2 blocks, optionally behind Delta filters, and refuses the branch-conversion filters that serve executables.
 
 It retains Java's original ontology document IRI after redirects.
-Cancellation terminates active response/decoder work. The [transport approval](profiles/java-owlapi-5.5.1/transport-decision.md) and [provider selection](profiles/java-owlapi-5.5.1/compression-provider-selection.md) define the exact host boundary and remaining qualification requirements.
+Cancellation terminates active response/decoder work.
+The [transport approval](profiles/java-owlapi-5.5.1/transport-decision.md) and [provider selection](profiles/java-owlapi-5.5.1/compression-provider-selection.md) define the exact host boundary and remaining qualification requirements.
 
 RDF4J's Hasmac JSON-LD context client is a separate consumer: it ignores ontology loader timeout/attempt/auth/compression settings, allows ten total requests, accepts status 200, follows the native redirect/alternate-Link rules, and uses the final URL as context base.
 
@@ -303,7 +306,8 @@ For the reduced `owl:intersectionOf` failure, see [owlcs/owlapi#1188](https://gi
 Whole-document OWL 2 DL conformance requires a separate assessment.
 [OWL 2 document conformance](https://www.w3.org/TR/owl2-conformance/#Syntactic_Conformance)
 
-Java OWL/XML preserves the released parser's omission of anonymous individuals inside `ObjectOneOf`, including its empty result, and the Java factory accepts an empty enumeration. Normative OWL/XML includes anonymous operands and requires at least one individual, as specified by the [OWL 2 XML serialization schema](https://www.w3.org/TR/owl2-xml-serialization/#sec-xml-schema).
+Java OWL/XML preserves the released parser's omission of anonymous individuals inside `ObjectOneOf`, including its empty result, and the Java factory accepts an empty enumeration.
+Normative OWL/XML includes anonymous operands and requires at least one individual, as specified by the [OWL 2 XML serialization schema](https://www.w3.org/TR/owl2-xml-serialization/#sec-xml-schema).
 
 The OWL/XML snapshot test compares the Java compatibility profile with the pinned OWLAPI 5.5.1 result.
 The normative test compares the OWL/XML and Functional Syntax fixtures and checks that the anonymous operand is present.

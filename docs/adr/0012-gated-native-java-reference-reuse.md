@@ -36,7 +36,10 @@ An unavailable key still requires fresh compilation and every ordinary test, but
 Compilation and behavioral failures fail CI.
 
 Only an activated fresh `main` producer may prepare the complete runtime JAR closure with matching sources, notices and recombination materials.
-A pinned source/notice catalogue binds the fixed owner disposition. Sources and notices remain outside the public npm package. A source-acquisition or packaging miss retains the successful tests without producing a reusable artifact. Public upload alone is insufficient: a separate current-attempt FULL main qualification and successful native run/job records authenticate the product.
+A pinned source/notice catalogue binds the fixed owner disposition.
+Sources and notices remain outside the public npm package.
+A source-acquisition or packaging miss retains the successful tests without producing a reusable artifact.
+Public upload alone is insufficient: a separate current-attempt FULL main qualification and successful native run/job records authenticate the product.
 
 The consumer obtains an exact captured-base main index as a lookup hint, then follows at most its direct original producer.
 This avoids losing a retained producer behind many whole-proof merges.
@@ -52,7 +55,9 @@ Retention is ninety days, inventories at most one hundred service entries, and t
 
 ## Rights disposition and activation
 
-The owner accepted the specific fixed-source disposition after the supplied Deep Research report and a private native modification/recombination proof. The original LGPL 2.1-or-later grant is preserved; the elected LGPL3 section 4(d)(0) route supplies complete corresponding materials and tested recombination instructions, with the section 5 uncombined supplement additional. OBO's supplier-declared BSD3 terms and original POM remain preserved, and its missing named-notice/provenance gap is explicitly recorded without invented attribution.
+The owner accepted the specific fixed-source disposition after the supplied Deep Research report and a private native modification/recombination proof.
+The original LGPL 2.1-or-later grant is preserved; the elected LGPL3 section 4(d)(0) route supplies complete corresponding materials and tested recombination instructions, with the section 5 uncombined supplement additional.
+OBO's supplier-declared BSD3 terms and original POM remain preserved, and its missing named-notice/provenance gap is explicitly recorded without invented attribution.
 This is an owner disposition for the fixed closure, not a professional legal opinion or compiled-byte source attestation.
 Changed components or source/notice mappings need a new disposition.
 
@@ -66,7 +71,9 @@ No owner report or private packet is included in the repository.
 
 An inactive reference-control PR measures a separate fresh Linux baseline before native key preparation.
 This is a cost screen, not an oracle result or cross-run operating acceptance.
-Local Windows observations found a 63.6-second fresh baseline versus 65.5-second key preparation before hashing/lookup/transfer/admission; those observations cannot establish hosted savings. Corrected inactive Linux qualification established the native key and closure, but did not exercise shared bundle transport. The accepted rollout subsequently qualified hosted cold/warm transport, fresh fallback with an unfinished latest producer and unavailable older proof, independently admitted concurrent seeding, and direct original FULL proof on normal merge.
+Local Windows observations found a 63.6-second fresh baseline versus 65.5-second key preparation before hashing/lookup/transfer/admission; those observations cannot establish hosted savings.
+Corrected inactive Linux qualification established the native key and closure, but did not exercise shared bundle transport.
+The accepted rollout subsequently qualified hosted cold/warm transport, fresh fallback with an unfinished latest producer and unavailable older proof, independently admitted concurrent seeding, and direct original FULL proof on normal merge.
 The [completed operating report in PR 41](https://github.com/Hadden-Industries/owlapi/pull/41) records payload/storage/generation accounting and the observation boundaries: warm required-green was 895 seconds and fresh attempt-start-to-green was 893 seconds, with runner variation and different timing origins, so no overall latency improvement is established.
 Final canonical local HISEW verification and landed-main CI passed.
 Representative sustained benefit remains unestablished, and long-term operating acceptance remains an operator decision.

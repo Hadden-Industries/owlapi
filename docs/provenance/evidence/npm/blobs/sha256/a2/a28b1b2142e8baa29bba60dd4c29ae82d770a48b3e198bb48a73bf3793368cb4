@@ -1,8 +1,8 @@
 {
-  "artifactId": "11b22267ef52d00358396c90ef03459dad7a213d00ecc10972793f73cc3be86b",
+  "artifactId": "6d65a658b4fe4830da1e7d1ec310bcc1bf144d17c5279e8102bb7d9870e4e7f3",
   "evidence": {
     "archiveRoot": "package",
-    "compressedBytes": 770679,
+    "compressedBytes": 772986,
     "duplicateEntries": [],
     "entries": [
       {
@@ -25,14 +25,14 @@
       },
       {
         "path": "package/README.md",
-        "sha256": "2266d639e763ab9dfa7726f225ca86dbe49d5df2372b74b6c3a297708fd9100a",
-        "size": 12722,
+        "sha256": "db387103ecb6fd43279fbb708e7d36f4d8cefff46b3ef6c4eeabb52c2a2469a7",
+        "size": 12665,
         "type": "FILE"
       },
       {
         "path": "package/THIRD-PARTY-NOTICES.md",
-        "sha256": "47b0cf5fa36725e68f102814ca3daef0f434155a102ca41cd9d3f7192fea4f05",
-        "size": 9062,
+        "sha256": "910eaebfddb098affe2e814a5ed5a4d4919215cd58bfddb83967ec13cf28aec1",
+        "size": 9203,
         "type": "FILE"
       },
       {
@@ -43,13 +43,13 @@
       },
       {
         "path": "package/assets/source-identity.json",
-        "sha256": "3b9717f32a32625e64f3df507d54899d681d1b10148cbe2a7bdce5758776fac8",
+        "sha256": "a016204af5346caf6fdebfd34526bc93cd65354403bbbc14f96fe4a2eef8d13f",
         "size": 212,
         "type": "FILE"
       },
       {
         "path": "package/assets/tool-manifest.json",
-        "sha256": "c0bdfb46bc46043216d8fe3fc13610624e0c26623a83ec09d068c12b08879f09",
+        "sha256": "07b5d98acf8efeadb2a1d6312a60f454f79252abf834c0948c8951af1d1c5963",
         "size": 3355,
         "type": "FILE"
       },
@@ -73,13 +73,13 @@
       },
       {
         "path": "package/assets/wasm/snapper_bg.wasm",
-        "sha256": "336241cb53be79a6ba4b7ee5a7b496ecb07fac63e6178ab809191bb5c7e27717",
-        "size": 1736483,
+        "sha256": "9281d86b8661bb409e8da429c674933ce2a4aba98733e51112f49c7f5728a6fc",
+        "size": 1738065,
         "type": "FILE"
       },
       {
         "path": "package/package.json",
-        "sha256": "ebaeb044da7ace1a00e6e9898e88825bd7963e732e84d3b025f2f0084ba2ecea",
+        "sha256": "2fba532d67bd20d8ebcc1d75a72091f71d5d386d60e9bf8dc784296dd6f4fb99",
         "size": 2259,
         "type": "FILE"
       },
@@ -103,14 +103,14 @@
       },
       {
         "path": "package/schemas/execution.schema.json",
-        "sha256": "8f6079294b088d6764b1bb189848972bf94cbab3713273191869469b17f6e05d",
-        "size": 15464,
+        "sha256": "2845e4271dda4d2d400b5c475e9ee06d8edaccc2aff5a44d1aec8d71f53a3f73",
+        "size": 15672,
         "type": "FILE"
       },
       {
         "path": "package/schemas/result.schema.json",
-        "sha256": "c4a88293de5ac771afa6f3684eb1fbf3920640e3051f9e9e84f2545dc4f435fc",
-        "size": 50512,
+        "sha256": "9b27cbdcb08de22100792ec095df65bc7e07acb755bc4884e451566cdc82f106",
+        "size": 50610,
         "type": "FILE"
       },
       {
@@ -283,8 +283,8 @@
       },
       {
         "path": "package/src/normalization.js",
-        "sha256": "3747fc7c85aa9d2b9579907c8351a6ec3c5419513e5af31126fbb6e8193f9001",
-        "size": 15166,
+        "sha256": "fd41fc9ebc0c639fbe96452a2ad0ce6a58bb3a347608e4915e92df3985bddbf9",
+        "size": 15316,
         "type": "FILE"
       },
       {
@@ -409,14 +409,14 @@
       },
       {
         "path": "package/src/result-construction.js",
-        "sha256": "428f4510fb280da4bf2798b35785f37e0f48db24495cee62a191d1bf1f4c5ba5",
-        "size": 2213,
+        "sha256": "245ba227b2039c42bfd42edfbc1810baaf147f6f282e87bc9f900835ae7b516d",
+        "size": 2432,
         "type": "FILE"
       },
       {
         "path": "package/src/result-validation.js",
-        "sha256": "06c2fb1c2b06bdeaea4b61882c662fc663a86f3c555287225895f8273254191a",
-        "size": 12039,
+        "sha256": "85501740606265ab28d4390b60e3f6eca90fab12a2711893ba308681efee322e",
+        "size": 16585,
         "type": "FILE"
       },
       {
@@ -439,8 +439,8 @@
       },
       {
         "path": "package/src/snapper-tool.js",
-        "sha256": "6438db8b4b52a8526673352f5814f75b49963814aa234bb453d22e75fee85c44",
-        "size": 4142,
+        "sha256": "81af67c61fb54d7c01bce3acdfe74cb4869e7ca10d9bf408b27c824386e41110",
+        "size": 4312,
         "type": "FILE"
       },
       {
@@ -495,27 +495,27 @@
       },
       {
         "blob": {
-          "bytes": 12722,
+          "bytes": 12665,
           "kind": "PACKAGE_EVIDENCE_FILE",
-          "path": "blobs/sha256/22/2266d639e763ab9dfa7726f225ca86dbe49d5df2372b74b6c3a297708fd9100a",
-          "sha256": "2266d639e763ab9dfa7726f225ca86dbe49d5df2372b74b6c3a297708fd9100a"
+          "path": "blobs/sha256/db/db387103ecb6fd43279fbb708e7d36f4d8cefff46b3ef6c4eeabb52c2a2469a7",
+          "sha256": "db387103ecb6fd43279fbb708e7d36f4d8cefff46b3ef6c4eeabb52c2a2469a7"
         },
         "kind": "README_ATTRIBUTION",
         "path": "package/README.md",
-        "sha256": "2266d639e763ab9dfa7726f225ca86dbe49d5df2372b74b6c3a297708fd9100a",
-        "size": 12722
+        "sha256": "db387103ecb6fd43279fbb708e7d36f4d8cefff46b3ef6c4eeabb52c2a2469a7",
+        "size": 12665
       },
       {
         "blob": {
-          "bytes": 9062,
+          "bytes": 9203,
           "kind": "PACKAGE_EVIDENCE_FILE",
-          "path": "blobs/sha256/47/47b0cf5fa36725e68f102814ca3daef0f434155a102ca41cd9d3f7192fea4f05",
-          "sha256": "47b0cf5fa36725e68f102814ca3daef0f434155a102ca41cd9d3f7192fea4f05"
+          "path": "blobs/sha256/91/910eaebfddb098affe2e814a5ed5a4d4919215cd58bfddb83967ec13cf28aec1",
+          "sha256": "910eaebfddb098affe2e814a5ed5a4d4919215cd58bfddb83967ec13cf28aec1"
         },
         "kind": "THIRD_PARTY_LICENCE",
         "path": "package/THIRD-PARTY-NOTICES.md",
-        "sha256": "47b0cf5fa36725e68f102814ca3daef0f434155a102ca41cd9d3f7192fea4f05",
-        "size": 9062
+        "sha256": "910eaebfddb098affe2e814a5ed5a4d4919215cd58bfddb83967ec13cf28aec1",
+        "size": 9203
       },
       {
         "blob": {
@@ -530,7 +530,7 @@
         "size": 1070
       }
     ],
-    "expandedBytes": 2336532,
+    "expandedBytes": 2343589,
     "packageIdentity": {
       "author": null,
       "homepage": "https://github.com/Hadden-Industries/markdown-quality#readme",
@@ -540,7 +540,7 @@
         "type": "git",
         "url": "https://github.com/Hadden-Industries/markdown-quality.git"
       },
-      "version": "4.0.0"
+      "version": "4.0.1"
     },
     "packageMetadata": {
       "bin": {
@@ -622,12 +622,12 @@
         "url": "https://github.com/Hadden-Industries/markdown-quality.git"
       },
       "type": "module",
-      "version": "4.0.0"
+      "version": "4.0.1"
     },
     "physicalEntryCount": 77,
     "tarball": {
-      "bytes": 770679,
-      "sha256": "a2d483cc2bbc05ec044bd4796683a372a6f18b8df4676a0f48c3caceb553ce7a"
+      "bytes": 772986,
+      "sha256": "c6c3c8c958fb38c6223b60339dbeded18c6b87a1f84d7bce434c301faac52c23"
     }
   },
   "kind": "ARCHIVE_INVENTORY",

@@ -85,7 +85,7 @@ Use normalization when you intend to convert strings to Unicode NFC.
 The normalizer rejects key collisions.
 
 The root lockfile selects the exact Markdown Quality and JSON Quality releases within their development ranges.
-The Markdown Quality development minimum is `>=4.0.0`.
+The Markdown Quality development minimum is `>=4.0.1`.
 The JSON Quality development minimum is `>=1.0.2`.
 The lockfile records the npm resolutions for ESLint, ESLint Markdown, and their transitive dependencies.
 `package-lock.json` pins the SHA-512 integrity of the published JSON Quality core, Linux x64 and Windows x64 tarballs.

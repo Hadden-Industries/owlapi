@@ -74,7 +74,9 @@ Do not update the WebVOWL copies as part of this programme.
 If they are retained, a separate documentation cleanup should replace them with links to canonical files.
 
 That historical-copy rule does not exempt the maintained WebVOWL application from consumer migration.
-Phase 21 records the exact accepted WebVOWL baseline and either proves it has no obsolete target/error use or retains a reviewed migration patch. This phase must exercise the real storage semantics against an installed candidate. After immutable `@hadden-industries/owlapi@0.1.0-rc.1` verification, Task 15 must re-audit the then-current maintained application and complete a separately authorized WebVOWL dependency/migration cutover only if an actual consumer use requires one.
+Phase 21 records the exact accepted WebVOWL baseline and either proves it has no obsolete target/error use or retains a reviewed migration patch.
+This phase must exercise the real storage semantics against an installed candidate.
+After immutable `@hadden-industries/owlapi@0.1.0-rc.1` verification, Task 15 must re-audit the then-current maintained application and complete a separately authorized WebVOWL dependency/migration cutover only if an actual consumer use requires one.
 
 Development started on the dedicated lifecycle feature branch before any accepted public production release.
 The owner has included this capability slice in the selected public RC and later `0.1.0` line; a separate later feature release is no longer planned.
@@ -143,10 +145,19 @@ Run full relevant verification and cross-vendor independent assurance on the fro
 | `SLICE-002` Manager-selected lossless storage | `REQ-002`: exact format selection and complete-text atomic commit; `AC-002`: Functional Syntax preserves every supported structural kind, RDF/XML preserves it or rejects without changing target text | `QA-002`: unsupported format, invalid XML/QName, non-injective RDF, and reconstruction failure leave a populated target unchanged; `DEC-002`: canonical private storers and authoritative format tools                                  | Lifecycle Tasks 7, 9, 11–12; external Java fixtures plus strict round trips and package-end review. No production network or fallback format.                                                            |
 | `SLICE-003` Public consumer composition       | `REQ-003`: public-only, offline closure composition; `AC-003`: installed/browser/worker paths and available real-family Java comparisons preserve closure semantics                                    | `QA-003`: cycles, collisions, anonymous-node sharing, ignored triples, obsolete consumer calls, and missing baseline facts fail at their actual boundary; `DEC-003`: provisional evidence now, fresh qualification after reconciliation | Tasks 13–14 and Phase 21 consumer audit with exact candidate/input identities, package-end review, final full relevant checks and independent assurance. Task 15 alone governs final release acceptance. |
 
-Reuse existing native capabilities: ECMAScript `WeakMap` for private target identity, the package's safe error-detail mechanism, AJV's Draft 2020-12 engine for schema validation, and the pinned Java source/runtime for parity and semantic oracles. The [ECMAScript WeakMap contract](https://tc39.es/ecma262/multipage/keyed-collections.html#sec-weakmap-objects) and [AJV draft-specific API](https://ajv.js.org/json-schema.html#draft-2020-12) were refreshed for this amendment; installed/pinned AJV `8.20.0` matches the registry's current stable release and carries MIT terms. No dependency is added for this work package. Java 5.5.1 remains the deliberately pinned compatibility authority, not a claim to track whichever Java release is newest. Before a new serializer dependency or custom format engine is selected, retain its current native/reuse options, applicable licence evidence, and residual package-specific gap.
+Reuse existing native capabilities: ECMAScript `WeakMap` for private target identity, the package's safe error-detail mechanism, AJV's Draft 2020-12 engine for schema validation, and the pinned Java source/runtime for parity and semantic oracles.
+The [ECMAScript WeakMap contract](https://tc39.es/ecma262/multipage/keyed-collections.html#sec-weakmap-objects) and [AJV draft-specific API](https://ajv.js.org/json-schema.html#draft-2020-12) were refreshed for this amendment; installed/pinned AJV `8.20.0` matches the registry's current stable release and carries MIT terms.
+No dependency is added for this work package.
+Java 5.5.1 remains the deliberately pinned compatibility authority, not a claim to track whichever Java release is newest.
+Before a new serializer dependency or custom format engine is selected, retain its current native/reuse options, applicable licence evidence, and residual package-specific gap.
 Do not build a schema validator, JavaScript parser, XML parser, or substitute package manager inside the repository.
 
-Retain raw runs/reviews in their native external evidence stores. Track progress in the task, not repeated committed diaries. Observe actual consumer outcomes, typed failure reasons, candidate digests, and oracle results; no new telemetry service is required. There is no persistent-data migration. A failed development slice remains unreleased and can be corrected in its canonical module; do not rewrite unrelated history or claim a published rollback. Reassess on changed accepted API/consumer contracts, a newly required dependency, disproven oracle, or unavailable required assurance.
+Retain raw runs/reviews in their native external evidence stores.
+Track progress in the task, not repeated committed diaries.
+Observe actual consumer outcomes, typed failure reasons, candidate digests, and oracle results; no new telemetry service is required.
+There is no persistent-data migration.
+A failed development slice remains unreleased and can be corrected in its canonical module; do not rewrite unrelated history or claim a published rollback.
+Reassess on changed accepted API/consumer contracts, a newly required dependency, disproven oracle, or unavailable required assurance.
 Release absence alone is not a development blocker.
 Reconciliation explicitly replaces provisional evidence with new runs.
 
@@ -202,7 +213,8 @@ A shared omission cannot establish losslessness.
 Before approving a new rule, identify whether the cause is a Java defect, a JavaScript defect, nonconforming source RDF, or an explicitly supported compatible interpretation, and prove the JavaScript result against the applicable specification.
 Where the specification does not justify the proposed interpretation, retain a failing result pending an explicit owner decision; do not manufacture a passing disposition.
 
-Reuse the installed RDF/XML, RDF/JS and other syntax parsers, native Git and Java tools, existing exact-catalog parser, public merger/storage recipe and pinned Java OWLAPI 5.5.1 comparator. The residual custom work is load-session ordering and same-input/same-run qualification, not a new grammar or equality engine.
+Reuse the installed RDF/XML, RDF/JS and other syntax parsers, native Git and Java tools, existing exact-catalog parser, public merger/storage recipe and pinned Java OWLAPI 5.5.1 comparator.
+The residual custom work is load-session ordering and same-input/same-run qualification, not a new grammar or equality engine.
 No production dependency, public API, compatibility shim, ontology content migration or Java production runtime is introduced.
 Preserve explicit Java parser settings and diagnostics; similarly named strict modes are not assumed to have identical recovery policies.
 
@@ -866,7 +878,9 @@ compareOntologies(left, right, {
 ```
 
 All named structural values compare exactly.
-Two ontology IDs compare equal when their ontology/version IRIs match exactly, or when both are anonymous; package-private generated tokens for anonymous ontology IDs are not semantic. Anonymous individuals compare through one injective mapping and its reverse. The same left individual must always map to the same right individual, distinct left individuals must never collapse, and document-scope/node-label spelling is otherwise irrelevant.
+Two ontology IDs compare equal when their ontology/version IRIs match exactly, or when both are anonymous; package-private generated tokens for anonymous ontology IDs are not semantic.
+Anonymous individuals compare through one injective mapping and its reverse.
+The same left individual must always map to the same right individual, distinct left individuals must never collapse, and document-scope/node-label spelling is otherwise irrelevant.
 
 **Steps**
 
@@ -913,7 +927,9 @@ Sort imports, ontology annotations, and axioms by structural keys for reproducib
 Allocate document-local anonymous-individual labels from encounter order after sorting.
 Escape IRIs, strings, language tags, and datatypes according to Functional Syntax grammar, not JavaScript or JSON escaping.
 
-**Software selection (reassessed 2026-09-25):** Reuse the pinned Java OWLAPI for independent syntax/structural execution and the existing Functional parser for local round trips. [N3.js](https://github.com/rdfjs/N3.js) and [rdf-serialize](https://github.com/rubensworks/rdf-serialize.js) serialize RDF, not the package's complete structural OWL model; converting through RDF would lose distinctions this task must preserve. The [horned-functional](https://github.com/fastobo/horned-functional) Rust serializer requires a different ontology model and runtime rather than supplying a browser-native JavaScript boundary.
+**Software selection (reassessed 2026-09-25):** Reuse the pinned Java OWLAPI for independent syntax/structural execution and the existing Functional parser for local round trips.
+[N3.js](https://github.com/rdfjs/N3.js) and [rdf-serialize](https://github.com/rubensworks/rdf-serialize.js) serialize RDF, not the package's complete structural OWL model; converting through RDF would lose distinctions this task must preserve.
+The [horned-functional](https://github.com/fastobo/horned-functional) Rust serializer requires a different ontology model and runtime rather than supplying a browser-native JavaScript boundary.
 The residual implementation is therefore the explicit structural-model-to-Functional-Syntax mapping, not another parser.
 
 Use the current exact ESM dependencies `@hyperjump/uri@1.3.6` and `bcp-47@2.1.1` for RFC 3987 IRI and BCP 47 language-tag validation.
@@ -1135,7 +1151,9 @@ committed OWLOntology snapshot
 
 8. Request a checkpoint only after both the exhaustive success fixture and the mandated non-injective failure fixture pass through `manager.saveOntology` with target atomicity.
 
-**Pre-integration checkpoint (2026-09-25):** The exact RDF/XML storer now validates complete generated text through the existing parser, strict reverse mapping, and structural isomorphism before publication. It owns no loader or IRI mapper. Both ontology/annotation-assertion role collisions and collapsed annotated/unannotated declarations fail with mismatch category/path and retain the target.
+**Pre-integration checkpoint (2026-09-25):** The exact RDF/XML storer now validates complete generated text through the existing parser, strict reverse mapping, and structural isomorphism before publication.
+It owns no loader or IRI mapper.
+Both ontology/annotation-assertion role collisions and collapsed annotated/unannotated declarations fail with mismatch category/path and retain the target.
 Verification resource exhaustion remains a base storage error, not a claim of proven unrepresentability.
 Unsupported output parameters fail without choosing another format.
 
@@ -1319,7 +1337,8 @@ node util/owlapi-reference/run-import-closure-contract.mjs \
    The parsing check preserves direct imports and each document's annotations; the closure check requires empty imports, root-only annotations and the exact axiom union.
    Preserve native named-value equality and one consistent anonymous individual bijection; never compare generated blank-node labels directly.
 5. Emit machine-readable results containing pinned input identities, parser configurations and diagnostics, complete differences, raw and reconciled outcomes, exact rule matches, parser-to-closure attribution and zero-network evidence.
-   Keep compiler/log diagnostics on stderr. Add red/green tests for missing, unmatched, multiply matched and stale required rules; a correct parser exception must not excuse an unrelated merge/storage error.
+   Keep compiler/log diagnostics on stderr.
+   Add red/green tests for missing, unmatched, multiply matched and stale required rules; a correct parser exception must not excuse an unrelated merge/storage error.
    Prove that duplicate axioms and imported ontology annotations do not inflate propagated difference cardinality and that shared source-content loss cannot pass.
 6. Qualify all four original July variants in both checks with a source-driven command.
    The driver must retain each parsed document's structural evidence, then generate both closure formats afresh through this candidate's public APIs:
@@ -1389,7 +1408,8 @@ The pinned integration baseline and Phase 21 commits must be ancestors, every pr
    Add explicit gate IDs for Phase 21 ancestry/parity preservation, the eight-capability matrix, installed import-closure composition, both storage round trips, strict RDF completeness, the mandated RDF/XML failure, the §3.3 WebVOWL target/error semantics, and the pinned Java/real-consumer evidence.
    Regenerate `docs/release/gates.json`; do not hand-edit generated rows.
    If `.github/workflows/release.yml` needs a new job or step to produce one of those results, request exact workflow approval and update the workflow-governance assertions in the same change.
-5. Update user documentation with the exact public imports, the composition recipe from Task 13, `StringDocumentTarget.toString()` as the sole target reader, representability through the base storage-error reason, deterministic offline-verification expectations, and the RDF/XML representability limitation. Finalize `docs/migration/0.1.0-java-api-parity.md` with the exact release coordinate and WebVOWL audit/candidate evidence while preserving the valid source-side getter distinction and no-shim rule.
+5. Update user documentation with the exact public imports, the composition recipe from Task 13, `StringDocumentTarget.toString()` as the sole target reader, representability through the base storage-error reason, deterministic offline-verification expectations, and the RDF/XML representability limitation.
+   Finalize `docs/migration/0.1.0-java-api-parity.md` with the exact release coordinate and WebVOWL audit/candidate evidence while preserving the valid source-side getter distinction and no-shim rule.
    Replace the obsolete umbrella-storer comments in `index.js` with the precise implemented/deferred boundary.
 6. The owner-approved integration candidate is `0.1.0-rc.1` under `next`, with publication disabled.
    Preserve the alpha reconciliation record as historical provenance.
@@ -1440,7 +1460,8 @@ The pinned integration baseline and Phase 21 commits must be ancestors, every pr
     Then run the real UO public-registry remote-fetch and full consumer contract suites; do not require these post-publication results before publishing the same RC.
     UO owns catalog-first/remote resolution, finite retry and redirect policy, lossless materialization and atomic publication; verify completed outputs strictly offline with zero loader calls.
     A successful local tarball is not a substitute for this public-registry gate.
-14. After immutable public-registry verification, rerun the fail-closed audit and a positive target/error-use inventory against the then-current protected WebVOWL branch, whether or not its separately authorized first-release cutover has occurred. If it still records `NO_OBSOLETE_USAGE` and the positive inventory is empty, retain that evidence, make no WebVOWL branch, manifest, lockfile, or application change, and do not invent a production save/export feature.
+14. After immutable public-registry verification, rerun the fail-closed audit and a positive target/error-use inventory against the then-current protected WebVOWL branch, whether or not its separately authorized first-release cutover has occurred.
+    If it still records `NO_OBSOLETE_USAGE` and the positive inventory is empty, retain that evidence, make no WebVOWL branch, manifest, lockfile, or application change, and do not invent a production save/export feature.
     If any maintained target/error use exists, stop for separate WebVOWL configuration authorization; if approved, create or refresh `feature/owlapi-first-release-java-parity-migration`, set its `dependencies.owlapi` and lockfile to `npm:@hadden-industries/owlapi@0.1.0-rc.1`, apply the reviewed spelling/error migration when obsolete occurrences exist, preserve already-correct uses, and rerun both inventories.
     Record the Phase 22 downstream disposition as `MIGRATED`.
     From a clean install with no ancestor `node_modules`, run:

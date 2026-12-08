@@ -145,7 +145,8 @@ Enabling this setting retains IDs for anonymous individuals and axiom nodes, wit
 `PrefixDocumentFormat` and `PrefixManager` are structurally supported through this class, without standalone JavaScript exports.
 Its prefix map is mutable through the supported Java setters; map and set getters return defensive copies.
 
-The existing immutable `withParameter` adaptation preserves the concrete RDF/XML format and its prefixes. Loaded RDF/XML root declarations are preserved as format preferences without making the ontology's immutable loader metadata mutable.
+The existing immutable `withParameter` adaptation preserves the concrete RDF/XML format and its prefixes.
+Loaded RDF/XML root declarations are preserved as format preferences without making the ontology's immutable loader metadata mutable.
 A save captures these preferences before its first asynchronous operation.
 
 Only the exact Java format parameter `force xsd:string on literals` is supported, with a boolean value.
@@ -155,7 +156,9 @@ Other output parameters remain unsupported.
 Root attributes wrap using the existing indentation setting; namespace declarations, sections, predicates, comments and adjacent annotated axioms use the refined deterministic renderer.
 Label-banner mode falls back to the IRI's short name when there is no label; the existing accepted deterministic choice among multiple labels is unchanged.
 
-The footer identifies the JavaScript producer truthfully and is independent of entity/group banners. Absolute resource IRIs, the explicit UTF-8 declaration, typed `owl:AllDifferent` and W3C `owl:members` remain deliberate representation choices. Disabling banners suppresses all entity/group banners, including Java 5.5.1's observed residual General axioms banner.
+The footer identifies the JavaScript producer truthfully and is independent of entity/group banners.
+Absolute resource IRIs, the explicit UTF-8 declaration, typed `owl:AllDifferent` and W3C `owl:members` remain deliberate representation choices.
+Disabling banners suppresses all entity/group banners, including Java 5.5.1's observed residual General axioms banner.
 
 The existing `RunWriterConfigurationContract.java` now also accepts an input fixture and output directory, preserving its original one-argument characterization.
 `run-writer-configuration-contract.mjs` reuses the pinned reference-environment resolver, classpath launcher, compilation controls and native structural comparator.

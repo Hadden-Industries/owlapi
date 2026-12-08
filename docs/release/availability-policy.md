@@ -24,7 +24,9 @@ The executable policy is [availability-policy.json](availability-policy.json).
 It permits a first read immediately, then reads about once per minute, under one monotonic 30-minute deadline.
 Each request and complete response body has at most the remaining budget, capped at one minute.
 
-Transient transport/408/429/5xx reads may wait within that same budget; Retry-After is bounded. Generic registry readers still reject ordinary 404s. Only the submitted coordinate and its validated tarball/channel paths enter this wait.
+Transient transport/408/429/5xx reads may wait within that same budget; Retry-After is bounded.
+Generic registry readers still reject ordinary 404s.
+Only the submitted coordinate and its validated tarball/channel paths enter this wait.
 
 ### Verify package bytes and channels
 
@@ -35,7 +37,10 @@ Available bytes must match the retained SHA-256 and published SHA-512 immediatel
 Signatures, provenance, complete package identity and fresh consumers still require the existing strict verification.
 Registry availability is never a successful verification result by itself.
 
-The registry job reserves 30 minutes for availability within a 50-minute verification step and a 90-minute job budget, leaving time for setup and the existing strict consumer/cryptographic qualification. The report records pending stage, attempts and measured delay, then distinguishes registry available from verification passed. Its artifact uploads even after failure. On timeout it reports `AVAILABILITY_INCOMPLETE`, retains exact coordinate/source/run/attempt/digest and observations, and fails the workflow without repeating publication or channel writes.
+The registry job reserves 30 minutes for availability within a 50-minute verification step and a 90-minute job budget, leaving time for setup and the existing strict consumer/cryptographic qualification.
+The report records pending stage, attempts and measured delay, then distinguishes registry available from verification passed.
+Its artifact uploads even after failure.
+On timeout it reports `AVAILABILITY_INCOMPLETE`, retains exact coordinate/source/run/attempt/digest and observations, and fails the workflow without repeating publication or channel writes.
 
 Before waiting, registry verification requires one authenticated completed write step across the workflow attempts.
 If no write ran, verification stops and retains the report before starting the availability wait.

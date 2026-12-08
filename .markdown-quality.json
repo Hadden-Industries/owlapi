@@ -16,9 +16,12 @@
     "API.md",
     "docs/compatibility/java-api-surface.md",
     "docs/compatibility/0.1.0-api-delta.md",
+    "docs/compatibility/research/java-api-behavior/2026-10-13-owlapi-api-behavior-compatibility-research.md",
+    "docs/compatibility/research/java-api-behavior/2026-10-13-owlapi-api-behavior-gap-closure-research.md",
     "util/owlapi-reference/fixtures/**",
     "docs/Deep Review of Phase 19 and Phase 20 of the owlapi Implementation Plan [[]2026-08-24T1130[]].md",
     "docs/Deep Review of Phase 19 and Phase 20 of the owlapi Implementation Plan [[]2026-08-25T0020[]].md",
+    "docs/reviews/Targeted Rights Review for the Pinned Java CI Reference.md",
     "reports/**",
     "research_notes/**"
   ]

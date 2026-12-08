@@ -171,7 +171,8 @@ No budget, threshold, or implementation follow-up is justified by the measuremen
 
 ### `M3-011` - frame syntax still terminates at the structural model
 
-Evidence: focused tests and the Manchester/Functional pair contain every `AXIOM_KINDS` member. Institutionalization: exhaustive kind assertion, Java count/signature comparison, and typed `Rule:` failure for deferred SWRL.
+Evidence: focused tests and the Manchester/Functional pair contain every `AXIOM_KINDS` member.
+Institutionalization: exhaustive kind assertion, Java count/signature comparison, and typed `Rule:` failure for deferred SWRL.
 
 ## Compatibility findings
 

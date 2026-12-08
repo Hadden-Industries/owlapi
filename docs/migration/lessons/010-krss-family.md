@@ -48,7 +48,8 @@ It performs no RDF serialization, RDF-to-OWL translation, or retained legacy-par
 
 ## KRSS1/KRSS2 grammar gap
 
-The public OWLAPI identities share primitive/defined concepts, primitive roles, Boolean and quantified class expressions, cardinalities, transitivity, range, and basic individual assertions. KRSS2 adds general implication/equivalence and disjointness, richer role definitions and attributes, inverse roles, role equivalence/disjointness/inclusion and nested composition.
+The public OWLAPI identities share primitive/defined concepts, primitive roles, Boolean and quantified class expressions, cardinalities, transitivity, range, and basic individual assertions.
+KRSS2 adds general implication/equivalence and disjointness, richer role definitions and attributes, inverse roles, role equivalence/disjointness/inclusion and nested composition.
 The dialect policy records that gap without creating a KRSS1 parser.
 A future KRSS1 implementation requires an explicit capability promotion and a separate descriptor.
 

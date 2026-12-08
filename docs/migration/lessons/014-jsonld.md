@@ -20,7 +20,8 @@ A small, isolated JSON-LD 1.0 compatibility module covers only the version-speci
 
 Remote contexts remain default-deny.
 When explicitly enabled, jsonld.js can reach only the manager's injected loader facade.
-The facade validates schemes, credentials, loopback/private/link-local/metadata targets, final redirects, byte and redirect ceilings, timeout, and cancellation. It never falls back to global `fetch` or jsonld.js's Node/XHR loaders.
+The facade validates schemes, credentials, loopback/private/link-local/metadata targets, final redirects, byte and redirect ceilings, timeout, and cancellation.
+It never falls back to global `fetch` or jsonld.js's Node/XHR loaders.
 
 ## Acceptance evidence
 
