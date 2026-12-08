@@ -1,0 +1,81 @@
+--- a/internal/mapping/rdfToOwlTranslator.js
++++ b/internal/mapping/rdfToOwlTranslator.js
+@@ -743,6 +743,11 @@
+   #discoveredRoleUses = new Map();
+   #discoveredDefaultRoles = new Map();
+   #roleProofs = new Map();
++  // Role keys are pure functions of a role type and a named or blank term. One
++  // translator reuses each key string, so its hash is computed once rather than
++  // at every lookup.
++  #roleKeysByType = new Map();
++  #roleUseKeysByType = new Map();
+   #namedRoles;
+   #roleProofScope;
+   #retainedStatements = [];
+@@ -947,8 +952,47 @@
+   // Minimal supporting rule sets retain alternative independent evidence.
+   // A rule cannot use a proof containing itself, even after that proof has
+   // travelled through several imported documents and other restrictions.
++  #roleKey(type, term) {
++    const termType = term?.termType;
++    const value = term?.value;
++    if (
++      typeof type !== "string" ||
++      typeof value !== "string" ||
++      (termType !== "NamedNode" && termType !== "BlankNode")
++    )
++      return `${type}\u0000${termKey(term)}`;
++    let keys = this.#roleKeysByType.get(type);
++    if (keys === undefined) {
++      keys = [new Map(), new Map()];
++      this.#roleKeysByType.set(type, keys);
++    }
++    const byValue = keys[termType === "NamedNode" ? 0 : 1];
++    let key = byValue.get(value);
++    if (key === undefined) {
++      key = `${type}\u0000${termKey(term)}`;
++      byValue.set(value, key);
++    }
++    return key;
++  }
++
++  #roleUseKey(type, value) {
++    if (typeof type !== "string" || typeof value !== "string")
++      return `${type}\u0000${value}`;
++    let byValue = this.#roleUseKeysByType.get(type);
++    if (byValue === undefined) {
++      byValue = new Map();
++      this.#roleUseKeysByType.set(type, byValue);
++    }
++    let key = byValue.get(value);
++    if (key === undefined) {
++      key = `${type}\u0000${value}`;
++      byValue.set(value, key);
++    }
++    return key;
++  }
++
+   #mergeRoleProofs(target, term, type, supports) {
+-    const key = `${type}\u0000${termKey(term)}`;
++    const key = this.#roleKey(type, term);
+     const previous = target.get(key) ?? [];
+     const proofs = this.#mergeRoleSupports(previous, supports);
+     if (proofs === previous) return false;
+@@ -999,7 +1043,7 @@
+       term.value.startsWith(XSD_NAMESPACE)
+     )
+       return [[]];
+-    return (this.#roleProofs.get(`${type}\u0000${termKey(term)}`) ?? []).filter(
++    return (this.#roleProofs.get(this.#roleKey(type, term)) ?? []).filter(
+       (proof) => !proof.includes(excluded),
+     );
+   }
+@@ -1051,7 +1095,7 @@
+       supports,
+     );
+     if (term.termType === "NamedNode") {
+-      const key = `${type}\u0000${term.value}`;
++      const key = this.#roleUseKey(type, term.value);
+       const existing = this.#discoveredRoleUses.get(key);
+       if (
+         existing?.supports.length === 1 &&

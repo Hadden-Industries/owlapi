@@ -1,0 +1,26 @@
+--- a/internal/collections/structuralHashTable.js
++++ b/internal/collections/structuralHashTable.js
+@@ -144,6 +144,7 @@
+     if (this.#recentSlot >= 0 && this.#keyAtSlot(this.#recentSlot) === key) {
+       return this.#recentSlot;
+     }
++    (globalThis.__hashStats ??= { calls: 0, native: 0, text: 0, protocol: 0, mix: 0, iriUnits: 0, iriStrings: 0, stringUnits: 0, strings: 0, addPrepared: 0, lookup: 0, bodyIndex: 0, recentHits: 0 }).lookup++;
+     const hash = this.#operations.hash(key, processSalt) >>> 0;
+     const slot = this.#buckets[this.#find(key, hash)] - 1;
+     if (
+@@ -170,6 +171,7 @@
+   addPreparedRememberingRecent(value, key) {
+     const recent = this.#recentSlot;
+     if (key === value && recent >= 0 && this.#keyAtSlot(recent) === key) {
++      (globalThis.__hashStats ??= { calls: 0, native: 0, text: 0, protocol: 0, mix: 0, iriUnits: 0, iriStrings: 0, stringUnits: 0, strings: 0, addPrepared: 0, lookup: 0, bodyIndex: 0, recentHits: 0 }).recentHits++;
+       return recent - (this.#deleted?.countBefore(recent) ?? 0);
+     }
+     const id = this.addPrepared(value, key);
+@@ -182,6 +184,7 @@
+     return id;
+   }
+   addPrepared(value, key, replace = false) {
++    (globalThis.__hashStats ??= { calls: 0, native: 0, text: 0, protocol: 0, mix: 0, iriUnits: 0, iriStrings: 0, stringUnits: 0, strings: 0, addPrepared: 0, lookup: 0, bodyIndex: 0, recentHits: 0 }).addPrepared++;
+     const hash = this.#operations.hash(key, processSalt) >>> 0;
+     let bucket = this.#buckets.length ? this.#find(key, hash) : 0;
+     const existing = this.#buckets[bucket];

@@ -1,0 +1,46 @@
+--- a/internal/mapping/rdfToOwlTranslator.js
++++ b/internal/mapping/rdfToOwlTranslator.js
+@@ -3089,9 +3089,21 @@
+     return nodes;
+   }
+ 
+-  async #axiomAnnotationGroups(baseQuad) {
++  // Most statements have no reifying axiom node. For them this returns the
++  // empty groups at once, so a caller need not await; otherwise it returns the
++  // promise of #axiomAnnotationGroups. The nodes are looked up once either way.
++  #axiomAnnotationGroupsNow(baseQuad) {
++    const nodes = this.#axiomReificationNodes(baseQuad);
++    return nodes.length ? this.#annotationGroupsOf(nodes) : [];
++  }
++
++  #axiomAnnotationGroups(baseQuad) {
++    return this.#annotationGroupsOf(this.#axiomReificationNodes(baseQuad));
++  }
++
++  async #annotationGroupsOf(nodes) {
+     const groups = [];
+-    for (const node of this.#axiomReificationNodes(baseQuad)) {
++    for (const node of nodes) {
+       const nested = await this.#nodeAnnotations(node, 0);
+       groups.push(nested);
+       const detached = this.#detachedSubclassRestrictions.get(
+@@ -4005,7 +4017,8 @@
+         continue;
+       let groups = annotationAssertion
+         ? undefined
+-        : await this.#axiomAnnotationGroups(currentQuad);
++        : this.#axiomAnnotationGroupsNow(currentQuad);
++      if (groups !== undefined && !Array.isArray(groups)) groups = await groups;
+       let axiom;
+       if (predicate === RDF_VOCABULARY.type) {
+         if (
+@@ -4056,7 +4069,8 @@
+         if (!this.#configuration.loadAnnotationAxioms) {
+           continue;
+         }
+-        groups = await this.#axiomAnnotationGroups(currentQuad);
++        groups = this.#axiomAnnotationGroupsNow(currentQuad);
++        if (!Array.isArray(groups)) groups = await groups;
+         const property = javaAnnotationFallback
+           ? this.#dataFactory.getOWLAnnotationProperty(
+               this.#iri.create(predicate),

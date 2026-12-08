@@ -1,0 +1,17 @@
+--- a/internal/rdfjs/compactRdfGraph.js
++++ b/internal/rdfjs/compactRdfGraph.js
+@@ -695,6 +695,14 @@
+     return tuples;
+   }
+ 
++  /**
++   * A subject's (row, subject, predicate, object, graph) IDs, five per row, in
++   * the order forEachMatchingRow visits them. The caller must not modify them.
++   */
++  subjectTuples(subject) {
++    return subject === undefined ? emptyRows : this.#tuplesOfSubject(subject);
++  }
++
+   /** Visit a provider-ordered match as (row, subject, predicate, object, graph) IDs. */
+   forEachMatchingRow(subject, predicate, object, graph, visit) {
+     if (

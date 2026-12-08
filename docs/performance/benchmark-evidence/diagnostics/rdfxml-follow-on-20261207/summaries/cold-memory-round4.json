@@ -1,0 +1,205 @@
+{
+  "casePath": "<scratch>/ab/uo-extended.json",
+  "summary": {
+    "ab-baseline": {
+      "runs": 6,
+      "axioms": [
+        19994
+      ],
+      "medianPeakMiB": 160.80078125,
+      "medianPeakBeforeLoadMiB": 75.83203125,
+      "medianRetainedHeapUsedMiB": 23.98102569580078,
+      "medianColdMs": 404.1659
+    },
+    "ab-w8": {
+      "runs": 6,
+      "axioms": [
+        19994
+      ],
+      "medianPeakMiB": 126.1015625,
+      "medianPeakBeforeLoadMiB": 75.74609375,
+      "medianRetainedHeapUsedMiB": 24.016456604003906,
+      "medianColdMs": 337.6787
+    },
+    "ab-w14": {
+      "runs": 6,
+      "axioms": [
+        19994
+      ],
+      "medianPeakMiB": 126.671875,
+      "medianPeakBeforeLoadMiB": 75.859375,
+      "medianRetainedHeapUsedMiB": 23.99616241455078,
+      "medianColdMs": 327.1986
+    }
+  },
+  "samples": {
+    "<repo>/.release/ab-baseline": [
+      {
+        "tree": "ab-baseline",
+        "axioms": 19994,
+        "coldMs": 387.5318,
+        "peakBeforeLoadKiB": 77404,
+        "peakKiB": 146236,
+        "retainedHeapUsedMiB": 23.980125427246094,
+        "retainedRssMiB": 141.19921875
+      },
+      {
+        "tree": "ab-baseline",
+        "axioms": 19994,
+        "coldMs": 397.8375,
+        "peakBeforeLoadKiB": 78436,
+        "peakKiB": 162336,
+        "retainedHeapUsedMiB": 23.98419952392578,
+        "retainedRssMiB": 155.10546875
+      },
+      {
+        "tree": "ab-baseline",
+        "axioms": 19994,
+        "coldMs": 404.1659,
+        "peakBeforeLoadKiB": 77744,
+        "peakKiB": 167640,
+        "retainedHeapUsedMiB": 23.96906280517578,
+        "retainedRssMiB": 159.16015625
+      },
+      {
+        "tree": "ab-baseline",
+        "axioms": 19994,
+        "coldMs": 394.8879,
+        "peakBeforeLoadKiB": 77156,
+        "peakKiB": 164660,
+        "retainedHeapUsedMiB": 23.98102569580078,
+        "retainedRssMiB": 157.97265625
+      },
+      {
+        "tree": "ab-baseline",
+        "axioms": 19994,
+        "coldMs": 417.6607,
+        "peakBeforeLoadKiB": 77480,
+        "peakKiB": 167724,
+        "retainedHeapUsedMiB": 23.9671630859375,
+        "retainedRssMiB": 159.0234375
+      },
+      {
+        "tree": "ab-baseline",
+        "axioms": 19994,
+        "coldMs": 436.2233,
+        "peakBeforeLoadKiB": 77652,
+        "peakKiB": 146492,
+        "retainedHeapUsedMiB": 23.983444213867188,
+        "retainedRssMiB": 140.71875
+      }
+    ],
+    "<repo>/.release/ab-w8": [
+      {
+        "tree": "ab-w8",
+        "axioms": 19994,
+        "coldMs": 337.6787,
+        "peakBeforeLoadKiB": 77932,
+        "peakKiB": 147900,
+        "retainedHeapUsedMiB": 24.03314208984375,
+        "retainedRssMiB": 143.46875
+      },
+      {
+        "tree": "ab-w8",
+        "axioms": 19994,
+        "coldMs": 339.2218,
+        "peakBeforeLoadKiB": 77236,
+        "peakKiB": 129048,
+        "retainedHeapUsedMiB": 24.016456604003906,
+        "retainedRssMiB": 123.26171875
+      },
+      {
+        "tree": "ab-w8",
+        "axioms": 19994,
+        "coldMs": 376.8168,
+        "peakBeforeLoadKiB": 77564,
+        "peakKiB": 171124,
+        "retainedHeapUsedMiB": 24.015052795410156,
+        "retainedRssMiB": 166.17578125
+      },
+      {
+        "tree": "ab-w8",
+        "axioms": 19994,
+        "coldMs": 332.9989,
+        "peakBeforeLoadKiB": 77788,
+        "peakKiB": 128960,
+        "retainedHeapUsedMiB": 24.017921447753906,
+        "retainedRssMiB": 124.734375
+      },
+      {
+        "tree": "ab-w8",
+        "axioms": 19994,
+        "coldMs": 335.7051,
+        "peakBeforeLoadKiB": 77284,
+        "peakKiB": 129128,
+        "retainedHeapUsedMiB": 24.01311492919922,
+        "retainedRssMiB": 123.265625
+      },
+      {
+        "tree": "ab-w8",
+        "axioms": 19994,
+        "coldMs": 329.8566,
+        "peakBeforeLoadKiB": 77556,
+        "peakKiB": 128604,
+        "retainedHeapUsedMiB": 24.01329803466797,
+        "retainedRssMiB": 123.54296875
+      }
+    ],
+    "<repo>/.release/ab-w14": [
+      {
+        "tree": "ab-w14",
+        "axioms": 19994,
+        "coldMs": 319.3722,
+        "peakBeforeLoadKiB": 77956,
+        "peakKiB": 129536,
+        "retainedHeapUsedMiB": 23.99616241455078,
+        "retainedRssMiB": 124.51171875
+      },
+      {
+        "tree": "ab-w14",
+        "axioms": 19994,
+        "coldMs": 312.6534,
+        "peakBeforeLoadKiB": 77220,
+        "peakKiB": 133400,
+        "retainedHeapUsedMiB": 24.018295288085938,
+        "retainedRssMiB": 128.89453125
+      },
+      {
+        "tree": "ab-w14",
+        "axioms": 19994,
+        "coldMs": 333.3573,
+        "peakBeforeLoadKiB": 77452,
+        "peakKiB": 161892,
+        "retainedHeapUsedMiB": 23.982284545898438,
+        "retainedRssMiB": 156.10546875
+      },
+      {
+        "tree": "ab-w14",
+        "axioms": 19994,
+        "coldMs": 327.1986,
+        "peakBeforeLoadKiB": 77680,
+        "peakKiB": 126748,
+        "retainedHeapUsedMiB": 23.97197723388672,
+        "retainedRssMiB": 121.49609375
+      },
+      {
+        "tree": "ab-w14",
+        "axioms": 19994,
+        "coldMs": 316.3665,
+        "peakBeforeLoadKiB": 77716,
+        "peakKiB": 129712,
+        "retainedHeapUsedMiB": 24.019363403320312,
+        "retainedRssMiB": 124.05078125
+      },
+      {
+        "tree": "ab-w14",
+        "axioms": 19994,
+        "coldMs": 333.4888,
+        "peakBeforeLoadKiB": 77260,
+        "peakKiB": 127640,
+        "retainedHeapUsedMiB": 23.98077392578125,
+        "retainedRssMiB": 122.5234375
+      }
+    ]
+  }
+}

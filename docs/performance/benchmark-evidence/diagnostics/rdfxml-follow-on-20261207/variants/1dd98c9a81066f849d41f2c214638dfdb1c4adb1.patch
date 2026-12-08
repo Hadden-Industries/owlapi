@@ -1,0 +1,10 @@
+--- a/internal/collections/axiomBodyIndex.js
++++ b/internal/collections/axiomBodyIndex.js
+@@ -22,6 +22,7 @@
+       : groups[group][0];
+   }
+   function find(key) {
++    (globalThis.__hashStats ??= { calls: 0, native: 0, text: 0, protocol: 0, mix: 0, iriUnits: 0, iriStrings: 0, stringUnits: 0, strings: 0, addPrepared: 0, lookup: 0, bodyIndex: 0, recentHits: 0 }).bodyIndex++;
+     let slot = hashCapturedKey(key, salt, true) & mask;
+     while (buckets[slot]) {
+       const id = representative(buckets[slot]);

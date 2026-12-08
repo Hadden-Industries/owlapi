@@ -1,0 +1,34 @@
+--- a/internal/mapping/rdfReadView.js
++++ b/internal/mapping/rdfReadView.js
+@@ -333,21 +333,19 @@
+       outgoing: (subject, predicate) => {
+         execution.check();
+         execution.check();
+-        const rows = [];
++        let rows;
+         const predicateId =
+           predicate === undefined ? undefined : dataset.namedNodeId(predicate);
+-        dataset.forEachOutgoingRow(
+-          dataset.termId(subject),
+-          undefined,
+-          (row, _s, p) => {
+-            // The original collection checked every outgoing row, even those
+-            // excluded by the predicate. Keep that cancellation cadence.
+-            execution.check();
+-            if (predicate === undefined || p === predicateId) rows.push(row);
+-          },
+-        );
++        const tuples = dataset.subjectTuples(dataset.termId(subject));
++        for (let index = 0; index < tuples.length; index += 5) {
++          // The original collection checked every outgoing row, even those
++          // excluded by the predicate. Keep that cancellation cadence.
++          execution.check();
++          if (predicate === undefined || tuples[index + 2] === predicateId)
++            (rows ??= []).push(tuples[index]);
++        }
+         execution.check();
+-        return rows.length ? new OutgoingRows(dataset, rows) : empty;
++        return rows ? new OutgoingRows(dataset, rows) : empty;
+       },
+     });
+   }

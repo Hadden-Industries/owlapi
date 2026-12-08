@@ -1,0 +1,89 @@
+--- a/internal/mapping/rdfToOwlTranslator.js
++++ b/internal/mapping/rdfToOwlTranslator.js
+@@ -6314,6 +6314,16 @@
+   }
+ }
+ 
++const requireBlankNodeLimit = (blankNodes, configuration) => {
++  if (blankNodes.size > configuration.maxBlankNodes) {
++    throw new ResourceLimitError("The RDF blank-node limit was exceeded", {
++      limit: configuration.maxBlankNodes,
++      observed: blankNodes.size,
++      resource: "maxBlankNodes",
++    });
++  }
++};
++
+ const validateDataset = async (dataset, configuration, execution) => {
+   if (
+     !dataset ||
+@@ -6339,7 +6349,53 @@
+   const blankNodes = new Set();
+   const sourceLocatedStatements = [];
+   let observed = 0;
+-  for (const currentQuad of dataset) {
++  if (isCompactRdfGraph(dataset)) {
++    // Compact rows hold dictionary-coded terms, and their quads carry no source
++    // locations. A term that passed the quad check in one position passes it
++    // again, so only a row with an unchecked term builds its quad, which keeps
++    // the first failing row. Blank nodes are counted by term ID.
++    const checked = [new Set(), new Set(), new Set(), new Set()];
++    const size = dataset.size;
++    while (observed < size) {
++      const row = dataset.providerRowAt(observed);
++      const subject = dataset.rowTermId(row, 0);
++      const predicate = dataset.rowTermId(row, 1);
++      const object = dataset.rowTermId(row, 2);
++      const graph = dataset.rowTermId(row, 3);
++      if (
++        !checked[0].has(subject) ||
++        !checked[1].has(predicate) ||
++        !checked[2].has(object) ||
++        !checked[3].has(graph)
++      ) {
++        requireQuad(
++          rdfDataFactory.quad(
++            dataset.termById(subject),
++            dataset.termById(predicate),
++            dataset.termById(object),
++            dataset.termById(graph),
++          ),
++        );
++        checked[0].add(subject);
++        checked[1].add(predicate);
++        checked[2].add(object);
++        checked[3].add(graph);
++      }
++      observed += 1;
++      if (dataset.termById(subject).termType === "BlankNode")
++        blankNodes.add(subject);
++      if (dataset.termById(object).termType === "BlankNode")
++        blankNodes.add(object);
++      if (dataset.termById(graph).termType === "BlankNode")
++        blankNodes.add(graph);
++      requireBlankNodeLimit(blankNodes, configuration);
++      if (observed % CHECK_INTERVAL === 0) {
++        const yielded = execution.cooperate();
++        if (yielded) await yielded;
++      }
++    }
++  }
++  for (const currentQuad of isCompactRdfGraph(dataset) ? [] : dataset) {
+     requireQuad(currentQuad);
+     const sourceLocation = snapshotQuadSourceLocation(
+       currentQuad,
+@@ -6368,13 +6424,7 @@
+         blankNodes.add(termKey(term));
+       }
+     }
+-    if (blankNodes.size > configuration.maxBlankNodes) {
+-      throw new ResourceLimitError("The RDF blank-node limit was exceeded", {
+-        limit: configuration.maxBlankNodes,
+-        observed: blankNodes.size,
+-        resource: "maxBlankNodes",
+-      });
+-    }
++    requireBlankNodeLimit(blankNodes, configuration);
+     if (observed % CHECK_INTERVAL === 0) {
+       {
+         const yielded = execution.cooperate();

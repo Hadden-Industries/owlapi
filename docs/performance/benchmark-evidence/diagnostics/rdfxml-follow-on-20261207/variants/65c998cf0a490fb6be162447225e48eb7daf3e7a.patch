@@ -1,0 +1,19 @@
+--- a/internal/mapping/rdfToOwlTranslator.js
++++ b/internal/mapping/rdfToOwlTranslator.js
+@@ -3,6 +3,7 @@
+   ResourceLimitError,
+   UnsupportedConstructError,
+ } from "../../io/errors.js";
++import { eventLoopTurn } from "../eventLoopTurn.js";
+ import {
+   RDFParserMetaData,
+   RDFOntologyHeaderStatus,
+@@ -558,7 +559,7 @@
+     const yielded =
+       typeof scheduler?.yield === "function"
+         ? scheduler.yield()
+-        : new Promise((resolve) => globalThis.setTimeout(resolve, 0));
++        : eventLoopTurn();
+     return Promise.resolve(yielded).then(() => {
+       this.#lastYieldAt = monotonicNow();
+       this.check();

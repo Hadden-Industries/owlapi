@@ -1,0 +1,13 @@
+--- a/internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js
++++ b/internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js
+@@ -1105,7 +1105,9 @@
+       );
+     }
+ 
+-    const RdfXmlParser = memoizedRdfXmlParser(implementation.RdfXmlParser);
++    const RdfXmlParser = memoizedRdfXmlParser(implementation.RdfXmlParser, {
++      stockResolution: this.#loadImplementation === defaultImplementationLoader,
++    });
+     const parser = new RdfXmlParser({
+       allowDuplicateRdfIds: false,
+       baseIRI: documentIRI?.value || "",

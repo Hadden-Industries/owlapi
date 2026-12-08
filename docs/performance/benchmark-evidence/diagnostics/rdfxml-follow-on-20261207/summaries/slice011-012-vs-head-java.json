@@ -1,0 +1,151 @@
+{
+  "summary": {
+    "treeA": "<repo>/.release/ab-baseline",
+    "treeB": "<repo>",
+    "casePath": "<scratch>/ab/uo-extended.json",
+    "blocks": 10,
+    "warmups": 2,
+    "repetitions": 5,
+    "heapMiB": 384,
+    "medianA": [
+      238.7604,
+      263.1956,
+      256.1823,
+      240.5,
+      251.0106,
+      239.4793,
+      253.6511,
+      234.325,
+      259.2068,
+      347.1471
+    ],
+    "medianB": [
+      225.7818,
+      236.6236,
+      244.0533,
+      241.7222,
+      231.2858,
+      243.4803,
+      233.7467,
+      242.0741,
+      238.5468,
+      238.2289
+    ],
+    "ratioMedian": 0.933585084889515,
+    "ratioMin": 0.686247703063053,
+    "ratioMax": 1.033069881574736,
+    "geometricMean": 0.9249840393647903,
+    "interval95": [
+      0.8518311877350436,
+      1.0044190508621424
+    ],
+    "modelsMatch": true,
+    "witnessA": {
+      "ontologies": 7,
+      "axioms": 19994,
+      "rootAxioms": 4984,
+      "sha256": "46411d211a38494b624f12738a6d3c310bd170a75f237e23ed3a43fdee93a797"
+    },
+    "witnessB": {
+      "ontologies": 7,
+      "axioms": 19994,
+      "rootAxioms": 4984,
+      "sha256": "46411d211a38494b624f12738a6d3c310bd170a75f237e23ed3a43fdee93a797"
+    },
+    "networkRequests": 0
+  },
+  "blocks": [
+    {
+      "order": "AB",
+      "a": 238.7604,
+      "b": 225.7818,
+      "ratio": 0.9456417395849563,
+      "witnessA": {
+        "ontologies": 7,
+        "axioms": 19994,
+        "rootAxioms": 4984,
+        "sha256": "46411d211a38494b624f12738a6d3c310bd170a75f237e23ed3a43fdee93a797"
+      },
+      "witnessB": {
+        "ontologies": 7,
+        "axioms": 19994,
+        "rootAxioms": 4984,
+        "sha256": "46411d211a38494b624f12738a6d3c310bd170a75f237e23ed3a43fdee93a797"
+      },
+      "networkA": 0,
+      "networkB": 0
+    },
+    {
+      "order": "BA",
+      "a": 263.1956,
+      "b": 236.6236,
+      "ratio": 0.8990408654248019,
+      "networkA": 0,
+      "networkB": 0
+    },
+    {
+      "order": "AB",
+      "a": 256.1823,
+      "b": 244.0533,
+      "ratio": 0.9526548087045826,
+      "networkA": 0,
+      "networkB": 0
+    },
+    {
+      "order": "BA",
+      "a": 240.5,
+      "b": 241.7222,
+      "ratio": 1.0050819126819126,
+      "networkA": 0,
+      "networkB": 0
+    },
+    {
+      "order": "AB",
+      "a": 251.0106,
+      "b": 231.2858,
+      "ratio": 0.9214184580252786,
+      "networkA": 0,
+      "networkB": 0
+    },
+    {
+      "order": "BA",
+      "a": 239.4793,
+      "b": 243.4803,
+      "ratio": 1.0167070807372496,
+      "networkA": 0,
+      "networkB": 0
+    },
+    {
+      "order": "AB",
+      "a": 253.6511,
+      "b": 233.7467,
+      "ratio": 0.9215284301940736,
+      "networkA": 0,
+      "networkB": 0
+    },
+    {
+      "order": "BA",
+      "a": 234.325,
+      "b": 242.0741,
+      "ratio": 1.033069881574736,
+      "networkA": 0,
+      "networkB": 0
+    },
+    {
+      "order": "AB",
+      "a": 259.2068,
+      "b": 238.5468,
+      "ratio": 0.920295300894884,
+      "networkA": 0,
+      "networkB": 0
+    },
+    {
+      "order": "BA",
+      "a": 347.1471,
+      "b": 238.2289,
+      "ratio": 0.686247703063053,
+      "networkA": 0,
+      "networkB": 0
+    }
+  ]
+}

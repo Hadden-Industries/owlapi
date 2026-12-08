@@ -1,0 +1,20 @@
+--- a/internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js
++++ b/internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js
+@@ -28,6 +28,7 @@
+   prepareRdfXmlStream,
+   rdfXmlRootMetadata,
+ } from "./rdfXmlStreamPreparation.js";
++import { memoizedRdfXmlParser } from "./memoizedRdfXmlParser.js";
+ import { CompactRdfGraph } from "../../rdfjs/compactRdfGraph.js";
+ 
+ const CDATA_SECTION_NODE = 4;
+@@ -1103,7 +1104,8 @@
+       );
+     }
+ 
+-    const parser = new implementation.RdfXmlParser({
++    const RdfXmlParser = memoizedRdfXmlParser(implementation.RdfXmlParser);
++    const parser = new RdfXmlParser({
+       allowDuplicateRdfIds: false,
+       baseIRI: documentIRI?.value || "",
+       dataFactory: rdfDataFactory,

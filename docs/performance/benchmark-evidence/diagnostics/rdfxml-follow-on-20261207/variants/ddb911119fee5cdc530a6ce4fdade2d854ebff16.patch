@@ -1,0 +1,118 @@
+--- a/internal/mapping/rdfToOwlTranslator.js
++++ b/internal/mapping/rdfToOwlTranslator.js
+@@ -130,6 +130,28 @@
+   OWL_VOCABULARY.Axiom,
+   OWL_VOCABULARY.NegativePropertyAssertion,
+ ]);
++// Passes that read only these predicates select their statements from the
++// predicate index in provider order, instead of decoding every statement.
++const CLASS_AXIOM_PREDICATES = Object.freeze([
++  RDFS_VOCABULARY.subClassOf,
++  OWL_VOCABULARY.equivalentClass,
++  OWL_VOCABULARY.disjointWith,
++  OWL_VOCABULARY.disjointUnionOf,
++  OWL_VOCABULARY.complementOf,
++  OWL_VOCABULARY.intersectionOf,
++  OWL_VOCABULARY.oneOf,
++  OWL_VOCABULARY.unionOf,
++]);
++const PROPERTY_AXIOM_PREDICATES = Object.freeze([
++  RDFS_VOCABULARY.subPropertyOf,
++  RDFS_VOCABULARY.domain,
++  RDFS_VOCABULARY.range,
++  OWL_VOCABULARY.propertyChainAxiom,
++  OWL_VOCABULARY.equivalentProperty,
++  OWL_VOCABULARY.propertyDisjointWith,
++  OWL_VOCABULARY.inverseOf,
++]);
++const TYPE_PREDICATES = Object.freeze([RDF_VOCABULARY.type]);
+ const classExpressionAxiomPredicates = new Set([
+   RDFS_VOCABULARY.subClassOf,
+   RDFS_VOCABULARY.domain,
+@@ -3240,22 +3262,13 @@
+   }
+ 
+   async #readClassAxioms() {
++    // Only processed statements count towards cooperation, so skipping the
++    // other predicates leaves every cooperation point in place.
+     let visited = 0;
+-    for (const currentQuad of this.#read.quads) {
++    for (const currentQuad of this.#read.indexedQuads({
++      predicates: CLASS_AXIOM_PREDICATES,
++    })) {
+       if (this.#isConsumed(currentQuad)) continue;
+-      if (
+-        ![
+-          RDFS_VOCABULARY.subClassOf,
+-          OWL_VOCABULARY.equivalentClass,
+-          OWL_VOCABULARY.disjointWith,
+-          OWL_VOCABULARY.disjointUnionOf,
+-          OWL_VOCABULARY.complementOf,
+-          OWL_VOCABULARY.intersectionOf,
+-          OWL_VOCABULARY.oneOf,
+-          OWL_VOCABULARY.unionOf,
+-        ].includes(currentQuad.predicate.value)
+-      )
+-        continue;
+       let axiom;
+       const groups = await this.#axiomAnnotationGroups(currentQuad);
+       if (currentQuad.predicate.value === RDFS_VOCABULARY.subClassOf) {
+@@ -3445,22 +3458,13 @@
+   }
+ 
+   async #readPropertyAxioms() {
++    // Only processed statements count towards cooperation, as in class axioms.
+     let visited = 0;
+-    for (const currentQuad of this.#read.quads) {
++    for (const currentQuad of this.#read.indexedQuads({
++      predicates: PROPERTY_AXIOM_PREDICATES,
++    })) {
+       if (this.#isConsumed(currentQuad)) continue;
+       const predicate = currentQuad.predicate.value;
+-      if (
+-        ![
+-          RDFS_VOCABULARY.subPropertyOf,
+-          RDFS_VOCABULARY.domain,
+-          RDFS_VOCABULARY.range,
+-          OWL_VOCABULARY.propertyChainAxiom,
+-          OWL_VOCABULARY.equivalentProperty,
+-          OWL_VOCABULARY.propertyDisjointWith,
+-          OWL_VOCABULARY.inverseOf,
+-        ].includes(predicate)
+-      )
+-        continue;
+       const selectedCategory = this.#preservedAxiomCategory(currentQuad);
+       let axiom;
+       let groups =
+@@ -3822,11 +3826,10 @@
+         "getOWLTransitiveObjectPropertyAxiom",
+       ],
+     ]);
+-    for (const currentQuad of this.#read.quads) {
+-      if (
+-        currentQuad.predicate.value !== RDF_VOCABULARY.type ||
+-        currentQuad.object.termType !== "NamedNode"
+-      ) {
++    for (const currentQuad of this.#read.indexedQuads({
++      predicates: TYPE_PREDICATES,
++    })) {
++      if (currentQuad.object.termType !== "NamedNode") {
+         continue;
+       }
+       if (
+@@ -3870,11 +3873,10 @@
+   }
+ 
+   async #readNaryAxioms() {
+-    for (const currentQuad of this.#read.quads) {
+-      if (
+-        currentQuad.predicate.value !== RDF_VOCABULARY.type ||
+-        currentQuad.object.termType !== "NamedNode"
+-      ) {
++    for (const currentQuad of this.#read.indexedQuads({
++      predicates: TYPE_PREDICATES,
++    })) {
++      if (currentQuad.object.termType !== "NamedNode") {
+         continue;
+       }
+       if (currentQuad.object.value === OWL_VOCABULARY.AllDisjointClasses) {

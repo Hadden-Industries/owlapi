@@ -1,0 +1,90 @@
+diff --git a/lib/RdfXmlParser.ts b/lib/RdfXmlParser.ts
+index fbe3bf4..c12ea88 100644
+--- a/lib/RdfXmlParser.ts
++++ b/lib/RdfXmlParser.ts
+@@ -74,6 +74,7 @@ export class RdfXmlParser extends Transform implements RDF.Sink<EventEmitter, RD
+   private readonly includeXmlNamespacesInLiterals: boolean;
+ 
+   private readonly activeTagStack: IActiveTag[] = [];
++  private readonly namedNodesByNamespace: Map<string, Map<string, RDF.NamedNode>> = new Map();
+   private readonly nodeIds: Record<string, boolean> = {};
+ 
+   public constructor(args?: IRdfXmlParserArgs) {
+@@ -181,6 +182,30 @@ export class RdfXmlParser extends Transform implements RDF.Sink<EventEmitter, RD
+     return this.dataFactory.namedNode(uri);
+   }
+ 
++  /**
++   * Convert the namespace and local name of an element or attribute to a named node.
++   *
++   * Names repeat throughout a document, so each distinct name is validated and created once per parser.
++   * This throws an error if the URI is invalid, and nothing is cached for it.
++   *
++   * @param {string} namespace A namespace URI.
++   * @param {string} local A local name.
++   * @return {NamedNode} a named node.
++   */
++  public namespacedNamedNode(namespace: string, local: string): RDF.NamedNode {
++    let byLocal = this.namedNodesByNamespace.get(namespace);
++    if (!byLocal) {
++      byLocal = new Map();
++      this.namedNodesByNamespace.set(namespace, byLocal);
++    }
++    let term = byLocal.get(local);
++    if (!term) {
++      term = this.uriToNamedNode(namespace + local);
++      byLocal.set(local, term);
++    }
++    return term;
++  }
++
+   /**
+    * Validate the given value as an NCName: https://www.w3.org/TR/xml-names/#NT-NCName
+    * If it is invalid, an error will thrown emitted.
+@@ -289,6 +314,10 @@ export class RdfXmlParser extends Transform implements RDF.Sink<EventEmitter, RD
+       this.onTagProperty(tag, activeTag, parentTag);
+     }
+ 
++    // The collected namespaces are only read when they are included in XML literals.
++    if (!this.includeXmlNamespacesInLiterals) {
++      return;
++    }
+     for (const attributeKey in tag.attributes) {
+       const attribute = tag.attributes[attributeKey];
+       if (attribute.prefix === 'xmlns') {
+@@ -403,7 +432,7 @@ while ${attribute.value} and ${activeSubjectValue} where found.`);
+       if (attribute.prefix !== 'xml' && attribute.prefix !== 'xmlns' &&
+           (attribute.prefix !== '' || attribute.local !== 'xmlns') &&
+         attribute.uri) {
+-        predicates.push(this.uriToNamedNode(attribute.uri + attribute.local));
++        predicates.push(this.namespacedNamedNode(attribute.uri, attribute.local));
+         objects.push(attribute.value);
+       }
+     }
+@@ -425,7 +454,7 @@ while ${attribute.value} and ${activeSubjectValue} where found.`);
+ 
+     // Emit the type if we're at a typed node
+     if (typedNode) {
+-      const type: RDF.NamedNode = this.uriToNamedNode(tag.uri + tag.local);
++      const type: RDF.NamedNode = this.namespacedNamedNode(tag.uri, tag.local);
+       this.emitTriple(
+         activeTag.subject,
+         this.dataFactory.namedNode(`${RdfXmlParser.RDF}type`),
+@@ -543,7 +572,7 @@ while ${attribute.value} and ${activeSubjectValue} where found.`);
+       }
+       activeTag.predicate = this.uriToNamedNode(`${tag.uri}_${parentTag.listItemCounter++}`);
+     } else {
+-      activeTag.predicate = this.uriToNamedNode(tag.uri + tag.local);
++      activeTag.predicate = this.namespacedNamedNode(tag.uri, tag.local);
+     }
+ 
+     // Check forbidden property element names
+@@ -702,7 +731,7 @@ while ${attribute.value} and ${activeSubjectValue} where found.`);
+         }
+         activeTag.hadChildren = true;
+         attributedProperty = true;
+-        predicates.push(this.uriToNamedNode(propertyAttribute.uri + propertyAttribute.local));
++        predicates.push(this.namespacedNamedNode(propertyAttribute.uri, propertyAttribute.local));
+         objects.push(this.createLiteral(propertyAttribute.value, activeTag));
+       }
+     }

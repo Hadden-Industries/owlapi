@@ -1,0 +1,41 @@
+--- a/internal/rdfjs/compactRdfGraph.js
++++ b/internal/rdfjs/compactRdfGraph.js
+@@ -87,6 +87,10 @@
+   #graphRanges;
+   #rowCount = 0;
+   #buckets;
++  #lastSubject;
++  #lastSubjectId = 0;
++  #lastPredicate;
++  #lastPredicateId = 0;
+   #orders;
+   #ranks;
+   #replay;
+@@ -210,8 +214,25 @@
+ 
+   add(quad) {
+     if (this.#orders) throw new TypeError("The parsed RDF graph is sealed");
+-    const s = this.#termId(quad.subject, true);
+-    const p = this.#termId(quad.predicate, true);
++    // Consecutive statements of one RDF/XML element share their subject term
++    // object, and parsers share predicate terms. Terms are immutable values, so
++    // the same object always has the id it had on the previous statement.
++    const subject = quad.subject;
++    const s =
++      subject === this.#lastSubject
++        ? this.#lastSubjectId
++        : (this.#lastSubjectId = this.#termId(
++            (this.#lastSubject = subject),
++            true,
++          ));
++    const predicate = quad.predicate;
++    const p =
++      predicate === this.#lastPredicate
++        ? this.#lastPredicateId
++        : (this.#lastPredicateId = this.#termId(
++            (this.#lastPredicate = predicate),
++            true,
++          ));
+     const o = this.#termId(quad.object, true);
+     const graph = quad.graph;
+     const g = this.#termId(graph, true);

@@ -1,0 +1,128 @@
+{
+  "cases": 21,
+  "failures": 0,
+  "results": {
+    "single": {
+      "same": true,
+      "errors": []
+    },
+    "unprefixedDuplicate": {
+      "same": true,
+      "errors": [
+        "1:16: duplicate attribute: x."
+      ]
+    },
+    "tripleDuplicate": {
+      "same": true,
+      "errors": [
+        "1:22: duplicate attribute: x.",
+        "1:22: duplicate attribute: x."
+      ]
+    },
+    "prefixedDuplicate": {
+      "same": true,
+      "errors": [
+        "1:32: duplicate attribute: {u}x."
+      ]
+    },
+    "twoPrefixesOneNamespace": {
+      "same": true,
+      "errors": [
+        "1:44: duplicate attribute: {u}x."
+      ]
+    },
+    "prefixedAndUnprefixedSameLocal": {
+      "same": true,
+      "errors": []
+    },
+    "defaultNamespaceNotApplied": {
+      "same": true,
+      "errors": []
+    },
+    "unboundPrefixTwice": {
+      "same": true,
+      "errors": [
+        "1:20: unbound namespace prefix: \"q\".",
+        "1:20: unbound namespace prefix: \"q\".",
+        "1:20: duplicate attribute: {q}x."
+      ]
+    },
+    "unboundPrefixVersusBound": {
+      "same": true,
+      "errors": [
+        "1:32: unbound namespace prefix: \"q\".",
+        "1:32: duplicate attribute: {q}x."
+      ]
+    },
+    "duplicateNamespaceDeclaration": {
+      "same": true,
+      "errors": [
+        "1:28: duplicate attribute: {http://www.w3.org/2000/xmlns/}p."
+      ]
+    },
+    "duplicateDefaultDeclaration": {
+      "same": true,
+      "errors": [
+        "1:24: duplicate attribute: xmlns."
+      ]
+    },
+    "xmlLangDuplicate": {
+      "same": true,
+      "errors": [
+        "1:32: duplicate attribute: {http://www.w3.org/XML/1998/namespace}lang."
+      ]
+    },
+    "laterDeclarationOrder": {
+      "same": true,
+      "errors": [
+        "1:52: duplicate attribute: {u}x."
+      ]
+    },
+    "eightWithDuplicate": {
+      "same": true,
+      "errors": [
+        "1:60: duplicate attribute: a0."
+      ]
+    },
+    "nineWithDuplicate": {
+      "same": true,
+      "errors": [
+        "1:67: duplicate attribute: a0."
+      ]
+    },
+    "eightDistinct": {
+      "same": true,
+      "errors": []
+    },
+    "nineDistinct": {
+      "same": true,
+      "errors": []
+    },
+    "sixteenWithTwoDuplicates": {
+      "same": true,
+      "errors": [
+        "1:135: duplicate attribute: a0.",
+        "1:135: duplicate attribute: a3."
+      ]
+    },
+    "nestedRedeclaration": {
+      "same": true,
+      "errors": [
+        "1:70: duplicate attribute: {v}x."
+      ]
+    },
+    "emptyNamespaceValue": {
+      "same": true,
+      "errors": [
+        "1:13: invalid attempt to undefine prefix in XML 1.0",
+        "1:31: duplicate attribute: {}x."
+      ]
+    },
+    "rdfStyle": {
+      "same": true,
+      "errors": [
+        "1:111: duplicate attribute: {http://www.w3.org/1999/02/22-rdf-syntax-ns#}about."
+      ]
+    }
+  }
+}

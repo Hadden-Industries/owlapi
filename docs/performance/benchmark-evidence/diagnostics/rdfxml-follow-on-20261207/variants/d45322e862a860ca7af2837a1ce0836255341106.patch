@@ -1,0 +1,88 @@
+--- a/internal/parsing/rdfxml/rdfXmlStreamPreparation.js
++++ b/internal/parsing/rdfxml/rdfXmlStreamPreparation.js
+@@ -8,6 +8,38 @@
+ import { xmlProviderLimitFailure } from "../xml/xmlParserAdapter.js";
+ 
+ const tagName = /^<\/?([^\s/>]+)/u;
++const whitespace = /\s/u;
++// The bounds of the name `tagName` captures, without a match array: start is
++// -1 when it captures nothing.
++function tagNameStart(text) {
++  if (text.charCodeAt(0) !== 0x3c) return -1;
++  const start = text.charCodeAt(1) === 0x2f ? 2 : 1;
++  return tagNameEnd(text, start) > start ? start : -1;
++}
++function tagNameEnd(text, start) {
++  let index = start;
++  for (; index < text.length; index++) {
++    const code = text.charCodeAt(index);
++    if (
++      code === 0x3e ||
++      code === 0x2f ||
++      code === 0x20 ||
++      (code >= 0x09 && code <= 0x0d) ||
++      (code >= 0xa0 && whitespace.test(text[index]))
++    )
++      break;
++  }
++  return index;
++}
++// Whether `tagName` captures exactly `name`.
++function namesElement(text, name) {
++  const start = tagNameStart(text);
++  return (
++    start >= 0 &&
++    tagNameEnd(text, start) - start === name.length &&
++    text.startsWith(name, start)
++  );
++}
+ function* startTagAttributes(text, nameEnd, execution) {
+   const attribute = /\s+([^\s=/>]+)\s*=\s*(["'])([\s\S]*?)\2/uy;
+   attribute.lastIndex = nameEnd;
+@@ -90,16 +122,17 @@
+   providerPolicy,
+   datatypes,
+ ) {
+-  const nameMatch = tagName.exec(text);
+-  if (!nameMatch) throw new XmlParseError("The XML start tag has no name");
+-  const [nameToken, name] = nameMatch;
++  const nameStart = tagNameStart(text);
++  if (nameStart < 0) throw new XmlParseError("The XML start tag has no name");
++  const nameEnd = tagNameEnd(text, nameStart);
++  const name = text.slice(nameStart, nameEnd);
+   let namespaces = parent?.namespaces ?? new Map();
+   let baseIRI = parent?.baseIRI ?? inheritedBase;
+   let parseType;
+   let datatype;
+   const readsMetadata = !parent || metadataMarker.test(text);
+   const entries = readsMetadata
+-    ? [...startTagAttributes(text, nameToken.length, execution)]
++    ? [...startTagAttributes(text, nameEnd, execution)]
+     : undefined;
+   if (readsMetadata) {
+     for (const [, name, , value] of entries) {
+@@ -134,7 +167,7 @@
+       entries
+         ? entries.map(([, attributeName]) => attributeName)
+         : Array.from(
+-            startTagAttributes(text, nameToken.length, execution),
++            startTagAttributes(text, nameEnd, execution),
+             ([, attributeName]) => attributeName,
+           ),
+       providerPolicy,
+@@ -288,13 +321,12 @@
+       }
+     } else if (kind === "close") {
+       const frame = elements.pop();
+-      const name = tagName.exec(text)?.[1];
+-      if (!frame || frame.name !== name)
++      if (!frame || !namesElement(text, frame.name))
+         throw new XmlParseError(
+           "The XML closing tag does not match its open element",
+           {
+             expectedElement: frame?.name,
+-            observedElement: name,
++            observedElement: tagName.exec(text)?.[1],
+           },
+         );
+       if (literal?.depth === elements.length + 1) {

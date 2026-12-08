@@ -51,3 +51,32 @@ The resolver patch uses the pinned [MIT notice](../../provenance/evidence/npm/bl
 The saxes patch uses the pinned [ISC notice](licenses/saxes-6.0.1-ISC.txt).
 The [direct SAX parity receipt](diagnostics/saxes-upstream-7d272b0c/direct-parity.json) records namespace mappings as prefix and URI pairs, including the empty prefix for the default namespace.
 The [parser delivery decision](../../adr/0016-rdfxml-performance-delivery.md) names the upstream revisions and comparison scope.
+
+## RDF/XML follow-on diagnostics
+
+The 7 December 2026 follow-on work keeps its diagnostic receipts in one folder.
+[First-party comparison with the base revision](diagnostics/rdfxml-follow-on-20261207/summaries/first-party-through-round4-vs-head-java.json) · [Measured trees](diagnostics/rdfxml-follow-on-20261207/variants/index.json) · [Plan status](../../plans/2026-12-07-rdfxml-memory-for-speed-and-dependency-patches.md#status-on-7-december-2026)
+
+The folder holds the timing, memory, executed-work and parity scripts beside the summaries they produced.
+`ab-run.mjs` and `ab-worker.mjs` time each load from source open to load in fresh workers with alternating blocks.
+`ab-run2.mjs` and `ab-worker2.mjs` add main-thread and process CPU time over each worker’s timed loads.
+`e2e-inprocess.mjs` interleaves full loads of two trees in one process, which keeps the comparison steady under background load.
+The `upstream/` patches are drafts against the pinned saxes 6.0.1 and rdfxml-streaming-parser 3.3.0 TypeScript sources, and the two `patch-*.mjs` scripts apply the measured JavaScript equivalents to package copies.
+
+`variants/index.json` rebuilds every measured tree from `008d2071`.
+Each distinct file version is one patch from its nearest relative, a tree names its version of each changed file, and `verify-archive.mjs` rebuilt all 26 trees and checked every file’s Git blob ID.
+A tree’s package copies are recipes for the two `patch-*.mjs` scripts, whose output matched those copies byte for byte.
+No snapshot kept the last-term cache tried at the repository root, so its version replays two edits recorded in the session transcript.
+
+`summaries/load-times.json` keeps every timed load of the fresh-worker comparisons, whose summaries keep only block medians and means.
+`summaries/console-measurements.json` keeps results that were only printed: the in-process comparisons, the micro-benchmarks and the sax-wasm comparison.
+`console-receipts.mjs` recovered them, with their commands and UTC times, from the session transcript.
+`cases/` holds the two workload definitions, which name each input document by IRI and SHA-256.
+
+`profiles/` reduces each CPU and allocation profile to JSON Lines.
+The first record gives the raw file’s byte length and SHA-256; each later record is a function (`f`: name, URL, line, self, inclusive and nearest first-party total) or a caller-to-callee edge (`e`).
+The raw profiles were not kept.
+
+Receipts replace the repository checkout path with `<repo>`, the session scratch path with `<scratch>` and the folder above it with `<session>`; profile URLs begin with `<tree>` for a measured tree’s root.
+No other values were omitted.
+Each changed receipt keeps its captured byte length and SHA-256 as its manifest `source`.

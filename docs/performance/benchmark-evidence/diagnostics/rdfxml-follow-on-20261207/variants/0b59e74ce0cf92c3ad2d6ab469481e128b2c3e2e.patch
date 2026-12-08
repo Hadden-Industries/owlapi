@@ -1,0 +1,13 @@
+--- a/internal/parsing/rdfxml/rdfXmlStreamPreparation.js
++++ b/internal/parsing/rdfxml/rdfXmlStreamPreparation.js
+@@ -357,7 +357,9 @@
+         }
+       } else {
+         const pending = emitToken(
+-          { kind: token.kind, text: prepared },
++          prepared === token.text
++            ? token
++            : { kind: token.kind, text: prepared },
+           authoredOutputStart,
+         );
+         if (pending) await pending;

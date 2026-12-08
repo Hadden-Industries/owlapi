@@ -1,0 +1,12 @@
+--- a/internal/mapping/rdfReadView.js
++++ b/internal/mapping/rdfReadView.js
+@@ -499,8 +499,7 @@
+       }
+       if (ordered === quads) {
+         execution.check();
+-        for (let position = 0; position < quads.length; position++)
+-          checkRow();
++        for (let position = 0; position < quads.length; position++) checkRow();
+         execution.check();
+         matchedDispatch = dispatch;
+         return (matched = quads);

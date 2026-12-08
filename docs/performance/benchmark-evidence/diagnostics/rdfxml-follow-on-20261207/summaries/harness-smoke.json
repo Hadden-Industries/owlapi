@@ -1,0 +1,71 @@
+{
+  "summary": {
+    "treeA": "<repo>/.release/ab-baseline",
+    "treeB": "<repo>",
+    "casePath": "<scratch>/ab/uo-extended.json",
+    "blocks": 2,
+    "warmups": 1,
+    "repetitions": 2,
+    "heapMiB": 384,
+    "medianA": [
+      266.06185,
+      235.21165
+    ],
+    "medianB": [
+      247.01645,
+      256.78875
+    ],
+    "ratioMedian": 1.0100761115453858,
+    "ratioMin": 0.9284173961806249,
+    "ratioMax": 1.0917348269101468,
+    "geometricMean": 1.0067698869749848,
+    "interval95": [
+      0.35962084748888185,
+      2.818484001684469
+    ],
+    "modelsMatch": true,
+    "witnessA": {
+      "ontologies": 1,
+      "axioms": 4984,
+      "rootAxioms": 4984,
+      "sha256": "09cd4cc1ff78238afd3d08ca03f9602aaf5df55e68e96f3fd883a16a798b95ba"
+    },
+    "witnessB": {
+      "ontologies": 1,
+      "axioms": 4984,
+      "rootAxioms": 4984,
+      "sha256": "09cd4cc1ff78238afd3d08ca03f9602aaf5df55e68e96f3fd883a16a798b95ba"
+    },
+    "networkRequests": 0
+  },
+  "blocks": [
+    {
+      "order": "AB",
+      "a": 266.06185,
+      "b": 247.01645,
+      "ratio": 0.9284173961806249,
+      "witnessA": {
+        "ontologies": 1,
+        "axioms": 4984,
+        "rootAxioms": 4984,
+        "sha256": "09cd4cc1ff78238afd3d08ca03f9602aaf5df55e68e96f3fd883a16a798b95ba"
+      },
+      "witnessB": {
+        "ontologies": 1,
+        "axioms": 4984,
+        "rootAxioms": 4984,
+        "sha256": "09cd4cc1ff78238afd3d08ca03f9602aaf5df55e68e96f3fd883a16a798b95ba"
+      },
+      "networkA": 0,
+      "networkB": 0
+    },
+    {
+      "order": "BA",
+      "a": 235.21165,
+      "b": 256.78875,
+      "ratio": 1.0917348269101468,
+      "networkA": 0,
+      "networkB": 0
+    }
+  ]
+}

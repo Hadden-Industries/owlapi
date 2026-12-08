@@ -1,0 +1,138 @@
+--- a/internal/collections/structuralHash.js
++++ b/internal/collections/structuralHash.js
+@@ -3,6 +3,7 @@
+   decimalPlace,
+   escapedCode,
+   escapedWidth,
++  isNativeStructuralValue,
+   ProtocolKey,
+   tupleFields,
+ } from "./structuralProjection.js";
+@@ -35,7 +36,8 @@
+ const longestKind = Math.max(...OWL_OBJECT_KINDS.map((kind) => kind.length));
+ 
+ // Seed Jenkins' per-code-unit mixer before the first input unit. Foreign keys
+-// use the same UTF-16 stream as the native virtual tuple, including escapes.
++// use the same UTF-16 stream as the native virtual tuple, including escapes,
++// except that an IRI node's string contributes its digest (below).
+ function mix(hash, code) {
+   hash = (hash + code) | 0;
+   hash = (hash + (hash << 10)) | 0;
+@@ -47,6 +49,58 @@
+   }
+   return hash;
+ }
++
++// Few distinct IRIs recur across many axioms, so an IRI node contributes one
++// digest of its value instead of its code units: native nodes, tuple arrays and
++// exact key text all reach the stream [IRI token, ",", digest, "]"]. The digest
++// is seeded per process. Only proven native IRIs, whose value cannot change,
++// keep their digest, and only for as long as they are otherwise reachable.
++const digestSeed = globalThis.crypto.getRandomValues(new Int32Array(1))[0];
++const iriDigests = new WeakMap();
++function digestIriValue(value) {
++  let hash = digestSeed;
++  for (let i = 0; i < value.length; i++) {
++    hash = mix(hash, value.charCodeAt(i));
++  }
++  hash = (hash + (hash << 3)) | 0;
++  hash ^= hash >>> 11;
++  return (hash + (hash << 15)) >>> 0;
++}
++function iriDigest(iri) {
++  let digest = iriDigests.get(iri);
++  if (digest === undefined) {
++    digest = digestIriValue(iri.value);
++    if (isNativeStructuralValue(iri)) {
++      iriDigests.set(iri, digest);
++    }
++  }
++  return digest;
++}
++const mixIriNode = (hash, digest) =>
++  mix(mix(mix(mix(hash, IRI_TOKEN), 44), digest), 93);
++// The closing quote of a string that follows `comma` and ends its node, or -1.
++function iriStringEnd(text, comma) {
++  if (text.charCodeAt(comma) !== 44 || text.charCodeAt(comma + 1) !== 34) {
++    return -1;
++  }
++  for (let i = comma + 2; i < text.length; i++) {
++    const unit = text.charCodeAt(i);
++    if (unit === 92) {
++      i++;
++    } else if (unit === 34) {
++      return text.charCodeAt(i + 1) === 93 ? i : -1;
++    }
++  }
++  return -1;
++}
++function decodeKeyString(text, open, close) {
++  try {
++    return JSON.parse(text.slice(open, close + 1));
++  } catch {
++    return undefined;
++  }
++}
++
+ function hashKeyText(hash, text) {
+   for (let i = 0; i < text.length; i++) {
+     const unit = text.charCodeAt(i);
+@@ -57,6 +111,17 @@
+         stop >= start && stop - start <= longestKind
+           ? kindTokens.get(text.slice(start, stop))
+           : undefined;
++      if (token === IRI_TOKEN) {
++        const close = iriStringEnd(text, stop + 1);
++        const value =
++          close < 0 ? undefined : decodeKeyString(text, stop + 2, close);
++        if (typeof value === "string") {
++          // The next iteration mixes the node's closing bracket.
++          hash = mix(mix(mix(hash, IRI_TOKEN), 44), digestIriValue(value));
++          i = close;
++          continue;
++        }
++      }
+       if (token !== undefined) {
+         hash = mix(hash, token);
+         i = stop;
+@@ -130,10 +195,7 @@
+   if (!Array.isArray(value)) {
+     const kind = value.kind;
+     if (kind === OWLObjectKind.IRI && typeof value.value === "string") {
+-      return mix(
+-        hashJsonString(mix(mix(hash, IRI_TOKEN), 44), value.value),
+-        93,
+-      );
++      return mixIriNode(hash, iriDigest(value));
+     }
+     const meta = kindMeta.get(kind);
+     if (
+@@ -142,13 +204,7 @@
+       typeof value.iri.value === "string"
+     ) {
+       return mix(
+-        mix(
+-          hashJsonString(
+-            mix(mix(mix(mix(hash, meta.token), 44), IRI_TOKEN), 44),
+-            value.iri.value,
+-          ),
+-          93,
+-        ),
++        mixIriNode(mix(mix(hash, meta.token), 44), iriDigest(value.iri)),
+         93,
+       );
+     }
+@@ -161,6 +217,13 @@
+     return mix(hash, 93);
+   }
+   const token = kindTokens.get(value[0]);
++  if (
++    token === IRI_TOKEN &&
++    value.length === 2 &&
++    typeof value[1] === "string"
++  ) {
++    return mixIriNode(hash, digestIriValue(value[1]));
++  }
+   hash = mix(hash, token ?? 91);
+   for (let index = token === undefined ? 0 : 1; index < value.length; index++) {
+     if (index > 0) {

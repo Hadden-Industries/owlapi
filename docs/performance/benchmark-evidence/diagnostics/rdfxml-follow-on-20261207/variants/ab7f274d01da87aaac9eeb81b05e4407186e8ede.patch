@@ -1,0 +1,30 @@
+--- a/internal/mapping/rdfReadView.js
++++ b/internal/mapping/rdfReadView.js
+@@ -248,11 +248,17 @@
+   nativeProjection = false,
+   indexedTypeValues,
+ ) {
++  // Per-row checks use the controller's strided check when it has one, which
++  // observes cancellation on every row and reads the clock once per stride.
++  const checkRow =
++    typeof execution.checkEach === "function"
++      ? () => execution.checkEach()
++      : () => execution.check();
+   function collect(values, observe) {
+     execution.check();
+     const result = [];
+     for (const quad of values) {
+-      execution.check();
++      checkRow();
+       observe?.(quad, result.length);
+       result.push(quad);
+     }
+@@ -494,7 +500,7 @@
+       if (ordered === quads) {
+         execution.check();
+         for (let position = 0; position < quads.length; position++)
+-          execution.check();
++          checkRow();
+         execution.check();
+         matchedDispatch = dispatch;
+         return (matched = quads);

@@ -1,0 +1,166 @@
+--- a/internal/mapping/rdfToOwlTranslator.js
++++ b/internal/mapping/rdfToOwlTranslator.js
+@@ -53,6 +53,9 @@
+ } from "../rdfjs/vocabulary.js";
+ 
+ const COOPERATIVE_YIELD_INTERVAL_MS = 50;
++// Cooperative calls between clock reads. A row costs well under a microsecond
++// to a few microseconds, so the reads stay sub-millisecond apart.
++const COOPERATIVE_CLOCK_STRIDE = 128;
+ const CHECK_INTERVAL = 512;
+ const UNCONDITIONAL_ROLE_SUPPORT = Object.freeze([Object.freeze([])]);
+ const DECLARATION_CONSTRUCTORS = new Map([
+@@ -465,6 +468,8 @@
+ const freezeDiagnostic = (diagnostic) => Object.freeze({ ...diagnostic });
+ 
+ class ExecutionController {
++  #checkCountdown = 0;
++  #clockCountdown = 0;
+   #configuration;
+   #lastYieldAt;
+   #pausedAt;
+@@ -476,8 +481,8 @@
+     this.#lastYieldAt = this.#startedAt;
+   }
+ 
+-  check() {
+-    const { signal, timeoutMs } = this.#configuration;
++  #checkCancellation() {
++    const { signal } = this.#configuration;
+     if (signal?.aborted) {
+       if (typeof signal.throwIfAborted === "function") {
+         signal.throwIfAborted();
+@@ -486,8 +491,13 @@
+       error.name = "AbortError";
+       throw error;
+     }
++  }
++
++  check() {
++    this.#checkCancellation();
+     // An unbounded Java-provider deadline needs no clock read. Cancellation
+     // above and the independent cooperative-yield clock still run normally.
++    const { timeoutMs } = this.#configuration;
+     if (timeoutMs === Infinity) return;
+     const elapsed = (this.#pausedAt ?? monotonicNow()) - this.#startedAt;
+     if (elapsed > timeoutMs) {
+@@ -502,6 +512,19 @@
+     }
+   }
+ 
++  // Per-item deadline check for loops inside a pass. Cancellation is observed
++  // on every call and the timeout clock once per stride. Its countdown is
++  // separate from cooperate(), so it never delays a cooperative yield.
++  checkEach() {
++    if (this.#checkCountdown > 0) {
++      this.#checkCountdown -= 1;
++      this.#checkCancellation();
++      return;
++    }
++    this.#checkCountdown = COOPERATIVE_CLOCK_STRIDE - 1;
++    this.check();
++  }
++
+   pause() {
+     this.check();
+     this.#pausedAt ??= monotonicNow();
+@@ -513,10 +536,20 @@
+     this.#startedAt += now - this.#pausedAt;
+     this.#lastYieldAt = now;
+     this.#pausedAt = undefined;
++    this.#clockCountdown = 0;
+     this.check();
+   }
+ 
+   cooperate() {
++    // Scans call this once per row. Cancellation is observed on every call;
++    // the clock is read on the first call and then once per stride, so the
++    // reads stay far apart relative to the yield interval and any timeout.
++    if (this.#clockCountdown > 0) {
++      this.#clockCountdown -= 1;
++      this.#checkCancellation();
++      return undefined;
++    }
++    this.#clockCountdown = COOPERATIVE_CLOCK_STRIDE - 1;
+     this.check();
+     if (monotonicNow() - this.#lastYieldAt < COOPERATIVE_YIELD_INTERVAL_MS) {
+       return undefined;
+@@ -931,27 +964,27 @@
+     // Preserve the original support/some/filter deadline checks in that order.
+     // Arbitrary supplied iterables retain their full normalization below.
+     if (supports === UNCONDITIONAL_ROLE_SUPPORT) {
+-      this.#execution.check();
++      this.#execution.checkEach();
+       for (const proof of proofs) {
+-        this.#execution.check();
++        this.#execution.checkEach();
+         if (proof.length === 0) return proofs;
+       }
+       for (let index = 0; index < proofs.length; index += 1)
+-        this.#execution.check();
++        this.#execution.checkEach();
+       return UNCONDITIONAL_ROLE_SUPPORT;
+     }
+     for (const support of supports) {
+-      this.#execution.check();
++      this.#execution.checkEach();
+       const candidate = [...new Set(support)].sort();
+       if (
+         proofs.some((proof) => {
+-          this.#execution.check();
++          this.#execution.checkEach();
+           return proof.every((step) => candidate.includes(step));
+         })
+       )
+         continue;
+       proofs = proofs.filter((proof) => {
+-        this.#execution.check();
++        this.#execution.checkEach();
+         return !candidate.every((step) => proof.includes(step));
+       });
+       proofs.push(candidate);
+@@ -973,7 +1006,7 @@
+ 
+   #retractRoleRule(rule) {
+     for (const [key, proofs] of this.#roleProofs) {
+-      this.#execution.check();
++      this.#execution.checkEach();
+       const retained = proofs.filter((proof) => !proof.includes(rule));
+       if (retained.length === proofs.length) continue;
+       if (retained.length) this.#roleProofs.set(key, retained);
+@@ -1027,7 +1060,7 @@
+         // A private normalized unconditional record already subsumes every
+         // further rule set. Replay its original one-support admission check,
+         // then fully consume/check incoming supports before reusing it.
+-        this.#execution.check();
++        this.#execution.checkEach();
+         this.#mergeRoleSupports(existing.supports, supports);
+         return changed;
+       }
+@@ -1398,7 +1431,7 @@
+   async #finishDeferredClassDefinitions(classes, selfStatements) {
+     const unowned = new Set();
+     for (const quad of selfStatements) {
+-      this.#execution.check();
++      this.#execution.checkEach();
+       if (
+         quad.subject.termType !== "BlankNode" ||
+         quad.object.termType !== "Literal" ||
+@@ -1455,7 +1488,7 @@
+     const visited = new Set();
+     const pending = Array.from(statements, ({ subject }) => subject);
+     while (pending.length) {
+-      this.#execution.check();
++      this.#execution.checkEach();
+       const term = pending.pop();
+       if (term.termType !== "BlankNode") continue;
+       const key = this.#termIndexKey(term);
+@@ -2669,7 +2702,7 @@
+         // An object-only match selects the incoming-edge index on compact graphs.
+         // Binding the predicate here would rescan all subclass edges for each target.
+         for (const quad of this.#dataset.match(null, null, target, null)) {
+-          this.#execution.check();
++          this.#execution.checkEach();
+           if (quad.predicate.value === predicate.value)
+             sources.add(this.#termIndexKey(quad.subject));
+         }

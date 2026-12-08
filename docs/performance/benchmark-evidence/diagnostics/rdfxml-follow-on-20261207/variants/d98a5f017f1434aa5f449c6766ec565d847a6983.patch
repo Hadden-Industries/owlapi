@@ -1,0 +1,19 @@
+--- a/internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js
++++ b/internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js
+@@ -30,6 +30,7 @@
+ } from "./rdfXmlStreamPreparation.js";
+ import { memoizedRdfXmlParser } from "./memoizedRdfXmlParser.js";
+ import { CompactRdfGraph } from "../../rdfjs/compactRdfGraph.js";
++import { eventLoopTurn } from "../../eventLoopTurn.js";
+ 
+ const CDATA_SECTION_NODE = 4;
+ const COMMENT_NODE = 8;
+@@ -778,7 +779,7 @@
+       if (typeof scheduler?.yield === "function") {
+         await scheduler.yield();
+       } else {
+-        await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
++        await eventLoopTurn();
+       }
+     } else {
+       await Promise.resolve();

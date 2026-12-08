@@ -1,0 +1,92 @@
+[
+  {
+    "capturedAt": "2026-12-07T04:01:32.452Z",
+    "command": "cd <repo> && node <scratch>/ab/prep-micro.mjs <repo> <scratch>/ab/uo-extended.json <scratch>/uo-cache",
+    "output": "docs 6 chars 3013932 opens 25982 closes 15480 chunks 50\nregex prefilter agrees on 25982/25982; metadata tags 4437\nprefilter: four includes                     median 4.086 ms  (sink 155295)\nprefilter: one regex (u)                     median 1.194 ms  (sink 155295)\nprefilter: one regex (no u)                  median 1.428 ms  (sink 155295)\nopen name: regex exec                        median 1.391 ms  (sink 13253765)\nopen name: manual scan + slice               median 1.255 ms  (sink 13253765)\nclose name: regex exec                       median 0.800 ms  (sink 7857360)\nclose name: startsWith compare               median 0.933 ms  (sink 541800)\nutf8: current loop                           median 4.955 ms  (sink 105557200)\nutf8: regex non-ASCII test                   median 6.049 ms  (sink 105557200)\nutf8: encodeInto reusable buffer             median 0.256 ms  (sink 105557200)\nprobe: cons + 2 includes                     median 2.266 ms  (sink 280)\nprobe: chunk + boundary window               median 2.432 ms  (sink 280)\nprobe: chunk regex + boundary                median 0.944 ms  (sink 280)"
+  },
+  {
+    "capturedAt": "2026-12-07T04:03:00.576Z",
+    "command": "S=<scratch> && node $S/tok/make-variant.mjs <scratch>/tok/variant.js && node $S/tok/bench.mjs <scratch>/ab/uo-extended.json <scratch>/uo-cache <scratch>/tok/base.js <scratch>/tok/variant.js",
+    "output": "variant written <scratch>/tok/variant.js\ntokens 87089/3013932/370088; base median 9.368 ms; variant median 7.866 ms"
+  },
+  {
+    "capturedAt": "2026-12-07T04:15:15.016Z",
+    "command": "cd <repo> && S=<scratch> && node --max-old-space-size=1024 <session>/ab/tp-micro.mjs <repo> $S/ab/uo-extended.json $S/uo-cache <repo>/.release/ab-w1s <repo>/.release/ab-w1tp 30",
+    "output": "{\n  stock: '<repo>\\\\.release\\\\ab-w1s\\\\node_modules\\\\@rubensworks\\\\saxes\\\\saxes.js',\n  patched: '<repo>\\\\.release\\\\ab-w1tp\\\\node_modules\\\\@rubensworks\\\\saxes\\\\saxes.js'\n}\nsaxes only: stock median 25.86 ms, patched median 20.29 ms, geomean ratio 0.7850 [0.7747, 0.7954] counts patched:95502 stock:95502\nparser + saxes: stock median 52.64 ms, patched median 38.85 ms, geomean ratio 0.7410 [0.7289, 0.7533] counts patched:26048 stock:26048"
+  },
+  {
+    "capturedAt": "2026-12-07T04:15:52.433Z",
+    "command": "cd <repo> && mkdir -p .release/dep-stock2/node_modules/@rubensworks && cp -r node_modules/rdfxml-streaming-parser .release/dep-stock2/node_modules/ && cp -r node_modules/@rubensworks/saxes .release/dep-stock2/node_modules/@rubensworks/ && S=<scratch> && echo \"== A/A stock vs stock copy\" && node --max-old-space-size=1024 <session>/ab/tp-micro.mjs <repo> $S/ab/uo-extended.json $S/uo-cache <repo>/.release/ab-w1s <repo>/.release/dep-stock2 20 2>&1 | tail -2 && echo \"== parser patch only (stock saxes in both)\" && node --max-old-space-size=1024 <session>/ab/tp-micro.mjs <repo> $S/ab/uo-extended.json $S/uo-cache <repo>/.release/ab-w1s <repo>/.release/ab-tp1s 20 2>&1 | tail -2",
+    "output": "== A/A stock vs stock copy\nsaxes only: stock median 26.43 ms, patched median 26.45 ms, geomean ratio 1.0051 [0.9951, 1.0152] counts patched:95502 stock:95502\nparser + saxes: stock median 55.99 ms, patched median 56.45 ms, geomean ratio 1.0136 [0.9309, 1.1037] counts patched:26048 stock:26048\n== parser patch only (stock saxes in both)\nsaxes only: stock median 28.82 ms, patched median 28.18 ms, geomean ratio 1.0102 [0.9675, 1.0548] counts patched:95502 stock:95502\nparser + saxes: stock median 52.17 ms, patched median 46.00 ms, geomean ratio 0.8715 [0.8340, 0.9108] counts patched:26048 stock:26048"
+  },
+  {
+    "capturedAt": "2026-12-07T09:29:53.220Z",
+    "command": "cd <repo> && S=<scratch> && node $S/ab/yield-delays.mjs <repo>/.release/ab-w1 <repo> $S/ab/uo-extended.json $S/uo-cache 8",
+    "output": "{\"wall\":334,\"yields\":1,\"waited\":3.1,\"each\":[3.1]}\n{\"wall\":212.2,\"yields\":1,\"waited\":8.13,\"each\":[8.13]}\n{\"wall\":190.3,\"yields\":1,\"waited\":12.1,\"each\":[12.1]}\n{\"wall\":188.1,\"yields\":1,\"waited\":11.59,\"each\":[11.59]}\n{\"wall\":182.4,\"yields\":1,\"waited\":8.16,\"each\":[8.16]}\n{\"wall\":166.2,\"yields\":1,\"waited\":1.89,\"each\":[1.89]}\n{\"wall\":171.1,\"yields\":1,\"waited\":6,\"each\":[6]}\n{\"wall\":189.8,\"yields\":1,\"waited\":13.35,\"each\":[13.35]}"
+  },
+  {
+    "capturedAt": "2026-12-07T14:56:06.040Z",
+    "command": "cd <repo> && S=<session> && node $S/scratchpad/ab/wasm-bench.mjs <repo> $S/wasm-pkg/node_modules/sax-wasm $S/scratchpad/ab/uo-extended.json $S/scratchpad/uo-cache 30",
+    "output": "{\"documents\":6,\"megabytes\":2.88,\"wasmBytes\":55562,\"prepareWasmMs\":0.88}\nsaxes    median 28.96 ms  {\"opens\":25982,\"attrs\":23746,\"chars\":768765,\"sum\":3153853}\nsax-wasm median 26.13 ms  {\"opens\":25982,\"attrs\":23746,\"chars\":474601,\"sum\":3153973}\nratio sax-wasm/saxes 0.902\nmismatchedClose     saxes: 1:10: unexpected close tag. | sax-wasm: accepted\nduplicateAttribute  saxes: 1:16: duplicate attribute: x. | sax-wasm: accepted\nunboundPrefix       saxes: 1:6: unbound namespace prefix: \"p\". | sax-wasm: accepted\nundefinedEntity     saxes: 1:10: undefined entity. | sax-wasm: accepted\ncontrolCharacter    saxes: 1:4: disallowed character. | sax-wasm: accepted\nunclosedRoot        saxes: 1:7: unclosed tag: a | sax-wasm: accepted\ntwoRoots            saxes: 1:7: documents may contain only one root. | sax-wasm: accepted\ntextAfterRoot       saxes: 1:8: text data outside of root node. | sax-wasm: accepted"
+  },
+  {
+    "capturedAt": "2026-12-07T15:08:21.710Z",
+    "command": "cd <repo> && mkdir -p .release/ab-w3b && cp -r .release/ab-w3/. .release/ab-w3b/ && S=<scratch> && echo \"== A/A w3 vs identical copy\" && node --max-old-space-size=1024 $S/ab/e2e-inprocess.mjs <repo>/.release/ab-w3 <repo>/.release/ab-w3b <repo> $S/ab/uo-extended.json $S/uo-cache 5 40 2>&1 | tail -1 && echo \"== w3 vs w4 (resolver fast path)\" && node --max-old-space-size=1024 $S/ab/e2e-inprocess.mjs <repo>/.release/ab-w3 <repo>/.release/ab-w4 <repo> $S/ab/uo-extended.json $S/uo-cache 5 40 2>&1 | tail -1",
+    "output": "== A/A w3 vs identical copy\n{\"rounds\":40,\"medianA\":221.1,\"medianB\":213.1,\"geometricMean\":0.9809,\"interval95\":[0.9324,1.0319],\"axioms\":[\"B:19994\",\"A:19994\"]}\n== w3 vs w4 (resolver fast path)\n{\"rounds\":40,\"medianA\":197,\"medianB\":202,\"geometricMean\":1.0008,\"interval95\":[0.9524,1.0516],\"axioms\":[\"B:19994\",\"A:19994\"]}"
+  },
+  {
+    "capturedAt": "2026-12-07T15:10:35.824Z",
+    "command": "cd <repo> && mkdir -p .release/ab-w5 && cp -r .release/ab-w4/. .release/ab-w5/ && cp internal/mapping/rdfToOwlTranslator.js .release/ab-w5/internal/mapping/ && diff -rq .release/ab-w4 .release/ab-w5; S=<scratch> && node --max-old-space-size=1024 $S/ab/e2e-inprocess.mjs <repo>/.release/ab-w4 <repo>/.release/ab-w5 <repo> $S/ab/uo-extended.json $S/uo-cache 5 60 2>&1 | tail -1",
+    "output": "Files .release/ab-w4/internal/mapping/rdfToOwlTranslator.js and .release/ab-w5/internal/mapping/rdfToOwlTranslator.js differ\n{\"rounds\":60,\"medianA\":203.1,\"medianB\":198.7,\"geometricMean\":0.9974,\"interval95\":[0.957,1.0394],\"axioms\":[\"B:19994\",\"A:19994\"]}"
+  },
+  {
+    "capturedAt": "2026-12-07T15:22:55.293Z",
+    "command": "cd <repo> && S=<scratch> && echo \"== A/A\" && node --max-old-space-size=1024 $S/ab/e2e-inprocess.mjs <repo>/.release/ab-w3 <repo>/.release/ab-w3b <repo> $S/ab/uo-extended.json $S/uo-cache 5 80 2>&1 | tail -1 && echo \"== w3 -> w8\" && node --max-old-space-size=1024 $S/ab/e2e-inprocess.mjs <repo>/.release/ab-w3 <repo>/.release/ab-w8 <repo> $S/ab/uo-extended.json $S/uo-cache 5 80 2>&1 | tail -1",
+    "output": "== A/A\n{\"rounds\":80,\"medianA\":208.8,\"medianB\":209.1,\"geometricMean\":0.99,\"interval95\":[0.945,1.0372],\"axioms\":[\"B:19994\",\"A:19994\"]}\n== w3 -> w8\n{\"rounds\":80,\"medianA\":204.3,\"medianB\":192,\"geometricMean\":0.9501,\"interval95\":[0.9195,0.9817],\"axioms\":[\"B:19994\",\"A:19994\"]}"
+  },
+  {
+    "capturedAt": "2026-12-07T15:28:57.915Z",
+    "command": "S=<scratch> && node $S/ab/micro-term.mjs && node $S/ab/micro-term.mjs",
+    "output": "{\"floor\":\"6.066\",\"shift\":\"6.717\"}\n{\"floor\":\"6.128\",\"shift\":\"6.723\"}"
+  },
+  {
+    "capturedAt": "2026-12-07T15:34:21.909Z",
+    "command": "cd <repo> && S=<scratch> && node --max-old-space-size=1024 $S/ab/e2e-inprocess.mjs <repo>/.release/ab-w8 <repo>/.release/ab-w9 <repo> $S/ab/uo-extended.json $S/uo-cache 5 80 2>&1 | tail -1",
+    "output": "{\"rounds\":80,\"medianA\":194.8,\"medianB\":182.7,\"geometricMean\":0.9342,\"interval95\":[0.9015,0.9682],\"axioms\":[\"B:19994\",\"A:19994\"]}"
+  },
+  {
+    "capturedAt": "2026-12-07T15:37:41.932Z",
+    "command": "S=<scratch> && node $S/ab/micro-await.mjs && node $S/ab/micro-await.mjs",
+    "output": "{\"asyncMs\":\"0.923\",\"nowMs\":\"0.319\",\"perItemSavedNs\":\"30.2\"}\n{\"asyncMs\":\"0.979\",\"nowMs\":\"0.321\",\"perItemSavedNs\":\"32.9\"}"
+  },
+  {
+    "capturedAt": "2026-12-07T15:38:46.742Z",
+    "command": "S=<scratch> && node $S/ab/micro-mapkey.mjs && node $S/ab/micro-mapkey.mjs",
+    "output": "{\"consNsPerGet\":\"99.2\",\"sliceNsPerGet\":\"36.9\",\"reusedNsPerGet\":\"3.1\",\"twoLevelNsPerGet\":\"8.5\"}\n{\"consNsPerGet\":\"132.4\",\"sliceNsPerGet\":\"35.2\",\"reusedNsPerGet\":\"3.6\",\"twoLevelNsPerGet\":\"8.3\"}"
+  },
+  {
+    "capturedAt": "2026-12-07T15:39:10.412Z",
+    "command": "S=<scratch> && node -e '\nconst ns=[\"http://www.w3.org/2000/01/rdf-schema#\",\"http://www.w3.org/2002/07/owl#\",\"https://haddenindustries.com/ontology/universal/core/\",\"http://www.w3.org/2004/02/skos/core#\"];\nconst locals=Array.from({length:60},(_,i)=>\"localName\"+i+\"Suffix\");\nconst byNs=new Map(ns.map(n=>[n,new Map(locals.map(l=>[l,{value:(n+l).split(\"\").join(\"\")}]))]));\nconst flat=new Map();for(const n of ns)for(const l of locals)flat.set(n+l,{value:n+l});\nconst pairs=[];for(let i=0;i<50000;i++)pairs.push([ns[i%4],locals[(i*7)%60]]);\nconst text=pairs.map(([a,b])=>b).join(\" \");const offs=[];let at=0;for(const [,b] of pairs){offs.push(at,at+b.length);at+=b.length+1;}\nconst runs={\n consGet(){let n=0;for(let i=0;i<pairs.length;i++)if(flat.get(pairs[i][0]+pairs[i][1]))n++;return n},\n twoLevelEq(){let n=0;for(let i=0;i<pairs.length;i++){const [a]=pairs[i];const local=text.slice(offs[2*i],offs[2*i+1]);const uri=a+local;const t=byNs.get(a)?.get(local);if(t&&t.value===uri)n++;}return n},\n twoLevelNoEq(){let n=0;for(let i=0;i<pairs.length;i++){const [a]=pairs[i];const local=text.slice(offs[2*i],offs[2*i+1]);const uri=a+local;const t=byNs.get(a)?.get(local);if(t&&t.value.length===uri.length)n++;}return n},\n};\nfor(let i=0;i<30;i++)for(const r of Object.values(runs))r();\nconst times=Object.fromEntries(Object.keys(runs).map(k=>[k,[]]));\nfor(let r=0;r<40;r++)for(const [k,f] of Object.entries(runs)){const s=performance.now();f();times[k].push(performance.now()-s);}\nconst med=v=>[...v].sort((a,b)=>a-b)[v.length>>1];\nconsole.log(JSON.stringify(Object.fromEntries(Object.entries(times).map(([k,v])=>[k,(med(v)*1e6/pairs.length).toFixed(1)]))));\n'",
+    "output": "{\"consGet\":\"95.3\",\"twoLevelEq\":\"133.6\",\"twoLevelNoEq\":\"38.8\"}"
+  },
+  {
+    "capturedAt": "2026-12-07T15:42:16.359Z",
+    "command": "cd <repo> && cp -r .release/ab-w9 .release/ab-w10 && cp internal/mapping/rdfToOwlTranslator.js .release/ab-w10/internal/mapping/ && S=<scratch> && node --max-old-space-size=1024 $S/ab/e2e-inprocess.mjs <repo>/.release/ab-w9 <repo>/.release/ab-w10 <repo> $S/ab/uo-extended.json $S/uo-cache 5 80 2>&1 | tail -1",
+    "output": "{\"rounds\":80,\"medianA\":188.1,\"medianB\":194.4,\"geometricMean\":1.026,\"interval95\":[0.9911,1.0622],\"axioms\":[\"B:19994\",\"A:19994\"]}"
+  },
+  {
+    "capturedAt": "2026-12-07T15:45:16.604Z",
+    "command": "cd <repo> && cp -r .release/ab-w9 .release/ab-w11 && cp internal/mapping/rdfReadView.js .release/ab-w11/internal/mapping/ && cp internal/rdfjs/compactRdfGraph.js .release/ab-w11/internal/rdfjs/ && S=<scratch> && node --max-old-space-size=1024 $S/ab/e2e-inprocess.mjs <repo>/.release/ab-w9 <repo>/.release/ab-w11 <repo> $S/ab/uo-extended.json $S/uo-cache 5 80 2>&1 | tail -1",
+    "output": "{\"rounds\":80,\"medianA\":186.6,\"medianB\":186.6,\"geometricMean\":0.9611,\"interval95\":[0.9158,1.0087],\"axioms\":[\"B:19994\",\"A:19994\"]}"
+  },
+  {
+    "capturedAt": "2026-12-07T15:50:31.610Z",
+    "command": "cd <repo> && cp -r .release/ab-w11 .release/ab-w12 && cp internal/mapping/rdfToOwlTranslator.js .release/ab-w12/internal/mapping/ && S=<scratch> && node --max-old-space-size=1024 $S/ab/e2e-inprocess.mjs <repo>/.release/ab-w9 <repo>/.release/ab-w12 <repo> $S/ab/uo-extended.json $S/uo-cache 5 160 2>&1 | tail -1",
+    "output": "{\"rounds\":160,\"medianA\":200.1,\"medianB\":194.4,\"geometricMean\":0.99,\"interval95\":[0.9645,1.0162],\"axioms\":[\"B:19994\",\"A:19994\"]}"
+  },
+  {
+    "capturedAt": "2026-12-07T15:56:13.169Z",
+    "command": "cd <repo> && cp -r .release/ab-w12 .release/ab-w13 && for f in internal/parsing/rdfxml/rdfXmlStreamPreparation.js internal/collections/structuralHash.js internal/collections/structuralProjection.js internal/mapping/rdfReadView.js internal/mapping/rdfToOwlTranslator.js internal/rdfjs/compactRdfGraph.js; do cp $f .release/ab-w13/$f; done && S=<scratch> && node --max-old-space-size=1024 $S/ab/alloc-profile.mjs <repo>/.release/ab-w13 <repo> $S/ab/uo-extended.json $S/uo-cache $S/ab/heap-w11/alloc-w13.heapprofile 3 >/dev/null && node $S/ab/heapprofile-summary.mjs $S/ab/heap-w11/alloc-w13.heapprofile 0 | head -1 && node --max-old-space-size=1024 $S/ab/e2e-inprocess.mjs <repo>/.release/ab-w12 <repo>/.release/ab-w13 <repo> $S/ab/uo-extended.json $S/uo-cache 5 120 2>&1 | tail -1",
+    "output": "[self] of 587.7 MiB sampled\n{\"rounds\":120,\"medianA\":182.8,\"medianB\":187.2,\"geometricMean\":1.0061,\"interval95\":[0.9764,1.0367],\"axioms\":[\"B:19994\",\"A:19994\"]}"
+  }
+]

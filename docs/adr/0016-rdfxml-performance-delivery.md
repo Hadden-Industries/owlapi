@@ -85,3 +85,18 @@ The [benchmark evidence bundle](../performance/benchmark-evidence/README.md) con
 
 Both dependency experiments stay at the prototype stage.
 The owner reviews a delivery route once a distributable candidate has a calibrated installed comparison and exact-package rights and notice evidence.
+
+## Follow-on evidence of 7 December 2026
+
+The first-party follow-on work memoizes the parser’s IRI terms per document, which removed most of the resolver and validator calls that the earlier prototypes targeted.
+Two further package changes were then measured on package copies over that work.
+The saxes change compares up to eight attributes pairwise, generalizing the single-attribute prototype, and 21 direct SAX cases gave identical events, errors and positions.
+The rdfxml-streaming-parser change skips collecting namespace lists unless they are included in XML literals and caches element and attribute name terms.
+[Follow-on plan status](../plans/2026-12-07-rdfxml-memory-for-speed-and-dependency-patches.md#status-on-7-december-2026)
+
+Parsing the six UO Extended RDF/XML documents in-process took 0.741 of the stock time with both changes (95% interval 0.729–0.753).
+End to end, three location-matched comparisons with two warm-ups found no gain, while one with eight warm-ups found 0.973 (0.942–1.006).
+The changes therefore reduce steady-state work but not the work of the first warm loads that a single-load consumer sees.
+That gain does not warrant a scoped fork or vendored copy, so upstream pull requests remain optional.
+The benchmark evidence bundle holds draft patches against both pinned upstream sources with the comparison receipts.
+[Follow-on diagnostics](../performance/benchmark-evidence/README.md#rdfxml-follow-on-diagnostics)

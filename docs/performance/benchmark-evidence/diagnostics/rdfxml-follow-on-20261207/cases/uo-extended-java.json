@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "scenario": "direct-load",
+  "scenarioVersion": 1,
+  "observationPoint": "public-direct-load",
+  "input": {
+    "id": "universal-ontology/extended",
+    "sha256": "92ad97ccb1acf4f2413dc3f1100433adbaa965ce98821f863de9df22eced7f24",
+    "byteLength": 730907,
+    "syntax": "rdfxml",
+    "documentIRI": "https://haddenindustries.com/ontology/universal/extended/20260912"
+  },
+  "imports": [
+    {
+      "ontologyIRI": "http://www.w3.org/2004/02/skos/core",
+      "id": "universal-ontology/skos.rdf",
+      "sha256": "378fe72e82a529a3338e00c1fb157112d9941c94ac5c8bc7e88a8463ea879e96",
+      "byteLength": 29264,
+      "syntax": "rdfxml",
+      "documentIRI": "http://www.w3.org/2004/02/skos/core"
+    },
+    {
+      "ontologyIRI": "http://www.w3.org/2006/time",
+      "id": "universal-ontology/time.rdf",
+      "sha256": "8ce934e406401e0e6cb9b6d4407bb69103d62c94107e2a1a30b4a31cc2772e58",
+      "byteLength": 136737,
+      "syntax": "rdfxml",
+      "documentIRI": "http://www.w3.org/2006/time"
+    },
+    {
+      "ontologyIRI": "http://www.w3.org/ns/time/gregorian",
+      "id": "universal-ontology/time-gregorian.ttl",
+      "sha256": "e7a5e5f6ba555bf2086169ed05bdde9901f146ffc25f3d0aa62798170b2b5880",
+      "byteLength": 7414,
+      "syntax": "turtle",
+      "documentIRI": "http://www.w3.org/ns/time/gregorian"
+    },
+    {
+      "ontologyIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912",
+      "id": "universal-ontology/iso11179-3",
+      "sha256": "b621c3d545343cbfab9e8c41cf296046df32722204b8ff76251b7b5a6f3a2e74",
+      "byteLength": 602693,
+      "syntax": "rdfxml",
+      "documentIRI": "https://haddenindustries.com/ontology/iso-iec/11179/-3/ed-4/20260912"
+    },
+    {
+      "ontologyIRI": "https://haddenindustries.com/ontology/universal/core/20260912",
+      "id": "universal-ontology/core",
+      "sha256": "214f21e9116c0515bd52e5e8e893c83fcf93eb4ce586a49dbd8afc8a05e2c190",
+      "byteLength": 376694,
+      "syntax": "rdfxml",
+      "documentIRI": "https://haddenindustries.com/ontology/universal/core/20260912"
+    },
+    {
+      "ontologyIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912",
+      "id": "universal-ontology/reference-data",
+      "sha256": "1354d260a8bf33d0e67b6145b45438be719203f71e0280d61fc498b697860260",
+      "byteLength": 1139625,
+      "syntax": "rdfxml",
+      "documentIRI": "https://haddenindustries.com/ontology/universal/reference-data/20260912"
+    }
+  ],
+  "importPolicy": "mapped",
+  "behaviorProfileId": "java-owlapi-5.5.1",
+  "parsingMode": "compatible"
+}

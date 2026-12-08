@@ -1,0 +1,455 @@
+{
+  "summary": {
+    "treeA": "<repo>/.release/ab-w3",
+    "treeB": "<repo>/.release/ab-w4",
+    "casePath": "<scratch>/ab/uo-extended.json",
+    "blocks": 16,
+    "warmups": 2,
+    "repetitions": 5,
+    "heapMiB": 384,
+    "modelsMatch": true,
+    "witness": {
+      "ontologies": 7,
+      "axioms": 19994,
+      "rootAxioms": 4984,
+      "sha256": "46411d211a38494b624f12738a6d3c310bd170a75f237e23ed3a43fdee93a797"
+    },
+    "networkRequests": 0,
+    "metrics": {
+      "median": {
+        "geometricMean": 1.0806279474183125,
+        "interval95": [
+          1.0371215737444825,
+          1.1259593767058378
+        ],
+        "medianA": 206.8724,
+        "medianB": 228.3106
+      },
+      "meanWallMs": {
+        "geometricMean": 1.0464467484589624,
+        "interval95": [
+          1.0058077489355457,
+          1.0887277399873243
+        ],
+        "medianA": 212.27765999999997,
+        "medianB": 220.89286
+      },
+      "meanThreadCpuMs": {
+        "geometricMean": 1.0544349892494809,
+        "interval95": [
+          1.0125044045346119,
+          1.09810203449396
+        ],
+        "medianA": 209.2,
+        "medianB": 218.8
+      },
+      "meanProcessCpuMs": {
+        "geometricMean": 1.0643415838926835,
+        "interval95": [
+          0.9957258757922683,
+          1.1376856168389053
+        ],
+        "medianA": 306.4,
+        "medianB": 334.4
+      }
+    }
+  },
+  "blocks": [
+    {
+      "order": "AB",
+      "witnessA": {
+        "ontologies": 7,
+        "axioms": 19994,
+        "rootAxioms": 4984,
+        "sha256": "46411d211a38494b624f12738a6d3c310bd170a75f237e23ed3a43fdee93a797"
+      },
+      "witnessB": {
+        "ontologies": 7,
+        "axioms": 19994,
+        "rootAxioms": 4984,
+        "sha256": "46411d211a38494b624f12738a6d3c310bd170a75f237e23ed3a43fdee93a797"
+      },
+      "network": 0,
+      "median": {
+        "a": 209.1353,
+        "b": 226.21,
+        "ratio": 1.0816442752610391
+      },
+      "meanWallMs": {
+        "a": 212.12876,
+        "b": 225.96084000000002,
+        "ratio": 1.0652060569250488
+      },
+      "meanThreadCpuMs": {
+        "a": 203.2,
+        "b": 222,
+        "ratio": 1.0925196850393701
+      },
+      "meanProcessCpuMs": {
+        "a": 315.4,
+        "b": 290.6,
+        "ratio": 0.9213696892834498
+      }
+    },
+    {
+      "order": "BA",
+      "network": 0,
+      "median": {
+        "a": 206.1278,
+        "b": 228.4063,
+        "ratio": 1.1080810060554664
+      },
+      "meanWallMs": {
+        "a": 209.88208,
+        "b": 223.72754,
+        "ratio": 1.065967804397593
+      },
+      "meanThreadCpuMs": {
+        "a": 200,
+        "b": 222,
+        "ratio": 1.11
+      },
+      "meanProcessCpuMs": {
+        "a": 290.6,
+        "b": 334.4,
+        "ratio": 1.1507226428079833
+      }
+    },
+    {
+      "order": "AB",
+      "network": 0,
+      "median": {
+        "a": 200.0539,
+        "b": 226.3757,
+        "ratio": 1.131573540930719
+      },
+      "meanWallMs": {
+        "a": 205.4487,
+        "b": 218.73154,
+        "ratio": 1.0646528306092957
+      },
+      "meanThreadCpuMs": {
+        "a": 203.2,
+        "b": 215.6,
+        "ratio": 1.0610236220472442
+      },
+      "meanProcessCpuMs": {
+        "a": 294,
+        "b": 350,
+        "ratio": 1.1904761904761905
+      }
+    },
+    {
+      "order": "BA",
+      "network": 0,
+      "median": {
+        "a": 211.6063,
+        "b": 225.0644,
+        "ratio": 1.063599713241052
+      },
+      "meanWallMs": {
+        "a": 220.69809999999998,
+        "b": 220.89286,
+        "ratio": 1.000882472481639
+      },
+      "meanThreadCpuMs": {
+        "a": 218.8,
+        "b": 215.8,
+        "ratio": 0.9862888482632541
+      },
+      "meanProcessCpuMs": {
+        "a": 294,
+        "b": 343.6,
+        "ratio": 1.1687074829931974
+      }
+    },
+    {
+      "order": "AB",
+      "network": 0,
+      "median": {
+        "a": 200.132,
+        "b": 206.2448,
+        "ratio": 1.030543841064897
+      },
+      "meanWallMs": {
+        "a": 210.87746,
+        "b": 213.43744,
+        "ratio": 1.012139656841466
+      },
+      "meanThreadCpuMs": {
+        "a": 206.2,
+        "b": 212.6,
+        "ratio": 1.0310378273520855
+      },
+      "meanProcessCpuMs": {
+        "a": 309.4,
+        "b": 350,
+        "ratio": 1.1312217194570136
+      }
+    },
+    {
+      "order": "BA",
+      "network": 0,
+      "median": {
+        "a": 212.5224,
+        "b": 207.2592,
+        "ratio": 0.9752346105634041
+      },
+      "meanWallMs": {
+        "a": 218.41286,
+        "b": 206.76913999999996,
+        "ratio": 0.9466894028126365
+      },
+      "meanThreadCpuMs": {
+        "a": 218.8,
+        "b": 206.4,
+        "ratio": 0.943327239488117
+      },
+      "meanProcessCpuMs": {
+        "a": 359.4,
+        "b": 309.4,
+        "ratio": 0.860879243183083
+      }
+    },
+    {
+      "order": "AB",
+      "network": 0,
+      "median": {
+        "a": 229.3847,
+        "b": 214.773,
+        "ratio": 0.9363004594465105
+      },
+      "meanWallMs": {
+        "a": 235.78198000000003,
+        "b": 218.69031999999999,
+        "ratio": 0.927510745308017
+      },
+      "meanThreadCpuMs": {
+        "a": 234.2,
+        "b": 218.8,
+        "ratio": 0.9342442356959865
+      },
+      "meanProcessCpuMs": {
+        "a": 387.4,
+        "b": 312.4,
+        "ratio": 0.806401652039236
+      }
+    },
+    {
+      "order": "BA",
+      "network": 0,
+      "median": {
+        "a": 193.4002,
+        "b": 230.0812,
+        "ratio": 1.1896637128606897
+      },
+      "meanWallMs": {
+        "a": 204.27270000000004,
+        "b": 232.49448,
+        "ratio": 1.1381573749208775
+      },
+      "meanThreadCpuMs": {
+        "a": 203,
+        "b": 234.6,
+        "ratio": 1.1556650246305418
+      },
+      "meanProcessCpuMs": {
+        "a": 290.6,
+        "b": 353.2,
+        "ratio": 1.2154163799036475
+      }
+    },
+    {
+      "order": "AB",
+      "network": 0,
+      "median": {
+        "a": 198.3284,
+        "b": 221.4638,
+        "ratio": 1.116651977225652
+      },
+      "meanWallMs": {
+        "a": 206.63026,
+        "b": 214.99228,
+        "ratio": 1.0404685160827847
+      },
+      "meanThreadCpuMs": {
+        "a": 200,
+        "b": 212.4,
+        "ratio": 1.062
+      },
+      "meanProcessCpuMs": {
+        "a": 281.2,
+        "b": 315.6,
+        "ratio": 1.1223328591749646
+      }
+    },
+    {
+      "order": "BA",
+      "network": 0,
+      "median": {
+        "a": 191.0191,
+        "b": 193.5433,
+        "ratio": 1.0132143853677458
+      },
+      "meanWallMs": {
+        "a": 201.45574000000002,
+        "b": 200.9137,
+        "ratio": 0.9973093841853302
+      },
+      "meanThreadCpuMs": {
+        "a": 200,
+        "b": 197,
+        "ratio": 0.985
+      },
+      "meanProcessCpuMs": {
+        "a": 303,
+        "b": 294,
+        "ratio": 0.9702970297029703
+      }
+    },
+    {
+      "order": "AB",
+      "network": 0,
+      "median": {
+        "a": 199.2455,
+        "b": 228.3106,
+        "ratio": 1.1458758165178136
+      },
+      "meanWallMs": {
+        "a": 197.80686,
+        "b": 220.78868000000003,
+        "ratio": 1.1161831293414193
+      },
+      "meanThreadCpuMs": {
+        "a": 193.8,
+        "b": 212.6,
+        "ratio": 1.0970072239422084
+      },
+      "meanProcessCpuMs": {
+        "a": 274.8,
+        "b": 315.6,
+        "ratio": 1.1484716157205241
+      }
+    },
+    {
+      "order": "BA",
+      "network": 0,
+      "median": {
+        "a": 203.3484,
+        "b": 238.8511,
+        "ratio": 1.1745905057526884
+      },
+      "meanWallMs": {
+        "a": 212.27765999999997,
+        "b": 242.03939999999997,
+        "ratio": 1.1402019411745918
+      },
+      "meanThreadCpuMs": {
+        "a": 212.4,
+        "b": 240.6,
+        "ratio": 1.1327683615819208
+      },
+      "meanProcessCpuMs": {
+        "a": 343.8,
+        "b": 393.6,
+        "ratio": 1.1448516579406631
+      }
+    },
+    {
+      "order": "AB",
+      "network": 0,
+      "median": {
+        "a": 225.2944,
+        "b": 260.7312,
+        "ratio": 1.1572910822461633
+      },
+      "meanWallMs": {
+        "a": 232.23168,
+        "b": 254.99344000000002,
+        "ratio": 1.0980131565168025
+      },
+      "meanThreadCpuMs": {
+        "a": 218.8,
+        "b": 250,
+        "ratio": 1.142595978062157
+      },
+      "meanProcessCpuMs": {
+        "a": 309.2,
+        "b": 353,
+        "ratio": 1.1416558861578268
+      }
+    },
+    {
+      "order": "BA",
+      "network": 0,
+      "median": {
+        "a": 206.8724,
+        "b": 247.956,
+        "ratio": 1.1985939158631118
+      },
+      "meanWallMs": {
+        "a": 218.35548,
+        "b": 260.1875,
+        "ratio": 1.1915776054715916
+      },
+      "meanThreadCpuMs": {
+        "a": 209.2,
+        "b": 247,
+        "ratio": 1.1806883365200767
+      },
+      "meanProcessCpuMs": {
+        "a": 306.4,
+        "b": 356,
+        "ratio": 1.1618798955613578
+      }
+    },
+    {
+      "order": "AB",
+      "network": 0,
+      "median": {
+        "a": 235.7794,
+        "b": 228.9602,
+        "ratio": 0.9710780500756214
+      },
+      "meanWallMs": {
+        "a": 236.89355999999998,
+        "b": 220.10984,
+        "ratio": 0.929150796670032
+      },
+      "meanThreadCpuMs": {
+        "a": 225,
+        "b": 212.6,
+        "ratio": 0.9448888888888889
+      },
+      "meanProcessCpuMs": {
+        "a": 268.8,
+        "b": 262.4,
+        "ratio": 0.976190476190476
+      }
+    },
+    {
+      "order": "BA",
+      "network": 0,
+      "median": {
+        "a": 218.8424,
+        "b": 228.4581,
+        "ratio": 1.0439389259119805
+      },
+      "meanWallMs": {
+        "a": 217.00128,
+        "b": 228.35273999999998,
+        "ratio": 1.05231056701601
+      },
+      "meanThreadCpuMs": {
+        "a": 215.6,
+        "b": 228,
+        "ratio": 1.0575139146567718
+      },
+      "meanProcessCpuMs": {
+        "a": 318.8,
+        "b": 331.2,
+        "ratio": 1.0388958594730238
+      }
+    }
+  ]
+}

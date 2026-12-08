@@ -1,0 +1,146 @@
+--- a/internal/mapping/rdfToOwlTranslator.js
++++ b/internal/mapping/rdfToOwlTranslator.js
+@@ -433,31 +433,30 @@
+   }
+ };
+ 
+-const requireQuad = (quad) => {
+-  if (!quad || quad.termType !== "Quad" || typeof quad.equals !== "function") {
+-    throw new TypeError("dataset values must be RDF/JS quads");
+-  }
+-  if (quad.subject?.termType === "Quad" || quad.object?.termType === "Quad") {
++const requireQuadTerms = (subject, predicate, object, graph) => {
++  if (subject?.termType === "Quad" || object?.termType === "Quad") {
+     throw new UnsupportedConstructError(
+       "RDF 1.2 triple terms have no OWL 2 structural mapping",
+       { termType: "Quad" },
+     );
+   }
+-  requireTerm(quad.subject, SUBJECT_TERM_TYPES, "quad.subject");
+-  requireTerm(quad.predicate, NAMED_NODE_TERM_TYPES, "quad.predicate");
+-  requireTerm(quad.object, OBJECT_TERM_TYPES, "quad.object");
+-  requireTerm(quad.graph, GRAPH_TERM_TYPES, "quad.graph");
+-  if (quad.object.termType === "Literal") {
+-    requireTerm(
+-      quad.object.datatype,
+-      NAMED_NODE_TERM_TYPES,
+-      "literal.datatype",
+-    );
+-    if (typeof quad.object.language !== "string") {
++  requireTerm(subject, SUBJECT_TERM_TYPES, "quad.subject");
++  requireTerm(predicate, NAMED_NODE_TERM_TYPES, "quad.predicate");
++  requireTerm(object, OBJECT_TERM_TYPES, "quad.object");
++  requireTerm(graph, GRAPH_TERM_TYPES, "quad.graph");
++  if (object.termType === "Literal") {
++    requireTerm(object.datatype, NAMED_NODE_TERM_TYPES, "literal.datatype");
++    if (typeof object.language !== "string") {
+       throw new TypeError("literal.language must be a string");
+     }
+   }
+ };
++const requireQuad = (quad) => {
++  if (!quad || quad.termType !== "Quad" || typeof quad.equals !== "function") {
++    throw new TypeError("dataset values must be RDF/JS quads");
++  }
++  requireQuadTerms(quad.subject, quad.predicate, quad.object, quad.graph);
++};
+ 
+ const requireNamedNode = (term, message, details = {}) => {
+   if (term?.termType !== "NamedNode") {
+@@ -6314,6 +6313,16 @@
+   }
+ }
+ 
++const requireBlankNodeLimit = (blankNodeCount, configuration) => {
++  if (blankNodeCount > configuration.maxBlankNodes) {
++    throw new ResourceLimitError("The RDF blank-node limit was exceeded", {
++      limit: configuration.maxBlankNodes,
++      observed: blankNodeCount,
++      resource: "maxBlankNodes",
++    });
++  }
++};
++
+ const validateDataset = async (dataset, configuration, execution) => {
+   if (
+     !dataset ||
+@@ -6339,7 +6348,63 @@
+   const blankNodes = new Set();
+   const sourceLocatedStatements = [];
+   let observed = 0;
+-  for (const currentQuad of dataset) {
++  if (isCompactRdfGraph(dataset)) {
++    // Compact rows hold dense term IDs, and their quads carry no source
++    // locations. A term that passed the checks in one position passes them
++    // again, so a row is checked only while it holds an unchecked term, in the
++    // quad check's order, which keeps the first failure. Per-position flags and
++    // a blank-node flag per term cost a few bytes per term.
++    const terms = dataset.termCount;
++    const checkedSubjects = new Uint8Array(terms);
++    const checkedPredicates = new Uint8Array(terms);
++    const checkedObjects = new Uint8Array(terms);
++    const checkedGraphs = new Uint8Array(terms);
++    // 0: not yet seen, 1: counted blank node, 2: another term type.
++    const blankKinds = new Uint8Array(terms);
++    let blankNodeCount = 0;
++    const countBlankNode = (id) => {
++      if (blankKinds[id] === 0) {
++        const blank = dataset.termById(id).termType === "BlankNode";
++        blankKinds[id] = blank ? 1 : 2;
++        if (blank) blankNodeCount += 1;
++      }
++    };
++    const size = dataset.size;
++    while (observed < size) {
++      const row = dataset.providerRowAt(observed);
++      const subject = dataset.rowTermId(row, 0);
++      const predicate = dataset.rowTermId(row, 1);
++      const object = dataset.rowTermId(row, 2);
++      const graph = dataset.rowTermId(row, 3);
++      if (
++        checkedSubjects[subject] === 0 ||
++        checkedPredicates[predicate] === 0 ||
++        checkedObjects[object] === 0 ||
++        checkedGraphs[graph] === 0
++      ) {
++        requireQuadTerms(
++          dataset.termById(subject),
++          dataset.termById(predicate),
++          dataset.termById(object),
++          dataset.termById(graph),
++        );
++        checkedSubjects[subject] = 1;
++        checkedPredicates[predicate] = 1;
++        checkedObjects[object] = 1;
++        checkedGraphs[graph] = 1;
++      }
++      observed += 1;
++      countBlankNode(subject);
++      countBlankNode(object);
++      countBlankNode(graph);
++      requireBlankNodeLimit(blankNodeCount, configuration);
++      if (observed % CHECK_INTERVAL === 0) {
++        const yielded = execution.cooperate();
++        if (yielded) await yielded;
++      }
++    }
++  }
++  for (const currentQuad of isCompactRdfGraph(dataset) ? [] : dataset) {
+     requireQuad(currentQuad);
+     const sourceLocation = snapshotQuadSourceLocation(
+       currentQuad,
+@@ -6368,13 +6433,7 @@
+         blankNodes.add(termKey(term));
+       }
+     }
+-    if (blankNodes.size > configuration.maxBlankNodes) {
+-      throw new ResourceLimitError("The RDF blank-node limit was exceeded", {
+-        limit: configuration.maxBlankNodes,
+-        observed: blankNodes.size,
+-        resource: "maxBlankNodes",
+-      });
+-    }
++    requireBlankNodeLimit(blankNodes.size, configuration);
+     if (observed % CHECK_INTERVAL === 0) {
+       {
+         const yielded = execution.cooperate();

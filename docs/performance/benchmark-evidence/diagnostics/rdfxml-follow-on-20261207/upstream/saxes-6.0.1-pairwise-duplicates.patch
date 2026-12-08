@@ -1,0 +1,60 @@
+diff --git a/src/saxes.ts b/src/saxes.ts
+--- a/src/saxes.ts
++++ b/src/saxes.ts
+@@ -2531,16 +2531,19 @@ export class SaxesParser<O extends SaxesOptions = {}> {
+     }
+ 
+     const { attributes } = tag;
+-    const seen = new Set();
++    const attributeList = attribList as SaxesAttributeNSIncomplete[];
++    // Duplicate attributes have equal expanded names. Up to eight attributes
++    // are compared pairwise by name, or by namespace and local name, and the
++    // expanded name is built only for the error; longer lists use a set.
++    const seen = attributeList.length > 8 ? new Set<string>() : undefined;
+     // Note: do not apply default ns to attributes:
+     //   http://www.w3.org/TR/REC-xml-names/#defaulting
+-    for (const attr of attribList as SaxesAttributeNSIncomplete[]) {
++    for (let index = 0; index < attributeList.length; index++) {
++      const attr = attributeList[index];
+       const { name, prefix, local } = attr;
+       let uri;
+-      let eqname;
+       if (prefix === "") {
+         uri = name === "xmlns" ? XMLNS_NAMESPACE : "";
+-        eqname = name;
+       }
+       else {
+         uri = this.resolve(prefix);
+@@ -2550,13 +2553,28 @@ export class SaxesParser<O extends SaxesOptions = {}> {
+           this.fail(`unbound namespace prefix: ${JSON.stringify(prefix)}.`);
+           uri = prefix;
+         }
+-        eqname = `{${uri}}${local}`;
+       }
+ 
+-      if (seen.has(eqname)) {
+-        this.fail(`duplicate attribute: ${eqname}.`);
++      if (seen === undefined) {
++        for (let other = 0; other < index; other++) {
++          const previous = attributeList[other];
++          if (prefix === "" ?
++              previous.prefix === "" && previous.name === name :
++              previous.prefix !== "" && previous.uri === uri &&
++              previous.local === local) {
++            const eqname = prefix === "" ? name : `{${uri}}${local}`;
++            this.fail(`duplicate attribute: ${eqname}.`);
++            break;
++          }
++        }
++      }
++      else {
++        const eqname = prefix === "" ? name : `{${uri}}${local}`;
++        if (seen.has(eqname)) {
++          this.fail(`duplicate attribute: ${eqname}.`);
++        }
++        seen.add(eqname);
+       }
+-      seen.add(eqname);
+ 
+       attr.uri = uri;
+       attributes[name] = attr;

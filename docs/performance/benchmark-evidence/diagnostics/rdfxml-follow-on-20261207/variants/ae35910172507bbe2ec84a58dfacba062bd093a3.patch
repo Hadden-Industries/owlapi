@@ -1,0 +1,51 @@
+--- a/internal/mapping/rdfToOwlTranslator.resource.test.js
++++ b/internal/mapping/rdfToOwlTranslator.resource.test.js
+@@ -115,6 +115,48 @@
+     });
+   });
+ 
++  it("reads the clock once per stride of cooperative row checks", async () => {
++    const rows = Array.from({ length: 2000 }, (_, index) =>
++      declaration(nn(`${EX}Class${index}`), `${OWL}Class`),
++    );
++    const now = jest.spyOn(globalThis.performance, "now");
++    try {
++      const { ontology } = await new RdfToOwlTranslator().translate(
++        datasetOf(rows),
++        { configuration: configuration({ timeoutMs: 60000 }) },
++      );
++      expect(ontology.getAxiomCount()).toBe(2000);
++      // Every row passes through several cooperative scans; reading the
++      // clock on each of them would take tens of thousands of reads.
++      expect(now.mock.calls.length).toBeLessThan(1000);
++    } finally {
++      now.mockRestore();
++    }
++  });
++
++  it("raises an expiring timeout during cooperative scans", async () => {
++    const rows = Array.from({ length: 2000 }, (_, index) =>
++      declaration(nn(`${EX}Class${index}`), `${OWL}Class`),
++    );
++    let clock = 0;
++    const now = jest
++      .spyOn(globalThis.performance, "now")
++      .mockImplementation(() => (clock += 1));
++    try {
++      await expect(
++        new RdfToOwlTranslator().translate(datasetOf(rows), {
++          configuration: configuration({ timeoutMs: 20 }),
++        }),
++      ).rejects.toMatchObject({
++        code: "RESOURCE_LIMIT_EXCEEDED",
++        resource: "timeoutMs",
++        limit: 20,
++      });
++    } finally {
++      now.mockRestore();
++    }
++  });
++
+   it("observes cancellation before reporting an ambiguous ontology header", async () => {
+     const graph = new CompactRdfGraph();
+     for (const name of ["first", "second"])

@@ -1,0 +1,83 @@
+--- a/internal/parsing/rdfxml/memoizedRdfXmlParser.js
++++ b/internal/parsing/rdfxml/memoizedRdfXmlParser.js
+@@ -8,16 +8,44 @@
+ // The caches belong to one parser instance and are released with it; their size
+ // is bounded by the distinct IRIs and base/reference pairs in that document.
+ const memoizedProviders = new WeakMap();
++const stockResolvingProviders = new WeakMap();
++
++/**
++ * Whether the stock provider's resolver returns this value unchanged against
++ * every base. relative-to-absolute-iri treats a value as absolute when its first
++ * ":" precedes any "/", "?" or "#", and then only rewrites dot segments in its
++ * path; every dot segment contains "/.".
++ *
++ * @param {string} value
++ * @returns {boolean}
++ */
++export function resolvesToItself(value) {
++  const colon = value.indexOf(":");
++  if (colon < 0) return false;
++  for (let i = 0; i < colon; i++) {
++    const code = value.charCodeAt(i);
++    if (code === 0x2f || code === 0x3f || code === 0x23) return false;
++  }
++  return !value.includes("/.");
++}
+ 
+ /**
+  * Return a subclass of the provider's parser class that memoizes IRI work for
+  * one parse, or the class itself when it lacks the two IRI methods.
+  *
++ * With `stockResolution`, the provider resolves values exactly as the pinned
++ * rdfxml-streaming-parser does, so a value that resolves to itself goes
++ * straight to the named-node cache without calling the resolver.
++ *
+  * @template {new (...args: any[]) => any} T
+  * @param {T} RdfXmlParser
++ * @param {{ stockResolution?: boolean }} [options]
+  * @returns {T}
+  */
+-export function memoizedRdfXmlParser(RdfXmlParser) {
++export function memoizedRdfXmlParser(
++  RdfXmlParser,
++  { stockResolution = false } = {},
++) {
+   if (
+     typeof RdfXmlParser !== "function" ||
+     typeof RdfXmlParser.prototype?.valueToUri !== "function" ||
+@@ -25,7 +53,10 @@
+   ) {
+     return RdfXmlParser;
+   }
+-  let memoized = memoizedProviders.get(RdfXmlParser);
++  const providers = stockResolution
++    ? stockResolvingProviders
++    : memoizedProviders;
++  let memoized = providers.get(RdfXmlParser);
+   if (memoized === undefined) {
+     memoized = class MemoizedRdfXmlParser extends RdfXmlParser {
+       // Keyed by base, then by the authored value, to avoid building composite
+@@ -35,7 +66,12 @@
+       #namedNodes = new Map();
+ 
+       valueToUri(value, activeTag) {
+-        const base = activeTag?.baseIRI;
++        // The provider reads the base before resolving; keep its failure for a
++        // missing tag.
++        const base = activeTag.baseIRI;
++        if (stockResolution && resolvesToItself(value)) {
++          return this.uriToNamedNode(value);
++        }
+         let resolved = this.#resolvedByBase.get(base);
+         if (resolved === undefined) {
+           resolved = new Map();
+@@ -58,7 +94,7 @@
+         return term;
+       }
+     };
+-    memoizedProviders.set(RdfXmlParser, memoized);
++    providers.set(RdfXmlParser, memoized);
+   }
+   return memoized;
+ }

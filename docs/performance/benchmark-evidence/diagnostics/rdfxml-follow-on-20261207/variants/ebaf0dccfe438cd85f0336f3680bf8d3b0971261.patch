@@ -1,0 +1,41 @@
+--- a/internal/rdfjs/compactRdfGraph.js
++++ b/internal/rdfjs/compactRdfGraph.js
+@@ -1,6 +1,10 @@
+ import { rdfDataFactory } from "./environment.js";
+ 
+-const rowsPerBlock = 65_536;
++// Rows are unsigned 32-bit positions in blocks of 2^16 rows, so the block and
++// slot of a row are its high and low 16 bits.
++const rowBlockShift = 16;
++const rowsPerBlock = 1 << rowBlockShift;
++const rowSlotMask = rowsPerBlock - 1;
+ const width = 3;
+ // Two Uint32 entries per term, capped at 4 MiB for a sealed graph.
+ const maxDenseMatchTerms =
+@@ -218,8 +222,8 @@
+       buckets = this.#growBuckets();
+       bucket = this.#findBucket(buckets, s, p, o, g);
+     }
+-    const blockIndex = Math.floor(this.#rowCount / rowsPerBlock);
+-    const slot = this.#rowCount % rowsPerBlock;
++    const blockIndex = this.#rowCount >>> rowBlockShift;
++    const slot = this.#rowCount & rowSlotMask;
+     const offset = slot * width;
+     let block = this.#blocks[blockIndex];
+     if (!block || offset === block.length) {
+@@ -261,12 +265,10 @@
+   #term(row, column) {
+     if (column === 3)
+       return (
+-        this.#graphBlocks?.[Math.floor(row / rowsPerBlock)]?.[
+-          row % rowsPerBlock
+-        ] ?? 0
++        this.#graphBlocks?.[row >>> rowBlockShift]?.[row & rowSlotMask] ?? 0
+       );
+-    return this.#blocks[Math.floor(row / rowsPerBlock)][
+-      (row % rowsPerBlock) * width + column
++    return this.#blocks[row >>> rowBlockShift][
++      (row & rowSlotMask) * width + column
+     ];
+   }
+ 

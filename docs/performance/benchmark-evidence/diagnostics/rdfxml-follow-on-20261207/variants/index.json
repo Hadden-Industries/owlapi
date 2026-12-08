@@ -1,0 +1,810 @@
+{
+  "revision": "008d2071",
+  "rebuild": "Start from the revision. For each file of a tree, apply the patches of its version's chain: a version whose base is `<revision>:<path>` or `empty` applies to that blob, any other base is itself a version in `blobs`. Each version's Git blob id names its patch; package copies come from the named recipe applied to the pinned package.",
+  "blobs": {
+    "1dd98c9a81066f849d41f2c214638dfdb1c4adb1": {
+      "path": "internal/collections/axiomBodyIndex.js",
+      "base": "008d2071:internal/collections/axiomBodyIndex.js",
+      "bytes": 2237
+    },
+    "def815f6341cf330dd066a10ad1196197557fea1": {
+      "path": "internal/collections/structuralHash.js",
+      "base": "008d2071:internal/collections/structuralHash.js",
+      "bytes": 7748
+    },
+    "d8b1d215bacbf815ee8e8ee6663f62c4bde8716c": {
+      "path": "internal/collections/structuralHash.js",
+      "base": "008d2071:internal/collections/structuralHash.js",
+      "bytes": 7801
+    },
+    "1f26af8f97fd41dcc930d69e15cc6322994aad9d": {
+      "path": "internal/collections/structuralHashTable.js",
+      "base": "008d2071:internal/collections/structuralHashTable.js",
+      "bytes": 9708
+    },
+    "2c025378f90ec48cc8e96ea08f32352fd435803c": {
+      "path": "internal/collections/structuralProjection.js",
+      "base": "008d2071:internal/collections/structuralProjection.js",
+      "bytes": 3316
+    },
+    "944a2c742c0ac906bbfdedc0a0e272970bfc5499": {
+      "path": "internal/eventLoopTurn.js",
+      "base": "empty",
+      "bytes": 835
+    },
+    "ab7f274d01da87aaac9eeb81b05e4407186e8ede": {
+      "path": "internal/mapping/rdfReadView.js",
+      "base": "008d2071:internal/mapping/rdfReadView.js",
+      "bytes": 21246
+    },
+    "40bd34e5cb955921a5f383f4f1ae83c66692da88": {
+      "path": "internal/mapping/rdfReadView.js",
+      "base": "ab7f274d01da87aaac9eeb81b05e4407186e8ede",
+      "bytes": 21236
+    },
+    "fcc844e54526c7a573aae466170e6cc122d283ff": {
+      "path": "internal/mapping/rdfReadView.js",
+      "base": "40bd34e5cb955921a5f383f4f1ae83c66692da88",
+      "bytes": 21263
+    },
+    "85a034fab62c3581cde00ec9a82a52c71b2888e9": {
+      "path": "internal/mapping/rdfToOwlTranslator.js",
+      "base": "008d2071:internal/mapping/rdfToOwlTranslator.js",
+      "bytes": 236794
+    },
+    "65c998cf0a490fb6be162447225e48eb7daf3e7a": {
+      "path": "internal/mapping/rdfToOwlTranslator.js",
+      "base": "85a034fab62c3581cde00ec9a82a52c71b2888e9",
+      "bytes": 236803
+    },
+    "7bf50684c4ca19ebbf2b0284768598e10ddb3a1a": {
+      "path": "internal/mapping/rdfToOwlTranslator.js",
+      "base": "65c998cf0a490fb6be162447225e48eb7daf3e7a",
+      "bytes": 238691
+    },
+    "f37de33dacf2e2d3a06645a162506225dc34c303": {
+      "path": "internal/mapping/rdfToOwlTranslator.js",
+      "base": "65c998cf0a490fb6be162447225e48eb7daf3e7a",
+      "bytes": 239200
+    },
+    "ff23a1d32faa2dd9c714e3e171737abc62d102e3": {
+      "path": "internal/mapping/rdfToOwlTranslator.js",
+      "base": "f37de33dacf2e2d3a06645a162506225dc34c303",
+      "bytes": 239879
+    },
+    "2e598e489a9b965820b2ae52aae44217a7e2685b": {
+      "path": "internal/mapping/rdfToOwlTranslator.js",
+      "base": "f37de33dacf2e2d3a06645a162506225dc34c303",
+      "bytes": 239817
+    },
+    "8f702aae0bad20c8039381a1c8717d6975779997": {
+      "path": "internal/mapping/rdfToOwlTranslator.js",
+      "base": "2e598e489a9b965820b2ae52aae44217a7e2685b",
+      "bytes": 241190
+    },
+    "ddb911119fee5cdc530a6ce4fdade2d854ebff16": {
+      "path": "internal/mapping/rdfToOwlTranslator.js",
+      "base": "2e598e489a9b965820b2ae52aae44217a7e2685b",
+      "bytes": 240124
+    },
+    "ae35910172507bbe2ec84a58dfacba062bd093a3": {
+      "path": "internal/mapping/rdfToOwlTranslator.resource.test.js",
+      "base": "008d2071:internal/mapping/rdfToOwlTranslator.resource.test.js",
+      "bytes": 11075
+    },
+    "8b8f4079212bd5471959390f92e08a114839597a": {
+      "path": "internal/parsing/cooperativeCheckpoint.js",
+      "base": "008d2071:internal/parsing/cooperativeCheckpoint.js",
+      "bytes": 968
+    },
+    "bcac8ef3950cb01215931aa141b94804de490ca0": {
+      "path": "internal/parsing/owlxml/parser.js",
+      "base": "008d2071:internal/parsing/owlxml/parser.js",
+      "bytes": 55535
+    },
+    "a3012dd729b903bce95a6aacb81cee987e7a8e46": {
+      "path": "internal/parsing/rdf/n3SyntaxAdapter.js",
+      "base": "008d2071:internal/parsing/rdf/n3SyntaxAdapter.js",
+      "bytes": 22737
+    },
+    "78d0c968294b40c1880e01017e573beced723a31": {
+      "path": "internal/parsing/rdfxml/memoizedRdfXmlParser.js",
+      "base": "empty",
+      "bytes": 2408
+    },
+    "355acf516462eec9bc16e7300b73d263c51e7198": {
+      "path": "internal/parsing/rdfxml/memoizedRdfXmlParser.js",
+      "base": "78d0c968294b40c1880e01017e573beced723a31",
+      "bytes": 3692
+    },
+    "4e4770c580a1f66bd7b875594b4c30fdd01eb9f9": {
+      "path": "internal/parsing/rdfxml/memoizedRdfXmlParser.test.js",
+      "base": "empty",
+      "bytes": 4814
+    },
+    "e4f75af7284b54e7c96be6aff1d2af538ac9a081": {
+      "path": "internal/parsing/rdfxml/rdfXmlStreamPreparation.js",
+      "base": "008d2071:internal/parsing/rdfxml/rdfXmlStreamPreparation.js",
+      "bytes": 13893
+    },
+    "0b59e74ce0cf92c3ad2d6ab469481e128b2c3e2e": {
+      "path": "internal/parsing/rdfxml/rdfXmlStreamPreparation.js",
+      "base": "e4f75af7284b54e7c96be6aff1d2af538ac9a081",
+      "bytes": 13951
+    },
+    "d45322e862a860ca7af2837a1ce0836255341106": {
+      "path": "internal/parsing/rdfxml/rdfXmlStreamPreparation.js",
+      "base": "0b59e74ce0cf92c3ad2d6ab469481e128b2c3e2e",
+      "bytes": 14892
+    },
+    "5b03e8a901df15a8e8bceae4f82fdb122d4f4082": {
+      "path": "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js",
+      "base": "008d2071:internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js",
+      "bytes": 38975
+    },
+    "d98a5f017f1434aa5f449c6766ec565d847a6983": {
+      "path": "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js",
+      "base": "5b03e8a901df15a8e8bceae4f82fdb122d4f4082",
+      "bytes": 38987
+    },
+    "a6c5c8963af893729c3d6073a6a405ab4635f245": {
+      "path": "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js",
+      "base": "d98a5f017f1434aa5f449c6766ec565d847a6983",
+      "bytes": 39077
+    },
+    "aaf8773ed1efde2718deb6093bfe5b81cf822dc3": {
+      "path": "internal/parsing/xml/xmlChunkTokens.js",
+      "base": "008d2071:internal/parsing/xml/xmlChunkTokens.js",
+      "bytes": 5430
+    },
+    "ebaf0dccfe438cd85f0336f3680bf8d3b0971261": {
+      "path": "internal/rdfjs/compactRdfGraph.js",
+      "base": "008d2071:internal/rdfjs/compactRdfGraph.js",
+      "bytes": 22713
+    },
+    "e77988553e4c4e17041ccf2b658f22c3b27042cb": {
+      "path": "internal/rdfjs/compactRdfGraph.js",
+      "base": "008d2071:internal/rdfjs/compactRdfGraph.js",
+      "bytes": 24085
+    },
+    "09515cda96ff35f24fbd9544b8788040a5e453cb": {
+      "path": "internal/rdfjs/compactRdfGraph.js",
+      "base": "e77988553e4c4e17041ccf2b658f22c3b27042cb",
+      "bytes": 24368
+    },
+    "caccedf9f2a6eb132de672736ea934c13d55eb8d": {
+      "path": "internal/utf8Length.js",
+      "base": "008d2071:internal/utf8Length.js",
+      "bytes": 1732
+    },
+    "690d81993344525bf5e06cdac2432d73c4986cc8": {
+      "path": "internal/rdfjs/compactRdfGraph.js",
+      "base": "ebaf0dccfe438cd85f0336f3680bf8d3b0971261",
+      "bytes": 23417,
+      "reconstructed": "No snapshot kept this version; it replays two recorded edits made at 2026-12-07T03:42:32Z and 03:42:33Z onto the base."
+    }
+  },
+  "trees": {
+    "ab-baseline": {
+      "note": "008d2071; its one differing file is a test, so loads run the base revision",
+      "createdAt": "2026-12-07T03:32:43.004Z",
+      "measuredIn": [
+        "summaries/first-party-and-third-party-vs-head-java.json",
+        "summaries/first-party-before-event-loop-turn-vs-head.json",
+        "summaries/first-party-round4-with-tag-name-retry-vs-head-java.json",
+        "summaries/first-party-through-event-loop-turn-vs-head-java.json",
+        "summaries/first-party-through-round3-vs-head-java.json",
+        "summaries/first-party-through-round4-vs-head-java.json",
+        "summaries/first-party-vs-head-java.json",
+        "summaries/first-party-with-shift-and-mask-vs-head-java.json",
+        "summaries/first-party-with-shift-and-mask-vs-head-normative.json",
+        "summaries/harness-smoke.json",
+        "summaries/slice011-012-vs-head-java.json",
+        "summaries/slice011-012-vs-head-normative.json",
+        "summaries/slice011-vs-head-java.json"
+      ],
+      "files": {
+        "internal/mapping/rdfToOwlTranslator.resource.test.js": "ae35910172507bbe2ec84a58dfacba062bd093a3"
+      }
+    },
+    "repository-root-last-term-cache": {
+      "note": "ab-bits with a last subject and predicate term cache in CompactRdfGraph.add (closed); measured in place at the repository root",
+      "createdAt": "2026-12-07T03:42:33Z",
+      "measuredIn": [
+        "summaries/last-term-cache-at-repository-root-java.json"
+      ],
+      "files": {
+        "internal/mapping/rdfReadView.js": "ab7f274d01da87aaac9eeb81b05e4407186e8ede",
+        "internal/mapping/rdfToOwlTranslator.js": "85a034fab62c3581cde00ec9a82a52c71b2888e9",
+        "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js": "5b03e8a901df15a8e8bceae4f82fdb122d4f4082",
+        "internal/rdfjs/compactRdfGraph.js": "690d81993344525bf5e06cdac2432d73c4986cc8",
+        "internal/parsing/rdfxml/memoizedRdfXmlParser.js": "78d0c968294b40c1880e01017e573beced723a31"
+      }
+    },
+    "ab-s012": {
+      "note": "SLICE-011 memoized IRI terms and SLICE-012 clock stride, before Prettier",
+      "createdAt": "2026-12-07T03:43:01.855Z",
+      "measuredIn": [
+        "summaries/aa-repository-root-vs-release-copy.json",
+        "summaries/last-term-cache-at-repository-root-java.json",
+        "summaries/shift-and-mask-at-repository-root-java.json",
+        "summaries/shift-and-mask-java.json"
+      ],
+      "files": {
+        "internal/mapping/rdfReadView.js": "ab7f274d01da87aaac9eeb81b05e4407186e8ede",
+        "internal/mapping/rdfToOwlTranslator.js": "85a034fab62c3581cde00ec9a82a52c71b2888e9",
+        "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js": "5b03e8a901df15a8e8bceae4f82fdb122d4f4082",
+        "internal/parsing/rdfxml/memoizedRdfXmlParser.js": "78d0c968294b40c1880e01017e573beced723a31"
+      }
+    },
+    "ab-bits": {
+      "note": "ab-s012 with shift-and-mask row addressing in CompactRdfGraph (closed)",
+      "createdAt": "2026-12-07T03:46:39.138Z",
+      "measuredIn": [
+        "summaries/first-party-with-shift-and-mask-vs-head-java.json",
+        "summaries/first-party-with-shift-and-mask-vs-head-normative.json",
+        "summaries/rdfxml-parser-patch-java.json",
+        "summaries/shift-and-mask-java.json"
+      ],
+      "files": {
+        "internal/mapping/rdfReadView.js": "ab7f274d01da87aaac9eeb81b05e4407186e8ede",
+        "internal/mapping/rdfToOwlTranslator.js": "85a034fab62c3581cde00ec9a82a52c71b2888e9",
+        "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js": "5b03e8a901df15a8e8bceae4f82fdb122d4f4082",
+        "internal/rdfjs/compactRdfGraph.js": "ebaf0dccfe438cd85f0336f3680bf8d3b0971261",
+        "internal/parsing/rdfxml/memoizedRdfXmlParser.js": "78d0c968294b40c1880e01017e573beced723a31"
+      }
+    },
+    "ab-tp1": {
+      "note": "ab-bits with the rdfxml-streaming-parser name-term patch in a local package copy",
+      "createdAt": "2026-12-07T03:51:06.603Z",
+      "packageCopies": [
+        {
+          "package": "rdfxml-streaming-parser@3.3.0",
+          "file": "node_modules/rdfxml-streaming-parser/lib/RdfXmlParser.js",
+          "recipe": "patch-rdfxml-parser.mjs all"
+        }
+      ],
+      "measuredIn": [
+        "summaries/rdfxml-parser-patch-java.json",
+        "summaries/saxes-patch-unmatched-location-java.json"
+      ],
+      "files": {
+        "internal/mapping/rdfReadView.js": "ab7f274d01da87aaac9eeb81b05e4407186e8ede",
+        "internal/mapping/rdfToOwlTranslator.js": "85a034fab62c3581cde00ec9a82a52c71b2888e9",
+        "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js": "5b03e8a901df15a8e8bceae4f82fdb122d4f4082",
+        "internal/rdfjs/compactRdfGraph.js": "ebaf0dccfe438cd85f0336f3680bf8d3b0971261",
+        "internal/parsing/rdfxml/memoizedRdfXmlParser.js": "78d0c968294b40c1880e01017e573beced723a31",
+        "internal/parsing/rdfxml/memoizedRdfXmlParser.test.js": "4e4770c580a1f66bd7b875594b4c30fdd01eb9f9"
+      }
+    },
+    "ab-tp2": {
+      "note": "ab-tp1 with the saxes duplicate-attribute patch in a local package copy as well",
+      "createdAt": "2026-12-07T03:53:17.784Z",
+      "packageCopies": [
+        {
+          "package": "@rubensworks/saxes@6.0.1",
+          "file": "node_modules/@rubensworks/saxes/saxes.js",
+          "recipe": "patch-saxes.mjs"
+        },
+        {
+          "package": "rdfxml-streaming-parser@3.3.0",
+          "file": "node_modules/rdfxml-streaming-parser/lib/RdfXmlParser.js",
+          "recipe": "patch-rdfxml-parser.mjs all"
+        }
+      ],
+      "measuredIn": [
+        "profiles/cpu-ab-tp2.jsonl",
+        "summaries/saxes-location-matched-java.json",
+        "summaries/saxes-patch-unmatched-location-java.json"
+      ],
+      "files": {
+        "internal/mapping/rdfReadView.js": "ab7f274d01da87aaac9eeb81b05e4407186e8ede",
+        "internal/mapping/rdfToOwlTranslator.js": "85a034fab62c3581cde00ec9a82a52c71b2888e9",
+        "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js": "5b03e8a901df15a8e8bceae4f82fdb122d4f4082",
+        "internal/rdfjs/compactRdfGraph.js": "ebaf0dccfe438cd85f0336f3680bf8d3b0971261",
+        "internal/parsing/rdfxml/memoizedRdfXmlParser.js": "78d0c968294b40c1880e01017e573beced723a31",
+        "internal/parsing/rdfxml/memoizedRdfXmlParser.test.js": "4e4770c580a1f66bd7b875594b4c30fdd01eb9f9"
+      }
+    },
+    "ab-tp1s": {
+      "note": "ab-tp1 with an unpatched saxes copy at the same depth, the location-matched control for ab-tp2",
+      "createdAt": "2026-12-07T03:57:53.971Z",
+      "packageCopies": [
+        {
+          "package": "@rubensworks/saxes@6.0.1",
+          "file": "node_modules/@rubensworks/saxes/saxes.js",
+          "recipe": "unpatched copy"
+        },
+        {
+          "package": "rdfxml-streaming-parser@3.3.0",
+          "file": "node_modules/rdfxml-streaming-parser/lib/RdfXmlParser.js",
+          "recipe": "patch-rdfxml-parser.mjs all"
+        }
+      ],
+      "measuredIn": [
+        "summaries/console-measurements.json#3",
+        "summaries/saxes-location-matched-java.json"
+      ],
+      "files": {
+        "internal/mapping/rdfReadView.js": "ab7f274d01da87aaac9eeb81b05e4407186e8ede",
+        "internal/mapping/rdfToOwlTranslator.js": "85a034fab62c3581cde00ec9a82a52c71b2888e9",
+        "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js": "5b03e8a901df15a8e8bceae4f82fdb122d4f4082",
+        "internal/rdfjs/compactRdfGraph.js": "ebaf0dccfe438cd85f0336f3680bf8d3b0971261",
+        "internal/parsing/rdfxml/memoizedRdfXmlParser.js": "78d0c968294b40c1880e01017e573beced723a31",
+        "internal/parsing/rdfxml/memoizedRdfXmlParser.test.js": "4e4770c580a1f66bd7b875594b4c30fdd01eb9f9"
+      }
+    },
+    "ab-w0": {
+      "note": "ab-s012 after Prettier: SLICE-011 and SLICE-012",
+      "createdAt": "2026-12-07T04:07:34.377Z",
+      "measuredIn": [
+        "summaries/slice013-preparation-java.json",
+        "summaries/slice013-preparation-normative.json"
+      ],
+      "files": {
+        "internal/mapping/rdfReadView.js": "40bd34e5cb955921a5f383f4f1ae83c66692da88",
+        "internal/mapping/rdfToOwlTranslator.js": "85a034fab62c3581cde00ec9a82a52c71b2888e9",
+        "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js": "5b03e8a901df15a8e8bceae4f82fdb122d4f4082",
+        "internal/parsing/rdfxml/memoizedRdfXmlParser.js": "78d0c968294b40c1880e01017e573beced723a31"
+      }
+    },
+    "ab-w1": {
+      "note": "ab-w0 with the SLICE-013 XML preparation changes",
+      "createdAt": "2026-12-07T04:07:38.610Z",
+      "measuredIn": [
+        "summaries/console-measurements.json#4",
+        "summaries/event-loop-turn-java.json",
+        "summaries/first-party-before-event-loop-turn-vs-head.json",
+        "summaries/slice013-preparation-java.json",
+        "summaries/slice013-preparation-normative.json"
+      ],
+      "files": {
+        "internal/mapping/rdfReadView.js": "40bd34e5cb955921a5f383f4f1ae83c66692da88",
+        "internal/mapping/rdfToOwlTranslator.js": "85a034fab62c3581cde00ec9a82a52c71b2888e9",
+        "internal/parsing/rdfxml/rdfXmlStreamPreparation.js": "e4f75af7284b54e7c96be6aff1d2af538ac9a081",
+        "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js": "5b03e8a901df15a8e8bceae4f82fdb122d4f4082",
+        "internal/parsing/xml/xmlChunkTokens.js": "aaf8773ed1efde2718deb6093bfe5b81cf822dc3",
+        "internal/utf8Length.js": "caccedf9f2a6eb132de672736ea934c13d55eb8d",
+        "internal/parsing/rdfxml/memoizedRdfXmlParser.js": "78d0c968294b40c1880e01017e573beced723a31"
+      }
+    },
+    "ab-w1tp": {
+      "note": "ab-w1 with both third-party patches in local package copies",
+      "createdAt": "2026-12-07T04:10:12.465Z",
+      "packageCopies": [
+        {
+          "package": "@rubensworks/saxes@6.0.1",
+          "file": "node_modules/@rubensworks/saxes/saxes.js",
+          "recipe": "patch-saxes.mjs"
+        },
+        {
+          "package": "rdfxml-streaming-parser@3.3.0",
+          "file": "node_modules/rdfxml-streaming-parser/lib/RdfXmlParser.js",
+          "recipe": "patch-rdfxml-parser.mjs all"
+        }
+      ],
+      "measuredIn": [
+        "profiles/cpu-ab-w1tp.jsonl",
+        "summaries/console-measurements.json#2",
+        "summaries/first-party-and-third-party-vs-head-java.json",
+        "summaries/third-party-matched-1.json",
+        "summaries/third-party-matched-2.json",
+        "summaries/third-party-matched-cpu.json",
+        "summaries/third-party-matched-eight-warmups.json"
+      ],
+      "files": {
+        "internal/mapping/rdfReadView.js": "40bd34e5cb955921a5f383f4f1ae83c66692da88",
+        "internal/mapping/rdfToOwlTranslator.js": "85a034fab62c3581cde00ec9a82a52c71b2888e9",
+        "internal/parsing/rdfxml/rdfXmlStreamPreparation.js": "e4f75af7284b54e7c96be6aff1d2af538ac9a081",
+        "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js": "5b03e8a901df15a8e8bceae4f82fdb122d4f4082",
+        "internal/parsing/xml/xmlChunkTokens.js": "aaf8773ed1efde2718deb6093bfe5b81cf822dc3",
+        "internal/utf8Length.js": "caccedf9f2a6eb132de672736ea934c13d55eb8d",
+        "internal/parsing/rdfxml/memoizedRdfXmlParser.js": "78d0c968294b40c1880e01017e573beced723a31"
+      }
+    },
+    "ab-w1s": {
+      "note": "ab-w1 with unpatched copies of both packages at the same depth, the control for ab-w1tp",
+      "createdAt": "2026-12-07T04:13:10.081Z",
+      "packageCopies": [
+        {
+          "package": "@rubensworks/saxes@6.0.1",
+          "file": "node_modules/@rubensworks/saxes/saxes.js",
+          "recipe": "unpatched copy"
+        },
+        {
+          "package": "rdfxml-streaming-parser@3.3.0",
+          "file": "node_modules/rdfxml-streaming-parser/lib/RdfXmlParser.js",
+          "recipe": "unpatched copy"
+        }
+      ],
+      "measuredIn": [
+        "profiles/cpu-ab-w1s.jsonl",
+        "summaries/console-measurements.json#2",
+        "summaries/console-measurements.json#3",
+        "summaries/third-party-matched-1.json",
+        "summaries/third-party-matched-2.json",
+        "summaries/third-party-matched-cpu.json",
+        "summaries/third-party-matched-eight-warmups.json"
+      ],
+      "files": {
+        "internal/mapping/rdfReadView.js": "40bd34e5cb955921a5f383f4f1ae83c66692da88",
+        "internal/mapping/rdfToOwlTranslator.js": "85a034fab62c3581cde00ec9a82a52c71b2888e9",
+        "internal/parsing/rdfxml/rdfXmlStreamPreparation.js": "e4f75af7284b54e7c96be6aff1d2af538ac9a081",
+        "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js": "5b03e8a901df15a8e8bceae4f82fdb122d4f4082",
+        "internal/parsing/xml/xmlChunkTokens.js": "aaf8773ed1efde2718deb6093bfe5b81cf822dc3",
+        "internal/utf8Length.js": "caccedf9f2a6eb132de672736ea934c13d55eb8d",
+        "internal/parsing/rdfxml/memoizedRdfXmlParser.js": "78d0c968294b40c1880e01017e573beced723a31"
+      }
+    },
+    "ab-w2": {
+      "note": "ab-w1 with the event-loop turn (DEC-015)",
+      "createdAt": "2026-12-07T09:34:40.951Z",
+      "measuredIn": [
+        "profiles/cpu-ab-w2.jsonl",
+        "summaries/event-loop-turn-java.json",
+        "summaries/first-party-through-event-loop-turn-vs-head-java.json",
+        "summaries/subject-tuples-java.json"
+      ],
+      "files": {
+        "internal/mapping/rdfReadView.js": "40bd34e5cb955921a5f383f4f1ae83c66692da88",
+        "internal/mapping/rdfToOwlTranslator.js": "65c998cf0a490fb6be162447225e48eb7daf3e7a",
+        "internal/parsing/cooperativeCheckpoint.js": "8b8f4079212bd5471959390f92e08a114839597a",
+        "internal/parsing/owlxml/parser.js": "bcac8ef3950cb01215931aa141b94804de490ca0",
+        "internal/parsing/rdf/n3SyntaxAdapter.js": "a3012dd729b903bce95a6aacb81cee987e7a8e46",
+        "internal/parsing/rdfxml/rdfXmlStreamPreparation.js": "e4f75af7284b54e7c96be6aff1d2af538ac9a081",
+        "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js": "d98a5f017f1434aa5f449c6766ec565d847a6983",
+        "internal/parsing/xml/xmlChunkTokens.js": "aaf8773ed1efde2718deb6093bfe5b81cf822dc3",
+        "internal/utf8Length.js": "caccedf9f2a6eb132de672736ea934c13d55eb8d",
+        "internal/eventLoopTurn.js": "944a2c742c0ac906bbfdedc0a0e272970bfc5499",
+        "internal/parsing/rdfxml/memoizedRdfXmlParser.js": "78d0c968294b40c1880e01017e573beced723a31"
+      }
+    },
+    "ab-w3": {
+      "note": "ab-w2 with subject tuples on the sealed graph (DEC-016)",
+      "createdAt": "2026-12-07T09:45:58.358Z",
+      "measuredIn": [
+        "profiles/cpu-ab-w3.jsonl",
+        "summaries/console-measurements.json#6",
+        "summaries/console-measurements.json#8",
+        "summaries/first-party-vs-head-java.json",
+        "summaries/round3-java.json",
+        "summaries/stock-resolver-fast-path-java.json",
+        "summaries/subject-tuples-java.json"
+      ],
+      "files": {
+        "internal/mapping/rdfReadView.js": "40bd34e5cb955921a5f383f4f1ae83c66692da88",
+        "internal/mapping/rdfToOwlTranslator.js": "65c998cf0a490fb6be162447225e48eb7daf3e7a",
+        "internal/parsing/cooperativeCheckpoint.js": "8b8f4079212bd5471959390f92e08a114839597a",
+        "internal/parsing/owlxml/parser.js": "bcac8ef3950cb01215931aa141b94804de490ca0",
+        "internal/parsing/rdf/n3SyntaxAdapter.js": "a3012dd729b903bce95a6aacb81cee987e7a8e46",
+        "internal/parsing/rdfxml/rdfXmlStreamPreparation.js": "e4f75af7284b54e7c96be6aff1d2af538ac9a081",
+        "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js": "d98a5f017f1434aa5f449c6766ec565d847a6983",
+        "internal/parsing/xml/xmlChunkTokens.js": "aaf8773ed1efde2718deb6093bfe5b81cf822dc3",
+        "internal/rdfjs/compactRdfGraph.js": "e77988553e4c4e17041ccf2b658f22c3b27042cb",
+        "internal/utf8Length.js": "caccedf9f2a6eb132de672736ea934c13d55eb8d",
+        "internal/eventLoopTurn.js": "944a2c742c0ac906bbfdedc0a0e272970bfc5499",
+        "internal/parsing/rdfxml/memoizedRdfXmlParser.js": "78d0c968294b40c1880e01017e573beced723a31"
+      }
+    },
+    "ab-w4": {
+      "note": "ab-w3 with the stock-resolver fast path (round 3)",
+      "createdAt": "2026-12-07T15:04:36.148Z",
+      "measuredIn": [
+        "profiles/cpu-ab-w4.jsonl",
+        "summaries/console-measurements.json#6",
+        "summaries/console-measurements.json#7",
+        "summaries/stock-resolver-fast-path-java.json"
+      ],
+      "files": {
+        "internal/mapping/rdfReadView.js": "40bd34e5cb955921a5f383f4f1ae83c66692da88",
+        "internal/mapping/rdfToOwlTranslator.js": "65c998cf0a490fb6be162447225e48eb7daf3e7a",
+        "internal/parsing/cooperativeCheckpoint.js": "8b8f4079212bd5471959390f92e08a114839597a",
+        "internal/parsing/owlxml/parser.js": "bcac8ef3950cb01215931aa141b94804de490ca0",
+        "internal/parsing/rdf/n3SyntaxAdapter.js": "a3012dd729b903bce95a6aacb81cee987e7a8e46",
+        "internal/parsing/rdfxml/rdfXmlStreamPreparation.js": "e4f75af7284b54e7c96be6aff1d2af538ac9a081",
+        "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js": "a6c5c8963af893729c3d6073a6a405ab4635f245",
+        "internal/parsing/xml/xmlChunkTokens.js": "aaf8773ed1efde2718deb6093bfe5b81cf822dc3",
+        "internal/rdfjs/compactRdfGraph.js": "e77988553e4c4e17041ccf2b658f22c3b27042cb",
+        "internal/utf8Length.js": "caccedf9f2a6eb132de672736ea934c13d55eb8d",
+        "internal/eventLoopTurn.js": "944a2c742c0ac906bbfdedc0a0e272970bfc5499",
+        "internal/parsing/rdfxml/memoizedRdfXmlParser.js": "355acf516462eec9bc16e7300b73d263c51e7198"
+      }
+    },
+    "ab-w3b": {
+      "note": "a byte-identical copy of ab-w3 for A/A controls",
+      "createdAt": "2026-12-07T15:07:40.532Z",
+      "measuredIn": [
+        "summaries/console-measurements.json#6",
+        "summaries/console-measurements.json#8"
+      ],
+      "files": {
+        "internal/mapping/rdfReadView.js": "40bd34e5cb955921a5f383f4f1ae83c66692da88",
+        "internal/mapping/rdfToOwlTranslator.js": "65c998cf0a490fb6be162447225e48eb7daf3e7a",
+        "internal/parsing/cooperativeCheckpoint.js": "8b8f4079212bd5471959390f92e08a114839597a",
+        "internal/parsing/owlxml/parser.js": "bcac8ef3950cb01215931aa141b94804de490ca0",
+        "internal/parsing/rdf/n3SyntaxAdapter.js": "a3012dd729b903bce95a6aacb81cee987e7a8e46",
+        "internal/parsing/rdfxml/rdfXmlStreamPreparation.js": "e4f75af7284b54e7c96be6aff1d2af538ac9a081",
+        "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js": "d98a5f017f1434aa5f449c6766ec565d847a6983",
+        "internal/parsing/xml/xmlChunkTokens.js": "aaf8773ed1efde2718deb6093bfe5b81cf822dc3",
+        "internal/rdfjs/compactRdfGraph.js": "e77988553e4c4e17041ccf2b658f22c3b27042cb",
+        "internal/utf8Length.js": "caccedf9f2a6eb132de672736ea934c13d55eb8d",
+        "internal/eventLoopTurn.js": "944a2c742c0ac906bbfdedc0a0e272970bfc5499",
+        "internal/parsing/rdfxml/memoizedRdfXmlParser.js": "78d0c968294b40c1880e01017e573beced723a31"
+      }
+    },
+    "ab-w5": {
+      "note": "ab-w4 with the blank-node limit taking a count (round 3)",
+      "createdAt": "2026-12-07T15:10:05.302Z",
+      "measuredIn": [
+        "profiles/cpu-ab-w5.jsonl",
+        "summaries/console-measurements.json#7"
+      ],
+      "files": {
+        "internal/mapping/rdfReadView.js": "40bd34e5cb955921a5f383f4f1ae83c66692da88",
+        "internal/mapping/rdfToOwlTranslator.js": "7bf50684c4ca19ebbf2b0284768598e10ddb3a1a",
+        "internal/parsing/cooperativeCheckpoint.js": "8b8f4079212bd5471959390f92e08a114839597a",
+        "internal/parsing/owlxml/parser.js": "bcac8ef3950cb01215931aa141b94804de490ca0",
+        "internal/parsing/rdf/n3SyntaxAdapter.js": "a3012dd729b903bce95a6aacb81cee987e7a8e46",
+        "internal/parsing/rdfxml/rdfXmlStreamPreparation.js": "e4f75af7284b54e7c96be6aff1d2af538ac9a081",
+        "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js": "a6c5c8963af893729c3d6073a6a405ab4635f245",
+        "internal/parsing/xml/xmlChunkTokens.js": "aaf8773ed1efde2718deb6093bfe5b81cf822dc3",
+        "internal/rdfjs/compactRdfGraph.js": "e77988553e4c4e17041ccf2b658f22c3b27042cb",
+        "internal/utf8Length.js": "caccedf9f2a6eb132de672736ea934c13d55eb8d",
+        "internal/eventLoopTurn.js": "944a2c742c0ac906bbfdedc0a0e272970bfc5499",
+        "internal/parsing/rdfxml/memoizedRdfXmlParser.js": "355acf516462eec9bc16e7300b73d263c51e7198"
+      }
+    },
+    "ab-w6": {
+      "note": "ab-w5 with compact-graph dataset validation through requireQuadTerms (round 3)",
+      "createdAt": "2026-12-07T15:12:17.833Z",
+      "measuredIn": [
+        "profiles/cpu-ab-w6.jsonl"
+      ],
+      "files": {
+        "internal/mapping/rdfReadView.js": "40bd34e5cb955921a5f383f4f1ae83c66692da88",
+        "internal/mapping/rdfToOwlTranslator.js": "f37de33dacf2e2d3a06645a162506225dc34c303",
+        "internal/parsing/cooperativeCheckpoint.js": "8b8f4079212bd5471959390f92e08a114839597a",
+        "internal/parsing/owlxml/parser.js": "bcac8ef3950cb01215931aa141b94804de490ca0",
+        "internal/parsing/rdf/n3SyntaxAdapter.js": "a3012dd729b903bce95a6aacb81cee987e7a8e46",
+        "internal/parsing/rdfxml/rdfXmlStreamPreparation.js": "e4f75af7284b54e7c96be6aff1d2af538ac9a081",
+        "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js": "a6c5c8963af893729c3d6073a6a405ab4635f245",
+        "internal/parsing/xml/xmlChunkTokens.js": "aaf8773ed1efde2718deb6093bfe5b81cf822dc3",
+        "internal/rdfjs/compactRdfGraph.js": "e77988553e4c4e17041ccf2b658f22c3b27042cb",
+        "internal/utf8Length.js": "caccedf9f2a6eb132de672736ea934c13d55eb8d",
+        "internal/eventLoopTurn.js": "944a2c742c0ac906bbfdedc0a0e272970bfc5499",
+        "internal/parsing/rdfxml/memoizedRdfXmlParser.js": "355acf516462eec9bc16e7300b73d263c51e7198"
+      }
+    },
+    "ab-w7": {
+      "note": "ab-w6 with a role-proof key cache keyed by term object (closed)",
+      "createdAt": "2026-12-07T15:14:54.751Z",
+      "measuredIn": [
+        "profiles/cpu-ab-w7.jsonl"
+      ],
+      "files": {
+        "internal/mapping/rdfReadView.js": "40bd34e5cb955921a5f383f4f1ae83c66692da88",
+        "internal/mapping/rdfToOwlTranslator.js": "ff23a1d32faa2dd9c714e3e171737abc62d102e3",
+        "internal/parsing/cooperativeCheckpoint.js": "8b8f4079212bd5471959390f92e08a114839597a",
+        "internal/parsing/owlxml/parser.js": "bcac8ef3950cb01215931aa141b94804de490ca0",
+        "internal/parsing/rdf/n3SyntaxAdapter.js": "a3012dd729b903bce95a6aacb81cee987e7a8e46",
+        "internal/parsing/rdfxml/rdfXmlStreamPreparation.js": "e4f75af7284b54e7c96be6aff1d2af538ac9a081",
+        "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js": "a6c5c8963af893729c3d6073a6a405ab4635f245",
+        "internal/parsing/xml/xmlChunkTokens.js": "aaf8773ed1efde2718deb6093bfe5b81cf822dc3",
+        "internal/rdfjs/compactRdfGraph.js": "e77988553e4c4e17041ccf2b658f22c3b27042cb",
+        "internal/utf8Length.js": "caccedf9f2a6eb132de672736ea934c13d55eb8d",
+        "internal/eventLoopTurn.js": "944a2c742c0ac906bbfdedc0a0e272970bfc5499",
+        "internal/parsing/rdfxml/memoizedRdfXmlParser.js": "355acf516462eec9bc16e7300b73d263c51e7198"
+      }
+    },
+    "ab-w8": {
+      "note": "ab-w6 with synchronous empty annotation groups: the end of round 3",
+      "createdAt": "2026-12-07T15:17:05.758Z",
+      "measuredIn": [
+        "profiles/cpu-ab-w8.jsonl",
+        "summaries/console-measurements.json#10",
+        "summaries/console-measurements.json#8",
+        "summaries/first-party-through-round3-vs-head-java.json",
+        "summaries/round3-java.json"
+      ],
+      "files": {
+        "internal/mapping/rdfReadView.js": "40bd34e5cb955921a5f383f4f1ae83c66692da88",
+        "internal/mapping/rdfToOwlTranslator.js": "2e598e489a9b965820b2ae52aae44217a7e2685b",
+        "internal/parsing/cooperativeCheckpoint.js": "8b8f4079212bd5471959390f92e08a114839597a",
+        "internal/parsing/owlxml/parser.js": "bcac8ef3950cb01215931aa141b94804de490ca0",
+        "internal/parsing/rdf/n3SyntaxAdapter.js": "a3012dd729b903bce95a6aacb81cee987e7a8e46",
+        "internal/parsing/rdfxml/rdfXmlStreamPreparation.js": "e4f75af7284b54e7c96be6aff1d2af538ac9a081",
+        "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js": "a6c5c8963af893729c3d6073a6a405ab4635f245",
+        "internal/parsing/xml/xmlChunkTokens.js": "aaf8773ed1efde2718deb6093bfe5b81cf822dc3",
+        "internal/rdfjs/compactRdfGraph.js": "e77988553e4c4e17041ccf2b658f22c3b27042cb",
+        "internal/utf8Length.js": "caccedf9f2a6eb132de672736ea934c13d55eb8d",
+        "internal/eventLoopTurn.js": "944a2c742c0ac906bbfdedc0a0e272970bfc5499",
+        "internal/parsing/rdfxml/memoizedRdfXmlParser.js": "355acf516462eec9bc16e7300b73d263c51e7198"
+      }
+    },
+    "ab-count": {
+      "note": "ab-w8 with structural-hash counters from instrument-hash.mjs and a distinct-IRI set",
+      "createdAt": "2026-12-07T15:26:12.246Z",
+      "files": {
+        "internal/collections/axiomBodyIndex.js": "1dd98c9a81066f849d41f2c214638dfdb1c4adb1",
+        "internal/collections/structuralHash.js": "def815f6341cf330dd066a10ad1196197557fea1",
+        "internal/collections/structuralHashTable.js": "1f26af8f97fd41dcc930d69e15cc6322994aad9d",
+        "internal/mapping/rdfReadView.js": "40bd34e5cb955921a5f383f4f1ae83c66692da88",
+        "internal/mapping/rdfToOwlTranslator.js": "2e598e489a9b965820b2ae52aae44217a7e2685b",
+        "internal/parsing/cooperativeCheckpoint.js": "8b8f4079212bd5471959390f92e08a114839597a",
+        "internal/parsing/owlxml/parser.js": "bcac8ef3950cb01215931aa141b94804de490ca0",
+        "internal/parsing/rdf/n3SyntaxAdapter.js": "a3012dd729b903bce95a6aacb81cee987e7a8e46",
+        "internal/parsing/rdfxml/rdfXmlStreamPreparation.js": "e4f75af7284b54e7c96be6aff1d2af538ac9a081",
+        "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js": "a6c5c8963af893729c3d6073a6a405ab4635f245",
+        "internal/parsing/xml/xmlChunkTokens.js": "aaf8773ed1efde2718deb6093bfe5b81cf822dc3",
+        "internal/rdfjs/compactRdfGraph.js": "e77988553e4c4e17041ccf2b658f22c3b27042cb",
+        "internal/utf8Length.js": "caccedf9f2a6eb132de672736ea934c13d55eb8d",
+        "internal/eventLoopTurn.js": "944a2c742c0ac906bbfdedc0a0e272970bfc5499",
+        "internal/parsing/rdfxml/memoizedRdfXmlParser.js": "355acf516462eec9bc16e7300b73d263c51e7198"
+      }
+    },
+    "ab-w9": {
+      "note": "ab-w8 with IRI digests in structural hashing (DEC-017)",
+      "createdAt": "2026-12-07T15:33:40.353Z",
+      "measuredIn": [
+        "profiles/allocation-ab-w9.jsonl",
+        "profiles/cpu-ab-w9.jsonl",
+        "summaries/console-measurements.json#10",
+        "summaries/console-measurements.json#14",
+        "summaries/console-measurements.json#15",
+        "summaries/console-measurements.json#16"
+      ],
+      "files": {
+        "internal/collections/structuralHash.js": "d8b1d215bacbf815ee8e8ee6663f62c4bde8716c",
+        "internal/collections/structuralProjection.js": "2c025378f90ec48cc8e96ea08f32352fd435803c",
+        "internal/mapping/rdfReadView.js": "40bd34e5cb955921a5f383f4f1ae83c66692da88",
+        "internal/mapping/rdfToOwlTranslator.js": "2e598e489a9b965820b2ae52aae44217a7e2685b",
+        "internal/parsing/cooperativeCheckpoint.js": "8b8f4079212bd5471959390f92e08a114839597a",
+        "internal/parsing/owlxml/parser.js": "bcac8ef3950cb01215931aa141b94804de490ca0",
+        "internal/parsing/rdf/n3SyntaxAdapter.js": "a3012dd729b903bce95a6aacb81cee987e7a8e46",
+        "internal/parsing/rdfxml/rdfXmlStreamPreparation.js": "e4f75af7284b54e7c96be6aff1d2af538ac9a081",
+        "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js": "a6c5c8963af893729c3d6073a6a405ab4635f245",
+        "internal/parsing/xml/xmlChunkTokens.js": "aaf8773ed1efde2718deb6093bfe5b81cf822dc3",
+        "internal/rdfjs/compactRdfGraph.js": "e77988553e4c4e17041ccf2b658f22c3b27042cb",
+        "internal/utf8Length.js": "caccedf9f2a6eb132de672736ea934c13d55eb8d",
+        "internal/eventLoopTurn.js": "944a2c742c0ac906bbfdedc0a0e272970bfc5499",
+        "internal/parsing/rdfxml/memoizedRdfXmlParser.js": "355acf516462eec9bc16e7300b73d263c51e7198"
+      }
+    },
+    "ab-w10": {
+      "note": "ab-w9 with role-proof key caches keyed by type and term value (closed)",
+      "createdAt": "2026-12-07T15:41:39.473Z",
+      "measuredIn": [
+        "profiles/cpu-ab-w10.jsonl",
+        "summaries/console-measurements.json#14"
+      ],
+      "files": {
+        "internal/collections/structuralHash.js": "d8b1d215bacbf815ee8e8ee6663f62c4bde8716c",
+        "internal/collections/structuralProjection.js": "2c025378f90ec48cc8e96ea08f32352fd435803c",
+        "internal/mapping/rdfReadView.js": "40bd34e5cb955921a5f383f4f1ae83c66692da88",
+        "internal/mapping/rdfToOwlTranslator.js": "8f702aae0bad20c8039381a1c8717d6975779997",
+        "internal/parsing/cooperativeCheckpoint.js": "8b8f4079212bd5471959390f92e08a114839597a",
+        "internal/parsing/owlxml/parser.js": "bcac8ef3950cb01215931aa141b94804de490ca0",
+        "internal/parsing/rdf/n3SyntaxAdapter.js": "a3012dd729b903bce95a6aacb81cee987e7a8e46",
+        "internal/parsing/rdfxml/rdfXmlStreamPreparation.js": "e4f75af7284b54e7c96be6aff1d2af538ac9a081",
+        "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js": "a6c5c8963af893729c3d6073a6a405ab4635f245",
+        "internal/parsing/xml/xmlChunkTokens.js": "aaf8773ed1efde2718deb6093bfe5b81cf822dc3",
+        "internal/rdfjs/compactRdfGraph.js": "e77988553e4c4e17041ccf2b658f22c3b27042cb",
+        "internal/utf8Length.js": "caccedf9f2a6eb132de672736ea934c13d55eb8d",
+        "internal/eventLoopTurn.js": "944a2c742c0ac906bbfdedc0a0e272970bfc5499",
+        "internal/parsing/rdfxml/memoizedRdfXmlParser.js": "355acf516462eec9bc16e7300b73d263c51e7198"
+      }
+    },
+    "ab-w11": {
+      "note": "ab-w9 with outgoing edges read from the subject tuples",
+      "createdAt": "2026-12-07T15:44:37.497Z",
+      "measuredIn": [
+        "profiles/allocation-ab-w11.jsonl",
+        "profiles/retained-at-exit-ab-w11.jsonl",
+        "summaries/console-measurements.json#15",
+        "summaries/console-measurements.json#16"
+      ],
+      "files": {
+        "internal/collections/structuralHash.js": "d8b1d215bacbf815ee8e8ee6663f62c4bde8716c",
+        "internal/collections/structuralProjection.js": "2c025378f90ec48cc8e96ea08f32352fd435803c",
+        "internal/mapping/rdfReadView.js": "fcc844e54526c7a573aae466170e6cc122d283ff",
+        "internal/mapping/rdfToOwlTranslator.js": "2e598e489a9b965820b2ae52aae44217a7e2685b",
+        "internal/parsing/cooperativeCheckpoint.js": "8b8f4079212bd5471959390f92e08a114839597a",
+        "internal/parsing/owlxml/parser.js": "bcac8ef3950cb01215931aa141b94804de490ca0",
+        "internal/parsing/rdf/n3SyntaxAdapter.js": "a3012dd729b903bce95a6aacb81cee987e7a8e46",
+        "internal/parsing/rdfxml/rdfXmlStreamPreparation.js": "e4f75af7284b54e7c96be6aff1d2af538ac9a081",
+        "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js": "a6c5c8963af893729c3d6073a6a405ab4635f245",
+        "internal/parsing/xml/xmlChunkTokens.js": "aaf8773ed1efde2718deb6093bfe5b81cf822dc3",
+        "internal/rdfjs/compactRdfGraph.js": "09515cda96ff35f24fbd9544b8788040a5e453cb",
+        "internal/utf8Length.js": "caccedf9f2a6eb132de672736ea934c13d55eb8d",
+        "internal/eventLoopTurn.js": "944a2c742c0ac906bbfdedc0a0e272970bfc5499",
+        "internal/parsing/rdfxml/memoizedRdfXmlParser.js": "355acf516462eec9bc16e7300b73d263c51e7198"
+      }
+    },
+    "ab-w12": {
+      "note": "ab-w11 with predicate-indexed class, property, characteristic and n-ary passes",
+      "createdAt": "2026-12-07T15:49:24.293Z",
+      "measuredIn": [
+        "profiles/allocation-ab-w12.jsonl",
+        "summaries/console-measurements.json#16",
+        "summaries/console-measurements.json#17"
+      ],
+      "files": {
+        "internal/collections/structuralHash.js": "d8b1d215bacbf815ee8e8ee6663f62c4bde8716c",
+        "internal/collections/structuralProjection.js": "2c025378f90ec48cc8e96ea08f32352fd435803c",
+        "internal/mapping/rdfReadView.js": "fcc844e54526c7a573aae466170e6cc122d283ff",
+        "internal/mapping/rdfToOwlTranslator.js": "ddb911119fee5cdc530a6ce4fdade2d854ebff16",
+        "internal/parsing/cooperativeCheckpoint.js": "8b8f4079212bd5471959390f92e08a114839597a",
+        "internal/parsing/owlxml/parser.js": "bcac8ef3950cb01215931aa141b94804de490ca0",
+        "internal/parsing/rdf/n3SyntaxAdapter.js": "a3012dd729b903bce95a6aacb81cee987e7a8e46",
+        "internal/parsing/rdfxml/rdfXmlStreamPreparation.js": "e4f75af7284b54e7c96be6aff1d2af538ac9a081",
+        "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js": "a6c5c8963af893729c3d6073a6a405ab4635f245",
+        "internal/parsing/xml/xmlChunkTokens.js": "aaf8773ed1efde2718deb6093bfe5b81cf822dc3",
+        "internal/rdfjs/compactRdfGraph.js": "09515cda96ff35f24fbd9544b8788040a5e453cb",
+        "internal/utf8Length.js": "caccedf9f2a6eb132de672736ea934c13d55eb8d",
+        "internal/eventLoopTurn.js": "944a2c742c0ac906bbfdedc0a0e272970bfc5499",
+        "internal/parsing/rdfxml/memoizedRdfXmlParser.js": "355acf516462eec9bc16e7300b73d263c51e7198"
+      }
+    },
+    "ab-w13": {
+      "note": "ab-w12 with tag-name scanning without a regular expression (closed) and the duplicate token object removed",
+      "createdAt": "2026-12-07T15:55:22.821Z",
+      "measuredIn": [
+        "profiles/allocation-ab-w13.jsonl",
+        "summaries/console-measurements.json#17",
+        "summaries/first-party-round4-with-tag-name-retry-vs-head-java.json"
+      ],
+      "files": {
+        "internal/collections/structuralHash.js": "d8b1d215bacbf815ee8e8ee6663f62c4bde8716c",
+        "internal/collections/structuralProjection.js": "2c025378f90ec48cc8e96ea08f32352fd435803c",
+        "internal/mapping/rdfReadView.js": "fcc844e54526c7a573aae466170e6cc122d283ff",
+        "internal/mapping/rdfToOwlTranslator.js": "ddb911119fee5cdc530a6ce4fdade2d854ebff16",
+        "internal/parsing/cooperativeCheckpoint.js": "8b8f4079212bd5471959390f92e08a114839597a",
+        "internal/parsing/owlxml/parser.js": "bcac8ef3950cb01215931aa141b94804de490ca0",
+        "internal/parsing/rdf/n3SyntaxAdapter.js": "a3012dd729b903bce95a6aacb81cee987e7a8e46",
+        "internal/parsing/rdfxml/rdfXmlStreamPreparation.js": "d45322e862a860ca7af2837a1ce0836255341106",
+        "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js": "a6c5c8963af893729c3d6073a6a405ab4635f245",
+        "internal/parsing/xml/xmlChunkTokens.js": "aaf8773ed1efde2718deb6093bfe5b81cf822dc3",
+        "internal/rdfjs/compactRdfGraph.js": "09515cda96ff35f24fbd9544b8788040a5e453cb",
+        "internal/utf8Length.js": "caccedf9f2a6eb132de672736ea934c13d55eb8d",
+        "internal/eventLoopTurn.js": "944a2c742c0ac906bbfdedc0a0e272970bfc5499",
+        "internal/parsing/rdfxml/memoizedRdfXmlParser.js": "355acf516462eec9bc16e7300b73d263c51e7198"
+      }
+    },
+    "ab-w14": {
+      "note": "the final round 4 tree: ab-w13 without the tag-name retry",
+      "createdAt": "2026-12-07T19:35:18.937Z",
+      "measuredIn": [
+        "summaries/first-party-through-round4-vs-head-java.json"
+      ],
+      "files": {
+        "internal/collections/structuralHash.js": "d8b1d215bacbf815ee8e8ee6663f62c4bde8716c",
+        "internal/collections/structuralProjection.js": "2c025378f90ec48cc8e96ea08f32352fd435803c",
+        "internal/mapping/rdfReadView.js": "fcc844e54526c7a573aae466170e6cc122d283ff",
+        "internal/mapping/rdfToOwlTranslator.js": "ddb911119fee5cdc530a6ce4fdade2d854ebff16",
+        "internal/parsing/cooperativeCheckpoint.js": "8b8f4079212bd5471959390f92e08a114839597a",
+        "internal/parsing/owlxml/parser.js": "bcac8ef3950cb01215931aa141b94804de490ca0",
+        "internal/parsing/rdf/n3SyntaxAdapter.js": "a3012dd729b903bce95a6aacb81cee987e7a8e46",
+        "internal/parsing/rdfxml/rdfXmlStreamPreparation.js": "0b59e74ce0cf92c3ad2d6ab469481e128b2c3e2e",
+        "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js": "a6c5c8963af893729c3d6073a6a405ab4635f245",
+        "internal/parsing/xml/xmlChunkTokens.js": "aaf8773ed1efde2718deb6093bfe5b81cf822dc3",
+        "internal/rdfjs/compactRdfGraph.js": "09515cda96ff35f24fbd9544b8788040a5e453cb",
+        "internal/utf8Length.js": "caccedf9f2a6eb132de672736ea934c13d55eb8d",
+        "internal/eventLoopTurn.js": "944a2c742c0ac906bbfdedc0a0e272970bfc5499",
+        "internal/parsing/rdfxml/memoizedRdfXmlParser.js": "355acf516462eec9bc16e7300b73d263c51e7198"
+      }
+    }
+  },
+  "repositoryRootReceipts": {
+    "note": "These receipts measured the repository root as it was when captured. Only the last-term cache state of the root is archived, as repository-root-last-term-cache; the others are not.",
+    "receipts": [
+      "profiles/cpu-repository-root.jsonl",
+      "summaries/aa-repository-root-vs-release-copy.json",
+      "summaries/harness-smoke.json",
+      "summaries/last-term-cache-at-repository-root-java.json",
+      "summaries/shift-and-mask-at-repository-root-java.json",
+      "summaries/slice011-012-vs-head-java.json",
+      "summaries/slice011-012-vs-head-normative.json",
+      "summaries/slice011-vs-head-java.json"
+    ]
+  }
+}

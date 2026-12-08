@@ -1,0 +1,43 @@
+--- a/internal/collections/structuralHash.js
++++ b/internal/collections/structuralHash.js
+@@ -37,6 +37,7 @@
+ // Seed Jenkins' per-code-unit mixer before the first input unit. Foreign keys
+ // use the same UTF-16 stream as the native virtual tuple, including escapes.
+ function mix(hash, code) {
++  (globalThis.__hashStats ??= { calls: 0, native: 0, text: 0, protocol: 0, mix: 0, iriUnits: 0, iriStrings: 0, stringUnits: 0, strings: 0, addPrepared: 0, lookup: 0, bodyIndex: 0, recentHits: 0 }).mix++;
+   hash = (hash + code) | 0;
+   hash = (hash + (hash << 10)) | 0;
+   return hash ^ (hash >>> 6);
+@@ -118,6 +119,7 @@
+     return hashText(hash, "null");
+   }
+   if (typeof value === "string") {
++    (globalThis.__hashStats ??= { calls: 0, native: 0, text: 0, protocol: 0, mix: 0, iriUnits: 0, iriStrings: 0, stringUnits: 0, strings: 0, addPrepared: 0, lookup: 0, bodyIndex: 0, recentHits: 0 }).stringUnits += value.length; (globalThis.__hashStats ??= { calls: 0, native: 0, text: 0, protocol: 0, mix: 0, iriUnits: 0, iriStrings: 0, stringUnits: 0, strings: 0, addPrepared: 0, lookup: 0, bodyIndex: 0, recentHits: 0 }).strings++;
+     return hashJsonString(hash, value);
+   }
+   if (typeof value === "number") {
+@@ -130,6 +132,7 @@
+   if (!Array.isArray(value)) {
+     const kind = value.kind;
+     if (kind === OWLObjectKind.IRI && typeof value.value === "string") {
++      (globalThis.__hashStats ??= { calls: 0, native: 0, text: 0, protocol: 0, mix: 0, iriUnits: 0, iriStrings: 0, stringUnits: 0, strings: 0, addPrepared: 0, lookup: 0, bodyIndex: 0, recentHits: 0 }).iriUnits += value.value.length; (globalThis.__iriSet ??= new Set()).add(value.value); (globalThis.__hashStats ??= { calls: 0, native: 0, text: 0, protocol: 0, mix: 0, iriUnits: 0, iriStrings: 0, stringUnits: 0, strings: 0, addPrepared: 0, lookup: 0, bodyIndex: 0, recentHits: 0 }).iriStrings++;
+       return mix(
+         hashJsonString(mix(mix(hash, IRI_TOKEN), 44), value.value),
+         93,
+@@ -141,6 +144,7 @@
+       value.iri?.kind === OWLObjectKind.IRI &&
+       typeof value.iri.value === "string"
+     ) {
++      (globalThis.__hashStats ??= { calls: 0, native: 0, text: 0, protocol: 0, mix: 0, iriUnits: 0, iriStrings: 0, stringUnits: 0, strings: 0, addPrepared: 0, lookup: 0, bodyIndex: 0, recentHits: 0 }).iriUnits += value.iri.value.length; (globalThis.__iriSet ??= new Set()).add(value.iri.value); (globalThis.__hashStats ??= { calls: 0, native: 0, text: 0, protocol: 0, mix: 0, iriUnits: 0, iriStrings: 0, stringUnits: 0, strings: 0, addPrepared: 0, lookup: 0, bodyIndex: 0, recentHits: 0 }).iriStrings++;
+       return mix(
+         mix(
+           hashJsonString(
+@@ -172,6 +176,8 @@
+ }
+ export function hashCapturedKey(key, seed, body = false) {
+   let hash;
++  (globalThis.__hashStats ??= { calls: 0, native: 0, text: 0, protocol: 0, mix: 0, iriUnits: 0, iriStrings: 0, stringUnits: 0, strings: 0, addPrepared: 0, lookup: 0, bodyIndex: 0, recentHits: 0 }).calls++;
++  (globalThis.__hashStats ??= { calls: 0, native: 0, text: 0, protocol: 0, mix: 0, iriUnits: 0, iriStrings: 0, stringUnits: 0, strings: 0, addPrepared: 0, lookup: 0, bodyIndex: 0, recentHits: 0 })[key instanceof ProtocolKey ? "protocol" : typeof key === "string" ? "text" : "native"]++;
+   if (key instanceof ProtocolKey) {
+     hash = hashProtocolValue(seed, key.value);
+   } else {
