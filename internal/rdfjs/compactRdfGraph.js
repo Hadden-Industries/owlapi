@@ -89,6 +89,7 @@ export class CompactRdfGraph {
   #replayRanks;
   #matchRanks;
   #matchTerms;
+  #subjectTuples;
 
   constructor() {
     graphs.add(this);
@@ -382,7 +383,7 @@ export class CompactRdfGraph {
       this.#graphRanges =
         undefined;
     this.#orders = this.#ranks = this.#replay = this.#replayRanks = undefined;
-    this.#matchRanks = this.#matchTerms = undefined;
+    this.#matchRanks = this.#matchTerms = this.#subjectTuples = undefined;
     this.#rowCount = 0;
   }
 
@@ -671,8 +672,58 @@ export class CompactRdfGraph {
     return { size: rows.length, [Symbol.iterator]: () => this.#iterate(rows) };
   }
 
+  // A sealed graph answers a subject query with the same rows every time, and
+  // reconstruction asks about each subject several times. Keep each queried
+  // subject's (row, subject, predicate, object, graph) tuples until release():
+  // at most five integers per row, since every row has one subject.
+  #tuplesOfSubject(subject) {
+    this.#subjectTuples ??= new Map();
+    let tuples = this.#subjectTuples.get(subject);
+    if (tuples === undefined) {
+      const rows = this.#matchedRows(subject, undefined, undefined, undefined);
+      tuples = new Uint32Array(rows.length * 5);
+      let index = 0;
+      for (const row of rows) {
+        tuples[index++] = row;
+        tuples[index++] = this.#term(row, 0);
+        tuples[index++] = this.#term(row, 1);
+        tuples[index++] = this.#term(row, 2);
+        tuples[index++] = this.#term(row, 3);
+      }
+      this.#subjectTuples.set(subject, tuples);
+    }
+    return tuples;
+  }
+
+  /**
+   * A subject's (row, subject, predicate, object, graph) IDs, five per row, in
+   * the order forEachMatchingRow visits them. The caller must not modify them.
+   */
+  subjectTuples(subject) {
+    return subject === undefined ? emptyRows : this.#tuplesOfSubject(subject);
+  }
+
   /** Visit a provider-ordered match as (row, subject, predicate, object, graph) IDs. */
   forEachMatchingRow(subject, predicate, object, graph, visit) {
+    if (
+      subject !== undefined &&
+      predicate === undefined &&
+      object === undefined &&
+      graph === undefined
+    ) {
+      // The tuples are complete before the first visit, so a visitor may query
+      // the graph again.
+      const tuples = this.#tuplesOfSubject(subject);
+      for (let index = 0; index < tuples.length; index += 5)
+        visit(
+          tuples[index],
+          tuples[index + 1],
+          tuples[index + 2],
+          tuples[index + 3],
+          tuples[index + 4],
+        );
+      return;
+    }
     for (const row of this.#matchedRows(subject, predicate, object, graph))
       visit(
         row,

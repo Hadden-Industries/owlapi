@@ -28,7 +28,9 @@ import {
   prepareRdfXmlStream,
   rdfXmlRootMetadata,
 } from "./rdfXmlStreamPreparation.js";
+import { memoizedRdfXmlParser } from "./memoizedRdfXmlParser.js";
 import { CompactRdfGraph } from "../../rdfjs/compactRdfGraph.js";
+import { eventLoopTurn } from "../../eventLoopTurn.js";
 
 const CDATA_SECTION_NODE = 4;
 const COMMENT_NODE = 8;
@@ -777,7 +779,7 @@ class ExecutionController {
       if (typeof scheduler?.yield === "function") {
         await scheduler.yield();
       } else {
-        await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+        await eventLoopTurn();
       }
     } else {
       await Promise.resolve();
@@ -1103,7 +1105,10 @@ export class RdfXmlSyntaxAdapter {
       );
     }
 
-    const parser = new implementation.RdfXmlParser({
+    const RdfXmlParser = memoizedRdfXmlParser(implementation.RdfXmlParser, {
+      stockResolution: this.#loadImplementation === defaultImplementationLoader,
+    });
+    const parser = new RdfXmlParser({
       allowDuplicateRdfIds: false,
       baseIRI: documentIRI?.value || "",
       dataFactory: rdfDataFactory,

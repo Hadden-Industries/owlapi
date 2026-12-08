@@ -532,3 +532,47 @@ test("native hashing matches JSON structuralKey streams for ASCII, escaped, and 
     }
   }
 });
+
+test("hashes an IRI node by its digest alike as native value, tuple and key text", () => {
+  const values = [
+    "urn:a",
+    'urn:q"uote',
+    "urn:back\\slash",
+    "urn:tab\t1",
+    "urn:lone\uD800",
+    "urn:pair😀",
+    "urn:end\uDC00",
+  ];
+  for (const seed of [0, 42, 0xdeadbeef]) {
+    for (const value of values) {
+      for (const native of [IRI.create(value), owlClass(value)]) {
+        const hash = hashCapturedKey(native, seed);
+        expect(hashCapturedKey(native.structuralKey(), seed)).toBe(hash);
+        expect(hashCapturedKey(native.toStructuralTuple(), seed)).toBe(hash);
+      }
+    }
+  }
+  // A node that is not exactly one string field is hashed unit by unit.
+  for (const tuple of [["IRI", "a", "b"], ["IRI", 5], ["IRI"]]) {
+    expect(hashCapturedKey(JSON.stringify(tuple), 7)).toBe(
+      hashCapturedKey(tuple, 7),
+    );
+  }
+});
+
+test("keeps an IRI digest only for a proven native IRI", () => {
+  let current = "urn:first";
+  const changing = Object.freeze({
+    kind: "IRI",
+    get value() {
+      return current;
+    },
+  });
+  expect(hashCapturedKey(changing, 5)).toBe(
+    hashCapturedKey(IRI.create("urn:first"), 5),
+  );
+  current = "urn:second";
+  expect(hashCapturedKey(changing, 5)).toBe(
+    hashCapturedKey(IRI.create("urn:second"), 5),
+  );
+});

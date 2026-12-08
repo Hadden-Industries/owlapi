@@ -3,6 +3,7 @@ import {
   ResourceLimitError,
   UnsupportedConstructError,
 } from "../../io/errors.js";
+import { eventLoopTurn } from "../eventLoopTurn.js";
 import {
   RDFParserMetaData,
   RDFOntologyHeaderStatus,
@@ -53,6 +54,9 @@ import {
 } from "../rdfjs/vocabulary.js";
 
 const COOPERATIVE_YIELD_INTERVAL_MS = 50;
+// Cooperative calls between clock reads. A row costs well under a microsecond
+// to a few microseconds, so the reads stay sub-millisecond apart.
+const COOPERATIVE_CLOCK_STRIDE = 128;
 const CHECK_INTERVAL = 512;
 const UNCONDITIONAL_ROLE_SUPPORT = Object.freeze([Object.freeze([])]);
 const DECLARATION_CONSTRUCTORS = new Map([
@@ -126,6 +130,28 @@ const RDF_AXIOM_NODE_TYPES = new Set([
   OWL_VOCABULARY.Axiom,
   OWL_VOCABULARY.NegativePropertyAssertion,
 ]);
+// Passes that read only these predicates select their statements from the
+// predicate index in provider order, instead of decoding every statement.
+const CLASS_AXIOM_PREDICATES = Object.freeze([
+  RDFS_VOCABULARY.subClassOf,
+  OWL_VOCABULARY.equivalentClass,
+  OWL_VOCABULARY.disjointWith,
+  OWL_VOCABULARY.disjointUnionOf,
+  OWL_VOCABULARY.complementOf,
+  OWL_VOCABULARY.intersectionOf,
+  OWL_VOCABULARY.oneOf,
+  OWL_VOCABULARY.unionOf,
+]);
+const PROPERTY_AXIOM_PREDICATES = Object.freeze([
+  RDFS_VOCABULARY.subPropertyOf,
+  RDFS_VOCABULARY.domain,
+  RDFS_VOCABULARY.range,
+  OWL_VOCABULARY.propertyChainAxiom,
+  OWL_VOCABULARY.equivalentProperty,
+  OWL_VOCABULARY.propertyDisjointWith,
+  OWL_VOCABULARY.inverseOf,
+]);
+const TYPE_PREDICATES = Object.freeze([RDF_VOCABULARY.type]);
 const classExpressionAxiomPredicates = new Set([
   RDFS_VOCABULARY.subClassOf,
   RDFS_VOCABULARY.domain,
@@ -429,30 +455,29 @@ const requireTerm = (term, allowedTypes, name) => {
   }
 };
 
-const requireQuad = (quad) => {
-  if (!quad || quad.termType !== "Quad" || typeof quad.equals !== "function") {
-    throw new TypeError("dataset values must be RDF/JS quads");
-  }
-  if (quad.subject?.termType === "Quad" || quad.object?.termType === "Quad") {
+const requireQuadTerms = (subject, predicate, object, graph) => {
+  if (subject?.termType === "Quad" || object?.termType === "Quad") {
     throw new UnsupportedConstructError(
       "RDF 1.2 triple terms have no OWL 2 structural mapping",
       { termType: "Quad" },
     );
   }
-  requireTerm(quad.subject, SUBJECT_TERM_TYPES, "quad.subject");
-  requireTerm(quad.predicate, NAMED_NODE_TERM_TYPES, "quad.predicate");
-  requireTerm(quad.object, OBJECT_TERM_TYPES, "quad.object");
-  requireTerm(quad.graph, GRAPH_TERM_TYPES, "quad.graph");
-  if (quad.object.termType === "Literal") {
-    requireTerm(
-      quad.object.datatype,
-      NAMED_NODE_TERM_TYPES,
-      "literal.datatype",
-    );
-    if (typeof quad.object.language !== "string") {
+  requireTerm(subject, SUBJECT_TERM_TYPES, "quad.subject");
+  requireTerm(predicate, NAMED_NODE_TERM_TYPES, "quad.predicate");
+  requireTerm(object, OBJECT_TERM_TYPES, "quad.object");
+  requireTerm(graph, GRAPH_TERM_TYPES, "quad.graph");
+  if (object.termType === "Literal") {
+    requireTerm(object.datatype, NAMED_NODE_TERM_TYPES, "literal.datatype");
+    if (typeof object.language !== "string") {
       throw new TypeError("literal.language must be a string");
     }
   }
+};
+const requireQuad = (quad) => {
+  if (!quad || quad.termType !== "Quad" || typeof quad.equals !== "function") {
+    throw new TypeError("dataset values must be RDF/JS quads");
+  }
+  requireQuadTerms(quad.subject, quad.predicate, quad.object, quad.graph);
 };
 
 const requireNamedNode = (term, message, details = {}) => {
@@ -465,6 +490,8 @@ const requireNamedNode = (term, message, details = {}) => {
 const freezeDiagnostic = (diagnostic) => Object.freeze({ ...diagnostic });
 
 class ExecutionController {
+  #checkCountdown = 0;
+  #clockCountdown = 0;
   #configuration;
   #lastYieldAt;
   #pausedAt;
@@ -476,8 +503,8 @@ class ExecutionController {
     this.#lastYieldAt = this.#startedAt;
   }
 
-  check() {
-    const { signal, timeoutMs } = this.#configuration;
+  #checkCancellation() {
+    const { signal } = this.#configuration;
     if (signal?.aborted) {
       if (typeof signal.throwIfAborted === "function") {
         signal.throwIfAborted();
@@ -486,8 +513,13 @@ class ExecutionController {
       error.name = "AbortError";
       throw error;
     }
+  }
+
+  check() {
+    this.#checkCancellation();
     // An unbounded Java-provider deadline needs no clock read. Cancellation
     // above and the independent cooperative-yield clock still run normally.
+    const { timeoutMs } = this.#configuration;
     if (timeoutMs === Infinity) return;
     const elapsed = (this.#pausedAt ?? monotonicNow()) - this.#startedAt;
     if (elapsed > timeoutMs) {
@@ -502,6 +534,19 @@ class ExecutionController {
     }
   }
 
+  // Per-item deadline check for loops inside a pass. Cancellation is observed
+  // on every call and the timeout clock once per stride. Its countdown is
+  // separate from cooperate(), so it never delays a cooperative yield.
+  checkEach() {
+    if (this.#checkCountdown > 0) {
+      this.#checkCountdown -= 1;
+      this.#checkCancellation();
+      return;
+    }
+    this.#checkCountdown = COOPERATIVE_CLOCK_STRIDE - 1;
+    this.check();
+  }
+
   pause() {
     this.check();
     this.#pausedAt ??= monotonicNow();
@@ -513,10 +558,20 @@ class ExecutionController {
     this.#startedAt += now - this.#pausedAt;
     this.#lastYieldAt = now;
     this.#pausedAt = undefined;
+    this.#clockCountdown = 0;
     this.check();
   }
 
   cooperate() {
+    // Scans call this once per row. Cancellation is observed on every call;
+    // the clock is read on the first call and then once per stride, so the
+    // reads stay far apart relative to the yield interval and any timeout.
+    if (this.#clockCountdown > 0) {
+      this.#clockCountdown -= 1;
+      this.#checkCancellation();
+      return undefined;
+    }
+    this.#clockCountdown = COOPERATIVE_CLOCK_STRIDE - 1;
     this.check();
     if (monotonicNow() - this.#lastYieldAt < COOPERATIVE_YIELD_INTERVAL_MS) {
       return undefined;
@@ -525,7 +580,7 @@ class ExecutionController {
     const yielded =
       typeof scheduler?.yield === "function"
         ? scheduler.yield()
-        : new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+        : eventLoopTurn();
     return Promise.resolve(yielded).then(() => {
       this.#lastYieldAt = monotonicNow();
       this.check();
@@ -931,27 +986,27 @@ class RdfGraphInterpreter {
     // Preserve the original support/some/filter deadline checks in that order.
     // Arbitrary supplied iterables retain their full normalization below.
     if (supports === UNCONDITIONAL_ROLE_SUPPORT) {
-      this.#execution.check();
+      this.#execution.checkEach();
       for (const proof of proofs) {
-        this.#execution.check();
+        this.#execution.checkEach();
         if (proof.length === 0) return proofs;
       }
       for (let index = 0; index < proofs.length; index += 1)
-        this.#execution.check();
+        this.#execution.checkEach();
       return UNCONDITIONAL_ROLE_SUPPORT;
     }
     for (const support of supports) {
-      this.#execution.check();
+      this.#execution.checkEach();
       const candidate = [...new Set(support)].sort();
       if (
         proofs.some((proof) => {
-          this.#execution.check();
+          this.#execution.checkEach();
           return proof.every((step) => candidate.includes(step));
         })
       )
         continue;
       proofs = proofs.filter((proof) => {
-        this.#execution.check();
+        this.#execution.checkEach();
         return !candidate.every((step) => proof.includes(step));
       });
       proofs.push(candidate);
@@ -973,7 +1028,7 @@ class RdfGraphInterpreter {
 
   #retractRoleRule(rule) {
     for (const [key, proofs] of this.#roleProofs) {
-      this.#execution.check();
+      this.#execution.checkEach();
       const retained = proofs.filter((proof) => !proof.includes(rule));
       if (retained.length === proofs.length) continue;
       if (retained.length) this.#roleProofs.set(key, retained);
@@ -1027,7 +1082,7 @@ class RdfGraphInterpreter {
         // A private normalized unconditional record already subsumes every
         // further rule set. Replay its original one-support admission check,
         // then fully consume/check incoming supports before reusing it.
-        this.#execution.check();
+        this.#execution.checkEach();
         this.#mergeRoleSupports(existing.supports, supports);
         return changed;
       }
@@ -1398,7 +1453,7 @@ class RdfGraphInterpreter {
   async #finishDeferredClassDefinitions(classes, selfStatements) {
     const unowned = new Set();
     for (const quad of selfStatements) {
-      this.#execution.check();
+      this.#execution.checkEach();
       if (
         quad.subject.termType !== "BlankNode" ||
         quad.object.termType !== "Literal" ||
@@ -1455,7 +1510,7 @@ class RdfGraphInterpreter {
     const visited = new Set();
     const pending = Array.from(statements, ({ subject }) => subject);
     while (pending.length) {
-      this.#execution.check();
+      this.#execution.checkEach();
       const term = pending.pop();
       if (term.termType !== "BlankNode") continue;
       const key = this.#termIndexKey(term);
@@ -2669,7 +2724,7 @@ class RdfGraphInterpreter {
         // An object-only match selects the incoming-edge index on compact graphs.
         // Binding the predicate here would rescan all subclass edges for each target.
         for (const quad of this.#dataset.match(null, null, target, null)) {
-          this.#execution.check();
+          this.#execution.checkEach();
           if (quad.predicate.value === predicate.value)
             sources.add(this.#termIndexKey(quad.subject));
         }
@@ -3056,9 +3111,21 @@ class RdfGraphInterpreter {
     return nodes;
   }
 
-  async #axiomAnnotationGroups(baseQuad) {
+  // Most statements have no reifying axiom node. For them this returns the
+  // empty groups at once, so a caller need not await; otherwise it returns the
+  // promise of #axiomAnnotationGroups. The nodes are looked up once either way.
+  #axiomAnnotationGroupsNow(baseQuad) {
+    const nodes = this.#axiomReificationNodes(baseQuad);
+    return nodes.length ? this.#annotationGroupsOf(nodes) : [];
+  }
+
+  #axiomAnnotationGroups(baseQuad) {
+    return this.#annotationGroupsOf(this.#axiomReificationNodes(baseQuad));
+  }
+
+  async #annotationGroupsOf(nodes) {
     const groups = [];
-    for (const node of this.#axiomReificationNodes(baseQuad)) {
+    for (const node of nodes) {
       const nested = await this.#nodeAnnotations(node, 0);
       groups.push(nested);
       const detached = this.#detachedSubclassRestrictions.get(
@@ -3195,22 +3262,13 @@ class RdfGraphInterpreter {
   }
 
   async #readClassAxioms() {
+    // Only processed statements count towards cooperation, so skipping the
+    // other predicates leaves every cooperation point in place.
     let visited = 0;
-    for (const currentQuad of this.#read.quads) {
+    for (const currentQuad of this.#read.indexedQuads({
+      predicates: CLASS_AXIOM_PREDICATES,
+    })) {
       if (this.#isConsumed(currentQuad)) continue;
-      if (
-        ![
-          RDFS_VOCABULARY.subClassOf,
-          OWL_VOCABULARY.equivalentClass,
-          OWL_VOCABULARY.disjointWith,
-          OWL_VOCABULARY.disjointUnionOf,
-          OWL_VOCABULARY.complementOf,
-          OWL_VOCABULARY.intersectionOf,
-          OWL_VOCABULARY.oneOf,
-          OWL_VOCABULARY.unionOf,
-        ].includes(currentQuad.predicate.value)
-      )
-        continue;
       let axiom;
       const groups = await this.#axiomAnnotationGroups(currentQuad);
       if (currentQuad.predicate.value === RDFS_VOCABULARY.subClassOf) {
@@ -3400,22 +3458,13 @@ class RdfGraphInterpreter {
   }
 
   async #readPropertyAxioms() {
+    // Only processed statements count towards cooperation, as in class axioms.
     let visited = 0;
-    for (const currentQuad of this.#read.quads) {
+    for (const currentQuad of this.#read.indexedQuads({
+      predicates: PROPERTY_AXIOM_PREDICATES,
+    })) {
       if (this.#isConsumed(currentQuad)) continue;
       const predicate = currentQuad.predicate.value;
-      if (
-        ![
-          RDFS_VOCABULARY.subPropertyOf,
-          RDFS_VOCABULARY.domain,
-          RDFS_VOCABULARY.range,
-          OWL_VOCABULARY.propertyChainAxiom,
-          OWL_VOCABULARY.equivalentProperty,
-          OWL_VOCABULARY.propertyDisjointWith,
-          OWL_VOCABULARY.inverseOf,
-        ].includes(predicate)
-      )
-        continue;
       const selectedCategory = this.#preservedAxiomCategory(currentQuad);
       let axiom;
       let groups =
@@ -3777,11 +3826,10 @@ class RdfGraphInterpreter {
         "getOWLTransitiveObjectPropertyAxiom",
       ],
     ]);
-    for (const currentQuad of this.#read.quads) {
-      if (
-        currentQuad.predicate.value !== RDF_VOCABULARY.type ||
-        currentQuad.object.termType !== "NamedNode"
-      ) {
+    for (const currentQuad of this.#read.indexedQuads({
+      predicates: TYPE_PREDICATES,
+    })) {
+      if (currentQuad.object.termType !== "NamedNode") {
         continue;
       }
       if (
@@ -3825,11 +3873,10 @@ class RdfGraphInterpreter {
   }
 
   async #readNaryAxioms() {
-    for (const currentQuad of this.#read.quads) {
-      if (
-        currentQuad.predicate.value !== RDF_VOCABULARY.type ||
-        currentQuad.object.termType !== "NamedNode"
-      ) {
+    for (const currentQuad of this.#read.indexedQuads({
+      predicates: TYPE_PREDICATES,
+    })) {
+      if (currentQuad.object.termType !== "NamedNode") {
         continue;
       }
       if (currentQuad.object.value === OWL_VOCABULARY.AllDisjointClasses) {
@@ -3972,7 +4019,8 @@ class RdfGraphInterpreter {
         continue;
       let groups = annotationAssertion
         ? undefined
-        : await this.#axiomAnnotationGroups(currentQuad);
+        : this.#axiomAnnotationGroupsNow(currentQuad);
+      if (groups !== undefined && !Array.isArray(groups)) groups = await groups;
       let axiom;
       if (predicate === RDF_VOCABULARY.type) {
         if (
@@ -4023,7 +4071,8 @@ class RdfGraphInterpreter {
         if (!this.#configuration.loadAnnotationAxioms) {
           continue;
         }
-        groups = await this.#axiomAnnotationGroups(currentQuad);
+        groups = this.#axiomAnnotationGroupsNow(currentQuad);
+        if (!Array.isArray(groups)) groups = await groups;
         const property = javaAnnotationFallback
           ? this.#dataFactory.getOWLAnnotationProperty(
               this.#iri.create(predicate),
@@ -6280,6 +6329,16 @@ class RdfGraphInterpreter {
   }
 }
 
+const requireBlankNodeLimit = (blankNodeCount, configuration) => {
+  if (blankNodeCount > configuration.maxBlankNodes) {
+    throw new ResourceLimitError("The RDF blank-node limit was exceeded", {
+      limit: configuration.maxBlankNodes,
+      observed: blankNodeCount,
+      resource: "maxBlankNodes",
+    });
+  }
+};
+
 const validateDataset = async (dataset, configuration, execution) => {
   if (
     !dataset ||
@@ -6305,7 +6364,63 @@ const validateDataset = async (dataset, configuration, execution) => {
   const blankNodes = new Set();
   const sourceLocatedStatements = [];
   let observed = 0;
-  for (const currentQuad of dataset) {
+  if (isCompactRdfGraph(dataset)) {
+    // Compact rows hold dense term IDs, and their quads carry no source
+    // locations. A term that passed the checks in one position passes them
+    // again, so a row is checked only while it holds an unchecked term, in the
+    // quad check's order, which keeps the first failure. Per-position flags and
+    // a blank-node flag per term cost a few bytes per term.
+    const terms = dataset.termCount;
+    const checkedSubjects = new Uint8Array(terms);
+    const checkedPredicates = new Uint8Array(terms);
+    const checkedObjects = new Uint8Array(terms);
+    const checkedGraphs = new Uint8Array(terms);
+    // 0: not yet seen, 1: counted blank node, 2: another term type.
+    const blankKinds = new Uint8Array(terms);
+    let blankNodeCount = 0;
+    const countBlankNode = (id) => {
+      if (blankKinds[id] === 0) {
+        const blank = dataset.termById(id).termType === "BlankNode";
+        blankKinds[id] = blank ? 1 : 2;
+        if (blank) blankNodeCount += 1;
+      }
+    };
+    const size = dataset.size;
+    while (observed < size) {
+      const row = dataset.providerRowAt(observed);
+      const subject = dataset.rowTermId(row, 0);
+      const predicate = dataset.rowTermId(row, 1);
+      const object = dataset.rowTermId(row, 2);
+      const graph = dataset.rowTermId(row, 3);
+      if (
+        checkedSubjects[subject] === 0 ||
+        checkedPredicates[predicate] === 0 ||
+        checkedObjects[object] === 0 ||
+        checkedGraphs[graph] === 0
+      ) {
+        requireQuadTerms(
+          dataset.termById(subject),
+          dataset.termById(predicate),
+          dataset.termById(object),
+          dataset.termById(graph),
+        );
+        checkedSubjects[subject] = 1;
+        checkedPredicates[predicate] = 1;
+        checkedObjects[object] = 1;
+        checkedGraphs[graph] = 1;
+      }
+      observed += 1;
+      countBlankNode(subject);
+      countBlankNode(object);
+      countBlankNode(graph);
+      requireBlankNodeLimit(blankNodeCount, configuration);
+      if (observed % CHECK_INTERVAL === 0) {
+        const yielded = execution.cooperate();
+        if (yielded) await yielded;
+      }
+    }
+  }
+  for (const currentQuad of isCompactRdfGraph(dataset) ? [] : dataset) {
     requireQuad(currentQuad);
     const sourceLocation = snapshotQuadSourceLocation(
       currentQuad,
@@ -6334,13 +6449,7 @@ const validateDataset = async (dataset, configuration, execution) => {
         blankNodes.add(termKey(term));
       }
     }
-    if (blankNodes.size > configuration.maxBlankNodes) {
-      throw new ResourceLimitError("The RDF blank-node limit was exceeded", {
-        limit: configuration.maxBlankNodes,
-        observed: blankNodes.size,
-        resource: "maxBlankNodes",
-      });
-    }
+    requireBlankNodeLimit(blankNodes.size, configuration);
     if (observed % CHECK_INTERVAL === 0) {
       {
         const yielded = execution.cooperate();

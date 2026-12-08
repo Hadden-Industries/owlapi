@@ -25,9 +25,9 @@ function scanTag(text, offset, state) {
       state.quote = undefined;
       markers.lastIndex = end + 1;
     }
-    const match = markers.exec(text);
-    if (!match) return -1;
-    const marker = match[0];
+    // test() avoids allocating a match array; each marker is one code unit.
+    if (!markers.test(text)) return -1;
+    const marker = text[markers.lastIndex - 1];
     if (marker === '"' || marker === "'") state.quote = marker;
     else if (marker === "[") state.subsetDepth += 1;
     else if (marker === "]") state.subsetDepth -= 1;
@@ -72,7 +72,7 @@ export class XmlChunkTokens {
     this.#prefix = "";
     let offset = 0;
     while (offset < text.length) {
-      if (!this.#markup && text[offset] !== "<") {
+      if (!this.#markup && text.charCodeAt(offset) !== 0x3c) {
         const markup = text.indexOf("<", offset);
         let end = markup < 0 ? text.length : markup;
         if (markup < 0 && !final && this.#longestEntityName !== undefined) {
@@ -114,24 +114,28 @@ export class XmlChunkTokens {
             return;
           }
         }
+        // The code unit after "<" selects the markup kind: "!", "?", "/" or
+        // any other start.
+        const next = text.charCodeAt(offset + 1);
         const lexical =
-          text.startsWith("<!", offset) || text.startsWith("<?", offset)
+          next === 0x21 || next === 0x3f
             ? delimited.find(([prefix]) => text.startsWith(prefix, offset))
             : undefined;
         const kind =
           lexical?.[2] ??
-          (text.startsWith("<!DOCTYPE", offset)
-            ? "doctype"
-            : text.startsWith("</", offset)
-              ? "close"
-              : text.startsWith("<!", offset)
-                ? "declaration"
-                : "open");
+          (next === 0x2f
+            ? "close"
+            : next !== 0x21
+              ? "open"
+              : text.startsWith("<!DOCTYPE", offset)
+                ? "doctype"
+                : "declaration");
         state = {
           kind,
           delimiter: lexical?.[1],
           suffix: "",
           subsetDepth: 0,
+          quote: undefined,
           parts: undefined,
           bytes: 0,
         };

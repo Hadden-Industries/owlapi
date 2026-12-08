@@ -21,12 +21,36 @@ function* startTagAttributes(text, nameEnd, execution) {
 }
 const literalDatatype = RDF_NAMESPACE + "XMLLiteral";
 const rdfWrapper = '<owlapiRdf:RDF xmlns:owlapiRdf="' + RDF_NAMESPACE + '">';
+// One regular expression scan finds any of these substrings faster than one
+// String.prototype.includes call per substring.
+const metadataMarker = /xmlns|xml:base|parseType|datatype/u;
+const xmlLiteralMarker = /parseType|XMLLiteral/u;
+// Every marker has at most this many code units after its first one, so a
+// marker that crosses a chunk boundary lies within this distance of it.
+const xmlLiteralMarkerReach = 9;
 function resolve(value, baseIRI) {
   try {
     return new URL(value, baseIRI || undefined).href;
   } catch {
     return value;
   }
+}
+
+// Datatype resolution is a pure function of the raw attribute value and the
+// base. One document reuses each result; the cache is released with it.
+function resolveDatatype(raw, baseIRI, datatypes) {
+  if (!datatypes) return resolve(attributeValue(raw), baseIRI);
+  let byValue = datatypes.get(baseIRI);
+  if (byValue === undefined) {
+    byValue = new Map();
+    datatypes.set(baseIRI, byValue);
+  }
+  let datatype = byValue.get(raw);
+  if (datatype === undefined) {
+    datatype = resolve(attributeValue(raw), baseIRI);
+    byValue.set(raw, datatype);
+  }
+  return datatype;
 }
 
 const escapeAttribute = (value) =>
@@ -58,7 +82,14 @@ function elementNamespace(name, namespaces, isAttribute = false) {
   return namespaces.get(name.slice(0, separator));
 }
 
-function openElement(text, parent, inheritedBase, execution, providerPolicy) {
+function openElement(
+  text,
+  parent,
+  inheritedBase,
+  execution,
+  providerPolicy,
+  datatypes,
+) {
   const nameMatch = tagName.exec(text);
   if (!nameMatch) throw new XmlParseError("The XML start tag has no name");
   const [nameToken, name] = nameMatch;
@@ -66,12 +97,7 @@ function openElement(text, parent, inheritedBase, execution, providerPolicy) {
   let baseIRI = parent?.baseIRI ?? inheritedBase;
   let parseType;
   let datatype;
-  const readsMetadata =
-    !parent ||
-    text.includes("xmlns") ||
-    text.includes("xml:base") ||
-    text.includes("parseType") ||
-    text.includes("datatype");
+  const readsMetadata = !parent || metadataMarker.test(text);
   const entries = readsMetadata
     ? [...startTagAttributes(text, nameToken.length, execution)]
     : undefined;
@@ -93,7 +119,7 @@ function openElement(text, parent, inheritedBase, execution, providerPolicy) {
       const localName = entry[1].split(":")[1];
       if (localName === "parseType") parseType = entry;
       if (localName === "datatype")
-        datatype = resolve(attributeValue(entry[3]), baseIRI);
+        datatype = resolveDatatype(entry[3], baseIRI, datatypes);
     }
   }
   let providerFailure;
@@ -188,6 +214,7 @@ export async function* prepareRdfXmlStream({
   let xmlLiteralProbe = "";
   let foundXmlLiteralMarker = false;
   let providerFailure;
+  const datatypes = new Map();
   const providerPolicy = xmlProcessingPolicy(configuration);
   const providerInspectionThreshold = Math.min(
     providerPolicy.maxXmlNameCodeUnits,
@@ -210,6 +237,7 @@ export async function* prepareRdfXmlStream({
         !providerFailure && text.length > providerInspectionThreshold
           ? providerPolicy
           : undefined,
+        datatypes,
       );
       providerFailure ??= frame.providerFailure;
       if (!parent) {
@@ -329,7 +357,9 @@ export async function* prepareRdfXmlStream({
         }
       } else {
         const pending = emitToken(
-          { kind: token.kind, text: prepared },
+          prepared === token.text
+            ? token
+            : { kind: token.kind, text: prepared },
           authoredOutputStart,
         );
         if (pending) await pending;
@@ -338,10 +368,18 @@ export async function* prepareRdfXmlStream({
     }
     const preparedChunk = (preparedParts ?? output).join("");
     if (!foundXmlLiteralMarker) {
-      const probe = xmlLiteralProbe + preparedChunk;
+      // Test the chunk in place, then the junction of the preceding tail with
+      // the chunk's head, without copying the chunk into a joined string.
       foundXmlLiteralMarker =
-        probe.includes("parseType") || probe.includes("XMLLiteral");
-      xmlLiteralProbe = probe.slice(-9);
+        xmlLiteralMarker.test(preparedChunk) ||
+        xmlLiteralMarker.test(
+          xmlLiteralProbe + preparedChunk.slice(0, xmlLiteralMarkerReach),
+        );
+      xmlLiteralProbe = (
+        preparedChunk.length >= xmlLiteralMarkerReach
+          ? preparedChunk
+          : xmlLiteralProbe + preparedChunk
+      ).slice(-xmlLiteralMarkerReach);
     }
     if (foundXmlLiteralMarker && providerFailure) throw providerFailure;
     expandedBytes += utf8Length(preparedChunk);

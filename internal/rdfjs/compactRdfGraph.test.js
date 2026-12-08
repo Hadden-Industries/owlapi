@@ -231,6 +231,62 @@ test("integer cursors replay row and term IDs and preserve each outgoing cancell
   expect(checks).toBe(2 * (3 + standard.match(s).size));
 });
 
+test("subject visits replay the dataset match, including repeated and re-entrant queries", () => {
+  const [a, b, c, p, q] = ["a", "b", "c", "p", "q"].map((value) =>
+    data.namedNode("urn:visit:" + value),
+  );
+  const named = data.blankNode("graph");
+  const quads = [
+    data.quad(b, p, c, a),
+    data.quad(c, b, a),
+    data.quad(b, p, c),
+    data.quad(b, q, a, named),
+    data.quad(a, p, q, named),
+    data.quad(b, p, a),
+    data.quad(b, p, c, a),
+  ];
+  const standard = rdfDatasetFactory.dataset(quads);
+  const packed = new CompactRdfGraph();
+  for (const quad of quads) packed.add(quad);
+  packed.seal();
+  const graphId = (graph) =>
+    graph.termType === "DefaultGraph" ? 0 : packed.termId(graph);
+  const expected = (subject) =>
+    [...standard.match(subject)].map((quad) => [
+      packed.rowOf(quad),
+      packed.termId(quad.subject),
+      packed.termId(quad.predicate),
+      packed.termId(quad.object),
+      graphId(quad.graph),
+    ]);
+  const visits = (subject, during) => {
+    const seen = [];
+    packed.forEachMatchingRow(
+      packed.termId(subject),
+      undefined,
+      undefined,
+      undefined,
+      (...tuple) => {
+        seen.push(tuple);
+        during?.();
+      },
+    );
+    return seen;
+  };
+  for (const subject of [a, b, c, p])
+    for (let round = 0; round < 2; round++)
+      expect(visits(subject)).toEqual(expected(subject));
+  const nested = [];
+  expect(visits(b, () => nested.push([visits(c), visits(b)]))).toEqual(
+    expected(b),
+  );
+  expect(nested).toHaveLength(expected(b).length);
+  for (const [inner, again] of nested) {
+    expect(inner).toEqual(expected(c));
+    expect(again).toEqual(expected(b));
+  }
+});
+
 test("retains graph membership, cross-graph duplicates and the provider's match replay order", () => {
   const [a, b, c, p, q] = ["a", "b", "c", "p", "q"].map((value) =>
     data.namedNode("urn:term:" + value),

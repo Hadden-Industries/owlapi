@@ -12,6 +12,7 @@ import { OWLOntologyLoaderConfiguration } from "../../../model/owlOntologyLoader
 import { rdfDataFactory } from "../../rdfjs/environment.js";
 import { CompactRdfGraph } from "../../rdfjs/compactRdfGraph.js";
 import { recordSourceStatementCount } from "../../rdfjs/sourceStatementCount.js";
+import { eventLoopTurn } from "../../eventLoopTurn.js";
 
 const TURTLE_MEDIA_TYPE = "text/turtle";
 const N_TRIPLES_MEDIA_TYPE = "application/n-triples";
@@ -167,7 +168,7 @@ class ExecutionController {
     const yielded =
       typeof scheduler?.yield === "function"
         ? scheduler.yield()
-        : new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+        : eventLoopTurn();
     return Promise.resolve(yielded).then(() => {
       this.#nextYieldAt = monotonicNow() + MAIN_THREAD_BUDGET_MS;
       this.check();

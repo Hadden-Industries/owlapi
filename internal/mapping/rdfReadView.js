@@ -248,11 +248,17 @@ export function createRdfReadView(
   nativeProjection = false,
   indexedTypeValues,
 ) {
+  // Per-row checks use the controller's strided check when it has one, which
+  // observes cancellation on every row and reads the clock once per stride.
+  const checkRow =
+    typeof execution.checkEach === "function"
+      ? () => execution.checkEach()
+      : () => execution.check();
   function collect(values, observe) {
     execution.check();
     const result = [];
     for (const quad of values) {
-      execution.check();
+      checkRow();
       observe?.(quad, result.length);
       result.push(quad);
     }
@@ -327,21 +333,19 @@ export function createRdfReadView(
       outgoing: (subject, predicate) => {
         execution.check();
         execution.check();
-        const rows = [];
+        let rows;
         const predicateId =
           predicate === undefined ? undefined : dataset.namedNodeId(predicate);
-        dataset.forEachOutgoingRow(
-          dataset.termId(subject),
-          undefined,
-          (row, _s, p) => {
-            // The original collection checked every outgoing row, even those
-            // excluded by the predicate. Keep that cancellation cadence.
-            execution.check();
-            if (predicate === undefined || p === predicateId) rows.push(row);
-          },
-        );
+        const tuples = dataset.subjectTuples(dataset.termId(subject));
+        for (let index = 0; index < tuples.length; index += 5) {
+          // The original collection checked every outgoing row, even those
+          // excluded by the predicate. Keep that cancellation cadence.
+          execution.check();
+          if (predicate === undefined || tuples[index + 2] === predicateId)
+            (rows ??= []).push(tuples[index]);
+        }
         execution.check();
-        return rows.length ? new OutgoingRows(dataset, rows) : empty;
+        return rows ? new OutgoingRows(dataset, rows) : empty;
       },
     });
   }
@@ -493,8 +497,7 @@ export function createRdfReadView(
       }
       if (ordered === quads) {
         execution.check();
-        for (let position = 0; position < quads.length; position++)
-          execution.check();
+        for (let position = 0; position < quads.length; position++) checkRow();
         execution.check();
         matchedDispatch = dispatch;
         return (matched = quads);

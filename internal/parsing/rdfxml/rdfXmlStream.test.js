@@ -401,3 +401,49 @@ test("writes the same Functional Syntax in chunks for structural comparison", as
     ),
   ).rejects.toMatchObject({ code: "ONTOLOGY_STORAGE_FAILED" });
 });
+
+test("names stream elements up to whitespace, a slash or the tag end", async () => {
+  const header = `<?xml version="1.0"?>\n<r:RDF xmlns:r="${rdf}" xmlns:e="urn:batch:">\n`;
+  const parse = (element, chunkBytes) =>
+    new RdfXmlSyntaxAdapter().parse(
+      streamSource(header + element + "\n</r:RDF>\n", chunkBytes),
+      new OWLOntologyLoaderConfiguration(),
+    );
+  const mismatch = "The XML closing tag does not match its open element";
+  for (const chunkBytes of [1, 4096]) {
+    const graph = await parse(
+      '<r:Description r:about="urn:a"><e:v >1</e:v\n><e:w>2</e:w\t></r:Description >',
+      chunkBytes,
+    );
+    expect(graph.size).toBe(2);
+    for (const [element, expectedElement, observedElement] of [
+      [
+        '<r:Description r:about="urn:a"><e:v>1</e:vv></r:Description>',
+        "e:v",
+        "e:vv",
+      ],
+      [
+        '<r:Description r:about="urn:a"><e:vv>1</e:v></r:Description>',
+        "e:vv",
+        "e:v",
+      ],
+      [
+        '<r:Description r:about="urn:a"><e:v>1</ e:v></r:Description>',
+        "e:v",
+        undefined,
+      ],
+    ]) {
+      const error = await parse(element, chunkBytes).catch((cause) => cause);
+      expect(error).toMatchObject({
+        code: "XML_PARSE_ERROR",
+        message: mismatch,
+        expectedElement,
+      });
+      expect(error.observedElement).toBe(observedElement);
+    }
+    await expect(parse("< e:v>1</e:v>", chunkBytes)).rejects.toMatchObject({
+      code: "XML_PARSE_ERROR",
+      message: "The XML start tag has no name",
+    });
+  }
+});

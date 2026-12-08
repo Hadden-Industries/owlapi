@@ -41,6 +41,47 @@ describe("RdfToOwlTranslator finite-resource and failure contracts", () => {
     });
   });
 
+  it("validates a compact graph with the same first failure as its quads", async () => {
+    const sealed = (quads) => {
+      const graph = new CompactRdfGraph();
+      for (const quad of quads) graph.add(quad);
+      return graph.seal();
+    };
+    const failure = async (input, values = {}) => {
+      try {
+        await new RdfToOwlTranslator().translate(input, {
+          configuration: configuration(values),
+        });
+      } catch (error) {
+        return { name: error.name, message: error.message, ...error };
+      }
+      throw new Error("translation unexpectedly succeeded");
+    };
+    const blankQuads = [
+      declaration(bn("a"), `${OWL}Class`),
+      q(bn("a"), nn(`${RDFS}subClassOf`), bn("b")),
+      declaration(bn("b"), `${OWL}Class`),
+      q(bn("c"), nn(`${RDFS}subClassOf`), bn("a")),
+    ];
+    for (const maxBlankNodes of [0, 1, 2]) {
+      const expected = await failure(datasetOf(blankQuads), { maxBlankNodes });
+      expect(expected).toMatchObject({
+        resource: "maxBlankNodes",
+        observed: maxBlankNodes + 1,
+      });
+      await expect(
+        failure(sealed(blankQuads), { maxBlankNodes }),
+      ).resolves.toEqual(expected);
+    }
+    const literalSubject = [
+      declaration(nn(`${EX}A`), `${OWL}Class`),
+      declaration(literal("not a subject"), `${OWL}Class`),
+    ];
+    const expected = await failure(datasetOf(literalSubject));
+    expect(expected.name).toBe("TypeError");
+    await expect(failure(sealed(literalSubject))).resolves.toEqual(expected);
+  });
+
   it("enforces expression depth", async () => {
     const outer = bn("outer");
     const inner = bn("inner");
@@ -113,6 +154,48 @@ describe("RdfToOwlTranslator finite-resource and failure contracts", () => {
       code: "RESOURCE_LIMIT_EXCEEDED",
       resource: "timeoutMs",
     });
+  });
+
+  it("reads the clock once per stride of cooperative row checks", async () => {
+    const rows = Array.from({ length: 2000 }, (_, index) =>
+      declaration(nn(`${EX}Class${index}`), `${OWL}Class`),
+    );
+    const now = jest.spyOn(globalThis.performance, "now");
+    try {
+      const { ontology } = await new RdfToOwlTranslator().translate(
+        datasetOf(rows),
+        { configuration: configuration({ timeoutMs: 60000 }) },
+      );
+      expect(ontology.getAxiomCount()).toBe(2000);
+      // Every row passes through several cooperative scans; reading the
+      // clock on each of them would take tens of thousands of reads.
+      expect(now.mock.calls.length).toBeLessThan(1000);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it("raises an expiring timeout during cooperative scans", async () => {
+    const rows = Array.from({ length: 2000 }, (_, index) =>
+      declaration(nn(`${EX}Class${index}`), `${OWL}Class`),
+    );
+    let clock = 0;
+    const now = jest
+      .spyOn(globalThis.performance, "now")
+      .mockImplementation(() => (clock += 1));
+    try {
+      await expect(
+        new RdfToOwlTranslator().translate(datasetOf(rows), {
+          configuration: configuration({ timeoutMs: 20 }),
+        }),
+      ).rejects.toMatchObject({
+        code: "RESOURCE_LIMIT_EXCEEDED",
+        resource: "timeoutMs",
+        limit: 20,
+      });
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it("observes cancellation before reporting an ambiguous ontology header", async () => {

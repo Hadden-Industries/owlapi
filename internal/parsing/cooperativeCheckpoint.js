@@ -1,3 +1,5 @@
+import { eventLoopTurn } from "../eventLoopTurn.js";
+
 /** Text-parser elapsed-work scheduling; profile and RDF execution policies stay separate. */
 export const monotonicNow = () => globalThis.performance?.now?.() ?? Date.now();
 const COOPERATIVE_YIELD_INTERVAL_MS = 50;
@@ -19,7 +21,7 @@ export class CooperativeCheckpoint {
     const request =
       typeof scheduler?.yield === "function"
         ? scheduler.yield()
-        : new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+        : eventLoopTurn();
     return Promise.resolve(request).then(() => {
       this.#lastYieldAt = monotonicNow();
       lexer.checkExecutionBudget();

@@ -21,6 +21,10 @@ export function bindStructuralModel(access) {
   model = Object.freeze(access);
 }
 
+/** A frozen, factory-proven structural value whose fields cannot change. */
+export const isNativeStructuralValue = (value) =>
+  model?.projectable(value) === true;
+
 // The public protocol admits arbitrary Map keys from foreign implementations.
 export class ProtocolKey {
   constructor(value) {

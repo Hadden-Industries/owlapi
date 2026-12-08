@@ -51,7 +51,8 @@
     "RDFXML-CORPUS-STREAMING-2026-11-23": "Commit 5135af93b4677ece6ebe2e26d2abafdea1a7be33 introduced the original RDF/XML byte preparation, XML lexical framing, and compact default-graph implementation for inputs exceeding the JavaScript string limit.",
     "RDF-REPEATED-EXPRESSIONS-2026-11-23": "Commit 97b452d454e5a6a0204af9448cc2968a56235a1e introduced the repeated-expression RDF mapping for Java OWLAPI corpus parity, with the focused structural examples in model/rdfConsumerCompatibility.test.js.",
     "OWLAPI-AUDIT-REMEDIATION-2026-11-29": "Owner-approved remediation plan at docs/plans/2026-11-29-owlapi-security-audit-remediation-implementation-plan.md. The planned profile boundaries, narrow jsonld emission change, and paired benchmark were confirmed on 29 November 2026.",
-    "BCP47-DEPENDENCY-UPDATE-2026-11-30": "Owner instruction on 30 November 2026 to integrate the bcp-47 3.0.0 dependency update and its required compatibility and evidence changes. The dependency proposal is https://github.com/Hadden-Industries/owlapi/pull/112."
+    "BCP47-DEPENDENCY-UPDATE-2026-11-30": "Owner instruction on 30 November 2026 to integrate the bcp-47 3.0.0 dependency update and its required compatibility and evidence changes. The dependency proposal is https://github.com/Hadden-Industries/owlapi/pull/112.",
+    "RDFXML-MEMORY-FOR-SPEED-2026-12-07": "Owner instruction on 7 December 2026 to trade memory headroom for faster RDF/XML loading under the follow-on plan at docs/plans/2026-12-07-rdfxml-memory-for-speed-and-dependency-patches.md, with repository configuration changes authorized."
   },
   "provenanceCategories": {
     "A_PROJECT_ORIGINAL": "Project-authored implementation with no identified upstream-derived semantic implementation",
@@ -6461,6 +6462,36 @@
       "origin": "Introduced at 5135af93b4677ece6ebe2e26d2abafdea1a7be33. The orthogonal stream cutover delegates bounded UTF-8 input to internal/parsing/streamByteReader.js."
     },
     {
+      "id": "INTERNAL-PARSING-RDFXML-MEMOIZED-PARSER",
+      "path": "internal/parsing/rdfxml/memoizedRdfXmlParser.js",
+      "phase": 25,
+      "scope": "Reuse successful IRI resolution and named-node creation within one RDF/XML parse through a subclass of the provider parser; failures keep the provider's path.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "A_PROJECT_ORIGINAL",
+      "normativePublicSources": [
+        "https://www.w3.org/TR/rdf-syntax-grammar/",
+        "https://www.rfc-editor.org/rfc/rfc3987",
+        "https://rdf.js.org/data-model-spec/"
+      ],
+      "compatibilityReferences": [
+        "docs/plans/2026-12-07-rdfxml-memory-for-speed-and-dependency-patches.md",
+        "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/parsing/rdfxml/memoizedRdfXmlParser.test.js",
+        "internal/parsing/rdfxml/rdfXml.conformance.test.js",
+        "internal/parsing/rdfxml/rdfXml.differential.test.js"
+      ],
+      "thirdPartyDependencies": [
+        "rdfxml-streaming-parser"
+      ],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "RDFXML-MEMORY-FOR-SPEED-2026-12-07",
+      "recordedOn": "2026-12-07",
+      "origin": "Project-authored subclass of the provider parser's public valueToUri and uriToNamedNode methods; no external implementation text added."
+    },
+    {
       "id": "INTERNAL-PARSING-STREAM-BYTE-READER",
       "path": "internal/parsing/streamByteReader.js",
       "phase": 1,
@@ -6809,6 +6840,32 @@
       "decisionRef": "OWLAPI-AUDIT-REMEDIATION-2026-11-29",
       "recordedOn": "2026-11-29",
       "origin": "Extracted from the project-authored XML storage token utilities."
+    },
+    {
+      "id": "INTERNAL-EVENT-LOOP-TURN",
+      "path": "internal/eventLoopTurn.js",
+      "phase": 25,
+      "scope": "Take a cooperative yield as a full event-loop turn, without a zero-delay timer where the host provides setImmediate, so due timers and ready I/O run before the continuation.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "A_PROJECT_ORIGINAL",
+      "normativePublicSources": [
+        "https://nodejs.org/api/timers.html",
+        "https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html#timers"
+      ],
+      "compatibilityReferences": [
+        "docs/plans/2026-12-07-rdfxml-memory-for-speed-and-dependency-patches.md",
+        "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/eventLoopTurn.test.js",
+        "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.resource.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "RDFXML-MEMORY-FOR-SPEED-2026-12-07",
+      "recordedOn": "2026-12-07",
+      "origin": "Extracted from the project-authored cooperative yields in the translator and syntax adapters."
     },
     {
       "id": "INTERNAL-PARSING-LANGUAGE-TAG",

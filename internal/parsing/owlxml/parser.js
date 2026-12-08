@@ -22,6 +22,7 @@ import { normalizeCardinality } from "../../model/cardinality.js";
 import { requireTwoDistinctBooleanOperands } from "../../model/setConstructs.js";
 import { xmlParserAdapter } from "../xml/xmlParserAdapter.js";
 import { OntologyBehaviorContext } from "../../behavior/ontologyBehaviorContext.js";
+import { eventLoopTurn } from "../../eventLoopTurn.js";
 
 import { OWLXML_GRAMMAR } from "./grammar.js";
 import { StreamDocumentSource } from "../../../io/streamDocumentSource.js";
@@ -1704,7 +1705,7 @@ export class OWLXMLParser {
     if (typeof scheduler?.yield === "function") {
       await scheduler.yield();
     } else {
-      await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+      await eventLoopTurn();
     }
     this.#lastYieldAt = monotonicNow();
     this.#checkExecutionBudget();
