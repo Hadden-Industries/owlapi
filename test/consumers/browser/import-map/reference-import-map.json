@@ -35,10 +35,6 @@
     "https://ga.jspm.io/npm:@xmldom/xmldom@0.9.12/_/CozkaO3j.js": "sha384-3ycwUvXgJaQEzycdKG8a91fdL3K7nsZDtp1TAmk3UuKXm9VbYlsVg6cP+j5q2ZjP",
     "https://ga.jspm.io/npm:@xmldom/xmldom@0.9.12/lib/index.js": "sha384-Jpjk1PY288vmALombHgnjxbIu+t8gorPnAgtRzZMhM43TkiMzWuvLGL+mwTdGJoB",
     "https://ga.jspm.io/npm:abort-controller@3.0.0/browser.js": "sha384-42r2MtlcUqWx5mX34lz4CSuIILzGox/SC/g2XMZA3ZYqov2dD+17+YocUn5n2sgB",
-    "https://ga.jspm.io/npm:bcp-47@3.0.0/index.js": "sha384-zSadZJz13XyxIg4yiv60GsDls8fYT8UnW+sK45jfTVDheiMV8ZKS7f7A7HMBT4Y1",
-    "https://ga.jspm.io/npm:is-alphabetical@2.0.1/index.js": "sha384-c97a7c6rjsE0Owk/iGx1s5YUteSlbI396KgeNteTZNarfFdu0I2bxY01YXYqFuEh",
-    "https://ga.jspm.io/npm:is-alphanumerical@2.0.1/index.js": "sha384-wd2Y4wOMAZIkasVDAm4n6SJ+bRQsevDfknYaPkKVnEdxhY3EzzHYJDPMgRyhXyvf",
-    "https://ga.jspm.io/npm:is-decimal@2.0.1/index.js": "sha384-EQc7m9arKoJh1IfNnxxHbavcfc1nvEBVYa9htFcCDbeIXw+2hn+9Srnvaa8T4/jc",
     "https://ga.jspm.io/npm:n3@2.13.12/src/index.js": "sha384-c7YaY9nJBPwX+0TeoXyqCaSiAyCfRkBTYBOK8ScYFmoKAKO/walRXU0Wro/4TSBw",
     "https://ga.jspm.io/npm:readable-stream@4.8.0/_/BUPcGwiA.js": "sha384-RkXfah6MYW0ROS5G4Ku4O2+cZ6C3QSZwpfQhoH3Bb4vIRfZdfRyPELbZhXADGzXr",
     "https://ga.jspm.io/npm:readable-stream@4.8.0/_/BeZP-Iis.js": "sha384-CmoIxWrW1yKujNxZOteWJDidTSg6TgHjMV5JWBzImHG8EEwgNK+3BdeU9czNFVlR",
@@ -52,16 +48,12 @@
       "@rdfjs/data-model/Factory.js": "https://ga.jspm.io/npm:@rdfjs/data-model@2.1.2/Factory.js",
       "@rdfjs/dataset": "https://ga.jspm.io/npm:@rdfjs/dataset@2.0.3/index.js",
       "@xmldom/xmldom": "https://ga.jspm.io/npm:@xmldom/xmldom@0.9.12/lib/index.js",
-      "bcp-47": "https://ga.jspm.io/npm:bcp-47@3.0.0/index.js",
       "n3": "https://ga.jspm.io/npm:n3@2.13.12/src/index.js"
     },
     "https://ga.jspm.io/": {
       "abort-controller": "https://ga.jspm.io/npm:abort-controller@3.0.0/browser.js",
       "buffer": "https://ga.jspm.io/npm:@jspm/core@2.1.0/nodelibs/browser/buffer.js",
       "events": "https://ga.jspm.io/npm:@jspm/core@2.1.0/nodelibs/browser/events.js",
-      "is-alphabetical": "https://ga.jspm.io/npm:is-alphabetical@2.0.1/index.js",
-      "is-alphanumerical": "https://ga.jspm.io/npm:is-alphanumerical@2.0.1/index.js",
-      "is-decimal": "https://ga.jspm.io/npm:is-decimal@2.0.1/index.js",
       "process": "https://ga.jspm.io/npm:@jspm/core@2.1.0/nodelibs/browser/process-production.js",
       "readable-stream": "https://ga.jspm.io/npm:readable-stream@4.8.0/lib/ours/browser.js",
       "string_decoder": "https://ga.jspm.io/npm:@jspm/core@2.1.0/nodelibs/browser/string_decoder.js"

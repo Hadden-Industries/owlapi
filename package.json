@@ -2,7 +2,6 @@
   "name": "@hadden-industries/owlapi",
   "version": "0.1.0",
   "patchedDependencies": {
-    "bcp-47@3.0.0": "patches/bcp-47@3.0.0.patch",
     "deepmerge@4.3.1": "patches/deepmerge@4.3.1.patch",
     "node-gyp@13.1.0": "patches/node-gyp@13.1.0.patch",
     "pacote@22.0.1": "patches/pacote@22.0.1.patch"
@@ -176,7 +175,6 @@
     "@rdfjs/data-model": "2.1.2",
     "@rdfjs/dataset": "2.0.3",
     "@xmldom/xmldom": "0.9.12",
-    "bcp-47": "3.0.0",
     "iconv-lite": "0.7.3",
     "lzma-native": "8.0.6",
     "n3": "2.13.12"

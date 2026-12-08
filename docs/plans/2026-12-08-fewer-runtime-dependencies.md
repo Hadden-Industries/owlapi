@@ -8,6 +8,7 @@ The owner asked on 8 December 2026 to keep looking through third-party code for 
 This plan records the inventory, the decisions taken under that direction and the slices in order.
 SLICE-016 is implemented: the production closure fell from 47 to 38 package locations, and `npm audit --omit=dev` counts 39 packages instead of 48 with no vulnerabilities.
 SLICE-017 is implemented: `rdfxml-streaming-parser` is now a development dependency, the production closure fell from 38 to 27 package locations, and `npm audit --omit=dev` counts 28 packages with no vulnerabilities.
+SLICE-018 is implemented: `bcp-47` and its local patch left the package, the production closure fell from 27 to 23 package locations, and `npm audit --omit=dev` counts 24 packages with no vulnerabilities.
 The other slices are not implemented yet.
 
 ## Inventory at `b3f00ac3`
@@ -97,6 +98,14 @@ The grammar keeps the earlier parser's acceptance rules, messages, emission orde
 ### SLICE-018 — First-party language tags (DEC-020)
 
 Proof: the existing language-tag tests, a differential against `bcp-47` over the tags in every fixture and generated edge cases, then removal of the patch.
+
+Result: `internal/parsing/languageTag.js` matches the RFC 5646 grammar with one anchored expression and checks the 26 grandfathered tags as whole tags.
+The differential compared 1,436,430 distinct tags: every language tag in the repository's tracked files, every sequence of up to four subtags drawn from 26 shapes, each grandfathered tag in three cases and with suffixes, and a million random tags.
+It reports the same kind as `bcp-47` for every ASCII tag.
+It rejects tags with characters outside ASCII that `bcp-47` lowercased into letters, such as the Kelvin sign, because RFC 5646 subtags are ASCII.
+A check takes about 49 ns instead of 220 ns.
+The unit tests cover the examples of RFC 5646 appendix A and each production's limits, so no development copy of `bcp-47` stays as an oracle.
+A permalink at `a3b290f1` keeps the earlier plan's link to the removed patch.
 
 ### SLICE-019 — `TextDecoder` for JSON-LD responses (DEC-021)
 

@@ -8,7 +8,7 @@
   "recordedOn": "2026-12-08",
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
-    "factsSha256": "b2061458ea43982c00212a1f1d2d281396e65326f793e63d4ad9fd580c6f40d4",
+    "factsSha256": "285ac53867712392e3c152f7084407171869cb9f977ad77ced44e4ca07017777",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
@@ -19,7 +19,7 @@
     "performedOn": "2026-12-08",
     "command": "npm audit --omit=dev --json",
     "npmVersion": "12.2.3",
-    "productionPackageCount": 28,
+    "productionPackageCount": 24,
     "vulnerabilityCounts": {
       "info": 0,
       "low": 0,
@@ -135,60 +135,6 @@
       "declaredLicenseExpression": "MIT",
       "noticeAction": "Retain exact authenticated npm legal evidence in the third-party inventory; npm installs this separately, so do not copy its licence into the owlapi tarball NOTICE",
       "adapterBoundary": "internal/storage/functional/functionalSyntaxRenderer.js and internal/storage/rdfxml/rdfXmlGraphWriter.js"
-    },
-    {
-      "name": "bcp-47",
-      "version": "3.0.0",
-      "role": "RFC 5646 language-tag grammar for profile checks, Functional Syntax literal storage, and normative RDF/XML literal storage",
-      "standardsGrounding": [
-        "https://www.rfc-editor.org/rfc/rfc5646",
-        "https://www.w3.org/TR/owl2-syntax/#Literals"
-      ],
-      "conformanceEvidence": [
-        "internal/profiles/datatypes.test.js",
-        "internal/storage/functional/functionalSyntaxRenderer.test.js",
-        "internal/storage/functional/functionalSyntaxStorer.test.js",
-        "internal/storage/rdfxml/rdfXmlGraphWriter.test.js",
-        "model/behaviorStorage.test.js"
-      ],
-      "releaseAuthority": "Titus Wormer; wooorm/bcp-47 maintainers",
-      "maintenanceStatus": "Version 3.0.0 exposes a named ESM parse export that returns a tagged result or undefined on fatal grammar errors. The normalize: false option disables grandfathered preferred-value replacement. Parsed values still use canonical casing, so the shared adapter reads only the returned type and storage uses the caller's lexical tag.",
-      "runtimeDependencies": [
-        "is-alphabetical",
-        "is-alphanumerical",
-        "is-decimal"
-      ],
-      "networkBehavior": "Pure in-memory lexical parsing; no ambient network access",
-      "browserCost": {
-        "disposition": "MEASURED_BROWSER_GRAPH",
-        "initialStaticClosureIncluded": true,
-        "measurementReference": "2026-11-30 Node 26.13.1 and Vite 8.4.0/Oxc ES2022 build with write=false and preserveEntrySignatures=strict for the isolated parse export",
-        "minifiedBytes": 4454,
-        "gzipBytes": 1654,
-        "fileCount": 1,
-        "comparisonContext": "The isolated parser includes is-alphabetical, is-alphanumerical and is-decimal. Version 2.1.2 measured 3,270 minified bytes and 1,294 gzip bytes in one file under the same conditions. The complete public-entry browser build checks initial static inclusion separately."
-      },
-      "securityDisposition": {
-        "assessedOn": "2026-11-30",
-        "riskClass": "LEXICAL_GRAMMAR_VALIDATOR",
-        "controls": [
-          "The shared adapter disables preferred-value normalization, uses the default non-forgiving parse, and treats fatal grammar errors as failed admission",
-          "RFC 5646 grammar admission uses the returned tag kind. The upstream onmessage API can report nonfatal duplicate variant and duplicate singleton diagnostics separately.",
-          "Functional Syntax admits language and regular grandfathered kinds and emits the original spelling. Normative RDF/XML admits all four kinds, enforces lowercase separately and preserves the lexical value.",
-          "No target access or external loading"
-        ],
-        "rationale": "A shared grammar parser supplies tag classification for profile checks and storage. The storage boundaries apply their format-specific rules and preserve admitted lexical values. The production audit reported zero vulnerabilities across 48 production packages.",
-        "evidence": [
-          "internal/profiles/datatypes.test.js",
-          "internal/storage/functional/functionalSyntaxRenderer.test.js",
-          "internal/storage/rdfxml/rdfXmlGraphWriter.test.js",
-          "model/behaviorStorage.test.js",
-          "docs/provenance/npm-package-evidence.json"
-        ]
-      },
-      "declaredLicenseExpression": "MIT",
-      "noticeAction": "Retain exact authenticated npm legal evidence in the third-party inventory; npm installs this separately, so do not copy its licence into the owlapi tarball NOTICE",
-      "adapterBoundary": "internal/parsing/languageTag.js"
     },
     {
       "name": "@rdfjs/data-model",
