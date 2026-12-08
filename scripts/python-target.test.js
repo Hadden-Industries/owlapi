@@ -13,25 +13,30 @@ import {
 } from "./development-tool-policy.mjs";
 import { SCANCODE_TOOL } from "../util/third-party-evidence/scancode.mjs";
 
-test("the scanner follows the maintained Python and uv pins", () => {
+test("the scanner projects the Python pin and preserves the uv minimum", () => {
   expect(() => syncPythonProjections()).not.toThrow();
   expect(SCANCODE_TOOL.pythonVersion).toBe(pythonTarget().minor);
   const root = mkdtempSync(join(tmpdir(), "owlapi-python-target-"));
   try {
     const relative = "util/scancode-runtime/pyproject.toml";
-    mkdirSync(dirname(join(root, relative)), { recursive: true });
-    writeFileSync(
-      join(root, relative),
-      readFileSync(new URL(`../${relative}`, import.meta.url)),
+    const manifestPath = join(root, relative);
+    const manifest = readFileSync(
+      new URL(`../${relative}`, import.meta.url),
+      "utf8",
     );
+    mkdirSync(dirname(manifestPath), { recursive: true });
+    writeFileSync(manifestPath, manifest);
     writeFileSync(join(root, ".python-version"), "3.16.2\n");
     expect(() => syncPythonProjections(root)).toThrow(
       "Python projection drift",
     );
     syncPythonProjections(root, { write: true });
-    expect(
-      readFileSync(join(root, "util/scancode-runtime/pyproject.toml"), "utf8"),
-    ).toContain('requires-python = ">=3.16.2"');
+    expect(readFileSync(manifestPath, "utf8")).toBe(
+      manifest.replace(
+        /^requires-python = ".*"$/mu,
+        'requires-python = ">=3.16.2"',
+      ),
+    );
     expect(() => syncPythonProjections(root)).not.toThrow();
     writeFileSync(join(root, ".python-version"), "3.16.2rc1\n");
     expect(() => pythonTarget(root)).toThrow("stable major.minor.patch");

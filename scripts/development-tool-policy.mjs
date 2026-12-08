@@ -84,19 +84,16 @@ export function syncPythonProjections(
   const relative = "util/scancode-runtime/pyproject.toml";
   const path = resolve(repositoryRoot, relative);
   const source = readFileSync(path, "utf8");
-  let updated = source;
-  for (const [field, value] of [
-    ["requires-python", `>=${target.version}`],
-    ["required-version", `==${UV_SELECTION.version}`],
-  ]) {
-    let count = 0;
-    updated = updated.replace(new RegExp(`^${field} = ".*"$`, "gmu"), () => {
-      count++;
-      return `${field} = "${value}"`;
-    });
-    if (count !== 1)
-      throw new Error(`${relative}: expected exactly one generated ${field}`);
-  }
+  let count = 0;
+  const updated = source.replace(/^requires-python = ".*"$/gmu, () => {
+    count++;
+    return `requires-python = ">=${target.version}"`;
+  });
+  if (count !== 1)
+    throw new Error(
+      `${relative}: expected exactly one generated requires-python`,
+    );
+
   if (source !== updated) {
     if (!write)
       throw new Error(
