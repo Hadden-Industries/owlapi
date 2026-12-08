@@ -132,7 +132,13 @@ test.each([
 test("rejects characters outside ASCII, even ones that lowercase to letters", () => {
   // U+212A KELVIN SIGN lowercases to "k"; U+0130 lowercases to "i" and a
   // combining dot.
-  for (const tag of ["Ko", "zh-haKKa", "en-İ", "auhDHİ", "en-café"]) {
+  for (const tag of [
+    "\u{212A}o",
+    "zh-ha\u{212A}\u{212A}a",
+    "en-\u{0130}",
+    "auhDH\u{0130}",
+    "en-caf\u{00E9}",
+  ]) {
     expect([tag, languageTagKind(tag)]).toEqual([tag, undefined]);
   }
 });
