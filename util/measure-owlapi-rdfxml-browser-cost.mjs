@@ -7,13 +7,15 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 const input = fileURLToPath(new URL("../index.js", import.meta.url));
+// The adapter loads the first-party parser on first RDF/XML parse.
+const rdfXmlImplementation = "/internal/parsing/rdfxml/rdfXmlParser.js";
 const output = await buildBrowserBundle(input);
 const { chunks, chunksByFile, containsModule, transitiveImports, size } =
   analyzeBrowserChunks(output);
 
 const entryChunks = chunks.filter(({ isEntry }) => isEntry);
 const rdfXmlChunks = chunks.filter((chunk) =>
-  containsModule(chunk, "/node_modules/rdfxml-streaming-parser/"),
+  containsModule(chunk, rdfXmlImplementation),
 );
 const initialFiles = transitiveImports(entryChunks);
 const lazyFiles = transitiveImports(rdfXmlChunks);
@@ -22,10 +24,7 @@ for (const initialFile of initialFiles) {
 }
 
 const rdfXmlInInitialGraph = [...initialFiles].some((fileName) =>
-  containsModule(
-    chunksByFile.get(fileName),
-    "/node_modules/rdfxml-streaming-parser/",
-  ),
+  containsModule(chunksByFile.get(fileName), rdfXmlImplementation),
 );
 // XML writers legitimately bundle this shared DOM implementation.
 const bundledXmlSupport = chunks.some((chunk) =>

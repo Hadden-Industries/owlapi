@@ -223,10 +223,9 @@
     {
       "id": "parser.rdfxml",
       "category": "parser",
-      "status": "DELEGATED",
+      "status": "REQUIRED_V1",
       "progress": "COMPLETE",
-      "phase": 6,
-      "delegate": "rdfxml-streaming-parser"
+      "phase": 6
     },
     {
       "id": "parser.jsonld",

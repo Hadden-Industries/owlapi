@@ -52,7 +52,8 @@
     "RDF-REPEATED-EXPRESSIONS-2026-11-23": "Commit 97b452d454e5a6a0204af9448cc2968a56235a1e introduced the repeated-expression RDF mapping for Java OWLAPI corpus parity, with the focused structural examples in model/rdfConsumerCompatibility.test.js.",
     "OWLAPI-AUDIT-REMEDIATION-2026-11-29": "Owner-approved remediation plan at docs/plans/2026-11-29-owlapi-security-audit-remediation-implementation-plan.md. The planned profile boundaries, narrow jsonld emission change, and paired benchmark were confirmed on 29 November 2026.",
     "BCP47-DEPENDENCY-UPDATE-2026-11-30": "Owner instruction on 30 November 2026 to integrate the bcp-47 3.0.0 dependency update and its required compatibility and evidence changes. The dependency proposal is https://github.com/Hadden-Industries/owlapi/pull/112.",
-    "RDFXML-MEMORY-FOR-SPEED-2026-12-07": "Owner instruction on 7 December 2026 to trade memory headroom for faster RDF/XML loading under the follow-on plan at docs/plans/2026-12-07-rdfxml-memory-for-speed-and-dependency-patches.md, with repository configuration changes authorized."
+    "RDFXML-MEMORY-FOR-SPEED-2026-12-07": "Owner instruction on 7 December 2026 to trade memory headroom for faster RDF/XML loading under the follow-on plan at docs/plans/2026-12-07-rdfxml-memory-for-speed-and-dependency-patches.md, with repository configuration changes authorized.",
+    "RDFXML-FIRST-PARTY-PARSER-2026-12-08": "Owner instruction on 8 December 2026 to look through third-party code for faster ontology loading, allowing rewritten modules and fewer runtime dependencies, under DEC-019 of docs/plans/2026-12-08-fewer-runtime-dependencies.md."
   },
   "provenanceCategories": {
     "A_PROJECT_ORIGINAL": "Project-authored implementation with no identified upstream-derived semantic implementation",
@@ -5316,6 +5317,32 @@
       "origin": "Extraction of project-authored source from internal/parsing/functional/parser.js; no external implementation text added."
     },
     {
+      "id": "INTERNAL-PARSING-IRI-RESOLUTION",
+      "path": "internal/parsing/iriResolution.js",
+      "phase": 25,
+      "scope": "Resolve an IRI reference against a base by RFC 3986, section 5.2, for the OWL/XML and RDF/XML parsers.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "A_PROJECT_ORIGINAL",
+      "normativePublicSources": [
+        "https://www.rfc-editor.org/rfc/rfc3986#section-5.2",
+        "https://www.rfc-editor.org/rfc/rfc3987"
+      ],
+      "compatibilityReferences": [
+        "docs/plans/2026-12-08-fewer-runtime-dependencies.md",
+        "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/parsing/iriResolution.test.js",
+        "internal/parsing/rdfxml/rdfXml.conformance.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "RDFXML-FIRST-PARTY-PARSER-2026-12-08",
+      "recordedOn": "2026-12-08",
+      "origin": "Extracted unchanged from the project-authored OWL/XML parser so that both XML parsers share it."
+    },
+    {
       "id": "DRY-INTERNAL-PARSING-ASCIILEADINGTRIVIA-JS",
       "path": "internal/parsing/asciiLeadingTrivia.js",
       "phase": 24,
@@ -6492,6 +6519,33 @@
       "origin": "Project-authored subclass of the provider parser's public valueToUri and uriToNamedNode methods; no external implementation text added."
     },
     {
+      "id": "INTERNAL-PARSING-RDFXML-PARSER",
+      "path": "internal/parsing/rdfxml/rdfXmlParser.js",
+      "phase": 25,
+      "scope": "Parse RDF/XML with the RDF 1.1 XML Syntax grammar over the first-party XML event reader, keeping the earlier provider's options, error messages and stream calls.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "A_PROJECT_ORIGINAL",
+      "normativePublicSources": [
+        "https://www.w3.org/TR/rdf-syntax-grammar/",
+        "https://www.rfc-editor.org/rfc/rfc3986"
+      ],
+      "compatibilityReferences": [
+        "docs/plans/2026-12-08-fewer-runtime-dependencies.md",
+        "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/parsing/rdfxml/rdfXmlParser.test.js",
+        "internal/parsing/rdfxml/rdfXml.conformance.test.js",
+        "internal/parsing/rdfxml/rdfXml.differential.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "RDFXML-FIRST-PARTY-PARSER-2026-12-08",
+      "recordedOn": "2026-12-08",
+      "origin": "Project-authored from the W3C grammar; the earlier provider's messages and blank-node creation order are matched for compatibility without reusing its code."
+    },
+    {
       "id": "INTERNAL-PARSING-STREAM-BYTE-READER",
       "path": "internal/parsing/streamByteReader.js",
       "phase": 1,
@@ -6538,6 +6592,32 @@
       "decisionRef": "RDFXML-CORPUS-STREAMING-2026-11-23",
       "recordedOn": "2026-11-24",
       "origin": "Introduced at 5135af93b4677ece6ebe2e26d2abafdea1a7be33 for RDF/XML and subsequently reused by the OWL/XML byte reader."
+    },
+    {
+      "id": "INTERNAL-PARSING-XML-EVENT-READER",
+      "path": "internal/parsing/xml/xmlEventReader.js",
+      "phase": 25,
+      "scope": "Read a namespace-aware XML 1.0 event stream with well-formedness checks from prepared text or from tokens that preparation already split.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "A_PROJECT_ORIGINAL",
+      "normativePublicSources": [
+        "https://www.w3.org/TR/xml/",
+        "https://www.w3.org/TR/xml-names/"
+      ],
+      "compatibilityReferences": [
+        "docs/plans/2026-12-08-fewer-runtime-dependencies.md",
+        "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/parsing/xml/xmlEventReader.test.js",
+        "internal/parsing/rdfxml/rdfXml.conformance.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "RDFXML-FIRST-PARTY-PARSER-2026-12-08",
+      "recordedOn": "2026-12-08",
+      "origin": "Project-authored from the XML 1.0 and Namespaces in XML recommendations; no external implementation text added."
     },
     {
       "id": "INTERNAL-PROFILES-MODEL-TRAVERSAL",

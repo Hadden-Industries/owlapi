@@ -20,7 +20,7 @@ The [current differential report](../performance/java-js-comparison/index.html) 
 | `DLSyntaxOWLParser` / `DLSyntaxDocumentFormatFactory`                         | `parser.dl`                  | `REQUIRED_V1`; Phase 10 `COMPLETE`        |
 | `KRSS2OWLParser` / `KRSS2DocumentFormatFactory`                               | `parser.krss2`               | `REQUIRED_V1`; Phase 11 `COMPLETE`        |
 | `KRSSOWLParser` / `KRSSDocumentFormatFactory`                                 | `parser.krss1`               | `REQUIRED_V1`; Phase 17 `COMPLETE`        |
-| RDF/XML parser/factories                                                      | `parser.rdfxml`              | `DELEGATED`; Phase 6 `COMPLETE`           |
+| RDF/XML parser/factories                                                      | `parser.rdfxml`              | `REQUIRED_V1`; Phase 6 `COMPLETE`         |
 | Turtle/Rio Turtle factories                                                   | `parser.turtle`              | `DELEGATED`; Phase 9 `COMPLETE` via N3.js |
 | Rio TriG                                                                      | `parser.trig`                | `DELEGATED` to N3.js                      |
 | Rio N-Triples                                                                 | `parser.ntriples`            | `DELEGATED` to N3.js                      |

@@ -191,7 +191,11 @@ function checkBytes(resource, limit, observed) {
   }
 }
 
-/** Prepare an RDF/XML byte stream for the same quad parser used by string sources. */
+/**
+ * Prepare an RDF/XML byte stream for the same quad parser used by string
+ * sources. With `tokens`, each yield is the prepared chunk's XML tokens,
+ * which a token-aware parser reads without lexing the text again.
+ */
 export async function* prepareRdfXmlStream({
   source,
   configuration,
@@ -200,6 +204,7 @@ export async function* prepareRdfXmlStream({
   metadata,
   canonicalizeLiteral,
   noteLiteral,
+  tokens: yieldTokens = false,
 }) {
   const documentIRI = source.getDocumentIRI()?.value;
   const tokens = new XmlChunkTokens();
@@ -210,6 +215,8 @@ export async function* prepareRdfXmlStream({
   let literal;
   let expandedBytes = 0;
   let output = [];
+  // Token objects for `output`, kept only when the parser reads tokens.
+  let outputTokens = [];
   let preparedParts;
   let xmlLiteralProbe = "";
   let foundXmlLiteralMarker = false;
@@ -226,7 +233,17 @@ export async function* prepareRdfXmlStream({
       noteLiteral,
     );
 
-  function emitToken({ kind, text }, authoredOutputStart) {
+  // Keep the provider's token stream beside its text when a token-aware
+  // parser reads it; reuse an unchanged token object.
+  function pushOutput(kind, text, token) {
+    output.push(text);
+    if (yieldTokens)
+      outputTokens.push(token?.text === text ? token : { kind, text });
+  }
+
+  function emitToken(token, authoredOutputStart) {
+    const { kind } = token;
+    let { text } = token;
     if (kind === "open") {
       const parent = elements.at(-1);
       const frame = openElement(
@@ -251,7 +268,7 @@ export async function* prepareRdfXmlStream({
         wrapped = !isRdfRoot(frame);
         if (wrapped) {
           preparedParts ??= output.slice(0, authoredOutputStart);
-          output.push(rdfWrapper);
+          pushOutput("open", rdfWrapper);
         }
       }
       const closed = text.endsWith("/>");
@@ -300,7 +317,7 @@ export async function* prepareRdfXmlStream({
       if (literal?.depth === elements.length + 1) {
         const { parts } = literal;
         literal = undefined;
-        output.push(text);
+        pushOutput(kind, text, token);
         return recordLiteral(parts, frame);
       }
       literal?.parts.push(text);
@@ -318,11 +335,12 @@ export async function* prepareRdfXmlStream({
         );
       literal?.parts.push(text);
     }
-    output.push(text);
+    pushOutput(kind, text, token);
   }
 
   async function prepareChunk(text, final = false) {
     output = [];
+    outputTokens = [];
     preparedParts = undefined;
     for (const token of tokens.read(text, final)) {
       if (token.kind === "doctype") {
@@ -337,7 +355,7 @@ export async function* prepareRdfXmlStream({
         prepareEntities = entityPreparation.prepare;
         tokens.setEntityNameLimit(entityPreparation.longestEntityName);
         const lines = token.text.replace(/[^\r\n]/gu, "");
-        output.push(lines);
+        pushOutput("text", lines);
         preparedParts?.push(lines);
         continue;
       }
@@ -394,6 +412,12 @@ export async function* prepareRdfXmlStream({
           ? "The XML element is not closed"
           : "The XML document has no root element",
       );
+    if (yieldTokens) {
+      preparedParts = undefined;
+      if (final && wrapped)
+        outputTokens.push({ kind: "close", text: "</owlapiRdf:RDF>" });
+      return outputTokens.length ? outputTokens : undefined;
+    }
     const providerChunk = preparedParts ? output.join("") : preparedChunk;
     preparedParts = undefined;
     return final && wrapped

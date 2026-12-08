@@ -959,7 +959,7 @@ const normalizeParserFailure = async (cause, text, configuration) => {
   });
 };
 
-const defaultImplementationLoader = () => import("rdfxml-streaming-parser");
+const defaultImplementationLoader = () => import("./rdfXmlParser.js");
 
 export class RdfXmlSyntaxAdapter {
   #chunkSize;
@@ -1215,8 +1215,11 @@ export class RdfXmlSyntaxAdapter {
 
     try {
       execution.check();
+      // A token-aware parser reads preparation's tokens instead of re-lexing.
+      const tokenInput = streamed && typeof parser.writeTokens === "function";
       const input = streamed
         ? prepareRdfXmlStream({
+            tokens: tokenInput,
             source,
             configuration: normalizedConfiguration,
             signal: streamAbort.signal,
@@ -1238,7 +1241,7 @@ export class RdfXmlSyntaxAdapter {
       let chunkIndex = 0;
       for await (const chunk of input) {
         execution.check();
-        if (!parser.write(chunk)) {
+        if (!(tokenInput ? parser.writeTokens(chunk) : parser.write(chunk))) {
           await waitForDrain(parser);
         }
         chunkIndex += 1;

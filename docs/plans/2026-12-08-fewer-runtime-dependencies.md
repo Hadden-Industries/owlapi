@@ -7,6 +7,7 @@
 The owner asked on 8 December 2026 to keep looking through third-party code for faster ontology loading, allowing other dependencies or rewritten modules, and to reduce the package's runtime dependencies.
 This plan records the inventory, the decisions taken under that direction and the slices in order.
 SLICE-016 is implemented: the production closure fell from 47 to 38 package locations, and `npm audit --omit=dev` counts 39 packages instead of 48 with no vulnerabilities.
+SLICE-017 is implemented; its dependency removal follows in its own commit.
 The other slices are not implemented yet.
 
 ## Inventory at `b3f00ac3`
@@ -70,6 +71,23 @@ The root evidence reused all 678 archives; the JSON-LD provider and the artifact
 Build the grammar beside the current parser behind the adapter's implementation loader, then compare both on every fixture before switching the default.
 Proof: all 166 W3C cases, the Java differential, the adapter, stream, resource and browser suites, closure witnesses identical on the UO workloads, and fresh-worker and in-process timing against `b3f00ac3`.
 Abort if the grammar cannot match the suite and the differential without weakening a check.
+
+Result: the adapter parses with a first-party XML event reader and grammar, and `internal/parsing/iriResolution.js` now serves both XML parsers.
+All 166 W3C cases pass from string and stream sources, and the datasets equal the earlier parser's on all seven UO documents and the repository's RDF/XML fixtures.
+A drop-in swap was speed-neutral, because the reader lexed the prepared text again; stream preparation now hands its tokens to the reader, so streamed input is lexed once.
+In-process loads of the UO Extended closure then took 0.925 (0.891–0.961) of the base time over 30 rounds, with the same 19,994 axioms.
+In alternating fresh-worker blocks, the median load took 0.910 (0.886–0.934) of the base time under the normative profile over 16 blocks and 0.960 (0.943–0.976) under the Java profile over 32 blocks, with identical models.
+The base was a location-matched copy of `929412a7`, whose load path equals `b3f00ac3`'s.
+
+The browser build still loads the parser on first use.
+Its lazy closure fell from 163,119 to 16,790 minified bytes, and from 46,950 to 5,682 gzip bytes, measured by `util/measure-owlapi-rdfxml-browser-cost.mjs` on both trees.
+The capability matrix now records RDF/XML as a first-party capability, and the reviewed browser import map no longer pins the earlier parser's six provider packages.
+
+The grammar keeps the earlier parser's acceptance rules, messages, emission order and blank-node creation order, and departs from it only where that parser lost or misstated data against the W3C grammar:
+- text that a comment or processing instruction interrupts is joined, not truncated to its last piece;
+- `xml:base` on a property element applies to that element's `rdf:resource`, `rdf:datatype` and `rdf:ID`;
+- a property element's `rdf:ID` reifies only that property's statement, not also its child node's type and attribute statements;
+- `its:version` is ignored on node elements as on property elements.
 
 ### SLICE-018 — First-party language tags (DEC-020)
 
