@@ -664,17 +664,17 @@ const createJsonLdProviderMaterials = () => {
 const createMaterialFacts = () => [
   ...createJsonLdProviderMaterials(),
   {
-    id: "n3-adapted-turtle-lexing",
+    id: "n3-adapted-turtle-syntax",
     relationship: "EMBEDDED_OR_COPIED",
-    name: "N3.js lexer patterns and base IRI rules",
+    name: "N3.js lexer patterns, base IRI rules and writer conventions",
     versionOrRevision: "n3 2.13.12",
     licenseAssessments: [
       licenseAssessment({
         scope:
-          "Token patterns, token shapes and chunk-boundary decisions adapted from the N3.js lexer, and N3.js's base IRI resolution rules",
+          "Token patterns, token shapes and chunk-boundary decisions adapted from the N3.js lexer, N3.js's base IRI resolution rules, and the escaping, abbreviation and grouping rules of the N3.js writer",
         declaredLicenseExpression: "MIT",
         licenseConclusionRationale:
-          "N3.js 2.13.12 is available under the MIT licence. Its copyright and permission notice is retained verbatim beside the adapted modules, which name it.",
+          "N3.js 2.13.12 is available under the MIT licence. Its copyright and permission notice is retained verbatim in internal/parsing/rdf/licenses/, and each adapted module names it.",
         distributionDisposition: "PACKED_UNDER_RECORDED_BASIS",
       }),
       licenseAssessment({
@@ -691,6 +691,7 @@ const createMaterialFacts = () => [
       evidenceFile("internal/parsing/rdf/licenses/n3-2.13.12-LICENSE"),
       evidenceFile("internal/parsing/rdf/turtleBaseIri.js"),
       evidenceFile("internal/parsing/rdf/turtleLexer.js"),
+      evidenceFile("internal/storage/turtle/turtleWriter.js"),
     ],
     treeEvidence: null,
     attributionText: [
@@ -701,7 +702,7 @@ const createMaterialFacts = () => [
     deployedApplicationScope: "REVIEW_REQUIRED_BY_CONSUMER",
     noticeDisposition: "ORIGINAL_COMPONENT_NOTICE_PACKED_WITH_ADAPTED_SOURCE",
     rationale:
-      "The Turtle-family lexer keeps the N3.js token stream so that the syntax adapter's token budgets and error positions do not change. The adapted expression is inventoried independently of the separately installed n3 package, which remains the Turtle writer.",
+      "The Turtle-family lexer keeps the N3.js token stream so that the syntax adapter's token budgets and error positions do not change, and the Turtle writer keeps N3.js's output so that stored documents do not change. The adapted expression is inventoried independently of the n3 package, which the parser and writer tests keep as their oracle.",
   },
   {
     id: "java-owlapi-datatype-constants",

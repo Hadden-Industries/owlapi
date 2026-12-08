@@ -14,12 +14,6 @@
   },
   "integrity": {
     "https://ga.jspm.io/npm:@hyperjump/uri@1.4.1/lib/index.js": "sha384-pwS2v55QLqKC3GgG/ePbXcU/1cjDCowvyR9+vXteLQED2AZbNPWpcSkRlHgxUbKd",
-    "https://ga.jspm.io/npm:@jspm/core@2.1.0/_/8HqGYODu.js": "sha384-q08Pni/b+OCntEe0R3Z853R456+wygGmtWaNLNXquQZUThgISW6MNkEWvRafesC/",
-    "https://ga.jspm.io/npm:@jspm/core@2.1.0/_/C7GZrc4O.js": "sha384-7BA1wTGX6TfnX1PVEYnKzX6AlyrTpyBK6+SCzPv/XcooYQix+LK8svULqStqIzsh",
-    "https://ga.jspm.io/npm:@jspm/core@2.1.0/nodelibs/browser/buffer.js": "sha384-U3TD1RLqK9oLHfATmMNq4eS89TD8PaoauwqwUBNNdXhrybKIiWe0jY94gMzMMq2m",
-    "https://ga.jspm.io/npm:@jspm/core@2.1.0/nodelibs/browser/events.js": "sha384-oJuCPTy3tYuL6UXjKATSz0lFZPUPUqbAhTpWo0Zzpe3w9GwXIArLFcZq4hdiBb55",
-    "https://ga.jspm.io/npm:@jspm/core@2.1.0/nodelibs/browser/process-production.js": "sha384-RczNf6etWrs3107k/tXiupYCN37E9wE9QYqJS1jj6RvdfQXA5Yy0DWBRU1zFpALV",
-    "https://ga.jspm.io/npm:@jspm/core@2.1.0/nodelibs/browser/string_decoder.js": "sha384-0+rK2DZsB67/S1pbN7SMI1A77DSNc5NXQ9CjNX6IAIKXGxZTtW3DlJ4ztgNMzbMX",
     "https://ga.jspm.io/npm:@rdfjs/data-model@2.1.2/Factory.js": "sha384-F5qsaeuXmadDMSYln1jjmUzAsbWQ6PRnn7A/1GtWk2hu300QghImF9yE+inKC/Qu",
     "https://ga.jspm.io/npm:@rdfjs/data-model@2.1.2/index.js": "sha384-PdY5xLv1gA9PCpV/2l6RKscFTTqOlAMzY/Fww0si0lfDw4V1TzijXIzRDSiC8Eqk",
     "https://ga.jspm.io/npm:@rdfjs/data-model@2.1.2/lib/BlankNode.js": "sha384-MctEJZaoQGS4Zbk0muISJs6z16WbuGvNY8EL6Bl7+Q7LbXEIaS/69WSGqib92Ra8",
@@ -33,13 +27,7 @@
     "https://ga.jspm.io/npm:@rdfjs/dataset@2.0.3/Factory.js": "sha384-6bGaca43WzNPE4XorYUh/28XWrbY2qTNBc/gA4Qm+o3ycOmtcI6gyZNBhIjM5mIU",
     "https://ga.jspm.io/npm:@rdfjs/dataset@2.0.3/index.js": "sha384-ClnU7PTCWA/4uIRCIlE/vmMQYqK5U8Zd4UD2Wc17B39XZCrnPi/iiHzi78TNPyc1",
     "https://ga.jspm.io/npm:@xmldom/xmldom@0.9.12/_/CozkaO3j.js": "sha384-3ycwUvXgJaQEzycdKG8a91fdL3K7nsZDtp1TAmk3UuKXm9VbYlsVg6cP+j5q2ZjP",
-    "https://ga.jspm.io/npm:@xmldom/xmldom@0.9.12/lib/index.js": "sha384-Jpjk1PY288vmALombHgnjxbIu+t8gorPnAgtRzZMhM43TkiMzWuvLGL+mwTdGJoB",
-    "https://ga.jspm.io/npm:abort-controller@3.0.0/browser.js": "sha384-42r2MtlcUqWx5mX34lz4CSuIILzGox/SC/g2XMZA3ZYqov2dD+17+YocUn5n2sgB",
-    "https://ga.jspm.io/npm:n3@2.13.12/src/index.js": "sha384-c7YaY9nJBPwX+0TeoXyqCaSiAyCfRkBTYBOK8ScYFmoKAKO/walRXU0Wro/4TSBw",
-    "https://ga.jspm.io/npm:readable-stream@4.8.0/_/BUPcGwiA.js": "sha384-RkXfah6MYW0ROS5G4Ku4O2+cZ6C3QSZwpfQhoH3Bb4vIRfZdfRyPELbZhXADGzXr",
-    "https://ga.jspm.io/npm:readable-stream@4.8.0/_/BeZP-Iis.js": "sha384-CmoIxWrW1yKujNxZOteWJDidTSg6TgHjMV5JWBzImHG8EEwgNK+3BdeU9czNFVlR",
-    "https://ga.jspm.io/npm:readable-stream@4.8.0/_/C-twNby5.js": "sha384-2geZNQsxyf/z4TkcCAGJ/3suivxDMynAdwU84CQbJvvnb9PMdFmEyiegHCqCO548",
-    "https://ga.jspm.io/npm:readable-stream@4.8.0/lib/ours/browser.js": "sha384-MI3kfFD3OLnlfXEHcxgIaz7R3ZUCJt8mKzmOADp9Rz0gUSn4z+Jq+T+4Yu/OD2ZU"
+    "https://ga.jspm.io/npm:@xmldom/xmldom@0.9.12/lib/index.js": "sha384-Jpjk1PY288vmALombHgnjxbIu+t8gorPnAgtRzZMhM43TkiMzWuvLGL+mwTdGJoB"
   },
   "scopes": {
     "./package/owlapi/": {
@@ -47,16 +35,7 @@
       "@rdfjs/data-model": "https://ga.jspm.io/npm:@rdfjs/data-model@2.1.2/index.js",
       "@rdfjs/data-model/Factory.js": "https://ga.jspm.io/npm:@rdfjs/data-model@2.1.2/Factory.js",
       "@rdfjs/dataset": "https://ga.jspm.io/npm:@rdfjs/dataset@2.0.3/index.js",
-      "@xmldom/xmldom": "https://ga.jspm.io/npm:@xmldom/xmldom@0.9.12/lib/index.js",
-      "n3": "https://ga.jspm.io/npm:n3@2.13.12/src/index.js"
-    },
-    "https://ga.jspm.io/": {
-      "abort-controller": "https://ga.jspm.io/npm:abort-controller@3.0.0/browser.js",
-      "buffer": "https://ga.jspm.io/npm:@jspm/core@2.1.0/nodelibs/browser/buffer.js",
-      "events": "https://ga.jspm.io/npm:@jspm/core@2.1.0/nodelibs/browser/events.js",
-      "process": "https://ga.jspm.io/npm:@jspm/core@2.1.0/nodelibs/browser/process-production.js",
-      "readable-stream": "https://ga.jspm.io/npm:readable-stream@4.8.0/lib/ours/browser.js",
-      "string_decoder": "https://ga.jspm.io/npm:@jspm/core@2.1.0/nodelibs/browser/string_decoder.js"
+      "@xmldom/xmldom": "https://ga.jspm.io/npm:@xmldom/xmldom@0.9.12/lib/index.js"
     }
   }
 }

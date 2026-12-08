@@ -25,7 +25,7 @@
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
     "digestAlgorithm": "sha256-sorted-json-v1",
-    "factsSha256": "76ca1e83b31e6bc2d9d7ec238ce88ecc00fa0a228e3a2aa8e1914e0c4827494e",
+    "factsSha256": "9d45fc1ee93bd4b8816b835ded3dc0d5cbde06935c1cffc93d99ef180bfd506e",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
@@ -42526,16 +42526,16 @@
       "rationale": "Development tooling is isolated from the published JavaScript runtime; native locked setup/checks qualify the selected Python graphs, while this record binds the exact retained inputs and terms."
     },
     {
-      "id": "n3-adapted-turtle-lexing",
+      "id": "n3-adapted-turtle-syntax",
       "relationship": "EMBEDDED_OR_COPIED",
-      "name": "N3.js lexer patterns and base IRI rules",
+      "name": "N3.js lexer patterns, base IRI rules and writer conventions",
       "versionOrRevision": "n3 2.13.12",
       "licenseAssessments": [
         {
-          "scope": "Token patterns, token shapes and chunk-boundary decisions adapted from the N3.js lexer, and N3.js's base IRI resolution rules",
+          "scope": "Token patterns, token shapes and chunk-boundary decisions adapted from the N3.js lexer, N3.js's base IRI resolution rules, and the escaping, abbreviation and grouping rules of the N3.js writer",
           "declaredLicenseExpression": "MIT",
           "concludedLicenseExpression": "MIT",
-          "licenseConclusionRationale": "N3.js 2.13.12 is available under the MIT licence. Its copyright and permission notice is retained verbatim beside the adapted modules, which name it.",
+          "licenseConclusionRationale": "N3.js 2.13.12 is available under the MIT licence. Its copyright and permission notice is retained verbatim in internal/parsing/rdf/licenses/, and each adapted module names it.",
           "distributionDisposition": "PACKED_UNDER_RECORDED_BASIS"
         },
         {
@@ -42559,6 +42559,10 @@
         {
           "path": "internal/parsing/rdf/turtleLexer.js",
           "sha256": "0b8e3e4147fd75c19b61cf27bd5c8f1d0c48efb51dc9266620a62942b2d1db5e"
+        },
+        {
+          "path": "internal/storage/turtle/turtleWriter.js",
+          "sha256": "acfc6ccd94c4f715545c5b10ec3a49926c511825d7c740f3abc523bea7510b1b"
         }
       ],
       "treeEvidence": null,
@@ -42569,7 +42573,7 @@
       "packageTarballScope": true,
       "deployedApplicationScope": "REVIEW_REQUIRED_BY_CONSUMER",
       "noticeDisposition": "ORIGINAL_COMPONENT_NOTICE_PACKED_WITH_ADAPTED_SOURCE",
-      "rationale": "The Turtle-family lexer keeps the N3.js token stream so that the syntax adapter's token budgets and error positions do not change. The adapted expression is inventoried independently of the separately installed n3 package, which remains the Turtle writer."
+      "rationale": "The Turtle-family lexer keeps the N3.js token stream so that the syntax adapter's token budgets and error positions do not change, and the Turtle writer keeps N3.js's output so that stored documents do not change. The adapted expression is inventoried independently of the n3 package, which the parser and writer tests keep as their oracle."
     },
     {
       "id": "scancode-development-source-build",

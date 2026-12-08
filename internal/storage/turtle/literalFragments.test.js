@@ -1,14 +1,16 @@
 import { expect, test } from "@jest/globals";
-import { Writer } from "n3";
+import { Writer as N3Writer } from "n3";
 import { rdfDataFactory as data } from "../../rdfjs/environment.js";
 import { XSD_NAMESPACE } from "../../rdfjs/vocabulary.js";
 import {
   canFragmentTurtleLiteral,
   prepareTurtleLiteral,
 } from "./literalFragments.js";
+import { TurtleWriter } from "./turtleWriter.js";
 
-function writer(chunks) {
-  return new Writer(
+/** N3.js 2.13.12's Turtle writer, the oracle, with its output collected. */
+function oracle(chunks) {
+  return new N3Writer(
     {
       write(text, _encoding, done) {
         chunks.push(text);
@@ -24,13 +26,12 @@ function writer(chunks) {
 }
 
 test.each([true, false])(
-  "matches N3 for long quoted values and neighboring native quads (line mode %s)",
+  "matches N3.js for long quoted values and neighboring quads (line mode %s)",
   (line) => {
     const expected = [],
-      actual = [],
-      pending = [];
-    const oracle = writer(expected),
-      candidate = writer(pending);
+      actual = [];
+    const writer = oracle(expected),
+      candidate = new TurtleWriter();
     const long = 'x\\"🦉\r\n\t\u0000\u0019é'.repeat(2200);
     const s = data.namedNode("urn:subject"),
       p = data.namedNode("urn:predicate"),
@@ -55,19 +56,18 @@ test.each([true, false])(
     for (const quad of rows) {
       if (line)
         expected.push(
-          oracle.quadToString(
+          writer.quadToString(
             quad.subject,
             quad.predicate,
             quad.object,
             quad.graph,
           ),
         );
-      else oracle.addQuad(quad);
+      else writer.addQuad(quad);
       if (quad.object.value === long) {
         expect(canFragmentTurtleLiteral(quad.object)).toBe(true);
         const make = prepareTurtleLiteral(
           candidate,
-          pending,
           quad,
           quad.subject,
           line,
@@ -78,28 +78,39 @@ test.each([true, false])(
         expect(
           Math.max(...parts.map((part) => part.length)),
         ).toBeLessThanOrEqual(65_536);
-        actual.push(...pending, ...parts);
+        expect([...make()]).toEqual(parts);
+        actual.push(...parts);
       } else if (line)
+        actual.push(candidate.line(quad.subject, quad.predicate, quad.object));
+      else
         actual.push(
-          candidate.quadToString(
-            quad.subject,
-            quad.predicate,
-            quad.object,
-            quad.graph,
-          ),
+          candidate.statement(quad.subject, quad.predicate, quad.object),
         );
-      else {
-        candidate.addQuad(quad);
-        actual.push(...pending);
-      }
-      pending.length = 0;
     }
-    oracle.end();
-    candidate.end();
-    actual.push(...pending);
+    writer.end();
+    actual.push(candidate.end());
     expect(actual.join("")).toBe(expected.join(""));
   },
 );
+
+test("writes the explicit string datatype when it is forced", () => {
+  const candidate = new TurtleWriter();
+  const s = data.namedNode("urn:s"),
+    p = data.namedNode("urn:p");
+  const value = "v".repeat(9000);
+  const parts = [
+    ...prepareTurtleLiteral(
+      candidate,
+      data.quad(s, p, data.literal(value)),
+      s,
+      true,
+      true,
+    )(),
+  ];
+  expect(parts.join("")).toBe(
+    `<urn:s> <urn:p> "${value}"^^<${XSD_NAMESPACE}string> .\n`,
+  );
+});
 
 test("delegates potentially abbreviated numeric lexical forms in their entirety", () => {
   const s = data.namedNode("urn:s"),
@@ -108,12 +119,8 @@ test("delegates potentially abbreviated numeric lexical forms in their entirety"
   const value = "7".repeat(20_000) + ".5";
   const whole = data.literal(value, type),
     prefix = data.literal(value.slice(0, -2), type);
-  const native = writer([]);
+  const candidate = new TurtleWriter();
   expect(canFragmentTurtleLiteral(whole)).toBe(false);
-  expect(native.quadToString(s, p, whole)).toBe(
-    "<urn:s> <urn:p> " + value + " .\n",
-  );
-  expect(native.quadToString(s, p, prefix)).toContain(
-    '"^^<' + type.value + ">",
-  );
+  expect(candidate.line(s, p, whole)).toBe("<urn:s> <urn:p> " + value + " .\n");
+  expect(candidate.line(s, p, prefix)).toContain('"^^<' + type.value + ">");
 });

@@ -1,9 +1,9 @@
 import { expect, jest, test } from "@jest/globals";
-import { Writer } from "n3";
 import { resolveOntologyBehaviorDefinition } from "../behavior/ontologyBehaviorContext.js";
 import { readOntologySnapshot } from "../../model/owlOntology.js";
 import { readOntologyWriterConfiguration } from "../../model/owlOntologyWriterConfiguration.js";
 import { turtleStorer } from "./turtle/turtleStorer.js";
+import { TurtleWriter } from "./turtle/turtleWriter.js";
 import {
   AddOntologyAnnotation,
   IRI,
@@ -49,7 +49,7 @@ test("a rejected large Turtle quad retains the previous chunk boundary", async (
 });
 
 test.each(["java-owlapi-5.5.1", "normative-v1"])(
-  "%s sends only bounded quoted literal fragments to N3 across grouping boundaries",
+  "%s sends only bounded quoted literal fragments to the writer across grouping boundaries",
   async (behaviorProfileId) => {
     const manager = OWLManager.createOWLOntologyManager({ behaviorProfileId });
     const f = manager.getOWLDataFactory();
@@ -62,22 +62,9 @@ test.each(["java-owlapi-5.5.1", "normative-v1"])(
       f.getOWLLiteral(lexical, "en"),
     );
     manager.applyChange(new AddOntologyAnnotation(ontology, a));
-    const sizes = [];
-    const nativeLine = Writer.prototype.quadToString,
-      nativeAdd = Writer.prototype.addQuad;
-    const line = jest
-      .spyOn(Writer.prototype, "quadToString")
-      .mockImplementation(function (...args) {
-        if (args[2].termType === "Literal") sizes.push(args[2].value.length);
-        return nativeLine.apply(this, args);
-      });
-    const add = jest
-      .spyOn(Writer.prototype, "addQuad")
-      .mockImplementation(function (...args) {
-        const object = args[2] ?? args[0].object;
-        if (object.termType === "Literal") sizes.push(object.value.length);
-        return nativeAdd.apply(this, args);
-      });
+    const [statement, line, quoted] = ["statement", "line", "quotedText"].map(
+      (method) => jest.spyOn(TurtleWriter.prototype, method),
+    );
     try {
       const chunks = [];
       await manager.saveOntology(
@@ -87,7 +74,14 @@ test.each(["java-owlapi-5.5.1", "normative-v1"])(
           for await (const part of parts) chunks.push(part);
         }),
       );
-      expect(sizes.length).toBeGreaterThan(0);
+      const sizes = [
+        ...[...statement.mock.calls, ...line.mock.calls]
+          .map(([, , object]) => object)
+          .filter(({ termType }) => termType === "Literal")
+          .map(({ value }) => value.length),
+        ...quoted.mock.calls.map(([text]) => text.length),
+      ];
+      expect(quoted).toHaveBeenCalled();
       expect(Math.max(...sizes)).toBeLessThanOrEqual(8192);
       const reload = OWLManager.createOWLOntologyManager({ behaviorProfileId });
       const copied = await reload.loadOntologyFromOntologyDocument(
@@ -97,8 +91,7 @@ test.each(["java-owlapi-5.5.1", "normative-v1"])(
       );
       expect([...copied.getAnnotations()][0].value.lexicalForm).toBe(lexical);
     } finally {
-      add.mockRestore();
-      line.mockRestore();
+      for (const spy of [statement, line, quoted]) spy.mockRestore();
     }
   },
 );

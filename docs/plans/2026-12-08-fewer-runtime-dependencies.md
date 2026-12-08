@@ -12,7 +12,8 @@ SLICE-018 is implemented: `bcp-47` and its local patch left the package, the pro
 SLICE-019 is implemented: `iconv-lite` left the runtime, the production closure fell from 23 to 21 package locations, and `npm audit --omit=dev` counts 22 packages with no vulnerabilities.
 SLICE-020 is implemented: `lzma-native` left the package and the consumer floor rose to Node 22.2.0; the production closure fell from 21 to 15 package locations, and `npm audit --omit=dev` counts 16 packages with no vulnerabilities.
 SLICE-021 is implemented: first-party code parses Turtle, TriG, N-Triples and N-Quads, and `n3` remains a runtime dependency only as the Turtle writer, so the production closure is unchanged.
-The Turtle writer is the next candidate; the other later candidates are not started.
+SLICE-022 is implemented: a first-party Turtle writer replaced N3.js's, so the runtime no longer loads `n3`.
+The other later candidates are not started.
 
 ## Inventory at `b3f00ac3`
 
@@ -79,6 +80,15 @@ They keep the token stream, quad order, blank-node labels and error messages of 
 The lexer's token patterns and chunk-boundary decisions, and the base IRI rules, are adapted from N3.js, which is available under the MIT licence; they are recorded as governed derived material, and its notice is retained beside them.
 The grammar is written from the W3C grammars, and where N3.js did not follow them, the parser follows the grammars, as SLICE-021 lists.
 `n3` stays a runtime dependency for the Turtle writer until that is replaced.
+
+### DEC-024 — Write Turtle with a first-party writer that keeps N3.js's output
+
+The owner asked on 9 December 2026 to continue replacing `n3` after SLICE-021.
+The Turtle storer writes only unprefixed triples in the default graph, grouped or one per line, so a short writer covers what it uses of N3.js.
+The writer keeps the escaping, numeric and boolean abbreviations, grouping and line form of the N3.js 2.13.12 writer, so stored Turtle keeps its bytes.
+Those rules are adapted from N3.js and recorded with the lexer as governed derived material under the same retained notice.
+The storer loads the writer on first use, as it loaded `n3`, so the initial browser bundle does not grow.
+`n3` then leaves the runtime and stays a development dependency, as the oracle of the parser and writer tests and of the offline W3C fixture generators.
 
 ## Slices
 
@@ -177,11 +187,26 @@ The parser departs from N3.js only where N3.js did not follow the RDF 1.2 gramma
 No local document is affected.
 The five RDF 1.2 TriG reifier and annotation evaluation cases that were excluded for an N3.js gap pass with both parsers, and a following commit made them required, so all 418 TriG cases are.
 That commit also gave the conformance fixture generators the repository's json-quality limits, without which the shared classification manifest no longer formatted.
-`n3` stays a runtime dependency for the Turtle storer, and the parser's tests keep it as their oracle.
+`n3` stayed a runtime dependency for the Turtle storer until SLICE-022, and the parser's tests keep it as their oracle.
+
+### SLICE-022 — First-party Turtle writer (DEC-024)
+
+Proof: a differential against N3.js's writer over every UTF-16 code unit, generated numeric lexical forms and random grouped statement sequences; the storer, literal-fragment and output-limit suites; saved documents compared byte for byte with a location-matched copy of `40941bcb` over the local corpus under both profiles and every writer option; and save timing in alternating fresh workers.
+
+Result: `internal/storage/turtle/turtleWriter.js` writes what the storer used of N3.js's writer, and long literals now take their statement head, escaping and suffix from it instead of probing N3.js's writer with empty literals.
+The differential matched N3.js for all 65,536 UTF-16 code units in literals and IRIs, 20,000 generated lexical forms under the four abbreviated datatypes, and 2,000 random grouped documents.
+The storer then saved 365 local documents: the ontology files of this repository and of the UO repository, and two synthetic documents with long literals and anonymous individuals.
+All 2,365 outputs, 271 million characters, matched the earlier storer byte for byte: 1,444 single-line outputs under the Java profile with each of four writer options, and 921 grouped outputs under the normative profile with strict and compatible parsing.
+Both trees refused the same loads and saves with the same messages.
+Saving took 1.012 (0.993–1.042) of the earlier time for the generated benchmark ontology and 1.001 (0.944–1.048) for the OntoBench ontology under the Java profile, and 0.952 (0.890–0.977) for the generated ontology under the normative profile, in 16 alternating fresh-worker blocks each.
+A first version that scanned for escapes in JavaScript was 3.5% slower under the Java profile; the native pre-check that N3.js also uses recovered it.
+The storer loads the writer on first use, and the writer imports nothing, so the initial browser graph keeps its three chunks and is 503 minified bytes smaller.
+The writer's lazy chunk is 2,378 minified and 1,149 gzip bytes, where N3.js's writer took 13,070 and 4,554, and the bundle no longer contains `n3`.
+The reviewed browser import map no longer pins `n3`, `readable-stream`, `abort-controller` or jspm's `buffer`, `events`, `process` and `string_decoder` polyfills: 13 pinned files and the jspm.io scope left it.
+A release candidate built from this tree passed its installed-consumer checks, and browser-consumer preparation generated the same import map through jspm.io.
 
 ### Later candidates
 
-- `n3`: a first-party Turtle writer would leave `n3` only as a development oracle; together with SLICE-017 it releases the shared polyfills.
 - `@hyperjump/uri`, `@rdfjs/data-model`, `@rdfjs/dataset` and `@xmldom/xmldom`: small first-party replacements once their call sites are mapped.
 
 ## Evidence and reversal

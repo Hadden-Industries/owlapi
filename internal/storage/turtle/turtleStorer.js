@@ -32,7 +32,7 @@ import {
   verifyScopedSwrlRdfStorage,
 } from "../rdfStorage.js";
 
-/** Exact Turtle through the locked native N3 writer and shared lossless gate. */
+/** Exact Turtle through the first-party writer and shared lossless gate. */
 async function prepareTurtle(
   snapshot,
   format,
@@ -62,7 +62,9 @@ async function prepareTurtle(
       behaviorProfileDefinition.behaviorProfileId,
       swrlImportContext,
     );
-  const { Writer } = await import("n3");
+  // Load the writer on first use, which keeps it out of the initial browser
+  // bundle.
+  const { TurtleWriter } = await import("./turtleWriter.js");
   const subjectSections = new Map();
   const anonymousIndividuals = readAnonymousIndividualRdfNodes(dataset);
   const blankOccurrences = new Map();
@@ -118,22 +120,9 @@ async function prepareTurtle(
         });
       return chunk;
     };
-    // The provider writes synchronously to this sink. Drain its fragments
-    // after every quad so backpressure never retains another document copy.
-    const chunks = [];
-    const writer = new Writer(
-      {
-        write(chunk, _encoding, done) {
-          chunks.push(chunk);
-          done?.();
-          return true;
-        },
-        end(done) {
-          done?.();
-        },
-      },
-      { format: "text/turtle" },
-    );
+    // Each statement is yielded as the writer produces it, so backpressure
+    // never retains another document copy.
+    const writer = new TurtleWriter();
     for (const [section, quads] of sections()) {
       if (section && writerContext.banners)
         yield admitted(
@@ -148,28 +137,24 @@ async function prepareTurtle(
         if (canFragmentTurtleLiteral(quad.object)) {
           const parts = prepareTurtleLiteral(
             writer,
-            chunks,
             quad,
             line ? renderTerm(writer, quad.subject) : quad.subject,
             line,
             forceXsdString,
           );
-          for (const chunk of chunks) yield admitted(chunk);
-          chunks.length = 0;
           // A finite limit used to reject the entire quad before it reached
           // the sink. Preflight the same bytes using bounded pieces.
           if (documentStoragePolicy.maxOutputBytes !== Infinity)
             for (const chunk of parts()) admitted(chunk);
           yield* parts();
         } else if (line) {
-          // The public provider method owns RDF term escaping. A default-graph
-          // quad ends with its object and the fixed " .\n" delimiter, so adding
-          // the explicit string datatype cannot rewrite a literal's contents.
-          const line = writer.quadToString(
+          // The writer owns RDF term escaping. A line ends with its object and
+          // the fixed " .\n" delimiter, so adding the explicit string datatype
+          // cannot rewrite a literal's contents.
+          const line = writer.line(
             renderTerm(writer, quad.subject),
             quad.predicate,
             renderTerm(writer, quad.object),
-            quad.graph,
           );
           yield admitted(
             forceXsdString &&
@@ -178,17 +163,14 @@ async function prepareTurtle(
               ? `${line.slice(0, -3)}^^<${XSD_NAMESPACE}string> .\n`
               : line,
           );
-        } else {
-          writer.addQuad(quad);
-          for (const chunk of chunks) yield admitted(chunk);
-          chunks.length = 0;
-        }
+        } else
+          yield admitted(
+            writer.statement(quad.subject, quad.predicate, quad.object),
+          );
       }
     }
-    writer.end((error) => {
-      if (error) throw error;
-    });
-    for (const chunk of chunks) yield admitted(chunk);
+    const end = writer.end();
+    if (end) yield admitted(end);
   }
   if (!documentStoragePolicy.requiresLosslessRdfRoundTrip) return fragments;
   const parsed = await createTurtleSyntaxAdapter().parse(

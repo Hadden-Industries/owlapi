@@ -2253,11 +2253,11 @@ the context-count and RDF emission controls. The versioned manifest records
 the patch, original input digests, bundled components and output identity.
 Neither this NOTICE nor the package licence replaces those upstream terms.
 
-The Turtle-family lexer and its base IRI rules, in internal/parsing/rdf/,
-are adapted from N3.js 2.13.12, which is available under the MIT licence.
-Its copyright and permission notice is retained verbatim in
-internal/parsing/rdf/licenses/n3-2.13.12-LICENSE, and neither this NOTICE nor
-the package licence replaces those terms.
+The Turtle-family lexer and its base IRI rules, in internal/parsing/rdf/, and
+the Turtle writer, in internal/storage/turtle/, are adapted from N3.js 2.13.12,
+which is available under the MIT licence. Its copyright and permission notice
+is retained verbatim in internal/parsing/rdf/licenses/n3-2.13.12-LICENSE, and
+neither this NOTICE nor the package licence replaces those terms.
 `);
 
     for (const requiredText of [
@@ -2704,7 +2704,7 @@ the package licence replaces those terms.
       "jsonld-provider-setimmediate",
       "jsonld-provider-yallist",
       "markdown-quality-retained-native-attribution",
-      "n3-adapted-turtle-lexing",
+      "n3-adapted-turtle-syntax",
       "scancode-development-source-build",
       "shared-markdown-quality-development-tool",
       "uv-development-bootstrap",
@@ -2750,7 +2750,7 @@ the package licence replaces those terms.
     expect(
       materialsById.get("java-owlapi-reference-fixtures").licenseAssessments,
     ).toHaveLength(2);
-    expect(materialsById.get("n3-adapted-turtle-lexing")).toMatchObject({
+    expect(materialsById.get("n3-adapted-turtle-syntax")).toMatchObject({
       relationship: "EMBEDDED_OR_COPIED",
       packageTarballScope: true,
       licenseAssessments: [

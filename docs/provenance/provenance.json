@@ -57,7 +57,8 @@
     "LANGUAGE-TAG-FIRST-PARTY-2026-12-08": "Owner instruction on 8 December 2026 to look through third-party code for faster ontology loading, allowing rewritten modules and fewer runtime dependencies, under DEC-020 of docs/plans/2026-12-08-fewer-runtime-dependencies.md.",
     "JSONLD-RESPONSE-DECODING-2026-12-08": "Owner instruction on 8 December 2026 to look through third-party code for faster ontology loading, allowing rewritten modules and fewer runtime dependencies, under DEC-021 of docs/plans/2026-12-08-fewer-runtime-dependencies.md.",
     "NODE-XZ-2026-12-08": "Owner instruction on 8 December 2026 to remove lzma-native and raise the Node floor to 22.2: Node's zlib.crc32 replaces its CRC32 and a project-authored decoder replaces its XZ decoding, under DEC-022 of docs/plans/2026-12-08-fewer-runtime-dependencies.md.",
-    "TURTLE-FAMILY-FIRST-PARTY-PARSER-2026-12-08": "Owner instructions on 8 December 2026 to build a first-party Turtle and TriG parser and to integrate it as the default Turtle-family parser, under DEC-023 of docs/plans/2026-12-08-fewer-runtime-dependencies.md."
+    "TURTLE-FAMILY-FIRST-PARTY-PARSER-2026-12-08": "Owner instructions on 8 December 2026 to build a first-party Turtle and TriG parser and to integrate it as the default Turtle-family parser, under DEC-023 of docs/plans/2026-12-08-fewer-runtime-dependencies.md.",
+    "TURTLE-FIRST-PARTY-WRITER-2026-12-09": "Owner instruction on 9 December 2026 to continue replacing n3 with first-party code after the Turtle-family parser, under DEC-024 of docs/plans/2026-12-08-fewer-runtime-dependencies.md."
   },
   "provenanceCategories": {
     "A_PROJECT_ORIGINAL": "Project-authored implementation with no identified upstream-derived semantic implementation",
@@ -4633,9 +4634,7 @@
         "util/owlapi-reference/fixtures/rc2/",
         "internal/storage/streamingStorers.test.js"
       ],
-      "thirdPartyDependencies": [
-        "n3"
-      ],
+      "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "not-applicable",
       "decisionRef": "RC2-JAVA-PARITY-2026-10-09",
       "recordedOn": "2026-10-09",
@@ -4657,8 +4656,54 @@
           ],
           "decisionRef": "JAVA-BEHAVIOR-2026-10-13",
           "recordedOn": "2026-10-14"
+        },
+        {
+          "phase": 25,
+          "scope": "Write Turtle with the first-party writer instead of N3.js's, keeping the same bytes in the grouped and single-line forms.",
+          "normativePublicSources": [
+            "https://www.w3.org/TR/rdf12-turtle/",
+            "docs/plans/2026-12-08-fewer-runtime-dependencies.md"
+          ],
+          "compatibilityReferences": [
+            "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json"
+          ],
+          "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+          "focusedEvidence": [
+            "internal/storage/turtle/turtleWriter.test.js",
+            "internal/storage/turtle/literalFragments.test.js",
+            "internal/storage/streamingStorers.test.js"
+          ],
+          "decisionRef": "TURTLE-FIRST-PARTY-WRITER-2026-12-09",
+          "recordedOn": "2026-12-09"
         }
       ]
+    },
+    {
+      "id": "INTERNAL-STORAGE-TURTLE-WRITER",
+      "path": "internal/storage/turtle/turtleWriter.js",
+      "phase": 25,
+      "scope": "Write unprefixed default-graph Turtle statements, grouped or one per line, with N3.js's escaping, numeric and boolean abbreviations and grouping, so that stored documents keep their bytes.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "F_GOVERNED_DERIVED_MATERIAL",
+      "normativePublicSources": [
+        "https://www.w3.org/TR/rdf12-turtle/",
+        "https://rdf.js.org/data-model-spec/"
+      ],
+      "compatibilityReferences": [
+        "docs/plans/2026-12-08-fewer-runtime-dependencies.md",
+        "docs/provenance/third-party-material.json"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/storage/turtle/turtleWriter.test.js",
+        "internal/storage/turtle/literalFragments.test.js",
+        "internal/storage/streamingStorers.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "TURTLE-FIRST-PARTY-WRITER-2026-12-09",
+      "recordedOn": "2026-12-09",
+      "origin": "Adapted from the writer of N3.js 2.13.12 (MIT), whose escaping, abbreviations, grouping and single-line form it keeps; the N3.js notice is retained in internal/parsing/rdf/licenses/n3-2.13.12-LICENSE."
     },
     {
       "id": "RC2-MANCHESTERSYNTAX-RENDERER-MANCHESTEROWLSYNTAXOWLOBJECTRENDERERIMPL",
@@ -6907,13 +6952,30 @@
         "internal/storage/turtle/literalFragments.test.js",
         "internal/storage/streamingStorers.test.js"
       ],
-      "thirdPartyDependencies": [
-        "n3 for Turtle lexical rendering through the active writer",
-        "@rdfjs/data-model through internal/rdfjs/environment.js"
-      ],
+      "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "not-applicable",
       "decisionRef": "JAVA-PEAK-MEMORY-AND-STREAM-IO-2026-11-24",
-      "recordedOn": "2026-11-24"
+      "recordedOn": "2026-11-24",
+      "laterPhaseChanges": [
+        {
+          "phase": 25,
+          "scope": "Take the statement head, the escaping of each bounded slice and the language or datatype suffix from the first-party writer, instead of probing N3.js's writer with empty literals.",
+          "normativePublicSources": [
+            "https://www.w3.org/TR/rdf12-turtle/",
+            "docs/plans/2026-12-08-fewer-runtime-dependencies.md"
+          ],
+          "compatibilityReferences": [
+            "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json"
+          ],
+          "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+          "focusedEvidence": [
+            "internal/storage/turtle/literalFragments.test.js",
+            "internal/storage/streamingStorers.test.js"
+          ],
+          "decisionRef": "TURTLE-FIRST-PARTY-WRITER-2026-12-09",
+          "recordedOn": "2026-12-09"
+        }
+      ]
     },
     {
       "id": "INTERNAL-STORAGE-UTF8CHUNK-WRITER",
