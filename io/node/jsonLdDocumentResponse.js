@@ -1,7 +1,7 @@
-import iconv from "iconv-lite";
 import processor from "../../internal/parsing/jsonld/provider/jsonld.js";
 import { JavaJsonStructureReader } from "../../internal/parsing/jsonld/javaJsonStructure.js";
 import { DocumentLoadError, ResourceLimitError } from "../errors.js";
+import { decodeUnicode, unicodeDecoder } from "./unicodeDecoder.js";
 
 const contextRelation = "http://www.w3.org/ns/json-ld#context";
 const mediaType = (header) => header?.split(";", 1)[0].trim().toLowerCase();
@@ -47,8 +47,9 @@ export function jsonLdAlternateDocument(response, documentUrl) {
 }
 
 // JSON-P detects these Unicode encodings from bytes, independently of the HTTP
-// charset parameter. iconv-lite owns decoding, BOM removal and replacement of
-// malformed sequences; this selection is the only provider-specific control.
+// charset parameter. unicodeDecoder.js owns decoding, BOM removal and
+// replacement of malformed sequences; this selection is the only
+// provider-specific control.
 const jsonEncoding = (prefix) => {
   if (prefix.length >= 4) {
     if (
@@ -92,7 +93,7 @@ export async function readJavaJsonDocument(
     if (!decoder) {
       prefix = Buffer.concat([prefix, chunk]);
       if (prefix.length < 4) continue;
-      decoder = iconv.getDecoder(jsonEncoding(prefix));
+      decoder = unicodeDecoder(jsonEncoding(prefix));
       chunk = prefix;
     }
     const document = reader.append(decoder.write(chunk));
@@ -100,6 +101,6 @@ export async function readJavaJsonDocument(
   }
   const finalText = decoder
     ? decoder.end()
-    : iconv.decode(prefix, jsonEncoding(prefix));
+    : decodeUnicode(prefix, jsonEncoding(prefix));
   return JSON.stringify(reader.append(finalText ?? "") ?? reader.finish());
 }

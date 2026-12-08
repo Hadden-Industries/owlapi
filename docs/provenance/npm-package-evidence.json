@@ -61959,7 +61959,7 @@
   },
   "lockfile": {
     "path": "package-lock.json",
-    "sha256": "eadc798498c1c4fa13e4a352da533abc85326bd46ccb10f10ea9ab7406cdb733",
+    "sha256": "926f1fa5bad27db1648a57fa5e6256d298a8f4c58942104484fb6d9468dfc989",
     "version": 4
   },
   "occurrences": [
@@ -66633,8 +66633,8 @@
       "artifactId": "e4f9817a044f6e9e854e27db85815a704404fbb4994c51d59191b272e68cf0fe",
       "dependencyName": "iconv-lite",
       "dependencyPath": "node_modules/iconv-lite",
-      "development": false,
-      "optional": false,
+      "development": true,
+      "optional": true,
       "platformSelectors": {
         "cpu": [],
         "libc": [],
@@ -69690,8 +69690,8 @@
       "artifactId": "45cbed684c8f6b18284acf5d9d26f557a04b2f1358f932f6cddf4c69012cd188",
       "dependencyName": "safer-buffer",
       "dependencyPath": "node_modules/safer-buffer",
-      "development": false,
-      "optional": false,
+      "development": true,
+      "optional": true,
       "platformSelectors": {
         "cpu": [],
         "libc": [],

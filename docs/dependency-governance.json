@@ -8,7 +8,7 @@
   "recordedOn": "2026-12-08",
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
-    "factsSha256": "285ac53867712392e3c152f7084407171869cb9f977ad77ced44e4ca07017777",
+    "factsSha256": "3c5b3ea279d080301d027602ad22bfd79afcae31433d9d162d2a49509d39cd81",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
@@ -19,7 +19,7 @@
     "performedOn": "2026-12-08",
     "command": "npm audit --omit=dev --json",
     "npmVersion": "12.2.3",
-    "productionPackageCount": 24,
+    "productionPackageCount": 22,
     "vulnerabilityCounts": {
       "info": 0,
       "low": 0,
@@ -400,52 +400,6 @@
       "declaredLicenseExpression": "MIT",
       "noticeAction": "Retain authenticated npm license evidence in the dependency corpus. The package is installed separately and retains its own notices.",
       "adapterBoundary": "io/node/documentBytes.js"
-    },
-    {
-      "name": "iconv-lite",
-      "version": "0.7.3",
-      "role": "Incremental UTF-8/16/32 decoding for Java JSON documents",
-      "standardsGrounding": [
-        "RFC 8259 JSON Unicode encoding",
-        "Jakarta JSON-P Unicode byte detection used by Hasmac 0.9.0"
-      ],
-      "conformanceEvidence": [
-        "io/node/nodeDocumentLoader.test.js",
-        "docs/compatibility/profiles/java-owlapi-5.5.1/central-observations.json"
-      ],
-      "releaseAuthority": "ashtuchkin/iconv-lite maintainers",
-      "maintenanceStatus": "Selected maintained decoding owns BOM removal and malformed-sequence replacement. The adapter selects the native detected encoding independently of HTTP charset; no new JSON grammar is implemented.",
-      "runtimeDependencies": [
-        "safer-buffer"
-      ],
-      "networkBehavior": "No ambient acquisition; the explicit Node adapter authorizes actual resources before providing bytes to the decoder.",
-      "browserCost": {
-        "disposition": "NODE_ONLY_EXCLUDED",
-        "initialStaticClosureIncluded": false,
-        "measurementReference": "scripts/reference-import-map.test.js and the browser package-entry import graph; exact installed qualification remains separately recorded.",
-        "minifiedBytes": null,
-        "gzipBytes": null,
-        "fileCount": null,
-        "comparisonContext": "This decoder is reachable only through the explicit io/node export."
-      },
-      "securityDisposition": {
-        "assessedOn": "2026-10-14",
-        "riskClass": "NODE_ONLY_CHARACTER_DECODER",
-        "controls": [
-          "Per-access caller authorization precedes acquisition",
-          "Explicit byte limits and cancellation remain enforceable",
-          "Native input/provider boundary vectors are compared with released Java"
-        ],
-        "rationale": "Selected maintained decoding owns BOM removal and malformed-sequence replacement. The adapter selects the native detected encoding independently of HTTP charset; no new JSON grammar is implemented.",
-        "evidence": [
-          "io/node/nodeDocumentLoader.test.js",
-          "docs/compatibility/profiles/java-owlapi-5.5.1/compression-provider-selection.md",
-          "docs/provenance/npm-package-evidence.json"
-        ]
-      },
-      "declaredLicenseExpression": "MIT",
-      "noticeAction": "Retain authenticated npm license evidence in the dependency corpus. The package is installed separately and retains its own notices.",
-      "adapterBoundary": "io/node/jsonLdDocumentResponse.js"
     }
   ],
   "bundledComponents": [

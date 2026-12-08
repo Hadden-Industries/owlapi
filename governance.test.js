@@ -2901,7 +2901,7 @@ Neither this NOTICE nor the package licence replaces those upstream terms.
     expect(errors).toEqual([]);
     expect(governance.productionAudit).toMatchObject({
       performedOn: governance.recordedOn,
-      productionPackageCount: 24,
+      productionPackageCount: 22,
       vulnerabilityCounts: {
         info: 0,
         low: 0,

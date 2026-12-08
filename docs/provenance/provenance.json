@@ -54,7 +54,8 @@
     "BCP47-DEPENDENCY-UPDATE-2026-11-30": "Owner instruction on 30 November 2026 to integrate the bcp-47 3.0.0 dependency update and its required compatibility and evidence changes. The dependency proposal is https://github.com/Hadden-Industries/owlapi/pull/112.",
     "RDFXML-MEMORY-FOR-SPEED-2026-12-07": "Owner instruction on 7 December 2026 to trade memory headroom for faster RDF/XML loading under the follow-on plan at docs/plans/2026-12-07-rdfxml-memory-for-speed-and-dependency-patches.md, with repository configuration changes authorized.",
     "RDFXML-FIRST-PARTY-PARSER-2026-12-08": "Owner instruction on 8 December 2026 to look through third-party code for faster ontology loading, allowing rewritten modules and fewer runtime dependencies, under DEC-019 of docs/plans/2026-12-08-fewer-runtime-dependencies.md.",
-    "LANGUAGE-TAG-FIRST-PARTY-2026-12-08": "Owner instruction on 8 December 2026 to look through third-party code for faster ontology loading, allowing rewritten modules and fewer runtime dependencies, under DEC-020 of docs/plans/2026-12-08-fewer-runtime-dependencies.md."
+    "LANGUAGE-TAG-FIRST-PARTY-2026-12-08": "Owner instruction on 8 December 2026 to look through third-party code for faster ontology loading, allowing rewritten modules and fewer runtime dependencies, under DEC-020 of docs/plans/2026-12-08-fewer-runtime-dependencies.md.",
+    "JSONLD-RESPONSE-DECODING-2026-12-08": "Owner instruction on 8 December 2026 to look through third-party code for faster ontology loading, allowing rewritten modules and fewer runtime dependencies, under DEC-021 of docs/plans/2026-12-08-fewer-runtime-dependencies.md."
   },
   "provenanceCategories": {
     "A_PROJECT_ORIGINAL": "Project-authored implementation with no identified upstream-derived semantic implementation",
@@ -6057,8 +6058,7 @@
         "io/streamDocument.test.js"
       ],
       "thirdPartyDependencies": [
-        "lzma-native",
-        "iconv-lite"
+        "lzma-native"
       ],
       "legacyDerivedImplementationDisposition": "not-applicable",
       "decisionRef": "JAVA-BEHAVIOR-2026-10-13",
@@ -6088,6 +6088,34 @@
       "legacyDerivedImplementationDisposition": "not-applicable",
       "decisionRef": "JAVA-BEHAVIOR-2026-10-13",
       "recordedOn": "2026-10-14"
+    },
+    {
+      "id": "JAVA-BEHAVIOR-IO-NODE-UNICODE-DECODER",
+      "path": "io/node/unicodeDecoder.js",
+      "phase": 25,
+      "scope": "Streaming UTF-8, UTF-16 and UTF-32 decoding of Java JSON-LD context documents, with byte-order-mark removal and the malformed-input results the package had with iconv-lite 0.7.3.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "A_PROJECT_ORIGINAL",
+      "normativePublicSources": [
+        "https://www.rfc-editor.org/rfc/rfc3629",
+        "https://www.rfc-editor.org/rfc/rfc2781",
+        "https://www.unicode.org/versions/Unicode15.0.0/ch03.pdf",
+        "https://nodejs.org/api/string_decoder.html"
+      ],
+      "compatibilityReferences": [
+        "docs/compatibility/profiles/java-owlapi-5.5.1/compression-provider-selection.md",
+        "docs/plans/2026-12-08-fewer-runtime-dependencies.md"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "io/node/unicodeDecoder.test.js",
+        "io/node/nodeDocumentLoader.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "JSONLD-RESPONSE-DECODING-2026-12-08",
+      "recordedOn": "2026-12-08",
+      "origin": "Project-authored over Node's string decoder; its results were matched to iconv-lite 0.7.3 by differential testing without reusing its code."
     },
     {
       "id": "JAVA-BEHAVIOR-IO-NODE-NODE-DOCUMENT-LOADER",

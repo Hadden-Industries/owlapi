@@ -76,3 +76,7 @@ The residual code selects the JSON encoding and frames the first object/array; i
 It does not introduce a second JSON grammar or Unicode codec.
 `ObserveJsonLdTransport` supplies independent UTF-8/16/32, BOM, malformed byte, misleading charset, trailing-content and invalid-JSON byte vectors.
 Final rights, SBOM and installed-consumer gates include this dependency as well as XZ.
+
+**Update on 8 December 2026.** `iconv-lite` left the runtime under DEC-021 of the [plan for fewer runtime dependencies](../../../plans/2026-12-08-fewer-runtime-dependencies.md).
+`io/node/unicodeDecoder.js` decodes UTF-8 and UTF-16LE with Node's string decoder, which `iconv-lite` itself used, and converts UTF-16BE and UTF-32 itself.
+A differential of one million whole and streamed decodings found no difference from `iconv-lite` 0.7.3, and the transport vectors above still pass.
