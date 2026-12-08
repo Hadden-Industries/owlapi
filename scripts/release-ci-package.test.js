@@ -579,6 +579,8 @@ test("legacy disclosure uses an explicitly approved projection and never recover
   expect(download).toHaveBeenCalledTimes(1);
 });
 
+// Building and admitting the exact v2 producer ZIP takes about 3 s alone and
+// longer in a fully parallel run, so this case sets a 30 s timeout.
 test("native differences are admitted through the exact v2 producer ZIP while wrong edges are refused", async () => {
   const root = mkdtempSync(join(tmpdir(), "owlapi-v2-package-admit-"));
   expect(isStrictDescendantPath(tmpdir(), root)).toBe(true);
@@ -933,7 +935,7 @@ test("native differences are admitted through the exact v2 producer ZIP while wr
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-});
+}, 30_000);
 
 test("a qualifying ZIP must match the native ZIP digest before extraction", async () => {
   const bytes = zipArchive([{ path: "verification.json", content: "{}" }]);

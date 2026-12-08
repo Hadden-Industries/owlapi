@@ -959,6 +959,9 @@ async function prepareArchivedPublicFixture(root, { caseExpiresAt } = {}) {
   };
 }
 
+// Building and replaying an archived release tree takes 2–3 s alone and longer
+// in a fully parallel run, so the slow cases below set 30 s timeouts.
+
 describe("archived native public release", () => {
   let root, fixture;
   beforeAll(async () => {
@@ -966,7 +969,7 @@ describe("archived native public release", () => {
     root = mkdtempSync(join(temp, "owlapi-archive-native-test-"));
     expect(isStrictDescendantPath(temp, root)).toBe(true);
     fixture = await prepareArchivedPublicFixture(root);
-  });
+  }, 30_000);
   afterAll(() => {
     if (root) rmSync(root, { recursive: true, force: true });
   });
@@ -995,7 +998,7 @@ describe("archived native public release", () => {
     ).rejects.toThrow(
       "Staging acknowledgement differs from its original request",
     );
-  });
+  }, 30_000);
 
   const expectInvalidIndex = async (mutate, expected) => {
     const { originals, published, recovered, index } = fixture;
@@ -1142,7 +1145,7 @@ describe("archived native public release", () => {
     ).rejects.toThrow(
       "Public tests did not use the required fixtures and inputs",
     );
-  });
+  }, 30_000);
 });
 
 test("an archived v3 public advisory survives 24 hours and respects its selected case deadline", async () => {
@@ -1187,4 +1190,4 @@ test("an archived v3 public advisory survives 24 hours and respects its selected
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-});
+}, 30_000);

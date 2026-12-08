@@ -26,7 +26,14 @@ test("check formatting, lint and local links for the scoped Markdown page", asyn
     .sort();
   assert.ok(files.length, "Markdown verification requires explicit inputs");
 
-  const report = await runQuality({ root, mode: "check", files });
+  // Document analysis runs in worker threads, so parts of the result (the
+  // engine's Cargo feature list) arrive as main-realm objects. Jest runs this
+  // test in its own VM realm, where the result schema's const checks compare
+  // constructors and refuse them. The result is the JSON contract that the CLI
+  // emits with --json, so validate that serialized form.
+  const report = JSON.parse(
+    JSON.stringify(await runQuality({ root, mode: "check", files })),
+  );
   validateQualityResult(report, {
     operation: "check",
     selectionMode: "explicit",

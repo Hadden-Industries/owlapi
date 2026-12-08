@@ -152,6 +152,9 @@ function verifiedHost(executionId, caseId, budgetMiB = null, trials = []) {
   return { plan, measurement, measurementEvidence: { seal, workers, cases } };
 }
 
+// Replaying a full comparison report takes 1–3 s alone and longer in a fully
+// parallel run, so the slow cases below set 30 s timeouts.
+
 describe("portable Java and JavaScript report", () => {
   it("rejects a redeclared manager-load pair with a different activity policy", async () => {
     const snapshot = await readComparisonReport();
@@ -807,7 +810,7 @@ describe("portable Java and JavaScript report", () => {
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   it("replays a separate source clock and rejects a legacy or host-diagnostic native denominator", async () => {
     const snapshot = await readComparisonReport();
@@ -1060,7 +1063,7 @@ describe("portable Java and JavaScript report", () => {
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   it("replays host evidence and rejects worker-window edits in the outer receipt", async () => {
     const directory = await mkdtemp(
