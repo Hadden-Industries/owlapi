@@ -243,8 +243,11 @@ Refresh current dependency/provenance records through their owning tools while p
 The root and artifact-transport npm manifests override vulnerable `glob` and `minimatch` ranges for [GHSA-3g3m-2fjr-6pw4](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4) and [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249).
 Update the two packages together where a caller uses `glob`.
 The root manifest owns the override values; run `node scripts/project-shared-overrides.mjs --write` to project them into the artifact-transport manifest, then refresh its lock with npm.
+An override applies only where a dependent's requested range meets its selector, so move a resolution outside the selector with `npm update <package>` in that project.
 Glob 10 and 13 expect the older wildcard matcher representation.
 Remove each override once the upstream constraints resolve to patched, compatible releases.
+The `archiver@7` override gives the transport action's archiver the current `readdir-glob` release, which shares the patched `minimatch` 11 instead of bundling `minimatch` 5.
+`@actions/artifact` never calls the archiver methods that use it, `directory()` and `glob()`; remove the override once `@actions/artifact` adopts an archiver release that requires `readdir-glob` 4.
 Audit both complete graphs and follow the [artifact transport rebuild and evidence procedure](docs/release/artifact-transport.md#bounds-dependencies-and-ownership).
 
 For workflow changes, also run:

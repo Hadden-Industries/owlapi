@@ -1,14 +1,14 @@
 {
-  "artifactId": "9b68fda73e398661db044eab3ba99bb94fc1d01d396e91ca4bb2427fe373329e",
+  "artifactId": "e76735a4cf81b5c997ee0d5d1992d0de8a5241fc459c65a862377bd207042a9c",
   "evidence": {
     "keyids": [
       "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
     ],
-    "publishedAt": "2026-11-16T21:52:08.927Z",
+    "publishedAt": "2026-11-30T19:39:15.988Z",
     "signatures": [
       {
         "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
-        "sig": "MEYCIQCLsyZz2VMV6So/peQdezeWJn2mjhEXSCEIRLttN25rugIhAPW8l2G/utQGBjGpnIVeUhGuz118gG0HzbagP10Z4ahu"
+        "sig": "MEUCIQDljvn5BrpBKObEYZmypD3rCgNAcyO58paawOq2O2a0qgIgEgPSEdJqNKcQ2CTJ/M0nHEq/rznlg5mu54x79+pgGS8="
       }
     ]
   },

@@ -1,0 +1,169 @@
+{
+  "artifactId": "8db4431238673082d5a109d3eb850d1fefc3d4938c4614036911d7ed1d521ca4",
+  "evidence": {
+    "archiveRoot": "package",
+    "compressedBytes": 15099,
+    "duplicateEntries": [],
+    "entries": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "8cd23e2d76d2791765f7dd1025a9df99d81db91da9e2701f283987a1c0435aa3",
+        "size": 11341,
+        "type": "FILE"
+      },
+      {
+        "path": "package/README.md",
+        "sha256": "ac5472495136dda209adc7744dd29b66b0ae981e1190a448be29de317580d076",
+        "size": 4363,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/index.d.mts",
+        "sha256": "b743965fe608dcc9146ceef78b2fd1aee19150c2c5726ed5ff99f981926a142b",
+        "size": 3537,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/index.js",
+        "sha256": "79328032e514e70685aa5aaab6ee8ed94101716ebf609b9a2ca2a87dad6ac279",
+        "size": 6689,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/index.js.map",
+        "sha256": "7721ad6e55e9b23d7e488cef87a8173168bc3bc32c0ac9cb29e185a5e78e539a",
+        "size": 15096,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/index.mjs",
+        "sha256": "c041af0256fcbf5c867e502c4dea9579ccd16d03a28928bd86886310967a19e9",
+        "size": 5575,
+        "type": "FILE"
+      },
+      {
+        "path": "package/dist/index.mjs.map",
+        "sha256": "d492a9e9cb17289ae1e39ed147a69a9b0437a4a878c529f28513ea28ee550153",
+        "size": 14917,
+        "type": "FILE"
+      },
+      {
+        "path": "package/package.json",
+        "sha256": "e96065e8fba5f4d0df2845c9e0fcfad81f97de5a1d8f686252f1b63aa0c208dc",
+        "size": 1571,
+        "type": "FILE"
+      },
+      {
+        "path": "package/src/cjs.ts",
+        "sha256": "10eb5835a455d2cf47ef9ca679aa6d87d3fec2e315b5b862734e9539bac5d6c1",
+        "size": 63,
+        "type": "FILE"
+      },
+      {
+        "path": "package/src/index.ts",
+        "sha256": "8f9e0130acdafc5aef4465f87dece4a63f8914e2d3b92d7422c7d21170f7cfb0",
+        "size": 9998,
+        "type": "FILE"
+      }
+    ],
+    "evidenceFiles": [
+      {
+        "blob": {
+          "bytes": 11341,
+          "kind": "PACKAGE_EVIDENCE_FILE",
+          "path": "blobs/sha256/8c/8cd23e2d76d2791765f7dd1025a9df99d81db91da9e2701f283987a1c0435aa3",
+          "sha256": "8cd23e2d76d2791765f7dd1025a9df99d81db91da9e2701f283987a1c0435aa3"
+        },
+        "kind": "LICENCE",
+        "path": "package/LICENSE",
+        "sha256": "8cd23e2d76d2791765f7dd1025a9df99d81db91da9e2701f283987a1c0435aa3",
+        "size": 11341
+      }
+    ],
+    "expandedBytes": 73150,
+    "packageIdentity": {
+      "author": "Yann Armelin",
+      "homepage": "https://github.com/Yqnn/node-readdir-glob",
+      "license": "Apache-2.0",
+      "name": "readdir-glob",
+      "repository": {
+        "type": "git",
+        "url": "git://github.com/Yqnn/node-readdir-glob.git"
+      },
+      "version": "4.0.0"
+    },
+    "packageMetadata": {
+      "author": "Yann Armelin",
+      "dependencies": {
+        "minimatch": "^11.0.1"
+      },
+      "description": "Recursive fs.readdir with streaming API and glob filtering.",
+      "devDependencies": {
+        "@types/node": "^22.9.0",
+        "jasmine": "^6.0.0",
+        "mkdirp": "^2.1.6",
+        "nyc": "^17.1.0",
+        "rimraf": "^3.0.2",
+        "tick": "0.0.6",
+        "tsdown": "^0.4.0",
+        "typescript": "^5.4.4"
+      },
+      "engines": {
+        "node": ">=20"
+      },
+      "exports": {
+        "import": {
+          "default": "./dist/index.mjs",
+          "types": "./dist/index.d.mts"
+        },
+        "require": {
+          "default": "./dist/index.js",
+          "types": "./dist/index.d.mts"
+        }
+      },
+      "files": [
+        "dist/**",
+        "src"
+      ],
+      "funding": {
+        "url": "https://github.com/sponsors/yqnn"
+      },
+      "homepage": "https://github.com/Yqnn/node-readdir-glob",
+      "keywords": [
+        "recursive",
+        "fs",
+        "stream",
+        "streams",
+        "readdir",
+        "filesystem",
+        "find",
+        "filter",
+        "glob"
+      ],
+      "license": "Apache-2.0",
+      "main": "./dist/index.js",
+      "name": "readdir-glob",
+      "repository": {
+        "type": "git",
+        "url": "git://github.com/Yqnn/node-readdir-glob.git"
+      },
+      "scripts": {
+        "bench": "bash scripts/benchmark.sh",
+        "build": "rimraf dist && tsdown",
+        "profile": "bash scripts/profile.sh && cat profile.txt",
+        "test": "jasmine --config=jasmine.json",
+        "test-cov": "npx nyc --reporter=lcov --reporter=text-summary --reporter=html jasmine --config=jasmine.json",
+        "test-regen": "TEST_REGEN=1 jasmine --config=jasmine.json"
+      },
+      "types": "./dist/index.d.mts",
+      "version": "4.0.0"
+    },
+    "physicalEntryCount": 10,
+    "tarball": {
+      "bytes": 15099,
+      "sha256": "130e580ac24536ac53823a873a500e8038d162eca8058570fda941507740b20c"
+    }
+  },
+  "kind": "ARCHIVE_INVENTORY",
+  "schemaVersion": 1
+}

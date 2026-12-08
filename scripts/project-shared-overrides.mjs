@@ -14,6 +14,11 @@ export const SHARED_OVERRIDE_PROJECTS = Object.freeze([
 
 const readManifest = (relative) =>
   JSON.parse(readFileSync(resolve(root, relative), "utf8"));
+// Manifests are JSON documents, so copy them by JSON round trip: the copies
+// then belong to the caller's realm. structuredClone builds objects in Node's
+// main realm, which strict deep equality refuses to match against a test
+// runner's realm once an override value is an object.
+const copyJson = (value) => JSON.parse(JSON.stringify(value));
 
 /** Project the root values into one nested manifest without adding new keys. */
 export function projectSharedOverrides(manifest, rootOverrides, relative) {
@@ -29,7 +34,7 @@ export function projectSharedOverrides(manifest, rootOverrides, relative) {
     violations.push(
       `${relative}: override ${key} drifts from package.json; run node scripts/project-shared-overrides.mjs --write, then refresh its lock with npm`,
     );
-    overrides[key] = structuredClone(rootOverrides[key]);
+    overrides[key] = copyJson(rootOverrides[key]);
     changed = true;
   }
   return { manifest, violations, changed };
@@ -42,7 +47,7 @@ export function checkSharedOverrides({
   return SHARED_OVERRIDE_PROJECTS.flatMap(
     (relative) =>
       projectSharedOverrides(
-        structuredClone(manifests[relative] ?? readManifest(relative)),
+        copyJson(manifests[relative] ?? readManifest(relative)),
         rootManifest.overrides ?? {},
         relative,
       ).violations,

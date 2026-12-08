@@ -1,33 +1,25 @@
 {
   "schemaVersion": 1,
   "scope": "DEVELOPMENT_ACTION_TRANSPORT_ONLY",
-  "review": {
-    "status": "REVIEWED",
-    "digestAlgorithm": "sha256-sorted-json-v1",
-    "factsSha256": "2c2d361c401506fbb7282ad63d7ac44608fe05d6798a5b7463f6046aa2cd1f76",
-    "reviewer": "Maksym Shostak",
-    "reviewedOn": "2026-12-01",
-    "capacity": "Project rights owner",
-    "conclusion": "Approved the isolated OwlAPI artifact transport tooling and its notices, including glob@14.0.6 under BlueOak-1.0.0. For the OwlAPI 0.1.0 release, hosted qualification must verify the 680 archives shared with the signed Ubuntu baseline and reproduce the fresh findings for glob@14.0.6 and cross-spawn@7.1.2."
-  },
+  "reviewStatus": "PENDING_HUMAN_REVIEW",
   "automatedEvidence": {
     "verifier": "util/verify-npm-package-evidence.mjs",
     "summary": {
-      "occurrenceCount": 222,
-      "artifactCount": 220,
-      "blobCount": 1154,
-      "retainedBytes": 32998538,
-      "registrySignatureVerifiedCount": 220,
+      "occurrenceCount": 219,
+      "artifactCount": 217,
+      "blobCount": 1138,
+      "retainedBytes": 32882948,
+      "registrySignatureVerifiedCount": 217,
       "provenanceVerifiedCount": 41,
-      "provenanceNotPublishedCount": 179,
-      "archiveVerifiedCount": 220,
-      "scanVerifiedCount": 220
+      "provenanceNotPublishedCount": 176,
+      "archiveVerifiedCount": 217,
+      "scanVerifiedCount": 217
     },
     "inputs": {
-      "tooling/artifact-transport/package.json": "1f6e0bb117936ce24082f2f364c4135d29b41cec1a9bf2f1a7729506b98206db",
-      "tooling/artifact-transport/package-lock.json": "6a7a2561a2dc4df167f0a8a41607065913d947aa59109339e34cc2050367373e",
-      "tooling/artifact-transport/docs/provenance/npm-package-evidence.json": "025d1f202fdebc4ccf6adc54bb3afa589c7cf84aee0edca4f047fc3c5f032d52",
-      ".github/actions/retain-artifact/dist/third-party-licenses.txt": "41bf54c94143de177b14f66c7d608ac33d4337dee51fb2e98b0be9c652504378"
+      "tooling/artifact-transport/package.json": "5d8fcadc04b95ab1dc02c9f961bd886c8f3e5ebe68fa389348dca3e83f85cc14",
+      "tooling/artifact-transport/package-lock.json": "d03ec22a461a9adaf871ef17b9389c161a0932adbfd544a8ec250a3d10548aac",
+      "tooling/artifact-transport/docs/provenance/npm-package-evidence.json": "9eda49857890792d053b4f212c229fbae29572cf9565e9005174fc7f464e25bd",
+      ".github/actions/retain-artifact/dist/third-party-licenses.txt": "71a1dccdce5a120e64a108ce104316dfee7eaa03137d982f29d8cdd4dea228e3"
     }
   },
   "limitation": "Authenticated identities, retained legal text and scanner observations do not establish rights-owner approval or licensing compatibility."
