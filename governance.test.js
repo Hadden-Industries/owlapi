@@ -1350,22 +1350,18 @@ describe("owlapi governance artifacts", () => {
     for (const [id, phase] of expectedPhases) {
       expect(byId.get(id)?.phase).toBe(phase);
     }
-    expect(byId.get("parser.turtle")).toMatchObject({
-      delegate: "n3",
-      progress: "COMPLETE",
-      status: "DELEGATED",
-    });
-    expect(byId.get("parser.nquads")).toMatchObject({
-      delegate: "n3",
-      progress: "COMPLETE",
-      status: "DELEGATED",
-    });
-    expect(byId.get("parser.trig")).toMatchObject({
-      delegate: "n3",
-      phase: 14,
-      progress: "COMPLETE",
-      status: "DELEGATED",
-    });
+    for (const id of [
+      "parser.turtle",
+      "parser.ntriples",
+      "parser.nquads",
+      "parser.trig",
+    ]) {
+      expect(byId.get(id)).toMatchObject({
+        progress: "COMPLETE",
+        status: "REQUIRED_V1",
+      });
+      expect(byId.get(id)).not.toHaveProperty("delegate");
+    }
     expect(byId.get("parser.jsonld")).toMatchObject({
       delegate: "jsonld",
       formatParameters: ["processingMode", "expandContext", "rdfDirection"],
@@ -2256,6 +2252,12 @@ internal/parsing/jsonld/provider/licenses/. The jsonld source change exposes
 the context-count and RDF emission controls. The versioned manifest records
 the patch, original input digests, bundled components and output identity.
 Neither this NOTICE nor the package licence replaces those upstream terms.
+
+The Turtle-family lexer and its base IRI rules, in internal/parsing/rdf/,
+are adapted from N3.js 2.13.12, which is available under the MIT licence.
+Its copyright and permission notice is retained verbatim in
+internal/parsing/rdf/licenses/n3-2.13.12-LICENSE, and neither this NOTICE nor
+the package licence replaces those terms.
 `);
 
     for (const requiredText of [
@@ -2702,6 +2704,7 @@ Neither this NOTICE nor the package licence replaces those upstream terms.
       "jsonld-provider-setimmediate",
       "jsonld-provider-yallist",
       "markdown-quality-retained-native-attribution",
+      "n3-adapted-turtle-lexing",
       "scancode-development-source-build",
       "shared-markdown-quality-development-tool",
       "uv-development-bootstrap",
@@ -2747,6 +2750,21 @@ Neither this NOTICE nor the package licence replaces those upstream terms.
     expect(
       materialsById.get("java-owlapi-reference-fixtures").licenseAssessments,
     ).toHaveLength(2);
+    expect(materialsById.get("n3-adapted-turtle-lexing")).toMatchObject({
+      relationship: "EMBEDDED_OR_COPIED",
+      packageTarballScope: true,
+      licenseAssessments: [
+        expect.objectContaining({ concludedLicenseExpression: "MIT" }),
+        expect.objectContaining({
+          concludedLicenseExpression: "AGPL-3.0-only",
+        }),
+      ],
+      evidenceFiles: expect.arrayContaining([
+        expect.objectContaining({
+          path: "internal/parsing/rdf/licenses/n3-2.13.12-LICENSE",
+        }),
+      ]),
+    });
     const referenceMaterials = materialsById.get(
       "java-reference-publication-source-notice-materials",
     );

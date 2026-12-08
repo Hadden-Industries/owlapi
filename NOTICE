@@ -39,3 +39,9 @@ internal/parsing/jsonld/provider/licenses/. The jsonld source change exposes
 the context-count and RDF emission controls. The versioned manifest records
 the patch, original input digests, bundled components and output identity.
 Neither this NOTICE nor the package licence replaces those upstream terms.
+
+The Turtle-family lexer and its base IRI rules, in internal/parsing/rdf/,
+are adapted from N3.js 2.13.12, which is available under the MIT licence.
+Its copyright and permission notice is retained verbatim in
+internal/parsing/rdf/licenses/n3-2.13.12-LICENSE, and neither this NOTICE nor
+the package licence replaces those terms.

@@ -25,7 +25,7 @@
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
     "digestAlgorithm": "sha256-sorted-json-v1",
-    "factsSha256": "2774bec8ef0411b25415992e77ad110c717dd59d7afc064244262ef45994fa71",
+    "factsSha256": "08588165cb2118765097cd1948053f441f7f1e7ae850dac7d7ecb67b622a888b",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
@@ -87,7 +87,7 @@
       "MPL-2.0": 12,
       "PSF-2.0": 1
     },
-    "materialCount": 24
+    "materialCount": 25
   },
   "components": [
     {
@@ -42524,6 +42524,52 @@
       "deployedApplicationScope": "NOT_APPLICABLE",
       "noticeDisposition": "DEVELOPMENT_ONLY_RETAINED_LICENSE_SOURCE_AND_REVISION",
       "rationale": "Development tooling is isolated from the published JavaScript runtime; native locked setup/checks qualify the selected Python graphs, while this record binds the exact retained inputs and terms."
+    },
+    {
+      "id": "n3-adapted-turtle-lexing",
+      "relationship": "EMBEDDED_OR_COPIED",
+      "name": "N3.js lexer patterns and base IRI rules",
+      "versionOrRevision": "n3 2.13.12",
+      "licenseAssessments": [
+        {
+          "scope": "Token patterns, token shapes and chunk-boundary decisions adapted from the N3.js lexer, and N3.js's base IRI resolution rules",
+          "declaredLicenseExpression": "MIT",
+          "concludedLicenseExpression": "MIT",
+          "licenseConclusionRationale": "N3.js 2.13.12 is available under the MIT licence. Its copyright and permission notice is retained verbatim beside the adapted modules, which name it.",
+          "distributionDisposition": "PACKED_UNDER_RECORDED_BASIS"
+        },
+        {
+          "scope": "Project-authored changes to the adapted modules and the separately written Turtle-family grammar",
+          "declaredLicenseExpression": "AGPL-3.0-only",
+          "concludedLicenseExpression": "AGPL-3.0-only",
+          "licenseConclusionRationale": "The project's own expression in the adapted modules, and the grammar written from the W3C specifications, are package-owned material under the package licence.",
+          "distributionDisposition": "PACKED_UNDER_RECORDED_BASIS"
+        }
+      ],
+      "sourceUrl": "https://registry.npmjs.org/n3/-/n3-2.13.12.tgz",
+      "evidenceFiles": [
+        {
+          "path": "internal/parsing/rdf/licenses/n3-2.13.12-LICENSE",
+          "sha256": "c865fbe2694190f63fbc44c760a11574f843ca837fa580b332d56d23d5867443"
+        },
+        {
+          "path": "internal/parsing/rdf/turtleBaseIri.js",
+          "sha256": "e64cca0b419bce5ade285051428ea1bc007a043e1d6d5a1424113bf7c872d4a8"
+        },
+        {
+          "path": "internal/parsing/rdf/turtleLexer.js",
+          "sha256": "0b8e3e4147fd75c19b61cf27bd5c8f1d0c48efb51dc9266620a62942b2d1db5e"
+        }
+      ],
+      "treeEvidence": null,
+      "attributionText": [
+        "N3.js is copyright 2012-present N3.js contributors.",
+        "Its MIT copyright and permission notice is retained verbatim in internal/parsing/rdf/licenses/n3-2.13.12-LICENSE, and the packed NOTICE names the adapted modules."
+      ],
+      "packageTarballScope": true,
+      "deployedApplicationScope": "REVIEW_REQUIRED_BY_CONSUMER",
+      "noticeDisposition": "ORIGINAL_COMPONENT_NOTICE_PACKED_WITH_ADAPTED_SOURCE",
+      "rationale": "The Turtle-family lexer keeps the N3.js token stream so that the syntax adapter's token budgets and error positions do not change. The adapted expression is inventoried independently of the separately installed n3 package, which remains the Turtle writer."
     },
     {
       "id": "scancode-development-source-build",

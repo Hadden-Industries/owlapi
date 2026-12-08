@@ -664,6 +664,46 @@ const createJsonLdProviderMaterials = () => {
 const createMaterialFacts = () => [
   ...createJsonLdProviderMaterials(),
   {
+    id: "n3-adapted-turtle-lexing",
+    relationship: "EMBEDDED_OR_COPIED",
+    name: "N3.js lexer patterns and base IRI rules",
+    versionOrRevision: "n3 2.13.12",
+    licenseAssessments: [
+      licenseAssessment({
+        scope:
+          "Token patterns, token shapes and chunk-boundary decisions adapted from the N3.js lexer, and N3.js's base IRI resolution rules",
+        declaredLicenseExpression: "MIT",
+        licenseConclusionRationale:
+          "N3.js 2.13.12 is available under the MIT licence. Its copyright and permission notice is retained verbatim beside the adapted modules, which name it.",
+        distributionDisposition: "PACKED_UNDER_RECORDED_BASIS",
+      }),
+      licenseAssessment({
+        scope:
+          "Project-authored changes to the adapted modules and the separately written Turtle-family grammar",
+        declaredLicenseExpression: "AGPL-3.0-only",
+        licenseConclusionRationale:
+          "The project's own expression in the adapted modules, and the grammar written from the W3C specifications, are package-owned material under the package licence.",
+        distributionDisposition: "PACKED_UNDER_RECORDED_BASIS",
+      }),
+    ],
+    sourceUrl: "https://registry.npmjs.org/n3/-/n3-2.13.12.tgz",
+    evidenceFiles: [
+      evidenceFile("internal/parsing/rdf/licenses/n3-2.13.12-LICENSE"),
+      evidenceFile("internal/parsing/rdf/turtleBaseIri.js"),
+      evidenceFile("internal/parsing/rdf/turtleLexer.js"),
+    ],
+    treeEvidence: null,
+    attributionText: [
+      "N3.js is copyright 2012-present N3.js contributors.",
+      "Its MIT copyright and permission notice is retained verbatim in internal/parsing/rdf/licenses/n3-2.13.12-LICENSE, and the packed NOTICE names the adapted modules.",
+    ],
+    packageTarballScope: true,
+    deployedApplicationScope: "REVIEW_REQUIRED_BY_CONSUMER",
+    noticeDisposition: "ORIGINAL_COMPONENT_NOTICE_PACKED_WITH_ADAPTED_SOURCE",
+    rationale:
+      "The Turtle-family lexer keeps the N3.js token stream so that the syntax adapter's token budgets and error positions do not change. The adapted expression is inventoried independently of the separately installed n3 package, which remains the Turtle writer.",
+  },
+  {
     id: "java-owlapi-datatype-constants",
     relationship: "GENERATED_FROM_THIRD_PARTY",
     name: "Released Java OWLAPI datatype constants",

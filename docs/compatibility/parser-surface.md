@@ -12,23 +12,23 @@ For replayable input, including the streaming behavior of each syntax, see [load
 The table names the parser and factory classes in the API inventory originally taken at `d7e997a53b470e32700de89cc610d9daf01ea769`.
 The [current differential report](../performance/java-js-comparison/index.html) compares the selected public operations with the released OWLAPI 5.5.1 distribution.
 
-| OWLAPI identity                                                               | owlapi-js capability         | v1 status                                 |
-| ----------------------------------------------------------------------------- | ---------------------------- | ----------------------------------------- |
-| `OWLFunctionalSyntaxOWLParser` / `FunctionalSyntaxDocumentFormatFactory`      | `parser.functional`          | `REQUIRED_V1`; Phase 2 `COMPLETE`         |
-| `ManchesterOWLSyntaxOntologyParser` / `ManchesterSyntaxDocumentFormatFactory` | `parser.manchester`          | `REQUIRED_V1`; Phase 3 `COMPLETE`         |
-| `OWLXMLParser` / `OWLXMLDocumentFormatFactory`                                | `parser.owlxml`              | `REQUIRED_V1`; Phase 4 `COMPLETE`         |
-| `DLSyntaxOWLParser` / `DLSyntaxDocumentFormatFactory`                         | `parser.dl`                  | `REQUIRED_V1`; Phase 10 `COMPLETE`        |
-| `KRSS2OWLParser` / `KRSS2DocumentFormatFactory`                               | `parser.krss2`               | `REQUIRED_V1`; Phase 11 `COMPLETE`        |
-| `KRSSOWLParser` / `KRSSDocumentFormatFactory`                                 | `parser.krss1`               | `REQUIRED_V1`; Phase 17 `COMPLETE`        |
-| RDF/XML parser/factories                                                      | `parser.rdfxml`              | `REQUIRED_V1`; Phase 6 `COMPLETE`         |
-| Turtle/Rio Turtle factories                                                   | `parser.turtle`              | `DELEGATED`; Phase 9 `COMPLETE` via N3.js |
-| Rio TriG                                                                      | `parser.trig`                | `DELEGATED` to N3.js                      |
-| Rio N-Triples                                                                 | `parser.ntriples`            | `DELEGATED` to N3.js                      |
-| Rio N-Quads                                                                   | `parser.nquads`              | `DELEGATED` to N3.js                      |
-| Rio JSON-LD                                                                   | `parser.jsonld`              | `DELEGATED` to jsonld.js                  |
-| Rio N3                                                                        | `parser.n3-language`         | `DEFERRED`                                |
-| OBO/OBO 1.2                                                                   | `parser.obo`                 | `UNSUPPORTED_BY_DESIGN` for v1            |
-| RDFa, RDF/JSON, TriX, Binary RDF, HDT                                         | corresponding matrix entries | deferred or unsupported as classified     |
+| OWLAPI identity                                                               | owlapi-js capability         | v1 status                             |
+| ----------------------------------------------------------------------------- | ---------------------------- | ------------------------------------- |
+| `OWLFunctionalSyntaxOWLParser` / `FunctionalSyntaxDocumentFormatFactory`      | `parser.functional`          | `REQUIRED_V1`; Phase 2 `COMPLETE`     |
+| `ManchesterOWLSyntaxOntologyParser` / `ManchesterSyntaxDocumentFormatFactory` | `parser.manchester`          | `REQUIRED_V1`; Phase 3 `COMPLETE`     |
+| `OWLXMLParser` / `OWLXMLDocumentFormatFactory`                                | `parser.owlxml`              | `REQUIRED_V1`; Phase 4 `COMPLETE`     |
+| `DLSyntaxOWLParser` / `DLSyntaxDocumentFormatFactory`                         | `parser.dl`                  | `REQUIRED_V1`; Phase 10 `COMPLETE`    |
+| `KRSS2OWLParser` / `KRSS2DocumentFormatFactory`                               | `parser.krss2`               | `REQUIRED_V1`; Phase 11 `COMPLETE`    |
+| `KRSSOWLParser` / `KRSSDocumentFormatFactory`                                 | `parser.krss1`               | `REQUIRED_V1`; Phase 17 `COMPLETE`    |
+| RDF/XML parser/factories                                                      | `parser.rdfxml`              | `REQUIRED_V1`; Phase 6 `COMPLETE`     |
+| Turtle/Rio Turtle factories                                                   | `parser.turtle`              | `REQUIRED_V1`; Phase 9 `COMPLETE`     |
+| Rio TriG                                                                      | `parser.trig`                | `REQUIRED_V1`; Phase 14 `COMPLETE`    |
+| Rio N-Triples                                                                 | `parser.ntriples`            | `REQUIRED_V1`; Phase 12 `COMPLETE`    |
+| Rio N-Quads                                                                   | `parser.nquads`              | `REQUIRED_V1`; Phase 13 `COMPLETE`    |
+| Rio JSON-LD                                                                   | `parser.jsonld`              | `DELEGATED` to jsonld.js              |
+| Rio N3                                                                        | `parser.n3-language`         | `DEFERRED`                            |
+| OBO/OBO 1.2                                                                   | `parser.obo`                 | `UNSUPPORTED_BY_DESIGN` for v1        |
+| RDFa, RDF/JSON, TriX, Binary RDF, HDT                                         | corresponding matrix entries | deferred or unsupported as classified |
 
 ## DL namespaces and numeric tokens
 
@@ -44,7 +44,7 @@ Cardinality normalization and the existing numeric token grammar are unchanged; 
 
 ## RDF filename hints
 
-Distinct format descriptors are retained even when one dependency implements several formats.
+Distinct format descriptors are retained even when one parser implements several formats.
 Phase 9 registers only exact `text/turtle`; N-Triples, N-Quads, TriG, and the broader N3 language remain unsupported until their separate governed scopes say otherwise.
 `.owl` is only a filename hint and never decides OWL/XML vs RDF/XML.
 

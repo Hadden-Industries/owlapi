@@ -1,6 +1,8 @@
 import { StringDocumentSource } from "../../../index.js";
 import { rdfDataFactory } from "../../rdfjs/environment.js";
-import * as n3Implementation from "n3";
+// Link the first-party parser before the test removes Node globals; the
+// adapter's default loader then resolves it from the module registry.
+import "../rdf/turtleFamily.js";
 
 import { createTurtleSyntaxAdapter } from "../rdf/n3SyntaxAdapter.js";
 
@@ -22,7 +24,7 @@ afterEach(() => {
 });
 
 describe("Turtle browser contract", () => {
-  it("parses through the lazy dependency without Node-only globals", async () => {
+  it("parses through the lazily loaded parser without Node-only globals", async () => {
     for (const name of descriptors.keys()) {
       Object.defineProperty(globalThis, name, {
         configurable: true,
@@ -30,12 +32,9 @@ describe("Turtle browser contract", () => {
       });
     }
 
-    // Resolve the dependency before removing Node globals. This unit test owns
-    // execution portability; installed Playwright consumers own browser
-    // resolution of N3's documented dual-entry package root.
-    const { dataset, prefixes } = await createTurtleSyntaxAdapter({
-      loadImplementation: async () => n3Implementation,
-    }).parse(
+    // This unit test owns execution portability; installed Playwright
+    // consumers own browser resolution of the lazily loaded parser module.
+    const { dataset, prefixes } = await createTurtleSyntaxAdapter().parse(
       new StringDocumentSource(`
         @prefix ex: <urn:test:> .
         ex:subject ex:label "browser"@EN .

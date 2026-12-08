@@ -11,7 +11,8 @@ SLICE-017 is implemented: `rdfxml-streaming-parser` is now a development depende
 SLICE-018 is implemented: `bcp-47` and its local patch left the package, the production closure fell from 27 to 23 package locations, and `npm audit --omit=dev` counts 24 packages with no vulnerabilities.
 SLICE-019 is implemented: `iconv-lite` left the runtime, the production closure fell from 23 to 21 package locations, and `npm audit --omit=dev` counts 22 packages with no vulnerabilities.
 SLICE-020 is implemented: `lzma-native` left the package and the consumer floor rose to Node 22.2.0; the production closure fell from 21 to 15 package locations, and `npm audit --omit=dev` counts 16 packages with no vulnerabilities.
-The later candidates are not started.
+SLICE-021 is implemented: first-party code parses Turtle, TriG, N-Triples and N-Quads, and `n3` remains a runtime dependency only as the Turtle writer, so the production closure is unchanged.
+The Turtle writer is the next candidate; the other later candidates are not started.
 
 ## Inventory at `b3f00ac3`
 
@@ -69,6 +70,15 @@ The owner decided on 8 December 2026 to remove `lzma-native` and raise the Node 
 `zlib.crc32`, available from Node 22.2.0, computes ZIP CRC-32, and a project-authored decoder reads `.xz` streams of LZMA2 blocks, optionally behind Delta filters.
 It refuses the branch-conversion filters that serve executables, which liblzma and Java's XZ library accept; ontology documents do not use them.
 Decoding is slower than native liblzma, and the package no longer needs a native binding or an install script.
+
+### DEC-023 — Parse the Turtle family with a first-party lexer and grammar
+
+The owner approved a discovery step, then building a first-party Turtle and TriG parser, then its integration, all on 8 December 2026.
+One lexer and one grammar read Turtle 1.2 and TriG 1.2, and in the lexer's line mode N-Triples 1.2 and N-Quads 1.2, behind the adapter's existing Lexer/StreamParser contract.
+They keep the token stream, quad order, blank-node labels and error messages of N3.js 2.13.12, so token budgets, resource limits and source locations do not change.
+The lexer's token patterns and chunk-boundary decisions, and the base IRI rules, are adapted from N3.js, which is available under the MIT licence; they are recorded as governed derived material, and its notice is retained beside them.
+The grammar is written from the W3C grammars, and where N3.js did not follow them, the parser follows the grammars, as SLICE-021 lists.
+`n3` stays a runtime dependency for the Turtle writer until that is replaced.
 
 ## Slices
 
@@ -139,9 +149,38 @@ The unit tests decode fixtures made by liblzma 5.2.3 at every chunk size, reject
 The runtime policy's Node 22 minimum became 22.2.0 and is projected into the engine range, the release policy, the README and CONTRIBUTING; hosted consumer qualification at the new minimum comes with the next CI run.
 `lzma-native`, its native-build helpers and the hoisted `readable-stream` 3 with two dependencies left the lock.
 
+### SLICE-021 — First-party Turtle-family parser (DEC-023)
+
+Proof: the W3C Turtle, TriG, N-Triples and N-Quads suites through the adapter; token and quad differentials against N3.js on the W3C sources, local documents and generated stress input in several chunk sizes; the adapter's budget, browser and resource suites; mutation fuzzing; and fresh-worker timing against a location-matched copy of `1abd630d`.
+
+Result: all 387 Turtle, 418 TriG, 99 N-Triples and 114 N-Quads W3C cases pass through the adapter, as they did with N3.js, and 357 of the 358 rejections that both parsers make report N3.js's line and column.
+The lexer reproduces N3.js's tokens exactly on every W3C source in both modes, in chunks down to one character, except that an empty stream also yields an end-of-file token.
+On 274 local ontology and policy documents of 23.3 MB with 380,500 quads, the parser emits N3.js's quads in N3.js's order at three chunk sizes, and the adapter's 42 budget outcomes are identical.
+220,000 mutated documents over six seeds caused no crash or hang, and every disagreement was one of the departures below.
+IRI resolution matched N3.js over 201,025 references against hierarchical bases.
+
+In alternating fresh workers, parsing alone took 0.767 (0.755–0.773) of N3.js's time for the 1.09 MB benchmark Turtle and 0.710 (0.701–0.729) for 200,000 N-Triples.
+Through the adapter it took 0.887 (0.849–0.894) and 0.893 (0.882–0.906) of the base tree's time.
+Whole loads, where translation dominates, took 0.977 (0.971–1.000) for the generated Turtle ontology and 0.943 (0.887–0.953) for the OntoBench ontology under the Java profile.
+The browser build still loads the parser on first use, and its lazy closure fell from 203,026 to 24,171 minified bytes, and from 57,917 to 8,413 gzip bytes, measured by `util/measure-owlapi-turtle-browser-cost.mjs` on both trees.
+`n3` now loads only to write Turtle, and the bundle keeps only its writer: 13,070 minified bytes.
+
+The parser departs from N3.js only where N3.js did not follow the RDF 1.2 grammars:
+
+- it rejects collections, compound blank nodes and reified triples inside triple terms, which N3.js accepted;
+- it rejects a datatype after anything but a string, which N3.js read as an IRI, so that `VERSION "1.2"^^<x> <p> <o> .` became a triple;
+- it rejects reified triples and annotation blocks that are still open when a statement ends, a graph nested in an unclosed TriG graph, and a directive after a statement inside a graph, which N3.js accepted;
+- it accepts an anonymous reifier, `~ []`, and a reified triple as the last statement of a TriG graph, which N3.js rejected;
+- it keeps the reifying and collection triples of nested reified triples in their named graph, where N3.js used the default graph;
+- dot segments above the root of a base without an authority keep the scheme, which N3.js dropped.
+
+No local document is affected.
+The five TriG evaluation cases excluded for an N3.js gap pass with both parsers; reclassifying them is a separate change.
+`n3` stays a runtime dependency for the Turtle storer, and the parser's tests keep it as their oracle.
+
 ### Later candidates
 
-- `n3`: a first-party Turtle-family parser and Turtle writer; together with SLICE-017 it releases the shared polyfills.
+- `n3`: a first-party Turtle writer would leave `n3` only as a development oracle; together with SLICE-017 it releases the shared polyfills.
 - `@hyperjump/uri`, `@rdfjs/data-model`, `@rdfjs/dataset` and `@xmldom/xmldom`: small first-party replacements once their call sites are mapped.
 
 ## Evidence and reversal

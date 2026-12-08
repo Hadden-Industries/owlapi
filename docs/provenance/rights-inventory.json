@@ -7,13 +7,13 @@
     "repository": "https://github.com/Hadden-Industries/owlapi",
     "scopeAuthority": {
       "method": "npm pack --dry-run --json plus local source-byte hashing",
-      "fileCount": 235,
-      "sourceManifestSha256": "36c741786d1e0db8730063578238f2fe29c273f8b6d4e7a9ab0b0f86b518c894"
+      "fileCount": 240,
+      "sourceManifestSha256": "e8554c7fa10b2bd82e8b53862c8942fc27be5035e16523a2fbb856194906b21b"
     }
   },
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
-    "factsSha256": "d743768bf3e65ed801a55fe1348b98f2d0813e58e697ed0d17df09bbb81b5343",
+    "factsSha256": "bec9c86de12644893721a1bae9e6fdc6b67b3bf9c19c5698244128060e5a9881",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
@@ -152,7 +152,7 @@
   "externalDependencies": {
     "bundled": true,
     "authority": "docs/provenance/third-party-material.json",
-    "inventoryFactsSha256": "2774bec8ef0411b25415992e77ad110c717dd59d7afc064244262ef45994fa71",
+    "inventoryFactsSha256": "08588165cb2118765097cd1948053f441f7f1e7ae850dac7d7ecb67b622a888b",
     "noticeRule": "Ordinary npm dependencies are installed separately under their own licences. The generated JSON-LD provider embeds seven separately inventoried components and retains their complete original licences and notices under internal/parsing/jsonld/provider/licenses/. The provider manifest binds the incorporated source, approved modifications, generated runtime and output."
   },
   "unresolvedExternalContributions": [],

@@ -184,34 +184,30 @@
     {
       "id": "parser.turtle",
       "category": "parser",
-      "status": "DELEGATED",
+      "status": "REQUIRED_V1",
       "progress": "COMPLETE",
-      "phase": 9,
-      "delegate": "n3"
+      "phase": 9
     },
     {
       "id": "parser.trig",
       "category": "parser",
-      "status": "DELEGATED",
+      "status": "REQUIRED_V1",
       "progress": "COMPLETE",
-      "phase": 14,
-      "delegate": "n3"
+      "phase": 14
     },
     {
       "id": "parser.ntriples",
       "category": "parser",
-      "status": "DELEGATED",
+      "status": "REQUIRED_V1",
       "progress": "COMPLETE",
-      "phase": 12,
-      "delegate": "n3"
+      "phase": 12
     },
     {
       "id": "parser.nquads",
       "category": "parser",
-      "status": "DELEGATED",
+      "status": "REQUIRED_V1",
       "progress": "COMPLETE",
-      "phase": 13,
-      "delegate": "n3"
+      "phase": 13
     },
     {
       "id": "parser.n3-language",
@@ -576,7 +572,7 @@
     {
       "id": "DEV-002",
       "capability": "parser.n3-language",
-      "description": "N3.js is used for four RDF syntaxes; the broader N3 language is not claimed.",
+      "description": "The first-party Turtle-family parser reads four RDF syntaxes; the broader N3 language is not claimed.",
       "authority": "docs/implementation-plan.md sections 2.2 and 6.7"
     },
     {

@@ -12,13 +12,9 @@ const { chunks, chunksByFile, containsModule, transitiveImports, size } =
   analyzeBrowserChunks(output);
 
 const entryChunks = chunks.filter(({ isEntry }) => isEntry);
-// Current N3 separates its eager writer from the lazy parsing implementation.
+// The adapter loads the first-party Turtle-family parser on first parse.
 const containsTurtleParser = (chunk) =>
-  [
-    "/node_modules/n3/src/N3Parser.js",
-    "/node_modules/n3/lib/N3Parser.js",
-    "/node_modules/n3/browser/n3.min.js",
-  ].some((fragment) => containsModule(chunk, fragment));
+  containsModule(chunk, "/internal/parsing/rdf/turtleStreamParser.js");
 const turtleChunks = chunks.filter((chunk) => containsTurtleParser(chunk));
 const initialFiles = transitiveImports(entryChunks);
 const lazyFiles = transitiveImports(turtleChunks);

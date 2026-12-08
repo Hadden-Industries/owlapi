@@ -1,0 +1,457 @@
+import { readFileSync } from "node:fs";
+import { isDeepStrictEqual } from "node:util";
+import { describe, expect, test } from "@jest/globals";
+import * as n3 from "n3";
+import { rdfDataFactory } from "../../rdfjs/environment.js";
+import { chunksOf } from "./streamPrimitives.js";
+import * as turtleFamily from "./turtleFamily.js";
+import { TurtleStreamParser } from "./turtleStreamParser.js";
+
+const TURTLE = "text/turtle";
+const TRIG = "TriG";
+const NTRIPLES = "N-Triples";
+const NQUADS = "N-Quads";
+const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+const BASE = "http://example.org/base/doc";
+
+/** A term's text, with blank nodes named in order of first appearance. */
+const namer = () => {
+  const names = new Map();
+  const name = (term) => {
+    switch (term.termType) {
+      case "BlankNode":
+        if (!names.has(term.value)) names.set(term.value, `_:${names.size}`);
+        return names.get(term.value);
+      case "Literal":
+        return `${JSON.stringify(term.value)}${
+          term.language
+            ? `@${term.language}${term.direction ? `--${term.direction}` : ""}`
+            : `^^${term.datatype.value}`
+        }`;
+      case "Quad":
+        return `<<(${[term.subject, term.predicate, term.object, term.graph].map(name).join(" ")})>>`;
+      case "DefaultGraph":
+        return "DG";
+      default:
+        return `<${term.value.replace(RDF, "rdf:")}>`;
+    }
+  };
+  return name;
+};
+
+/** Parse with an implementation, collecting quads, prefixes and the first error. */
+const parse = (
+  implementation,
+  format,
+  text,
+  { chunkSize = 0, baseIRI = BASE } = {},
+) =>
+  new Promise((resolve) => {
+    const name = namer();
+    const result = { quads: [], prefixes: [] };
+    const lineMode = format === NTRIPLES || format === NQUADS;
+    const parser = new implementation.StreamParser({
+      baseIRI,
+      factory: rdfDataFactory,
+      format,
+      lexer: new implementation.Lexer({ lineMode, n3: false }),
+    });
+    parser.on("data", (quad) =>
+      result.quads.push(
+        [quad.subject, quad.predicate, quad.object, quad.graph]
+          .map(name)
+          .join(" "),
+      ),
+    );
+    parser.on("prefix", (prefix, iri) =>
+      result.prefixes.push(`${prefix}=${iri.value}`),
+    );
+    parser.on("error", (error) =>
+      resolve({
+        ...result,
+        error: error.message,
+        line: error.context?.line,
+        start: error.context?.token?.start,
+      }),
+    );
+    parser.on("end", () => resolve(result));
+    for (const chunk of chunkSize === 0 ? [text] : chunksOf(text, chunkSize))
+      parser.write(chunk);
+    parser.end();
+  });
+
+/** What must agree with N3.js: the quads and prefixes, or where parsing failed. */
+const outcome = ({ quads, prefixes, error, line, start }) =>
+  error === undefined ? { quads, prefixes } : { failed: true, line, start };
+
+const w3c = (name, format) =>
+  JSON.parse(
+    readFileSync(
+      new URL(
+        `../../../docs/conformance/generated/w3c-${name}.json`,
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  ).tests.map(({ baseIRI, id, source }) => ({
+    baseIRI,
+    format,
+    label: `${name}/${id}`,
+    text: source,
+  }));
+
+// The W3C cases where N3.js departs from the RDF 1.2 TriG grammar: it puts the
+// reifying and list triples of nested reified triples in a named graph into
+// the default graph, and reports a nested GRAPH only at the following brace.
+const DEPARTING_W3C_CASES = new Set([
+  "trig/trig12-inside-2",
+  "trig/trig12-nested-1",
+  "trig/trig12-nested-2",
+  "trig/trig12-compound-1",
+  "trig/trig-graph-bad-07",
+]);
+
+const repositoryFiles = [
+  "docs/conformance/upstream/w3c-rdf-tests/rdf/rdf11/rdf-n-quads/manifest.ttl",
+  "docs/conformance/upstream/w3c-rdf-tests/rdf/rdf11/rdf-n-triples/manifest.ttl",
+  "docs/conformance/upstream/w3c-rdf-tests/rdf/rdf11/rdf-trig/manifest.ttl",
+  "docs/conformance/upstream/w3c-rdf-tests/rdf/rdf11/rdf-turtle/manifest.ttl",
+  "docs/conformance/upstream/w3c-rdf-tests/rdf/rdf11/rdf-xml/manifest.ttl",
+  "docs/conformance/upstream/w3c-rdf-tests/rdf/rdf12/rdf-trig/eval/manifest.ttl",
+  "docs/conformance/upstream/w3c-rdf-tests/rdf/rdf12/rdf-turtle/syntax/manifest.ttl",
+  "util/owlapi-reference/fixtures/dl/phase10-structural.ttl",
+  "util/owlapi-reference/fixtures/rdf/phase5-structural.ttl",
+  "util/owlapi-reference/fixtures/trig/phase14-structural.trig",
+].map((path) => ({
+  baseIRI: `https://example.org/${path}`,
+  format: path.endsWith(".trig") ? TRIG : TURTLE,
+  label: path,
+  text: readFileSync(new URL(`../../../${path}`, import.meta.url), "utf8"),
+}));
+
+/** The cases whose outcome differs from N3.js's at any of the chunk sizes. */
+const differences = async (cases, chunkSizes) => {
+  const differing = [];
+  for (const { baseIRI, format, label, text } of cases) {
+    for (const chunkSize of chunkSizes) {
+      const expected = outcome(
+        await parse(n3, format, text, { baseIRI, chunkSize }),
+      );
+      const actual = outcome(
+        await parse(turtleFamily, format, text, { baseIRI, chunkSize }),
+      );
+      if (!isDeepStrictEqual(actual, expected)) {
+        differing.push(`${label} in chunks of ${chunkSize}`);
+        break;
+      }
+    }
+  }
+  return differing;
+};
+
+describe("TurtleStreamParser", () => {
+  test("emits N3.js's quads in N3.js's order for every W3C source", async () => {
+    const cases = [
+      ...w3c("turtle", TURTLE),
+      ...w3c("trig", TRIG),
+      ...w3c("ntriples", NTRIPLES),
+      ...w3c("nquads", NQUADS),
+    ].filter(({ label }) => !DEPARTING_W3C_CASES.has(label));
+    expect(await differences(cases, [0, 1, 64])).toEqual([]);
+  }, 60_000);
+
+  test("emits N3.js's quads in N3.js's order for the repository's Turtle and TriG files", async () => {
+    expect(await differences(repositoryFiles, [0, 4096])).toEqual([]);
+  }, 60_000);
+
+  test("emits nested triples before the triple that contains them", async () => {
+    const { quads } = await parse(
+      turtleFamily,
+      TURTLE,
+      "<s> <p> [ <q> ( <a> [ <r> <o> ] ) ] , <o2> .",
+    );
+    expect(quads).toEqual([
+      "_:0 <rdf:first> <http://example.org/base/a> DG",
+      "_:0 <rdf:rest> _:1 DG",
+      "_:1 <rdf:first> _:2 DG",
+      "_:2 <http://example.org/base/r> <http://example.org/base/o> DG",
+      "_:1 <rdf:rest> <rdf:nil> DG",
+      "_:3 <http://example.org/base/q> _:0 DG",
+      "<http://example.org/base/s> <http://example.org/base/p> _:3 DG",
+      "<http://example.org/base/s> <http://example.org/base/p> <http://example.org/base/o2> DG",
+    ]);
+  });
+
+  test("emits an annotated triple before its reifiers", async () => {
+    const { quads } = await parse(
+      turtleFamily,
+      TURTLE,
+      "<s> <p> <o> ~ <r> {| <q> <z> |} {| <q2> <z2> |} .",
+    );
+    const triple =
+      "<http://example.org/base/s> <http://example.org/base/p> <http://example.org/base/o>";
+    expect(quads).toEqual([
+      `${triple} DG`,
+      `<http://example.org/base/r> <rdf:reifies> <<(${triple} DG)>> DG`,
+      "<http://example.org/base/r> <http://example.org/base/q> <http://example.org/base/z> DG",
+      `_:0 <rdf:reifies> <<(${triple} DG)>> DG`,
+      "_:0 <http://example.org/base/q2> <http://example.org/base/z2> DG",
+    ]);
+  });
+
+  describe("departures from N3.js where it did not follow the RDF 1.2 grammars", () => {
+    test.each([
+      [
+        "a compound blank node in a triple term",
+        TURTLE,
+        "<s> <p> <<( [ <q> <z> ] <p> <o> )>> .",
+      ],
+      [
+        "a collection in a triple term",
+        TURTLE,
+        "<s> <p> <<( <a> <b> ( ) )>> .",
+      ],
+      [
+        "a reified triple in a triple term",
+        TURTLE,
+        "<s> <p> <<( <a> <b> << <c> <d> <e> >> )>> .",
+      ],
+      ["a datatype IRI as an object", TURTLE, "<a> <b> ^^<c> ."],
+      [
+        "a datatype IRI after a version",
+        TURTLE,
+        'VERSION "1.2"^^<x> <p> <o> .',
+      ],
+      ["an unclosed reified triple", TURTLE, "<< << <a> <b> <c> >> ."],
+      ["an unclosed annotation block", TURTLE, "<s> <p> <o> {| <a> <b> ; ."],
+      ["a graph in an unclosed graph", TRIG, "{ <s> { <a> <b> <c> . }"],
+      [
+        "a directive after a statement in a graph",
+        TRIG,
+        "{ <a> <b> <c> . @base <http://example.org/> . }",
+      ],
+    ])("rejects %s, which N3.js accepted", async (_, format, text) => {
+      expect((await parse(n3, format, text)).error).toBeUndefined();
+      expect((await parse(turtleFamily, format, text)).error).toEqual(
+        expect.stringMatching(/ on line 1\.$/u),
+      );
+    });
+
+    test("accepts an anonymous reifier, which N3.js rejected", async () => {
+      expect((await parse(n3, TURTLE, "<s> <p> <o> ~ [] .")).error).toEqual(
+        expect.any(String),
+      );
+      expect(
+        (await parse(turtleFamily, TURTLE, "<s> <p> <o> ~ [] .")).quads,
+      ).toEqual([
+        "<http://example.org/base/s> <http://example.org/base/p> <http://example.org/base/o> DG",
+        "_:0 <rdf:reifies> <<(<http://example.org/base/s> <http://example.org/base/p> <http://example.org/base/o> DG)>> DG",
+      ]);
+    });
+
+    test("accepts a reified triple as the last statement of a graph, which N3.js rejected", async () => {
+      const text = "<g> { << <a> <b> <c> >> }";
+      expect((await parse(n3, TRIG, text)).error).toEqual(expect.any(String));
+      expect((await parse(turtleFamily, TRIG, text)).quads).toEqual([
+        "_:0 <rdf:reifies> <<(<http://example.org/base/a> <http://example.org/base/b> <http://example.org/base/c> DG)>> <http://example.org/base/g>",
+      ]);
+    });
+
+    test("keeps nested reifying triples and their collections in the named graph", async () => {
+      const text =
+        "<g> { << << <s> <p> <o> >> <r> <z> >> <q> <w> . ( << <a> <b> <c> >> ) <p> <o> . }";
+      const graphs = (quads) => [
+        ...new Set(quads.map((quad) => quad.split(" ").at(-1))),
+      ];
+      expect(graphs((await parse(turtleFamily, TRIG, text)).quads)).toEqual([
+        "<http://example.org/base/g>",
+      ]);
+      expect(graphs((await parse(n3, TRIG, text)).quads)).toContain("DG");
+    });
+  });
+
+  test.each([
+    [
+      "an undefined prefix",
+      TURTLE,
+      "<a> <b> ex:c .",
+      'Undefined prefix "ex:" on line 1.',
+      8,
+    ],
+    [
+      "a missing object",
+      TURTLE,
+      "<a> <b> .",
+      "Expected entity but got . on line 1.",
+      8,
+    ],
+    [
+      "a literal subject",
+      TURTLE,
+      '"a" <b> <c> .',
+      "Unexpected literal on line 1.",
+      0,
+    ],
+    [
+      "a blank predicate",
+      TURTLE,
+      "<a> _:b <c> .",
+      "Disallowed blank node as predicate on line 1.",
+      4,
+    ],
+    [
+      "an unclosed graph",
+      TRIG,
+      "<g> { <a> <b> <c> .",
+      "Unclosed graph on line 1.",
+      19,
+    ],
+    [
+      "an empty annotation block",
+      TURTLE,
+      "<s> <p> <o> {| |} .",
+      "Annotation block can not be empty on line 1.",
+      15,
+    ],
+    [
+      "a long language subtag",
+      TURTLE,
+      '<a> <b> "c"@abcdefghi .',
+      "Detected language tag with subtag longer than 8 characters on line 1.",
+      11,
+    ],
+    [
+      "an unsupported version",
+      TURTLE,
+      'VERSION "9.9"',
+      'Detected unsupported version: "9.9" on line 1.',
+      8,
+    ],
+    [
+      "a relative IRI in N-Triples",
+      NTRIPLES,
+      "<a> <urn:b> <urn:c> .",
+      "Invalid IRI on line 1.",
+      0,
+    ],
+    [
+      "a fifth term in N-Quads",
+      NQUADS,
+      "<urn:a> <urn:b> <urn:c> <urn:g> <urn:h> .",
+      "Expected dot to follow quad on line 1.",
+      32,
+    ],
+  ])("reports %s as N3.js did", async (_, format, text, message, start) => {
+    const actual = await parse(turtleFamily, format, text);
+    const expected = await parse(n3, format, text);
+    expect(actual).toEqual(expect.objectContaining({ error: message, start }));
+    expect(expected).toEqual(
+      expect.objectContaining({ error: message, start }),
+    );
+  });
+
+  test("reports a lexical error without a token", async () => {
+    expect(await parse(turtleFamily, TURTLE, '<a> <b> "open')).toEqual(
+      expect.objectContaining({
+        error: 'Unexpected ""open" on line 1.',
+        line: 1,
+        start: undefined,
+      }),
+    );
+  });
+
+  test("names the object in a punctuation error", async () => {
+    expect((await parse(turtleFamily, TURTLE, "<a> <b> <c> <d> .")).error).toBe(
+      'Expected punctuation to follow "http://example.org/base/c" on line 1.',
+    );
+  });
+
+  test("resolves prefixes and bases and reports each prefix", async () => {
+    const { quads, prefixes } = await parse(
+      turtleFamily,
+      TURTLE,
+      "@prefix ex: <rel/> . BASE <http://other.example/a/> PREFIX : <#> ex:s :p <../o> .",
+    );
+    expect(prefixes).toEqual([
+      "ex=http://example.org/base/rel/",
+      "=http://other.example/a/#",
+    ]);
+    expect(quads).toEqual([
+      "<http://example.org/base/rel/s> <http://other.example/a/#p> <http://other.example/o> DG",
+    ]);
+  });
+
+  test("puts N-Quads statements in their graphs and N-Triples ones in the default graph", async () => {
+    expect(
+      (
+        await parse(
+          turtleFamily,
+          NQUADS,
+          '<urn:s> <urn:p> "o"@EN--rtl <urn:g> .\n_:b <urn:p> <<( <urn:a> <urn:b> <urn:c> )>> _:g .\n',
+        )
+      ).quads,
+    ).toEqual([
+      '<urn:s> <urn:p> "o"@EN--rtl <urn:g>',
+      "_:0 <urn:p> <<(<urn:a> <urn:b> <urn:c> DG)>> _:1",
+    ]);
+    expect(
+      (await parse(turtleFamily, NTRIPLES, "<urn:s> <urn:p> <urn:o> <urn:g> ."))
+        .error,
+    ).toBe('Expected punctuation to follow "urn:o" on line 1.');
+  });
+
+  test("limits the nesting of triple terms as N3.js did", async () => {
+    const nested = (depth) =>
+      `<s> <p> ${"<<( <a> <b> ".repeat(depth)}<c>${" )>>".repeat(depth)} .`;
+    expect(
+      (await parse(turtleFamily, TURTLE, nested(1024))).quads,
+    ).toHaveLength(1);
+    expect((await parse(turtleFamily, TURTLE, nested(1025))).error).toBe(
+      "Triple terms nested deeper than 1024 levels on line 1.",
+    );
+  });
+
+  test("streams events through the adapter's interface", async () => {
+    const parser = new TurtleStreamParser({
+      factory: rdfDataFactory,
+      format: TURTLE,
+    });
+    const events = [];
+    const once = () => events.push("once");
+    parser.once("data", once);
+    parser.on("data", (quad) => events.push(quad.object.value));
+    parser.on("prefix", (prefix) => events.push(`prefix ${prefix}`));
+    const ended = new Promise((resolve) => parser.on("end", resolve));
+    expect(parser.write("@prefix p: <urn:p:> . p:s p:p p:o1 ")).toBe(true);
+    expect(parser.write(", p:o2 .")).toBe(true);
+    parser.end();
+    await ended;
+    expect(events).toEqual(["prefix p", "once", "urn:p:o1", "urn:p:o2"]);
+  });
+
+  test("stops at the first error and after being destroyed", async () => {
+    const parser = new TurtleStreamParser({
+      factory: rdfDataFactory,
+      format: TURTLE,
+    });
+    const errors = [];
+    const quads = [];
+    parser.on("error", (error) => errors.push(error.message));
+    parser.on("data", (quad) => quads.push(quad));
+    parser.write("<a> <b> <c> . <d> <e> . <f> <g> <h> .");
+    parser.destroy(new Error("later"));
+    parser.write("<i> <j> <k> .");
+    parser.end();
+    expect(errors).toEqual(["Expected entity but got . on line 1."]);
+    expect(quads).toHaveLength(1);
+    expect(parser.destroyed).toBe(true);
+  });
+
+  test("requires a data factory and a supported format", () => {
+    expect(() => new TurtleStreamParser({ format: TURTLE })).toThrow(TypeError);
+    expect(
+      () =>
+        new TurtleStreamParser({ factory: rdfDataFactory, format: "text/n3" }),
+    ).toThrow(TypeError);
+  });
+});

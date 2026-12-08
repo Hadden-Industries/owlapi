@@ -1,6 +1,8 @@
 import { StringDocumentSource } from "../../../index.js";
 import { rdfDataFactory } from "../../rdfjs/environment.js";
-import * as n3Implementation from "n3";
+// Link the first-party parser before the test removes Node globals; the
+// adapter's default loader then resolves it from the module registry.
+import "../rdf/turtleFamily.js";
 import { createNTriplesSyntaxAdapter } from "../rdf/n3SyntaxAdapter.js";
 
 const descriptors = new Map(
@@ -21,7 +23,7 @@ afterEach(() => {
 });
 
 describe("N-Triples browser contract", () => {
-  it("parses through the lazy dependency without Node-only globals", async () => {
+  it("parses through the lazily loaded parser without Node-only globals", async () => {
     for (const name of descriptors.keys()) {
       Object.defineProperty(globalThis, name, {
         configurable: true,
@@ -30,10 +32,8 @@ describe("N-Triples browser contract", () => {
     }
 
     // Browser resolution is covered by the installed Playwright fixture; this
-    // focused test removes globals only after obtaining the implementation.
-    const { dataset, prefixes } = await createNTriplesSyntaxAdapter({
-      loadImplementation: async () => n3Implementation,
-    }).parse(
+    // focused test removes globals only after linking the implementation.
+    const { dataset, prefixes } = await createNTriplesSyntaxAdapter().parse(
       new StringDocumentSource(
         '<urn:test:subject> <urn:test:label> "browser"@EN .',
       ),

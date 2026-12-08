@@ -59,11 +59,11 @@ const MAIN_THREAD_BUDGET_MS = 50;
 
 const textEncoder = new TextEncoder();
 
-// Use N3's documented package root rather than coupling owlapi to a private
-// distribution path. Node, bundlers and the reference provider may select
-// environment-appropriate files, but the adapter verifies one Lexer/StreamParser
-// namespace contract before any parser implementation is used.
-const defaultImplementationLoader = () => import("n3");
+// The first-party lexer and grammar keep the token and quad streams of the
+// N3.js parser that this adapter was written for, so an injected implementation
+// such as N3.js itself still meets the same Lexer/StreamParser namespace
+// contract, which the adapter verifies before any parser implementation is used.
+const defaultImplementationLoader = () => import("./turtleFamily.js");
 
 const normalizeConfiguration = (configuration) =>
   configuration instanceof OWLOntologyLoaderConfiguration
@@ -571,10 +571,10 @@ export class N3SyntaxAdapter {
               emittedQuads,
             );
           }
-          // The locked provider already creates terms with this factory.
+          // The default implementation already creates terms with this factory.
           // RDF/JS terms are immutable; retain native nodes while still copying
           // quads, normalizing literals recursively and admitting term kinds.
-          // Replacement providers keep the complete copying boundary.
+          // Injected implementations keep the complete copying boundary.
           let normalizedQuad = canonicalQuad(
             quad,
             this.#syntaxName,

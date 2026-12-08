@@ -8,7 +8,7 @@
   "recordedOn": "2026-12-08",
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
-    "factsSha256": "3fd6ca82b1b3083dd9c77419f64cfe7f40b199f5764e93e23ef6d88f1d24f168",
+    "factsSha256": "2ac9076a23d7a5d18587c506583c2f81f290fa8d636dc6e28aa5376b4118e6ac",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
@@ -212,75 +212,52 @@
     {
       "name": "n3",
       "version": "2.13.12",
-      "role": "Private strict-format RDF syntax implementation; Phase 9 enables Turtle, Phase 12 enables N-Triples, Phase 13 enables N-Quads, and Phase 14 enables TriG; broader Notation3 language ingestion remains deferred",
+      "role": "Private Turtle serializer that the Turtle storer loads lazily; since DEC-023 of the 8 December 2026 dependency plan, the Turtle, TriG, N-Triples and N-Quads parsers are first-party and use N3.js only as the oracle of their differential tests; broader Notation3 language ingestion remains deferred",
       "standardsGrounding": [
-        "W3C Turtle",
-        "W3C TriG",
-        "W3C N-Triples",
-        "W3C N-Quads"
+        "W3C Turtle"
       ],
       "conformanceEvidence": [
-        "docs/conformance/classification-manifests.json#w3c-rdf-tests.turtle",
-        "docs/conformance/generated/w3c-turtle.json",
-        "docs/conformance/classification-manifests.json#w3c-rdf-tests.ntriples",
-        "docs/conformance/generated/w3c-ntriples.json",
-        "docs/conformance/classification-manifests.json#w3c-rdf-tests.nquads",
-        "docs/conformance/generated/w3c-nquads.json",
-        "docs/conformance/classification-manifests.json#w3c-rdf-tests.trig",
-        "docs/conformance/generated/w3c-trig.json",
-        "internal/parsing/turtle/turtle.conformance.test.js",
-        "internal/parsing/ntriples/nTriples.conformance.test.js",
-        "internal/parsing/nquads/nQuads.conformance.test.js",
-        "internal/parsing/trig/trig.conformance.test.js",
-        "internal/parsing/rdf/n3SyntaxAdapter.test.js",
-        "internal/parsing/rdf/n3SyntaxAdapter.resource.test.js",
-        "internal/parsing/turtle/turtle.browser.test.js",
-        "internal/parsing/ntriples/nTriples.browser.test.js",
-        "internal/parsing/nquads/nQuads.browser.test.js",
-        "internal/parsing/trig/trig.browser.test.js",
-        "internal/parsing/turtle/turtle.differential.test.js",
-        "internal/parsing/ntriples/nTriples.differential.test.js",
-        "internal/parsing/nquads/nQuads.differential.test.js",
-        "internal/parsing/trig/trig.differential.test.js"
+        "internal/storage/streamingStorers.test.js",
+        "internal/storage/turtle/literalFragments.test.js",
+        "internal/storage/rdfStorageLimits.test.js",
+        "internal/parsing/rdf/turtleLexer.test.js",
+        "internal/parsing/rdf/turtleStreamParser.test.js"
       ],
       "releaseAuthority": "RDF/JS community; rdfjs/N3.js maintainers",
-      "maintenanceStatus": "Version 2.7.12 passes the pinned Turtle, N-Triples, N-Quads and REQUIRED TriG classifications plus adapter and resource tests in the 29 September 2026 qualification. The five enumerated RDF 1.2 TriG reifier/annotation exclusions remain explicit in the accepted classification manifest; this dependency refresh does not expand the supported language contract.",
+      "maintenanceStatus": "Version 2.13.12 serializes Turtle for the Turtle storer. Since 8 December 2026 the Turtle-family parsers are first-party (DEC-023 of docs/plans/2026-12-08-fewer-runtime-dependencies.md), and their lexer and differential tests compare them with this version of N3.js.",
       "runtimeDependencies": [
         "buffer",
         "readable-stream"
       ],
-      "networkBehavior": "Parser APIs consume caller-provided input and do not resolve documents",
+      "networkBehavior": "The writer serializes caller-provided quads and does not resolve documents",
       "browserCost": {
         "disposition": "MEASURED_LAZY_CLOSURE",
         "initialStaticClosureIncluded": false,
-        "measurementReference": "2026-09-29 Node 24.21.0, Vite 8.3.1/Oxc ES2022 build with write=false and preserveEntrySignatures=strict; public-entry dependency chunk and static chunk imports",
-        "minifiedBytes": 187455,
-        "gzipBytes": 53083,
-        "fileCount": 2,
-        "comparisonContext": "Lazy dependency closure in the complete public-entry browser build, including shared static chunk imports. Chunk partitioning can differ from historical isolated-manager measurements; initial graph exclusion is retained."
+        "measurementReference": "2026-12-08 Node 26.14.0, Vite 8 programmatic build through util/browserBundleCost.mjs with write=false; chunks containing n3 and their lazy imports",
+        "minifiedBytes": 13070,
+        "gzipBytes": 4554,
+        "fileCount": 1,
+        "comparisonContext": "Lazy closure of the Turtle writer in the complete public-entry browser build. Since DEC-023 the Turtle-family parsers do not load n3, so the bundle keeps only its writer; the 29 September 2026 measurement of the parser and writer closure was 187,455 minified and 53,083 gzip bytes."
       },
       "securityDisposition": {
-        "assessedOn": "2026-08-26",
+        "assessedOn": "2026-12-08",
         "riskClass": "COMPLEX_SYNTAX_PARSER",
         "controls": [
-          "Exact syntax selection before lazy loading",
-          "Caller-provided input only with no document resolution",
-          "Pinned W3C conformance classifications",
-          "Browser, resource, and differential contract suites",
+          "Lazy loading only when an ontology is saved as Turtle",
+          "Serialization of caller-provided quads only, with no document resolution",
+          "Storer limit and literal-fragment suites",
           "Production audit for the direct and transitive runtime graph"
         ],
-        "rationale": "N3.js parses four externally supplied RDF syntaxes, so it receives parser-grade validation and resource controls even though its implementation remains outside the initial browser closure.",
+        "rationale": "The installed package still contains N3.js's parser, so its class is unchanged, but owlapi now calls only its writer, outside the initial browser closure; the first-party Turtle-family parsers carry the parser-grade validation and resource controls.",
         "evidence": [
-          "internal/parsing/rdf/n3SyntaxAdapter.resource.test.js",
-          "internal/parsing/turtle/turtle.browser.test.js",
-          "internal/parsing/ntriples/nTriples.resource.test.js",
-          "internal/parsing/nquads/nQuads.resource.test.js",
-          "internal/parsing/trig/trig.resource.test.js"
+          "internal/storage/streamingStorers.test.js",
+          "internal/storage/rdfStorageLimits.test.js",
+          "internal/parsing/rdf/n3SyntaxAdapter.resource.test.js"
         ]
       },
       "declaredLicenseExpression": "MIT",
-      "noticeAction": "Record N3.js and its separately installed transitive dependencies in the repository third-party-material inventory; do not copy their licences into the owlapi tarball NOTICE because npm installs them separately",
-      "adapterBoundary": "internal/parsing/rdf/n3SyntaxAdapter.js"
+      "noticeAction": "Record N3.js and its separately installed transitive dependencies in the repository third-party-material inventory, and the adapted lexer expression as packed material whose MIT notice is retained beside it; npm installs the package itself separately",
+      "adapterBoundary": "internal/storage/turtle/turtleStorer.js"
     },
     {
       "name": "@xmldom/xmldom",

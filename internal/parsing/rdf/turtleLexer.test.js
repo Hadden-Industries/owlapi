@@ -1,0 +1,206 @@
+import { readFileSync } from "node:fs";
+import { isDeepStrictEqual } from "node:util";
+import { describe, expect, test } from "@jest/globals";
+import { Lexer as N3Lexer } from "n3";
+import { chunksOf } from "./streamPrimitives.js";
+import { TurtleLexer } from "./turtleLexer.js";
+
+const w3cSources = (name) =>
+  JSON.parse(
+    readFileSync(
+      new URL(
+        `../../../docs/conformance/generated/w3c-${name}.json`,
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  ).tests.map(({ id, source }) => [id, source]);
+
+/** Collect a lexer's tokens, or its tokens up to the first error. */
+const tokenize = (lexer, text, chunkSize) =>
+  new Promise((resolve) => {
+    const tokens = [];
+    const callback = (error, token) => {
+      if (error) {
+        tokens.push({
+          error: error.message,
+          line: error.context?.line,
+          token: error.context?.token,
+          previous: error.context?.previousToken?.type,
+        });
+        resolve(tokens);
+        return;
+      }
+      const { type, value, prefix, line, start, end, endLine, tripleQuoted } =
+        token;
+      tokens.push({
+        type,
+        value,
+        prefix,
+        line,
+        start,
+        end,
+        endLine,
+        tripleQuoted,
+      });
+      if (type === "eof") resolve(tokens);
+    };
+    if (chunkSize === 0) {
+      lexer.tokenize(text, callback);
+      return;
+    }
+    const listeners = {};
+    lexer.tokenize(
+      {
+        on(event, listener) {
+          listeners[event] = listener;
+          return this;
+        },
+      },
+      callback,
+    );
+    for (const chunk of chunksOf(text, chunkSize)) listeners.data(chunk);
+    listeners.end();
+    // N3.js reports no token at all for an empty stream.
+    setTimeout(() => resolve(tokens), 0);
+  });
+
+/** The inputs whose token streams differ from N3.js's, at the given chunk sizes. */
+const differences = async (sources, lineMode, chunkSizes) => {
+  const differing = [];
+  for (const [id, text] of sources) {
+    for (const chunkSize of chunkSizes) {
+      // An empty stream yields only "eof" here, and nothing from N3.js.
+      if (chunkSize !== 0 && text.length === 0) continue;
+      const expected = await tokenize(
+        new N3Lexer({ lineMode, n3: false }),
+        text,
+        chunkSize,
+      );
+      const actual = await tokenize(
+        new TurtleLexer({ lineMode }),
+        text,
+        chunkSize,
+      );
+      if (!isDeepStrictEqual(actual, expected)) {
+        differing.push(`${id} in chunks of ${chunkSize}`);
+        break;
+      }
+    }
+  }
+  return differing;
+};
+
+const LF = "\n";
+const CR = "\r";
+const edgeInputs = [
+  ["long literals", `<a> <b> """one${LF}two""" , '''three${CR}${LF}four''' .`],
+  ["escapes", String.raw`<a> <b> "xA\U0001F600\t" , <cA> , p:a\.b\-c%41 .`],
+  ["a byte order mark", `${String.fromCharCode(0xfeff)}<a> <b> <c> .`],
+  ["comments at line ends", `<a> <b> <c> . # x${CR}${LF}# y${CR}<d> <e> <f> .`],
+  ["names with dots", "@prefix p: <urn:p:> . p:a.b p:c. p:d .. p:e.f ."],
+  [
+    "names outside ASCII",
+    `@prefix ${String.fromCodePoint(0xe9)}: <urn:e:> . ${String.fromCodePoint(0xe9)}:${String.fromCodePoint(0x1f600, 0xb7)} a _:${String.fromCodePoint(0x4e2d)}.x .`,
+  ],
+  ["numbers", "<a> <b> 1 , 1. , .5 , -2.5e3 , +3 , 4.e1 , 1.2.3 ."],
+  ["booleans and a", "<a> a true , false , trueish ."],
+  [
+    "keywords",
+    "PREFIX p: <urn:p:> BASE <urn:b> @base <c> . VERSION '1.2' GRAPH <g> { }",
+  ],
+  [
+    "language and direction tags",
+    '<a> <b> "x"@en-GB--rtl , "y"@DE--ltr , "z"@en--up .',
+  ],
+  [
+    "datatypes",
+    '@prefix p: <urn:p:> . <a> <b> "1"^^p:int , "2" ^^ <urn:t> , "3"^^^^<x> .',
+  ],
+  [
+    "reification",
+    "<< <a> <b> <c> ~ <r> >> <p> <<( <a> <b> <c> )>> {| <q> <z> |} ~ _:r .",
+  ],
+  ["an unterminated string", '<a> <b> "open .'],
+  ["an illegal IRI", "<a> <b> <c d> ."],
+];
+
+describe("TurtleLexer", () => {
+  test("matches the N3.js lexer on every W3C Turtle and TriG source", async () => {
+    const sources = [...w3cSources("turtle"), ...w3cSources("trig")];
+    expect(await differences(sources, false, [0, 1, 64])).toEqual([]);
+  }, 60_000);
+
+  test("matches the N3.js lexer in line mode on every W3C N-Triples and N-Quads source", async () => {
+    const sources = [...w3cSources("ntriples"), ...w3cSources("nquads")];
+    expect(await differences(sources, true, [0, 1, 64])).toEqual([]);
+  }, 60_000);
+
+  test("matches the N3.js lexer on edge inputs in every chunk size", async () => {
+    expect(await differences(edgeInputs, false, [0, 1, 2, 3, 5, 7])).toEqual(
+      [],
+    );
+    expect(await differences(edgeInputs, true, [0, 1, 2, 3, 5, 7])).toEqual([]);
+  }, 30_000);
+
+  test("reports token positions in UTF-16 columns of their lines", async () => {
+    const tokens = await tokenize(
+      new TurtleLexer(),
+      `<a> <b> """x${LF}yz""" .${LF}  <c> <d> <e> .`,
+      0,
+    );
+    expect(tokens.slice(2, 5)).toEqual([
+      {
+        type: "literal",
+        value: `x${LF}yz`,
+        prefix: "",
+        line: 1,
+        start: 8,
+        end: 5,
+        endLine: 2,
+        tripleQuoted: true,
+      },
+      expect.objectContaining({ type: ".", line: 2, start: 6, end: 7 }),
+      expect.objectContaining({ type: "IRI", value: "c", line: 3, start: 2 }),
+    ]);
+  });
+
+  test.each([
+    ["an apostrophe string", "<urn:a> <urn:b> 'c' ."],
+    ["a long string", '<urn:a> <urn:b> """c""" .'],
+    ["a prefixed name", "<urn:a> <urn:b> p:c ."],
+    ["a number", "<urn:a> <urn:b> 1 ."],
+    ["a boolean", "<urn:a> <urn:b> true ."],
+    ["the a keyword", "<urn:a> a <urn:c> ."],
+    ["a reified triple", "<< <urn:a> <urn:b> <urn:c> >> <urn:d> <urn:e> ."],
+    ["a blank node property list", "<urn:a> <urn:b> [] ."],
+    ["a lowercase version keyword", 'version "1.2"'],
+  ])("rejects %s in line mode, as N3.js did", async (_, text) => {
+    const tokens = await tokenize(new TurtleLexer({ lineMode: true }), text, 0);
+    expect(tokens.at(-1)).toEqual(
+      expect.objectContaining({
+        error: expect.stringMatching(/^Unexpected ".*" on line 1\.$/u),
+        token: undefined,
+      }),
+    );
+    expect(tokens).toEqual(
+      await tokenize(new N3Lexer({ lineMode: true, n3: false }), text, 0),
+    );
+  });
+
+  test("names the token before a lexical error", async () => {
+    const tokens = await tokenize(new TurtleLexer(), '<a> <b> "open', 0);
+    expect(tokens.at(-1)).toEqual({
+      error: 'Unexpected ""open" on line 1.',
+      line: 1,
+      token: undefined,
+      previous: "IRI",
+    });
+  });
+
+  test("requires a callback", () => {
+    expect(() => new TurtleLexer().tokenize("<a> <b> <c> .")).toThrow(
+      TypeError,
+    );
+  });
+});

@@ -56,7 +56,8 @@
     "RDFXML-FIRST-PARTY-PARSER-2026-12-08": "Owner instruction on 8 December 2026 to look through third-party code for faster ontology loading, allowing rewritten modules and fewer runtime dependencies, under DEC-019 of docs/plans/2026-12-08-fewer-runtime-dependencies.md.",
     "LANGUAGE-TAG-FIRST-PARTY-2026-12-08": "Owner instruction on 8 December 2026 to look through third-party code for faster ontology loading, allowing rewritten modules and fewer runtime dependencies, under DEC-020 of docs/plans/2026-12-08-fewer-runtime-dependencies.md.",
     "JSONLD-RESPONSE-DECODING-2026-12-08": "Owner instruction on 8 December 2026 to look through third-party code for faster ontology loading, allowing rewritten modules and fewer runtime dependencies, under DEC-021 of docs/plans/2026-12-08-fewer-runtime-dependencies.md.",
-    "NODE-XZ-2026-12-08": "Owner instruction on 8 December 2026 to remove lzma-native and raise the Node floor to 22.2: Node's zlib.crc32 replaces its CRC32 and a project-authored decoder replaces its XZ decoding, under DEC-022 of docs/plans/2026-12-08-fewer-runtime-dependencies.md."
+    "NODE-XZ-2026-12-08": "Owner instruction on 8 December 2026 to remove lzma-native and raise the Node floor to 22.2: Node's zlib.crc32 replaces its CRC32 and a project-authored decoder replaces its XZ decoding, under DEC-022 of docs/plans/2026-12-08-fewer-runtime-dependencies.md.",
+    "TURTLE-FAMILY-FIRST-PARTY-PARSER-2026-12-08": "Owner instructions on 8 December 2026 to build a first-party Turtle and TriG parser and to integrate it as the default Turtle-family parser, under DEC-023 of docs/plans/2026-12-08-fewer-runtime-dependencies.md."
   },
   "provenanceCategories": {
     "A_PROJECT_ORIGINAL": "Project-authored implementation with no identified upstream-derived semantic implementation",
@@ -2606,8 +2607,7 @@
       ],
       "thirdPartyDependencies": [
         "@rdfjs/data-model",
-        "@rdfjs/dataset",
-        "n3"
+        "@rdfjs/dataset"
       ],
       "legacyDerivedImplementationDisposition": "replaced",
       "decisionRef": "PHASE9-2026-08-20",
@@ -2670,8 +2670,7 @@
       ],
       "thirdPartyDependencies": [
         "@rdfjs/data-model",
-        "@rdfjs/dataset",
-        "n3"
+        "@rdfjs/dataset"
       ],
       "legacyDerivedImplementationDisposition": "replaced",
       "decisionRef": "PHASE9-2026-08-20",
@@ -2700,6 +2699,31 @@
           ],
           "decisionRef": "JAVA-BEHAVIOR-2026-10-13",
           "recordedOn": "2026-10-14"
+        },
+        {
+          "phase": 25,
+          "scope": "Parse Turtle, TriG, N-Triples and N-Quads with the first-party lexer and grammar by default, through the same Lexer/StreamParser contract; N3.js remains the Turtle writer and the differential oracle of the parser tests.",
+          "normativePublicSources": [
+            "https://www.w3.org/TR/rdf12-turtle/",
+            "https://www.w3.org/TR/rdf12-trig/",
+            "https://www.w3.org/TR/rdf12-n-triples/",
+            "https://www.w3.org/TR/rdf12-n-quads/",
+            "docs/plans/2026-12-08-fewer-runtime-dependencies.md"
+          ],
+          "compatibilityReferences": [
+            "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json"
+          ],
+          "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+          "focusedEvidence": [
+            "internal/parsing/rdf/turtleStreamParser.test.js",
+            "internal/parsing/rdf/turtleLexer.test.js",
+            "internal/parsing/turtle/turtle.conformance.test.js",
+            "internal/parsing/trig/trig.conformance.test.js",
+            "internal/parsing/ntriples/nTriples.conformance.test.js",
+            "internal/parsing/nquads/nQuads.conformance.test.js"
+          ],
+          "decisionRef": "TURTLE-FAMILY-FIRST-PARTY-PARSER-2026-12-08",
+          "recordedOn": "2026-12-08"
         }
       ]
     },
@@ -3188,9 +3212,7 @@
         "internal/parsing/ntriples/nTriples.test.js",
         "internal/parsing/ntriples/nTriples.conformance.test.js"
       ],
-      "thirdPartyDependencies": [
-        "n3"
-      ],
+      "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "replaced",
       "decisionRef": "PHASE12-2026-08-22",
       "reviewDate": "2026-08-22"
@@ -3223,8 +3245,7 @@
       ],
       "thirdPartyDependencies": [
         "@rdfjs/data-model",
-        "@rdfjs/dataset",
-        "n3"
+        "@rdfjs/dataset"
       ],
       "legacyDerivedImplementationDisposition": "replaced",
       "decisionRef": "PHASE12-2026-08-22",
@@ -3253,9 +3274,7 @@
         "internal/parsing/nquads/nQuads.test.js",
         "internal/parsing/nquads/nQuads.conformance.test.js"
       ],
-      "thirdPartyDependencies": [
-        "n3"
-      ],
+      "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "replaced",
       "decisionRef": "PHASE13-2026-08-22",
       "reviewDate": "2026-08-22"
@@ -3288,8 +3307,7 @@
       ],
       "thirdPartyDependencies": [
         "@rdfjs/data-model",
-        "@rdfjs/dataset",
-        "n3"
+        "@rdfjs/dataset"
       ],
       "legacyDerivedImplementationDisposition": "replaced",
       "decisionRef": "PHASE13-2026-08-22",
@@ -3319,9 +3337,7 @@
         "internal/parsing/trig/trig.test.js",
         "internal/parsing/trig/trig.conformance.test.js"
       ],
-      "thirdPartyDependencies": [
-        "n3"
-      ],
+      "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "replaced",
       "decisionRef": "PHASE14-2026-08-22",
       "reviewDate": "2026-08-22"
@@ -3354,8 +3370,7 @@
       ],
       "thirdPartyDependencies": [
         "@rdfjs/data-model",
-        "@rdfjs/dataset",
-        "n3"
+        "@rdfjs/dataset"
       ],
       "legacyDerivedImplementationDisposition": "replaced",
       "decisionRef": "PHASE14-2026-08-22",
@@ -5490,6 +5505,124 @@
       "decisionRef": "DRY-REMEDIATION-2026-10-11",
       "reviewDate": "2026-10-11",
       "origin": "Extraction of project-authored source from internal/parsing/rdf/n3SyntaxAdapter.js; no external implementation text added."
+    },
+    {
+      "id": "INTERNAL-PARSING-RDF-TURTLE-BASE-IRI",
+      "path": "internal/parsing/rdf/turtleBaseIri.js",
+      "phase": 25,
+      "scope": "Resolve the IRI references of Turtle and TriG documents against their base as the N3.js parser did, removing dot segments by RFC 3986.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "F_GOVERNED_DERIVED_MATERIAL",
+      "normativePublicSources": [
+        "https://www.w3.org/TR/rdf12-turtle/",
+        "https://www.rfc-editor.org/rfc/rfc3986#section-5.2"
+      ],
+      "compatibilityReferences": [
+        "docs/plans/2026-12-08-fewer-runtime-dependencies.md",
+        "docs/provenance/third-party-material.json"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/parsing/rdf/turtleBaseIri.test.js",
+        "internal/parsing/turtle/turtle.conformance.test.js",
+        "internal/parsing/trig/trig.conformance.test.js",
+        "internal/parsing/ntriples/nTriples.conformance.test.js",
+        "internal/parsing/nquads/nQuads.conformance.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "TURTLE-FAMILY-FIRST-PARTY-PARSER-2026-12-08",
+      "recordedOn": "2026-12-08",
+      "origin": "Resolution rules adapted from the N3.js 2.13.12 parser (MIT), with dot segments removed by the project's RFC 3986 algorithm; the N3.js notice is retained in internal/parsing/rdf/licenses/n3-2.13.12-LICENSE."
+    },
+    {
+      "id": "INTERNAL-PARSING-RDF-TURTLE-FAMILY",
+      "path": "internal/parsing/rdf/turtleFamily.js",
+      "phase": 25,
+      "scope": "Name the first-party lexer and grammar as the Lexer/StreamParser namespace that the N3 syntax adapter loads by default.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "A_PROJECT_ORIGINAL",
+      "normativePublicSources": [
+        "https://www.w3.org/TR/rdf12-turtle/",
+        "https://www.w3.org/TR/rdf12-trig/",
+        "https://www.w3.org/TR/rdf12-n-triples/",
+        "https://www.w3.org/TR/rdf12-n-quads/"
+      ],
+      "compatibilityReferences": [
+        "docs/plans/2026-12-08-fewer-runtime-dependencies.md"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/parsing/rdf/n3SyntaxAdapter.test.js",
+        "internal/parsing/turtle/turtle.browser.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "TURTLE-FAMILY-FIRST-PARTY-PARSER-2026-12-08",
+      "recordedOn": "2026-12-08",
+      "origin": "Project-authored namespace module; no external implementation text added."
+    },
+    {
+      "id": "INTERNAL-PARSING-RDF-TURTLE-LEXER",
+      "path": "internal/parsing/rdf/turtleLexer.js",
+      "phase": 25,
+      "scope": "Tokenize Turtle and TriG, and N-Triples and N-Quads in line mode, from strings or chunked streams with N3.js's token shapes, positions and chunk-boundary decisions.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "F_GOVERNED_DERIVED_MATERIAL",
+      "normativePublicSources": [
+        "https://www.w3.org/TR/rdf12-turtle/",
+        "https://www.w3.org/TR/rdf12-trig/",
+        "https://www.w3.org/TR/rdf12-n-triples/",
+        "https://www.w3.org/TR/rdf12-n-quads/"
+      ],
+      "compatibilityReferences": [
+        "docs/plans/2026-12-08-fewer-runtime-dependencies.md",
+        "docs/provenance/third-party-material.json"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/parsing/rdf/turtleLexer.test.js",
+        "internal/parsing/turtle/turtle.conformance.test.js",
+        "internal/parsing/trig/trig.conformance.test.js",
+        "internal/parsing/ntriples/nTriples.conformance.test.js",
+        "internal/parsing/nquads/nQuads.conformance.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "TURTLE-FAMILY-FIRST-PARTY-PARSER-2026-12-08",
+      "recordedOn": "2026-12-08",
+      "origin": "Adapted from the lexer of N3.js 2.13.12 (MIT), whose token patterns, token shapes and chunk-boundary decisions it keeps; the N3.js notice is retained in internal/parsing/rdf/licenses/n3-2.13.12-LICENSE."
+    },
+    {
+      "id": "INTERNAL-PARSING-RDF-TURTLE-STREAM-PARSER",
+      "path": "internal/parsing/rdf/turtleStreamParser.js",
+      "phase": 25,
+      "scope": "Parse Turtle, TriG, N-Triples and N-Quads tokens into RDF/JS quads with the RDF 1.2 grammars, emitting them in N3.js's order through the adapter's stream interface.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "A_PROJECT_ORIGINAL",
+      "normativePublicSources": [
+        "https://www.w3.org/TR/rdf12-turtle/",
+        "https://www.w3.org/TR/rdf12-trig/",
+        "https://www.w3.org/TR/rdf12-n-triples/",
+        "https://www.w3.org/TR/rdf12-n-quads/"
+      ],
+      "compatibilityReferences": [
+        "docs/plans/2026-12-08-fewer-runtime-dependencies.md",
+        "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/parsing/rdf/turtleStreamParser.test.js",
+        "internal/parsing/turtle/turtle.conformance.test.js",
+        "internal/parsing/trig/trig.conformance.test.js",
+        "internal/parsing/ntriples/nTriples.conformance.test.js",
+        "internal/parsing/nquads/nQuads.conformance.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "TURTLE-FAMILY-FIRST-PARTY-PARSER-2026-12-08",
+      "recordedOn": "2026-12-08",
+      "origin": "Project-authored from the W3C Turtle, TriG, N-Triples and N-Quads 1.2 grammars with an explicit construct stack; N3.js's quad order, blank-node labels and error messages are matched for compatibility without reusing its parser code."
     },
     {
       "id": "JAVA-BEHAVIOR-INTERNAL-BEHAVIOR-ONTOLOGY-BEHAVIOR-CONTEXT",
