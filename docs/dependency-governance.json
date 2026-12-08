@@ -5,10 +5,10 @@
     "name": "@hadden-industries/owlapi",
     "version": "0.1.0"
   },
-  "recordedOn": "2026-11-30",
+  "recordedOn": "2026-12-08",
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
-    "factsSha256": "8935feddc8605b26459ff252eee47558e8f152f74c9f90ae4b0c033172d3b095",
+    "factsSha256": "e1a20a370223449e424e4ee0c91ad8ebbd9d001a31647c7a87194ee12240fe13",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
@@ -16,10 +16,10 @@
     "digestAlgorithm": "sha256-sorted-json-v1"
   },
   "productionAudit": {
-    "performedOn": "2026-11-30",
+    "performedOn": "2026-12-08",
     "command": "npm audit --omit=dev --json",
     "npmVersion": "12.2.3",
-    "productionPackageCount": 48,
+    "productionPackageCount": 39,
     "vulnerabilityCounts": {
       "info": 0,
       "low": 0,
@@ -409,60 +409,6 @@
       "adapterBoundary": "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js"
     },
     {
-      "name": "jsonld",
-      "version": "9.0.0",
-      "role": "JSON-LD expansion and direct RDF conversion adapter only",
-      "standardsGrounding": [
-        "JSON-LD 1.0",
-        "JSON-LD 1.0 Processing Algorithms and API",
-        "JSON-LD 1.1",
-        "JSON-LD 1.1 Processing Algorithms and API"
-      ],
-      "conformanceEvidence": [
-        "Pinned W3C json-ld-api revision ffdb326121ea89b7b8280e76a5caea923834bcef",
-        "462/462 REQUIRED to-RDF entries pass through the owlapi-js adapter; only two generalized-RDF cases and three enumerated dependency gaps remain excluded"
-      ],
-      "releaseAuthority": "Digital Bazaar jsonld.js maintainers",
-      "maintenanceStatus": "Pinned production release; all 462 REQUIRED to-RDF cases pass through the adapter, and the restricted-loader, JSON-LD 1.0 compatibility, browser, differential, and finite-resource boundaries are passing release evidence",
-      "runtimeDependencies": [
-        "@digitalbazaar/http-client",
-        "canonicalize",
-        "lru-cache",
-        "rdf-canonize"
-      ],
-      "networkBehavior": "Upstream supports document loading; owlapi must always inject its default-deny controlled loader",
-      "browserCost": {
-        "disposition": "MEASURED_LAZY_CLOSURE",
-        "initialStaticClosureIncluded": false,
-        "measurementReference": "2026-09-29 Node 24.21.0, Vite 8.3.1/Oxc ES2022 build with write=false and preserveEntrySignatures=strict; public-entry dependency chunk and static chunk imports",
-        "minifiedBytes": 115877,
-        "gzipBytes": 31683,
-        "fileCount": 1,
-        "comparisonContext": "Lazy dependency closure in the complete public-entry browser build, including shared static chunk imports. Chunk partitioning can differ from historical isolated-manager measurements; initial graph exclusion is retained."
-      },
-      "securityDisposition": {
-        "assessedOn": "2026-08-26",
-        "riskClass": "NETWORK_CAPABLE_JSONLD_PROCESSOR",
-        "controls": [
-          "owlapi always injects a default-deny document loader",
-          "Externally supplied contexts require explicit caller authority",
-          "JSON-LD 1.0 compatibility is isolated behind a dedicated boundary",
-          "Finite-resource, browser, differential, and W3C conformance tests",
-          "Production audit for the direct and transitive runtime graph"
-        ],
-        "rationale": "Upstream jsonld.js can load remote documents, so owlapi treats uncontrolled network access as forbidden and verifies that policy at the private adapter boundary before accepting the dependency.",
-        "evidence": [
-          "internal/parsing/jsonld/jsonLdSyntaxAdapter.test.js",
-          "internal/parsing/jsonld/jsonLdSyntaxAdapter.resource.test.js",
-          "internal/parsing/jsonld/jsonLd.conformance.test.js",
-          "internal/parsing/jsonld/jsonLd.browser.test.js"
-        ]
-      },
-      "declaredLicenseExpression": "BSD-3-Clause",
-      "noticeAction": "Record the separately installed dependency graph in the repository third-party-material inventory; do not copy its licences into the owlapi tarball NOTICE because npm installs it separately",
-      "adapterBoundary": "internal/parsing/jsonld/jsonLdSyntaxAdapter.js"
-    },
-    {
       "name": "@xmldom/xmldom",
       "version": "0.9.12",
       "role": "DOM fallback behind the XML parser adapter and well-formed RDF/XML DOM construction and serialization in every supported host; document browsers parse with native DOMParser",
@@ -612,6 +558,64 @@
       "declaredLicenseExpression": "MIT",
       "noticeAction": "Retain authenticated npm license evidence in the dependency corpus. The package is installed separately and retains its own notices.",
       "adapterBoundary": "io/node/jsonLdDocumentResponse.js"
+    }
+  ],
+  "bundledComponents": [
+    {
+      "name": "jsonld",
+      "version": "9.0.0",
+      "role": "JSON-LD expansion and direct RDF conversion through the bundled provider build in internal/parsing/jsonld/provider/",
+      "standardsGrounding": [
+        "JSON-LD 1.0",
+        "JSON-LD 1.0 Processing Algorithms and API",
+        "JSON-LD 1.1",
+        "JSON-LD 1.1 Processing Algorithms and API"
+      ],
+      "conformanceEvidence": [
+        "Pinned W3C json-ld-api revision ffdb326121ea89b7b8280e76a5caea923834bcef",
+        "462/462 REQUIRED to-RDF entries pass through the owlapi-js adapter; only two generalized-RDF cases and three enumerated dependency gaps remain excluded"
+      ],
+      "releaseAuthority": "Digital Bazaar jsonld.js maintainers",
+      "maintenanceStatus": "Pinned production release; all 462 REQUIRED to-RDF cases pass through the adapter, and the restricted-loader, JSON-LD 1.0 compatibility, browser, differential, and finite-resource boundaries are passing release evidence",
+      "runtimeDependencies": [
+        "canonicalize",
+        "lru-cache",
+        "rdf-canonize",
+        "rolldown",
+        "setimmediate",
+        "yallist"
+      ],
+      "networkBehavior": "Upstream supports document loading; owlapi must always inject its default-deny controlled loader",
+      "browserCost": {
+        "disposition": "MEASURED_LAZY_CLOSURE",
+        "initialStaticClosureIncluded": false,
+        "measurementReference": "2026-09-29 Node 24.21.0, Vite 8.3.1/Oxc ES2022 build with write=false and preserveEntrySignatures=strict; public-entry dependency chunk and static chunk imports",
+        "minifiedBytes": 115877,
+        "gzipBytes": 31683,
+        "fileCount": 1,
+        "comparisonContext": "Lazy dependency closure in the complete public-entry browser build, including shared static chunk imports. Chunk partitioning can differ from historical isolated-manager measurements; initial graph exclusion is retained."
+      },
+      "securityDisposition": {
+        "assessedOn": "2026-08-26",
+        "riskClass": "NETWORK_CAPABLE_JSONLD_PROCESSOR",
+        "controls": [
+          "owlapi always injects a default-deny document loader",
+          "Externally supplied contexts require explicit caller authority",
+          "JSON-LD 1.0 compatibility is isolated behind a dedicated boundary",
+          "Finite-resource, browser, differential, and W3C conformance tests",
+          "Production audit for the direct and transitive runtime graph"
+        ],
+        "rationale": "Upstream jsonld.js can load remote documents, so owlapi treats uncontrolled network access as forbidden and verifies that policy at the private adapter boundary before accepting the dependency.",
+        "evidence": [
+          "internal/parsing/jsonld/jsonLdSyntaxAdapter.test.js",
+          "internal/parsing/jsonld/jsonLdSyntaxAdapter.resource.test.js",
+          "internal/parsing/jsonld/jsonLd.conformance.test.js",
+          "internal/parsing/jsonld/jsonLd.browser.test.js"
+        ]
+      },
+      "declaredLicenseExpression": "BSD-3-Clause",
+      "noticeAction": "The provider build retains the licence and notices of every inlined package under internal/parsing/jsonld/provider/ and hashes them in build-manifest.json; owlapi installs no longer include the npm package, which is a development dependency of that build",
+      "adapterBoundary": "internal/parsing/jsonld/jsonLdSyntaxAdapter.js"
     }
   ]
 }

@@ -1,0 +1,92 @@
+# Fewer runtime dependencies, starting with a first-party RDF/XML parser
+
+[Previous follow-on plan](2026-12-07-rdfxml-memory-for-speed-and-dependency-patches.md) · [RDF/XML delivery decision](../adr/0016-rdfxml-performance-delivery.md) · [Dependency governance](../dependency-governance.json)
+
+## Status on 8 December 2026
+
+The owner asked on 8 December 2026 to keep looking through third-party code for faster ontology loading, allowing other dependencies or rewritten modules, and to reduce the package's runtime dependencies.
+This plan records the inventory, the decisions taken under that direction and the slices in order.
+SLICE-016 is implemented: the production closure fell from 47 to 38 package locations, and `npm audit --omit=dev` counts 39 packages instead of 48 with no vulnerabilities.
+The other slices are not implemented yet.
+
+## Inventory at `b3f00ac3`
+
+The package declares 10 runtime dependencies, and `npm ls --omit=dev` resolves 47 package locations.
+The table counts the locations that leave a production install when one dependency alone is removed; shared polyfills leave only when every user goes.
+
+| Dependency                   | Used by                                                                                | Exclusive locations | Share of load samples |
+| ---------------------------- | -------------------------------------------------------------------------------------- | ------------------- | --------------------- |
+| `rdfxml-streaming-parser`    | RDF/XML adapter                                                                        | 11                  | 22.2%                 |
+| `jsonld`                     | the JSON-LD provider build, one browser test and one reference tool; not the runtime   | 9                   | 0%                    |
+| `lzma-native`                | `.xz` input decoding and ZIP CRC-32                                                    | 6                   | 0%                    |
+| `bcp-47` (patched)           | language-tag well-formedness                                                           | 4                   | below 0.3%            |
+| `iconv-lite`                 | JSON-LD response decoding in UTF-8, UTF-16 and UTF-32                                  | 2                   | 0%                    |
+| `n3`                         | Turtle-family parsing and Turtle writing                                               | 2                   | 0.7%                  |
+| `@hyperjump/uri`             | IRI checks in formats, profiles and writers                                            | 1                   | small                 |
+| `@rdfjs/data-model`          | RDF/JS term factory                                                                    | 1                   | 0.3%                  |
+| `@rdfjs/dataset`             | RDF/JS dataset factory                                                                 | 1                   | small                 |
+| `@xmldom/xmldom`             | string-source XML and XML literal validation                                           | 1                   | small                 |
+
+`n3` and `rdfxml-streaming-parser` together hold the 9 shared `readable-stream`, `buffer` and `events` polyfill locations.
+
+The load shares come from a CPU profile of 24 in-process loads of the UO Extended closure at `b3f00ac3`.
+The input is tokenized twice: the first-party preparation pass (`internal/parsing/rdfxml` 10.9% with `internal/parsing/xml` 2.4%) prepares text that `@rubensworks/saxes` (16.1%) tokenizes again for `rdfxml-streaming-parser` (5.6%).
+The translator (14.4%), model (11.2%) and compact graph (10.7%) are first-party and were the subject of the previous plan.
+
+## Decisions
+
+### DEC-018 — Ship the bundled JSON-LD provider without the `jsonld` runtime dependency
+
+The runtime imports only `internal/parsing/jsonld/provider/jsonld.js`, which inlines its seven packages and retains their notices.
+`jsonld` becomes a development dependency of the provider build, its browser test and the reference tooling, and its governance record leaves the runtime list.
+
+### DEC-019 — Parse RDF/XML with a first-party grammar driven by the preparation tokens
+
+The RDF/XML syntax grammar of the W3C recommendation is implemented once, over the token stream that preparation already produces, and emits terms directly into the compact graph.
+It keeps the adapter's contract: the 166 cases of the pinned W3C RDF 1.1 RDF/XML suite, the Java structural differential, source locations, resource limits, cancellation, XML literal canonicalization and the existing error classes.
+The implementation is written from the recommendation, not adapted from `rdfxml-streaming-parser`, so it is project-original code.
+It retires `rdfxml-streaming-parser`, `@rubensworks/saxes` and their nine exclusive dependencies, and the memoized parser subclass with them.
+
+### DEC-020 — Check BCP 47 well-formedness with a first-party RFC 5646 parser
+
+The language-tag check uses only well-formedness and normalization, which RFC 5646's grammar defines completely; the local performance patch for `bcp-47` then leaves with the dependency.
+
+### DEC-021 — Decode JSON-LD responses with `TextDecoder`
+
+`TextDecoder` covers UTF-8 and UTF-16; a short first-party decoder covers UTF-32, which the WHATWG Encoding Standard omits.
+Byte-order-mark removal and replacement characters keep their current behavior.
+
+## Slices
+
+### SLICE-016 — Move `jsonld` to development dependencies (DEC-018)
+
+Proof: the full suite, the JSON-LD conformance and browser tests, `node scripts/build-jsonld-provider.mjs --check`, governance, and the root npm evidence rebound to the new lock with every archive reused.
+
+Result: the governance record keeps the provider's conformance, security and browser-cost facts under a new `bundledComponents` list, which the dependency review digest now covers.
+The root evidence reused all 678 archives; the JSON-LD provider and the artifact action rebuilt byte-identically and record the new lock digest.
+
+### SLICE-017 — First-party RDF/XML parser (DEC-019)
+
+Build the grammar beside the current parser behind the adapter's implementation loader, then compare both on every fixture before switching the default.
+Proof: all 166 W3C cases, the Java differential, the adapter, stream, resource and browser suites, closure witnesses identical on the UO workloads, and fresh-worker and in-process timing against `b3f00ac3`.
+Abort if the grammar cannot match the suite and the differential without weakening a check.
+
+### SLICE-018 — First-party language tags (DEC-020)
+
+Proof: the existing language-tag tests, a differential against `bcp-47` over the tags in every fixture and generated edge cases, then removal of the patch.
+
+### SLICE-019 — `TextDecoder` for JSON-LD responses (DEC-021)
+
+Proof: the response decoding tests for each encoding with and without a byte-order mark and with malformed input.
+
+### Later candidates
+
+- `n3`: a first-party Turtle-family parser and Turtle writer; together with SLICE-017 it releases the shared polyfills.
+- `@hyperjump/uri`, `@rdfjs/data-model`, `@rdfjs/dataset` and `@xmldom/xmldom`: small first-party replacements once their call sites are mapped.
+- `lzma-native`: `zlib.crc32` needs a Node 22.2 floor instead of 22.0, and `.xz` input needs a first-party LZMA2 decoder; this needs an owner decision on the engine floor.
+
+## Evidence and reversal
+
+Each slice changes the root lock, so the root npm evidence is rebound with the existing acquisition, reusing every archive, and the third-party, rights and dependency-governance records follow through their owning tools.
+Each slice is one commit or a short series, revertible on its own.
+Performance claims use the measurement method of the previous plan: alternating fresh-worker blocks and in-process interleaving against a location-matched copy of `b3f00ac3`.

@@ -62326,7 +62326,7 @@
   },
   "lockfile": {
     "path": "package-lock.json",
-    "sha256": "8a0e68a56ace910b1ef01f2e6a78c310ffb02eb852c127bbcdbd71154b2c85de",
+    "sha256": "b0b501379e8385049898fdbbcd01cbdd864aca2be2bf8cc170f1d125c41e1737",
     "version": 4
   },
   "occurrences": [
@@ -62958,7 +62958,7 @@
       "artifactId": "e885f78978841a6bd2e4f360ee6caadf32dad081baadf145f46e17723e5ad9e3",
       "dependencyName": "@digitalbazaar/http-client",
       "dependencyPath": "node_modules/@digitalbazaar/http-client",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -65834,7 +65834,7 @@
       "artifactId": "7d2aaebff98d49ba5ea1d128dcc0b848532e1e3c49042d00a2e9243917196887",
       "dependencyName": "canonicalize",
       "dependencyPath": "node_modules/canonicalize",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -67768,7 +67768,7 @@
       "artifactId": "6879cfa20d8625f0af5f87e1e20f212919c9fceeb7345c9fcfc90e33b7e5acf2",
       "dependencyName": "jsonld",
       "dependencyPath": "node_modules/jsonld",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -67780,7 +67780,7 @@
       "artifactId": "01f53e9be34986145b552bee3a0611b87bbd40c85aef59bf97715ddecc44279d",
       "dependencyName": "lru-cache",
       "dependencyPath": "node_modules/jsonld/node_modules/lru-cache",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -67792,7 +67792,7 @@
       "artifactId": "f57ca303bc548172159ae347ee1ee23e7de069a69f04db6c1ce9290be533352f",
       "dependencyName": "yallist",
       "dependencyPath": "node_modules/jsonld/node_modules/yallist",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -67876,7 +67876,7 @@
       "artifactId": "634945c796d9afd5e7d7778d56faeac2901dba8bdc1766db8c281c69b221fe19",
       "dependencyName": "ky",
       "dependencyPath": "node_modules/ky",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -69889,7 +69889,7 @@
       "artifactId": "cbe20bb1d2fafb0eca15ea389b04d89068eeaeed0579443598b95e03f97b934c",
       "dependencyName": "rdf-canonize",
       "dependencyPath": "node_modules/rdf-canonize",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -70141,7 +70141,7 @@
       "artifactId": "062cc2dced2d26fed09cb2bef7fb2ae38d0a10681e81f26e559d2daebd912df2",
       "dependencyName": "setimmediate",
       "dependencyPath": "node_modules/setimmediate",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -70705,7 +70705,7 @@
       "artifactId": "370a3cef49ebc18d50296aacf8cca509daf4819ea6969c7881364c53e3013987",
       "dependencyName": "undici",
       "dependencyPath": "node_modules/undici",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],

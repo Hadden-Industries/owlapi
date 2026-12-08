@@ -26,6 +26,7 @@ const fields = {
     "transitiveInventoryAuthority",
     "upgradeGate",
     "dependencies",
+    "bundledComponents",
   ],
 };
 export const reviewFactsDigest = (kind, document) => {

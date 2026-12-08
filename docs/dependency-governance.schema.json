@@ -133,6 +133,13 @@
       "items": {
         "$ref": "#/$defs/dependency"
       }
+    },
+    "bundledComponents": {
+      "description": "Third-party code built into the package tarball instead of installed by npm",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/dependency"
+      }
     }
   },
   "$defs": {

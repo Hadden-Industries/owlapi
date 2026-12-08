@@ -16,6 +16,7 @@ The installed dependency is never edited, and no private field or prototype is c
 Both behavior profiles use this provider.
 
 Rebuild with `node scripts/build-jsonld-provider.mjs` after installing the repository lockfile.
+The npm `jsonld` package is a development dependency of this build, so installing owlapi does not install it.
 `build-manifest.json` retains every build input digest, the complete reviewed source changes, builder identity and tool versions, the lockfile digest, bundled package identities and the output digest.
 
 Verify exact reproduction with `node scripts/build-jsonld-provider.mjs --check`.

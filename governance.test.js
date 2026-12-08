@@ -2923,7 +2923,7 @@ Neither this NOTICE nor the package licence replaces those upstream terms.
     expect(errors).toEqual([]);
     expect(governance.productionAudit).toMatchObject({
       performedOn: governance.recordedOn,
-      productionPackageCount: 48,
+      productionPackageCount: 39,
       vulnerabilityCounts: {
         info: 0,
         low: 0,
@@ -2940,7 +2940,10 @@ Neither this NOTICE nor the package licence replaces those upstream terms.
         component,
       ]),
     );
-    for (const dependency of governance.dependencies) {
+    for (const dependency of [
+      ...governance.dependencies,
+      ...governance.bundledComponents,
+    ]) {
       expect(() =>
         parseSpdxExpression(dependency.declaredLicenseExpression),
       ).not.toThrow();
@@ -2950,8 +2953,10 @@ Neither this NOTICE nor the package licence replaces those upstream terms.
       ).toBe(dependency.declaredLicenseExpression);
     }
 
+    // The provider bundle is built from the development jsonld package and ships in the tarball.
     expect(
-      governance.dependencies.find(({ name }) => name === "jsonld").browserCost,
+      governance.bundledComponents.find(({ name }) => name === "jsonld")
+        .browserCost,
     ).toMatchObject({
       disposition: "MEASURED_LAZY_CLOSURE",
       fileCount: 1,
@@ -3232,6 +3237,7 @@ Neither this NOTICE nor the package licence replaces those upstream terms.
             dependencyGovernance.transitiveInventoryAuthority,
           upgradeGate: dependencyGovernance.upgradeGate,
           dependencies: dependencyGovernance.dependencies,
+          bundledComponents: dependencyGovernance.bundledComponents,
         }),
       ),
     );
