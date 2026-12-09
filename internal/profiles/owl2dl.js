@@ -1,4 +1,4 @@
-import { parseIri } from "@hyperjump/uri";
+import { parseIri } from "../iriSyntax.js";
 import { SIMPLE_ASCII_IRI } from "../parsing/iriCharacters.js";
 import { ResourceLimitError } from "../../io/errors.js";
 import { ENTITY_KINDS, OWLObjectKind as K } from "../../model/kinds.js";

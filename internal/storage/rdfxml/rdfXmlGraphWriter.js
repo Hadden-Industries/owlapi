@@ -10,7 +10,7 @@ import {
   RDFS_NAMESPACE,
   XSD_NAMESPACE,
 } from "../../rdfjs/vocabulary.js";
-import { parseIri } from "@hyperjump/uri";
+import { parseIri } from "../../iriSyntax.js";
 import { validateEmbeddedXmlLiteral } from "./xmlLiteralValidation.js";
 import { isNcName } from "../../parsing/xml/xmlNames.js";
 import {

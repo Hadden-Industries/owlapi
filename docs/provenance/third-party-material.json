@@ -25,7 +25,7 @@
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
     "digestAlgorithm": "sha256-sorted-json-v1",
-    "factsSha256": "c6f07fbe142cc3143b433fecb6c9177f06b0ac32d9e7cfbb1cc8e3a0a258073a",
+    "factsSha256": "afa2f6f67f77f3fc1528ed8f46be79bb30749da74c9d15f8707ad3d8d27ce76b",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
@@ -86,7 +86,7 @@
       "MPL-2.0": 12,
       "PSF-2.0": 1
     },
-    "materialCount": 27
+    "materialCount": 28
   },
   "components": [
     {
@@ -42037,6 +42037,48 @@
       "deployedApplicationScope": "NOT_APPLICABLE",
       "noticeDisposition": "DEVELOPMENT_ONLY_RETAINED_LICENSE_SOURCE_AND_REVISION",
       "rationale": "Development tooling is isolated from the published JavaScript runtime; native locked setup/checks qualify the selected Python graphs, while this record binds the exact retained inputs and terms."
+    },
+    {
+      "id": "hyperjump-uri-adapted-iri-syntax",
+      "relationship": "EMBEDDED_OR_COPIED",
+      "name": "RFC 3987 IRI and RFC 3986 URI grammar expressions",
+      "versionOrRevision": "@hyperjump/uri 1.4.1",
+      "licenseAssessments": [
+        {
+          "scope": "IRI and URI grammar expressions, error messages and component groups adapted from @hyperjump/uri",
+          "declaredLicenseExpression": "MIT",
+          "concludedLicenseExpression": "MIT",
+          "licenseConclusionRationale": "@hyperjump/uri 1.4.1 is available under the MIT licence. Its copyright and permission notice is retained verbatim in internal/licenses/, and the adapted module names it.",
+          "distributionDisposition": "PACKED_UNDER_RECORDED_BASIS"
+        },
+        {
+          "scope": "Project-authored changes to the adapted module",
+          "declaredLicenseExpression": "AGPL-3.0-only",
+          "concludedLicenseExpression": "AGPL-3.0-only",
+          "licenseConclusionRationale": "The project's own expression in the adapted module is package-owned material under the package licence.",
+          "distributionDisposition": "PACKED_UNDER_RECORDED_BASIS"
+        }
+      ],
+      "sourceUrl": "https://registry.npmjs.org/@hyperjump/uri/-/uri-1.4.1.tgz",
+      "evidenceFiles": [
+        {
+          "path": "internal/licenses/hyperjump-uri-1.4.1-LICENSE",
+          "sha256": "80f961d29cacb1e05ba38c6b442f632359924c544871f229a076d4a3ffa53f2c"
+        },
+        {
+          "path": "internal/iriSyntax.js",
+          "sha256": "a177cc218ab95a9affe2d823647089f3d7f6a8e787b5c09f0f226eb1ec3f91aa"
+        }
+      ],
+      "treeEvidence": null,
+      "attributionText": [
+        "@hyperjump/uri is copyright 2023 Hyperjump Software, LLC.",
+        "Its MIT copyright and permission notice is retained verbatim in internal/licenses/hyperjump-uri-1.4.1-LICENSE, and the packed NOTICE names the adapted module."
+      ],
+      "packageTarballScope": true,
+      "deployedApplicationScope": "REVIEW_REQUIRED_BY_CONSUMER",
+      "noticeDisposition": "ORIGINAL_COMPONENT_NOTICE_PACKED_WITH_ADAPTED_SOURCE",
+      "rationale": "The IRI parser keeps @hyperjump/uri's grammar expressions, so formats, profiles and writers accept and split the same identifiers. The adapted expression is inventoried independently of the @hyperjump/uri package, which the differential test keeps as its oracle."
     },
     {
       "id": "java-owlapi-api-identity-metadata",

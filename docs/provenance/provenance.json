@@ -59,7 +59,8 @@
     "NODE-XZ-2026-12-08": "Owner instruction on 8 December 2026 to remove lzma-native and raise the Node floor to 22.2: Node's zlib.crc32 replaces its CRC32 and a project-authored decoder replaces its XZ decoding, under DEC-022 of docs/plans/2026-12-08-fewer-runtime-dependencies.md.",
     "TURTLE-FAMILY-FIRST-PARTY-PARSER-2026-12-08": "Owner instructions on 8 December 2026 to build a first-party Turtle and TriG parser and to integrate it as the default Turtle-family parser, under DEC-023 of docs/plans/2026-12-08-fewer-runtime-dependencies.md.",
     "TURTLE-FIRST-PARTY-WRITER-2026-12-09": "Owner instruction on 9 December 2026 to continue replacing n3 with first-party code after the Turtle-family parser, under DEC-024 of docs/plans/2026-12-08-fewer-runtime-dependencies.md.",
-    "RDFJS-FIRST-PARTY-FACTORIES-2026-12-09": "Owner instruction on 9 December 2026 to replace the remaining runtime dependencies, starting with the RDF/JS term and dataset factories, under DEC-025 of docs/plans/2026-12-08-fewer-runtime-dependencies.md."
+    "RDFJS-FIRST-PARTY-FACTORIES-2026-12-09": "Owner instruction on 9 December 2026 to replace the remaining runtime dependencies, starting with the RDF/JS term and dataset factories, under DEC-025 of docs/plans/2026-12-08-fewer-runtime-dependencies.md.",
+    "IRI-SYNTAX-FIRST-PARTY-2026-12-09": "Owner instruction on 9 December 2026 to continue replacing the remaining runtime dependencies with @hyperjump/uri, under DEC-026 of docs/plans/2026-12-08-fewer-runtime-dependencies.md."
   },
   "provenanceCategories": {
     "A_PROJECT_ORIGINAL": "Project-authored implementation with no identified upstream-derived semantic implementation",
@@ -1075,9 +1076,7 @@
         "util/owlapi-reference/fixtures/storage/functional-all-kinds.java.json",
         "internal/storage/streamingStorers.test.js"
       ],
-      "thirdPartyDependencies": [
-        "@hyperjump/uri"
-      ],
+      "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "not-applicable",
       "decisionRef": "ONTOLOGY-LIFECYCLE-2026-09-01",
       "reviewDate": "2026-09-25",
@@ -1118,6 +1117,24 @@
           ],
           "decisionRef": "JAVA-BEHAVIOR-2026-10-13",
           "recordedOn": "2026-10-14"
+        },
+        {
+          "phase": 25,
+          "scope": "Check IRIs with the first-party RFC 3987 parser in place of @hyperjump/uri's, which accepts and splits the same identifiers.",
+          "normativePublicSources": [
+            "https://www.rfc-editor.org/rfc/rfc3987",
+            "https://www.rfc-editor.org/rfc/rfc3986",
+            "docs/plans/2026-12-08-fewer-runtime-dependencies.md"
+          ],
+          "compatibilityReferences": [
+            "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json"
+          ],
+          "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+          "focusedEvidence": [
+            "internal/iriSyntax.test.js"
+          ],
+          "decisionRef": "IRI-SYNTAX-FIRST-PARTY-2026-12-09",
+          "recordedOn": "2026-12-09"
         }
       ]
     },
@@ -1193,7 +1210,6 @@
         "internal/storage/streamingStorers.test.js"
       ],
       "thirdPartyDependencies": [
-        "@hyperjump/uri",
         "@xmldom/xmldom"
       ],
       "legacyDerivedImplementationDisposition": "not-applicable",
@@ -1217,6 +1233,24 @@
           ],
           "decisionRef": "JAVA-BEHAVIOR-2026-10-13",
           "recordedOn": "2026-10-14"
+        },
+        {
+          "phase": 25,
+          "scope": "Check IRIs with the first-party RFC 3987 parser in place of @hyperjump/uri's, which accepts and splits the same identifiers.",
+          "normativePublicSources": [
+            "https://www.rfc-editor.org/rfc/rfc3987",
+            "https://www.rfc-editor.org/rfc/rfc3986",
+            "docs/plans/2026-12-08-fewer-runtime-dependencies.md"
+          ],
+          "compatibilityReferences": [
+            "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json"
+          ],
+          "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+          "focusedEvidence": [
+            "internal/iriSyntax.test.js"
+          ],
+          "decisionRef": "IRI-SYNTAX-FIRST-PARTY-2026-12-09",
+          "recordedOn": "2026-12-09"
         }
       ]
     },
@@ -3985,9 +4019,7 @@
         "model/rdfsSourcePreservation.test.js",
         "profiles/owl2DLProfile.test.js"
       ],
-      "thirdPartyDependencies": [
-        "@hyperjump/uri"
-      ],
+      "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "not-applicable",
       "decisionRef": "CANONICAL-VOWL-PREREQUISITES",
       "recordedOn": "2026-09-30",
@@ -4010,6 +4042,24 @@
           ],
           "decisionRef": "JAVA-BEHAVIOR-2026-10-13",
           "recordedOn": "2026-10-14"
+        },
+        {
+          "phase": 25,
+          "scope": "Check IRIs with the first-party RFC 3987 parser in place of @hyperjump/uri's, which accepts and splits the same identifiers.",
+          "normativePublicSources": [
+            "https://www.rfc-editor.org/rfc/rfc3987",
+            "https://www.rfc-editor.org/rfc/rfc3986",
+            "docs/plans/2026-12-08-fewer-runtime-dependencies.md"
+          ],
+          "compatibilityReferences": [
+            "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json"
+          ],
+          "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+          "focusedEvidence": [
+            "internal/iriSyntax.test.js"
+          ],
+          "decisionRef": "IRI-SYNTAX-FIRST-PARTY-2026-12-09",
+          "recordedOn": "2026-12-09"
         }
       ]
     },
@@ -4058,12 +4108,30 @@
       "focusedEvidence": [
         "model/rdfsSourcePreservation.test.js"
       ],
-      "thirdPartyDependencies": [
-        "@hyperjump/uri"
-      ],
+      "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "not-applicable",
       "decisionRef": "CANONICAL-VOWL-PREREQUISITES",
-      "recordedOn": "2026-09-30"
+      "recordedOn": "2026-09-30",
+      "laterPhaseChanges": [
+        {
+          "phase": 25,
+          "scope": "Check IRIs with the first-party RFC 3987 parser in place of @hyperjump/uri's, which accepts and splits the same identifiers.",
+          "normativePublicSources": [
+            "https://www.rfc-editor.org/rfc/rfc3987",
+            "https://www.rfc-editor.org/rfc/rfc3986",
+            "docs/plans/2026-12-08-fewer-runtime-dependencies.md"
+          ],
+          "compatibilityReferences": [
+            "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json"
+          ],
+          "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+          "focusedEvidence": [
+            "internal/iriSyntax.test.js"
+          ],
+          "decisionRef": "IRI-SYNTAX-FIRST-PARTY-2026-12-09",
+          "recordedOn": "2026-12-09"
+        }
+      ]
     },
     {
       "id": "CANONICAL-VOWL-INTERNAL-PROFILES-STRUCTURE-JS",
@@ -4136,12 +4204,30 @@
         "internal/profiles/datatypes.test.js",
         "profiles/owl2DLProfile.test.js"
       ],
-      "thirdPartyDependencies": [
-        "@hyperjump/uri"
-      ],
+      "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "not-applicable",
       "decisionRef": "CANONICAL-VOWL-PREREQUISITES",
-      "recordedOn": "2026-09-30"
+      "recordedOn": "2026-09-30",
+      "laterPhaseChanges": [
+        {
+          "phase": 25,
+          "scope": "Check IRIs with the first-party RFC 3987 parser in place of @hyperjump/uri's, which accepts and splits the same identifiers.",
+          "normativePublicSources": [
+            "https://www.rfc-editor.org/rfc/rfc3987",
+            "https://www.rfc-editor.org/rfc/rfc3986",
+            "docs/plans/2026-12-08-fewer-runtime-dependencies.md"
+          ],
+          "compatibilityReferences": [
+            "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json"
+          ],
+          "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+          "focusedEvidence": [
+            "internal/iriSyntax.test.js"
+          ],
+          "decisionRef": "IRI-SYNTAX-FIRST-PARTY-2026-12-09",
+          "recordedOn": "2026-12-09"
+        }
+      ]
     },
     {
       "id": "CANONICAL-VOWL-INTERNAL-PROFILES-XSDPATTERN-JS",
@@ -4329,12 +4415,31 @@
         "util/owlapi-reference/run-writer-configuration-contract.test.js"
       ],
       "thirdPartyDependencies": [
-        "@hyperjump/uri",
         "@xmldom/xmldom"
       ],
       "legacyDerivedImplementationDisposition": "not-applicable",
       "decisionRef": "RDFXML-REFINEMENTS-2026-10-08",
-      "recordedOn": "2026-10-09"
+      "recordedOn": "2026-10-09",
+      "laterPhaseChanges": [
+        {
+          "phase": 25,
+          "scope": "Check IRIs with the first-party RFC 3987 parser in place of @hyperjump/uri's, which accepts and splits the same identifiers.",
+          "normativePublicSources": [
+            "https://www.rfc-editor.org/rfc/rfc3987",
+            "https://www.rfc-editor.org/rfc/rfc3986",
+            "docs/plans/2026-12-08-fewer-runtime-dependencies.md"
+          ],
+          "compatibilityReferences": [
+            "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json"
+          ],
+          "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+          "focusedEvidence": [
+            "internal/iriSyntax.test.js"
+          ],
+          "decisionRef": "IRI-SYNTAX-FIRST-PARTY-2026-12-09",
+          "recordedOn": "2026-12-09"
+        }
+      ]
     },
     {
       "id": "RC2-INTERNAL-MODEL-OBJECTTRANSFORM",
@@ -4573,7 +4678,6 @@
         "internal/storage/streamingStorers.test.js"
       ],
       "thirdPartyDependencies": [
-        "@hyperjump/uri",
         "@xmldom/xmldom"
       ],
       "legacyDerivedImplementationDisposition": "not-applicable",
@@ -4597,6 +4701,24 @@
           ],
           "decisionRef": "JAVA-BEHAVIOR-2026-10-13",
           "recordedOn": "2026-10-14"
+        },
+        {
+          "phase": 25,
+          "scope": "Check IRIs with the first-party RFC 3987 parser in place of @hyperjump/uri's, which accepts and splits the same identifiers.",
+          "normativePublicSources": [
+            "https://www.rfc-editor.org/rfc/rfc3987",
+            "https://www.rfc-editor.org/rfc/rfc3986",
+            "docs/plans/2026-12-08-fewer-runtime-dependencies.md"
+          ],
+          "compatibilityReferences": [
+            "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json"
+          ],
+          "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+          "focusedEvidence": [
+            "internal/iriSyntax.test.js"
+          ],
+          "decisionRef": "IRI-SYNTAX-FIRST-PARTY-2026-12-09",
+          "recordedOn": "2026-12-09"
         }
       ]
     },
@@ -7254,6 +7376,33 @@
       "decisionRef": "RDFXML-MEMORY-FOR-SPEED-2026-12-07",
       "recordedOn": "2026-12-07",
       "origin": "Extracted from the project-authored cooperative yields in the translator and syntax adapters."
+    },
+    {
+      "id": "INTERNAL-IRI-SYNTAX",
+      "path": "internal/iriSyntax.js",
+      "phase": 25,
+      "scope": "Parse full IRIs by RFC 3987 and URIs by RFC 3986 into their components without normalizing them, rejecting anything else with @hyperjump/uri's messages, for the checks of formats, profiles and writers.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "F_GOVERNED_DERIVED_MATERIAL",
+      "normativePublicSources": [
+        "https://www.rfc-editor.org/rfc/rfc3987",
+        "https://www.rfc-editor.org/rfc/rfc3986"
+      ],
+      "compatibilityReferences": [
+        "docs/plans/2026-12-08-fewer-runtime-dependencies.md",
+        "docs/provenance/third-party-material.json"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/iriSyntax.test.js",
+        "internal/storage/functional/functionalSyntaxRenderer.test.js",
+        "internal/storage/rdfxml/rdfXmlGraphWriter.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "IRI-SYNTAX-FIRST-PARTY-2026-12-09",
+      "recordedOn": "2026-12-09",
+      "origin": "Adapted from @hyperjump/uri 1.4.1 (MIT), whose grammar expressions, error messages and component groups it keeps; the notice is retained in internal/licenses/hyperjump-uri-1.4.1-LICENSE."
     },
     {
       "id": "INTERNAL-PARSING-LANGUAGE-TAG",

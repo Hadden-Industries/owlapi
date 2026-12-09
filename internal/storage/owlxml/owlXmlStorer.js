@@ -1,6 +1,6 @@
 import { utf8Length } from "../../utf8Length.js";
 import { XSD_NAMESPACE } from "../../rdfjs/vocabulary.js";
-import { parseIri } from "@hyperjump/uri";
+import { parseIri } from "../../iriSyntax.js";
 import { OWLDocumentFormats } from "../../../formats/index.js";
 import {
   OWLOntologyStorageError,

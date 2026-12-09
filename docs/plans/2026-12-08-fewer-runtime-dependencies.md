@@ -14,6 +14,7 @@ SLICE-020 is implemented: `lzma-native` left the package and the consumer floor 
 SLICE-021 is implemented: first-party code parses Turtle, TriG, N-Triples and N-Quads, and `n3` remains a runtime dependency only as the Turtle writer, so the production closure is unchanged.
 SLICE-022 is implemented: a first-party Turtle writer replaced N3.js's and `n3` is now a development dependency; the production closure fell from 15 to 4 package locations, and `npm audit --omit=dev` counts 5 packages with no vulnerabilities.
 SLICE-023 is implemented: first-party code creates RDF/JS terms and datasets, and `@rdfjs/data-model` and `@rdfjs/dataset` are now development dependencies; the production closure fell from 4 to 2 package locations, and `npm audit --omit=dev` counts 3 packages with no vulnerabilities.
+SLICE-024 is implemented: first-party code checks IRIs, so the runtime no longer loads `@hyperjump/uri`.
 The other later candidates are not started.
 
 ## Inventory at `b3f00ac3`
@@ -99,6 +100,15 @@ The parsers fill the compact graph, so the indexed DatasetCore serves only datas
 The RDF read view replays such a dataset's iteration and match order through its construction methods, so the dataset keeps `@rdfjs/dataset`'s identifiers, entity numbering, indexes and method names.
 Both modules are adapted from the packages, which are available under the MIT licence, and are recorded as governed derived material with their notices retained beside them.
 The packages then leave the runtime and stay development dependencies, as the oracles of the differential tests.
+
+### DEC-026 — Adapt the IRI grammar of `@hyperjump/uri` into the package
+
+The owner agreed on 9 December 2026 to continue with `@hyperjump/uri` after the RDF/JS factories.
+Seven modules use it: the RDF/XML document format, the OWL 2 DL, source-structure and XML-literal profile checks, and the Functional Syntax, OWL/XML and RDF/XML writers.
+They call only `parseIri`, and `parseUri` for XML literal namespaces, to accept or reject an identifier without normalizing it; the RDF/XML writer also names its banner comments from the parsed path and fragment.
+`internal/iriSyntax.js` keeps the library's RFC 3987 and RFC 3986 expressions, error messages and component groups, so every check accepts and splits the same identifiers.
+It is adapted from the library, which is available under the MIT licence, and is recorded as governed derived material with its notice retained beside it.
+The library then leaves the runtime and stays a development dependency, as the oracle of the differential test.
 
 ## Slices
 
@@ -239,9 +249,19 @@ The package now has two runtime dependencies, `@hyperjump/uri` and `@xmldom/xmld
 The root evidence reused all 668 archives, and the JSON-LD provider and the artifact action rebuilt byte-identically to record the new lock digest.
 A release candidate built from that tree passed its installed-consumer checks, which now resolve 3 npm occurrences in each layout instead of 5.
 
+### SLICE-024 — First-party IRI grammar (DEC-026)
+
+Proof: a differential against `@hyperjump/uri` over structured edge cases, generated strings and the IRIs of the W3C Turtle sources; the format, profile and writer suites; saved Turtle, RDF/XML, Functional Syntax and OWL/XML compared byte for byte with a location-matched copy of `1ef51e20`; and the browser build and import map.
+
+Result: `internal/iriSyntax.js` replaces the library in all seven modules.
+The differential gives the library's result, components or message, for 56 structured edge cases, 40,000 generated strings and the 341 distinct bracketed identifiers of the W3C Turtle sources.
+Saving 365 local documents as Turtle, RDF/XML, Functional Syntax and OWL/XML under both profiles and every writer option, all 4,597 outputs, 585 million characters, matched `1ef51e20` byte for byte, and both trees refused the same loads and saves with the same messages.
+The library built all of its parsers when imported, and the module builds only the two it serves, so the initial browser graph keeps its three chunks and is 2,235 minified and 822 gzip bytes smaller; the reviewed import map no longer pins the library.
+A release candidate built from this tree passed its installed-consumer checks, and browser-consumer preparation generated the same import map through jspm.io.
+
 ### Later candidates
 
-- `@hyperjump/uri` and `@xmldom/xmldom`: small first-party replacements once their call sites are mapped.
+- `@xmldom/xmldom`: a first-party replacement once its call sites are mapped.
 
 ## Evidence and reversal
 

@@ -1,4 +1,4 @@
-import { parseIri } from "@hyperjump/uri";
+import { parseIri } from "../../iriSyntax.js";
 import { languageTagKind } from "../../parsing/languageTag.js";
 import { defaultDocumentStoragePolicy } from "../../behavior/ontologyBehaviorContext.js";
 import { utf8Length } from "../../utf8Length.js";

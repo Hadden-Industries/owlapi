@@ -2270,6 +2270,11 @@ The RDF/JS term factory and dataset, in internal/rdfjs/, are adapted from
 the MIT licence. Their copyright and permission notices are retained verbatim
 in internal/rdfjs/licenses/, and neither this NOTICE nor the package licence
 replaces those terms.
+
+The IRI and URI parser, internal/iriSyntax.js, is adapted from @hyperjump/uri
+1.4.1, which is available under the MIT licence. Its copyright and permission
+notice is retained verbatim in internal/licenses/hyperjump-uri-1.4.1-LICENSE,
+and neither this NOTICE nor the package licence replaces those terms.
 `);
 
     for (const requiredText of [
@@ -2704,6 +2709,7 @@ replaces those terms.
       "generated-w3c-conformance-manifests",
       "gnu-agpl-3.0-only-license-text",
       "hisew-checkout-environment-isolation",
+      "hyperjump-uri-adapted-iri-syntax",
       "java-owlapi-api-identity-metadata",
       "java-owlapi-datatype-constants",
       "java-owlapi-reference-fixtures",

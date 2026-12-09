@@ -1,4 +1,4 @@
-import { parseIri } from "@hyperjump/uri";
+import { parseIri } from "../iriSyntax.js";
 import {
   CLASS_EXPRESSION_KINDS,
   DATA_RANGE_KINDS,

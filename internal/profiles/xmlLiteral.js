@@ -1,4 +1,4 @@
-import { parseUri } from "@hyperjump/uri";
+import { parseUri } from "../iriSyntax.js";
 import { XMLNS_NAMESPACE as XMLNS } from "../rdfjs/vocabulary.js";
 
 const validNamespaceName = (value) => {

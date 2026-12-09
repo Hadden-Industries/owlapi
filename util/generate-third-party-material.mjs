@@ -782,6 +782,44 @@ const createMaterialFacts = () => [
       "The DatasetCore keeps @rdfjs/dataset's identifiers, numbering and indexes, so iteration and match order, which the RDF read view replays, do not change. The adapted expression is inventoried independently of the @rdfjs/dataset package, which the differential tests keep as their oracle.",
   },
   {
+    id: "hyperjump-uri-adapted-iri-syntax",
+    relationship: "EMBEDDED_OR_COPIED",
+    name: "RFC 3987 IRI and RFC 3986 URI grammar expressions",
+    versionOrRevision: "@hyperjump/uri 1.4.1",
+    licenseAssessments: [
+      licenseAssessment({
+        scope:
+          "IRI and URI grammar expressions, error messages and component groups adapted from @hyperjump/uri",
+        declaredLicenseExpression: "MIT",
+        licenseConclusionRationale:
+          "@hyperjump/uri 1.4.1 is available under the MIT licence. Its copyright and permission notice is retained verbatim in internal/licenses/, and the adapted module names it.",
+        distributionDisposition: "PACKED_UNDER_RECORDED_BASIS",
+      }),
+      licenseAssessment({
+        scope: "Project-authored changes to the adapted module",
+        declaredLicenseExpression: "AGPL-3.0-only",
+        licenseConclusionRationale:
+          "The project's own expression in the adapted module is package-owned material under the package licence.",
+        distributionDisposition: "PACKED_UNDER_RECORDED_BASIS",
+      }),
+    ],
+    sourceUrl: "https://registry.npmjs.org/@hyperjump/uri/-/uri-1.4.1.tgz",
+    evidenceFiles: [
+      evidenceFile("internal/licenses/hyperjump-uri-1.4.1-LICENSE"),
+      evidenceFile("internal/iriSyntax.js"),
+    ],
+    treeEvidence: null,
+    attributionText: [
+      "@hyperjump/uri is copyright 2023 Hyperjump Software, LLC.",
+      "Its MIT copyright and permission notice is retained verbatim in internal/licenses/hyperjump-uri-1.4.1-LICENSE, and the packed NOTICE names the adapted module.",
+    ],
+    packageTarballScope: true,
+    deployedApplicationScope: "REVIEW_REQUIRED_BY_CONSUMER",
+    noticeDisposition: "ORIGINAL_COMPONENT_NOTICE_PACKED_WITH_ADAPTED_SOURCE",
+    rationale:
+      "The IRI parser keeps @hyperjump/uri's grammar expressions, so formats, profiles and writers accept and split the same identifiers. The adapted expression is inventoried independently of the @hyperjump/uri package, which the differential test keeps as its oracle.",
+  },
+  {
     id: "java-owlapi-datatype-constants",
     relationship: "GENERATED_FROM_THIRD_PARTY",
     name: "Released Java OWLAPI datatype constants",

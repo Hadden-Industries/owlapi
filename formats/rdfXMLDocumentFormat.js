@@ -5,7 +5,7 @@ import {
   RDFS_NAMESPACE,
   XSD_NAMESPACE,
 } from "../internal/rdfjs/vocabulary.js";
-import { parseIri } from "@hyperjump/uri";
+import { parseIri } from "../internal/iriSyntax.js";
 import { isNcName } from "../internal/parsing/xml/xmlNames.js";
 import { SIMPLE_ASCII_IRI } from "../internal/parsing/iriCharacters.js";
 import {

@@ -13,13 +13,11 @@
     "owlapi/util": "./package/owlapi/util/index.js"
   },
   "integrity": {
-    "https://ga.jspm.io/npm:@hyperjump/uri@1.4.1/lib/index.js": "sha384-pwS2v55QLqKC3GgG/ePbXcU/1cjDCowvyR9+vXteLQED2AZbNPWpcSkRlHgxUbKd",
     "https://ga.jspm.io/npm:@xmldom/xmldom@0.9.12/_/CozkaO3j.js": "sha384-3ycwUvXgJaQEzycdKG8a91fdL3K7nsZDtp1TAmk3UuKXm9VbYlsVg6cP+j5q2ZjP",
     "https://ga.jspm.io/npm:@xmldom/xmldom@0.9.12/lib/index.js": "sha384-Jpjk1PY288vmALombHgnjxbIu+t8gorPnAgtRzZMhM43TkiMzWuvLGL+mwTdGJoB"
   },
   "scopes": {
     "./package/owlapi/": {
-      "@hyperjump/uri": "https://ga.jspm.io/npm:@hyperjump/uri@1.4.1/lib/index.js",
       "@xmldom/xmldom": "https://ga.jspm.io/npm:@xmldom/xmldom@0.9.12/lib/index.js"
     }
   }
