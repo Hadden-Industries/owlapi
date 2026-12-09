@@ -13,6 +13,7 @@ SLICE-019 is implemented: `iconv-lite` left the runtime, the production closure 
 SLICE-020 is implemented: `lzma-native` left the package and the consumer floor rose to Node 22.2.0; the production closure fell from 21 to 15 package locations, and `npm audit --omit=dev` counts 16 packages with no vulnerabilities.
 SLICE-021 is implemented: first-party code parses Turtle, TriG, N-Triples and N-Quads, and `n3` remains a runtime dependency only as the Turtle writer, so the production closure is unchanged.
 SLICE-022 is implemented: a first-party Turtle writer replaced N3.js's and `n3` is now a development dependency; the production closure fell from 15 to 4 package locations, and `npm audit --omit=dev` counts 5 packages with no vulnerabilities.
+SLICE-023 is implemented: first-party code creates RDF/JS terms and datasets, so the runtime no longer loads `@rdfjs/data-model` or `@rdfjs/dataset`.
 The other later candidates are not started.
 
 ## Inventory at `b3f00ac3`
@@ -89,6 +90,15 @@ The writer keeps the escaping, numeric and boolean abbreviations, grouping and l
 Those rules are adapted from N3.js and recorded with the lexer as governed derived material under the same retained notice.
 The storer loads the writer on first use, as it loaded `n3`, so the initial browser bundle does not grow.
 `n3` then leaves the runtime and stays a development dependency, as the oracle of the parser and writer tests and of the offline W3C fixture generators.
+
+### DEC-025 — Adapt the RDF/JS term and dataset factories into the package
+
+The owner agreed on 9 December 2026 to replace the four remaining runtime dependencies, starting with `@rdfjs/data-model` and `@rdfjs/dataset`.
+The parsers, mappings and writers create every RDF term through `internal/rdfjs/environment.js`, and each save numbers its blank nodes with a factory of its own, so the term factory keeps `@rdfjs/data-model`'s term shapes, equality, default datatypes and blank-node labels.
+The parsers fill the compact graph, so the indexed DatasetCore serves only datasets built elsewhere, such as the tests' inputs.
+The RDF read view replays such a dataset's iteration and match order through its construction methods, so the dataset keeps `@rdfjs/dataset`'s identifiers, entity numbering, indexes and method names.
+Both modules are adapted from the packages, which are available under the MIT licence, and are recorded as governed derived material with their notices retained beside them.
+The packages then leave the runtime and stay development dependencies, as the oracles of the differential tests.
 
 ## Slices
 
@@ -212,9 +222,21 @@ The package now has four runtime dependencies and no transitive ones.
 The root evidence reused all 668 archives, and the JSON-LD provider and the artifact action rebuilt byte-identically to record the new lock digest.
 A release candidate built from that tree passed its installed-consumer checks, which now resolve 5 npm occurrences in each layout instead of 16.
 
+### SLICE-023 — First-party RDF/JS factories (DEC-025)
+
+Proof: differentials against both packages over term shapes, equality across factories, blank-node labels, copied foreign terms and random dataset operations; the read view, graph policy, compact graph and translator suites, which build their datasets through the environment; saved Turtle and RDF/XML compared byte for byte with a location-matched copy of `89002266`; load timing in alternating fresh workers; and the browser build and import map.
+
+Result: `internal/rdfjs/dataModel.js` and `internal/rdfjs/datasetCore.js` replace the packages behind `internal/rdfjs/environment.js`, and each save's blank-node factory now comes from the first.
+The differentials match both packages on term shapes, equality in both directions across the two factories, blank-node labels and copied foreign terms, and over 2,400 random add, delete, has and match operations the datasets return the same quad objects in the same order.
+The read view, graph policy, compact graph and translator suites, which build their datasets through the environment, pass unchanged, including the read view's replays through the dataset's construction methods.
+Saving 365 local documents as Turtle and RDF/XML under both profiles and every writer option, all 3,032 outputs, 338 million characters, matched `89002266` byte for byte, and both trees refused the same loads and saves.
+In 12 alternating fresh-worker blocks each, parsing 200,000 N-Triples took 0.997 (0.973–1.033) of the earlier time, and loading took 1.006 (0.976–1.020) for the generated Turtle ontology, 1.003 (0.956–1.023) for OntoBench and 1.015 (0.936–1.054) for UO Extended under the Java profile.
+The initial browser graph keeps its three chunks and is 241 minified and 121 gzip bytes smaller, and the reviewed import map no longer pins the twelve files of the two packages.
+A release candidate built from this tree passed its installed-consumer checks, and browser-consumer preparation generated the same import map through jspm.io.
+
 ### Later candidates
 
-- `@hyperjump/uri`, `@rdfjs/data-model`, `@rdfjs/dataset` and `@xmldom/xmldom`: small first-party replacements once their call sites are mapped.
+- `@hyperjump/uri` and `@xmldom/xmldom`: small first-party replacements once their call sites are mapped.
 
 ## Evidence and reversal
 

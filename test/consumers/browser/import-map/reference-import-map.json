@@ -14,27 +14,12 @@
   },
   "integrity": {
     "https://ga.jspm.io/npm:@hyperjump/uri@1.4.1/lib/index.js": "sha384-pwS2v55QLqKC3GgG/ePbXcU/1cjDCowvyR9+vXteLQED2AZbNPWpcSkRlHgxUbKd",
-    "https://ga.jspm.io/npm:@rdfjs/data-model@2.1.2/Factory.js": "sha384-F5qsaeuXmadDMSYln1jjmUzAsbWQ6PRnn7A/1GtWk2hu300QghImF9yE+inKC/Qu",
-    "https://ga.jspm.io/npm:@rdfjs/data-model@2.1.2/index.js": "sha384-PdY5xLv1gA9PCpV/2l6RKscFTTqOlAMzY/Fww0si0lfDw4V1TzijXIzRDSiC8Eqk",
-    "https://ga.jspm.io/npm:@rdfjs/data-model@2.1.2/lib/BlankNode.js": "sha384-MctEJZaoQGS4Zbk0muISJs6z16WbuGvNY8EL6Bl7+Q7LbXEIaS/69WSGqib92Ra8",
-    "https://ga.jspm.io/npm:@rdfjs/data-model@2.1.2/lib/DefaultGraph.js": "sha384-1TJT5aa4kzJlNq4tRZ8gqpBDpnLBDNRohECnuveL+XwKEk/s5lkEy0SeAJwEiHCJ",
-    "https://ga.jspm.io/npm:@rdfjs/data-model@2.1.2/lib/Literal.js": "sha384-ZJjufhIpJa48lUBe4TfSbn59rQPCxlMnArhC8yt5zTeXWjORjNOhractfvrYeXH2",
-    "https://ga.jspm.io/npm:@rdfjs/data-model@2.1.2/lib/NamedNode.js": "sha384-1pQjRr35Tl+4dEpHAP11zexwlK1CuwsT4f247pAYALhzv13J0/ijMA2ijSAaLbfJ",
-    "https://ga.jspm.io/npm:@rdfjs/data-model@2.1.2/lib/Quad.js": "sha384-XCJ8/3ep7IHebuxi2SM43yCHRFvqETLqEK41cYUUO2iz63H4GCo8V4rQhu0wsaXV",
-    "https://ga.jspm.io/npm:@rdfjs/data-model@2.1.2/lib/Variable.js": "sha384-xKnDEzXAYu5O7s1NjeLxpFBHhRO13ey4cm5HAfIvRhnmtUQeOYXDEjb2zmX6zf4+",
-    "https://ga.jspm.io/npm:@rdfjs/data-model@2.1.2/lib/fromTerm.js": "sha384-KgMeT+ura2W5/PKnz+xtQJACrRC0fxdrHesYFsxaGlCyhplREQGP+OqK/Jf8fN++",
-    "https://ga.jspm.io/npm:@rdfjs/dataset@2.0.3/DatasetCore.js": "sha384-FMYIgJ2OUVox2x0JyKHxd0GuG2Sqi9Io7qkXDvGLwO/4KJ5F1fGrwc7Qj6FtF98o",
-    "https://ga.jspm.io/npm:@rdfjs/dataset@2.0.3/Factory.js": "sha384-6bGaca43WzNPE4XorYUh/28XWrbY2qTNBc/gA4Qm+o3ycOmtcI6gyZNBhIjM5mIU",
-    "https://ga.jspm.io/npm:@rdfjs/dataset@2.0.3/index.js": "sha384-ClnU7PTCWA/4uIRCIlE/vmMQYqK5U8Zd4UD2Wc17B39XZCrnPi/iiHzi78TNPyc1",
     "https://ga.jspm.io/npm:@xmldom/xmldom@0.9.12/_/CozkaO3j.js": "sha384-3ycwUvXgJaQEzycdKG8a91fdL3K7nsZDtp1TAmk3UuKXm9VbYlsVg6cP+j5q2ZjP",
     "https://ga.jspm.io/npm:@xmldom/xmldom@0.9.12/lib/index.js": "sha384-Jpjk1PY288vmALombHgnjxbIu+t8gorPnAgtRzZMhM43TkiMzWuvLGL+mwTdGJoB"
   },
   "scopes": {
     "./package/owlapi/": {
       "@hyperjump/uri": "https://ga.jspm.io/npm:@hyperjump/uri@1.4.1/lib/index.js",
-      "@rdfjs/data-model": "https://ga.jspm.io/npm:@rdfjs/data-model@2.1.2/index.js",
-      "@rdfjs/data-model/Factory.js": "https://ga.jspm.io/npm:@rdfjs/data-model@2.1.2/Factory.js",
-      "@rdfjs/dataset": "https://ga.jspm.io/npm:@rdfjs/dataset@2.0.3/index.js",
       "@xmldom/xmldom": "https://ga.jspm.io/npm:@xmldom/xmldom@0.9.12/lib/index.js"
     }
   }

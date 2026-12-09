@@ -58,7 +58,8 @@
     "JSONLD-RESPONSE-DECODING-2026-12-08": "Owner instruction on 8 December 2026 to look through third-party code for faster ontology loading, allowing rewritten modules and fewer runtime dependencies, under DEC-021 of docs/plans/2026-12-08-fewer-runtime-dependencies.md.",
     "NODE-XZ-2026-12-08": "Owner instruction on 8 December 2026 to remove lzma-native and raise the Node floor to 22.2: Node's zlib.crc32 replaces its CRC32 and a project-authored decoder replaces its XZ decoding, under DEC-022 of docs/plans/2026-12-08-fewer-runtime-dependencies.md.",
     "TURTLE-FAMILY-FIRST-PARTY-PARSER-2026-12-08": "Owner instructions on 8 December 2026 to build a first-party Turtle and TriG parser and to integrate it as the default Turtle-family parser, under DEC-023 of docs/plans/2026-12-08-fewer-runtime-dependencies.md.",
-    "TURTLE-FIRST-PARTY-WRITER-2026-12-09": "Owner instruction on 9 December 2026 to continue replacing n3 with first-party code after the Turtle-family parser, under DEC-024 of docs/plans/2026-12-08-fewer-runtime-dependencies.md."
+    "TURTLE-FIRST-PARTY-WRITER-2026-12-09": "Owner instruction on 9 December 2026 to continue replacing n3 with first-party code after the Turtle-family parser, under DEC-024 of docs/plans/2026-12-08-fewer-runtime-dependencies.md.",
+    "RDFJS-FIRST-PARTY-FACTORIES-2026-12-09": "Owner instruction on 9 December 2026 to replace the remaining runtime dependencies, starting with the RDF/JS term and dataset factories, under DEC-025 of docs/plans/2026-12-08-fewer-runtime-dependencies.md."
   },
   "provenanceCategories": {
     "A_PROJECT_ORIGINAL": "Project-authored implementation with no identified upstream-derived semantic implementation",
@@ -1244,9 +1245,7 @@
         "util/owlapi-reference/fixtures/storage/rdfxml-all-kinds.java.json",
         "internal/storage/streamingStorers.test.js"
       ],
-      "thirdPartyDependencies": [
-        "@rdfjs/data-model"
-      ],
+      "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "not-applicable",
       "decisionRef": "ONTOLOGY-LIFECYCLE-2026-09-01",
       "reviewDate": "2026-09-25",
@@ -1615,13 +1614,84 @@
       "focusedEvidence": [
         "internal/rdfjs/graphPolicy.test.js"
       ],
-      "thirdPartyDependencies": [
-        "@rdfjs/data-model",
-        "@rdfjs/dataset"
-      ],
+      "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "replaced",
       "decisionRef": "PHASE0-2026-08-10",
-      "reviewDate": "2026-08-10"
+      "reviewDate": "2026-08-10",
+      "laterPhaseChanges": [
+        {
+          "phase": 25,
+          "scope": "Export the first-party RDF/JS term and dataset factories in place of @rdfjs/data-model's and @rdfjs/dataset's, with the same terms, blank-node labels and orders.",
+          "normativePublicSources": [
+            "https://rdf.js.org/data-model-spec/",
+            "https://rdf.js.org/dataset-spec/",
+            "docs/plans/2026-12-08-fewer-runtime-dependencies.md"
+          ],
+          "compatibilityReferences": [
+            "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json"
+          ],
+          "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+          "focusedEvidence": [
+            "internal/rdfjs/dataModel.test.js",
+            "internal/rdfjs/datasetCore.test.js"
+          ],
+          "decisionRef": "RDFJS-FIRST-PARTY-FACTORIES-2026-12-09",
+          "recordedOn": "2026-12-09"
+        }
+      ]
+    },
+    {
+      "id": "INTERNAL-RDFJS-DATA-MODEL",
+      "path": "internal/rdfjs/dataModel.js",
+      "phase": 25,
+      "scope": "Create RDF/JS named nodes, blank nodes, literals, variables, default graphs and quads, and copy terms from other libraries, with @rdfjs/data-model's term shapes, equality, default datatypes and blank-node labels.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "F_GOVERNED_DERIVED_MATERIAL",
+      "normativePublicSources": [
+        "https://rdf.js.org/data-model-spec/",
+        "https://rdf.js.org/dataset-spec/"
+      ],
+      "compatibilityReferences": [
+        "docs/plans/2026-12-08-fewer-runtime-dependencies.md",
+        "docs/provenance/third-party-material.json"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/rdfjs/dataModel.test.js",
+        "internal/storage/streamingStorers.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "RDFJS-FIRST-PARTY-FACTORIES-2026-12-09",
+      "recordedOn": "2026-12-09",
+      "origin": "Adapted from @rdfjs/data-model 2.1.2 (MIT), whose term shapes, equality, default datatypes and blank-node labels it keeps; the notice is retained in internal/rdfjs/licenses/rdfjs-data-model-2.1.2-LICENSE."
+    },
+    {
+      "id": "INTERNAL-RDFJS-DATASET-CORE",
+      "path": "internal/rdfjs/datasetCore.js",
+      "phase": 25,
+      "scope": "Hold RDF/JS quads in an indexed DatasetCore with @rdfjs/dataset's term identifiers, entity numbering, per-graph indexes and index choice, so iteration and match order are unchanged.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "F_GOVERNED_DERIVED_MATERIAL",
+      "normativePublicSources": [
+        "https://rdf.js.org/data-model-spec/",
+        "https://rdf.js.org/dataset-spec/"
+      ],
+      "compatibilityReferences": [
+        "docs/plans/2026-12-08-fewer-runtime-dependencies.md",
+        "docs/provenance/third-party-material.json"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/rdfjs/datasetCore.test.js",
+        "internal/mapping/rdfReadView.test.js",
+        "internal/rdfjs/graphPolicy.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "RDFJS-FIRST-PARTY-FACTORIES-2026-12-09",
+      "recordedOn": "2026-12-09",
+      "origin": "Adapted from @rdfjs/dataset 2.0.3 (MIT), whose identifiers, numbering, indexes and construction methods it keeps; the notice is retained in internal/rdfjs/licenses/rdfjs-dataset-2.0.3-LICENSE."
     },
     {
       "id": "PHASE1-RDF-GRAPH-POLICY",
@@ -1677,10 +1747,7 @@
           "decisionRef": "PHASE13-2026-08-22"
         }
       ],
-      "thirdPartyDependencies": [
-        "@rdfjs/data-model",
-        "@rdfjs/dataset"
-      ],
+      "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "replaced",
       "decisionRef": "PHASE0-2026-08-10",
       "reviewDate": "2026-08-10"
@@ -2365,10 +2432,7 @@
           "recordedOn": "2026-10-14"
         }
       ],
-      "thirdPartyDependencies": [
-        "@rdfjs/data-model",
-        "@rdfjs/dataset"
-      ],
+      "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "replaced",
       "decisionRef": "PHASE5-2026-08-13",
       "reviewDate": "2026-08-13"
@@ -2425,10 +2489,7 @@
         "internal/rdfjs/compactRdfGraph.test.js",
         "model/owlOntologyManager.rdf-publication.test.js"
       ],
-      "thirdPartyDependencies": [
-        "@rdfjs/data-model",
-        "@rdfjs/dataset"
-      ],
+      "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "replaced",
       "decisionRef": "PHASE6-2026-08-13",
       "reviewDate": "2026-08-13",
@@ -2507,10 +2568,7 @@
         "internal/rdfjs/compactRdfGraph.test.js",
         "model/owlOntologyManager.rdf-publication.test.js"
       ],
-      "thirdPartyDependencies": [
-        "@rdfjs/data-model",
-        "@rdfjs/dataset"
-      ],
+      "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "replaced",
       "decisionRef": "PHASE6-2026-08-13",
       "reviewDate": "2026-08-13",
@@ -2606,10 +2664,7 @@
         "internal/parsing/turtle/turtle.differential.test.js",
         "src/owl2vowl/js/index.test.js"
       ],
-      "thirdPartyDependencies": [
-        "@rdfjs/data-model",
-        "@rdfjs/dataset"
-      ],
+      "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "replaced",
       "decisionRef": "PHASE9-2026-08-20",
       "reviewDate": "2026-08-20"
@@ -2669,10 +2724,7 @@
         "internal/rdfjs/compactRdfGraph.test.js",
         "model/owlOntologyManager.rdf-publication.test.js"
       ],
-      "thirdPartyDependencies": [
-        "@rdfjs/data-model",
-        "@rdfjs/dataset"
-      ],
+      "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "replaced",
       "decisionRef": "PHASE9-2026-08-20",
       "extensionDecisionRefs": [
@@ -3181,10 +3233,7 @@
           "recordedOn": "2026-10-14"
         }
       ],
-      "thirdPartyDependencies": [
-        "@rdfjs/data-model",
-        "@rdfjs/dataset"
-      ],
+      "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "replaced",
       "decisionRef": "PHASE12-2026-08-22",
       "extensionDecisionRef": "PHASE13-2026-08-22",
@@ -3244,10 +3293,7 @@
         "internal/parsing/ntriples/nTriples.resource.test.js",
         "internal/parsing/ntriples/nTriples.browser.test.js"
       ],
-      "thirdPartyDependencies": [
-        "@rdfjs/data-model",
-        "@rdfjs/dataset"
-      ],
+      "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "replaced",
       "decisionRef": "PHASE12-2026-08-22",
       "reviewDate": "2026-08-22"
@@ -3306,10 +3352,7 @@
         "internal/parsing/nquads/nQuads.resource.test.js",
         "internal/parsing/nquads/nQuads.browser.test.js"
       ],
-      "thirdPartyDependencies": [
-        "@rdfjs/data-model",
-        "@rdfjs/dataset"
-      ],
+      "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "replaced",
       "decisionRef": "PHASE13-2026-08-22",
       "reviewDate": "2026-08-22"
@@ -3369,10 +3412,7 @@
         "internal/parsing/trig/trig.resource.test.js",
         "internal/parsing/trig/trig.browser.test.js"
       ],
-      "thirdPartyDependencies": [
-        "@rdfjs/data-model",
-        "@rdfjs/dataset"
-      ],
+      "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "replaced",
       "decisionRef": "PHASE14-2026-08-22",
       "reviewDate": "2026-08-22"
@@ -3439,8 +3479,6 @@
         "model/owlOntologyManager.rdf-publication.test.js"
       ],
       "thirdPartyDependencies": [
-        "@rdfjs/data-model",
-        "@rdfjs/dataset",
         "jsonld"
       ],
       "legacyDerivedImplementationDisposition": "replaced",
@@ -3559,10 +3597,7 @@
         "util/owlapi-reference/fixtures/rdf/phase16-graph.java.nt",
         "internal/storage/streamingStorers.test.js"
       ],
-      "thirdPartyDependencies": [
-        "@rdfjs/data-model",
-        "@rdfjs/dataset"
-      ],
+      "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "replaced",
       "decisionRef": "PHASE16-2026-08-22",
       "reviewDate": "2026-08-22",
@@ -4586,9 +4621,7 @@
         "util/owlapi-reference/fixtures/rc2/",
         "internal/storage/streamingStorers.test.js"
       ],
-      "thirdPartyDependencies": [
-        "@rdfjs/data-model/Factory.js"
-      ],
+      "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "not-applicable",
       "decisionRef": "RC2-JAVA-PARITY-2026-10-09",
       "recordedOn": "2026-10-09",
@@ -4610,6 +4643,25 @@
           ],
           "decisionRef": "JAVA-BEHAVIOR-2026-10-13",
           "recordedOn": "2026-10-14"
+        },
+        {
+          "phase": 25,
+          "scope": "Allocate each save's blank nodes with the first-party data factory, which labels them as @rdfjs/data-model did.",
+          "normativePublicSources": [
+            "https://rdf.js.org/data-model-spec/",
+            "https://rdf.js.org/dataset-spec/",
+            "docs/plans/2026-12-08-fewer-runtime-dependencies.md"
+          ],
+          "compatibilityReferences": [
+            "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json"
+          ],
+          "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+          "focusedEvidence": [
+            "internal/rdfjs/dataModel.test.js",
+            "internal/storage/streamingStorers.test.js"
+          ],
+          "decisionRef": "RDFJS-FIRST-PARTY-FACTORIES-2026-12-09",
+          "recordedOn": "2026-12-09"
         }
       ]
     },
@@ -6902,9 +6954,7 @@
         "internal/rdfjs/compactRdfGraph.test.js",
         "internal/mapping/rdfReadView.test.js"
       ],
-      "thirdPartyDependencies": [
-        "@rdfjs/data-model through internal/rdfjs/environment.js"
-      ],
+      "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "not-applicable",
       "decisionRef": "JAVA-PEAK-MEMORY-AND-STREAM-IO-2026-11-24",
       "recordedOn": "2026-11-24",

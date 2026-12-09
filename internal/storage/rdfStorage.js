@@ -1,4 +1,3 @@
-import RdfDataFactory from "@rdfjs/data-model/Factory.js";
 import {
   OWLOntologyStorageError,
   OWLParserError,
@@ -18,6 +17,7 @@ import { compareStoredOntology } from "../model/ontologyStructuralIsomorphism.js
 import { checkStructuralGraphLimits } from "../model/structuralValidation.js";
 import { isCompactRdfGraph } from "../rdfjs/compactRdfGraph.js";
 import { rdfDataFactory } from "../rdfjs/environment.js";
+import { DataFactory as RdfDataFactory } from "../rdfjs/dataModel.js";
 import {
   BUILT_IN_DATA_PROPERTIES,
   BUILT_IN_OBJECT_PROPERTIES,

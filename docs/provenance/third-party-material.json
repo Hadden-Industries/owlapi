@@ -25,7 +25,7 @@
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
     "digestAlgorithm": "sha256-sorted-json-v1",
-    "factsSha256": "60297370b5cdac8a8cb3479c75981a777fa0292fb4a2ca6c960bb42f47551759",
+    "factsSha256": "30b9cdda95835c9cc8a8a71229967ca8afc2a4d5680e2ba066dbc9c01db4bde0",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
@@ -86,7 +86,7 @@
       "MPL-2.0": 12,
       "PSF-2.0": 1
     },
-    "materialCount": 25
+    "materialCount": 27
   },
   "components": [
     {
@@ -42573,6 +42573,90 @@
       "deployedApplicationScope": "REVIEW_REQUIRED_BY_CONSUMER",
       "noticeDisposition": "ORIGINAL_COMPONENT_NOTICE_PACKED_WITH_ADAPTED_SOURCE",
       "rationale": "The Turtle-family lexer keeps the N3.js token stream so that the syntax adapter's token budgets and error positions do not change, and the Turtle writer keeps N3.js's output so that stored documents do not change. The adapted expression is inventoried independently of the n3 package, which the parser and writer tests keep as their oracle."
+    },
+    {
+      "id": "rdfjs-adapted-data-model",
+      "relationship": "EMBEDDED_OR_COPIED",
+      "name": "RDF/JS term classes and data factory",
+      "versionOrRevision": "@rdfjs/data-model 2.1.2",
+      "licenseAssessments": [
+        {
+          "scope": "Term classes, equality, default datatypes and blank-node labelling adapted from @rdfjs/data-model",
+          "declaredLicenseExpression": "MIT",
+          "concludedLicenseExpression": "MIT",
+          "licenseConclusionRationale": "@rdfjs/data-model 2.1.2 is available under the MIT licence. Its copyright and permission notice is retained verbatim in internal/rdfjs/licenses/, and the adapted module names it.",
+          "distributionDisposition": "PACKED_UNDER_RECORDED_BASIS"
+        },
+        {
+          "scope": "Project-authored changes to the adapted module",
+          "declaredLicenseExpression": "AGPL-3.0-only",
+          "concludedLicenseExpression": "AGPL-3.0-only",
+          "licenseConclusionRationale": "The project's own expression in the adapted module is package-owned material under the package licence.",
+          "distributionDisposition": "PACKED_UNDER_RECORDED_BASIS"
+        }
+      ],
+      "sourceUrl": "https://registry.npmjs.org/@rdfjs/data-model/-/data-model-2.1.2.tgz",
+      "evidenceFiles": [
+        {
+          "path": "internal/rdfjs/licenses/rdfjs-data-model-2.1.2-LICENSE",
+          "sha256": "6b6f77846a6c8f60f456517661d8724f2894d89390f005c6a4c58dc4532f5087"
+        },
+        {
+          "path": "internal/rdfjs/dataModel.js",
+          "sha256": "b79ac3ad24fc0e1336bc212b3383f04d68c5a4745a9c88e1e93516194a4b9dc2"
+        }
+      ],
+      "treeEvidence": null,
+      "attributionText": [
+        "@rdfjs/data-model is copyright 2024 Thomas Bergwinkl.",
+        "Its MIT copyright and permission notice is retained verbatim in internal/rdfjs/licenses/rdfjs-data-model-2.1.2-LICENSE, and the packed NOTICE names the adapted module."
+      ],
+      "packageTarballScope": true,
+      "deployedApplicationScope": "REVIEW_REQUIRED_BY_CONSUMER",
+      "noticeDisposition": "ORIGINAL_COMPONENT_NOTICE_PACKED_WITH_ADAPTED_SOURCE",
+      "rationale": "The RDF/JS term factory keeps @rdfjs/data-model's term shapes, equality and blank-node labels, so parsed graphs and saved documents do not change. The adapted expression is inventoried independently of the @rdfjs/data-model package, which the differential tests keep as their oracle."
+    },
+    {
+      "id": "rdfjs-adapted-dataset",
+      "relationship": "EMBEDDED_OR_COPIED",
+      "name": "RDF/JS indexed DatasetCore",
+      "versionOrRevision": "@rdfjs/dataset 2.0.3",
+      "licenseAssessments": [
+        {
+          "scope": "Term identifiers, entity numbering, per-graph indexes and index choice adapted from @rdfjs/dataset",
+          "declaredLicenseExpression": "MIT",
+          "concludedLicenseExpression": "MIT",
+          "licenseConclusionRationale": "@rdfjs/dataset 2.0.3 is available under the MIT licence. Its copyright and permission notice is retained verbatim in internal/rdfjs/licenses/, and the adapted module names it.",
+          "distributionDisposition": "PACKED_UNDER_RECORDED_BASIS"
+        },
+        {
+          "scope": "Project-authored changes to the adapted module",
+          "declaredLicenseExpression": "AGPL-3.0-only",
+          "concludedLicenseExpression": "AGPL-3.0-only",
+          "licenseConclusionRationale": "The project's own expression in the adapted module is package-owned material under the package licence.",
+          "distributionDisposition": "PACKED_UNDER_RECORDED_BASIS"
+        }
+      ],
+      "sourceUrl": "https://registry.npmjs.org/@rdfjs/dataset/-/dataset-2.0.3.tgz",
+      "evidenceFiles": [
+        {
+          "path": "internal/rdfjs/licenses/rdfjs-dataset-2.0.3-LICENSE",
+          "sha256": "6b6f77846a6c8f60f456517661d8724f2894d89390f005c6a4c58dc4532f5087"
+        },
+        {
+          "path": "internal/rdfjs/datasetCore.js",
+          "sha256": "b00bc8a9c7ad84529ff321c94fbc785c688fe3121c973994d8a45cc35586b515"
+        }
+      ],
+      "treeEvidence": null,
+      "attributionText": [
+        "@rdfjs/dataset is copyright 2024 Thomas Bergwinkl.",
+        "Its MIT copyright and permission notice is retained verbatim in internal/rdfjs/licenses/rdfjs-dataset-2.0.3-LICENSE, and the packed NOTICE names the adapted module."
+      ],
+      "packageTarballScope": true,
+      "deployedApplicationScope": "REVIEW_REQUIRED_BY_CONSUMER",
+      "noticeDisposition": "ORIGINAL_COMPONENT_NOTICE_PACKED_WITH_ADAPTED_SOURCE",
+      "rationale": "The DatasetCore keeps @rdfjs/dataset's identifiers, numbering and indexes, so iteration and match order, which the RDF read view replays, do not change. The adapted expression is inventoried independently of the @rdfjs/dataset package, which the differential tests keep as their oracle."
     },
     {
       "id": "scancode-development-source-build",

@@ -705,6 +705,83 @@ const createMaterialFacts = () => [
       "The Turtle-family lexer keeps the N3.js token stream so that the syntax adapter's token budgets and error positions do not change, and the Turtle writer keeps N3.js's output so that stored documents do not change. The adapted expression is inventoried independently of the n3 package, which the parser and writer tests keep as their oracle.",
   },
   {
+    id: "rdfjs-adapted-data-model",
+    relationship: "EMBEDDED_OR_COPIED",
+    name: "RDF/JS term classes and data factory",
+    versionOrRevision: "@rdfjs/data-model 2.1.2",
+    licenseAssessments: [
+      licenseAssessment({
+        scope:
+          "Term classes, equality, default datatypes and blank-node labelling adapted from @rdfjs/data-model",
+        declaredLicenseExpression: "MIT",
+        licenseConclusionRationale:
+          "@rdfjs/data-model 2.1.2 is available under the MIT licence. Its copyright and permission notice is retained verbatim in internal/rdfjs/licenses/, and the adapted module names it.",
+        distributionDisposition: "PACKED_UNDER_RECORDED_BASIS",
+      }),
+      licenseAssessment({
+        scope: "Project-authored changes to the adapted module",
+        declaredLicenseExpression: "AGPL-3.0-only",
+        licenseConclusionRationale:
+          "The project's own expression in the adapted module is package-owned material under the package licence.",
+        distributionDisposition: "PACKED_UNDER_RECORDED_BASIS",
+      }),
+    ],
+    sourceUrl:
+      "https://registry.npmjs.org/@rdfjs/data-model/-/data-model-2.1.2.tgz",
+    evidenceFiles: [
+      evidenceFile("internal/rdfjs/licenses/rdfjs-data-model-2.1.2-LICENSE"),
+      evidenceFile("internal/rdfjs/dataModel.js"),
+    ],
+    treeEvidence: null,
+    attributionText: [
+      "@rdfjs/data-model is copyright 2024 Thomas Bergwinkl.",
+      "Its MIT copyright and permission notice is retained verbatim in internal/rdfjs/licenses/rdfjs-data-model-2.1.2-LICENSE, and the packed NOTICE names the adapted module.",
+    ],
+    packageTarballScope: true,
+    deployedApplicationScope: "REVIEW_REQUIRED_BY_CONSUMER",
+    noticeDisposition: "ORIGINAL_COMPONENT_NOTICE_PACKED_WITH_ADAPTED_SOURCE",
+    rationale:
+      "The RDF/JS term factory keeps @rdfjs/data-model's term shapes, equality and blank-node labels, so parsed graphs and saved documents do not change. The adapted expression is inventoried independently of the @rdfjs/data-model package, which the differential tests keep as their oracle.",
+  },
+  {
+    id: "rdfjs-adapted-dataset",
+    relationship: "EMBEDDED_OR_COPIED",
+    name: "RDF/JS indexed DatasetCore",
+    versionOrRevision: "@rdfjs/dataset 2.0.3",
+    licenseAssessments: [
+      licenseAssessment({
+        scope:
+          "Term identifiers, entity numbering, per-graph indexes and index choice adapted from @rdfjs/dataset",
+        declaredLicenseExpression: "MIT",
+        licenseConclusionRationale:
+          "@rdfjs/dataset 2.0.3 is available under the MIT licence. Its copyright and permission notice is retained verbatim in internal/rdfjs/licenses/, and the adapted module names it.",
+        distributionDisposition: "PACKED_UNDER_RECORDED_BASIS",
+      }),
+      licenseAssessment({
+        scope: "Project-authored changes to the adapted module",
+        declaredLicenseExpression: "AGPL-3.0-only",
+        licenseConclusionRationale:
+          "The project's own expression in the adapted module is package-owned material under the package licence.",
+        distributionDisposition: "PACKED_UNDER_RECORDED_BASIS",
+      }),
+    ],
+    sourceUrl: "https://registry.npmjs.org/@rdfjs/dataset/-/dataset-2.0.3.tgz",
+    evidenceFiles: [
+      evidenceFile("internal/rdfjs/licenses/rdfjs-dataset-2.0.3-LICENSE"),
+      evidenceFile("internal/rdfjs/datasetCore.js"),
+    ],
+    treeEvidence: null,
+    attributionText: [
+      "@rdfjs/dataset is copyright 2024 Thomas Bergwinkl.",
+      "Its MIT copyright and permission notice is retained verbatim in internal/rdfjs/licenses/rdfjs-dataset-2.0.3-LICENSE, and the packed NOTICE names the adapted module.",
+    ],
+    packageTarballScope: true,
+    deployedApplicationScope: "REVIEW_REQUIRED_BY_CONSUMER",
+    noticeDisposition: "ORIGINAL_COMPONENT_NOTICE_PACKED_WITH_ADAPTED_SOURCE",
+    rationale:
+      "The DatasetCore keeps @rdfjs/dataset's identifiers, numbering and indexes, so iteration and match order, which the RDF read view replays, do not change. The adapted expression is inventoried independently of the @rdfjs/dataset package, which the differential tests keep as their oracle.",
+  },
+  {
     id: "java-owlapi-datatype-constants",
     relationship: "GENERATED_FROM_THIRD_PARTY",
     name: "Released Java OWLAPI datatype constants",

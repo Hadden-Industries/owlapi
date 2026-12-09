@@ -2258,6 +2258,12 @@ the Turtle writer, in internal/storage/turtle/, are adapted from N3.js 2.13.12,
 which is available under the MIT licence. Its copyright and permission notice
 is retained verbatim in internal/parsing/rdf/licenses/n3-2.13.12-LICENSE, and
 neither this NOTICE nor the package licence replaces those terms.
+
+The RDF/JS term factory and dataset, in internal/rdfjs/, are adapted from
+@rdfjs/data-model 2.1.2 and @rdfjs/dataset 2.0.3, which are available under
+the MIT licence. Their copyright and permission notices are retained verbatim
+in internal/rdfjs/licenses/, and neither this NOTICE nor the package licence
+replaces those terms.
 `);
 
     for (const requiredText of [
@@ -2705,6 +2711,8 @@ neither this NOTICE nor the package licence replaces those terms.
       "jsonld-provider-yallist",
       "markdown-quality-retained-native-attribution",
       "n3-adapted-turtle-syntax",
+      "rdfjs-adapted-data-model",
+      "rdfjs-adapted-dataset",
       "scancode-development-source-build",
       "shared-markdown-quality-development-tool",
       "uv-development-bootstrap",
