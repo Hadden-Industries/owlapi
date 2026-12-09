@@ -16,16 +16,16 @@
     "version": "0.1.0",
     "lockfile": "package-lock.json",
     "lockfileVersion": 4,
-    "lockfileSha256": "d6da11ef16653c7e5bf4e5acd1b6150ca7227ee004ce37cfc60176b5716322bb",
+    "lockfileSha256": "6c0f9c752be5251c0eb35092c9885469a2349f67e20e91248c6194118eae2f4e",
     "evidenceManifest": "docs/provenance/npm-package-evidence.json",
-    "evidenceManifestSha256": "a7de237618b242f1b1507eb98944f512c812aeade04e2fb379b9af7f93ccfdde",
+    "evidenceManifestSha256": "50de76692e8572b3992ca941e5decf2afe91ecc8fa7e4c217732a0330fb38c6e",
     "evidenceCorpusRoot": "01688e51fb7ce0fbbee7880afe19e36102d57d3da8a1b47685539043dc062a7a",
     "tarballDependenciesBundled": false
   },
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
     "digestAlgorithm": "sha256-sorted-json-v1",
-    "factsSha256": "9d45fc1ee93bd4b8816b835ded3dc0d5cbde06935c1cffc93d99ef180bfd506e",
+    "factsSha256": "60297370b5cdac8a8cb3479c75981a777fa0292fb4a2ca6c960bb42f47551759",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
@@ -34,8 +34,8 @@
   "summary": {
     "componentCount": 693,
     "artifactCount": 668,
-    "productionComponentCount": 15,
-    "developmentComponentCount": 678,
+    "productionComponentCount": 4,
+    "developmentComponentCount": 689,
     "authenticatedTarballArtifactCount": 668,
     "registrySignatureVerifiedArtifactCount": 668,
     "provenanceVerifiedArtifactCount": 201,
@@ -45,8 +45,8 @@
     "evidenceRetainedBytes": 74143453,
     "inspectedLicenceFileCount": 654,
     "inspectedNoticeFileCount": 338,
-    "productionInspectedLicenceFileCount": 15,
-    "productionInspectedNoticeFileCount": 8,
+    "productionInspectedLicenceFileCount": 4,
+    "productionInspectedNoticeFileCount": 1,
     "productionComponentsWithoutInspectedLicence": [],
     "productionComponentsWithoutLicenceEvidence": [],
     "licenceDeclarationMismatchCount": 0,
@@ -68,8 +68,7 @@
       "PSF-2.0": 1
     },
     "productionDeclaredLicenseCounts": {
-      "BSD-3-Clause": 1,
-      "MIT": 14
+      "MIT": 4
     },
     "developmentDeclaredLicenseCounts": {
       "(MIT AND Zlib)": 1,
@@ -77,13 +76,13 @@
       "AGPL-3.0-only": 4,
       "Apache-2.0": 42,
       "BSD-2-Clause": 10,
-      "BSD-3-Clause": 15,
+      "BSD-3-Clause": 16,
       "BlueOak-1.0.0": 18,
       "CC-BY-3.0": 1,
       "CC-BY-4.0": 1,
       "CC0-1.0": 4,
       "ISC": 69,
-      "MIT": 499,
+      "MIT": 509,
       "MPL-2.0": 12,
       "PSF-2.0": 1
     },
@@ -13504,7 +13503,7 @@
       "artifactId": "b1c632671555eadba20f9ddd3d6a683032dcf71411246209c12a8234fb5f5cd3",
       "name": "abort-controller",
       "version": "3.0.0",
-      "relationship": "EXTERNAL_RUNTIME_DEPENDENCY",
+      "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
       ],
@@ -13546,8 +13545,8 @@
       "sourceUrl": "https://github.com/mysticatea/abort-controller",
       "packageAuthor": "Toru Nagashima (https://github.com/mysticatea)",
       "packageTarballScope": false,
-      "noticeDisposition": "EXTERNAL_DEPENDENCY_RECORDED_NOT_PACKED",
-      "rationale": "npm installs this authenticated component outside the owlapi tarball. Its own licence remains authoritative, while every downstream physical bundle must perform a separate distribution-scope review.",
+      "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
+      "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -15368,7 +15367,7 @@
       "artifactId": "9b264b3234cf83ed6110cd86e406e34ddfadfb153b08d4f9a8500df541708d01",
       "name": "base64-js",
       "version": "1.5.1",
-      "relationship": "EXTERNAL_RUNTIME_DEPENDENCY",
+      "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
       ],
@@ -15417,8 +15416,8 @@
       "sourceUrl": "https://github.com/beatgammit/base64-js",
       "packageAuthor": "T. Jameson Little <t.jameson.little@gmail.com>",
       "packageTarballScope": false,
-      "noticeDisposition": "EXTERNAL_DEPENDENCY_RECORDED_NOT_PACKED",
-      "rationale": "npm installs this authenticated component outside the owlapi tarball. Its own licence remains authoritative, while every downstream physical bundle must perform a separate distribution-scope review.",
+      "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
+      "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -15655,7 +15654,7 @@
       "artifactId": "fbafba219704e487bd7fc0e63f9770c53f201b52f8df861dc2c36ecfc82489e7",
       "name": "buffer",
       "version": "6.0.3",
-      "relationship": "EXTERNAL_RUNTIME_DEPENDENCY",
+      "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
       ],
@@ -15711,8 +15710,8 @@
       "sourceUrl": "https://github.com/feross/buffer",
       "packageAuthor": "Feross Aboukhadijeh | feross@feross.org | https://feross.org",
       "packageTarballScope": false,
-      "noticeDisposition": "EXTERNAL_DEPENDENCY_RECORDED_NOT_PACKED",
-      "rationale": "npm installs this authenticated component outside the owlapi tarball. Its own licence remains authoritative, while every downstream physical bundle must perform a separate distribution-scope review.",
+      "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
+      "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -19342,7 +19341,7 @@
       "artifactId": "e42844e5ff0181f18cc90db90b8ec43664e2842658ffff8f3e5b42a2ea5b3cbc",
       "name": "event-target-shim",
       "version": "5.0.1",
-      "relationship": "EXTERNAL_RUNTIME_DEPENDENCY",
+      "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
       ],
@@ -19384,8 +19383,8 @@
       "sourceUrl": "https://github.com/mysticatea/event-target-shim",
       "packageAuthor": "Toru Nagashima",
       "packageTarballScope": false,
-      "noticeDisposition": "EXTERNAL_DEPENDENCY_RECORDED_NOT_PACKED",
-      "rationale": "npm installs this authenticated component outside the owlapi tarball. Its own licence remains authoritative, while every downstream physical bundle must perform a separate distribution-scope review.",
+      "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
+      "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -19398,7 +19397,7 @@
       "artifactId": "9d1c7b70dee5d79dbca3035ecfb44096bbacc5f3ca65eeda80ee377b8e5442a3",
       "name": "events",
       "version": "3.3.0",
-      "relationship": "EXTERNAL_RUNTIME_DEPENDENCY",
+      "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
       ],
@@ -19447,8 +19446,8 @@
       "sourceUrl": "https://github.com/Gozala/events",
       "packageAuthor": "Irakli Gozalishvili <rfobic@gmail.com> (http://jeditoolkit.com)",
       "packageTarballScope": false,
-      "noticeDisposition": "EXTERNAL_DEPENDENCY_RECORDED_NOT_PACKED",
-      "rationale": "npm installs this authenticated component outside the owlapi tarball. Its own licence remains authoritative, while every downstream physical bundle must perform a separate distribution-scope review.",
+      "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
+      "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -22119,7 +22118,7 @@
       "artifactId": "6aea07244869e6fc559dc5619c0f2b8291ff1becbe93b7bf23bb849868f5ab8a",
       "name": "ieee754",
       "version": "1.2.1",
-      "relationship": "EXTERNAL_RUNTIME_DEPENDENCY",
+      "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "BSD-3-Clause"
       ],
@@ -22169,8 +22168,8 @@
       "sourceUrl": "https://github.com/feross/ieee754",
       "packageAuthor": "Feross Aboukhadijeh | feross@feross.org | https://feross.org",
       "packageTarballScope": false,
-      "noticeDisposition": "EXTERNAL_DEPENDENCY_RECORDED_NOT_PACKED",
-      "rationale": "npm installs this authenticated component outside the owlapi tarball. Its own licence remains authoritative, while every downstream physical bundle must perform a separate distribution-scope review.",
+      "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
+      "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -31400,7 +31399,7 @@
       "artifactId": "64ea0c5b11cf37e7d09905c629b99d8a8d685b26468f2f3000c3b28eacd3d56a",
       "name": "n3",
       "version": "2.13.12",
-      "relationship": "EXTERNAL_RUNTIME_DEPENDENCY",
+      "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
       ],
@@ -31451,8 +31450,8 @@
       "sourceUrl": "https://github.com/rdfjs/N3.js",
       "packageAuthor": "Ruben Verborgh <ruben.verborgh@gmail.com>",
       "packageTarballScope": false,
-      "noticeDisposition": "EXTERNAL_DEPENDENCY_RECORDED_NOT_PACKED",
-      "rationale": "npm installs this authenticated component outside the owlapi tarball. Its own licence remains authoritative, while every downstream physical bundle must perform a separate distribution-scope review.",
+      "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
+      "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -31465,7 +31464,7 @@
       "artifactId": "3172c9e21079e1f10875221255ae520af134527504249b745d416397951ed0d4",
       "name": "readable-stream",
       "version": "4.8.0",
-      "relationship": "EXTERNAL_RUNTIME_DEPENDENCY",
+      "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
       ],
@@ -31507,8 +31506,8 @@
       "sourceUrl": "https://github.com/nodejs/readable-stream",
       "packageAuthor": null,
       "packageTarballScope": false,
-      "noticeDisposition": "EXTERNAL_DEPENDENCY_RECORDED_NOT_PACKED",
-      "rationale": "npm installs this authenticated component outside the owlapi tarball. Its own licence remains authoritative, while every downstream physical bundle must perform a separate distribution-scope review.",
+      "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
+      "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -35298,7 +35297,7 @@
       "artifactId": "81f88fff345216752cf8d918bc9500b3b6d5ae4da3d2187fcfc83a495071d5a3",
       "name": "process",
       "version": "0.11.10",
-      "relationship": "EXTERNAL_RUNTIME_DEPENDENCY",
+      "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
       ],
@@ -35340,8 +35339,8 @@
       "sourceUrl": "https://github.com/shtylman/node-process",
       "packageAuthor": "Roman Shtylman <shtylman@gmail.com>",
       "packageTarballScope": false,
-      "noticeDisposition": "EXTERNAL_DEPENDENCY_RECORDED_NOT_PACKED",
-      "rationale": "npm installs this authenticated component outside the owlapi tarball. Its own licence remains authoritative, while every downstream physical bundle must perform a separate distribution-scope review.",
+      "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
+      "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -36830,7 +36829,7 @@
       "artifactId": "1a5e5b3155b3aa3a66535bb127f4730804af5379aa60323c2c39e0563da0b00b",
       "name": "safe-buffer",
       "version": "5.2.1",
-      "relationship": "EXTERNAL_RUNTIME_DEPENDENCY",
+      "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
       ],
@@ -36879,8 +36878,8 @@
       "sourceUrl": "https://github.com/feross/safe-buffer",
       "packageAuthor": "Feross Aboukhadijeh | feross@feross.org | https://feross.org",
       "packageTarballScope": false,
-      "noticeDisposition": "EXTERNAL_DEPENDENCY_RECORDED_NOT_PACKED",
-      "rationale": "npm installs this authenticated component outside the owlapi tarball. Its own licence remains authoritative, while every downstream physical bundle must perform a separate distribution-scope review.",
+      "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
+      "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -38556,7 +38555,7 @@
       "artifactId": "1bab3a9f9f2b4bef2f223b54b4de3e1be14c40651d072da7b5c322c779095439",
       "name": "string_decoder",
       "version": "1.4.0",
-      "relationship": "EXTERNAL_RUNTIME_DEPENDENCY",
+      "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
       ],
@@ -38598,8 +38597,8 @@
       "sourceUrl": "https://github.com/nodejs/string_decoder",
       "packageAuthor": null,
       "packageTarballScope": false,
-      "noticeDisposition": "EXTERNAL_DEPENDENCY_RECORDED_NOT_PACKED",
-      "rationale": "npm installs this authenticated component outside the owlapi tarball. Its own licence remains authoritative, while every downstream physical bundle must perform a separate distribution-scope review.",
+      "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
+      "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -42247,7 +42246,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "8c10c65856699a9cb27620268cff30ca5859ebc0cc6fa2183bde58b598a72be7"
+          "sha256": "03c555383dda848f4769e0d7f5db7fb5517835a4f809d9bb0091313bee65da9c"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42285,7 +42284,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "8c10c65856699a9cb27620268cff30ca5859ebc0cc6fa2183bde58b598a72be7"
+          "sha256": "03c555383dda848f4769e0d7f5db7fb5517835a4f809d9bb0091313bee65da9c"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42323,7 +42322,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "8c10c65856699a9cb27620268cff30ca5859ebc0cc6fa2183bde58b598a72be7"
+          "sha256": "03c555383dda848f4769e0d7f5db7fb5517835a4f809d9bb0091313bee65da9c"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42361,7 +42360,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "8c10c65856699a9cb27620268cff30ca5859ebc0cc6fa2183bde58b598a72be7"
+          "sha256": "03c555383dda848f4769e0d7f5db7fb5517835a4f809d9bb0091313bee65da9c"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42399,7 +42398,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "8c10c65856699a9cb27620268cff30ca5859ebc0cc6fa2183bde58b598a72be7"
+          "sha256": "03c555383dda848f4769e0d7f5db7fb5517835a4f809d9bb0091313bee65da9c"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42437,7 +42436,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "8c10c65856699a9cb27620268cff30ca5859ebc0cc6fa2183bde58b598a72be7"
+          "sha256": "03c555383dda848f4769e0d7f5db7fb5517835a4f809d9bb0091313bee65da9c"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42475,7 +42474,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "8c10c65856699a9cb27620268cff30ca5859ebc0cc6fa2183bde58b598a72be7"
+          "sha256": "03c555383dda848f4769e0d7f5db7fb5517835a4f809d9bb0091313bee65da9c"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -43351,11 +43350,11 @@
         },
         {
           "path": "package.json",
-          "sha256": "2f59cec77355a83991fb67136759a02e9b88a4a4922324cfb605e5ab18d66da6"
+          "sha256": "954d982940b2c8be764763ac5a70eb3dac424f8b1c27db6b47b5fded85c64d8e"
         },
         {
           "path": "package-lock.json",
-          "sha256": "d6da11ef16653c7e5bf4e5acd1b6150ca7227ee004ce37cfc60176b5716322bb"
+          "sha256": "6c0f9c752be5251c0eb35092c9885469a2349f67e20e91248c6194118eae2f4e"
         }
       ],
       "treeEvidence": null,

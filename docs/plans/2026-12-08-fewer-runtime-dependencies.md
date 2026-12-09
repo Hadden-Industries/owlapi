@@ -12,7 +12,7 @@ SLICE-018 is implemented: `bcp-47` and its local patch left the package, the pro
 SLICE-019 is implemented: `iconv-lite` left the runtime, the production closure fell from 23 to 21 package locations, and `npm audit --omit=dev` counts 22 packages with no vulnerabilities.
 SLICE-020 is implemented: `lzma-native` left the package and the consumer floor rose to Node 22.2.0; the production closure fell from 21 to 15 package locations, and `npm audit --omit=dev` counts 16 packages with no vulnerabilities.
 SLICE-021 is implemented: first-party code parses Turtle, TriG, N-Triples and N-Quads, and `n3` remains a runtime dependency only as the Turtle writer, so the production closure is unchanged.
-SLICE-022 is implemented: a first-party Turtle writer replaced N3.js's, so the runtime no longer loads `n3`.
+SLICE-022 is implemented: a first-party Turtle writer replaced N3.js's and `n3` is now a development dependency; the production closure fell from 15 to 4 package locations, and `npm audit --omit=dev` counts 5 packages with no vulnerabilities.
 The other later candidates are not started.
 
 ## Inventory at `b3f00ac3`
@@ -204,6 +204,13 @@ The storer loads the writer on first use, and the writer imports nothing, so the
 The writer's lazy chunk is 2,378 minified and 1,149 gzip bytes, where N3.js's writer took 13,070 and 4,554, and the bundle no longer contains `n3`.
 The reviewed browser import map no longer pins `n3`, `readable-stream`, `abort-controller` or jspm's `buffer`, `events`, `process` and `string_decoder` polyfills: 13 pinned files and the jspm.io scope left it.
 A release candidate built from this tree passed its installed-consumer checks, and browser-consumer preparation generated the same import map through jspm.io.
+
+A following commit made `n3` a development dependency.
+The parser and writer tests and the offline W3C fixture generators keep it as their oracle.
+The ten packages that only it brought into a production install left with it: its `readable-stream` copy, `abort-controller`, `event-target-shim`, `buffer`, `base64-js`, `ieee754`, `events`, `process`, `string_decoder` and `safe-buffer`.
+The package now has four runtime dependencies and no transitive ones.
+The root evidence reused all 668 archives, and the JSON-LD provider and the artifact action rebuilt byte-identically to record the new lock digest.
+A release candidate built from that tree passed its installed-consumer checks, which now resolve 5 npm occurrences in each layout instead of 16.
 
 ### Later candidates
 

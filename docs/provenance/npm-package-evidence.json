@@ -61401,7 +61401,7 @@
   },
   "lockfile": {
     "path": "package-lock.json",
-    "sha256": "d6da11ef16653c7e5bf4e5acd1b6150ca7227ee004ce37cfc60176b5716322bb",
+    "sha256": "6c0f9c752be5251c0eb35092c9885469a2349f67e20e91248c6194118eae2f4e",
     "version": 4
   },
   "occurrences": [
@@ -64381,7 +64381,7 @@
       "artifactId": "b1c632671555eadba20f9ddd3d6a683032dcf71411246209c12a8234fb5f5cd3",
       "dependencyName": "abort-controller",
       "dependencyPath": "node_modules/abort-controller",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -64753,7 +64753,7 @@
       "artifactId": "9b264b3234cf83ed6110cd86e406e34ddfadfb153b08d4f9a8500df541708d01",
       "dependencyName": "base64-js",
       "dependencyPath": "node_modules/base64-js",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -64813,7 +64813,7 @@
       "artifactId": "fbafba219704e487bd7fc0e63f9770c53f201b52f8df861dc2c36ecfc82489e7",
       "dependencyName": "buffer",
       "dependencyPath": "node_modules/buffer",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -65533,7 +65533,7 @@
       "artifactId": "e42844e5ff0181f18cc90db90b8ec43664e2842658ffff8f3e5b42a2ea5b3cbc",
       "dependencyName": "event-target-shim",
       "dependencyPath": "node_modules/event-target-shim",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -65545,7 +65545,7 @@
       "artifactId": "9d1c7b70dee5d79dbca3035ecfb44096bbacc5f3ca65eeda80ee377b8e5442a3",
       "dependencyName": "events",
       "dependencyPath": "node_modules/events",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -66087,7 +66087,7 @@
       "artifactId": "6aea07244869e6fc559dc5619c0f2b8291ff1becbe93b7bf23bb849868f5ab8a",
       "dependencyName": "ieee754",
       "dependencyPath": "node_modules/ieee754",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -67987,7 +67987,7 @@
       "artifactId": "64ea0c5b11cf37e7d09905c629b99d8a8d685b26468f2f3000c3b28eacd3d56a",
       "dependencyName": "n3",
       "dependencyPath": "node_modules/n3",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -67999,7 +67999,7 @@
       "artifactId": "3172c9e21079e1f10875221255ae520af134527504249b745d416397951ed0d4",
       "dependencyName": "readable-stream",
       "dependencyPath": "node_modules/n3/node_modules/readable-stream",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -68748,7 +68748,7 @@
       "artifactId": "81f88fff345216752cf8d918bc9500b3b6d5ae4da3d2187fcfc83a495071d5a3",
       "dependencyName": "process",
       "dependencyPath": "node_modules/process",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -69048,7 +69048,7 @@
       "artifactId": "1a5e5b3155b3aa3a66535bb127f4730804af5379aa60323c2c39e0563da0b00b",
       "dependencyName": "safe-buffer",
       "dependencyPath": "node_modules/safe-buffer",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -69384,7 +69384,7 @@
       "artifactId": "1bab3a9f9f2b4bef2f223b54b4de3e1be14c40651d072da7b5c322c779095439",
       "dependencyName": "string_decoder",
       "dependencyPath": "node_modules/string_decoder",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],

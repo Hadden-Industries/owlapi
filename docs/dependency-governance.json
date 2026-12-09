@@ -5,10 +5,10 @@
     "name": "@hadden-industries/owlapi",
     "version": "0.1.0"
   },
-  "recordedOn": "2026-12-08",
+  "recordedOn": "2026-12-09",
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
-    "factsSha256": "2ac9076a23d7a5d18587c506583c2f81f290fa8d636dc6e28aa5376b4118e6ac",
+    "factsSha256": "9497f9fe8c71a50730a24aab83758dc8d69cbd57d1036c814c569e3b9f7c5911",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
@@ -16,10 +16,10 @@
     "digestAlgorithm": "sha256-sorted-json-v1"
   },
   "productionAudit": {
-    "performedOn": "2026-12-08",
+    "performedOn": "2026-12-09",
     "command": "npm audit --omit=dev --json",
     "npmVersion": "12.2.3",
-    "productionPackageCount": 16,
+    "productionPackageCount": 5,
     "vulnerabilityCounts": {
       "info": 0,
       "low": 0,
@@ -208,56 +208,6 @@
       "declaredLicenseExpression": "MIT",
       "noticeAction": "Record the separately licensed external dependency and its inspected licence evidence in the repository third-party-material inventory; do not copy its licence into the owlapi tarball NOTICE because npm installs it separately",
       "adapterBoundary": "internal/rdfjs/environment.js"
-    },
-    {
-      "name": "n3",
-      "version": "2.13.12",
-      "role": "Private Turtle serializer that the Turtle storer loads lazily; since DEC-023 of the 8 December 2026 dependency plan, the Turtle, TriG, N-Triples and N-Quads parsers are first-party and use N3.js only as the oracle of their differential tests; broader Notation3 language ingestion remains deferred",
-      "standardsGrounding": [
-        "W3C Turtle"
-      ],
-      "conformanceEvidence": [
-        "internal/storage/streamingStorers.test.js",
-        "internal/storage/turtle/literalFragments.test.js",
-        "internal/storage/rdfStorageLimits.test.js",
-        "internal/parsing/rdf/turtleLexer.test.js",
-        "internal/parsing/rdf/turtleStreamParser.test.js"
-      ],
-      "releaseAuthority": "RDF/JS community; rdfjs/N3.js maintainers",
-      "maintenanceStatus": "Version 2.13.12 serializes Turtle for the Turtle storer. Since 8 December 2026 the Turtle-family parsers are first-party (DEC-023 of docs/plans/2026-12-08-fewer-runtime-dependencies.md), and their lexer and differential tests compare them with this version of N3.js.",
-      "runtimeDependencies": [
-        "buffer",
-        "readable-stream"
-      ],
-      "networkBehavior": "The writer serializes caller-provided quads and does not resolve documents",
-      "browserCost": {
-        "disposition": "MEASURED_LAZY_CLOSURE",
-        "initialStaticClosureIncluded": false,
-        "measurementReference": "2026-12-08 Node 26.14.0, Vite 8 programmatic build through util/browserBundleCost.mjs with write=false; chunks containing n3 and their lazy imports",
-        "minifiedBytes": 13070,
-        "gzipBytes": 4554,
-        "fileCount": 1,
-        "comparisonContext": "Lazy closure of the Turtle writer in the complete public-entry browser build. Since DEC-023 the Turtle-family parsers do not load n3, so the bundle keeps only its writer; the 29 September 2026 measurement of the parser and writer closure was 187,455 minified and 53,083 gzip bytes."
-      },
-      "securityDisposition": {
-        "assessedOn": "2026-12-08",
-        "riskClass": "COMPLEX_SYNTAX_PARSER",
-        "controls": [
-          "Lazy loading only when an ontology is saved as Turtle",
-          "Serialization of caller-provided quads only, with no document resolution",
-          "Storer limit and literal-fragment suites",
-          "Production audit for the direct and transitive runtime graph"
-        ],
-        "rationale": "The installed package still contains N3.js's parser, so its class is unchanged, but owlapi now calls only its writer, outside the initial browser closure; the first-party Turtle-family parsers carry the parser-grade validation and resource controls.",
-        "evidence": [
-          "internal/storage/streamingStorers.test.js",
-          "internal/storage/rdfStorageLimits.test.js",
-          "internal/parsing/rdf/n3SyntaxAdapter.resource.test.js"
-        ]
-      },
-      "declaredLicenseExpression": "MIT",
-      "noticeAction": "Record N3.js and its separately installed transitive dependencies in the repository third-party-material inventory, and the adapted lexer expression as packed material whose MIT notice is retained beside it; npm installs the package itself separately",
-      "adapterBoundary": "internal/storage/turtle/turtleStorer.js"
     },
     {
       "name": "@xmldom/xmldom",
