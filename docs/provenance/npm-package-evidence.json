@@ -61401,7 +61401,7 @@
   },
   "lockfile": {
     "path": "package-lock.json",
-    "sha256": "6c0f9c752be5251c0eb35092c9885469a2349f67e20e91248c6194118eae2f4e",
+    "sha256": "2811434b06d0cf2f97f5d4eda2b702c401f0c41de11882aa406525e40a8214e4",
     "version": 4
   },
   "occurrences": [
@@ -63279,7 +63279,7 @@
       "artifactId": "d3b0fdb65c6f0cb58967a81a963b92c6f7d7c8dae2a8f2bee36b57b2b04843dd",
       "dependencyName": "@rdfjs/data-model",
       "dependencyPath": "node_modules/@rdfjs/data-model",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -63291,7 +63291,7 @@
       "artifactId": "92692fc0cf823cb6b578a1747b30277e657ef98eb3d5f57ae39a8a4bc8dcc1e1",
       "dependencyName": "@rdfjs/dataset",
       "dependencyPath": "node_modules/@rdfjs/dataset",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],

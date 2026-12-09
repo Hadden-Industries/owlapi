@@ -16,16 +16,16 @@
     "version": "0.1.0",
     "lockfile": "package-lock.json",
     "lockfileVersion": 4,
-    "lockfileSha256": "6c0f9c752be5251c0eb35092c9885469a2349f67e20e91248c6194118eae2f4e",
+    "lockfileSha256": "2811434b06d0cf2f97f5d4eda2b702c401f0c41de11882aa406525e40a8214e4",
     "evidenceManifest": "docs/provenance/npm-package-evidence.json",
-    "evidenceManifestSha256": "50de76692e8572b3992ca941e5decf2afe91ecc8fa7e4c217732a0330fb38c6e",
+    "evidenceManifestSha256": "0bf92da6944326f0bcea8dea187d531a000310b7d68edc90fa6759702b6866d0",
     "evidenceCorpusRoot": "01688e51fb7ce0fbbee7880afe19e36102d57d3da8a1b47685539043dc062a7a",
     "tarballDependenciesBundled": false
   },
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
     "digestAlgorithm": "sha256-sorted-json-v1",
-    "factsSha256": "30b9cdda95835c9cc8a8a71229967ca8afc2a4d5680e2ba066dbc9c01db4bde0",
+    "factsSha256": "c6f07fbe142cc3143b433fecb6c9177f06b0ac32d9e7cfbb1cc8e3a0a258073a",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
@@ -34,8 +34,8 @@
   "summary": {
     "componentCount": 693,
     "artifactCount": 668,
-    "productionComponentCount": 4,
-    "developmentComponentCount": 689,
+    "productionComponentCount": 2,
+    "developmentComponentCount": 691,
     "authenticatedTarballArtifactCount": 668,
     "registrySignatureVerifiedArtifactCount": 668,
     "provenanceVerifiedArtifactCount": 201,
@@ -45,7 +45,7 @@
     "evidenceRetainedBytes": 74143453,
     "inspectedLicenceFileCount": 654,
     "inspectedNoticeFileCount": 338,
-    "productionInspectedLicenceFileCount": 4,
+    "productionInspectedLicenceFileCount": 2,
     "productionInspectedNoticeFileCount": 1,
     "productionComponentsWithoutInspectedLicence": [],
     "productionComponentsWithoutLicenceEvidence": [],
@@ -68,7 +68,7 @@
       "PSF-2.0": 1
     },
     "productionDeclaredLicenseCounts": {
-      "MIT": 4
+      "MIT": 2
     },
     "developmentDeclaredLicenseCounts": {
       "(MIT AND Zlib)": 1,
@@ -82,7 +82,7 @@
       "CC-BY-4.0": 1,
       "CC0-1.0": 4,
       "ISC": 69,
-      "MIT": 509,
+      "MIT": 511,
       "MPL-2.0": 12,
       "PSF-2.0": 1
     },
@@ -9260,7 +9260,7 @@
       "artifactId": "d3b0fdb65c6f0cb58967a81a963b92c6f7d7c8dae2a8f2bee36b57b2b04843dd",
       "name": "@rdfjs/data-model",
       "version": "2.1.2",
-      "relationship": "EXTERNAL_RUNTIME_DEPENDENCY",
+      "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
       ],
@@ -9302,8 +9302,8 @@
       "sourceUrl": "https://github.com/rdfjs-base/data-model",
       "packageAuthor": "Thomas Bergwinkl <bergi@axolotlfarm.org> (https://www.bergnet.org/people/bergi/card#me)",
       "packageTarballScope": false,
-      "noticeDisposition": "EXTERNAL_DEPENDENCY_RECORDED_NOT_PACKED",
-      "rationale": "npm installs this authenticated component outside the owlapi tarball. Its own licence remains authoritative, while every downstream physical bundle must perform a separate distribution-scope review.",
+      "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
+      "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -9316,7 +9316,7 @@
       "artifactId": "92692fc0cf823cb6b578a1747b30277e657ef98eb3d5f57ae39a8a4bc8dcc1e1",
       "name": "@rdfjs/dataset",
       "version": "2.0.3",
-      "relationship": "EXTERNAL_RUNTIME_DEPENDENCY",
+      "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
       ],
@@ -9358,8 +9358,8 @@
       "sourceUrl": "https://github.com/rdfjs-base/dataset",
       "packageAuthor": "Thomas Bergwinkl <bergi@axolotlfarm.org> (https://www.bergnet.org/people/bergi/card#me)",
       "packageTarballScope": false,
-      "noticeDisposition": "EXTERNAL_DEPENDENCY_RECORDED_NOT_PACKED",
-      "rationale": "npm installs this authenticated component outside the owlapi tarball. Its own licence remains authoritative, while every downstream physical bundle must perform a separate distribution-scope review.",
+      "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
+      "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -42246,7 +42246,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "03c555383dda848f4769e0d7f5db7fb5517835a4f809d9bb0091313bee65da9c"
+          "sha256": "d7940255737ab3be04784818428d931009704410a5338f3930d237049e791457"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42284,7 +42284,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "03c555383dda848f4769e0d7f5db7fb5517835a4f809d9bb0091313bee65da9c"
+          "sha256": "d7940255737ab3be04784818428d931009704410a5338f3930d237049e791457"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42322,7 +42322,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "03c555383dda848f4769e0d7f5db7fb5517835a4f809d9bb0091313bee65da9c"
+          "sha256": "d7940255737ab3be04784818428d931009704410a5338f3930d237049e791457"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42360,7 +42360,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "03c555383dda848f4769e0d7f5db7fb5517835a4f809d9bb0091313bee65da9c"
+          "sha256": "d7940255737ab3be04784818428d931009704410a5338f3930d237049e791457"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42398,7 +42398,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "03c555383dda848f4769e0d7f5db7fb5517835a4f809d9bb0091313bee65da9c"
+          "sha256": "d7940255737ab3be04784818428d931009704410a5338f3930d237049e791457"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42436,7 +42436,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "03c555383dda848f4769e0d7f5db7fb5517835a4f809d9bb0091313bee65da9c"
+          "sha256": "d7940255737ab3be04784818428d931009704410a5338f3930d237049e791457"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42474,7 +42474,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "03c555383dda848f4769e0d7f5db7fb5517835a4f809d9bb0091313bee65da9c"
+          "sha256": "d7940255737ab3be04784818428d931009704410a5338f3930d237049e791457"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -43434,11 +43434,11 @@
         },
         {
           "path": "package.json",
-          "sha256": "954d982940b2c8be764763ac5a70eb3dac424f8b1c27db6b47b5fded85c64d8e"
+          "sha256": "4c9e085bb30a85b01e17dc7a0b7a36a5bdc65c51d70b98dcaa08c36dfc3ae79d"
         },
         {
           "path": "package-lock.json",
-          "sha256": "6c0f9c752be5251c0eb35092c9885469a2349f67e20e91248c6194118eae2f4e"
+          "sha256": "2811434b06d0cf2f97f5d4eda2b702c401f0c41de11882aa406525e40a8214e4"
         }
       ],
       "treeEvidence": null,

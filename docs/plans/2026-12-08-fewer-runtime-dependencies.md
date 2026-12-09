@@ -13,7 +13,7 @@ SLICE-019 is implemented: `iconv-lite` left the runtime, the production closure 
 SLICE-020 is implemented: `lzma-native` left the package and the consumer floor rose to Node 22.2.0; the production closure fell from 21 to 15 package locations, and `npm audit --omit=dev` counts 16 packages with no vulnerabilities.
 SLICE-021 is implemented: first-party code parses Turtle, TriG, N-Triples and N-Quads, and `n3` remains a runtime dependency only as the Turtle writer, so the production closure is unchanged.
 SLICE-022 is implemented: a first-party Turtle writer replaced N3.js's and `n3` is now a development dependency; the production closure fell from 15 to 4 package locations, and `npm audit --omit=dev` counts 5 packages with no vulnerabilities.
-SLICE-023 is implemented: first-party code creates RDF/JS terms and datasets, so the runtime no longer loads `@rdfjs/data-model` or `@rdfjs/dataset`.
+SLICE-023 is implemented: first-party code creates RDF/JS terms and datasets, and `@rdfjs/data-model` and `@rdfjs/dataset` are now development dependencies; the production closure fell from 4 to 2 package locations, and `npm audit --omit=dev` counts 3 packages with no vulnerabilities.
 The other later candidates are not started.
 
 ## Inventory at `b3f00ac3`
@@ -233,6 +233,11 @@ Saving 365 local documents as Turtle and RDF/XML under both profiles and every w
 In 12 alternating fresh-worker blocks each, parsing 200,000 N-Triples took 0.997 (0.973–1.033) of the earlier time, and loading took 1.006 (0.976–1.020) for the generated Turtle ontology, 1.003 (0.956–1.023) for OntoBench and 1.015 (0.936–1.054) for UO Extended under the Java profile.
 The initial browser graph keeps its three chunks and is 241 minified and 121 gzip bytes smaller, and the reviewed import map no longer pins the twelve files of the two packages.
 A release candidate built from this tree passed its installed-consumer checks, and browser-consumer preparation generated the same import map through jspm.io.
+
+A following commit made `@rdfjs/data-model` and `@rdfjs/dataset` development dependencies, which the differential tests keep as their oracles.
+The package now has two runtime dependencies, `@hyperjump/uri` and `@xmldom/xmldom`, and no transitive ones.
+The root evidence reused all 668 archives, and the JSON-LD provider and the artifact action rebuilt byte-identically to record the new lock digest.
+A release candidate built from that tree passed its installed-consumer checks, which now resolve 3 npm occurrences in each layout instead of 5.
 
 ### Later candidates
 

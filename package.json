@@ -171,8 +171,6 @@
   },
   "dependencies": {
     "@hyperjump/uri": "1.4.1",
-    "@rdfjs/data-model": "2.1.2",
-    "@rdfjs/dataset": "2.0.3",
     "@xmldom/xmldom": "0.9.12"
   },
   "devDependencies": {
@@ -183,6 +181,8 @@
     "@hadden-industries/markdown-quality": ">=4.0.1",
     "@jspm/generator": ">=2.18.1",
     "@playwright/test": ">=1.65.1",
+    "@rdfjs/data-model": "2.1.2",
+    "@rdfjs/dataset": "2.0.3",
     "ajv": ">=8.20.0",
     "ajv-formats": ">=3.0.1",
     "ajv-formats-draft2019": ">=1.6.1",

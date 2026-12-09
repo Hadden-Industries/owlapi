@@ -8,7 +8,7 @@
   "recordedOn": "2026-12-09",
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
-    "factsSha256": "9497f9fe8c71a50730a24aab83758dc8d69cbd57d1036c814c569e3b9f7c5911",
+    "factsSha256": "abcc4a4c6fb2abcc7a61f9af31344a93ed44b8cd1a16aa5b3b1170dbfc1685d2",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
@@ -19,7 +19,7 @@
     "performedOn": "2026-12-09",
     "command": "npm audit --omit=dev --json",
     "npmVersion": "12.2.3",
-    "productionPackageCount": 5,
+    "productionPackageCount": 3,
     "vulnerabilityCounts": {
       "info": 0,
       "low": 0,
@@ -121,93 +121,6 @@
       "declaredLicenseExpression": "MIT",
       "noticeAction": "Retain exact authenticated npm legal evidence in the third-party inventory; npm installs this separately, so do not copy its licence into the owlapi tarball NOTICE",
       "adapterBoundary": "internal/storage/functional/functionalSyntaxRenderer.js and internal/storage/rdfxml/rdfXmlGraphWriter.js"
-    },
-    {
-      "name": "@rdfjs/data-model",
-      "version": "2.1.2",
-      "role": "Canonical RDF/JS term and quad factory",
-      "standardsGrounding": [
-        "RDF/JS Data Model specification"
-      ],
-      "conformanceEvidence": [
-        "internal/rdfjs/graphPolicy.test.js",
-        "internal/mapping/rdfToOwlTranslator.test.js",
-        "internal/mapping/rdfToOwlTranslator.conformance.test.js"
-      ],
-      "releaseAuthority": "RDF/JS community; rdfjs-base/data-model maintainers",
-      "maintenanceStatus": "Pinned production release; reassess at every material upgrade",
-      "runtimeDependencies": [],
-      "networkBehavior": "No document loading or ambient network access",
-      "browserCost": {
-        "disposition": "MEASURED_BROWSER_GRAPH",
-        "initialStaticClosureIncluded": true,
-        "measurementReference": "2026-09-29 Node 24.21.0, Vite 8.3.1/Oxc ES2022 build with write=false and preserveEntrySignatures=strict; isolated default export",
-        "minifiedBytes": 2608,
-        "gzipBytes": 840,
-        "fileCount": 1,
-        "comparisonContext": "Isolated selected API including reachable dependency code; not an incremental whole-package size. Initial inclusion is checked against the complete public-entry browser build."
-      },
-      "securityDisposition": {
-        "assessedOn": "2026-08-26",
-        "riskClass": "LOW_LEVEL_DATA_MODEL",
-        "controls": [
-          "Caller-supplied RDF terms only",
-          "No document loading or ambient network access",
-          "RDF/JS graph-policy and mapping contract tests"
-        ],
-        "rationale": "The dependency is a small deterministic term factory behind the private RDF/JS environment seam; the production audit reported no known vulnerabilities.",
-        "evidence": [
-          "internal/rdfjs/graphPolicy.test.js",
-          "internal/mapping/rdfToOwlTranslator.test.js"
-        ]
-      },
-      "declaredLicenseExpression": "MIT",
-      "noticeAction": "Record the separately licensed external dependency and its inspected licence evidence in the repository third-party-material inventory; do not copy its licence into the owlapi tarball NOTICE because npm installs it separately",
-      "adapterBoundary": "internal/rdfjs/environment.js"
-    },
-    {
-      "name": "@rdfjs/dataset",
-      "version": "2.0.3",
-      "role": "Canonical indexed RDF/JS DatasetCore implementation",
-      "standardsGrounding": [
-        "RDF/JS Dataset specification"
-      ],
-      "conformanceEvidence": [
-        "internal/rdfjs/graphPolicy.test.js",
-        "internal/mapping/rdfToOwlTranslator.test.js",
-        "internal/mapping/rdfToOwlTranslator.conformance.test.js",
-        "internal/mapping/rdfToOwlTranslator.resource.test.js"
-      ],
-      "releaseAuthority": "RDF/JS community; rdfjs-base/dataset maintainers",
-      "maintenanceStatus": "Pinned production release; reassess at every material upgrade",
-      "runtimeDependencies": [],
-      "networkBehavior": "No document loading or ambient network access",
-      "browserCost": {
-        "disposition": "MEASURED_BROWSER_GRAPH",
-        "initialStaticClosureIncluded": true,
-        "measurementReference": "2026-09-29 Node 24.21.0, Vite 8.3.1/Oxc ES2022 build with write=false and preserveEntrySignatures=strict; isolated default export",
-        "minifiedBytes": 4323,
-        "gzipBytes": 1626,
-        "fileCount": 1,
-        "comparisonContext": "Isolated selected API including reachable dependency code; not an incremental whole-package size. Initial inclusion is checked against the complete public-entry browser build."
-      },
-      "securityDisposition": {
-        "assessedOn": "2026-08-26",
-        "riskClass": "IN_MEMORY_DATASET",
-        "controls": [
-          "Caller-supplied quads only",
-          "No document loading or ambient network access",
-          "RDF/JS graph-policy and resource-contract tests"
-        ],
-        "rationale": "The dependency supplies an in-memory DatasetCore implementation behind the private RDF/JS seam; the production audit reported no known vulnerabilities.",
-        "evidence": [
-          "internal/rdfjs/graphPolicy.test.js",
-          "internal/mapping/rdfToOwlTranslator.resource.test.js"
-        ]
-      },
-      "declaredLicenseExpression": "MIT",
-      "noticeAction": "Record the separately licensed external dependency and its inspected licence evidence in the repository third-party-material inventory; do not copy its licence into the owlapi tarball NOTICE because npm installs it separately",
-      "adapterBoundary": "internal/rdfjs/environment.js"
     },
     {
       "name": "@xmldom/xmldom",
