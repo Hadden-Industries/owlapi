@@ -11,7 +11,7 @@
     "viteVersion": "8.4.0",
     "rolldownVersion": "1.3.4",
     "prettierVersion": "3.10.1",
-    "packageLockSha256": "2811434b06d0cf2f97f5d4eda2b702c401f0c41de11882aa406525e40a8214e4"
+    "packageLockSha256": "3c9b1432a89373636d8762ac8ede2177b32aec815384179b4d4874cdcd696739"
   },
   "output": {
     "path": "jsonld.js",

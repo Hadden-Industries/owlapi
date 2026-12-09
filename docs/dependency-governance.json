@@ -8,7 +8,7 @@
   "recordedOn": "2026-12-09",
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
-    "factsSha256": "abcc4a4c6fb2abcc7a61f9af31344a93ed44b8cd1a16aa5b3b1170dbfc1685d2",
+    "factsSha256": "dd50998f56722bbbeec359763aec3e9c5cbb8973644444f645a39c602feab3cc",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
@@ -19,7 +19,7 @@
     "performedOn": "2026-12-09",
     "command": "npm audit --omit=dev --json",
     "npmVersion": "12.2.3",
-    "productionPackageCount": 3,
+    "productionPackageCount": 2,
     "vulnerabilityCounts": {
       "info": 0,
       "low": 0,
@@ -76,52 +76,6 @@
     "ScanCode uses util/scancode-runtime/uv.lock. Qualify scanner updates on Windows and Linux and refresh the lock-bound notices and third-party material inventory."
   ],
   "dependencies": [
-    {
-      "name": "@hyperjump/uri",
-      "version": "1.4.1",
-      "role": "RFC 3987 full-IRI lexical validation without normalization for ontology storage",
-      "standardsGrounding": [
-        "https://www.rfc-editor.org/rfc/rfc3987",
-        "https://www.rfc-editor.org/rfc/rfc3986#section-3.2.2",
-        "https://www.w3.org/TR/owl2-syntax/#IRIs"
-      ],
-      "conformanceEvidence": [
-        "internal/storage/functional/functionalSyntaxRenderer.test.js",
-        "internal/storage/functional/functionalSyntaxStorer.test.js",
-        "model/owlOntologyManager.storage.test.js",
-        "internal/storage/rdfxml/rdfXmlGraphWriter.test.js"
-      ],
-      "releaseAuthority": "Hyperjump Software; hyperjump-io/uri maintainers",
-      "maintenanceStatus": "Version 1.3.6 uses the native parseIri grammar at both Functional Syntax and RDF/XML storage boundaries. This preserves syntactically valid IPvFuture IRIs without asking the isIri convenience API to enforce supported IP versions. Invalid or ill-formed input fails before replacement; lexical values are never normalized and exception messages are not inspected.",
-      "runtimeDependencies": [],
-      "networkBehavior": "Pure in-memory identifier operations; no ambient network access",
-      "browserCost": {
-        "disposition": "MEASURED_BROWSER_GRAPH",
-        "initialStaticClosureIncluded": true,
-        "measurementReference": "2026-09-29 Node 24.21.0, Vite 8.3.1/Oxc ES2022 build with write=false and preserveEntrySignatures=strict; isolated parseIri export",
-        "minifiedBytes": 3728,
-        "gzipBytes": 1423,
-        "fileCount": 1,
-        "comparisonContext": "Isolated selected API including reachable dependency code; not an incremental whole-package size. Initial inclusion is checked against the complete public-entry browser build."
-      },
-      "securityDisposition": {
-        "assessedOn": "2026-09-29",
-        "riskClass": "LEXICAL_GRAMMAR_VALIDATOR",
-        "controls": [
-          "Native parseIri lexical validation; successful parse output is not substituted for the caller's value",
-          "No resolution, percent-encoding, normalization, or document loading",
-          "Invalid values fail before atomic target replacement"
-        ],
-        "rationale": "A dedicated RFC grammar implementation validates values without changing OWL lexical identity; the production audit has zero known vulnerabilities.",
-        "evidence": [
-          "internal/storage/functional/functionalSyntaxRenderer.test.js",
-          "docs/provenance/npm-package-evidence.json"
-        ]
-      },
-      "declaredLicenseExpression": "MIT",
-      "noticeAction": "Retain exact authenticated npm legal evidence in the third-party inventory; npm installs this separately, so do not copy its licence into the owlapi tarball NOTICE",
-      "adapterBoundary": "internal/storage/functional/functionalSyntaxRenderer.js and internal/storage/rdfxml/rdfXmlGraphWriter.js"
-    },
     {
       "name": "@xmldom/xmldom",
       "version": "0.9.12",

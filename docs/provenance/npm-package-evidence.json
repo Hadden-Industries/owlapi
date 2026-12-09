@@ -61401,7 +61401,7 @@
   },
   "lockfile": {
     "path": "package-lock.json",
-    "sha256": "2811434b06d0cf2f97f5d4eda2b702c401f0c41de11882aa406525e40a8214e4",
+    "sha256": "3c9b1432a89373636d8762ac8ede2177b32aec815384179b4d4874cdcd696739",
     "version": 4
   },
   "occurrences": [
@@ -62319,7 +62319,7 @@
       "artifactId": "9ffe8d14c073bb0fe7d9293dc02e7b76b256029b58a6f9f084db4159627d583d",
       "dependencyName": "@hyperjump/uri",
       "dependencyPath": "node_modules/@hyperjump/uri",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],

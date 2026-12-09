@@ -1949,11 +1949,12 @@ describe("owlapi governance artifacts", () => {
       );
     }
 
-    // RDF/XML and the Turtle family are parsed and written, and RDF/JS terms
-    // and datasets created, by first-party code; the earlier providers are
-    // kept only as differential oracles.
+    // RDF/XML and the Turtle family are parsed and written, RDF/JS terms and
+    // datasets created, and IRIs checked by first-party code; the earlier
+    // providers are kept only as differential oracles.
     expect(Object.keys(packageJson.devDependencies)).toEqual(
       expect.arrayContaining([
+        "@hyperjump/uri",
         "@rdfjs/data-model",
         "@rdfjs/dataset",
         "n3",
@@ -2939,7 +2940,7 @@ and neither this NOTICE nor the package licence replaces those terms.
     expect(errors).toEqual([]);
     expect(governance.productionAudit).toMatchObject({
       performedOn: governance.recordedOn,
-      productionPackageCount: 3,
+      productionPackageCount: 2,
       vulnerabilityCounts: {
         info: 0,
         low: 0,

@@ -14,7 +14,7 @@ SLICE-020 is implemented: `lzma-native` left the package and the consumer floor 
 SLICE-021 is implemented: first-party code parses Turtle, TriG, N-Triples and N-Quads, and `n3` remains a runtime dependency only as the Turtle writer, so the production closure is unchanged.
 SLICE-022 is implemented: a first-party Turtle writer replaced N3.js's and `n3` is now a development dependency; the production closure fell from 15 to 4 package locations, and `npm audit --omit=dev` counts 5 packages with no vulnerabilities.
 SLICE-023 is implemented: first-party code creates RDF/JS terms and datasets, and `@rdfjs/data-model` and `@rdfjs/dataset` are now development dependencies; the production closure fell from 4 to 2 package locations, and `npm audit --omit=dev` counts 3 packages with no vulnerabilities.
-SLICE-024 is implemented: first-party code checks IRIs, so the runtime no longer loads `@hyperjump/uri`.
+SLICE-024 is implemented: first-party code checks IRIs, and `@hyperjump/uri` is now a development dependency; the production closure fell from 2 to 1 package location, and `npm audit --omit=dev` counts 2 packages with no vulnerabilities.
 The other later candidates are not started.
 
 ## Inventory at `b3f00ac3`
@@ -258,6 +258,11 @@ The differential gives the library's result, components or message, for 56 struc
 Saving 365 local documents as Turtle, RDF/XML, Functional Syntax and OWL/XML under both profiles and every writer option, all 4,597 outputs, 585 million characters, matched `1ef51e20` byte for byte, and both trees refused the same loads and saves with the same messages.
 The library built all of its parsers when imported, and the module builds only the two it serves, so the initial browser graph keeps its three chunks and is 2,235 minified and 822 gzip bytes smaller; the reviewed import map no longer pins the library.
 A release candidate built from this tree passed its installed-consumer checks, and browser-consumer preparation generated the same import map through jspm.io.
+
+A following commit made `@hyperjump/uri` a development dependency, which the differential test keeps as its oracle.
+The package now has one runtime dependency, `@xmldom/xmldom`, which has none of its own.
+The root evidence reused all 668 archives, and the JSON-LD provider and the artifact action rebuilt byte-identically to record the new lock digest.
+A release candidate built from that tree passed its installed-consumer checks, which now resolve 2 npm occurrences in each layout instead of 3.
 
 ### Later candidates
 
