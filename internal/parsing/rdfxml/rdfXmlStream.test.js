@@ -274,6 +274,18 @@ test("enforces Java's attribute limit on literal-free RDF/XML", async () => {
   }
 });
 
+test("reports a malformed reference before requesting an additional chunk", async () => {
+  const first = new TextEncoder().encode(`<rdf:RDF xmlns:rdf="${rdf}">& `);
+  const source = new StreamDocumentSource(function* () {
+    yield first;
+    throw new Error("read after the malformed reference");
+  });
+  await expect(new RdfXmlSyntaxAdapter().parse(source)).rejects.toMatchObject({
+    code: "XML_PARSE_ERROR",
+    parserMessage: "Malformed reference",
+  });
+});
+
 test("rejects an over-limit comment while its delimiter is still pending", async () => {
   const bytes = new TextEncoder().encode(
     "<!--" + "x".repeat(600) + "--><RDF/>",

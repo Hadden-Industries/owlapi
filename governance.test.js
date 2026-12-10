@@ -1935,27 +1935,26 @@ describe("owlapi governance artifacts", () => {
   it("pins selected dependency versions and their replacement boundaries", () => {
     const governance = readJson("./docs/dependency-governance.json");
     const packageJson = readJson("./package.json");
+    const runtimeDependencies = packageJson.dependencies ?? {};
 
     expect(governance.dependencies.map(({ name }) => name).sort()).toEqual(
-      Object.keys(packageJson.dependencies).sort(),
+      Object.keys(runtimeDependencies).sort(),
     );
     for (const dependency of governance.dependencies) {
-      expect(packageJson.dependencies[dependency.name]).toBe(
-        dependency.version,
-      );
+      expect(runtimeDependencies[dependency.name]).toBe(dependency.version);
       expect(dependency.adapterBoundary).toMatch(
         /^(?:internal\/(?:mapping|parsing|rdfjs|storage)|model|io\/node)\//,
       );
     }
 
-    // RDF/XML and the Turtle family are parsed and written, RDF/JS terms and
-    // datasets created, and IRIs checked by first-party code; the earlier
-    // providers are kept only as differential oracles.
+    // Earlier XML, RDF/JS, Turtle and IRI providers remain as development
+    // oracles for the first-party implementations.
     expect(Object.keys(packageJson.devDependencies)).toEqual(
       expect.arrayContaining([
         "@hyperjump/uri",
         "@rdfjs/data-model",
         "@rdfjs/dataset",
+        "@xmldom/xmldom",
         "n3",
         "rdfxml-streaming-parser",
       ]),
@@ -2939,7 +2938,7 @@ and neither this NOTICE nor the package licence replaces those terms.
     expect(errors).toEqual([]);
     expect(governance.productionAudit).toMatchObject({
       performedOn: governance.recordedOn,
-      productionPackageCount: 2,
+      productionPackageCount: 1,
       vulnerabilityCounts: {
         info: 0,
         low: 0,
@@ -2949,6 +2948,8 @@ and neither this NOTICE nor the package licence replaces those terms.
         total: 0,
       },
     });
+    expect(inventory.summary.productionComponentCount).toBe(0);
+    expect(inventory.summary.productionDeclaredLicenseCounts).toEqual({});
 
     const inventoryByPath = new Map(
       inventory.components.map((component) => [

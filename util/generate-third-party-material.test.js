@@ -80,6 +80,8 @@ describe("third-party-material prospective generation", () => {
             dependencyPath === "node_modules/@xmldom/xmldom",
         ),
       ).toMatchObject({
+        relationship: "DEVELOPMENT_ONLY",
+        distributionDisposition: "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
         declaredLicenseExpression: "MIT",
         licenseQualification: "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
         licenseConclusionRationale:

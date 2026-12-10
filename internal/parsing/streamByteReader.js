@@ -169,7 +169,12 @@ export function decodeStreamText(
  */
 function recoverUtf8Prefix(previous, consumed, bytes) {
   let start = 0;
-  while (start < previous.length && (previous[start] & 0xc0) === 0x80) start++;
+  while (
+    start < previous.length &&
+    previous[start] >= 0x80 &&
+    previous[start] <= 0xbf
+  )
+    start++;
   const decoder = new TextDecoder("utf-8", {
     fatal: true,
     ignoreBOM: consumed > previous.length || start > 0,

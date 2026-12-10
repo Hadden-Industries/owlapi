@@ -433,6 +433,20 @@ Proof: a release candidate installs with one npm occurrence in each layout; brow
 
 Release: the package has no runtime dependencies.
 
+#### SLICE-029 results
+
+The package now declares no runtime dependencies. The release-candidate checks found one npm occurrence, OwlAPI itself, in each of the inspection, normal and scoped layouts. npm 12.2.3 also counted one production package and reported zero vulnerabilities. The dependency schema and licence inventory accept an empty production set. xmldom remains pinned for development comparisons.
+
+The lock update preserved the 692 unaffected package rows. Npm evidence reverified all 668 authenticated upstream archives and reused their retained contents. The JSON-LD provider and artifact action manifests bind the new lock. The regenerated third-party inventory applies current distribution scope to development occurrences and preserves applicable prior licence conclusions. The rights scope binds the current packlist and source bytes, with its human review status pending.
+
+The reference browser graph has zero provider pins. The public-entry build measures 693,447 minified and 195,206 gzip bytes, with xmldom absent across all emitted chunks. RDF/XML remains a lazy parser.
+
+The integrated reader's 3,292 corpus outcomes and 4,548 re-save digests again matched the archived baseline. The 16-pair compatible-mode timing rerun measured OWL/XML ratios from 0.722 to 0.924 over the six profile and workload combinations. RDF/XML literal loads took 0.520 (0.501–0.562) of baseline time under the normative profile and 0.514 (0.506–0.553) under the Java profile. The corresponding peak working-set ratios were 0.644 and 0.670, and the observed JS heap high-water ratios were 0.529 and 0.381. The reader probes showed near-proportional growth on the tested text, namespace, escaped-attribute, reference, nesting and incomplete-comment shapes.
+
+The SLICE-028 review also found source failures being classified as grammar errors, chunk-dependent error ordering, and relative coordinates after entity substitution. RDF/XML now preserves transport and cancellation reasons, cooperates after consumed chunks, and delivers prepared tokens before processing a later fault in the same chunk. The XML readers anchor replacement tokenizers and attribute-entity errors to the document position. The affected parser suites passed 521 tests after these repairs.
+
+The selected-file JSON checks passed for all changed JSON documents. The complete checkout JSON Quality run remained blocked by presentation findings in existing comparison copies under `.release` and the configured record capacity.
+
 ## Traceability
 
 | Slice     | Requirements, scenarios and decisions                                                       | Proof                                                                          | Release and cleanup                       |

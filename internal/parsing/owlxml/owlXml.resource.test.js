@@ -73,6 +73,25 @@ test("suppresses OWL/XML resource and tokenizer coordinates when sourceLocations
   }
 });
 
+test("reports an expanded OWL/XML name limit at the document position", async () => {
+  const markup = "<" + "n".repeat(1_001) + "/>";
+  const root = `<Ontology xmlns="${OWL_NAMESPACE}">`;
+  const text = `<!DOCTYPE Ontology [<!ENTITY item "${markup}">]>\n${root}\n  &item;\n</Ontology>`;
+  const manager = OWLManager.createOWLOntologyManager({
+    behaviorProfileId: "java-owlapi-5.5.1",
+  });
+  const source = new StringDocumentSource(text, { format: "owlxml" });
+  await expect(
+    manager.loadOntologyFromOntologyDocument(source),
+  ).rejects.toMatchObject({
+    resource: "maxXmlNameCodeUnits",
+    observed: 1_001,
+    line: 3,
+    column: 1_004,
+    offset: ("\n" + root + "\n  ").length + 1_001,
+  });
+});
+
 const nestedClassExpression = (depth) => {
   let expression = '<Class IRI="urn:test:B"/>';
   for (let index = 0; index < depth; index += 1) {

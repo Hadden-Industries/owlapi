@@ -16,16 +16,16 @@
     "version": "0.1.0",
     "lockfile": "package-lock.json",
     "lockfileVersion": 4,
-    "lockfileSha256": "3c9b1432a89373636d8762ac8ede2177b32aec815384179b4d4874cdcd696739",
+    "lockfileSha256": "1602740dfcaa492a19e4539fb447ecaf2538861674b851b4f5e4546cd40964f2",
     "evidenceManifest": "docs/provenance/npm-package-evidence.json",
-    "evidenceManifestSha256": "2aef7d064f0e0e4143bb0afb71438182ccd6c5f67c142d7f9831aef3e9c89bce",
+    "evidenceManifestSha256": "c475de9ebd81427ad1f5d2e8400c048a8d2b1c428afbe4db5620f1436bb3d15f",
     "evidenceCorpusRoot": "01688e51fb7ce0fbbee7880afe19e36102d57d3da8a1b47685539043dc062a7a",
     "tarballDependenciesBundled": false
   },
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
     "digestAlgorithm": "sha256-sorted-json-v1",
-    "factsSha256": "37edf5c31697d088fe5a1d86f21465e99968464d55764c1f95321f8c2d61ceac",
+    "factsSha256": "d4e8126e15071ea3909875039ebf2fdab506761facddefa8601dd343548c1d76",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
@@ -34,8 +34,8 @@
   "summary": {
     "componentCount": 693,
     "artifactCount": 668,
-    "productionComponentCount": 1,
-    "developmentComponentCount": 692,
+    "productionComponentCount": 0,
+    "developmentComponentCount": 693,
     "authenticatedTarballArtifactCount": 668,
     "registrySignatureVerifiedArtifactCount": 668,
     "provenanceVerifiedArtifactCount": 201,
@@ -45,8 +45,8 @@
     "evidenceRetainedBytes": 74143453,
     "inspectedLicenceFileCount": 654,
     "inspectedNoticeFileCount": 338,
-    "productionInspectedLicenceFileCount": 1,
-    "productionInspectedNoticeFileCount": 1,
+    "productionInspectedLicenceFileCount": 0,
+    "productionInspectedNoticeFileCount": 0,
     "productionComponentsWithoutInspectedLicence": [],
     "productionComponentsWithoutLicenceEvidence": [],
     "licenceDeclarationMismatchCount": 0,
@@ -67,9 +67,7 @@
       "MPL-2.0": 12,
       "PSF-2.0": 1
     },
-    "productionDeclaredLicenseCounts": {
-      "MIT": 1
-    },
+    "productionDeclaredLicenseCounts": {},
     "developmentDeclaredLicenseCounts": {
       "(MIT AND Zlib)": 1,
       "(MIT OR CC0-1.0)": 1,
@@ -82,7 +80,7 @@
       "CC-BY-4.0": 1,
       "CC0-1.0": 4,
       "ISC": 69,
-      "MIT": 512,
+      "MIT": 513,
       "MPL-2.0": 12,
       "PSF-2.0": 1
     },
@@ -3225,7 +3223,7 @@
       "concludedLicenseExpression": "BSD-3-Clause",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -4877,7 +4875,7 @@
       "concludedLicenseExpression": "MIT",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -9272,7 +9270,7 @@
       "concludedLicenseExpression": "MIT",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -9328,7 +9326,7 @@
       "concludedLicenseExpression": "MIT",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -9384,7 +9382,7 @@
       "concludedLicenseExpression": "MIT",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -10368,7 +10366,7 @@
       "concludedLicenseExpression": "ISC",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "EXTERNAL_EVIDENCE_ONLY",
       "inspectedFiles": [],
@@ -11888,7 +11886,7 @@
       "concludedLicenseExpression": "MIT",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -11944,7 +11942,7 @@
       "concludedLicenseExpression": "MIT",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -13380,7 +13378,7 @@
       "artifactId": "976a7373704c9634861b5aa3eedb87b682b6763ff543a961f20888c4f7d52d0f",
       "name": "@xmldom/xmldom",
       "version": "0.9.12",
-      "relationship": "EXTERNAL_RUNTIME_DEPENDENCY",
+      "relationship": "DEVELOPMENT_ONLY",
       "lockfileDeclaredLicenseExpressions": [
         "MIT"
       ],
@@ -13393,7 +13391,7 @@
       "concludedLicenseExpression": "MIT",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -13430,8 +13428,8 @@
       "sourceUrl": "https://github.com/xmldom/xmldom",
       "packageAuthor": null,
       "packageTarballScope": false,
-      "noticeDisposition": "EXTERNAL_DEPENDENCY_RECORDED_NOT_PACKED",
-      "rationale": "npm installs this authenticated component outside the owlapi tarball. Its own licence remains authoritative, while every downstream physical bundle must perform a separate distribution-scope review.",
+      "noticeDisposition": "DEVELOPMENT_ONLY_RECORDED_NOT_PACKED",
+      "rationale": "This authenticated component belongs to the repository test, evidence, documentation, or release toolchain and is excluded from the owlapi tarball.",
       "optional": false,
       "platformSelectors": {
         "cpu": [],
@@ -13515,7 +13513,7 @@
       "concludedLicenseExpression": "MIT",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -15379,7 +15377,7 @@
       "concludedLicenseExpression": "MIT",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -15666,7 +15664,7 @@
       "concludedLicenseExpression": "MIT",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -16107,7 +16105,7 @@
       "concludedLicenseExpression": "Apache-2.0",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -19353,7 +19351,7 @@
       "concludedLicenseExpression": "MIT",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -19409,7 +19407,7 @@
       "concludedLicenseExpression": "MIT",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -22067,7 +22065,7 @@
       "concludedLicenseExpression": "MIT",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -22131,7 +22129,7 @@
       "concludedLicenseExpression": "BSD-3-Clause",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -25519,7 +25517,7 @@
       "concludedLicenseExpression": "BSD-3-Clause",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -25575,7 +25573,7 @@
       "concludedLicenseExpression": "ISC",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -25631,7 +25629,7 @@
       "concludedLicenseExpression": "ISC",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -26079,7 +26077,7 @@
       "concludedLicenseExpression": "MIT",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -31413,7 +31411,7 @@
       "concludedLicenseExpression": "MIT",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -31476,7 +31474,7 @@
       "concludedLicenseExpression": "MIT",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -35309,7 +35307,7 @@
       "concludedLicenseExpression": "MIT",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -35910,7 +35908,7 @@
       "concludedLicenseExpression": "BSD-3-Clause",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -35966,7 +35964,7 @@
       "concludedLicenseExpression": "MIT",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -36029,7 +36027,7 @@
       "concludedLicenseExpression": "MIT",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -36092,7 +36090,7 @@
       "concludedLicenseExpression": "MIT",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -36267,7 +36265,7 @@
       "concludedLicenseExpression": "MIT",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -36841,7 +36839,7 @@
       "concludedLicenseExpression": "MIT",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -37149,7 +37147,7 @@
       "concludedLicenseExpression": "MIT",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -38567,7 +38565,7 @@
       "concludedLicenseExpression": "MIT",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -40025,7 +40023,7 @@
       "concludedLicenseExpression": "MIT",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -40095,7 +40093,7 @@
       "concludedLicenseExpression": "MIT",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -40700,7 +40698,7 @@
       "concludedLicenseExpression": "MIT",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -41378,7 +41376,7 @@
       "concludedLicenseExpression": "MIT",
       "licenseQualification": "LOCKFILE_TARBALL_DECLARATIONS_CONSISTENT",
       "licenseConclusionRationale": "The concluded SPDX expression preserves an equivalent prior recorded conclusion when present; otherwise it selects the first SPDX-valid lockfile declaration, then authenticated package.json declaration, and only then ScanCode evidence. The distribution disposition likewise preserves an equivalent prior decision when present; otherwise it follows development/runtime scope and the concluded-licence policy. The lockfile and authenticated package.json declarations are consistent where present. ScanCode's additional file-level observations remain separately recorded and do not silently redefine the package declaration.",
-      "distributionDisposition": "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME",
+      "distributionDisposition": "DEVELOPMENT_ONLY_NOT_DISTRIBUTED",
       "inspectionBasis": "LOCKED_REGISTRY_TARBALL",
       "licenseFilePresence": "PRESENT",
       "inspectedFiles": [
@@ -42288,7 +42286,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "9d79b82e3a2b7b334ec43a98b80ce00ffedb44ae19a0d9c035e5ce46e71dcffa"
+          "sha256": "94798842608789542f36a9b373821fd7bf6e318e6df4c6cc8d1a80c8ef4cd6f3"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42326,7 +42324,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "9d79b82e3a2b7b334ec43a98b80ce00ffedb44ae19a0d9c035e5ce46e71dcffa"
+          "sha256": "94798842608789542f36a9b373821fd7bf6e318e6df4c6cc8d1a80c8ef4cd6f3"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42364,7 +42362,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "9d79b82e3a2b7b334ec43a98b80ce00ffedb44ae19a0d9c035e5ce46e71dcffa"
+          "sha256": "94798842608789542f36a9b373821fd7bf6e318e6df4c6cc8d1a80c8ef4cd6f3"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42402,7 +42400,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "9d79b82e3a2b7b334ec43a98b80ce00ffedb44ae19a0d9c035e5ce46e71dcffa"
+          "sha256": "94798842608789542f36a9b373821fd7bf6e318e6df4c6cc8d1a80c8ef4cd6f3"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42440,7 +42438,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "9d79b82e3a2b7b334ec43a98b80ce00ffedb44ae19a0d9c035e5ce46e71dcffa"
+          "sha256": "94798842608789542f36a9b373821fd7bf6e318e6df4c6cc8d1a80c8ef4cd6f3"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42478,7 +42476,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "9d79b82e3a2b7b334ec43a98b80ce00ffedb44ae19a0d9c035e5ce46e71dcffa"
+          "sha256": "94798842608789542f36a9b373821fd7bf6e318e6df4c6cc8d1a80c8ef4cd6f3"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -42516,7 +42514,7 @@
       "evidenceFiles": [
         {
           "path": "internal/parsing/jsonld/provider/build-manifest.json",
-          "sha256": "9d79b82e3a2b7b334ec43a98b80ce00ffedb44ae19a0d9c035e5ce46e71dcffa"
+          "sha256": "94798842608789542f36a9b373821fd7bf6e318e6df4c6cc8d1a80c8ef4cd6f3"
         },
         {
           "path": "internal/parsing/jsonld/provider/jsonld.js",
@@ -43476,11 +43474,11 @@
         },
         {
           "path": "package.json",
-          "sha256": "bd05bd2dabd144c71fdc707ea4a43464629e941004a5c8b9cab6f95fda5c9e61"
+          "sha256": "727c88a7f6ab89805f9add52b45ed87b775a90e3e35176d9849041c1af2732b6"
         },
         {
           "path": "package-lock.json",
-          "sha256": "3c9b1432a89373636d8762ac8ede2177b32aec815384179b4d4874cdcd696739"
+          "sha256": "1602740dfcaa492a19e4539fb447ecaf2538861674b851b4f5e4546cd40964f2"
         }
       ],
       "treeEvidence": null,

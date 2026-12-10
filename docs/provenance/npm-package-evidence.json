@@ -61401,7 +61401,7 @@
   },
   "lockfile": {
     "path": "package-lock.json",
-    "sha256": "3c9b1432a89373636d8762ac8ede2177b32aec815384179b4d4874cdcd696739",
+    "sha256": "1602740dfcaa492a19e4539fb447ecaf2538861674b851b4f5e4546cd40964f2",
     "version": 4
   },
   "occurrences": [
@@ -64357,7 +64357,7 @@
       "artifactId": "976a7373704c9634861b5aa3eedb87b682b6763ff543a961f20888c4f7d52d0f",
       "dependencyName": "@xmldom/xmldom",
       "dependencyPath": "node_modules/@xmldom/xmldom",
-      "development": false,
+      "development": true,
       "optional": false,
       "platformSelectors": {
         "cpu": [],

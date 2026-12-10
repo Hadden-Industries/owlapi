@@ -65,7 +65,6 @@ function owlXmlPreparation(configuration, check, position) {
   let hasDoctype = false;
   let expandedBytes = 0;
   let replacementTokens;
-  let replacementOrigin;
 
   function checkBytes(bytes) {
     if (bytes > configuration.maxExpandedXmlBytes)
@@ -74,20 +73,6 @@ function owlXmlPreparation(configuration, check, position) {
         limit: configuration.maxExpandedXmlBytes,
         observed: bytes,
       });
-  }
-
-  function* readReplacement(text, final = false) {
-    try {
-      yield* replacementTokens.read(text, final);
-    } catch (cause) {
-      if (!(cause instanceof XmlReadError)) throw cause;
-      const { line, column, offset } = replacementOrigin;
-      throw new XmlReadError(cause.parserMessage, {
-        line: line + cause.line - 1,
-        column: cause.line === 1 ? column + cause.column - 1 : cause.column,
-        offset: offset + cause.offset,
-      });
-    }
   }
 
   return function* prepare(chunk) {
@@ -127,7 +112,7 @@ function owlXmlPreparation(configuration, check, position) {
         // Without a DTD, only tokens with a reference need entity preparation.
         if (hasDoctype || text.includes("&")) {
           check();
-          text = entities.prepare(text);
+          text = entities.prepare(text, position().offset);
         }
       }
 
@@ -135,11 +120,13 @@ function owlXmlPreparation(configuration, check, position) {
       checkBytes(expandedBytes);
       if (!text) continue;
       if (!replacementTokens && kind === "text" && text.includes("<")) {
-        replacementTokens = new XmlChunkTokens(limits);
-        replacementOrigin = position();
+        replacementTokens = new XmlChunkTokens({
+          ...limits,
+          position: position(),
+        });
       }
       // A replacement may open markup that ends in a later authored token.
-      if (replacementTokens) yield* readReplacement(text);
+      if (replacementTokens) yield* replacementTokens.read(text);
       else
         yield text === token.text && kind === token.kind
           ? token
@@ -150,7 +137,7 @@ function owlXmlPreparation(configuration, check, position) {
         tokens.pendingExpandedBytes(hasDoctype) +
         entityText.pendingExpandedBytes(entities.longestEntityName),
     );
-    if (final && replacementTokens) yield* readReplacement("", true);
+    if (final && replacementTokens) yield* replacementTokens.read("", true);
   };
 }
 

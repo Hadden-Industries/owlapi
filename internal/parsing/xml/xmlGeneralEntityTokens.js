@@ -2,6 +2,14 @@ import { utf8Length } from "../../utf8Length.js";
 import { isBuiltInXmlReference } from "./xmlEntityPolicy.js";
 import { XmlTextBuffer } from "./xmlTextBuffer.js";
 
+// Other reference delimiters make the current lexical reference incomplete.
+const referenceDelimiter = /[;&<> \t\r\n]/gu;
+
+function referenceBoundary(text, start) {
+  referenceDelimiter.lastIndex = start;
+  return referenceDelimiter.exec(text);
+}
+
 /** Split character data at general-entity boundaries, independently of
  * producer chunks. A caller can consume one expansion before resolving the next.
  */
@@ -40,12 +48,12 @@ export class XmlGeneralEntityTokens {
       const { text } = token;
       let start = 0;
       if (this.#pending) {
-        const semicolon = text.indexOf(";");
-        if (semicolon < 0) {
+        const boundary = referenceBoundary(text, start);
+        if (!boundary) {
           this.#append(text);
           continue;
         }
-        start = semicolon + 1;
+        start = boundary.index + 1;
         this.#append(text.slice(0, start));
         yield this.#finishReference();
       }
@@ -54,8 +62,8 @@ export class XmlGeneralEntityTokens {
       for (let scan = start; scan < end;) {
         const ampersand = text.indexOf("&", scan);
         if (ampersand < 0) break;
-        const semicolon = text.indexOf(";", ampersand + 1);
-        if (semicolon < 0) {
+        const boundary = referenceBoundary(text, ampersand + 1);
+        if (!boundary) {
           this.#pending = {
             text: new XmlTextBuffer(),
             bytes: 0,
@@ -65,8 +73,11 @@ export class XmlGeneralEntityTokens {
           end = ampersand;
           break;
         }
-        scan = semicolon + 1;
-        if (isBuiltInXmlReference(text.slice(ampersand + 1, semicolon)))
+        scan = boundary.index + 1;
+        if (
+          boundary[0] === ";" &&
+          isBuiltInXmlReference(text.slice(ampersand + 1, boundary.index))
+        )
           continue;
         yield { kind: "text", text: text.slice(start, scan) };
         start = scan;

@@ -276,8 +276,19 @@ const createComponentFacts = ({ occurrence, context, existingComponent }) => {
   const sourceUrl = normalizeSourceUrl(
     sourceReference || packageJson?.homepage,
   );
-  const distributionDisposition = canPreserveConclusion
-    ? existingComponent.distributionDisposition
+  // The licence conclusion follows the artifact. Distribution follows its
+  // current installation scope.
+  const priorDisposition = existingComponent?.distributionDisposition;
+  const scopeSupportsDisposition =
+    relationship === "DEVELOPMENT_ONLY"
+      ? priorDisposition !== "ALLOWED_SEPARATELY_INSTALLED_EXTERNAL_RUNTIME"
+      : priorDisposition !== "DEVELOPMENT_ONLY_NOT_DISTRIBUTED";
+  const canPreserveDisposition =
+    canPreserveConclusion &&
+    existingComponent.relationship === relationship &&
+    scopeSupportsDisposition;
+  const distributionDisposition = canPreserveDisposition
+    ? priorDisposition
     : relationship === "DEVELOPMENT_ONLY"
       ? "DEVELOPMENT_ONLY_NOT_DISTRIBUTED"
       : isSeparatelyInstalledRuntimeLicence(concludedLicenseExpression)

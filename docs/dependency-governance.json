@@ -5,10 +5,10 @@
     "name": "@hadden-industries/owlapi",
     "version": "0.1.0"
   },
-  "recordedOn": "2026-12-09",
+  "recordedOn": "2026-12-10",
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
-    "factsSha256": "dd50998f56722bbbeec359763aec3e9c5cbb8973644444f645a39c602feab3cc",
+    "factsSha256": "2b6ed6fcdd6f9d924a04a552c5d4bce7215b6c6e63708d6f3293b21fa257b312",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
@@ -16,10 +16,10 @@
     "digestAlgorithm": "sha256-sorted-json-v1"
   },
   "productionAudit": {
-    "performedOn": "2026-12-09",
+    "performedOn": "2026-12-10",
     "command": "npm audit --omit=dev --json",
     "npmVersion": "12.2.3",
-    "productionPackageCount": 2,
+    "productionPackageCount": 1,
     "vulnerabilityCounts": {
       "info": 0,
       "low": 0,
@@ -75,63 +75,7 @@
     "production static-import-closure verification",
     "ScanCode uses util/scancode-runtime/uv.lock. Qualify scanner updates on Windows and Linux and refresh the lock-bound notices and third-party material inventory."
   ],
-  "dependencies": [
-    {
-      "name": "@xmldom/xmldom",
-      "version": "0.9.12",
-      "role": "DOM fallback behind the XML parser adapter and well-formed RDF/XML DOM construction and serialization in every supported host; document browsers parse with native DOMParser",
-      "standardsGrounding": [
-        "W3C XML",
-        "W3C DOM",
-        "W3C OWL 2 XML Serialization"
-      ],
-      "conformanceEvidence": [
-        "internal/parsing/xml/xmlParserAdapter.test.js",
-        "internal/parsing/owlxml/owlXml.conformance.test.js",
-        "internal/parsing/owlxml/owlXml.resource.test.js",
-        "internal/storage/rdfxml/rdfXmlGraphWriter.test.js",
-        "model/owlOntologyManager.storage.test.js",
-        "scripts/reference-import-map.test.js"
-      ],
-      "releaseAuthority": "xmldom maintainers",
-      "maintenanceStatus": "Pinned production release. XML parser fallback exclusion applies at the parser seam; RDF/XML storage deliberately imports DOMImplementation and XMLSerializer in Node and browser consumers. The September 2026 browser-cost refresh records the existing serializer inclusion explicitly.",
-      "runtimeDependencies": [],
-      "networkBehavior": "Parses caller-provided XML in memory and performs no document loading or ambient network access",
-      "browserCost": {
-        "disposition": "MEASURED_BROWSER_GRAPH",
-        "initialStaticClosureIncluded": true,
-        "measurementReference": "2026-09-29 Node 24.21.0, Vite 8.3.1/Oxc ES2022 build with write=false and preserveEntrySignatures=strict; isolated DOMImplementation, XMLSerializer export",
-        "minifiedBytes": 84935,
-        "gzipBytes": 30216,
-        "fileCount": 1,
-        "comparisonContext": "Isolated selected API including reachable dependency code; not an incremental whole-package size. Initial inclusion is checked against the complete public-entry browser build."
-      },
-      "securityDisposition": {
-        "assessedOn": "2026-09-29",
-        "riskClass": "COMPLEX_SYNTAX_PARSER",
-        "controls": [
-          "Parser fallback is loaded only when native DOMParser is unavailable",
-          "Well-formed RDF/XML serialization is shared across supported hosts",
-          "No document loading or ambient network access",
-          "XML parser security contracts and RDF/XML storage representability tests",
-          "Browser import-map seam checks distinguish parser fallback from serializer",
-          "Production audit for the direct dependency"
-        ],
-        "rationale": "The XML parser handles untrusted text without retrieval behind XmlParserAdapter. RDF/XML storage uses the same dependency's DOM and serializer after representability checks, so serializer code is intentionally part of the initial browser graph.",
-        "evidence": [
-          "internal/parsing/xml/xmlParserAdapter.test.js",
-          "internal/parsing/owlxml/owlXml.conformance.test.js",
-          "internal/parsing/owlxml/owlXml.resource.test.js",
-          "internal/storage/rdfxml/rdfXmlGraphWriter.test.js",
-          "model/owlOntologyManager.storage.test.js",
-          "scripts/reference-import-map.test.js"
-        ]
-      },
-      "declaredLicenseExpression": "MIT",
-      "noticeAction": "Record the separately licensed external dependency and its inspected licence evidence in the repository third-party-material inventory; do not copy its licence into the owlapi tarball NOTICE because npm installs it separately",
-      "adapterBoundary": "internal/parsing/xml/xmlParserAdapter.js and internal/storage/rdfxml/rdfXmlGraphWriter.js"
-    }
-  ],
+  "dependencies": [],
   "bundledComponents": [
     {
       "name": "jsonld",

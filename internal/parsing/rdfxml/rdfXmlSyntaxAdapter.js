@@ -392,9 +392,11 @@ export class RdfXmlSyntaxAdapter {
     let emittedQuads = 0;
     let adapterFailure;
     let parserFailure;
+    let rejectCompletion;
     const completion = new Promise((resolve, reject) => {
+      rejectCompletion = reject;
       parser.on("data", (quad) => {
-        if (adapterFailure) {
+        if (adapterFailure !== undefined) {
           return;
         }
         try {
@@ -448,7 +450,7 @@ export class RdfXmlSyntaxAdapter {
         MAX_TIMER_DELAY_MS,
       );
       timeoutId = globalThis.setTimeout(() => {
-        if (adapterFailure) {
+        if (adapterFailure !== undefined) {
           return;
         }
         if (execution.remainingTimeoutMs() > 0) {
@@ -462,10 +464,11 @@ export class RdfXmlSyntaxAdapter {
     };
     if (configuration.timeoutMs !== Infinity) scheduleWatchdog();
     const onAbort = () => {
-      if (!adapterFailure) {
+      if (adapterFailure === undefined) {
         adapterFailure = abortError(signal, "The RDF/XML parse was aborted");
         streamAbort.abort(adapterFailure);
         parser.destroy(adapterFailure);
+        rejectCompletion(adapterFailure);
       }
     };
     signal?.addEventListener("abort", onAbort, { once: true });
@@ -490,11 +493,12 @@ export class RdfXmlSyntaxAdapter {
         const acceptsMore = foreign
           ? parser.write(chunk)
           : parser.writeTokens(chunk);
-        if (adapterFailure || parserFailure)
-          throw adapterFailure ?? parserFailure;
+        if (adapterFailure !== undefined) throw adapterFailure;
+        if (parserFailure !== undefined) throw parserFailure;
         if (!acceptsMore) await waitForDrain(parser);
         await execution.cooperate(++chunkIndex);
       }
+      execution.check();
       parser.end();
       await completion;
       execution.check();
@@ -515,11 +519,14 @@ export class RdfXmlSyntaxAdapter {
       if (!parser.destroyed) {
         parser.destroy();
       }
-      throw normalizeParserFailure(
-        adapterFailure ?? cause,
-        configuration,
-        metadata,
-      );
+      if (signal?.aborted) signal.throwIfAborted();
+      if (adapterFailure !== undefined) throw adapterFailure;
+      if (
+        cause instanceof XmlReadError ||
+        (parserFailure !== undefined && cause === parserFailure)
+      )
+        throw normalizeParserFailure(cause, configuration, metadata);
+      throw cause;
     } finally {
       streamAbort.abort();
       globalThis.clearTimeout(timeoutId);

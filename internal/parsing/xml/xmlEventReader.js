@@ -118,8 +118,7 @@ export class XmlEventReader {
 
   /** Location of the next event's token or the event being dispatched. */
   position() {
-    const { line, column, offset } = this.#position;
-    return { line, column, offset };
+    return this.#position.copy();
   }
 
   /** Complete the document or fragment and check any remaining lexical state. */

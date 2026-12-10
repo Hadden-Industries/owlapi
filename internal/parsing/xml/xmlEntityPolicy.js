@@ -616,6 +616,7 @@ const expandDocumentEntities = (
   policy,
   counters,
   precedingBytes = 0,
+  documentOffset = 0,
 ) => {
   const output = [];
   let outputBytes = precedingBytes;
@@ -699,7 +700,7 @@ const expandDocumentEntities = (
     if (!entity) {
       xmlError(`The XML entity ${name} is not declared`, {
         entityName: name,
-        offset,
+        ...(documentOffset !== null && { offset: documentOffset + offset }),
       });
     }
     let replacement = entity.text;
@@ -725,7 +726,7 @@ const expandDocumentEntities = (
       if (replacement.includes("<")) {
         xmlError("An XML entity used in an attribute contains markup", {
           entityName: name,
-          offset,
+          ...(documentOffset !== null && { offset: documentOffset + offset }),
         });
       }
       replacement = replacement.replaceAll(
@@ -774,7 +775,7 @@ export const createXmlEntityPreparation = (doctype, configuration = {}) => {
     counters.unparsedEntities,
   );
   let preparedBytes = 0;
-  const prepare = (text) => {
+  const prepare = (text, documentOffset = 0) => {
     // Default values enter the same expansion and accounting path as authored values.
     const prepared = applyDtdAttributes(
       text,
@@ -802,6 +803,7 @@ export const createXmlEntityPreparation = (doctype, configuration = {}) => {
       policy,
       counters,
       preparedBytes,
+      configuration.sourceLocations === false ? null : documentOffset,
     );
     preparedBytes = expanded.outputBytes;
     return expanded.text;

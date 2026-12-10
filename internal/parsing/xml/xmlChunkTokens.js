@@ -205,7 +205,7 @@ function scanDelimited(text, offset, state) {
 export class XmlChunkTokens {
   #prefix = "";
   #markup;
-  #position = new XmlPosition();
+  #position;
   #maxAttributesPerElement;
   #maxXmlNameCodeUnits;
   #sourceLocations;
@@ -214,10 +214,12 @@ export class XmlChunkTokens {
     maxAttributesPerElement = Infinity,
     maxXmlNameCodeUnits = Infinity,
     sourceLocations = true,
+    position,
   } = {}) {
     this.#maxAttributesPerElement = maxAttributesPerElement;
     this.#maxXmlNameCodeUnits = maxXmlNameCodeUnits;
     this.#sourceLocations = sourceLocations;
+    this.#position = position?.copy() ?? new XmlPosition();
   }
 
   pendingExpandedBytes(hasDtd) {

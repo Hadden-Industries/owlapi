@@ -235,3 +235,59 @@ test("controls positions on unterminated XML through sourceLocations", async () 
         expect(error).not.toHaveProperty(field);
   }
 });
+
+test("reports the earliest RDF/XML fault before a later expanded-byte limit", async () => {
+  const text = `<r:RDF xmlns:r="${rdf}"><r:Description></bad>${" ".repeat(60)}</r:RDF>`;
+  for (const chunkSize of [8, 65_536]) {
+    await expect(
+      new RdfXmlSyntaxAdapter({ chunkSize }).parse(
+        new StringDocumentSource(text),
+        { maxExpandedXmlBytes: 110 },
+      ),
+    ).rejects.toMatchObject({
+      code: "XML_PARSE_ERROR",
+      offset: text.indexOf("</bad>"),
+      expectedElement: "r:Description",
+      observedElement: "bad",
+    });
+  }
+});
+
+test("reports expanded RDF/XML name limits at the document position", async () => {
+  const markup = "<" + "n".repeat(1_001) + "/>";
+  const root = `<r:RDF xmlns:r="${rdf}">`;
+  const expandedPrefix = "\n" + root + "\n  ";
+  const text = `<!DOCTYPE r:RDF [<!ENTITY item "${markup}">]>\n${root}\n  &item;\n</r:RDF>`;
+  for (const chunkSize of [1, 32, 65_536]) {
+    await expect(
+      new RdfXmlSyntaxAdapter({ chunkSize }).parse(
+        new StringDocumentSource(text),
+        { behaviorProfileId: "java-owlapi-5.5.1" },
+      ),
+    ).rejects.toMatchObject({
+      resource: "maxXmlNameCodeUnits",
+      observed: 1_001,
+      line: 3,
+      column: 1_004,
+      offset: expandedPrefix.length + 1_001,
+    });
+  }
+});
+
+test("reports the document offset of rejected entity markup in an RDF/XML attribute", async () => {
+  const root = `<r:RDF xmlns:r="${rdf}">\n  <r:Description r:about="&item;"/>\n</r:RDF>`;
+  const text = '<!DOCTYPE r:RDF [<!ENTITY item "<element/>">]>\n' + root;
+  const offset = ("\n" + root).indexOf("&item;");
+  for (const chunkSize of [1, 16, 65_536]) {
+    await expect(
+      new RdfXmlSyntaxAdapter({ chunkSize }).parse(
+        new StringDocumentSource(text),
+        { sourceLocations: true },
+      ),
+    ).rejects.toMatchObject({
+      code: "XML_PARSE_ERROR",
+      message: "An XML entity used in an attribute contains markup",
+      offset,
+    });
+  }
+});

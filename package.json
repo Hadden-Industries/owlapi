@@ -169,9 +169,6 @@
     "verify:workflow-governance": "node scripts/workflow-governance.mjs",
     "verify:workflow-syntax": "actionlint -shellcheck= -pyflakes="
   },
-  "dependencies": {
-    "@xmldom/xmldom": "0.9.12"
-  },
   "devDependencies": {
     "@cyclonedx/cyclonedx-library": ">=10.5.1",
     "@cyclonedx/cyclonedx-npm": ">=7.0.1",
@@ -183,6 +180,7 @@
     "@playwright/test": ">=1.65.1",
     "@rdfjs/data-model": "2.1.2",
     "@rdfjs/dataset": "2.0.3",
+    "@xmldom/xmldom": "0.9.12",
     "ajv": ">=8.20.0",
     "ajv-formats": ">=3.0.1",
     "ajv-formats-draft2019": ">=1.6.1",

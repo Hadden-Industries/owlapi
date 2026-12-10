@@ -3,7 +3,10 @@ import { Transform } from "node:stream";
 import { jest } from "@jest/globals";
 
 import {
+  OWLDocumentFormats,
+  OWLManager,
   OWLOntologyLoaderConfiguration,
+  StreamDocumentSource,
   StringDocumentSource,
 } from "../../../index.js";
 import { rdfDataFactory } from "../../rdfjs/environment.js";
@@ -333,5 +336,84 @@ describe("RdfXmlSyntaxAdapter security and finite resources", () => {
     globalThis.setTimeout(() => controller.abort(), 0);
 
     await expect(parsing).rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  it("cooperates even when a long XML token fills multiple input chunks", async () => {
+    const adapter = new RdfXmlSyntaxAdapter({ chunkSize: 128 });
+    const controller = new AbortController();
+    const reason = new Error("cancelled while receiving a comment");
+    const prior = Object.getOwnPropertyDescriptor(globalThis, "scheduler");
+    const yieldTurn = jest.fn(async () => controller.abort(reason));
+    Object.defineProperty(globalThis, "scheduler", {
+      configurable: true,
+      value: { yield: yieldTurn },
+    });
+    try {
+      await expect(
+        adapter.parse(
+          source("<!--" + "ordinary comment ".repeat(512) + "-->" + document()),
+          configuration({ signal: controller.signal }),
+        ),
+      ).rejects.toBe(reason);
+      expect(yieldTurn).toHaveBeenCalledTimes(1);
+    } finally {
+      if (prior) Object.defineProperty(globalThis, "scheduler", prior);
+      else delete globalThis.scheduler;
+    }
+  });
+
+  it.each(["java-owlapi-5.5.1", "normative-v1"])(
+    "preserves user byte-stream failures under %s",
+    async (behaviorProfileId) => {
+      const format = OWLDocumentFormats.RDF_XML;
+      const prefix = new TextEncoder().encode(
+        `<rdf:RDF xmlns:rdf="${RDF_NAMESPACE}">`,
+      );
+      const reason = new Error("the byte source closed");
+      const stream = new StreamDocumentSource(
+        function* () {
+          yield prefix;
+          throw reason;
+        },
+        { format },
+      );
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId,
+      });
+      await expect(
+        manager.loadOntologyFromOntologyDocument(stream),
+      ).rejects.toBe(reason);
+    },
+  );
+
+  it("preserves the caller's reason while an RDF/XML byte iterator is waiting", async () => {
+    const format = OWLDocumentFormats.RDF_XML;
+    const prefix = new TextEncoder().encode(
+      `<rdf:RDF xmlns:rdf="${RDF_NAMESPACE}">`,
+    );
+    const controller = new AbortController();
+    const reason = new Error("the caller cancelled the pending read");
+    const pending = Promise.withResolvers();
+    const stream = new StreamDocumentSource(
+      async function* (signal) {
+        yield prefix;
+        pending.resolve();
+        await new Promise((resolve) => {
+          if (signal.aborted) resolve();
+          else signal.addEventListener("abort", resolve, { once: true });
+        });
+      },
+      { format },
+    );
+    const manager = OWLManager.createOWLOntologyManager({
+      behaviorProfileId: "java-owlapi-5.5.1",
+    });
+    const loading = manager.loadOntologyFromOntologyDocument(stream, {
+      signal: controller.signal,
+    });
+    const result = expect(loading).rejects.toBe(reason);
+    await pending.promise;
+    controller.abort(reason);
+    await result;
   });
 });

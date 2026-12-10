@@ -45,7 +45,7 @@ test("the preload hooks the separately installed public manager and its executed
         }),
       ),
     );
-    for (const dependency of Object.keys(manifest.dependencies)) {
+    for (const dependency of Object.keys(manifest.dependencies ?? {})) {
       const location = join(modules, dependency);
       if (dependency.startsWith("@"))
         await mkdir(join(modules, dependency.split("/")[0]), {

@@ -94,8 +94,7 @@ async function* preparedRdfTokens(input, configuration, signal, execution) {
     }
   }
 
-  function read(chunk, final = false) {
-    const output = [];
+  function* read(chunk, final = false) {
     try {
       for (const token of entityText.read(authored.read(chunk, final), final)) {
         execution?.check();
@@ -123,7 +122,7 @@ async function* preparedRdfTokens(input, configuration, signal, execution) {
               position,
             );
           if (kind === "open") beforeRoot = false;
-          if (entities) text = entities.prepare(text);
+          if (entities) text = entities.prepare(text, position.offset);
         }
 
         expandedBytes += utf8Length(text);
@@ -134,21 +133,19 @@ async function* preparedRdfTokens(input, configuration, signal, execution) {
         );
         if (!text) continue;
         if (!replacement && preparedKind === "text" && text.includes("<"))
-          replacement = new XmlChunkTokens(limits);
+          replacement = new XmlChunkTokens({ ...limits, position });
         if (replacement) {
           // Replacement markup may end in a later authored token.
-          for (const part of readReplacement(text)) output.push(part);
+          yield* readReplacement(text);
         } else {
           position.advance(text);
-          output.push(
-            text === token.text && preparedKind === kind
-              ? token
-              : { kind: preparedKind, text },
-          );
+          yield text === token.text && preparedKind === kind
+            ? token
+            : { kind: preparedKind, text };
         }
       }
       if (final && replacement) {
-        for (const part of readReplacement("", true)) output.push(part);
+        yield* readReplacement("", true);
       }
     } catch (cause) {
       if (
@@ -165,17 +162,16 @@ async function* preparedRdfTokens(input, configuration, signal, execution) {
         authored.pendingExpandedBytes(Boolean(entities)) +
         entityText.pendingExpandedBytes(entities?.longestEntityName ?? 0),
     );
-    return output;
   }
 
   for await (const chunk of input) {
     signal?.throwIfAborted();
-    const tokens = read(chunk);
-    if (tokens.length) yield tokens;
+    // Let the reader validate each prepared token before preparation can
+    // refuse a later token from the same producer chunk.
+    yield read(chunk);
   }
   signal?.throwIfAborted();
-  const tail = read("", true);
-  if (tail.length) yield tail;
+  yield read("", true);
 }
 
 /** Adapt valid XML to the injected provider without re-parsing literal fragments. */
@@ -272,7 +268,7 @@ async function* prepareForeignInput(
       reader.writeToken(token);
       output.push(replacementOpen ?? token.text);
     }
-    yield output.join("");
+    if (output.length) yield output.join("");
   }
   reader.end();
   if (wrapper) yield rdfWrapperEnd;
