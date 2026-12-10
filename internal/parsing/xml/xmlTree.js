@@ -2,10 +2,51 @@ import { readPreparedXml } from "./xmlEventReader.js";
 
 const empty = Object.freeze([]);
 
+/** Retain the document element's attributes and position as namespace context. */
+export function xmlTreeRootContext(frame) {
+  return Object.freeze(xmlTreeElement(frame, null, empty));
+}
+
+function xmlTreeElement(frame, parent, children) {
+  const { name, prefix, local, uri, line, column } = frame;
+  const attributes = frame.attributes.length
+    ? Object.freeze(
+        frame.attributes.map(({ name, prefix, local, uri, value }) =>
+          Object.freeze({ name, prefix, local, uri, value }),
+        ),
+      )
+    : empty;
+  const namespaceDeclarations = frame.namespaceDeclarations.length
+    ? Object.freeze(
+        frame.namespaceDeclarations.map(({ prefix, uri }) =>
+          Object.freeze({ prefix, uri }),
+        ),
+      )
+    : empty;
+  return {
+    kind: "element",
+    name,
+    prefix,
+    local,
+    uri,
+    attributes,
+    namespaceDeclarations,
+    line,
+    column,
+    parent,
+    children,
+  };
+}
+
 /** Build an internal tree for one fragment from validated reader events. */
 export class XmlTreeBuilder {
   #ancestors = [];
   #children = [];
+  #parent;
+
+  constructor(parent = null) {
+    this.#parent = parent;
+  }
 
   #append(node) {
     const siblings = this.#ancestors.at(-1)?.children ?? this.#children;
@@ -13,34 +54,11 @@ export class XmlTreeBuilder {
   }
 
   open(frame) {
-    const { name, prefix, local, uri, line, column } = frame;
-    const attributes = frame.attributes.length
-      ? Object.freeze(
-          frame.attributes.map(({ name, prefix, local, uri, value }) =>
-            Object.freeze({ name, prefix, local, uri, value }),
-          ),
-        )
-      : empty;
-    const namespaceDeclarations = frame.namespaceDeclarations.length
-      ? Object.freeze(
-          frame.namespaceDeclarations.map(({ prefix, uri }) =>
-            Object.freeze({ prefix, uri }),
-          ),
-        )
-      : empty;
-    const element = {
-      kind: "element",
-      name,
-      prefix,
-      local,
-      uri,
-      attributes,
-      namespaceDeclarations,
-      line,
-      column,
-      parent: this.#ancestors.at(-1) ?? null,
-      children: [],
-    };
+    const element = xmlTreeElement(
+      frame,
+      this.#ancestors.at(-1) ?? this.#parent,
+      [],
+    );
     this.#append(element);
     this.#ancestors.push(element);
   }

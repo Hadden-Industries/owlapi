@@ -67,6 +67,7 @@ const runConsumer = async (page, mode) => {
   expect(Object.keys(result.documents).sort()).toEqual([
     "functional",
     "jsonld",
+    "owlxml",
     "rdfxml",
     "turtle",
   ]);
@@ -75,6 +76,16 @@ const runConsumer = async (page, mode) => {
     expect(document.axiomCount).toBeGreaterThan(0);
     expect(Number.isSafeInteger(document.importCount)).toBe(true);
   }
+  const owlXmlError = {
+    type: "XmlParseError",
+    code: "XML_PARSE_ERROR",
+    parserMessage: "The XML closing tag does not match its open element",
+    line: 2,
+    column: 16,
+    expectedElement: "Declaration",
+    observedElement: "Ontology",
+  };
+  expect(result.owlXmlErrors).toEqual([owlXmlError, owlXmlError]);
   expect(
     requests.every((url) => new URL(url).origin === new URL(BASE_URL).origin),
   ).toBe(true);

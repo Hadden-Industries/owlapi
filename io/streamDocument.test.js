@@ -1,10 +1,8 @@
-import { OWLManager, OWLDocumentFormats } from "../index.js";
+import { IRI, OWLManager, OWLDocumentFormats } from "../index.js";
 import { OWLDocumentFormat } from "../model/owlDocumentFormat.js";
 import { OWLParserRegistry } from "../internal/parsing/parserRegistry.js";
 import { functionalSyntaxParserDescriptor } from "../internal/parsing/functional/descriptor.js";
 import { streamTextSource } from "../internal/parsing/streamByteReader.js";
-import { xmlParserAdapter } from "../internal/parsing/xml/xmlParserAdapter.js";
-import { jest } from "@jest/globals";
 import {
   StreamDocumentSource,
   ParserMismatchError,
@@ -85,7 +83,7 @@ test.each(["java-owlapi-5.5.1", "normative-v1"])(
 );
 
 test.each(["java-owlapi-5.5.1", "normative-v1"])(
-  "%s preserves buffered XML diagnostics and uses the whole-document OWL/XML parser",
+  "%s preserves buffered XML diagnostics and the OWL/XML model",
   async (behaviorProfileId) => {
     const load = (source, format) =>
       OWLManager.createOWLOntologyManager({
@@ -144,23 +142,13 @@ test.each(["java-owlapi-5.5.1", "normative-v1"])(
           '<Declaration><Class IRI="urn:test:C' + i + '"/></Declaration>',
       ).join("") +
       "</Ontology>";
-    const parse = jest.spyOn(xmlParserAdapter, "parsePreparedXml");
-    try {
-      expect(
-        (await load(xml, OWLDocumentFormats.OWL_XML)).getAxiomCount(),
-      ).toBe(24);
-      const calls = parse.mock.calls.length;
-      expect(calls).toBeGreaterThan(0);
-      parse.mockClear();
-      expect(
-        (
-          await load(new TextEncoder().encode(xml), OWLDocumentFormats.OWL_XML)
-        ).getAxiomCount(),
-      ).toBe(24);
-      expect(parse.mock.calls.length).toBe(calls);
-    } finally {
-      parse.mockRestore();
-    }
+    const text = await load(xml, OWLDocumentFormats.OWL_XML);
+    const bytes = await load(
+      new TextEncoder().encode(xml),
+      OWLDocumentFormats.OWL_XML,
+    );
+    expect(text.getAxiomCount()).toBe(24);
+    expect(bytes.getAxioms()).toEqual(text.getAxioms());
   },
 );
 
@@ -317,6 +305,84 @@ test.each([1, 7, 31])(
     expect(actual.getOntologyID()).toEqual(expected.getOntologyID());
     expect(actual.getAnnotations()).toEqual(expected.getAnnotations());
     expect(actual.getAxioms()).toEqual(expected.getAxioms());
+  },
+);
+
+test.each(["java-owlapi-5.5.1", "normative-v1"])(
+  "%s follows its import publication rule when malformed XML follows an Import",
+  async (behaviorProfileId) => {
+    const owl = "http://www.w3.org/2002/07/owl#";
+    const childIRI = "https://example.test/child.owx";
+    const rootIRI = "https://example.test/root.owx";
+    const text = `<Ontology xmlns="${owl}" ontologyIRI="${rootIRI}">
+      <Import>${childIRI}</Import>
+      <Declaration></Ontology>`;
+
+    for (const source of [
+      new StringDocumentSource(text, { format: OWLDocumentFormats.OWL_XML }),
+      byteSource(text, OWLDocumentFormats.OWL_XML, 7),
+    ]) {
+      const requested = [];
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId,
+        documentLoader: {
+          load: (iri) => {
+            requested.push(iri.value);
+            return new StringDocumentSource(
+              `<Ontology xmlns="${owl}" ontologyIRI="${childIRI}"><Declaration><Class IRI="urn:child"/></Declaration></Ontology>`,
+              { format: OWLDocumentFormats.OWL_XML, documentIRI: childIRI },
+            );
+          },
+        },
+      });
+      const error = await manager
+        .loadOntologyFromOntologyDocument(source, {
+          remoteImports: true,
+          sourceLocations: true,
+        })
+        .catch((failure) => failure);
+      expect(error.errors ?? [error]).toContainEqual(
+        expect.objectContaining({
+          code: "XML_PARSE_ERROR",
+          expectedElement: "Declaration",
+          observedElement: "Ontology",
+        }),
+      );
+      const factory = manager.getOWLDataFactory();
+      const get = (iri) =>
+        manager.getOntology(factory.getOWLOntologyID(IRI.create(iri)));
+      expect(get(rootIRI)).toBeUndefined();
+      if (behaviorProfileId === "java-owlapi-5.5.1") {
+        expect(requested).toEqual([childIRI]);
+        expect(get(childIRI)?.getAxiomCount()).toBe(1);
+      } else {
+        expect(get(childIRI)).toBeUndefined();
+      }
+    }
+  },
+);
+
+test.each([1, 7, 64])(
+  "OWL/XML reads entity-expanded element markup at %i-byte boundaries",
+  async (width) => {
+    const text = `<!DOCTYPE Ontology [
+      <!ENTITY declaration "<Declaration><Class IRI='urn:expanded'/></Declaration>">
+    ]>
+    <Ontology xmlns="http://www.w3.org/2002/07/owl#">&declaration;</Ontology>`;
+    const format = OWLDocumentFormats.OWL_XML;
+    for (const source of [
+      new StringDocumentSource(text, { format }),
+      byteSource(text, format, width),
+    ]) {
+      const ontology =
+        await OWLManager.createOWLOntologyManager().loadOntologyFromOntologyDocument(
+          source,
+        );
+      expect(ontology.getAxiomCount()).toBe(1);
+      expect(
+        [...ontology.getClassesInSignature()].map(({ iri }) => iri.value),
+      ).toEqual(["urn:expanded"]);
+    }
   },
 );
 

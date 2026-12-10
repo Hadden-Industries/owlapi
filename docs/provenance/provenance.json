@@ -2179,6 +2179,26 @@
           ],
           "decisionRef": "JAVA-BEHAVIOR-2026-10-13",
           "recordedOn": "2026-10-14"
+        },
+        {
+          "phase": 25,
+          "scope": "Apply OWL/XML grammar to one reader subtree at a time for string and stream sources, preserving root context and publishing imports in profile order.",
+          "normativePublicSources": [
+            "https://www.w3.org/TR/REC-xml/",
+            "https://www.w3.org/TR/owl2-xml-serialization/"
+          ],
+          "compatibilityReferences": [
+            "docs/plans/2026-12-09-first-party-xml-parsing.md",
+            "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json"
+          ],
+          "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+          "focusedEvidence": [
+            "internal/parsing/owlxml/owlXml.test.js",
+            "internal/parsing/owlxml/owlXml.differential.test.js",
+            "io/streamDocument.test.js"
+          ],
+          "decisionRef": "FIRST-PARTY-XML-2026-12-10",
+          "recordedOn": "2026-12-10"
         }
       ]
     },
@@ -6976,12 +6996,31 @@
         "io/streamDocument.test.js",
         "internal/parsing/owlxml/owlXml.resource.test.js"
       ],
-      "thirdPartyDependencies": [
-        "@xmldom/xmldom through XmlParserAdapter in Node"
-      ],
+      "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "not-applicable",
       "decisionRef": "JAVA-PEAK-MEMORY-AND-STREAM-IO-2026-11-24",
-      "recordedOn": "2026-11-24"
+      "recordedOn": "2026-11-24",
+      "laterPhaseChanges": [
+        {
+          "phase": 25,
+          "scope": "Drive a persistent first-party reader over entity-prepared XML and deliver a root context plus bounded top-level subtrees with absolute positions.",
+          "normativePublicSources": [
+            "https://www.w3.org/TR/REC-xml/",
+            "https://www.w3.org/TR/owl2-xml-serialization/"
+          ],
+          "compatibilityReferences": [
+            "docs/plans/2026-12-09-first-party-xml-parsing.md",
+            "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json"
+          ],
+          "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+          "focusedEvidence": [
+            "io/streamDocument.test.js",
+            "internal/parsing/owlxml/owlXml.resource.test.js"
+          ],
+          "decisionRef": "FIRST-PARTY-XML-2026-12-10",
+          "recordedOn": "2026-12-10"
+        }
+      ]
     },
     {
       "id": "INTERNAL-PARSING-RDFXML-RDF-XML-STREAM-PREPARATION",
@@ -7033,16 +7072,18 @@
       "id": "INTERNAL-PARSING-RDFXML-PARSER",
       "path": "internal/parsing/rdfxml/rdfXmlParser.js",
       "phase": 25,
-      "scope": "Parse RDF/XML with the RDF 1.1 XML Syntax grammar over the first-party XML event reader, keeping the earlier provider's options, error messages and stream calls.",
+      "scope": "Parse RDF/XML with the RDF 1.1 XML Syntax grammar over the first-party XML event reader, keeping the earlier provider's options, error messages and stream calls. Consume distinct comment and processing-instruction events from the first-party reader when collecting RDF/XML literal content.",
       "legacyWebVowlSources": [],
       "provenanceCategory": "A_PROJECT_ORIGINAL",
       "normativePublicSources": [
         "https://www.w3.org/TR/rdf-syntax-grammar/",
-        "https://www.rfc-editor.org/rfc/rfc3986"
+        "https://www.rfc-editor.org/rfc/rfc3986",
+        "https://www.w3.org/TR/REC-xml/"
       ],
       "compatibilityReferences": [
         "docs/plans/2026-12-08-fewer-runtime-dependencies.md",
-        "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json"
+        "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json",
+        "docs/plans/2026-12-09-first-party-xml-parsing.md"
       ],
       "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
       "focusedEvidence": [
@@ -7054,27 +7095,7 @@
       "legacyDerivedImplementationDisposition": "not-applicable",
       "decisionRef": "RDFXML-FIRST-PARTY-PARSER-2026-12-08",
       "recordedOn": "2026-12-08",
-      "origin": "Project-authored from the W3C grammar; the earlier provider's messages and blank-node creation order are matched for compatibility without reusing its code.",
-      "laterPhaseChanges": [
-        {
-          "phase": 25,
-          "scope": "Consume distinct comment and processing-instruction events from the first-party reader when collecting RDF/XML literal content.",
-          "normativePublicSources": [
-            "https://www.w3.org/TR/rdf-syntax-grammar/",
-            "https://www.w3.org/TR/REC-xml/"
-          ],
-          "compatibilityReferences": [
-            "docs/plans/2026-12-09-first-party-xml-parsing.md"
-          ],
-          "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
-          "focusedEvidence": [
-            "internal/parsing/rdfxml/rdfXmlParser.test.js",
-            "internal/parsing/rdfxml/rdfXml.conformance.test.js"
-          ],
-          "decisionRef": "FIRST-PARTY-XML-2026-12-10",
-          "recordedOn": "2026-12-10"
-        }
-      ]
+      "origin": "Project-authored from the W3C grammar; the earlier provider's messages and blank-node creation order are matched for compatibility without reusing its code."
     },
     {
       "id": "INTERNAL-PARSING-STREAM-BYTE-READER",
@@ -7147,49 +7168,30 @@
       "id": "INTERNAL-PARSING-XML-EVENT-READER",
       "path": "internal/parsing/xml/xmlEventReader.js",
       "phase": 25,
-      "scope": "Read a namespace-aware XML 1.0 event stream with well-formedness checks from prepared text or from tokens that preparation already split.",
+      "scope": "Read a namespace-aware XML 1.0 event stream with well-formedness checks from prepared text or from tokens that preparation already split. Read XML 1.0 documents or balanced fragments, enforce namespace and lexical rules, normalize line endings, and apply resource limits before materializing element attributes or fragment nodes.",
       "legacyWebVowlSources": [],
       "provenanceCategory": "A_PROJECT_ORIGINAL",
       "normativePublicSources": [
         "https://www.w3.org/TR/xml/",
-        "https://www.w3.org/TR/xml-names/"
+        "https://www.w3.org/TR/xml-names/",
+        "https://www.w3.org/TR/REC-xml/"
       ],
       "compatibilityReferences": [
         "docs/plans/2026-12-08-fewer-runtime-dependencies.md",
-        "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json"
+        "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json",
+        "docs/plans/2026-12-09-first-party-xml-parsing.md"
       ],
       "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
       "focusedEvidence": [
         "internal/parsing/xml/xmlEventReader.test.js",
-        "internal/parsing/rdfxml/rdfXml.conformance.test.js"
+        "internal/parsing/rdfxml/rdfXml.conformance.test.js",
+        "internal/parsing/xml/xmlTree.test.js"
       ],
       "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "not-applicable",
       "decisionRef": "RDFXML-FIRST-PARTY-PARSER-2026-12-08",
       "recordedOn": "2026-12-08",
-      "origin": "Project-authored from the XML 1.0 and Namespaces in XML recommendations; no external implementation text added.",
-      "laterPhaseChanges": [
-        {
-          "phase": 25,
-          "scope": "Read XML 1.0 documents or balanced fragments, enforce namespace and lexical rules, normalize line endings, and apply resource limits before materializing element attributes or fragment nodes.",
-          "normativePublicSources": [
-            "https://www.w3.org/TR/REC-xml/",
-            "https://www.w3.org/TR/xml-names/"
-          ],
-          "compatibilityReferences": [
-            "docs/plans/2026-12-09-first-party-xml-parsing.md",
-            "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json"
-          ],
-          "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
-          "focusedEvidence": [
-            "internal/parsing/xml/xmlEventReader.test.js",
-            "internal/parsing/xml/xmlTree.test.js",
-            "internal/parsing/rdfxml/rdfXml.conformance.test.js"
-          ],
-          "decisionRef": "FIRST-PARTY-XML-2026-12-10",
-          "recordedOn": "2026-12-10"
-        }
-      ]
+      "origin": "Project-authored from the XML 1.0 and Namespaces in XML recommendations; no external implementation text added."
     },
     {
       "id": "INTERNAL-PARSING-XML-DIAGNOSTICS",
@@ -7220,22 +7222,25 @@
       "id": "INTERNAL-PARSING-XML-TREE",
       "path": "internal/parsing/xml/xmlTree.js",
       "phase": 25,
-      "scope": "Build a bounded XML fragment tree from validated events, preserving element names, namespace declarations, values and locations for literal consumers.",
+      "scope": "Build a bounded XML fragment tree from validated events, preserving element names, namespace declarations, values and locations for literal consumers. Allow one completed OWL/XML subtree to reference a retained immutable root context.",
       "legacyWebVowlSources": [],
       "provenanceCategory": "A_PROJECT_ORIGINAL",
       "normativePublicSources": [
         "https://www.w3.org/TR/REC-xml/",
-        "https://www.w3.org/TR/xml-names/"
+        "https://www.w3.org/TR/xml-names/",
+        "https://www.w3.org/TR/owl2-xml-serialization/"
       ],
       "compatibilityReferences": [
-        "docs/plans/2026-12-09-first-party-xml-parsing.md"
+        "docs/plans/2026-12-09-first-party-xml-parsing.md",
+        "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json"
       ],
       "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
       "focusedEvidence": [
         "internal/parsing/xml/xmlTree.test.js",
         "internal/profiles/datatypes.test.js",
         "internal/storage/rdfxml/xmlLiteralValidation.test.js",
-        "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.test.js"
+        "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.test.js",
+        "internal/parsing/owlxml/owlXml.conformance.test.js"
       ],
       "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "not-applicable",

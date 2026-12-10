@@ -1,197 +1,240 @@
 import { ResourceLimitError, XmlParseError } from "../../../io/errors.js";
+import { StreamDocumentSource } from "../../../io/streamDocumentSource.js";
 import { decodeStreamText } from "../streamByteReader.js";
+import { utf8Length } from "../../utf8Length.js";
 import { XmlChunkTokens } from "../xml/xmlChunkTokens.js";
+import {
+  XmlReadError,
+  xmlParseErrorFromReader,
+} from "../xml/xmlDiagnostics.js";
 import { createXmlEntityPreparation } from "../xml/xmlEntityPolicy.js";
-import { xmlParserAdapter } from "../xml/xmlParserAdapter.js";
+import { XmlEventReader } from "../xml/xmlEventReader.js";
+import { xmlProcessingPolicy } from "../xml/xmlProcessingPolicy.js";
+import { XmlTreeBuilder, xmlTreeRootContext } from "../xml/xmlTree.js";
 
-const encoder = new TextEncoder();
-const xmlSpace = /^[\t\n\r ]*$/u;
-const rootName = /^<([^\s/>]+)/u;
+const stringChunkSize = 32_768;
+const xmlDeclarationStart = /^<\?xml(?:[ \t\r\n]|\?)/u;
 
-/** Retain one DTD environment and its expansion counters across all elements. */
-async function* preparedXml(source, configuration) {
+/** Use bounded scalar-safe chunks for strings and keep the decoder's BOM
+ * handling for byte sources. Undefined marks the tokenizers' end of input.
+ */
+async function* owlXmlChunks(source, configuration) {
+  if (source instanceof StreamDocumentSource) {
+    yield* decodeStreamText(
+      source,
+      configuration,
+      configuration.signal,
+      (cause) =>
+        new XmlParseError("The OWL/XML source is not valid UTF-8", { cause }),
+    );
+  } else {
+    const text = source.getText();
+    if (typeof text !== "string")
+      throw new TypeError("OWL/XML source text must be a string");
+    let offset = text.charCodeAt(0) === 0xfeff ? 1 : 0;
+    while (offset < text.length) {
+      let end = Math.min(offset + stringChunkSize, text.length);
+      const previous = text.charCodeAt(end - 1);
+      const next = text.charCodeAt(end);
+      if (
+        previous >= 0xd800 &&
+        previous <= 0xdbff &&
+        next >= 0xdc00 &&
+        next <= 0xdfff
+      )
+        end -= 1;
+      yield text.slice(offset, end);
+      offset = end;
+    }
+  }
+  yield undefined;
+}
+
+/** Preserve one entity environment and byte account while preparing XML tokens. */
+function owlXmlPreparation(configuration, check, position) {
   const tokens = new XmlChunkTokens();
   let entities = createXmlEntityPreparation(undefined, configuration);
   tokens.setEntityNameLimit(entities.longestEntityName);
   let prolog = true;
   let hasDoctype = false;
-  let expanded = 0;
-  function* prepare(text, final = false) {
-    for (const token of tokens.read(text, final)) {
-      let prepared;
-      if (token.kind === "doctype") {
+  let expandedBytes = 0;
+  let replacementTokens;
+  let replacementOrigin;
+
+  function checkBytes(bytes) {
+    if (bytes > configuration.maxExpandedXmlBytes)
+      throw new ResourceLimitError("The expanded XML byte limit was exceeded", {
+        resource: "maxExpandedXmlBytes",
+        limit: configuration.maxExpandedXmlBytes,
+        observed: bytes,
+      });
+  }
+
+  function* readReplacement(text, final = false) {
+    try {
+      yield* replacementTokens.read(text, final);
+    } catch (cause) {
+      if (!(cause instanceof XmlParseError) || cause.offset === undefined)
+        throw cause;
+      const { line, column, offset } = replacementOrigin;
+      throw new XmlReadError(cause.parserMessage, {
+        line: line + cause.line - 1,
+        column: cause.line === 1 ? column + cause.column - 1 : cause.column,
+        offset: offset + cause.offset,
+      });
+    }
+  }
+
+  return function* prepare(chunk) {
+    const final = chunk === undefined;
+    for (const token of tokens.read(chunk ?? "", final)) {
+      let kind = token.kind;
+      let text = token.text;
+      if (kind === "doctype") {
         if (!prolog || hasDoctype)
           throw new XmlParseError(
             "One XML DOCTYPE is permitted before the root element",
           );
+        check();
         hasDoctype = true;
-        entities = createXmlEntityPreparation(token.text, configuration);
+        entities = createXmlEntityPreparation(text, configuration);
         tokens.setEntityNameLimit(entities.longestEntityName);
-        prepared = token.text.replace(/[^\r\n]/gu, "");
-      } else {
-        if (token.kind === "open") prolog = false;
-        prepared = entities.prepare(token.text);
-      }
-      expanded += encoder.encode(prepared).byteLength;
-      if (expanded > configuration.maxExpandedXmlBytes)
-        throw new ResourceLimitError(
-          "The expanded XML byte limit was exceeded",
-          {
-            resource: "maxExpandedXmlBytes",
-            limit: configuration.maxExpandedXmlBytes,
-            observed: expanded,
-          },
-        );
-      if (prepared) yield prepared;
-    }
-    const pending = expanded + tokens.pendingExpandedBytes(hasDoctype);
-    if (pending > configuration.maxExpandedXmlBytes)
-      throw new ResourceLimitError("The expanded XML byte limit was exceeded", {
-        resource: "maxExpandedXmlBytes",
-        limit: configuration.maxExpandedXmlBytes,
-        observed: pending,
-      });
-  }
-  for await (const text of decodeStreamText(
-    source,
-    configuration,
-    configuration.signal,
-    (cause) =>
-      new XmlParseError("The OWL/XML source is not valid UTF-8", { cause }),
-  ))
-    yield* prepare(text);
-  yield* prepare("", true);
-}
-
-class XmlPosition {
-  line = 1;
-  column = 1;
-  carriageReturn = false;
-
-  advance(text) {
-    let from = 0;
-    for (const match of text.matchAll(/[\r\n]/gu)) {
-      const crlf =
-        match[0] === "\n" &&
-        (match.index ? text[match.index - 1] === "\r" : this.carriageReturn);
-      if (!crlf) this.line++;
-      this.column = 1;
-      from = match.index + 1;
-    }
-    this.column += text.length - from;
-    if (text.length) this.carriageReturn = text.endsWith("\r");
-  }
-}
-
-/** Keep the authored root's namespaces, XML base and language around each child
- * while passing complete DOM subtrees to the existing OWL/XML grammar. */
-export async function* owlXmlDocuments(source, configuration) {
-  const tokens = new XmlChunkTokens();
-  const position = new XmlPosition();
-  const contentOrigin = new XmlPosition();
-  let header;
-  let closingTag;
-  let closed = false;
-  let depth = 0;
-  let parts = [];
-  let pendingReference = false;
-  let start;
-  let first = true;
-  function* frame(text, final = false) {
-    for (const token of tokens.read(text, final)) {
-      const { kind, text: markup } = token;
-      const location = { line: position.line, column: position.column };
-      position.advance(markup);
-      if (!header && kind === "open") {
-        header = markup;
-        const name = rootName.exec(header)?.[1];
-        if (!name) throw new XmlParseError("The XML start tag has no name");
-        closed = header.endsWith("/>");
-        closingTag = closed ? "" : `</${name}>`;
-        contentOrigin.advance(header);
-        yield { xml: header + closingTag, header: true, location };
-      } else if (!header || closed) {
-        if (kind === "text" && xmlSpace.test(markup)) {
-          first = false;
-          continue;
-        }
-        if (kind !== "instruction" && kind !== "comment")
-          throw new XmlParseError(
-            "Unexpected XML markup outside the document element",
-          );
-        if (/^<\?xml(?:\s|\?)/iu.test(markup) && !first)
-          throw new XmlParseError(
-            "The XML declaration must start the document",
-          );
-        yield { xml: markup + "<validation/>", validateOnly: true };
-      } else if (depth === 0 && kind === "close") {
-        // Let the XML provider verify the actual qualified closing tag.
-        yield { xml: header + markup, validateOnly: true };
-        closed = true;
+        kind = "text";
+        // Keep subsequent source line numbers while removing the declaration.
+        text = text.replace(/[^\r\n]/gu, "");
       } else {
         if (
-          depth === 0 &&
-          !parts.length &&
-          kind === "text" &&
-          xmlSpace.test(markup)
-        ) {
-          first = false;
-          continue;
-        }
-        if (!parts.length) start = location;
-        parts.push(markup);
-        if (kind === "open" && !markup.endsWith("/>")) depth++;
-        if (kind === "close") depth--;
-        if (depth > 0 && depth + 1 > configuration.maxXmlNestingDepth) {
-          throw new ResourceLimitError(
-            "The XML element nesting depth limit was exceeded",
-            {
-              resource: "maxXmlNestingDepth",
-              limit: configuration.maxXmlNestingDepth,
-              observed: depth + 1,
-            },
+          hasDoctype &&
+          kind === "instruction" &&
+          xmlDeclarationStart.test(text)
+        )
+          throw xmlParseErrorFromReader(
+            new XmlReadError(
+              "The XML declaration must start the document",
+              position(),
+            ),
+            configuration.sourceLocations,
+            "The XML declaration must start the document",
           );
-        }
-        // Incomplete character references may cross producer byte boundaries.
-        if (!depth && kind === "text") {
-          const ampersand = markup.lastIndexOf("&");
-          if (ampersand >= 0)
-            pendingReference = !/[;\s]/u.test(markup.slice(ampersand + 1));
-          else if (pendingReference) pendingReference = !/[;\s]/u.test(markup);
-          if (pendingReference) continue;
-        }
-        if (!depth) {
-          yield {
-            xml: header + parts.join("") + closingTag,
-            location: start,
-            origin: contentOrigin,
-          };
-          parts = [];
+        if (kind === "open") prolog = false;
+        // Without a DTD, only tokens with a reference need entity preparation.
+        if (hasDoctype || text.includes("&")) {
+          check();
+          text = entities.prepare(text);
         }
       }
-      first = false;
+
+      expandedBytes += utf8Length(text);
+      checkBytes(expandedBytes);
+      if (!text) continue;
+      if (!replacementTokens && kind === "text" && text.includes("<")) {
+        replacementTokens = new XmlChunkTokens();
+        replacementOrigin = position();
+      }
+      // A replacement may open markup that ends in a later authored token.
+      if (replacementTokens) yield* readReplacement(text);
+      else
+        yield text === token.text && kind === token.kind
+          ? token
+          : { kind, text };
     }
+    checkBytes(expandedBytes + tokens.pendingExpandedBytes(hasDoctype));
+    if (final && replacementTokens) yield* readReplacement("", true);
+  };
+}
+
+function owlXmlError(cause, configuration) {
+  const description = cause.parserMessage;
+  let message = "The XML document is not well formed";
+  if (
+    description === "The XML document has no root element" ||
+    description === "The XML element is not closed"
+  ) {
+    message = "The XML document element is missing or unclosed";
+  } else if (
+    description.includes("The XML declaration must start the document")
+  ) {
+    message = "The XML declaration must start the document";
+  } else if (
+    description ===
+      "XML character data is not allowed outside the root element" ||
+    description === "An XML document cannot contain more than one root element"
+  ) {
+    message = "Unexpected XML markup outside the document element";
   }
-  async function* frames() {
-    for await (const text of preparedXml(source, configuration))
-      yield* frame(text);
-    yield* frame("", true);
-    if (!header || !closed || parts.length)
-      throw new XmlParseError(
-        "The XML document element is missing or unclosed",
-      );
-  }
-  for await (const item of frames()) {
-    const document = await xmlParserAdapter.parsePreparedXml(
-      item.xml,
-      configuration,
-    );
-    if (!item.validateOnly)
-      yield {
-        document,
-        header: item.header,
-        origin: item.origin,
-        location: item.location,
-      };
+  return xmlParseErrorFromReader(cause, configuration.sourceLocations, message);
+}
+
+/** Deliver the root context followed by completed top-level subtrees in document
+ * order. The caller can await imports before the reader advances. A long
+ * subtree checks its execution budget and cooperates before it is complete.
+ */
+export async function* owlXmlDocuments(
+  source,
+  configuration,
+  { check, cooperate },
+) {
+  let depth = 0;
+  let root;
+  let subtree;
+  let ready;
+  let steps = 0;
+  const reader = new XmlEventReader(
+    {
+      open(frame) {
+        if (depth === 0) {
+          root = xmlTreeRootContext(frame);
+          ready = { root };
+        } else {
+          if (depth === 1) subtree = new XmlTreeBuilder(root);
+          subtree.open(frame);
+        }
+        depth += 1;
+      },
+      close() {
+        depth -= 1;
+        if (depth === 0) return;
+        subtree.close();
+        if (depth === 1) {
+          const [element] = subtree.finish();
+          ready = { element };
+          subtree = undefined;
+        }
+      },
+      text(data) {
+        if (depth > 1) subtree.text(data);
+        else if (depth === 1 && data.trim())
+          ready = { text: { kind: "text", data, ...reader.position() } };
+      },
+    },
+    {
+      ...xmlProcessingPolicy(configuration),
+      maxXmlNestingDepth: configuration.maxXmlNestingDepth,
+      check,
+    },
+  );
+  const prepare = owlXmlPreparation(configuration, check, () =>
+    reader.position(),
+  );
+
+  try {
+    for await (const chunk of owlXmlChunks(source, configuration)) {
+      check();
+      for (const token of prepare(chunk)) {
+        reader.writeToken(token);
+        if (ready) {
+          const frame = ready;
+          ready = undefined;
+          yield frame;
+        } else if (++steps % 256 === 0) {
+          await cooperate();
+        }
+      }
+    }
+    reader.end();
+    if (ready) yield ready;
+  } catch (cause) {
+    if (cause instanceof XmlReadError) throw owlXmlError(cause, configuration);
+    throw cause;
   }
 }

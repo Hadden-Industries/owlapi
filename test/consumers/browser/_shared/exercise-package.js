@@ -73,6 +73,15 @@ Ontology(<https://example.com/browser/functional>
 </rdf:RDF>`,
   }),
   Object.freeze({
+    key: "owlxml",
+    contentType: "application/owl+xml",
+    documentIRI: "https://example.com/browser/owlxml.owx",
+    text: `<?xml version="1.0"?>
+<Ontology xmlns="http://www.w3.org/2002/07/owl#" xml:base="https://example.com/browser/" ontologyIRI="owlxml">
+  <Declaration><Class IRI="owlxml#Entity"/></Declaration>
+</Ontology>`,
+  }),
+  Object.freeze({
     key: "turtle",
     contentType: "text/turtle",
     documentIRI: "https://example.com/browser/turtle.ttl",
@@ -122,6 +131,46 @@ export async function exerciseXmlLiteralControls() {
     });
   }
   return controls;
+}
+
+async function exerciseOwlXmlErrors() {
+  const text =
+    '<Ontology xmlns="http://www.w3.org/2002/07/owl#">\r\n  <Declaration></Ontology>';
+  const format = formats.OWLDocumentFormats.OWL_XML;
+  const sources = [
+    new io.StringDocumentSource(text, { format }),
+    new io.StreamDocumentSource(() => new Blob([text]).stream(), { format }),
+  ];
+  return Promise.all(
+    sources.map(async (source) => {
+      try {
+        await apibinding.OWLManager.createOWLOntologyManager().loadOntologyFromOntologyDocument(
+          source,
+          { sourceLocations: true },
+        );
+      } catch (error) {
+        const {
+          code,
+          parserMessage,
+          line,
+          column,
+          expectedElement,
+          observedElement,
+        } = error;
+        return {
+          type:
+            error instanceof io.XmlParseError ? "XmlParseError" : error.name,
+          code,
+          parserMessage,
+          line,
+          column,
+          expectedElement,
+          observedElement,
+        };
+      }
+      throw new Error("Malformed OWL/XML was loaded");
+    }),
+  );
 }
 
 async function exerciseCooperativeAbort(manager, profile) {
@@ -397,6 +446,7 @@ export async function exerciseImportMapPackage() {
   return {
     bindingIdentity: verifyPublicBindings(),
     documents: summarizeDocuments(await loadDocuments()),
+    owlXmlErrors: await exerciseOwlXmlErrors(),
   };
 }
 
@@ -414,6 +464,7 @@ export async function exerciseWorkerPackage() {
       new profiles.OWL2DLProfile(),
     ),
     xmlControls: await exerciseXmlLiteralControls(),
+    owlXmlErrors: await exerciseOwlXmlErrors(),
   };
 }
 
@@ -446,6 +497,7 @@ export const exerciseInstalledPackage = async () => {
     documentation: await exerciseDocumentation(),
     rc2: await exerciseRC2PublicContract(root),
     documents,
+    owlXmlErrors: await exerciseOwlXmlErrors(),
     writerConfiguration: await exerciseWriterConfiguration(
       apibinding,
       model,

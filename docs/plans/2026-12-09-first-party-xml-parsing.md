@@ -361,6 +361,25 @@ Proof:
 
 Release: OWL/XML stops using `XmlParserAdapter`.
 
+#### SLICE-027 results
+
+The OWL/XML and related I/O suites passed 126 tests. The Java-profile failed root retained a child that had already loaded. The normative profile published neither ontology. Tests exercise string and byte-stream input, early grammar errors, position mapping, entity-expanded input, cancellation and limit boundaries. The packaged browser tests passed all nine checks, including OWL/XML loads and exact error classes, messages and positions in windows and workers.
+
+The 3,292 corpus reloads used both profiles and both source forms, covering 450 distinct OWL/XML and 373 distinct RDF/XML saves. The complete result report matched the baseline byte for byte (SHA-256 `e2c7a14e1ffe9fa0da977f0b37034b12a461b809b4980bfd0df77b88f2efed82`). The 4,548 successful Functional Syntax and OWL/XML re-save digests, and the baseline refusals, are included in that report.
+
+The validating reader ran in 16 alternating fresh-process pairs per workload. Both profiles used compatible parsing, with two warm-ups and three timed loads per process. The Functional Syntax re-saves matched. The workload uses the saved root and diagnostic handling for unavailable imports. Relative peak measures use separate, four-pair runs that capture V8 heap usage immediately before collections during the load and at its return, and process peak working set at the end of the load.
+
+| OWL/XML input | Profile | Base median (ms) | Candidate/base time (95% interval) | JS heap high-water ratio | Peak working set ratio |
+| ------------- | ------- | ---------------- | ---------------------------------- | ------------------------ | ---------------------- |
+| OntoBench | Normative | 29.53 | 0.897 (0.877–0.910) | 0.794 | 0.789 |
+| OntoBench | Java | 38.85 | 0.821 (0.788–0.864) | 0.703 | 0.727 |
+| UO Extended | Normative | 80.11 | 0.757 (0.716–0.775) | 0.226 | 0.474 |
+| UO Extended | Java | 90.77 | 0.765 (0.737–0.775) | 0.181 | 0.406 |
+| 20,000 declarations | Normative | 135.90 | 0.717 (0.666–0.757) | 0.267 | 0.421 |
+| 20,000 declarations | Java | 136.66 | 0.683 (0.656–0.703) | 0.541 | 0.624 |
+
+These are local Node 26.14.0 comparisons against the pinned JavaScript base. The timing and memory runner inputs and observations are retained under the discovery evidence directory.
+
 ### SLICE-028 — RDF/XML literal metadata and errors on the reader, retiring the DOM adapter
 
 Links: REQ-006 to REQ-008, REQ-010; QA-006, QA-008, QA-009; DEC-027, DEC-030, DEC-031.

@@ -405,6 +405,25 @@ describe("OWL/XML", () => {
     expect(declaration.entity.iri.value).toBe("urn:test:Δ");
   });
 
+  it("reports an early OWL/XML grammar error before later malformed XML", async () => {
+    const manager = OWLManager.createOWLOntologyManager();
+    const document = [
+      `<Ontology xmlns="${OWL_NAMESPACE}">`,
+      "  <UnknownAxiom/>",
+      "  <Declaration></Ontology>",
+    ].join("\n");
+
+    await expect(
+      manager.loadOntologyFromOntologyDocument(document),
+    ).rejects.toMatchObject({
+      code: "OWL_SYNTAX_ERROR",
+      message: "Unknown OWL/XML axiom UnknownAxiom",
+      construct: "UnknownAxiom",
+      line: 2,
+      column: 3,
+    });
+  });
+
   it.each([
     {
       document: `<Ontology xmlns="${OWL_NAMESPACE}"><Prefix name="ex" IRI="urn:test:"/><Prefix name="ex" IRI="urn:other:"/></Ontology>`,

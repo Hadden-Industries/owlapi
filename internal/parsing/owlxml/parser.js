@@ -3,7 +3,6 @@ import { resolveIriReference } from "../iriResolution.js";
 import {
   OWL_NAMESPACE,
   XML_NAMESPACE,
-  XMLNS_NAMESPACE,
   XSI_NAMESPACE,
   RDF_NAMESPACE,
 } from "../../rdfjs/vocabulary.js";
@@ -21,12 +20,10 @@ import {
 import { IRI } from "../../../model/structural.js";
 import { normalizeCardinality } from "../../model/cardinality.js";
 import { requireTwoDistinctBooleanOperands } from "../../model/setConstructs.js";
-import { xmlParserAdapter } from "../xml/xmlParserAdapter.js";
 import { OntologyBehaviorContext } from "../../behavior/ontologyBehaviorContext.js";
 import { eventLoopTurn } from "../../eventLoopTurn.js";
 
 import { OWLXML_GRAMMAR } from "./grammar.js";
-import { StreamDocumentSource } from "../../../io/streamDocumentSource.js";
 import { owlXmlDocuments } from "./streamDocument.js";
 
 const COOPERATIVE_YIELD_INTERVAL_MS = 50;
@@ -53,6 +50,12 @@ const AXIOM_ELEMENTS = new Set(OWLXML_GRAMMAR.axioms);
 let anonymousDocumentSequence = 0;
 
 const monotonicNow = () => globalThis.performance?.now?.() ?? Date.now();
+
+/** Look up an attribute by expanded name, keeping empty and absent values distinct. */
+const attributeValue = (element, local, uri = "") =>
+  element.attributes.find(
+    (attribute) => attribute.local === local && attribute.uri === uri,
+  )?.value;
 
 const codePoints = (value) =>
   [...value].map((character) => character.codePointAt(0));
@@ -91,6 +94,7 @@ const isPnLocal = (value) => {
   );
 };
 
+/** Interpret OWL/XML reader fragments against an ontology loading transaction. */
 export class OWLXMLParser {
   #anonymousIndividuals = new Map();
   #configuration;
@@ -101,11 +105,13 @@ export class OWLXMLParser {
   #source;
   #startedAt;
   #transaction;
-  #fragment;
-  #rootLocation;
   #owlSyntaxPolicy;
   #individualEnumerationPolicy;
 
+  /**
+   * Apply the grammar in document order and return the format after XML validation
+   * finishes. The caller owns settlement of the loading transaction on failure.
+   */
   async parse(source, transaction, configuration) {
     this.#configuration = configuration;
     const definition = new OntologyBehaviorContext(
@@ -123,46 +129,29 @@ export class OWLXMLParser {
       `urn:owlapi-js:owlxml-document:${++anonymousDocumentSequence}`;
     this.#checkExecutionBudget();
 
-    if (source instanceof StreamDocumentSource) {
-      // Document publication may follow imports during parsing. Validate XML
-      // before the first such effect, as the string provider does.
-      if (definition.ontologyLoadingPolicy.publication === "document") {
-        for await (const { document } of owlXmlDocuments(
-          source,
-          configuration,
-        )) {
-          this.#checkExecutionBudget();
-          await this.#validateXmlTree(document);
-        }
-      }
-      let phase = 0;
-      for await (const frame of owlXmlDocuments(source, configuration)) {
-        this.#checkExecutionBudget();
-        this.#fragment = frame;
-        await this.#validateXmlTree(frame.document);
-        const root = frame.document.documentElement;
-        if (frame.header) {
-          this.#rootLocation = frame.location;
-          this.#parseHeader(root);
-        } else phase = await this.#parseChildren(root, phase);
-        this.#fragment = undefined;
-      }
-    } else {
-      const document = await xmlParserAdapter.parseXml(
-        source.getText(),
-        configuration,
-      );
+    let root;
+    let phase = 0;
+    for await (const frame of owlXmlDocuments(source, configuration, {
+      check: () => this.#checkExecutionBudget(),
+      cooperate: () => this.#cooperate(),
+    })) {
       this.#checkExecutionBudget();
-      await this.#validateXmlTree(document);
-      this.#parseHeader(document.documentElement);
-      await this.#parseChildren(document.documentElement, 0);
+      if (frame.root) {
+        root = frame.root;
+        this.#parseHeader(root);
+      } else if (frame.element) {
+        phase = await this.#parseTopLevelElement(frame.element, phase);
+      } else if (frame.text) {
+        this.#rejectCharacterData(root, frame.text);
+      }
     }
+    this.#checkExecutionBudget();
     transaction.setDocumentFormat(OWLDocumentFormats.OWL_XML);
     return OWLDocumentFormats.OWL_XML;
   }
 
   #parseHeader(root) {
-    if (root.localName !== "Ontology" || root.namespaceURI !== OWL_NAMESPACE) {
+    if (root.local !== "Ontology" || root.uri !== OWL_NAMESPACE) {
       throw new ParserMismatchError(
         "The XML document root is not an OWL/XML Ontology element",
         this.#details(root),
@@ -172,12 +161,16 @@ export class OWLXMLParser {
     this.#validateAttributes(root, ["ontologyIRI", "versionIRI"], {
       allowSchemaLocation: true,
     });
-    const ontologyIri = root.hasAttribute("ontologyIRI")
-      ? this.#resolveAnyUri(root, root.getAttribute("ontologyIRI"))
-      : undefined;
-    const versionIri = root.hasAttribute("versionIRI")
-      ? this.#resolveAnyUri(root, root.getAttribute("versionIRI"))
-      : undefined;
+    const ontologyValue = attributeValue(root, "ontologyIRI");
+    const versionValue = attributeValue(root, "versionIRI");
+    const ontologyIri =
+      ontologyValue === undefined
+        ? undefined
+        : this.#resolveAnyUri(root, ontologyValue);
+    const versionIri =
+      versionValue === undefined
+        ? undefined
+        : this.#resolveAnyUri(root, versionValue);
     if (versionIri && !ontologyIri) {
       this.#syntax("versionIRI requires ontologyIRI", root, {
         attribute: "versionIRI",
@@ -188,39 +181,41 @@ export class OWLXMLParser {
     );
   }
 
-  async #parseChildren(root, phase) {
-    for (const element of this.#children(root)) {
-      const name = element.localName;
-      const next =
-        name === "Prefix"
-          ? 0
-          : name === "Import"
-            ? 1
-            : name === "Annotation"
-              ? 2
-              : 3;
-      if (next < phase)
-        this.#syntax(
-          `OWL/XML element ${name} appears out of ontology sequence`,
-          element,
-          { construct: name },
-        );
-      phase = next;
-      if (name === "Prefix") this.#parsePrefix(element);
-      else if (name === "Import") await this.#parseImport(element);
-      else if (name === "Annotation")
-        this.#transaction.addAnnotation(this.#parseAnnotation(element, 1));
-      else {
-        const axiom = this.#parseAxiom(element);
-        if (
-          this.#configuration.loadAnnotationAxioms ||
-          !ANNOTATION_AXIOM_ELEMENTS.has(name)
-        )
-          this.#transaction.addAxiom(axiom);
-        await this.#cooperate();
-      }
+  async #parseTopLevelElement(element, phase) {
+    this.#requireOwlElement(element);
+    const name = element.local;
+    const next =
+      name === "Prefix"
+        ? 0
+        : name === "Import"
+          ? 1
+          : name === "Annotation"
+            ? 2
+            : 3;
+    if (next < phase)
+      this.#syntax(
+        `OWL/XML element ${name} appears out of ontology sequence`,
+        element,
+        { construct: name },
+      );
+    if (name === "Prefix") {
+      this.#parsePrefix(element);
+    } else if (name === "Import") {
+      // The transaction's loading policy may publish this import before a later
+      // XML error. Let it handle the declaration before advancing the reader.
+      await this.#parseImport(element);
+    } else if (name === "Annotation") {
+      this.#transaction.addAnnotation(this.#parseAnnotation(element, 1));
+    } else {
+      const axiom = this.#parseAxiom(element);
+      if (
+        this.#configuration.loadAnnotationAxioms ||
+        !ANNOTATION_AXIOM_ELEMENTS.has(name)
+      )
+        this.#transaction.addAxiom(axiom);
+      await this.#cooperate();
     }
-    return phase;
+    return next;
   }
 
   #parsePrefix(element) {
@@ -228,12 +223,13 @@ export class OWLXMLParser {
       allowXmlSpecial: false,
     });
     this.#expectChildren(element, 0);
-    if (!element.hasAttribute("name") || !element.hasAttribute("IRI")) {
+    const name = attributeValue(element, "name");
+    const value = attributeValue(element, "IRI");
+    if (name === undefined || value === undefined) {
       this.#syntax("Prefix requires name and IRI attributes", element, {
         construct: "Prefix",
       });
     }
-    const name = element.getAttribute("name");
     if (!isPnPrefix(name)) {
       this.#syntax("Prefix name is not a valid OWL/XML prefix", element, {
         prefixName: name,
@@ -248,7 +244,7 @@ export class OWLXMLParser {
         },
       );
     }
-    const iri = this.#resolveAnyUri(element, element.getAttribute("IRI"));
+    const iri = this.#resolveAnyUri(element, value);
     this.#prefixes.set(name, iri.value);
   }
 
@@ -268,12 +264,12 @@ export class OWLXMLParser {
   }
 
   #parseAxiom(element) {
-    if (!AXIOM_ELEMENTS.has(element.localName)) {
-      this.#syntax(`Unknown OWL/XML axiom ${element.localName}`, element, {
-        construct: element.localName,
+    if (!AXIOM_ELEMENTS.has(element.local)) {
+      this.#syntax(`Unknown OWL/XML axiom ${element.local}`, element, {
+        construct: element.local,
       });
     }
-    switch (element.localName) {
+    switch (element.local) {
       case "Declaration":
         return this.#parseDeclaration(element);
       case "SubClassOf":
@@ -480,8 +476,8 @@ export class OWLXMLParser {
           (operand) => this.#parseAnnotationIri(operand),
         );
       default:
-        this.#syntax(`Unknown OWL/XML axiom ${element.localName}`, element, {
-          construct: element.localName,
+        this.#syntax(`Unknown OWL/XML axiom ${element.local}`, element, {
+          construct: element.local,
         });
     }
   }
@@ -550,9 +546,9 @@ export class OWLXMLParser {
   #parseDisjointUnion(element) {
     const { annotations, operands } = this.#axiomOperands(element);
     this.#requireArity(element, operands, 3, Number.POSITIVE_INFINITY);
-    if (operands[0].localName !== "Class") {
+    if (operands[0].local !== "Class") {
       this.#syntax("DisjointUnion must begin with a named Class", operands[0], {
-        found: operands[0].localName,
+        found: operands[0].local,
       });
     }
     return this.#dataFactory.getOWLDisjointUnionAxiom(
@@ -568,7 +564,7 @@ export class OWLXMLParser {
     const { annotations, operands } = this.#axiomOperands(element);
     this.#requireArity(element, operands, 2, 2);
     const superProperty = this.#parseObjectPropertyExpression(operands[1]);
-    if (operands[0].localName !== "ObjectPropertyChain") {
+    if (operands[0].local !== "ObjectPropertyChain") {
       return this.#dataFactory.getOWLSubObjectPropertyOfAxiom(
         this.#parseObjectPropertyExpression(operands[0]),
         superProperty,
@@ -598,7 +594,7 @@ export class OWLXMLParser {
     const dataProperties = [];
     let readingDataProperties = false;
     for (const operand of operands.slice(1)) {
-      if (operand.localName === "DataProperty") {
+      if (operand.local === "DataProperty") {
         readingDataProperties = true;
         dataProperties.push(this.#parseDataPropertyExpression(operand));
       } else if (!readingDataProperties) {
@@ -607,7 +603,7 @@ export class OWLXMLParser {
         this.#syntax(
           "HasKey object properties must precede all data properties",
           operand,
-          { found: operand.localName },
+          { found: operand.local },
         );
       }
     }
@@ -660,42 +656,38 @@ export class OWLXMLParser {
   }
 
   #requireDatatype(element) {
-    if (element.localName !== "Datatype") {
-      this.#syntax(
-        `Expected a Datatype but found ${element.localName}`,
-        element,
-        {
-          found: element.localName,
-        },
-      );
+    if (element.local !== "Datatype") {
+      this.#syntax(`Expected a Datatype but found ${element.local}`, element, {
+        found: element.local,
+      });
     }
     return this.#parseEntity(element);
   }
 
   #requireAnnotationProperty(element) {
-    if (element.localName !== "AnnotationProperty") {
+    if (element.local !== "AnnotationProperty") {
       this.#syntax(
-        `Expected an AnnotationProperty but found ${element.localName}`,
+        `Expected an AnnotationProperty but found ${element.local}`,
         element,
-        { found: element.localName },
+        { found: element.local },
       );
     }
     return this.#parseEntity(element);
   }
 
   #parseAnnotationSubject(element) {
-    if (element.localName === "AnonymousIndividual") {
+    if (element.local === "AnonymousIndividual") {
       return this.#parseAnonymousIndividual(element);
     }
     return this.#parseAnnotationIri(element);
   }
 
   #parseAnnotationIri(element) {
-    if (element.localName === "IRI") {
+    if (element.local === "IRI") {
       this.#validateAttributes(element, []);
       return this.#resolveAnyUri(element, this.#simpleText(element).trim());
     }
-    if (element.localName === "AbbreviatedIRI") {
+    if (element.local === "AbbreviatedIRI") {
       this.#validateAttributes(element, []);
       return this.#expandAbbreviatedIri(
         element,
@@ -703,22 +695,22 @@ export class OWLXMLParser {
       );
     }
     this.#syntax(
-      `Expected IRI or AbbreviatedIRI but found ${element.localName}`,
+      `Expected IRI or AbbreviatedIRI but found ${element.local}`,
       element,
-      { found: element.localName },
+      { found: element.local },
     );
   }
 
   #parseClassExpression(element, depth) {
     this.#checkExpressionDepth(element, depth);
-    if (!CLASS_EXPRESSION_ELEMENTS.has(element.localName)) {
+    if (!CLASS_EXPRESSION_ELEMENTS.has(element.local)) {
       this.#syntax(
-        `Expected a class expression but found ${element.localName}`,
+        `Expected a class expression but found ${element.local}`,
         element,
-        { found: element.localName },
+        { found: element.local },
       );
     }
-    switch (element.localName) {
+    switch (element.local) {
       case "Class":
         return this.#parseEntity(element);
       case "ObjectIntersectionOf":
@@ -759,7 +751,7 @@ export class OWLXMLParser {
               (child) =>
                 this.#individualEnumerationPolicy
                   .includesAnonymousOwlXmlOperands ||
-                child.localName !== "AnonymousIndividual",
+                child.local !== "AnonymousIndividual",
             )
             .map((child) => this.#parseIndividual(child)),
         );
@@ -916,9 +908,9 @@ export class OWLXMLParser {
       Number.POSITIVE_INFINITY,
     );
     const filler = children.at(-1);
-    if (!DATA_RANGE_ELEMENTS.has(filler.localName)) {
-      this.#syntax(`${element.localName} must end with a data range`, filler, {
-        construct: element.localName,
+    if (!DATA_RANGE_ELEMENTS.has(filler.local)) {
+      this.#syntax(`${element.local} must end with a data range`, filler, {
+        construct: element.local,
       });
     }
     return this.#dataFactory[constructor](
@@ -943,12 +935,13 @@ export class OWLXMLParser {
   }
 
   #parseCardinality(element) {
-    if (!element.hasAttribute("cardinality")) {
-      this.#syntax(`${element.localName} requires cardinality`, element, {
+    const value = attributeValue(element, "cardinality");
+    if (value === undefined) {
+      this.#syntax(`${element.local} requires cardinality`, element, {
         attribute: "cardinality",
       });
     }
-    const lexical = element.getAttribute("cardinality").trim();
+    const lexical = value.trim();
     if (!/^\+?\d+$/u.test(lexical)) {
       this.#syntax("Cardinality must be a non-negative integer", element, {
         cardinality: lexical,
@@ -958,14 +951,14 @@ export class OWLXMLParser {
   }
 
   #parseObjectPropertyExpression(element) {
-    if (element.localName === "ObjectProperty") {
+    if (element.local === "ObjectProperty") {
       return this.#parseEntity(element);
     }
-    if (element.localName !== "ObjectInverseOf") {
+    if (element.local !== "ObjectInverseOf") {
       this.#syntax(
-        `Expected an object property expression but found ${element.localName}`,
+        `Expected an object property expression but found ${element.local}`,
         element,
-        { found: element.localName },
+        { found: element.local },
       );
     }
     this.#validateAttributes(element, []);
@@ -975,12 +968,12 @@ export class OWLXMLParser {
       1,
       1,
     );
-    if (property.localName !== "ObjectProperty") {
+    if (property.local !== "ObjectProperty") {
       this.#syntax(
         "ObjectInverseOf requires a named ObjectProperty",
         property,
         {
-          found: property.localName,
+          found: property.local,
         },
       );
     }
@@ -988,44 +981,40 @@ export class OWLXMLParser {
   }
 
   #parseDataPropertyExpression(element) {
-    if (element.localName !== "DataProperty") {
+    if (element.local !== "DataProperty") {
       this.#syntax(
-        `Expected a data property but found ${element.localName}`,
+        `Expected a data property but found ${element.local}`,
         element,
-        { found: element.localName },
+        { found: element.local },
       );
     }
     return this.#parseEntity(element);
   }
 
   #parseIndividual(element) {
-    if (element.localName === "NamedIndividual") {
+    if (element.local === "NamedIndividual") {
       return this.#parseEntity(element);
     }
-    if (element.localName === "AnonymousIndividual") {
+    if (element.local === "AnonymousIndividual") {
       return this.#parseAnonymousIndividual(element);
     }
-    this.#syntax(
-      `Expected an individual but found ${element.localName}`,
-      element,
-      {
-        found: element.localName,
-      },
-    );
+    this.#syntax(`Expected an individual but found ${element.local}`, element, {
+      found: element.local,
+    });
   }
 
   #parseDataRange(element, depth) {
     this.#checkExpressionDepth(element, depth);
-    if (!DATA_RANGE_ELEMENTS.has(element.localName)) {
+    if (!DATA_RANGE_ELEMENTS.has(element.local)) {
       this.#syntax(
-        `Expected a data range but found ${element.localName}`,
+        `Expected a data range but found ${element.local}`,
         element,
         {
-          found: element.localName,
+          found: element.local,
         },
       );
     }
-    switch (element.localName) {
+    switch (element.local) {
       case "Datatype":
         return this.#parseEntity(element);
       case "DataIntersectionOf":
@@ -1068,12 +1057,12 @@ export class OWLXMLParser {
           2,
           Number.POSITIVE_INFINITY,
         );
-        if (children[0].localName !== "Datatype") {
+        if (children[0].local !== "Datatype") {
           this.#syntax(
             "DatatypeRestriction must begin with a Datatype",
             children[0],
             {
-              found: children[0].localName,
+              found: children[0].local,
             },
           );
         }
@@ -1099,17 +1088,18 @@ export class OWLXMLParser {
   }
 
   #parseFacetRestriction(element) {
-    if (element.localName !== "FacetRestriction") {
+    if (element.local !== "FacetRestriction") {
       this.#syntax(
-        `Expected FacetRestriction but found ${element.localName}`,
+        `Expected FacetRestriction but found ${element.local}`,
         element,
         {
-          found: element.localName,
+          found: element.local,
         },
       );
     }
     this.#validateAttributes(element, ["facet"]);
-    if (!element.hasAttribute("facet")) {
+    const facet = attributeValue(element, "facet");
+    if (facet === undefined) {
       this.#syntax("FacetRestriction requires facet", element, {
         attribute: "facet",
       });
@@ -1121,32 +1111,28 @@ export class OWLXMLParser {
       1,
     );
     return this.#dataFactory.getOWLFacetRestriction(
-      this.#resolveAnyUri(element, element.getAttribute("facet")),
+      this.#resolveAnyUri(element, facet),
       this.#requireLiteral(literal),
     );
   }
 
   #requireLiteral(element) {
-    if (element.localName !== "Literal") {
-      this.#syntax(
-        `Expected a Literal but found ${element.localName}`,
-        element,
-        {
-          found: element.localName,
-        },
-      );
+    if (element.local !== "Literal") {
+      this.#syntax(`Expected a Literal but found ${element.local}`, element, {
+        found: element.local,
+      });
     }
     return this.#parseLiteral(element);
   }
 
   #parseEntity(element) {
-    const constructor = ENTITY_CONSTRUCTORS[element.localName];
+    const constructor = ENTITY_CONSTRUCTORS[element.local];
     if (!constructor) {
       this.#syntax(
-        `Expected an OWL entity but found ${element.localName}`,
+        `Expected an OWL entity but found ${element.local}`,
         element,
         {
-          found: element.localName,
+          found: element.local,
         },
       );
     }
@@ -1156,21 +1142,18 @@ export class OWLXMLParser {
   }
 
   #entityIri(element) {
-    const hasIri = element.hasAttribute("IRI");
-    const hasAbbreviatedIri = element.hasAttribute("abbreviatedIRI");
-    if (hasIri === hasAbbreviatedIri) {
+    const iri = attributeValue(element, "IRI");
+    const abbreviatedIri = attributeValue(element, "abbreviatedIRI");
+    if ((iri === undefined) === (abbreviatedIri === undefined)) {
       this.#syntax(
-        `${element.localName} requires exactly one of IRI or abbreviatedIRI`,
+        `${element.local} requires exactly one of IRI or abbreviatedIRI`,
         element,
-        { construct: element.localName },
+        { construct: element.local },
       );
     }
-    return hasIri
-      ? this.#resolveAnyUri(element, element.getAttribute("IRI"))
-      : this.#expandAbbreviatedIri(
-          element,
-          element.getAttribute("abbreviatedIRI"),
-        );
+    return iri === undefined
+      ? this.#expandAbbreviatedIri(element, abbreviatedIri)
+      : this.#resolveAnyUri(element, iri);
   }
 
   #parseAnnotation(element, depth) {
@@ -1188,13 +1171,13 @@ export class OWLXMLParser {
     const children = this.#children(element);
     const annotations = [];
     let offset = 0;
-    while (children[offset]?.localName === "Annotation") {
+    while (children[offset]?.local === "Annotation") {
       annotations.push(this.#parseAnnotation(children[offset], depth + 1));
       offset += 1;
     }
     if (
       children.length - offset !== 2 ||
-      children[offset].localName !== "AnnotationProperty"
+      children[offset].local !== "AnnotationProperty"
     ) {
       this.#syntax(
         "Annotation requires an annotation property and one annotation value",
@@ -1208,7 +1191,7 @@ export class OWLXMLParser {
   }
 
   #parseAnnotationValue(element) {
-    switch (element.localName) {
+    switch (element.local) {
       case "IRI":
         this.#validateAttributes(element, []);
         return this.#resolveAnyUri(element, this.#simpleText(element).trim());
@@ -1224,9 +1207,9 @@ export class OWLXMLParser {
         return this.#parseLiteral(element);
       default:
         this.#syntax(
-          `Expected an annotation value but found ${element.localName}`,
+          `Expected an annotation value but found ${element.local}`,
           element,
-          { found: element.localName },
+          { found: element.local },
         );
     }
   }
@@ -1235,7 +1218,7 @@ export class OWLXMLParser {
     this.#validateAttributes(element, ["datatypeIRI"]);
     const lexicalForm = this.#simpleText(element);
     const language = this.#effectiveXmlLanguage(element);
-    const hasDatatype = element.hasAttribute("datatypeIRI");
+    const datatype = attributeValue(element, "datatypeIRI");
     // The OWL 2 XML Serialization schema extends xsd:string with both a
     // datatypeIRI attribute and the xml:specialAttrs group that carries
     // xml:lang, and states no prohibition on their combination. Only a datatype
@@ -1245,9 +1228,8 @@ export class OWLXMLParser {
     // that way.
     if (
       language &&
-      hasDatatype &&
-      this.#resolveAnyUri(element, element.getAttribute("datatypeIRI"))
-        .value !== RDF_PLAIN_LITERAL
+      datatype !== undefined &&
+      this.#resolveAnyUri(element, datatype).value !== RDF_PLAIN_LITERAL
     ) {
       this.#syntax(
         "OWL/XML literals cannot specify a language tag with a datatype other than rdf:PlainLiteral",
@@ -1262,10 +1244,10 @@ export class OWLXMLParser {
     }
     // A language tag survives an explicit rdf:PlainLiteral datatype: the tag is
     // the part that carries meaning, and dropping it would lose the language.
-    if (hasDatatype && !language) {
+    if (datatype !== undefined && !language) {
       return this.#dataFactory.getOWLLiteral(
         lexicalForm,
-        this.#resolveAnyUri(element, element.getAttribute("datatypeIRI")),
+        this.#resolveAnyUri(element, datatype),
       );
     }
     return this.#dataFactory.getOWLLiteral(lexicalForm, language || undefined);
@@ -1274,10 +1256,10 @@ export class OWLXMLParser {
   #parseAnonymousIndividual(element) {
     this.#validateAttributes(element, ["nodeID"]);
     this.#expectChildren(element, 0);
-    const nodeId = element.getAttribute("nodeID");
-    if (!element.hasAttribute("nodeID") || !isNcName(nodeId)) {
+    const nodeId = attributeValue(element, "nodeID");
+    if (nodeId === undefined || !isNcName(nodeId)) {
       this.#syntax("AnonymousIndividual requires a valid nodeID", element, {
-        nodeID: nodeId,
+        nodeID: nodeId ?? null,
       });
     }
     const canonicalNodeId = `_:${nodeId}`;
@@ -1305,7 +1287,7 @@ export class OWLXMLParser {
   #leadingAnnotations(children) {
     const annotations = [];
     let offset = 0;
-    while (children[offset]?.localName === "Annotation") {
+    while (children[offset]?.local === "Annotation") {
       annotations.push(this.#parseAnnotation(children[offset], 1));
       offset += 1;
     }
@@ -1314,42 +1296,47 @@ export class OWLXMLParser {
 
   #children(element) {
     const children = [];
-    for (const child of element.childNodes) {
-      if (child.nodeType === 1) {
-        if (child.namespaceURI !== OWL_NAMESPACE) {
-          this.#syntax(
-            `Element ${child.nodeName} is not in the OWL namespace`,
-            child,
-            { construct: child.localName || child.nodeName },
-          );
-        }
+    for (const child of element.children) {
+      if (child.kind === "element") {
+        this.#requireOwlElement(child);
         children.push(child);
-      } else if (
-        (child.nodeType === 3 || child.nodeType === 4) &&
-        child.nodeValue.trim().length > 0
-      ) {
-        this.#syntax(
-          `Unexpected character data inside ${element.localName}`,
-          element,
-          { construct: element.localName },
-        );
+      } else if (child.kind === "text") {
+        this.#rejectCharacterData(element, child);
       }
     }
     return children;
   }
 
+  #requireOwlElement(element) {
+    if (element.uri !== OWL_NAMESPACE) {
+      this.#syntax(
+        `Element ${element.name} is not in the OWL namespace`,
+        element,
+        { construct: element.local },
+      );
+    }
+  }
+
+  #rejectCharacterData(element, text) {
+    if (text.data.trim().length > 0) {
+      this.#syntax(
+        `Unexpected character data inside ${element.local}`,
+        element,
+        { construct: element.local },
+      );
+    }
+  }
+
   #simpleText(element) {
     let value = "";
-    for (const child of element.childNodes) {
-      if (child.nodeType === 1) {
-        this.#syntax(
-          `${element.localName} cannot contain child elements`,
-          child,
-          { construct: element.localName },
-        );
+    for (const child of element.children) {
+      if (child.kind === "element") {
+        this.#syntax(`${element.local} cannot contain child elements`, child, {
+          construct: element.local,
+        });
       }
-      if (child.nodeType === 3 || child.nodeType === 4) {
-        value += child.nodeValue;
+      if (child.kind === "text") {
+        value += child.data;
       }
     }
     return value;
@@ -1359,7 +1346,7 @@ export class OWLXMLParser {
     const children = this.#children(element);
     if (children.length !== expected) {
       this.#syntax(
-        `${element.localName} requires ${expected} child elements`,
+        `${element.local} requires ${expected} child elements`,
         element,
         { actual: children.length, expected },
       );
@@ -1376,7 +1363,7 @@ export class OWLXMLParser {
             ? `at least ${minimum}`
             : `${minimum} to ${maximum}`;
       this.#syntax(
-        `${element.localName} requires ${expected} child elements`,
+        `${element.local} requires ${expected} child elements`,
         element,
         {
           actual: children.length,
@@ -1471,17 +1458,15 @@ export class OWLXMLParser {
   #effectiveBaseIri(element) {
     const ancestors = [];
     let current = element;
-    while (current?.nodeType === 1) {
+    while (current) {
       ancestors.push(current);
-      current = current.parentNode;
+      current = current.parent;
     }
     ancestors.reverse();
     let base = this.#source.getDocumentIRI()?.value;
     for (const ancestor of ancestors) {
-      if (!ancestor.hasAttributeNS(XML_NAMESPACE, "base")) {
-        continue;
-      }
-      const declared = ancestor.getAttributeNS(XML_NAMESPACE, "base");
+      const declared = attributeValue(ancestor, "base", XML_NAMESPACE);
+      if (declared === undefined) continue;
       if (isAbsoluteIri(declared)) {
         base = declared;
       } else if (base) {
@@ -1513,11 +1498,10 @@ export class OWLXMLParser {
 
   #effectiveXmlLanguage(element) {
     let current = element;
-    while (current?.nodeType === 1) {
-      if (current.hasAttributeNS(XML_NAMESPACE, "lang")) {
-        return current.getAttributeNS(XML_NAMESPACE, "lang").toLowerCase();
-      }
-      current = current.parentNode;
+    while (current) {
+      const language = attributeValue(current, "lang", XML_NAMESPACE);
+      if (language !== undefined) return language.toLowerCase();
+      current = current.parent;
     }
     return "";
   }
@@ -1530,69 +1514,34 @@ export class OWLXMLParser {
     if (!this.#owlSyntaxPolicy.rejectsUndeclaredOwlXmlAttributes) return;
     const allowed = new Set(allowedNames);
     for (const attribute of element.attributes) {
-      if (attribute.namespaceURI === XMLNS_NAMESPACE) {
-        continue;
-      }
-      if (attribute.namespaceURI === XML_NAMESPACE) {
+      if (attribute.uri === XML_NAMESPACE) {
         if (
           allowXmlSpecial &&
-          ["base", "lang", "space"].includes(attribute.localName)
+          ["base", "lang", "space"].includes(attribute.local)
         ) {
           continue;
         }
         this.#syntax(
-          `XML attribute ${attribute.nodeName} is not allowed on ${element.localName}`,
+          `XML attribute ${attribute.name} is not allowed on ${element.local}`,
           element,
-          { attribute: attribute.nodeName },
+          { attribute: attribute.name },
         );
       }
       if (
         allowSchemaLocation &&
-        attribute.namespaceURI === XSI_NAMESPACE &&
+        attribute.uri === XSI_NAMESPACE &&
         ["schemaLocation", "noNamespaceSchemaLocation"].includes(
-          attribute.localName,
+          attribute.local,
         )
       ) {
         continue;
       }
-      if (
-        attribute.namespaceURI ||
-        !allowed.has(attribute.localName || attribute.name)
-      ) {
+      if (attribute.uri || !allowed.has(attribute.local)) {
         this.#syntax(
-          `Attribute ${attribute.nodeName} is not allowed on ${element.localName}`,
+          `Attribute ${attribute.name} is not allowed on ${element.local}`,
           element,
-          { attribute: attribute.nodeName },
+          { attribute: attribute.name },
         );
-      }
-    }
-  }
-
-  async #validateXmlTree(document) {
-    const root = document.documentElement;
-    const stack = root ? [{ depth: 1, node: root }] : [];
-    let visited = 0;
-    while (stack.length > 0) {
-      const { depth, node } = stack.pop();
-      if (depth > this.#configuration.maxXmlNestingDepth) {
-        throw new ResourceLimitError(
-          "The XML element nesting depth limit was exceeded",
-          this.#details(node, {
-            limit: this.#configuration.maxXmlNestingDepth,
-            observed: depth,
-            resource: "maxXmlNestingDepth",
-          }),
-        );
-      }
-      for (let index = node.childNodes.length - 1; index >= 0; index -= 1) {
-        const child = node.childNodes[index];
-        if (child.nodeType === 1) {
-          stack.push({ depth: depth + 1, node: child });
-        }
-      }
-      visited += 1;
-      if (visited % 512 === 0) {
-        await this.#cooperate();
       }
     }
   }
@@ -1639,18 +1588,7 @@ export class OWLXMLParser {
     if (!this.#configuration.sourceLocations) {
       return details;
     }
-    let line = node?.lineNumber;
-    let column = node?.columnNumber;
-    if (this.#fragment && Number.isSafeInteger(line)) {
-      const root = node === this.#fragment.document.documentElement;
-      const origin = root ? { line: 1, column: 1 } : this.#fragment.origin;
-      const location = root ? this.#rootLocation : this.#fragment.location;
-      if (location && origin) {
-        if (line === origin.line && Number.isSafeInteger(column))
-          column += location.column - origin.column;
-        line += location.line - origin.line;
-      }
-    }
+    const { line, column } = node;
     return {
       ...(Number.isSafeInteger(column) ? { column } : {}),
       ...(Number.isSafeInteger(line) ? { line } : {}),
