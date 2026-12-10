@@ -2,7 +2,10 @@ import { IRI, OWLManager, OWLDocumentFormats } from "../index.js";
 import { OWLDocumentFormat } from "../model/owlDocumentFormat.js";
 import { OWLParserRegistry } from "../internal/parsing/parserRegistry.js";
 import { functionalSyntaxParserDescriptor } from "../internal/parsing/functional/descriptor.js";
-import { streamTextSource } from "../internal/parsing/streamByteReader.js";
+import {
+  decodeStreamText,
+  streamTextSource,
+} from "../internal/parsing/streamByteReader.js";
 import {
   StreamDocumentSource,
   ParserMismatchError,
@@ -20,6 +23,46 @@ test("an empty byte source observes a cancellation before its first read", () =>
   expect(() => source.openBytes(AbortSignal.abort(reason)).next()).toThrow(
     reason,
   );
+});
+
+test("hands off the recovered UTF-8 prefix and terminal fault before closing the producer", async () => {
+  const controller = new AbortController();
+  const failure = new Error("invalid UTF-8");
+  const bytes = new TextEncoder().encode("A🐈tail");
+  let producerSignal;
+  let closed = false;
+  const source = new StreamDocumentSource(function* (signal) {
+    producerSignal = signal;
+    try {
+      yield bytes.subarray(0, 3);
+      yield Uint8Array.from([...bytes.subarray(3), 0xff]);
+      throw new Error("decoder read after finding invalid UTF-8");
+    } finally {
+      closed = true;
+    }
+  });
+  const decoded = decodeStreamText(
+    source,
+    { maxInputBytes: Infinity, timeoutMs: Infinity },
+    controller.signal,
+    () => failure,
+    { yieldTerminalError: true },
+  );
+  try {
+    await expect(decoded.next()).resolves.toEqual({ value: "A", done: false });
+    const terminal = await decoded.next();
+    expect(terminal).toEqual({
+      value: { text: "🐈tail", failure: { cause: failure } },
+      done: false,
+    });
+    expect(terminal.value.failure.cause).toBe(failure);
+    expect(closed).toBe(false);
+  } finally {
+    controller.abort(failure);
+    await decoded.return();
+  }
+  expect(producerSignal.reason).toBe(failure);
+  expect(closed).toBe(true);
 });
 
 test("buffered UTF-8 documents snapshot only the supplied view and replay independent chunks", async () => {

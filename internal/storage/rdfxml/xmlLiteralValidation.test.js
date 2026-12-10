@@ -106,6 +106,37 @@ test.each([
   );
 });
 
+test.each([
+  ["r", "r", "", "", { line: 1, column: 1, offset: 0 }],
+  [
+    "child",
+    "other",
+    "<r>&before;\n  ",
+    "</r>",
+    { line: 2, column: 3, offset: "<r>é😀\n  ".length },
+  ],
+])(
+  "reports the earlier duplicate attribute on %s after DTD preparation",
+  (name, declaration, prefix, suffix, position) => {
+    const lexical =
+      `<!DOCTYPE r [<!ENTITY before "é😀"><!ATTLIST ${declaration} y CDATA #IMPLIED>]>` +
+      prefix +
+      `<${name} x="1" x="2" y="&unfinished"/>` +
+      suffix;
+    expect(() => writeEmbeddedLiteral(lexical)).toThrow(
+      expect.objectContaining({
+        code: "ONTOLOGY_STORAGE_FAILED",
+        message: "XML literal is not self contained",
+        cause: expect.objectContaining({
+          code: "XML_PARSE_ERROR",
+          parserMessage: "Duplicate attribute: x",
+          ...position,
+        }),
+      }),
+    );
+  },
+);
+
 test("preserves Java's scoped XML literal rendering in the surrounding default namespace", () => {
   const lexical = '<p:r xmlns:p="urn:p">a&amp;b</p:r>';
   expect(() =>

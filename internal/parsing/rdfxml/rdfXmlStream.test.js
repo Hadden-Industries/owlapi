@@ -779,6 +779,111 @@ test("reports a provider closing during a valid RDF/XML write as a stream failur
   });
 });
 
+test.each([
+  ["string", (text) => new StringDocumentSource(text)],
+  [
+    "byte stream",
+    (text) => streamSource(text, new TextEncoder().encode(text).length),
+  ],
+])(
+  "retains a known XML mismatch when a %s writer silently destroys itself",
+  async (_label, open) => {
+    const prefix = `<r:RDF xmlns:r="${rdf}">`;
+    let written;
+    let writer;
+    class SilentWriter extends Transform {
+      constructor() {
+        super({ emitClose: false });
+        writer = this;
+      }
+
+      _transform(chunk) {
+        written = String(chunk);
+        this.destroy();
+      }
+    }
+    const adapter = new RdfXmlSyntaxAdapter({
+      loadImplementation: () => ({ RdfXmlParser: SilentWriter }),
+    });
+    const failure = await adapter
+      .parse(open(prefix + "</wrong>"), { timeoutMs: 200 })
+      .catch((cause) => cause);
+    expect(written).toBe(prefix);
+    expect(writer.destroyed).toBe(true);
+    expect(failure).toMatchObject({
+      code: "XML_PARSE_ERROR",
+      parserMessage: "The XML closing tag does not match its open element",
+      offset: prefix.length,
+    });
+  },
+);
+
+test.each([false, true])(
+  "preserves an independently queued writer abort with the XML fault in a separate chunk: %s",
+  async (split) => {
+    const prefix = `<r:RDF xmlns:r="${rdf}">`;
+    const reason = new DOMException(
+      "Provider stopped independently",
+      "AbortError",
+    );
+    const encoder = new TextEncoder();
+    let written;
+    class IndependentWriter extends Transform {
+      _transform(chunk) {
+        written = String(chunk);
+        queueMicrotask(() => this.destroy(reason));
+      }
+    }
+    const adapter = new RdfXmlSyntaxAdapter({
+      loadImplementation: () => ({ RdfXmlParser: IndependentWriter }),
+    });
+    const chunks = (split ? [prefix, "</wrong>"] : [prefix + "</wrong>"]).map(
+      (text) => encoder.encode(text),
+    );
+    const failure = await adapter
+      .parse(new StreamDocumentSource(() => chunks), { timeoutMs: 200 })
+      .catch((cause) => cause);
+    expect(written).toBe(prefix);
+    expect(failure).toBe(reason);
+  },
+);
+
+test("delivers a known UTF-8 fault while the writer awaits producer cancellation", async () => {
+  const prefix = `<r:RDF xmlns:r="${rdf}">`;
+  const bytes = Uint8Array.from([...new TextEncoder().encode(prefix), 0xff]);
+  let producerSignal;
+  let written;
+  let acknowledged = false;
+  class CancellationAwareWriter extends Transform {
+    _transform(chunk, encoding, callback) {
+      written = String(chunk);
+      const acknowledge = () => {
+        acknowledged = true;
+        callback();
+      };
+      if (producerSignal.aborted) acknowledge();
+      else
+        producerSignal.addEventListener("abort", acknowledge, { once: true });
+    }
+  }
+  const adapter = new RdfXmlSyntaxAdapter({
+    loadImplementation: () => ({ RdfXmlParser: CancellationAwareWriter }),
+  });
+  const source = new StreamDocumentSource((signal) => {
+    producerSignal = signal;
+    return [bytes];
+  });
+  const failure = await adapter
+    .parse(source, { timeoutMs: 200 })
+    .catch((cause) => cause);
+  expect(written).toBe(prefix);
+  expect(acknowledged).toBe(true);
+  expect(failure).toMatchObject({
+    code: "XML_PARSE_ERROR",
+    message: "The RDF/XML source is not valid UTF-8",
+  });
+});
+
 test("keeps an unvalidated reference out of the injected parser's verified prefix", async () => {
   const first = `<r:RDF xmlns:r="${rdf}">&bad\u0001`;
   const adapter = new RdfXmlSyntaxAdapter({

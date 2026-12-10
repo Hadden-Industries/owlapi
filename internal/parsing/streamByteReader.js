@@ -195,15 +195,20 @@ function recoverUtf8Prefix(previous, consumed, bytes) {
 /** Decode UTF-8 while retaining at most the decoder's incomplete-byte carry.
  * Streaming XML can request the valid prefix before a fatal byte error so
  * parser effects do not depend on where the producer divided valid bytes.
+ * With yieldTerminalError, that prefix and its failure are delivered together
+ * before the producer closes, so a consumer can stop a pending write.
  */
 export async function* decodeUtf8Chunks(
   chunks,
   invalidEncoding,
-  { yieldValidPrefixOnError = false } = {},
+  { yieldValidPrefixOnError = false, yieldTerminalError = false } = {},
 ) {
   const decoder = new TextDecoder("utf-8", { fatal: true });
   const streaming = { stream: true };
-  const previous = yieldValidPrefixOnError ? new Uint8Array(3) : undefined;
+  const previous =
+    yieldValidPrefixOnError || yieldTerminalError
+      ? new Uint8Array(3)
+      : undefined;
   let previousLength = 0;
   let consumed = 0;
   for await (const bytes of chunks) {
@@ -217,6 +222,15 @@ export async function* decodeUtf8Chunks(
           consumed,
           bytes,
         );
+        if (yieldTerminalError) {
+          yield {
+            text: validPrefix,
+            failure: {
+              cause: invalidEncoding ? invalidEncoding(cause) : cause,
+            },
+          };
+          return;
+        }
         if (validPrefix) yield validPrefix;
       }
       throw invalidEncoding ? invalidEncoding(cause) : cause;
@@ -237,7 +251,10 @@ export async function* decodeUtf8Chunks(
   try {
     tail = decoder.decode();
   } catch (cause) {
-    throw invalidEncoding ? invalidEncoding(cause) : cause;
+    const failure = invalidEncoding ? invalidEncoding(cause) : cause;
+    if (!yieldTerminalError) throw failure;
+    yield { text: "", failure: { cause: failure } };
+    return;
   }
   if (tail) yield tail;
 }

@@ -718,6 +718,7 @@ const expandDocumentEntities = (
   }
 
   let chunkStart = 0;
+  let tagStart = 0;
   let insideTag = attributeQuote !== undefined;
   let quote = attributeQuote;
   const markers = /[<&>"\x27]/gu;
@@ -751,12 +752,14 @@ const expandDocumentEntities = (
     }
     const character = text[offset];
     if (!insideTag && character === "<") {
+      if (deferMalformedAttribute)
+        tagStart = outputLength + offset - chunkStart;
       if (hasDtdAttributes) {
         const tag = readDtdAttributeTag(text, offset, declarations);
         if (tag) {
           append(text.slice(chunkStart, offset));
           const fault = appendDtdTag(tag);
-          if (fault) return fault;
+          if (fault) return { ...fault, tagStart };
           offset = tag.end;
           chunkStart = offset;
           continue;
@@ -802,6 +805,7 @@ const expandDocumentEntities = (
         });
         if (!deferMalformedAttribute) throw error;
         return {
+          tagStart,
           malformedOpen: {
             kind: "openPrefix",
             text: output.join("") + pendingSeparator + "&" + quote,
@@ -915,8 +919,8 @@ export const createXmlEntityPreparation = (
     counters.unparsedEntities,
   );
   let preparedBytes = precedingBytes;
-  // Stream callers may return a terminal prefix to the XML reader, which
-  // owns tag validation and has already seen the surrounding document.
+  // Reader callers may defer a malformed attribute, preserving the prepared
+  // document prefix and the bounded start tag for the reader's earlier checks.
   const prepare = (
     text,
     position = new XmlPosition(),
@@ -938,7 +942,14 @@ export const createXmlEntityPreparation = (
           deferMalformedAttribute,
         },
       );
-      if (prepared.malformedOpen) return prepared.malformedOpen;
+      if (prepared.malformedOpen) {
+        const { malformedOpen, tagStart } = prepared;
+        return {
+          ...malformedOpen,
+          prefix: malformedOpen.text.slice(0, tagStart),
+          text: malformedOpen.text.slice(tagStart),
+        };
+      }
       preparedBytes = prepared.outputBytes;
       return prepared.text;
     } finally {
@@ -954,12 +965,14 @@ export const createXmlEntityPreparation = (
   return { prepare, longestEntityName };
 };
 
-export const prepareXml = (text, configuration = {}) => {
+export const prepareXml = (text, configuration = {}, options) => {
   const doctype = findDoctype(text);
   const { prepare } = createXmlEntityPreparation(doctype?.text, configuration);
-  if (!doctype) return prepare(text);
+  if (!doctype) return prepare(text, undefined, options);
   const preservedLines = doctype.text.replace(/[^\r\n]/gu, "");
   return prepare(
     `${text.slice(0, doctype.start)}${preservedLines}${text.slice(doctype.end)}`,
+    undefined,
+    options,
   );
 };

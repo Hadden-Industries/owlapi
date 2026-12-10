@@ -585,11 +585,14 @@ export class XmlEventReader {
   }
 }
 
-/** Read one complete prepared XML value, translating only reader syntax faults. */
-export function readPreparedXml(text, handler, options) {
+/** Read prepared XML, including an optional terminal start-tag diagnostic. */
+export function readPreparedXml(prepared, handler, options) {
   const reader = new XmlEventReader(handler, options);
   try {
-    reader.write(text);
+    if (typeof prepared !== "string" && prepared?.kind === "openPrefix") {
+      reader.write(prepared.prefix);
+      reader.writeToken(prepared);
+    } else reader.write(prepared);
     reader.end();
   } catch (cause) {
     if (cause instanceof XmlReadError)

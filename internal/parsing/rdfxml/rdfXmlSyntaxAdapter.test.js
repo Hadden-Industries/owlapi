@@ -6,6 +6,7 @@ import {
 } from "../../../index.js";
 import { rdfDataFactory } from "../../rdfjs/environment.js";
 
+import { RdfXmlParser } from "./rdfXmlParser.js";
 import { RdfXmlSyntaxAdapter } from "./rdfXmlSyntaxAdapter.js";
 
 const RDF_NAMESPACE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
@@ -21,6 +22,67 @@ const rdfDocument = (body = "") => `
 `;
 
 describe("RdfXmlSyntaxAdapter replacement boundary", () => {
+  it("accepts a real subclass of the bundled RDF/XML parser", async () => {
+    let constructed = 0;
+    class TracingParser extends RdfXmlParser {
+      constructor(options) {
+        super(options);
+        constructed++;
+      }
+    }
+    const adapter = new RdfXmlSyntaxAdapter({
+      loadImplementation: () => ({ RdfXmlParser: TracingParser }),
+    });
+    const source = new StringDocumentSource(
+      rdfDocument(
+        '<rdf:Description rdf:about="urn:test:s"><ex:p>value</ex:p></rdf:Description>',
+      ),
+    );
+    const dataset = await adapter.parse(
+      source,
+      configuration({ timeoutMs: 200 }),
+    );
+    expect(constructed).toBe(1);
+    expect(
+      [...dataset].map(({ subject, predicate, object }) => [
+        subject.value,
+        predicate.value,
+        object.value,
+      ]),
+    ).toEqual([["urn:test:s", "urn:test:p", "value"]]);
+  });
+
+  it.each([1, 16_384])(
+    "finishes initially corked RDF/XML with a high water mark of %i",
+    async (writableHighWaterMark) => {
+      let writer;
+      const chunks = [];
+      class CorkedParser extends Transform {
+        constructor() {
+          super({ writableHighWaterMark });
+          this.cork();
+          writer = this;
+        }
+
+        _transform(chunk, encoding, callback) {
+          chunks.push(String(chunk));
+          callback();
+        }
+      }
+      const adapter = new RdfXmlSyntaxAdapter({
+        loadImplementation: () => ({ RdfXmlParser: CorkedParser }),
+      });
+      const source = new StringDocumentSource(rdfDocument());
+      const dataset = await adapter.parse(
+        source,
+        configuration({ timeoutMs: 200 }),
+      );
+      expect(chunks.join("")).toBe(source.getText());
+      expect(writer.writableFinished).toBe(true);
+      expect(dataset.size).toBe(0);
+    },
+  );
+
   it("loads the implementation lazily and normalizes foreign quads", async () => {
     const chunks = [];
     const parserOptions = [];

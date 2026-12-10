@@ -341,15 +341,22 @@ export class RdfXmlSyntaxAdapter {
         "The RDF/XML implementation must export RdfXmlParser",
       );
     }
-    // A caller can explicitly select the bundled parser. Keep it on the
-    // token path. Check for its own method without calling a foreign getter.
-    const foreign =
-      this.#loadImplementation !== defaultImplementationLoader &&
-      (typeof Object.getOwnPropertyDescriptor(
-        Parser.prototype ?? {},
-        "writeTokens",
-      )?.value !== "function" ||
-        Parser !== (await defaultImplementationLoader()).RdfXmlParser);
+    // An injected bundled parser or subclass can consume tokens directly.
+    // Inspect its prototype without evaluating an injected provider's getter.
+    let foreign = this.#loadImplementation !== defaultImplementationLoader;
+    const prototype = Parser.prototype;
+    if (
+      foreign &&
+      prototype !== null &&
+      typeof prototype === "object" &&
+      "writeTokens" in prototype
+    ) {
+      const { RdfXmlParser: Bundled } = await defaultImplementationLoader();
+      foreign =
+        prototype !== Bundled.prototype &&
+        !Object.prototype.isPrototypeOf.call(Bundled.prototype, prototype);
+      execution.check();
+    }
     const metadata = { namespaces: new Map() };
     const streamAbort = new AbortController();
     const classifications = [];
@@ -404,31 +411,40 @@ export class RdfXmlSyntaxAdapter {
     let emittedQuads = 0;
     let adapterFailure;
     let parserFailure;
+    let terminalInputFailure;
     let sourceShutdown;
     let parserEnded = false;
+    let writerStopped = false;
     let rejectCompletion;
-    let pendingWrite;
+    let outstandingWrites = 0;
+    let writeFailed = false;
+    let waitingForWrites;
     let writerCloseTimer;
     const failureFromWriter = (error) => {
       if (!sourceShutdown) return error;
-      const { cause, notifying } = sourceShutdown;
+      const { cause, notifying, destroyedDuringNotification } = sourceShutdown;
       if (
-        pendingWrite?.acknowledged !== false ||
+        (outstandingWrites === 0 && !writeFailed) ||
         error === cause ||
         (error?.cause !== undefined && error.cause === cause)
       )
         return cause;
       if (
-        (notifying || parser.destroyed) &&
+        (notifying || destroyedDuringNotification) &&
         (error?.name === "AbortError" ||
           error?.code === "ABORT_ERR" ||
           error?.code === "ERR_STREAM_DESTROYED")
       )
         return cause;
+      if (
+        error?.code === "ERR_STREAM_DESTROYED" &&
+        (parser.errored === undefined || parser.errored === null)
+      )
+        return cause;
       return error;
     };
     const rejectParserWork = (error) => {
-      pendingWrite?.reject(error);
+      waitingForWrites?.reject(error);
       rejectCompletion(error);
     };
     const rememberParserFailure = (error) => {
@@ -441,15 +457,17 @@ export class RdfXmlSyntaxAdapter {
       return parserFailure === undefined ? failure : parserFailure;
     };
     const settleClosedWriter = () => {
-      if (parserEnded) return;
+      if (parserEnded || writerStopped) return;
+      writerStopped = true;
       const recorded = parser.errored;
       if (adapterFailure !== undefined) rejectParserWork(adapterFailure);
       else if (parserFailure !== undefined) rejectParserWork(parserFailure);
       else if (recorded !== undefined && recorded !== null)
         rejectParserWork(rememberParserFailure(recorded));
-      else if (sourceShutdown) rejectParserWork(sourceShutdown.cause);
+      else if (terminalInputFailure)
+        rejectParserWork(terminalInputFailure.cause);
       else {
-        const message = pendingWrite
+        const message = outstandingWrites
           ? "The RDF/XML provider closed during a write"
           : "The RDF/XML provider closed before parsing completed";
         adapterFailure = new OWLAPIError(message, "ERR_STREAM_PREMATURE_CLOSE");
@@ -457,11 +475,38 @@ export class RdfXmlSyntaxAdapter {
         rejectParserWork(adapterFailure);
       }
     };
-    const waitForDestroyedWriter = () => {
-      if (!pendingWrite || pendingWrite.acknowledged) return;
-      // Some producers schedule destruction and the writer can suppress close.
+    const observeDestroyedWriter = () => {
+      if (outstandingWrites === 0 || writerStopped) return;
+      // Some writable streams suppress their close event.
       if (parser.destroyed) settleClosedWriter();
-      else writerCloseTimer = globalThis.setTimeout(waitForDestroyedWriter, 25);
+      else if (writerCloseTimer === undefined)
+        writerCloseTimer = globalThis.setTimeout(() => {
+          writerCloseTimer = undefined;
+          observeDestroyedWriter();
+        }, 25);
+    };
+    const writeValidatedText = (text) => {
+      outstandingWrites++;
+      return parser.write(text, (error) => {
+        if (error) {
+          writeFailed = true;
+          const failure = rememberParserFailure(error);
+          if (parserFailure !== undefined) {
+            streamAbort.abort(failure);
+            rejectParserWork(failure);
+          }
+        }
+        outstandingWrites--;
+        if (outstandingWrites === 0) waitingForWrites?.resolve();
+      });
+    };
+    const waitForWrittenPrefix = () => {
+      if (adapterFailure !== undefined) throw adapterFailure;
+      if (parserFailure !== undefined) throw parserFailure;
+      if (writerStopped || outstandingWrites === 0) return undefined;
+      return new Promise((resolve, reject) => {
+        waitingForWrites = { resolve, reject };
+      });
     };
     const completion = new Promise((resolve, reject) => {
       rejectCompletion = reject;
@@ -505,6 +550,7 @@ export class RdfXmlSyntaxAdapter {
         }
       });
       parser.once("error", (error) => {
+        writerStopped = true;
         const failure = rememberParserFailure(error);
         streamAbort.abort(failure);
         rejectParserWork(failure);
@@ -571,24 +617,12 @@ export class RdfXmlSyntaxAdapter {
           const inputFailure = foreign ? chunk.failure : undefined;
           callingParser = true;
           if (foreign) {
-            // The injected provider can consume a validated prefix
-            // asynchronously. Let it report any earlier grammar fault
-            // before advancing the input or propagating a later XML fault.
+            terminalInputFailure = inputFailure;
             try {
-              const write =
-                chunk.text === undefined
-                  ? undefined
-                  : new Promise((resolve, reject) => {
-                      const acknowledgement = { acknowledged: false, reject };
-                      pendingWrite = acknowledgement;
-                      parser.write(chunk.text, (error) => {
-                        if (error) reject(failureFromWriter(error));
-                        else {
-                          acknowledgement.acknowledged = true;
-                          resolve();
-                        }
-                      });
-                    });
+              const acceptsMore =
+                chunk.text === undefined || writeValidatedText(chunk.text);
+              const needsAcknowledgement =
+                !acceptsMore || inputFailure !== undefined;
               // Start the write first. Signal before awaiting a writer that
               // may depend on the producer's cancellation to acknowledge it.
               if (inputFailure && sourceText === undefined) {
@@ -600,11 +634,28 @@ export class RdfXmlSyntaxAdapter {
                 streamAbort.abort(inputFailure.cause);
                 if (sourceShutdown) {
                   sourceShutdown.notifying = false;
-                  if (pendingWrite && !pendingWrite.acknowledged)
-                    void eventLoopTurn().then(waitForDestroyedWriter);
+                  sourceShutdown.destroyedDuringNotification = parser.destroyed;
                 }
               }
-              await write;
+              // end() normally flushes corks. A writer must be able to
+              // consume its verified prefix before a wait that precedes end.
+              if (
+                needsAcknowledgement &&
+                outstandingWrites &&
+                !parser.destroyed
+              ) {
+                const corks = parser.writableCorked;
+                if (
+                  Number.isSafeInteger(corks) &&
+                  typeof parser.uncork === "function"
+                )
+                  for (let count = 0; count < corks; count++) parser.uncork();
+              }
+              observeDestroyedWriter();
+              // A successful write can remain buffered until end(), such as
+              // a corked Transform. Await acknowledgements at backpressure or
+              // when the verified prefix precedes a known read fault.
+              if (needsAcknowledgement) await waitForWrittenPrefix();
             } catch (error) {
               // Stop the producer before for-await closes its input iterator.
               streamAbort.abort(error);
@@ -613,8 +664,7 @@ export class RdfXmlSyntaxAdapter {
               if (recorded !== undefined && recorded !== null)
                 rememberParserFailure(recorded);
             } finally {
-              pendingWrite = undefined;
-              globalThis.clearTimeout(writerCloseTimer);
+              waitingForWrites = undefined;
             }
           } else {
             parser.writeTokens(chunk);
@@ -665,6 +715,7 @@ export class RdfXmlSyntaxAdapter {
       throw cause;
     } finally {
       streamAbort.abort();
+      globalThis.clearTimeout(writerCloseTimer);
       globalThis.clearTimeout(timeoutId);
       signal?.removeEventListener("abort", onAbort);
     }

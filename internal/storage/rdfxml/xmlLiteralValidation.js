@@ -22,7 +22,7 @@ const javaXmlLimits = {
 export function validateEmbeddedXmlLiteral(literal) {
   // The lexical value is character data, as on Java's StringReader path.
   readPreparedXml(
-    prepareXml(literal, javaConfiguration),
+    prepareXml(literal, javaConfiguration, { deferMalformedAttribute: true }),
     {},
     { ...javaXmlLimits, stripBom: false },
   );

@@ -55,7 +55,14 @@ export function recordRdfXmlRoot(frame, documentIRI, metadata) {
   metadata.hasRdfRoot = frame.uri === RDF_NAMESPACE && frame.local === "RDF";
 }
 
-function rdfInputChunks(source, sourceText, chunkSize, configuration, signal) {
+function rdfInputChunks(
+  source,
+  sourceText,
+  chunkSize,
+  configuration,
+  signal,
+  foreign,
+) {
   if (sourceText === undefined)
     return decodeStreamText(
       source,
@@ -63,7 +70,7 @@ function rdfInputChunks(source, sourceText, chunkSize, configuration, signal) {
       signal,
       (cause) =>
         new XmlParseError("The RDF/XML source is not valid UTF-8", { cause }),
-      { yieldValidPrefixOnError: true },
+      { yieldValidPrefixOnError: true, yieldTerminalError: foreign },
     );
   if (typeof sourceText !== "string")
     throw new TypeError("RDF/XML source text must be a string");
@@ -185,11 +192,18 @@ async function* preparedRdfTokens(input, configuration, signal, execution) {
     );
   }
 
+  function* readTerminal({ text, failure }) {
+    // Keep a recovered byte prefix and its decoder fault in the same batch so
+    // the reader can report an earlier XML fault before writing to a provider.
+    if (text) yield* read(text);
+    throw failure.cause;
+  }
+
   for await (const chunk of input) {
     signal?.throwIfAborted();
     // Let the reader validate each prepared token before preparation can
     // refuse a later token from the same producer chunk.
-    yield read(chunk);
+    yield typeof chunk === "string" ? read(chunk) : readTerminal(chunk);
   }
   signal?.throwIfAborted();
   yield read("", true);
@@ -343,6 +357,7 @@ export async function* prepareRdfXmlInput({
     chunkSize,
     configuration,
     signal,
+    foreign,
   );
   const tokens = preparedRdfTokens(chunks, configuration, signal, execution);
   if (foreign)
