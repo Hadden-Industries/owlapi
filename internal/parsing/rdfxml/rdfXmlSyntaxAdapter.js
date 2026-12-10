@@ -338,10 +338,13 @@ export class RdfXmlSyntaxAdapter {
       );
     }
     // A caller can explicitly select the bundled parser. Keep it on the
-    // token path, without loading it for a callback-based comparison provider.
+    // token path. Check for its own method without calling a foreign getter.
     const foreign =
       this.#loadImplementation !== defaultImplementationLoader &&
-      (typeof Parser.prototype?.writeTokens !== "function" ||
+      (typeof Object.getOwnPropertyDescriptor(
+        Parser.prototype ?? {},
+        "writeTokens",
+      )?.value !== "function" ||
         Parser !== (await defaultImplementationLoader()).RdfXmlParser);
     const metadata = { namespaces: new Map() };
     const streamAbort = new AbortController();

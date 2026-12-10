@@ -613,6 +613,9 @@ const createEntityResolver = (
   return resolve;
 };
 
+const textReferenceDelimiter = /[;&<> \t\r\n]/gu;
+const quotedReferenceDelimiter = /[;&<>"' \t\r\n]/gu;
+
 const expandDocumentEntities = (
   text,
   resolveEntity,
@@ -657,11 +660,17 @@ const expandDocumentEntities = (
   };
   const attributeOutput =
     attributeDefinition && dtdAttributeOutput(attributeDefinition, retain);
-  const append = attributeOutput?.write ?? retain;
-  const referenceDelimiter =
-    attributeQuote !== undefined || hasDtdAttributes
-      ? /[;&<> \t\r\n]/gu
-      : undefined;
+  // Entity-policy offsets still count replacement text before DTD whitespace
+  // normalization. Lexical syntax diagnostics use the retained output cursor.
+  let preNormalizationLength = 0;
+  const append = attributeOutput
+    ? (value) => {
+        preNormalizationLength += value.length;
+        attributeOutput.write(value);
+      }
+    : retain;
+  const checksReferenceBoundaries =
+    attributeQuote !== undefined || hasDtdAttributes;
 
   function appendDtdTag(tag) {
     for (const part of dtdAttributeParts(tag)) {
@@ -762,7 +771,7 @@ const expandDocumentEntities = (
       offset += 1;
       continue;
     }
-    if (attributeQuote !== undefined) {
+    if (checksReferenceBoundaries && quote !== undefined) {
       append(text.slice(chunkStart, offset));
       chunkStart = offset;
     }
@@ -771,11 +780,13 @@ const expandDocumentEntities = (
       outputLength + offset - chunkStart + pendingSeparator.length,
     );
     let end;
-    if (referenceDelimiter) {
-      referenceDelimiter.lastIndex = offset + 1;
-      const boundary = referenceDelimiter.exec(text);
+    if (checksReferenceBoundaries) {
+      const delimiter =
+        quote === undefined ? textReferenceDelimiter : quotedReferenceDelimiter;
+      delimiter.lastIndex = offset + 1;
+      const boundary = delimiter.exec(text);
       if (boundary?.[0] === ";") end = boundary.index;
-      else if (attributeQuote !== undefined) {
+      else if (quote !== undefined) {
         const referencePosition = position?.at(
           pendingSeparator,
           pendingSeparator.length,
@@ -798,10 +809,12 @@ const expandDocumentEntities = (
       offset = end + 1;
       continue;
     }
-    const authoredReferenceOffset =
-      referenceOffset === undefined
-        ? undefined
-        : referenceOffset + authoredOpeningDelta;
+    const authoredReferenceOffset = offsetOf(
+      (attributeOutput ? preNormalizationLength : outputLength) +
+        offset -
+        chunkStart +
+        authoredOpeningDelta,
+    );
     const entity = resolveEntity(name, authoredReferenceOffset);
     let replacement = entity.text;
     counters.expansions += entity.expansionCount;

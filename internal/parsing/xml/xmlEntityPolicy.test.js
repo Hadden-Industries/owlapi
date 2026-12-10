@@ -235,6 +235,57 @@ describe("DTD attribute preparation order", () => {
       ...limits,
     });
 
+  it("reports a malformed quoted reference before charging later undeclared attributes", () => {
+    const body = '<r a="&bad " b="a later attribute"/>';
+    const input = "<!DOCTYPE r [<!ATTLIST other title CDATA #IMPLIED>]>" + body;
+    const limit = '<r a="&bad " b="'.length;
+    const error = captureFailure(() =>
+      prepareXml(input, config({ maxExpandedXmlBytes: limit })),
+    );
+    expect(error).toMatchObject({
+      code: "XML_PARSE_ERROR",
+      parserMessage: "Malformed reference",
+      line: 1,
+      column: 7,
+      offset: 6,
+    });
+  });
+
+  it.each([
+    ["   one   ", "   one   "],
+    ["   one  &supplied;   ", "   one     two words       "],
+  ])(
+    "locates a tokenized entity-policy error before folding %s",
+    (authoredPrefix, expandedPrefix) => {
+      const doctype =
+        '<!DOCTYPE r [<!ENTITY supplied "   two words    "><!ATTLIST r labels NMTOKENS #IMPLIED>]>';
+      const opening = '<r labels = "';
+      const input = doctype + opening + authoredPrefix + '&missing;"/>';
+      expect(() => prepareXml(input, config())).toThrow(
+        expect.objectContaining({
+          code: "XML_PARSE_ERROR",
+          message: "The XML entity missing is not declared",
+          offset: (opening + expandedPrefix).length,
+        }),
+      );
+    },
+  );
+
+  it("uses the folded position for malformed lexical syntax in the same kind of value", () => {
+    const input =
+      '<!DOCTYPE r [<!ATTLIST r labels NMTOKENS #IMPLIED>]><r labels = "   one   &bad "/>';
+    const offset = '<r labels="one '.length;
+    expect(() => prepareXml(input, config())).toThrow(
+      expect.objectContaining({
+        code: "XML_PARSE_ERROR",
+        parserMessage: "Malformed reference",
+        line: 1,
+        column: offset + 1,
+        offset,
+      }),
+    );
+  });
+
   it("charges earlier prepared tokens and the tag prefix before later attribute errors", () => {
     const doctype =
       '<!DOCTYPE r [<!ENTITY first "long-first"><!ENTITY second "é猫"><!ATTLIST r marker CDATA #IMPLIED>]>';

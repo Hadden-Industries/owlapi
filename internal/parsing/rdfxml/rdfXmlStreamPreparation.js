@@ -290,12 +290,10 @@ async function* prepareForeignInput(
         reader.writeToken(token);
       }
     } catch (error) {
-      try {
-        // Give the provider the verified prefix before the byte source closes.
-        if (output.length) yield output.join("");
-      } finally {
-        abortInput(error);
-      }
+      // Signal the producer before a provider can wait for that cancellation.
+      // Deliver the verified prefix without waiting for iterator cleanup.
+      abortInput(error);
+      if (output.length) yield output.join("");
       throw error;
     }
     const preparedChunk = output.length ? output.join("") : undefined;

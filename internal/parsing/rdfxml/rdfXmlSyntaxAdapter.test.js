@@ -94,6 +94,40 @@ describe("RdfXmlSyntaxAdapter replacement boundary", () => {
     expect(Object.getPrototypeOf(quad.subject)).not.toBe(Object.prototype);
   });
 
+  it("uses callbacks without reading a foreign parser's writeTokens getter", async () => {
+    let getterReads = 0;
+    const chunks = [];
+
+    class CallbackParser extends Transform {
+      #writeTokens = () => {
+        throw new Error("This parser accepts callback writes");
+      };
+
+      get writeTokens() {
+        getterReads++;
+        return this.#writeTokens;
+      }
+
+      _transform(chunk, encoding, callback) {
+        chunks.push(String(chunk));
+        callback();
+      }
+    }
+
+    const adapter = new RdfXmlSyntaxAdapter({
+      loadImplementation: async () => ({ RdfXmlParser: CallbackParser }),
+    });
+    const source = new StringDocumentSource(rdfDocument());
+    const dataset = await adapter.parse(
+      source,
+      configuration({ timeoutMs: 500 }),
+    );
+
+    expect(dataset.size).toBe(0);
+    expect(chunks.join("")).toBe(source.getText());
+    expect(getterReads).toBe(0);
+  });
+
   it("delivers Unicode-safe chunks without changing the prepared XML", async () => {
     const chunks = [];
 

@@ -450,6 +450,34 @@ test("delivers the injected parser's earlier fault before waiting for source cle
   }
 });
 
+test("signals producer cancellation before a validated write waits for it", async () => {
+  const { RdfXmlParser } = await import("rdfxml-streaming-parser");
+  const firstChunk = new TextEncoder().encode(
+    `<r:RDF xmlns:r="${rdf}">&unfinished<`,
+  );
+  let producerSignal;
+  const source = new StreamDocumentSource((signal) => {
+    producerSignal = signal;
+    return [firstChunk];
+  });
+  class CancellationAwareParser extends RdfXmlParser {
+    _transform(chunk, encoding, callback) {
+      const read = () => super._transform(chunk, encoding, callback);
+      if (producerSignal.aborted) read();
+      else producerSignal.addEventListener("abort", read, { once: true });
+    }
+  }
+  const adapter = new RdfXmlSyntaxAdapter({
+    loadImplementation: () => ({ RdfXmlParser: CancellationAwareParser }),
+  });
+  await expect(adapter.parse(source, { timeoutMs: 200 })).rejects.toMatchObject(
+    {
+      code: "XML_PARSE_ERROR",
+      parserMessage: "Malformed reference",
+    },
+  );
+});
+
 test("keeps an unvalidated reference out of the injected parser's verified prefix", async () => {
   const first = `<r:RDF xmlns:r="${rdf}">&bad\u0001`;
   const adapter = new RdfXmlSyntaxAdapter({
