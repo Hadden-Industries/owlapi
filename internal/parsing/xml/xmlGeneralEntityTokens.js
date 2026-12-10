@@ -11,7 +11,8 @@ function referenceBoundary(text, start) {
 }
 
 /** Split character data at general-entity boundaries, independently of
- * producer chunks. A caller can consume one expansion before resolving the next.
+ * producer chunks. A caller can consume the preceding text, then one expansion,
+ * before resolving the next reference.
  * Forward a markup boundary only when it ends a pending reference.
  */
 export class XmlGeneralEntityTokens {
@@ -86,7 +87,9 @@ export class XmlGeneralEntityTokens {
           isBuiltInXmlReference(text.slice(ampersand + 1, boundary.index))
         )
           continue;
-        yield { kind: "text", text: text.slice(start, scan) };
+        if (ampersand > start)
+          yield { kind: "text", text: text.slice(start, ampersand) };
+        yield { kind: "text", text: text.slice(ampersand, scan) };
         start = scan;
       }
       if (end > start)

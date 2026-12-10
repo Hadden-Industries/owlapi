@@ -453,6 +453,8 @@ The follow-up review verified the packed lock. Its XML regressions now cover the
 
 The final input pass accounts for earlier prepared bytes before expanding DTD attributes and refuses unfinished quoted references before later lookups. The injected RDF/XML provider receives only spans the reader has validated, and each write is acknowledged before the next span or fault. Cancellation can settle a pending write with the caller's original reason, including a reason that has the shape of an OWL grammar error.
 
+The follow-up charges normalized attribute content as it becomes definite and includes the prolog in the retained byte count. Both streaming readers deliver preceding character data before resolving a later entity. Authored attribute diagnostics retain prepared line, column and offset. The injected RDF/XML path releases validated input before waiting for producer cleanup, and an explicitly selected bundled parser still consumes tokens synchronously. Ontology loading preserves the signal's reason if a parser fails while the caller cancels.
+
 ## Traceability
 
 | Slice     | Requirements, scenarios and decisions                                                       | Proof                                                                          | Release and cleanup                       |

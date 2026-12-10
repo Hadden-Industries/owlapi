@@ -1,11 +1,12 @@
 import { isXmlName } from "./xmlNames.js";
 import { xmlProcessingPolicy } from "./xmlProcessingPolicy.js";
 import {
+  dtdAttributeOutput,
   dtdAttributeParts,
-  normalizeDtdAttribute,
   readAttributeListDeclaration,
   readDtdAttributeTag,
 } from "./xmlDtdAttributes.js";
+import { XmlPosition } from "./xmlDiagnostics.js";
 import {
   validateElementDeclaration,
   validateNotationDeclaration,
@@ -620,18 +621,29 @@ const expandDocumentEntities = (
   counters,
   {
     precedingBytes = 0,
-    documentOffset = 0,
+    documentPosition,
     attributeQuote,
-    checkExpandedBytes = true,
+    attributeDefinition,
+    authoredOpeningDelta = 0,
   } = {},
 ) => {
   const output = [];
+  const declarations = counters.attributeDeclarations;
+  const hasDtdAttributes =
+    attributeQuote === undefined && declarations.size > 0;
+  const position =
+    attributeQuote !== undefined || hasDtdAttributes
+      ? documentPosition?.copy()
+      : undefined;
+  const documentOffset = documentPosition?.offset;
+  const offsetOf = (length) =>
+    documentOffset === undefined ? undefined : documentOffset + length;
+
   let outputBytes = precedingBytes;
   let outputLength = 0;
-  const append = (value) => {
+  const retain = (value, nextBytes = outputBytes + byteLength(value)) => {
     if (!value) return;
-    const nextBytes = outputBytes + byteLength(value);
-    if (checkExpandedBytes && nextBytes > limits.maxExpandedXmlBytes) {
+    if (nextBytes > limits.maxExpandedXmlBytes) {
       resourceLimit(
         "maxExpandedXmlBytes",
         limits.maxExpandedXmlBytes,
@@ -641,12 +653,11 @@ const expandDocumentEntities = (
     output.push(value);
     outputBytes = nextBytes;
     outputLength += value.length;
+    position?.advance(value);
   };
-  const offsetOf = (length) =>
-    documentOffset === null ? undefined : documentOffset + length;
-  const declarations = counters.attributeDeclarations;
-  const hasDtdAttributes =
-    attributeQuote === undefined && declarations.size > 0;
+  const attributeOutput =
+    attributeDefinition && dtdAttributeOutput(attributeDefinition, retain);
+  const append = attributeOutput?.write ?? retain;
   const referenceDelimiter =
     attributeQuote !== undefined || hasDtdAttributes
       ? /[;&<> \t\r\n]/gu
@@ -658,28 +669,34 @@ const expandDocumentEntities = (
         append(part);
         continue;
       }
-      const { value, quote, definition, authoredOpeningDelta } = part;
-      const expanded = value.includes("&")
-        ? expandDocumentEntities(
-            value,
-            resolveEntity,
-            limits,
-            policy,
-            counters,
-            {
-              precedingBytes: outputBytes,
-              documentOffset:
-                authoredOpeningDelta === undefined
-                  ? null
-                  : (offsetOf(outputLength + authoredOpeningDelta) ?? null),
-              attributeQuote: quote,
-              // Tokenized values can shrink when DTD whitespace is normalized.
-              // Charge the completed value below once its lexical length is known.
-              checkExpandedBytes: !definition?.isTokenized,
-            },
-          ).text
-        : value;
-      append(normalizeDtdAttribute(expanded, definition));
+      const { value, quote, definition, opening, authoredOpening } = part;
+      append(opening);
+      if (!value.includes("&")) {
+        if (definition) dtdAttributeOutput(definition, append).write(value);
+        else append(value);
+        continue;
+      }
+      const expanded = expandDocumentEntities(
+        value,
+        resolveEntity,
+        limits,
+        policy,
+        counters,
+        {
+          precedingBytes: outputBytes,
+          documentPosition: authoredOpening === undefined ? null : position,
+          attributeQuote: quote,
+          attributeDefinition: definition,
+          // Entity policy errors retain the current attribute's authored
+          // opening, while lexical syntax faults use the prepared XML.
+          authoredOpeningDelta:
+            authoredOpening === undefined
+              ? 0
+              : authoredOpening.length - opening.length,
+        },
+      );
+      // The many emitted pieces have already been measured at this prefix.
+      retain(expanded.text, expanded.outputBytes);
     }
   }
 
@@ -749,18 +766,27 @@ const expandDocumentEntities = (
       append(text.slice(chunkStart, offset));
       chunkStart = offset;
     }
-    const referenceOffset = offsetOf(outputLength + offset - chunkStart);
+    const pendingSeparator = attributeOutput?.pendingSeparator() ?? "";
+    const referenceOffset = offsetOf(
+      outputLength + offset - chunkStart + pendingSeparator.length,
+    );
     let end;
     if (referenceDelimiter) {
       referenceDelimiter.lastIndex = offset + 1;
       const boundary = referenceDelimiter.exec(text);
       if (boundary?.[0] === ";") end = boundary.index;
-      else if (boundary || attributeQuote !== undefined)
+      else if (attributeQuote !== undefined) {
+        const referencePosition = position?.at(
+          pendingSeparator,
+          pendingSeparator.length,
+        );
         xmlError("The XML document is not well formed", {
           parserMessage: "Malformed reference",
           offset: referenceOffset,
+          line: referencePosition?.line,
+          column: referencePosition?.column,
         });
-      else end = -1;
+      } else break; // Let the reader validate the authored text and its prefix.
     } else {
       end = text.indexOf(";", offset + 1);
     }
@@ -772,7 +798,11 @@ const expandDocumentEntities = (
       offset = end + 1;
       continue;
     }
-    const entity = resolveEntity(name, referenceOffset);
+    const authoredReferenceOffset =
+      referenceOffset === undefined
+        ? undefined
+        : referenceOffset + authoredOpeningDelta;
+    const entity = resolveEntity(name, authoredReferenceOffset);
     let replacement = entity.text;
     counters.expansions += entity.expansionCount;
     counters.expandedEntityCodeUnits += replacement.length;
@@ -796,7 +826,7 @@ const expandDocumentEntities = (
       if (replacement.includes("<")) {
         xmlError("An XML entity used in an attribute contains markup", {
           entityName: name,
-          offset: referenceOffset,
+          offset: authoredReferenceOffset,
         });
       }
       replacement = replacement.replaceAll(
@@ -813,8 +843,14 @@ const expandDocumentEntities = (
   return { text: output.join(""), outputBytes };
 };
 
-/** Reuse one DTD environment and cumulative entity budgets for a document. */
-export const createXmlEntityPreparation = (doctype, configuration = {}) => {
+/** Reuse one DTD environment and cumulative entity budgets for a document.
+ * The stream caller can seed bytes already emitted before entity preparation.
+ */
+export const createXmlEntityPreparation = (
+  doctype,
+  configuration = {},
+  { precedingBytes = 0 } = {},
+) => {
   const limits = { ...DEFAULT_LIMITS, ...configuration };
   const policy = xmlProcessingPolicy(configuration);
   const counters = {
@@ -843,8 +879,8 @@ export const createXmlEntityPreparation = (doctype, configuration = {}) => {
     counters.externalEntities,
     counters.unparsedEntities,
   );
-  let preparedBytes = 0;
-  const prepare = (text, documentOffset = 0) => {
+  let preparedBytes = precedingBytes;
+  const prepare = (text, position = new XmlPosition()) => {
     const { expansions, expandedEntityCodeUnits } = counters;
     try {
       const prepared = expandDocumentEntities(
@@ -855,8 +891,8 @@ export const createXmlEntityPreparation = (doctype, configuration = {}) => {
         counters,
         {
           precedingBytes: preparedBytes,
-          documentOffset:
-            configuration.sourceLocations === false ? null : documentOffset,
+          documentPosition:
+            configuration.sourceLocations === false ? null : position,
         },
       );
       preparedBytes = prepared.outputBytes;

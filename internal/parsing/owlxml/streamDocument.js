@@ -97,10 +97,13 @@ function owlXmlPreparation(configuration, check, position) {
           );
         check();
         hasDoctype = true;
-        entities = createXmlEntityPreparation(text, configuration);
-        kind = "text";
         // Keep subsequent source line numbers while removing the declaration.
-        text = text.replace(/[^\r\n]/gu, "");
+        const doctype = text;
+        text = doctype.replace(/[^\r\n]/gu, "");
+        entities = createXmlEntityPreparation(doctype, configuration, {
+          precedingBytes: expandedBytes + text.length,
+        });
+        kind = "text";
       } else {
         if (
           hasDoctype &&
@@ -119,7 +122,7 @@ function owlXmlPreparation(configuration, check, position) {
         // Without a DTD, only tokens with a reference need entity preparation.
         if (hasDoctype || text.includes("&")) {
           check();
-          text = entities.prepare(text, position().offset);
+          text = entities.prepare(text, position());
         }
       }
 

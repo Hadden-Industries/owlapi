@@ -330,7 +330,19 @@ export class RdfXmlSyntaxAdapter {
   }
 
   async #parse(source, sourceText, documentIRI, configuration, execution) {
-    const foreign = this.#loadImplementation !== defaultImplementationLoader;
+    const Parser = (await this.#loadImplementation())?.RdfXmlParser;
+    execution.check();
+    if (typeof Parser !== "function") {
+      throw new TypeError(
+        "The RDF/XML implementation must export RdfXmlParser",
+      );
+    }
+    // A caller can explicitly select the bundled parser. Keep it on the
+    // token path, without loading it for a callback-based comparison provider.
+    const foreign =
+      this.#loadImplementation !== defaultImplementationLoader &&
+      (typeof Parser.prototype?.writeTokens !== "function" ||
+        Parser !== (await defaultImplementationLoader()).RdfXmlParser);
     const metadata = { namespaces: new Map() };
     const streamAbort = new AbortController();
     const classifications = [];
@@ -348,15 +360,7 @@ export class RdfXmlSyntaxAdapter {
         : undefined,
     );
 
-    const implementation = await this.#loadImplementation();
-    execution.check();
-    if (typeof implementation?.RdfXmlParser !== "function") {
-      throw new TypeError(
-        "The RDF/XML implementation must export RdfXmlParser",
-      );
-    }
-
-    const parser = new implementation.RdfXmlParser({
+    const parser = new Parser({
       allowDuplicateRdfIds: false,
       baseIRI: documentIRI,
       dataFactory: rdfDataFactory,
@@ -491,6 +495,7 @@ export class RdfXmlSyntaxAdapter {
         chunkSize: this.#chunkSize,
         configuration,
         signal: streamAbort.signal,
+        abortInput: (reason) => streamAbort.abort(reason),
         execution,
         metadata,
         foreign,
@@ -512,6 +517,10 @@ export class RdfXmlSyntaxAdapter {
                   error ? reject(error) : resolve(),
                 );
               });
+            } catch (error) {
+              // Stop the producer before for-await closes its input iterator.
+              streamAbort.abort(error);
+              throw error;
             } finally {
               rejectPendingWrite = undefined;
             }

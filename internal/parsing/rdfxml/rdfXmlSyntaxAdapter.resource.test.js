@@ -12,6 +12,7 @@ import {
 } from "../../../index.js";
 import { rdfDataFactory } from "../../rdfjs/environment.js";
 
+import { RdfXmlParser } from "./rdfXmlParser.js";
 import { RdfXmlSyntaxAdapter } from "./rdfXmlSyntaxAdapter.js";
 
 const RDF_NAMESPACE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
@@ -248,6 +249,29 @@ describe("RdfXmlSyntaxAdapter security and finite resources", () => {
         configuration({ signal: controller.signal }),
       ),
     ).rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  it("accepts an explicitly loaded first-party RDF/XML parser", async () => {
+    const adapter = new RdfXmlSyntaxAdapter({
+      loadImplementation: async () => ({ RdfXmlParser }),
+    });
+    const dataset = await adapter.parse(
+      source(
+        document(
+          '<rdf:Description rdf:about="urn:test:subject"><ex:p>value</ex:p></rdf:Description>',
+        ),
+      ),
+      configuration({ timeoutMs: 500 }),
+    );
+
+    expect(dataset.size).toBe(1);
+    expect(
+      dataset.match(
+        rdfDataFactory.namedNode("urn:test:subject"),
+        rdfDataFactory.namedNode("urn:test:p"),
+        rdfDataFactory.literal("value"),
+      ).size,
+    ).toBe(1);
   });
 
   it("terminates a dependency stream that stalls after input ends", async () => {

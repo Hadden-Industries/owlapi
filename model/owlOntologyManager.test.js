@@ -405,6 +405,61 @@ describe("OWLOntologyManager", () => {
     expect(manager.getOntology(ontologyID)).toBeUndefined();
   });
 
+  it.each(["normative-v1", "java-owlapi-5.5.1"])(
+    "%s preserves the cancellation reason when a registered parser rejects",
+    async (behaviorProfileId) => {
+      const controller = new AbortController();
+      const cancellation = new Error("cancelled while parsing");
+      const registry = new OWLParserRegistry([
+        new ParserDescriptor({
+          createParser: () => ({
+            async parse() {
+              controller.abort(cancellation);
+              throw new ParserMismatchError(
+                "parser rejected after cancellation",
+              );
+            },
+          }),
+          detect: match,
+          format: OWLDocumentFormats.FUNCTIONAL,
+          id: "owl-functional",
+          priority: 2,
+        }),
+      ]);
+      const manager = new OWLOntologyManager({ behaviorProfileId, registry });
+
+      await expect(
+        manager.loadOntologyFromOntologyDocument("Ontology()", {
+          signal: controller.signal,
+        }),
+      ).rejects.toBe(cancellation);
+    },
+  );
+
+  it("preserves a null cancellation reason from an event-only signal", async () => {
+    const signal = Object.assign(new EventTarget(), {
+      aborted: true,
+      reason: null,
+    });
+    const manager = new OWLOntologyManager();
+
+    await expect(
+      manager.loadOntologyFromOntologyDocument("Ontology()", { signal }),
+    ).rejects.toBeNull();
+  });
+
+  it("uses the default cancellation error when an event-only signal has no reason", async () => {
+    const signal = Object.assign(new EventTarget(), { aborted: true });
+    const manager = new OWLOntologyManager();
+
+    await expect(
+      manager.loadOntologyFromOntologyDocument("Ontology()", { signal }),
+    ).rejects.toMatchObject({
+      name: "AbortError",
+      message: "The ontology load was aborted",
+    });
+  });
+
   it("does not read a document source when already cancelled", async () => {
     const controller = new AbortController();
     const cancellation = new Error("cancelled before source read");

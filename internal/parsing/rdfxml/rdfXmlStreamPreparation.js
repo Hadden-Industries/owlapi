@@ -115,10 +115,13 @@ async function* preparedRdfTokens(input, configuration, signal, execution) {
               "One XML DOCTYPE is permitted before the document element",
               position,
             );
-          entities = createXmlEntityPreparation(text, configuration);
-          preparedKind = "text";
           // Retain every original line boundary while stripping the DTD.
-          text = text.replace(/[^\r\n]/gu, "");
+          const doctype = text;
+          text = doctype.replace(/[^\r\n]/gu, "");
+          entities = createXmlEntityPreparation(doctype, configuration, {
+            precedingBytes: expandedBytes + text.length,
+          });
+          preparedKind = "text";
         } else {
           if (
             entities &&
@@ -130,7 +133,7 @@ async function* preparedRdfTokens(input, configuration, signal, execution) {
               position,
             );
           if (kind === "open") beforeRoot = false;
-          if (entities) text = entities.prepare(text, position.offset);
+          if (entities) text = entities.prepare(text, position);
         }
 
         expandedBytes += utf8Length(text);
@@ -190,6 +193,7 @@ async function* prepareForeignInput(
   execution,
   metadata,
   noteLiteral,
+  abortInput,
 ) {
   const bases = [];
   let literal;
@@ -280,15 +284,25 @@ async function* prepareForeignInput(
       check: () => execution?.check(),
     },
   );
-  try {
-    for await (const tokens of input) {
+  for await (const tokens of input) {
+    try {
       for (const token of tokens) {
         reader.writeToken(token);
       }
-      const preparedChunk = output.length ? output.join("") : undefined;
-      output = [];
-      yield preparedChunk;
+    } catch (error) {
+      try {
+        // Give the provider the verified prefix before the byte source closes.
+        if (output.length) yield output.join("");
+      } finally {
+        abortInput(error);
+      }
+      throw error;
     }
+    const preparedChunk = output.length ? output.join("") : undefined;
+    output = [];
+    yield preparedChunk;
+  }
+  try {
     reader.end();
     if (wrapper) forward(rdfWrapperEnd);
   } catch (error) {
@@ -308,6 +322,7 @@ export async function* prepareRdfXmlInput({
   chunkSize = DEFAULT_CHUNK_SIZE,
   configuration,
   signal,
+  abortInput,
   execution,
   metadata,
   foreign,
@@ -330,6 +345,7 @@ export async function* prepareRdfXmlInput({
       execution,
       metadata,
       noteLiteral,
+      abortInput,
     );
   else yield* tokens;
 }

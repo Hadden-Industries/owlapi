@@ -80,16 +80,16 @@ export function* dtdAttributeParts({ name, body, definitions }) {
     const definition = definitions.get(name);
     names.add(name);
     yield body.slice(end, match.index);
-    const authoredOpeningLength = attribute.length - value.length - 1;
-    const opening = definition
-      ? name + "=" + quote
-      : attribute.slice(0, authoredOpeningLength);
-    yield opening;
+    const authoredOpening = attribute.slice(
+      0,
+      attribute.length - value.length - 1,
+    );
     yield {
       value,
       quote,
       definition,
-      authoredOpeningDelta: authoredOpeningLength - opening.length,
+      authoredOpening,
+      opening: definition ? name + "=" + quote : authoredOpening,
     };
     yield quote;
     end = match.index + attribute.length;
@@ -98,25 +98,46 @@ export function* dtdAttributeParts({ name, body, definitions }) {
   yield body.slice(end, close.length === 2 ? -1 : undefined);
   for (const [name, definition] of definitions) {
     if (names.has(name) || definition.value === undefined) continue;
-    yield " " + name + '="';
     yield {
       value: definition.value.replaceAll('"', "&quot;"),
       quote: '"',
       definition,
+      opening: " " + name + '="',
     };
     yield '"';
   }
   yield close;
 }
 
-/** Apply XML's DTD attribute normalization after general entity expansion. */
-export function normalizeDtdAttribute(value, definition) {
-  if (!definition) return value;
-  const normalized = value.replace(/[\t\n\r]/gu, " ");
-  return definition.isTokenized
-    ? normalized
+/** Emit normalized expanded text as soon as its lexical characters are
+ * definite. Only a tokenized value's possible trailing space stays pending.
+ */
+export function dtdAttributeOutput(definition, append) {
+  if (!definition?.isTokenized) {
+    return {
+      write: definition
+        ? (value) => append(value.replace(/[\t\n\r]/gu, " "))
+        : append,
+      pendingSeparator: () => "",
+    };
+  }
+  let hasContent = false;
+  let pendingSpace = false;
+  return {
+    write(value) {
+      if (!value) return;
+      const spaces = value
         .replace(/&#(?:32|x0*20);/giu, " ")
-        .replace(/ +/gu, " ")
-        .replace(/^ | $/gu, "")
-    : normalized;
+        .replace(/[ \t\n\r]+/gu, " ");
+      const content = spaces.replace(/^ | $/gu, "");
+      if (content) {
+        const separator =
+          hasContent && (pendingSpace || spaces.startsWith(" "));
+        append(separator ? " " + content : content);
+        hasContent = true;
+      }
+      pendingSpace = hasContent && spaces.endsWith(" ");
+    },
+    pendingSeparator: () => (pendingSpace ? " " : ""),
+  };
 }

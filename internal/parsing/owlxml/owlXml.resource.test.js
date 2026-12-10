@@ -1,5 +1,6 @@
 import {
   OWLOntologyLoaderConfiguration,
+  StreamDocumentSource,
   StringDocumentSource,
 } from "../../../index.js";
 import { OWLManager } from "../../../index.js";
@@ -90,6 +91,47 @@ test("reports an expanded OWL/XML name limit at the document position", async ()
     column: 1_004,
     offset: ("\n" + root + "\n  ").length + 1_001,
   });
+});
+
+test("includes the prolog in the OWL/XML DTD attribute byte limit", async () => {
+  const prolog = "\r\n<!--é-->\r\n";
+  const value = "urn:ontology:authored";
+  const doctype =
+    '<!DOCTYPE Ontology [\n<!ENTITY iri "' +
+    value +
+    '"><!ATTLIST Ontology ontologyIRI CDATA #IMPLIED>]>';
+  const attributeStart = '<Ontology ontologyIRI="';
+  const text =
+    prolog +
+    doctype +
+    attributeStart +
+    `&iri;&unknown;" xmlns="${OWL_NAMESPACE}"/>`;
+  const encoder = new TextEncoder();
+  const observed = encoder.encode(
+    prolog + "\n" + attributeStart + value,
+  ).length;
+  const options = { format: "owlxml" };
+  const bytes = encoder.encode(text);
+  for (const source of [
+    new StringDocumentSource(text, options),
+    new StreamDocumentSource(
+      () => [bytes.subarray(0, 3), bytes.subarray(3)],
+      options,
+    ),
+  ]) {
+    const manager = OWLManager.createOWLOntologyManager({
+      behaviorProfileId: "java-owlapi-5.5.1",
+    });
+    await expect(
+      manager.loadOntologyFromOntologyDocument(source, {
+        maxExpandedXmlBytes: observed - 1,
+      }),
+    ).rejects.toMatchObject({
+      resource: "maxExpandedXmlBytes",
+      limit: observed - 1,
+      observed,
+    });
+  }
 });
 
 const nestedClassExpression = (depth) => {

@@ -122,6 +122,71 @@ test.each([false, true])(
   },
 );
 
+test("includes the prolog and retained DTD line breaks in the attribute byte limit", async () => {
+  const prolog = "<!--café-->\r\n";
+  const value = "content for the author";
+  const doctype =
+    '<!DOCTYPE r [\r\n<!ENTITY title "' +
+    value +
+    '"><!ATTLIST r a CDATA #IMPLIED>]>';
+  const attributeStart = '<r a="';
+  const text = prolog + doctype + attributeStart + '&title;&unknown;"/>';
+  const observed = new TextEncoder().encode(
+    prolog + "\r\n" + attributeStart + value,
+  ).length;
+  const adapter = new RdfXmlSyntaxAdapter();
+  for (const source of [
+    new StringDocumentSource(text),
+    streamSource(text, 7),
+  ]) {
+    await expect(
+      adapter.parse(source, {
+        behaviorProfileId: "java-owlapi-5.5.1",
+        maxExpandedXmlBytes: observed - 1,
+      }),
+    ).rejects.toMatchObject({
+      resource: "maxExpandedXmlBytes",
+      limit: observed - 1,
+      observed,
+    });
+  }
+});
+
+test.each(["&unfinished ", "&unknown;"])(
+  "validates text before the later DTD reference %s",
+  async (laterReference) => {
+    const doctype = "<!DOCTYPE r:RDF [<!ATTLIST r:RDF marker CDATA #IMPLIED>]>";
+    const root = `<r:RDF xmlns:r="${rdf}">`;
+    const adapter = new RdfXmlSyntaxAdapter();
+    const configuration = { behaviorProfileId: "java-owlapi-5.5.1" };
+    const text = doctype + root + "&#0; " + laterReference + "</r:RDF>";
+    for (const chunkBytes of [1, text.length]) {
+      await expect(
+        adapter.parse(streamSource(text, chunkBytes), configuration),
+      ).rejects.toMatchObject({
+        code: "XML_PARSE_ERROR",
+        parserMessage: "Invalid character reference: &#0;",
+        offset: root.length,
+      });
+    }
+  },
+);
+
+test("charges text bytes before a later malformed reference in the same chunk", async () => {
+  const doctype = "<!DOCTYPE r:RDF [<!ATTLIST r:RDF marker CDATA #IMPLIED>]>";
+  const root = `<r:RDF xmlns:r="${rdf}">`;
+  const text = doctype + root + "        &unfinished </r:RDF>";
+  const adapter = new RdfXmlSyntaxAdapter();
+  for (const chunkBytes of [1, text.length]) {
+    await expect(
+      adapter.parse(streamSource(text, chunkBytes), {
+        behaviorProfileId: "java-owlapi-5.5.1",
+        maxExpandedXmlBytes: root.length + 3,
+      }),
+    ).rejects.toMatchObject({ resource: "maxExpandedXmlBytes" });
+  }
+});
+
 test("counts held-back multibyte comments and gives the input limit precedence", async () => {
   const encoder = new TextEncoder();
   const heldBack = encoder.encode("<!--éΩ猫🐈");
@@ -355,6 +420,35 @@ test.each([false, true])(
     }
   },
 );
+
+test("delivers the injected parser's earlier fault before waiting for source cleanup", async () => {
+  const { promise: cleanup, resolve: finishCleanup } = Promise.withResolvers();
+  const firstChunk = new TextEncoder().encode(
+    `<r:RDF xmlns:r="${rdf}"><r:about/>&unfinished<`,
+  );
+  const adapter = new RdfXmlSyntaxAdapter({
+    loadImplementation: () => import("rdfxml-streaming-parser"),
+  });
+  const source = new StreamDocumentSource(async function* () {
+    try {
+      yield firstChunk;
+    } finally {
+      await cleanup;
+    }
+  });
+  try {
+    await expect(
+      adapter.parse(source, { timeoutMs: 200 }),
+    ).rejects.toMatchObject({
+      code: "OWL_SYNTAX_ERROR",
+      parserMessage: expect.stringContaining(
+        "Illegal node element name: about",
+      ),
+    });
+  } finally {
+    finishCleanup();
+  }
+});
 
 test("keeps an unvalidated reference out of the injected parser's verified prefix", async () => {
   const first = `<r:RDF xmlns:r="${rdf}">&bad\u0001`;

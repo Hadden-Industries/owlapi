@@ -2404,7 +2404,7 @@ export class OWLOntologyManager {
         };
       } catch (error) {
         publication?.discard();
-        if (configuration.signal?.aborted) throw error;
+        this.#throwIfAborted(configuration);
         if (
           this.#behaviorContext.behaviorProfileDefinition.parserSelectionPolicy
             .aggregatesParserFailures &&
@@ -2451,6 +2451,8 @@ export class OWLOntologyManager {
     if (typeof signal.throwIfAborted === "function") {
       signal.throwIfAborted();
     }
+    const reason = signal.reason;
+    if (reason !== undefined) throw reason;
     const error = new Error("The ontology load was aborted");
     error.name = "AbortError";
     throw error;
