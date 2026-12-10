@@ -473,6 +473,7 @@ export class RdfXmlSyntaxAdapter {
     };
     signal?.addEventListener("abort", onAbort, { once: true });
 
+    let callingParser = false;
     try {
       execution.check();
       const input = prepareRdfXmlInput({
@@ -490,16 +491,22 @@ export class RdfXmlSyntaxAdapter {
       let chunkIndex = 0;
       for await (const chunk of input) {
         execution.check();
-        const acceptsMore = foreign
-          ? parser.write(chunk)
-          : parser.writeTokens(chunk);
-        if (adapterFailure !== undefined) throw adapterFailure;
-        if (parserFailure !== undefined) throw parserFailure;
-        if (!acceptsMore) await waitForDrain(parser);
+        if (chunk !== undefined) {
+          callingParser = true;
+          const acceptsMore = foreign
+            ? parser.write(chunk)
+            : parser.writeTokens(chunk);
+          callingParser = false;
+          if (adapterFailure !== undefined) throw adapterFailure;
+          if (parserFailure !== undefined) throw parserFailure;
+          if (!acceptsMore) await waitForDrain(parser);
+        }
         await execution.cooperate(++chunkIndex);
       }
       execution.check();
+      callingParser = true;
       parser.end();
+      callingParser = false;
       await completion;
       execution.check();
       dataset.seal();
@@ -519,9 +526,11 @@ export class RdfXmlSyntaxAdapter {
       if (!parser.destroyed) {
         parser.destroy();
       }
-      if (signal?.aborted) signal.throwIfAborted();
+      if (signal?.aborted)
+        throw abortError(signal, "The RDF/XML parse was aborted");
       if (adapterFailure !== undefined) throw adapterFailure;
       if (
+        callingParser ||
         cause instanceof XmlReadError ||
         (parserFailure !== undefined && cause === parserFailure)
       )

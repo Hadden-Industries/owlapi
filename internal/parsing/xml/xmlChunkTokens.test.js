@@ -1,5 +1,7 @@
 import { expect, test } from "@jest/globals";
 import { XmlChunkTokens } from "./xmlChunkTokens.js";
+import { XmlEventReader } from "./xmlEventReader.js";
+import { XmlGeneralEntityTokens } from "./xmlGeneralEntityTokens.js";
 
 test("XML markup has the same tokens at every scalar-safe chunk boundary", () => {
   const expected = [
@@ -87,6 +89,40 @@ test.each(['<root a="one"\u00a0b="two"/>', '<root a="one" p:q:r="two"/>'])(
   },
 );
 
+test("reads a complete split reference before unfinished markup without adding a control token", () => {
+  const markup = new XmlChunkTokens({ reportMarkupBoundaries: true });
+  const entities = new XmlGeneralEntityTokens();
+  const read = (chunk, final) => [
+    ...entities.read(markup.read(chunk, final), final),
+  ];
+  expect(read("<root>&am")).toEqual([{ kind: "open", text: "<root>" }]);
+  expect(read("p;<")).toEqual([{ kind: "text", text: "&amp;" }]);
+  expect(markup.hasPendingMarkup()).toBe(true);
+  expect(read("child/></root>", true)).toEqual([
+    { kind: "open", text: "<child/>" },
+    { kind: "close", text: "</root>" },
+  ]);
+  expect(markup.hasPendingMarkup()).toBe(false);
+});
+
+test("validates the unfinished reference at its own position before another read", () => {
+  const markup = new XmlChunkTokens({ reportMarkupBoundaries: true });
+  const entities = new XmlGeneralEntityTokens();
+  const reader = new XmlEventReader();
+  const scalar = "𐐀";
+  const read = (chunk) => reader.writeTokens(entities.read(markup.read(chunk)));
+  read("<root>\r");
+  read("\n" + scalar[0]);
+  expect(() => read(scalar[1] + "&name<")).toThrow(
+    expect.objectContaining({
+      parserMessage: "Malformed reference",
+      line: 2,
+      column: 3,
+      offset: 10,
+    }),
+  );
+});
+
 test("reports the first excess name code point even across a surrogate split", () => {
   const tokens = new XmlChunkTokens({ maxXmlNameCodeUnits: 3 });
   expect([...tokens.read("\r")]).toEqual([{ kind: "text", text: "\r" }]);
@@ -108,3 +144,19 @@ test("reports the first excess name code point even across a surrogate split", (
     }),
   );
 });
+
+test.each([["<root>&name<"], ["<root>&na", "me", "<"], ["<root>&name<chi"]])(
+  "reports the markup boundary after unfinished reference chunks %j",
+  (...chunks) => {
+    const markup = new XmlChunkTokens({ reportMarkupBoundaries: true });
+    const entities = new XmlGeneralEntityTokens();
+    const produced = chunks.flatMap((chunk) => [
+      ...entities.read(markup.read(chunk)),
+    ]);
+    expect(produced).toEqual([
+      { kind: "open", text: "<root>" },
+      { kind: "text", text: "&name" },
+      { kind: "textBoundary", text: "" },
+    ]);
+  },
+);

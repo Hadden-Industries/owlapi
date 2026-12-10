@@ -52,18 +52,22 @@ export function readAttributeListDeclaration(
 
 /** Apply defaults before XML namespace parsing; normalize tokenized attributes
  * after expanding general entities. Fixed/required declarations do not make
- * this nonvalidating provider perform validity checking.
+ * this nonvalidating provider perform validity checking. Only authored
+ * values have an offset in the supplied text.
  */
 export function applyDtdAttributes(text, declarations, expandAttribute) {
   if (!declarations.size) return text;
+  let documentLengthDelta = 0;
   return text.replace(
     /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<([^\s/!?<>]+)((?:"[^"]*"|'[^']*'|[^'"<>])*)>/gu,
-    (tag, elementName, body) => {
+    (tag, elementName, body, tagOffset) => {
       const definitions = declarations.get(elementName);
       if (!definitions) return tag;
+      const bodyOffset =
+        tagOffset + documentLengthDelta + 1 + elementName.length;
       const names = new Set();
-      const normalize = (name, value, quote) => {
-        const expanded = expandAttribute(value, quote).replace(
+      const normalize = (name, value, quote, valueOffset) => {
+        const expanded = expandAttribute(value, quote, valueOffset).replace(
           /[\t\n\r]/gu,
           " ",
         );
@@ -74,13 +78,22 @@ export function applyDtdAttributes(text, declarations, expandAttribute) {
               .replace(/^ | $/gu, "")
           : expanded;
       };
+      let attributeLengthDelta = 0;
       const normalized = body.replace(
         /([^\s=]+)\s*=\s*(["'])([\s\S]*?)\2/gu,
-        (attribute, name, quote, value) => {
+        (attribute, name, quote, value, attributeOffset) => {
           names.add(name);
-          return definitions.has(name)
-            ? `${name}=${quote}${normalize(name, value, quote)}${quote}`
-            : attribute;
+          if (!definitions.has(name)) return attribute;
+          const valueOffset =
+            bodyOffset +
+            attributeOffset +
+            attributeLengthDelta +
+            attribute.length -
+            value.length -
+            1;
+          const replacement = `${name}=${quote}${normalize(name, value, quote, valueOffset)}${quote}`;
+          attributeLengthDelta += replacement.length - attribute.length;
+          return replacement;
         },
       );
       const defaults = [...definitions]
@@ -90,7 +103,9 @@ export function applyDtdAttributes(text, declarations, expandAttribute) {
             ` ${name}="${normalize(name, value, '"').replaceAll('"', "&quot;")}"`,
         )
         .join("");
-      return `<${elementName}${normalized.replace(/\/?$/u, (close) => defaults + close)}>`;
+      const prepared = `<${elementName}${normalized.replace(/\/?$/u, (close) => defaults + close)}>`;
+      documentLengthDelta += prepared.length - tag.length;
+      return prepared;
     },
   );
 }

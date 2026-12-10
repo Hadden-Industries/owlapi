@@ -1,5 +1,11 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import {
+  PACKAGE_NAME,
+  PACKAGE_VERSION,
+} from "../../scripts/package-identity.mjs";
 import {
   assertCampaignResolutions,
   assertCommittedPackingInputs,
@@ -8,13 +14,19 @@ import {
 } from "./comparison-campaign.mjs";
 import {
   assertSourceQualificationOutputDirectory,
+  installCandidate,
   installedContentFiles,
 } from "./comparison-subject.mjs";
 import { sha256 } from "./comparison-evidence.mjs";
-import { captureHarnessIdentity } from "./compare-java-js.mjs";
+import { retainedDependencyGraphIdentity } from "./comparison-release-evidence.mjs";
+import {
+  captureHarnessIdentity,
+  captureInstalledIdentity,
+} from "./compare-java-js.mjs";
 import {
   mkdir,
   mkdtemp,
+  readFile,
   rm,
   symlink,
   unlink,
@@ -144,10 +156,66 @@ describe("checkout-local benchmark campaigns", () => {
       name: manifest.name,
       version: manifest.version,
       integrity: "sha512-subject",
+      dependencies: { probe: "^1.2.0" },
     });
     expect(lock.packages[""].dependencies).toEqual({
       owlapi: "file:package.tgz",
     });
+  });
+  it("binds and installs a packed comparison subject with no runtime dependencies", async () => {
+    const root = await mkdtemp(join(tmpdir(), "owlapi-campaign-candidate-"));
+    try {
+      const pkg = { name: PACKAGE_NAME, version: PACKAGE_VERSION };
+      const manifest = { ...pkg, license: "MIT", engines: { node: ">=22" } };
+      await mkdir(join(root, "package"));
+      await writeFile(
+        join(root, "package", "package.json"),
+        JSON.stringify(manifest),
+      );
+      const fileName = "package.tgz";
+      const file = join(root, fileName);
+      const tar = createRequire(process.env.npm_execpath)("tar");
+      await tar.c({ cwd: root, file, gzip: true }, ["package/package.json"]);
+      const bytes = await readFile(file);
+      const tarballSha256 = sha256(bytes);
+      const integrity =
+        "sha512-" + createHash("sha512").update(bytes).digest("base64");
+      await writeFile(
+        join(root, "candidate-manifest.json"),
+        JSON.stringify({
+          package: pkg,
+          tarball: { fileName, sha256: tarballSha256 },
+        }),
+      );
+
+      const lock = pinnedConsumerLock({ manifest, entries: {} }, integrity);
+      const graph = retainedDependencyGraphIdentity(lock, {
+        tarballSha256,
+        integrity,
+      });
+      const { consumerDirectory, packageDirectory } = await installCandidate(
+        root,
+        root,
+        {
+          consumerLock: lock,
+          offline: true,
+        },
+      );
+
+      expect(
+        Object.hasOwn(lock.packages["node_modules/owlapi"], "dependencies"),
+      ).toBe(false);
+      expect(
+        JSON.parse(
+          await readFile(join(packageDirectory, "package.json"), "utf8"),
+        ),
+      ).toEqual(manifest);
+      await expect(
+        captureInstalledIdentity(root, consumerDirectory),
+      ).resolves.toMatchObject({ tarballSha256, dependencyGraphSha256: graph });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
   it("scopes an ontology to four pinned configurations through the shared CLI", () => {
     const child = spawnSync(

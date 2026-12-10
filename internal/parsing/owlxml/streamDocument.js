@@ -58,7 +58,10 @@ function owlXmlPreparation(configuration, check, position) {
     ...xmlProcessingPolicy(configuration),
     sourceLocations: configuration.sourceLocations,
   };
-  const tokens = new XmlChunkTokens(limits);
+  const tokens = new XmlChunkTokens({
+    ...limits,
+    reportMarkupBoundaries: true,
+  });
   const entityText = new XmlGeneralEntityTokens();
   let entities = createXmlEntityPreparation(undefined, configuration);
   let prolog = true;
@@ -83,6 +86,10 @@ function owlXmlPreparation(configuration, check, position) {
     )) {
       let kind = token.kind;
       let text = token.text;
+      if (kind === "textBoundary") {
+        if (!replacementTokens?.hasPendingMarkup()) yield token;
+        continue;
+      }
       if (kind === "doctype") {
         if (!prolog || hasDoctype)
           throw new XmlParseError(

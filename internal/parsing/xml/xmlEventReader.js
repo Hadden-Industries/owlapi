@@ -151,6 +151,11 @@ export class XmlEventReader {
 
   /** Advance through one prepared token and synchronously deliver its events. */
   writeToken({ kind, text }) {
+    if (kind === "textBoundary") {
+      this.#flushPending();
+      this.#textTail = "";
+      return;
+    }
     this.#check?.(Math.max(1, Math.ceil(text.length / 256)));
     if (kind !== "text") {
       this.#flushPending();

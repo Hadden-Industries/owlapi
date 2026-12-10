@@ -274,16 +274,38 @@ test("enforces Java's attribute limit on literal-free RDF/XML", async () => {
   }
 });
 
-test("reports a malformed reference before requesting an additional chunk", async () => {
+test.each(["& ", "&name<"])(
+  "reports a malformed reference %j before requesting another chunk",
+  async (tail) => {
+    const first = new TextEncoder().encode(
+      `<rdf:RDF xmlns:rdf="${rdf}">${tail}`,
+    );
+    const source = new StreamDocumentSource(function* () {
+      yield first;
+      throw new Error("read after the malformed reference");
+    });
+    await expect(new RdfXmlSyntaxAdapter().parse(source)).rejects.toMatchObject(
+      {
+        code: "XML_PARSE_ERROR",
+        parserMessage: "Malformed reference",
+      },
+    );
+  },
+);
+
+test("reports the earlier RDF/XML fault when invalid UTF-8 arrives in the same or a later chunk", async () => {
   const first = new TextEncoder().encode(`<rdf:RDF xmlns:rdf="${rdf}">& `);
-  const source = new StreamDocumentSource(function* () {
-    yield first;
-    throw new Error("read after the malformed reference");
-  });
-  await expect(new RdfXmlSyntaxAdapter().parse(source)).rejects.toMatchObject({
-    code: "XML_PARSE_ERROR",
-    parserMessage: "Malformed reference",
-  });
+  const invalid = Uint8Array.of(0xff);
+  const combined = Uint8Array.from([...first, ...invalid]);
+  for (const chunks of [[combined], [first, invalid]]) {
+    const source = new StreamDocumentSource(() => chunks);
+    await expect(new RdfXmlSyntaxAdapter().parse(source)).rejects.toMatchObject(
+      {
+        code: "XML_PARSE_ERROR",
+        parserMessage: "Malformed reference",
+      },
+    );
+  }
 });
 
 test("rejects an over-limit comment while its delimiter is still pending", async () => {

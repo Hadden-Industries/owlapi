@@ -12,6 +12,7 @@ function referenceBoundary(text, start) {
 
 /** Split character data at general-entity boundaries, independently of
  * producer chunks. A caller can consume one expansion before resolving the next.
+ * Forward a partial markup boundary only when it ends a pending reference.
  */
 export class XmlGeneralEntityTokens {
   #pending;
@@ -41,6 +42,7 @@ export class XmlGeneralEntityTokens {
     for (const token of tokens) {
       if (token.kind !== "text") {
         if (this.#pending) yield this.#finishReference();
+        else if (token.kind === "textBoundary") continue;
         yield token;
         continue;
       }

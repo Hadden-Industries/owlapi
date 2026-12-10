@@ -338,29 +338,39 @@ describe("RdfXmlSyntaxAdapter security and finite resources", () => {
     await expect(parsing).rejects.toMatchObject({ name: "AbortError" });
   });
 
-  it("cooperates even when a long XML token fills multiple input chunks", async () => {
-    const adapter = new RdfXmlSyntaxAdapter({ chunkSize: 128 });
-    const controller = new AbortController();
-    const reason = new Error("cancelled while receiving a comment");
-    const prior = Object.getOwnPropertyDescriptor(globalThis, "scheduler");
-    const yieldTurn = jest.fn(async () => controller.abort(reason));
-    Object.defineProperty(globalThis, "scheduler", {
-      configurable: true,
-      value: { yield: yieldTurn },
-    });
-    try {
-      await expect(
-        adapter.parse(
-          source("<!--" + "ordinary comment ".repeat(512) + "-->" + document()),
-          configuration({ signal: controller.signal }),
-        ),
-      ).rejects.toBe(reason);
-      expect(yieldTurn).toHaveBeenCalledTimes(1);
-    } finally {
-      if (prior) Object.defineProperty(globalThis, "scheduler", prior);
-      else delete globalThis.scheduler;
-    }
-  });
+  it.each([false, true])(
+    "cooperates inside a long XML token with an injected provider set to %s",
+    async (foreign) => {
+      const adapter = new RdfXmlSyntaxAdapter({
+        chunkSize: 128,
+        ...(foreign && {
+          loadImplementation: () => import("rdfxml-streaming-parser"),
+        }),
+      });
+      const controller = new AbortController();
+      const reason = new Error("cancelled while receiving a comment");
+      const prior = Object.getOwnPropertyDescriptor(globalThis, "scheduler");
+      const yieldTurn = jest.fn(async () => controller.abort(reason));
+      Object.defineProperty(globalThis, "scheduler", {
+        configurable: true,
+        value: { yield: yieldTurn },
+      });
+      try {
+        await expect(
+          adapter.parse(
+            source(
+              "<!--" + "ordinary comment ".repeat(512) + "-->" + document(),
+            ),
+            configuration({ signal: controller.signal }),
+          ),
+        ).rejects.toBe(reason);
+        expect(yieldTurn).toHaveBeenCalledTimes(1);
+      } finally {
+        if (prior) Object.defineProperty(globalThis, "scheduler", prior);
+        else delete globalThis.scheduler;
+      }
+    },
+  );
 
   it.each(["java-owlapi-5.5.1", "normative-v1"])(
     "preserves user byte-stream failures under %s",
@@ -386,34 +396,89 @@ describe("RdfXmlSyntaxAdapter security and finite resources", () => {
     },
   );
 
-  it("preserves the caller's reason while an RDF/XML byte iterator is waiting", async () => {
-    const format = OWLDocumentFormats.RDF_XML;
-    const prefix = new TextEncoder().encode(
-      `<rdf:RDF xmlns:rdf="${RDF_NAMESPACE}">`,
-    );
-    const controller = new AbortController();
-    const reason = new Error("the caller cancelled the pending read");
-    const pending = Promise.withResolvers();
-    const stream = new StreamDocumentSource(
-      async function* (signal) {
-        yield prefix;
-        pending.resolve();
-        await new Promise((resolve) => {
-          if (signal.aborted) resolve();
-          else signal.addEventListener("abort", resolve, { once: true });
-        });
-      },
-      { format },
-    );
-    const manager = OWLManager.createOWLOntologyManager({
-      behaviorProfileId: "java-owlapi-5.5.1",
-    });
-    const loading = manager.loadOntologyFromOntologyDocument(stream, {
-      signal: controller.signal,
-    });
-    const result = expect(loading).rejects.toBe(reason);
-    await pending.promise;
-    controller.abort(reason);
-    await result;
-  });
+  it.each([false, true])(
+    "preserves cancellation during pending RDF/XML input with an event-only signal set to %s",
+    async (eventOnly) => {
+      const format = OWLDocumentFormats.RDF_XML;
+      const prefix = new TextEncoder().encode(
+        `<rdf:RDF xmlns:rdf="${RDF_NAMESPACE}">`,
+      );
+      const controller = new AbortController();
+      const reason = new Error("the caller cancelled the pending read");
+      const pending = Promise.withResolvers();
+      const stream = new StreamDocumentSource(
+        async function* (signal) {
+          yield prefix;
+          pending.resolve();
+          await new Promise((resolve) => {
+            if (signal.aborted) resolve();
+            else signal.addEventListener("abort", resolve, { once: true });
+          });
+        },
+        { format },
+      );
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId: "java-owlapi-5.5.1",
+      });
+      const nativeSignal = controller.signal;
+      const signal = eventOnly
+        ? {
+            get aborted() {
+              return nativeSignal.aborted;
+            },
+            addEventListener: nativeSignal.addEventListener.bind(nativeSignal),
+            removeEventListener:
+              nativeSignal.removeEventListener.bind(nativeSignal),
+          }
+        : nativeSignal;
+      const loading = manager.loadOntologyFromOntologyDocument(stream, {
+        signal,
+      });
+      const result = eventOnly
+        ? expect(loading).rejects.toMatchObject({ name: "AbortError" })
+        : expect(loading).rejects.toBe(reason);
+      await pending.promise;
+      controller.abort(reason);
+      await result;
+    },
+  );
+
+  it.each(["write", "end"])(
+    "normalizes synchronous grammar failures from an injected parser's %s",
+    async (method) => {
+      const cause = new Error("Line 2 column 3: invalid RDF property");
+      class SynchronousParser extends Transform {
+        write(...arguments_) {
+          if (method === "write") throw cause;
+          return super.write(...arguments_);
+        }
+
+        end(...arguments_) {
+          if (method === "end") throw cause;
+          return super.end(...arguments_);
+        }
+
+        _transform(_chunk, _encoding, callback) {
+          callback();
+        }
+      }
+      const adapter = new RdfXmlSyntaxAdapter({
+        loadImplementation: async () => ({ RdfXmlParser: SynchronousParser }),
+      });
+      await expect(
+        adapter.parse(
+          source(document()),
+          configuration({
+            sourceLocations: true,
+          }),
+        ),
+      ).rejects.toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+        parserMessage: cause.message,
+        line: 2,
+        column: 3,
+        cause,
+      });
+    },
+  );
 });

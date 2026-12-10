@@ -712,7 +712,9 @@ export function pinnedConsumerLock({ manifest, entries }, integrity) {
         resolved: "file:package.tgz",
         integrity,
         license: manifest.license,
-        dependencies: manifest.dependencies,
+        ...(manifest.dependencies
+          ? { dependencies: manifest.dependencies }
+          : {}),
         engines: manifest.engines,
         ...(manifest.optionalDependencies
           ? { optionalDependencies: manifest.optionalDependencies }

@@ -447,6 +447,8 @@ The SLICE-028 review also found source failures being classified as grammar erro
 
 The selected-file JSON checks passed for all changed JSON documents. The complete checkout JSON Quality run remained blocked by presentation findings in existing comparison copies under `.release` and the configured record capacity.
 
+The dependency-retirement review found an omitted-field bug in the default packed comparison lock. The fixed campaign consumer installs the real zero-dependency tarball offline and reopens it with the same dependency-graph identity. Associated review repairs preserve event-only cancellation signals, synchronous injected-parser diagnostics, chunk-independent XML error ordering, and prepared positions for undeclared entities and DTD attributes.
+
 ## Traceability
 
 | Slice     | Requirements, scenarios and decisions                                                       | Proof                                                                          | Release and cleanup                       |

@@ -15,6 +15,7 @@ const markupPrefixes = [
   "<!DOCTYPE",
   "</",
 ];
+const textBoundary = Object.freeze({ kind: "textBoundary", text: "" });
 
 function scanTag(text, offset, state) {
   const { kind } = state;
@@ -201,7 +202,10 @@ function scanDelimited(text, offset, state) {
   return -1;
 }
 
-/** Split XML markup and character data without accumulating the document. */
+/**
+ * Split XML markup and character data without accumulating the document.
+ * Opt-in text boundaries mark the start of markup that needs more input.
+ */
 export class XmlChunkTokens {
   #prefix = "";
   #markup;
@@ -209,17 +213,25 @@ export class XmlChunkTokens {
   #maxAttributesPerElement;
   #maxXmlNameCodeUnits;
   #sourceLocations;
+  #reportMarkupBoundaries;
 
   constructor({
     maxAttributesPerElement = Infinity,
     maxXmlNameCodeUnits = Infinity,
     sourceLocations = true,
     position,
+    reportMarkupBoundaries = false,
   } = {}) {
     this.#maxAttributesPerElement = maxAttributesPerElement;
     this.#maxXmlNameCodeUnits = maxXmlNameCodeUnits;
     this.#sourceLocations = sourceLocations;
     this.#position = position?.copy() ?? new XmlPosition();
+    this.#reportMarkupBoundaries = reportMarkupBoundaries;
+  }
+
+  /** Whether markup started and awaits more input before it can be emitted. */
+  hasPendingMarkup() {
+    return this.#prefix.length > 0 || this.#markup !== undefined;
   }
 
   pendingExpandedBytes(hasDtd) {
@@ -230,7 +242,8 @@ export class XmlChunkTokens {
   }
 
   *read(chunk, final = false) {
-    const text = this.#prefix + chunk;
+    const retainedPrefix = this.#prefix;
+    const text = retainedPrefix + chunk;
     this.#prefix = "";
     let offset = 0;
     while (offset < text.length) {
@@ -249,6 +262,7 @@ export class XmlChunkTokens {
 
       const start = offset;
       let state = this.#markup;
+      const newMarkup = !state && (offset > 0 || !retainedPrefix);
       if (!state) {
         const remaining = text.length - offset;
         if (remaining < 9 && !final) {
@@ -259,6 +273,7 @@ export class XmlChunkTokens {
             )
           ) {
             this.#prefix = prefix;
+            if (newMarkup && this.#reportMarkupBoundaries) yield textBoundary;
             return;
           }
         }
@@ -305,15 +320,19 @@ export class XmlChunkTokens {
         : state.limits
           ? state.limits.scan(text, offset, state)
           : scanTag(text, offset, state);
-      let markup = text.slice(start, end < 0 ? text.length : end);
       if (end < 0) {
+        this.#markup = state;
+        // A '<' already closes the preceding character data even while the
+        // markup token itself needs another chunk.
+        if (newMarkup && this.#reportMarkupBoundaries) yield textBoundary;
         // The UTF-8 decoder emits complete scalar values. The XML markers
         // are ASCII, so retaining a markup fragment cannot split a pair.
+        const markup = text.slice(start);
         (state.parts ??= []).push(markup);
         state.bytes += utf8Length(markup);
-        this.#markup = state;
         break;
       }
+      let markup = text.slice(start, end);
       if (state.parts) {
         state.parts.push(markup);
         markup = state.parts.join("");

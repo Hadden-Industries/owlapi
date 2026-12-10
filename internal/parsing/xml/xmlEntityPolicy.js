@@ -513,12 +513,12 @@ const createEntityResolver = (
   unparsedEntities,
 ) => {
   const resolved = new Map();
-  const resolve = (name) => {
+  const resolve = (name, referenceOffset) => {
     const previous = resolved.get(name);
     if (previous) return previous;
     const stack = [];
     const active = new Set();
-    const open = (key) => {
+    const open = (key, offset) => {
       if (unparsedEntities.has(key))
         xmlError(
           "An unparsed XML entity cannot be referenced as parsed content",
@@ -528,6 +528,7 @@ const createEntityResolver = (
       if (replacement === undefined)
         xmlError("The XML entity " + key + " is not declared", {
           entityName: key,
+          offset,
         });
       if (active.has(key))
         xmlError("The XML entity " + key + " is recursively defined", {
@@ -571,7 +572,7 @@ const createEntityResolver = (
         );
       appendEntityFragment(frame, child.text, child.bytes, limits, policy);
     };
-    const alreadyResolved = open(name);
+    const alreadyResolved = open(name, referenceOffset);
     if (alreadyResolved) return alreadyResolved;
     // One frame per active declaration. Validate remaining depth on descent,
     // then cache a child only after every replacement in it has been admitted.
@@ -636,6 +637,8 @@ const expandDocumentEntities = (
   };
 
   let chunkStart = 0;
+  // Only substitutions before the failing reference have changed its position.
+  let replacementLengthDelta = 0;
   let insideTag = false;
   let quote;
   const markers = /[<&>"\x27]/gu;
@@ -696,13 +699,11 @@ const expandDocumentEntities = (
       offset = end + 1;
       continue;
     }
-    const entity = resolveEntity(name);
-    if (!entity) {
-      xmlError(`The XML entity ${name} is not declared`, {
-        entityName: name,
-        ...(documentOffset !== null && { offset: documentOffset + offset }),
-      });
-    }
+    const referenceOffset =
+      documentOffset === null
+        ? undefined
+        : documentOffset + offset + replacementLengthDelta;
+    const entity = resolveEntity(name, referenceOffset);
     let replacement = entity.text;
     entityExpansions += entity.expansionCount;
     expandedEntityCodeUnits += replacement.length;
@@ -726,7 +727,7 @@ const expandDocumentEntities = (
       if (replacement.includes("<")) {
         xmlError("An XML entity used in an attribute contains markup", {
           entityName: name,
-          ...(documentOffset !== null && { offset: documentOffset + offset }),
+          offset: referenceOffset,
         });
       }
       replacement = replacement.replaceAll(
@@ -736,6 +737,7 @@ const expandDocumentEntities = (
     }
     append(text.slice(chunkStart, offset));
     append(replacement);
+    replacementLengthDelta += replacement.length - (end + 1 - offset);
     offset = end + 1;
     chunkStart = offset;
   }
@@ -776,11 +778,13 @@ export const createXmlEntityPreparation = (doctype, configuration = {}) => {
   );
   let preparedBytes = 0;
   const prepare = (text, documentOffset = 0) => {
+    const locatedOffset =
+      configuration.sourceLocations === false ? null : documentOffset;
     // Default values enter the same expansion and accounting path as authored values.
     const prepared = applyDtdAttributes(
       text,
       counters.attributeDeclarations,
-      (value, quote) => {
+      (value, quote, valueOffset) => {
         const prefix = `<a value=${quote}`;
         const suffix = `${quote}/>`;
         const escaped = value.replaceAll(
@@ -793,6 +797,11 @@ export const createXmlEntityPreparation = (doctype, configuration = {}) => {
           limits,
           policy,
           counters,
+          0,
+          // Rebase the synthetic tag on the authored value, when one exists.
+          locatedOffset === null || valueOffset === undefined
+            ? null
+            : locatedOffset + valueOffset - prefix.length,
         ).text.slice(prefix.length, -suffix.length);
       },
     );
@@ -803,7 +812,7 @@ export const createXmlEntityPreparation = (doctype, configuration = {}) => {
       policy,
       counters,
       preparedBytes,
-      configuration.sourceLocations === false ? null : documentOffset,
+      locatedOffset,
     );
     preparedBytes = expanded.outputBytes;
     return expanded.text;

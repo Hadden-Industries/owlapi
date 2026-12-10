@@ -1,5 +1,6 @@
-import { prepareXml } from "./xmlEntityPolicy.js";
+import { createXmlEntityPreparation, prepareXml } from "./xmlEntityPolicy.js";
 import { ResourceLimitError } from "../../../io/errors.js";
+import { OWLOntologyLoaderConfiguration } from "../../../model/owlOntologyLoaderConfiguration.js";
 
 describe("XML entity preparation boundaries", () => {
   it.each([
@@ -86,3 +87,102 @@ it("measures both raw and resolved replacement lengths in UTF-8 bytes", () => {
     }),
   );
 });
+
+describe("XML entity diagnostic offsets", () => {
+  const javaConfig = (sourceLocations) =>
+    new OWLOntologyLoaderConfiguration({
+      behaviorProfileId: "java-owlapi-5.5.1",
+      sourceLocations,
+    });
+
+  it.each([true, false])(
+    "locates authored DTD-declared attributes with sourceLocations=%s",
+    (sourceLocations) => {
+      const doctype =
+        '<!DOCTYPE r [<!ENTITY item "<child/>"><!ATTLIST r reference CDATA #IMPLIED>]>';
+      const token = '<r reference = "&item;"/>';
+      const preceding = "<root><?p é😀?>";
+      const { prepare } = createXmlEntityPreparation(
+        doctype,
+        javaConfig(sourceLocations),
+      );
+      const error = captureFailure(() => prepare(token, preceding.length));
+      expect(error).toMatchObject({
+        code: "XML_PARSE_ERROR",
+        message: "An XML entity used in an attribute contains markup",
+        entityName: "item",
+      });
+      if (sourceLocations)
+        expect(error.offset).toBe((preceding + token).indexOf("&item;"));
+      else expect(error).not.toHaveProperty("offset");
+    },
+  );
+
+  it("omits a source offset for an implicit attribute default", () => {
+    const doctype =
+      '<!DOCTYPE r [<!ENTITY item "<child/>"><!ATTLIST r reference CDATA "&item;">]>';
+    const { prepare } = createXmlEntityPreparation(doctype, javaConfig(true));
+    const error = captureFailure(() => prepare("<r/>", 43));
+    expect(error).toMatchObject({
+      code: "XML_PARSE_ERROR",
+      message: "An XML entity used in an attribute contains markup",
+      entityName: "item",
+    });
+    expect(error).not.toHaveProperty("offset");
+  });
+
+  it("counts earlier DTD attribute replacements in a reported reference offset", () => {
+    const doctype =
+      '<!DOCTYPE r [<!ENTITY original "longer-value"><!ENTITY bad "<child/>"><!ATTLIST r first CDATA #IMPLIED next CDATA #IMPLIED>]>';
+    const { prepare } = createXmlEntityPreparation(doctype, javaConfig(true));
+    const input = '<r first="&original;" next="&bad;"/>';
+    const failure = captureFailure(() => prepare(input, 17));
+    expect(failure).toMatchObject({
+      code: "XML_PARSE_ERROR",
+      entityName: "bad",
+      offset: 17 + '<r first="longer-value" next="'.length,
+    });
+  });
+
+  it.each([true, false])(
+    "locates a lookup for an undeclared document entity with sourceLocations=%s",
+    (sourceLocations) => {
+      const document = "<!DOCTYPE r []>\n<r>é😀 &missing;</r>";
+      const error = captureFailure(() =>
+        prepareXml(document, { sourceLocations }),
+      );
+      expect(error).toMatchObject({
+        code: "XML_PARSE_ERROR",
+        message: "The XML entity missing is not declared",
+        entityName: "missing",
+      });
+      if (sourceLocations) expect(error.offset).toBe("\n<r>é😀 ".length);
+      else expect(error).not.toHaveProperty("offset");
+    },
+  );
+
+  it.each(["<r a='&long;&short;&item;'/>", "<r a='&long;&short;&missing;'/>"])(
+    "counts earlier replacement lengths before a failing reference in %s",
+    (token) => {
+      const doctype =
+        '<!DOCTYPE r [<!ENTITY long "é😀abc"><!ENTITY short "x"><!ENTITY item "<child/>">]>';
+      const { prepare } = createXmlEntityPreparation(doctype, javaConfig(true));
+      const preceding = "<root>\n";
+      const error = captureFailure(() => prepare(token, preceding.length));
+      expect(error).toMatchObject({
+        code: "XML_PARSE_ERROR",
+        entityName: token.includes("&item;") ? "item" : "missing",
+        offset: (preceding + "<r a='é😀abcx").length,
+      });
+    },
+  );
+});
+
+function captureFailure(operation) {
+  try {
+    operation();
+  } catch (error) {
+    return error;
+  }
+  throw new Error("Expected XML entity preparation to fail");
+}

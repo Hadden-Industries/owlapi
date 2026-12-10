@@ -63,6 +63,7 @@ function rdfInputChunks(source, sourceText, chunkSize, configuration, signal) {
       signal,
       (cause) =>
         new XmlParseError("The RDF/XML source is not valid UTF-8", { cause }),
+      { yieldValidPrefixOnError: true },
     );
   if (typeof sourceText !== "string")
     throw new TypeError("RDF/XML source text must be a string");
@@ -79,7 +80,10 @@ async function* preparedRdfTokens(input, configuration, signal, execution) {
     ...xmlProcessingPolicy(configuration),
     sourceLocations: configuration.sourceLocations,
   };
-  const authored = new XmlChunkTokens(limits);
+  const authored = new XmlChunkTokens({
+    ...limits,
+    reportMarkupBoundaries: true,
+  });
   const entityText = new XmlGeneralEntityTokens();
   const position = new XmlPosition();
   let entities;
@@ -101,6 +105,10 @@ async function* preparedRdfTokens(input, configuration, signal, execution) {
         const { kind } = token;
         let { text } = token;
         let preparedKind = kind;
+        if (kind === "textBoundary") {
+          if (!replacement?.hasPendingMarkup()) yield token;
+          continue;
+        }
         if (kind === "doctype") {
           if (!beforeRoot || entities)
             throw new XmlReadError(
@@ -266,9 +274,10 @@ async function* prepareForeignInput(
     for (const token of tokens) {
       replacementOpen = undefined;
       reader.writeToken(token);
-      output.push(replacementOpen ?? token.text);
+      if (token.kind !== "textBoundary")
+        output.push(replacementOpen ?? token.text);
     }
-    if (output.length) yield output.join("");
+    yield output.length ? output.join("") : undefined;
   }
   reader.end();
   if (wrapper) yield rdfWrapperEnd;
