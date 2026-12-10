@@ -9,6 +9,7 @@ import {
 } from "../xml/xmlDiagnostics.js";
 import { createXmlEntityPreparation } from "../xml/xmlEntityPolicy.js";
 import { XmlEventReader } from "../xml/xmlEventReader.js";
+import { XmlGeneralEntityTokens } from "../xml/xmlGeneralEntityTokens.js";
 import { xmlProcessingPolicy } from "../xml/xmlProcessingPolicy.js";
 import { XmlTreeBuilder, xmlTreeRootContext } from "../xml/xmlTree.js";
 
@@ -26,6 +27,7 @@ async function* owlXmlChunks(source, configuration) {
       configuration.signal,
       (cause) =>
         new XmlParseError("The OWL/XML source is not valid UTF-8", { cause }),
+      { yieldValidPrefixOnError: true },
     );
   } else {
     const text = source.getText();
@@ -52,9 +54,13 @@ async function* owlXmlChunks(source, configuration) {
 
 /** Preserve one entity environment and byte account while preparing XML tokens. */
 function owlXmlPreparation(configuration, check, position) {
-  const tokens = new XmlChunkTokens();
+  const limits = {
+    ...xmlProcessingPolicy(configuration),
+    sourceLocations: configuration.sourceLocations,
+  };
+  const tokens = new XmlChunkTokens(limits);
+  const entityText = new XmlGeneralEntityTokens();
   let entities = createXmlEntityPreparation(undefined, configuration);
-  tokens.setEntityNameLimit(entities.longestEntityName);
   let prolog = true;
   let hasDoctype = false;
   let expandedBytes = 0;
@@ -74,8 +80,7 @@ function owlXmlPreparation(configuration, check, position) {
     try {
       yield* replacementTokens.read(text, final);
     } catch (cause) {
-      if (!(cause instanceof XmlParseError) || cause.offset === undefined)
-        throw cause;
+      if (!(cause instanceof XmlReadError)) throw cause;
       const { line, column, offset } = replacementOrigin;
       throw new XmlReadError(cause.parserMessage, {
         line: line + cause.line - 1,
@@ -87,7 +92,10 @@ function owlXmlPreparation(configuration, check, position) {
 
   return function* prepare(chunk) {
     const final = chunk === undefined;
-    for (const token of tokens.read(chunk ?? "", final)) {
+    for (const token of entityText.read(
+      tokens.read(chunk ?? "", final),
+      final,
+    )) {
       let kind = token.kind;
       let text = token.text;
       if (kind === "doctype") {
@@ -98,7 +106,6 @@ function owlXmlPreparation(configuration, check, position) {
         check();
         hasDoctype = true;
         entities = createXmlEntityPreparation(text, configuration);
-        tokens.setEntityNameLimit(entities.longestEntityName);
         kind = "text";
         // Keep subsequent source line numbers while removing the declaration.
         text = text.replace(/[^\r\n]/gu, "");
@@ -128,7 +135,7 @@ function owlXmlPreparation(configuration, check, position) {
       checkBytes(expandedBytes);
       if (!text) continue;
       if (!replacementTokens && kind === "text" && text.includes("<")) {
-        replacementTokens = new XmlChunkTokens();
+        replacementTokens = new XmlChunkTokens(limits);
         replacementOrigin = position();
       }
       // A replacement may open markup that ends in a later authored token.
@@ -138,7 +145,11 @@ function owlXmlPreparation(configuration, check, position) {
           ? token
           : { kind, text };
     }
-    checkBytes(expandedBytes + tokens.pendingExpandedBytes(hasDoctype));
+    checkBytes(
+      expandedBytes +
+        tokens.pendingExpandedBytes(hasDoctype) +
+        entityText.pendingExpandedBytes(entities.longestEntityName),
+    );
     if (final && replacementTokens) yield* readReplacement("", true);
   };
 }
@@ -155,6 +166,8 @@ function owlXmlError(cause, configuration) {
     description.includes("The XML declaration must start the document")
   ) {
     message = "The XML declaration must start the document";
+  } else if (description === "The XML markup is not terminated") {
+    message = description;
   } else if (
     description ===
       "XML character data is not allowed outside the root element" ||
@@ -210,6 +223,7 @@ export async function* owlXmlDocuments(
     {
       ...xmlProcessingPolicy(configuration),
       maxXmlNestingDepth: configuration.maxXmlNestingDepth,
+      sourceLocations: configuration.sourceLocations,
       check,
     },
   );
@@ -226,10 +240,10 @@ export async function* owlXmlDocuments(
           const frame = ready;
           ready = undefined;
           yield frame;
-        } else if (++steps % 256 === 0) {
-          await cooperate();
         }
+        if (++steps % 256 === 0) await cooperate();
       }
+      if (chunk !== undefined) await cooperate();
     }
     reader.end();
     if (ready) yield ready;

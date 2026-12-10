@@ -4,6 +4,7 @@ import {
 } from "../../../index.js";
 import { OWLManager } from "../../../index.js";
 import { IRI, OWLDataFactory } from "../../../model/index.js";
+import { owlXmlDocuments } from "./streamDocument.js";
 
 const OWL_NAMESPACE = "http://www.w3.org/2002/07/owl#";
 
@@ -18,6 +19,59 @@ const annotatedOntology = (doctype, literal) => `
 `;
 
 const configuration = (values) => new OWLOntologyLoaderConfiguration(values);
+
+test("cooperates while reading adjacent OWL/XML Prefix elements", async () => {
+  const count = 600;
+  const prefixes = Array.from(
+    { length: count },
+    (_, index) => `<Prefix name="p${index}" IRI="urn:p${index}:"/>`,
+  ).join("");
+  const source = new StringDocumentSource(
+    `<Ontology xmlns="${OWL_NAMESPACE}">${prefixes}</Ontology>`,
+  );
+  const controller = new AbortController();
+  const reason = new Error("cancelled during Prefix declarations");
+  let delivered = 0;
+  const consume = async () => {
+    for await (const frame of owlXmlDocuments(
+      source,
+      configuration({
+        signal: controller.signal,
+      }),
+      {
+        check: () => controller.signal.throwIfAborted(),
+        cooperate: async () => controller.abort(reason),
+      },
+    )) {
+      if (frame.element) delivered++;
+    }
+  };
+  await expect(consume()).rejects.toBe(reason);
+  expect(delivered).toBeGreaterThan(0);
+  expect(delivered).toBeLessThan(count);
+});
+
+test("suppresses OWL/XML resource and tokenizer coordinates when sourceLocations is off", async () => {
+  for (const [children, code] of [
+    ["<Declaration/>", "RESOURCE_LIMIT_EXCEEDED"],
+    ["<!-- unfinished", "XML_PARSE_ERROR"],
+  ]) {
+    const source = new StringDocumentSource(
+      `<Ontology xmlns="${OWL_NAMESPACE}">\r\n${children}`,
+      { format: "owlxml" },
+    );
+    const failure = await OWLManager.createOWLOntologyManager()
+      .loadOntologyFromOntologyDocument(source, {
+        sourceLocations: false,
+        maxXmlNestingDepth: 1,
+      })
+      .catch((cause) => cause);
+    expect(failure.code).toBe(code);
+    for (const field of ["line", "column", "offset"])
+      expect(failure).not.toHaveProperty(field);
+    expect(failure.message).not.toMatch(/^\d+:\d+:/u);
+  }
+});
 
 const nestedClassExpression = (depth) => {
   let expression = '<Class IRI="urn:test:B"/>';

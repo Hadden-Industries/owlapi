@@ -2362,15 +2362,18 @@ export class OWLOntologyManager {
       );
 
       try {
-        // The file/HTTP loader may already own these bytes. OWL/XML in particular
-        // can build one DOM instead of reparsing each child as a separate document.
-        if (streamed && candidate.descriptor !== rdfXmlParserDescriptor)
+        // XML parsers own decoding, including the single encoding signature
+        // and the order in which the parser sees valid prefix bytes.
+        const readsXmlBytes =
+          candidate.descriptor === owlXmlParserDescriptor ||
+          candidate.descriptor === rdfXmlParserDescriptor;
+        if (streamed && !readsXmlBytes)
           bufferedText ??= bufferedTextDocument(
             source,
             configuration.maxInputBytes,
           );
         const parserSource =
-          (candidate.descriptor !== rdfXmlParserDescriptor && bufferedText) ||
+          (!readsXmlBytes && bufferedText) ||
           (streamed && !byteStreamDescriptors.has(candidate.descriptor)
             ? await streamTextSource(source, configuration)
             : source);

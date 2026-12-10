@@ -100,12 +100,30 @@ const presentationAmendment = {
   scope: "Seven paragraph breaks in the reader-facing prerequisite guide.",
 };
 
+const xmlReaderAmendment = {
+  path: factualAmendment.path,
+  previousSha256: presentationAmendment.currentSha256,
+  currentSha256:
+    "f33dce155c30acb2f63c5305e2d63721cd24d7b2395787e5a480a674c9df3fee",
+  replacements: [
+    {
+      previous:
+        "The XML parser fallback remains a lazy, bundler-visible import for workers without a native `DOMParser`.\n",
+      current:
+        "XML parsing uses the package's first-party reader in Node.js, browser windows, and dedicated workers.\n",
+    },
+  ],
+  scope:
+    "Document the shared XML reader after retiring the DOM adapter under DEC-027 of docs/plans/2026-12-09-first-party-xml-parsing.md.",
+};
+
 const approvedChains = [
   [
     factualAmendment,
     deadlineAmendment,
     behaviorProfileAmendment,
     presentationAmendment,
+    xmlReaderAmendment,
   ],
   [referenceAmendment],
 ];

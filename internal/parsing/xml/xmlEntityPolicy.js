@@ -469,7 +469,8 @@ const parseEntityDeclarations = (subset, limits, policy, counters) => {
   return declarations;
 };
 
-const isBuiltInReference = (name) =>
+/** Built-in references remain lexical until the namespace-aware reader. */
+export const isBuiltInXmlReference = (name) =>
   name.startsWith("#") || PREDEFINED_ENTITIES.has(name);
 
 /** Admit each fragment before retaining it. Cached children carry their
@@ -577,7 +578,7 @@ const createEntityResolver = (
     for (;;) {
       const frame = stack.at(-1);
       const match = frame.references.exec(frame.replacement);
-      if (match && isBuiltInReference(match[1])) continue;
+      if (match && isBuiltInXmlReference(match[1])) continue;
       const literal = frame.replacement.slice(frame.offset, match?.index);
       appendEntityFragment(frame, literal, byteLength(literal), limits, policy);
       if (match) {
@@ -690,7 +691,7 @@ const expandDocumentEntities = (
     // lexical input for the reader, without searching each suffix again.
     if (end < 0) break;
     const name = text.slice(offset + 1, end);
-    if (isBuiltInReference(name)) {
+    if (isBuiltInXmlReference(name)) {
       offset = end + 1;
       continue;
     }

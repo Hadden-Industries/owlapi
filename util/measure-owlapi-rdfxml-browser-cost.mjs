@@ -26,9 +26,13 @@ for (const initialFile of initialFiles) {
 const rdfXmlInInitialGraph = [...initialFiles].some((fileName) =>
   containsModule(chunksByFile.get(fileName), rdfXmlImplementation),
 );
-// XML writers legitimately bundle this shared DOM implementation.
-const bundledXmlSupport = chunks.some((chunk) =>
-  containsModule(chunk, "/node_modules/@xmldom/xmldom/"),
+const xmldom = "@xmldom/xmldom";
+const bundledXmlSupport = chunks.some(
+  (chunk) =>
+    containsModule(chunk, `/node_modules/${xmldom}/`) ||
+    [...chunk.imports, ...chunk.dynamicImports].some(
+      (specifier) => specifier === xmldom || specifier.startsWith(`${xmldom}/`),
+    ),
 );
 
 if (rdfXmlChunks.length === 0) {
@@ -36,6 +40,9 @@ if (rdfXmlChunks.length === 0) {
 }
 if (rdfXmlInInitialGraph) {
   throw new Error("The RDF/XML implementation leaked into the initial graph");
+}
+if (bundledXmlSupport) {
+  throw new Error("The browser build still contains or imports @xmldom/xmldom");
 }
 
 console.log(

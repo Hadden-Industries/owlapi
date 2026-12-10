@@ -1,6 +1,7 @@
-import { XmlParseError } from "../../../io/errors.js";
+import { ResourceLimitError } from "../../../io/errors.js";
 import { utf8Length } from "../../utf8Length.js";
-import { XmlPosition } from "./xmlDiagnostics.js";
+import { XmlPosition, XmlReadError } from "./xmlDiagnostics.js";
+import { isNcNameCodePoint, isNcNameStartCodePoint } from "./xmlNames.js";
 
 const tagMarkers = /[>"']/gu;
 const doctypeMarkers = /[[\]>"']/gu;
@@ -36,6 +37,155 @@ function scanTag(text, offset, state) {
   }
 }
 
+const isXmlSpace = (unit) =>
+  unit === 0x20 || unit === 0x9 || unit === 0xa || unit === 0xd;
+
+/** Enforce finite resource limits on start-tag prefixes before buffering them. */
+class XmlStartTagLimits {
+  #maxAttributes;
+  #maxNameLength;
+  #position;
+  #phase = "name";
+  #attribute = false;
+  #attributes = 0;
+  #attributeStart;
+  #nameLength = 0;
+  #hasPrefix = false;
+  #quote;
+  #pendingHighSurrogate = "";
+
+  constructor(maxAttributes, maxNameLength, position) {
+    this.#maxAttributes = maxAttributes;
+    this.#maxNameLength = maxNameLength;
+    this.#position = position?.copy();
+    this.#position?.advance("<");
+  }
+
+  #positionAt(text, start, index) {
+    const position = this.#position?.copy();
+    position?.advance(text.slice(start, index));
+    return position;
+  }
+
+  scan(text, start, state) {
+    // A caller can split a UTF-16 name at any code unit. Defer only a
+    // terminal high surrogate, then restore offsets to the caller's chunk.
+    let shift = 0;
+    if (this.#pendingHighSurrogate) {
+      text = this.#pendingHighSurrogate + text.slice(start);
+      this.#pendingHighSurrogate = "";
+      shift = start - 1;
+      start = 0;
+    }
+    let index = start;
+    while (index < text.length) {
+      const unit = text.charCodeAt(index);
+      const space = isXmlSpace(unit);
+      if (this.#phase === "name") {
+        if (unit >= 0xd800 && unit <= 0xdbff && index + 1 === text.length) {
+          this.#pendingHighSurrogate = text[index];
+          break;
+        }
+        const codePoint = text.codePointAt(index);
+        const valid = this.#nameLength
+          ? isNcNameCodePoint(codePoint)
+          : isNcNameStartCodePoint(codePoint);
+        if (valid) {
+          const width = codePoint > 0xffff ? 2 : 1;
+          this.#nameLength += width;
+          if (this.#nameLength > this.#maxNameLength)
+            throw new ResourceLimitError(
+              "The XML name length limit was exceeded",
+              {
+                resource: "maxXmlNameCodeUnits",
+                limit: this.#maxNameLength,
+                observed: this.#nameLength,
+                ...this.#positionAt(text, start, index),
+              },
+            );
+          index += width;
+        } else if (unit === 0x3a && this.#nameLength && !this.#hasPrefix) {
+          this.#hasPrefix = true;
+          this.#nameLength = 0;
+          index++;
+        } else if (
+          this.#nameLength &&
+          (space || (this.#attribute && unit === 0x3d))
+        ) {
+          this.#phase = this.#attribute ? "equals" : "attribute";
+        } else break;
+      } else if (this.#phase === "attribute") {
+        if (space) {
+          index++;
+          continue;
+        }
+        if (unit === 0x3e || unit === 0x2f) break;
+        if (this.#attributes === this.#maxAttributes)
+          this.#attributeStart = this.#positionAt(text, start, index);
+        this.#attribute = true;
+        this.#nameLength = 0;
+        this.#hasPrefix = false;
+        this.#phase = "name";
+      } else if (this.#phase === "equals") {
+        if (space) {
+          index++;
+          continue;
+        }
+        if (unit !== 0x3d) break;
+        this.#attributes++;
+        if (this.#attributes > this.#maxAttributes)
+          throw new ResourceLimitError(
+            "The XML attribute count limit was exceeded",
+            {
+              resource: "maxAttributesPerElement",
+              limit: this.#maxAttributes,
+              observed: this.#attributes,
+              ...this.#attributeStart,
+            },
+          );
+        this.#phase = "quote";
+        index++;
+      } else if (this.#phase === "quote") {
+        if (space) {
+          index++;
+          continue;
+        }
+        if (unit !== 0x22 && unit !== 0x27) break;
+        this.#quote = text[index++];
+        this.#phase = "value";
+      } else if (this.#phase === "value") {
+        const end = text.indexOf(this.#quote, index);
+        const value = text.slice(index, end < 0 ? text.length : end);
+        if (value.includes("<")) {
+          // Leave lexically malformed markup to the reader instead of
+          // counting attributes that follow an already invalid value.
+          state.quote = this.#quote;
+          break;
+        }
+        if (end < 0) {
+          index = text.length;
+          break;
+        }
+        index = end + 1;
+        this.#phase = "afterValue";
+      } else {
+        if (!space) break;
+        this.#phase = "attribute";
+        index++;
+      }
+    }
+    if (index === text.length || this.#pendingHighSurrogate) {
+      this.#position?.advance(text.slice(start, index));
+      return -1;
+    }
+    // Closing markup and malformed prefixes belong to the regular tokenizer
+    // and reader. At this point any preceding quote has already closed.
+    state.limits = undefined;
+    const end = scanTag(text, index, state);
+    return end < 0 ? end : end + shift;
+  }
+}
+
 function scanDelimited(text, offset, state) {
   const { delimiter, suffix } = state;
   const prefix = suffix + text.slice(offset, offset + delimiter.length - 1);
@@ -51,15 +201,23 @@ function scanDelimited(text, offset, state) {
   return -1;
 }
 
-/** Split XML lexical units without accumulating the document or splitting entity references. */
+/** Split XML markup and character data without accumulating the document. */
 export class XmlChunkTokens {
   #prefix = "";
   #markup;
-  #longestEntityName;
   #position = new XmlPosition();
+  #maxAttributesPerElement;
+  #maxXmlNameCodeUnits;
+  #sourceLocations;
 
-  setEntityNameLimit(longestEntityName) {
-    this.#longestEntityName = longestEntityName;
+  constructor({
+    maxAttributesPerElement = Infinity,
+    maxXmlNameCodeUnits = Infinity,
+    sourceLocations = true,
+  } = {}) {
+    this.#maxAttributesPerElement = maxAttributesPerElement;
+    this.#maxXmlNameCodeUnits = maxXmlNameCodeUnits;
+    this.#sourceLocations = sourceLocations;
   }
 
   pendingExpandedBytes(hasDtd) {
@@ -76,25 +234,7 @@ export class XmlChunkTokens {
     while (offset < text.length) {
       if (!this.#markup && text.charCodeAt(offset) !== 0x3c) {
         const markup = text.indexOf("<", offset);
-        let end = markup < 0 ? text.length : markup;
-        if (markup < 0 && !final && this.#longestEntityName !== undefined) {
-          const ampersand = text.lastIndexOf("&");
-          if (
-            ampersand >= offset &&
-            ampersand > text.lastIndexOf(";") &&
-            text[ampersand + 1] !== "#"
-          ) {
-            const name = text.slice(ampersand + 1);
-            if (!/\s/u.test(name)) {
-              if (name.length > this.#longestEntityName)
-                throw new XmlParseError(
-                  "The XML entity reference has no declaration",
-                );
-              end = ampersand;
-            }
-          }
-          this.#prefix = text.slice(end);
-        }
+        const end = markup < 0 ? text.length : markup;
         if (end > offset) {
           const value = text.slice(offset, end);
           this.#position.advance(value);
@@ -144,13 +284,25 @@ export class XmlChunkTokens {
           quote: undefined,
           parts: undefined,
           bytes: 0,
+          limits:
+            kind === "open" &&
+            (this.#maxAttributesPerElement !== Infinity ||
+              this.#maxXmlNameCodeUnits !== Infinity)
+              ? new XmlStartTagLimits(
+                  this.#maxAttributesPerElement,
+                  this.#maxXmlNameCodeUnits,
+                  this.#sourceLocations ? this.#position : undefined,
+                )
+              : undefined,
         };
         offset += lexical?.[0].length ?? 1;
       }
 
       const end = state.delimiter
         ? scanDelimited(text, offset, state)
-        : scanTag(text, offset, state);
+        : state.limits
+          ? state.limits.scan(text, offset, state)
+          : scanTag(text, offset, state);
       let markup = text.slice(start, end < 0 ? text.length : end);
       if (end < 0) {
         // The UTF-8 decoder emits complete scalar values. The XML markers
@@ -169,15 +321,10 @@ export class XmlChunkTokens {
       yield { kind: state.kind, text: markup };
       offset = end;
     }
-    if (final && this.#markup) {
-      const { line, column, offset } = this.#position;
-      const parserMessage = "The XML markup is not terminated";
-      throw new XmlParseError(`${line}:${column}: ${parserMessage}`, {
-        parserMessage,
-        line,
-        column,
-        offset,
-      });
-    }
+    if (final && this.#markup)
+      throw new XmlReadError(
+        "The XML markup is not terminated",
+        this.#position,
+      );
   }
 }

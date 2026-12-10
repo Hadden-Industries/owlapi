@@ -46,29 +46,9 @@ const ENVIRONMENT_CONDITIONS = Object.freeze([
   "browser",
   "module",
 ]);
-const XML_DOM_PACKAGE = "@xmldom/xmldom";
-const XML_ADAPTER_URL_SUFFIX = "/internal/parsing/xml/xmlParserAdapter.js";
-const XML_LITERAL_VALIDATOR_URL_SUFFIX =
-  "/internal/storage/rdfxml/xmlLiteralValidation.js";
-const RDF_XML_FORMAT_URL_SUFFIX = "/formats/rdfXMLDocumentFormat.js";
 // The package ships its own JSON-LD provider build; no package module may
 // import the npm jsonld package, which is only a development dependency.
 const JSON_LD_SPECIFIER = "jsonld";
-
-export const excludeNodeXmlParserFallback = (specifier, parentUrl) => {
-  if (specifier !== XML_DOM_PACKAGE) return false;
-  // Parse documents with the native DOMParser where available. Literal and
-  // prefix validation must retain their package provider in browser workers.
-  if (parentUrl.endsWith(XML_ADAPTER_URL_SUFFIX)) return true;
-  if (
-    parentUrl.endsWith(XML_LITERAL_VALIDATOR_URL_SUFFIX) ||
-    parentUrl.endsWith(RDF_XML_FORMAT_URL_SUFFIX)
-  )
-    return false;
-  throw new Error(
-    `${XML_DOM_PACKAGE} appeared outside an approved XML parser or serializer seam: ${parentUrl}`,
-  );
-};
 
 const stableObject = (value) => {
   if (Array.isArray(value)) {
@@ -167,7 +147,6 @@ export const generateReferenceImportMap = async ({
     env: [...ENVIRONMENT_CONDITIONS],
     fetchRetries: 2,
     integrity: true,
-    ignore: excludeNodeXmlParserFallback,
     mapUrl,
     resolutions: { owlapi: packageUrl },
   });

@@ -1,5 +1,5 @@
-import { expect, jest, test } from "@jest/globals";
-import { DOMParser } from "@xmldom/xmldom";
+import { expect, test } from "@jest/globals";
+import { StreamDocumentSource } from "../../../io/streamDocumentSource.js";
 import { StringDocumentSource } from "../../../io/stringDocumentSource.js";
 import { OWLOntologyLoaderConfiguration } from "../../../model/owlOntologyLoaderConfiguration.js";
 import { RdfXmlSyntaxAdapter } from "./rdfXmlSyntaxAdapter.js";
@@ -35,30 +35,15 @@ const rdfTerms = (dataset) => {
 };
 
 test.each(["java-owlapi-5.5.1", "normative-v1"])(
-  "%s validates ordinary parse types under the original XML root in bounded documents",
+  "%s retains ordinary RDF/XML parse types under the authored root",
   async (behaviorProfileId) => {
     const xml = header + body + footer;
-    const parse = jest.spyOn(DOMParser.prototype, "parseFromString");
-    try {
-      const config = new OWLOntologyLoaderConfiguration({ behaviorProfileId });
-      const source = new StringDocumentSource(xml);
-      const actual = await new RdfXmlSyntaxAdapter().parse(source, config);
-      const documents = parse.mock.calls.map(([text]) => text);
-      expect(documents.length).toBeGreaterThan(1);
-      expect(Math.max(...documents.map((text) => text.length))).toBeLessThan(
-        70_000,
-      );
-      for (const text of documents) {
-        expect(text.startsWith(header.trimEnd())).toBe(true);
-        expect(text.endsWith(footer.trimStart())).toBe(true);
-      }
-      expect(actual.size).toBe(5000);
-      const expected = await fallback().parse(source, config);
-      expect(rdfTerms(actual)).toEqual(rdfTerms(expected));
-      expect(parse.mock.calls.at(-1)[0]).toBe(xml);
-    } finally {
-      parse.mockRestore();
-    }
+    const config = new OWLOntologyLoaderConfiguration({ behaviorProfileId });
+    const source = new StringDocumentSource(xml);
+    const actual = await new RdfXmlSyntaxAdapter().parse(source, config);
+    expect(actual.size).toBe(5000);
+    const expected = await fallback().parse(source, config);
+    expect(rdfTerms(actual)).toEqual(rdfTerms(expected));
   },
 );
 
@@ -83,17 +68,10 @@ test("reads string source getters synchronously and reuses their original values
   const pending = new RdfXmlSyntaxAdapter().parse(source);
   expect(reads).toEqual(["text", "document", "value"]);
   await pending;
-  expect(reads).toEqual([
-    "text",
-    "document",
-    "value",
-    "value",
-    "document",
-    "value",
-  ]);
+  expect(reads).toEqual(["text", "document", "value"]);
 });
 
-test("preserves Java's provider name limit inside a later validation batch", async () => {
+test("enforces Java's name limit after many previously read elements", async () => {
   const longName = "n".repeat(1001);
   const xml =
     header +
@@ -126,60 +104,25 @@ test("retains global entity budgets and the original XML for literal canonicaliz
     body +
     '<r:Description r:about="literal"><e:value r:parseType="Other"><e:child/></e:value></r:Description>' +
     footer;
-  const parse = jest.spyOn(DOMParser.prototype, "parseFromString");
-  try {
-    const graph = await new RdfXmlSyntaxAdapter().parse(
-      new StringDocumentSource(xml),
-    );
-    expect(parse.mock.calls.some(([text]) => text === xml)).toBe(true);
-    expect(
-      [...graph].some(
-        ({ object }) =>
-          object.datatype?.value === rdf + "XMLLiteral" &&
-          object.value === '<e:child xmlns:e="urn:batch:"></e:child>',
-      ),
-    ).toBe(true);
-    await expect(
-      new RdfXmlSyntaxAdapter().parse(
-        new StringDocumentSource(header + body + footer),
-        new OWLOntologyLoaderConfiguration({ maxExpandedXmlBytes: 150_000 }),
-      ),
-    ).rejects.toMatchObject({
-      code: "RESOURCE_LIMIT_EXCEEDED",
-      resource: "maxExpandedXmlBytes",
-    });
-  } finally {
-    parse.mockRestore();
-  }
-});
-
-test("uses original-document diagnostics on late malformed XML before loading an injected provider", async () => {
-  const xml =
-    header +
-    body +
-    '<r:Description r:about="bad" r:about="duplicate"/>\n' +
-    footer;
-  const source = new StringDocumentSource(xml);
-  const config = new OWLOntologyLoaderConfiguration({ sourceLocations: true });
-  const loadImplementation = jest.fn(() => import("rdfxml-streaming-parser"));
-  const readError = async (adapter) => {
-    try {
-      await adapter.parse(source, config);
-    } catch (error) {
-      return error;
-    }
-    throw new Error("Malformed input was accepted");
-  };
-  const reference = await readError(
-    new RdfXmlSyntaxAdapter({ loadImplementation }),
+  const graph = await new RdfXmlSyntaxAdapter().parse(
+    new StringDocumentSource(xml),
   );
-  const actual = await readError(new RdfXmlSyntaxAdapter());
-  expect(loadImplementation).not.toHaveBeenCalled();
-  expect(actual.code).toBe("XML_PARSE_ERROR");
-  expect(actual.message).toBe(reference.message);
-  expect(actual.line).toBe(reference.line);
-  expect(actual.column).toBe(reference.column);
-  expect(actual.cause.message).toBe(reference.cause.message);
+  expect(
+    [...graph].some(
+      ({ object }) =>
+        object.datatype?.value === rdf + "XMLLiteral" &&
+        object.value === '<e:child xmlns:e="urn:batch:"></e:child>',
+    ),
+  ).toBe(true);
+  await expect(
+    new RdfXmlSyntaxAdapter().parse(
+      new StringDocumentSource(header + body + footer),
+      new OWLOntologyLoaderConfiguration({ maxExpandedXmlBytes: 150_000 }),
+    ),
+  ).rejects.toMatchObject({
+    code: "RESOURCE_LIMIT_EXCEEDED",
+    resource: "maxExpandedXmlBytes",
+  });
 });
 
 test("reports the authored line, column and offset of a late mismatched end tag", async () => {
@@ -198,5 +141,97 @@ test("reports the authored line, column and offset of a late mismatched end tag"
       expectedElement: "r:Description",
       observedElement: "r:Seq",
     });
+  }
+});
+
+test("reports line-one positions inside a literal on a standalone RDF node", async () => {
+  const xml = `<r:Description xmlns:r="${rdf}" xmlns:e="urn:batch:" r:about="urn:resource"><e:content r:parseType="Literal"><b></c></e:content></r:Description>`;
+  const offset = xml.indexOf("</c>");
+  const config = new OWLOntologyLoaderConfiguration({ sourceLocations: true });
+  const bytes = new TextEncoder().encode(xml);
+  for (const adapter of [fallback(), new RdfXmlSyntaxAdapter()]) {
+    let opens = 0;
+    const stream = new StreamDocumentSource(function* () {
+      opens++;
+      for (let index = 0; index < bytes.length; index += 7)
+        yield bytes.subarray(index, index + 7);
+    });
+    for (const source of [new StringDocumentSource(xml), stream]) {
+      await expect(adapter.parse(source, config)).rejects.toMatchObject({
+        code: "XML_PARSE_ERROR",
+        parserMessage: "The XML closing tag does not match its open element",
+        line: 1,
+        column: offset + 1,
+        offset,
+        expectedElement: "b",
+        observedElement: "c",
+      });
+    }
+    expect(opens).toBe(1);
+  }
+});
+
+test("preserves XML 1.0 line separators in RDF/XML literal values across source forms", async () => {
+  const content = "<b>line\u2028separator</b>";
+  const xml = `${header}<r:Description r:about="urn:subject"><e:value r:parseType="Literal">${content}</e:value></r:Description>${footer}`;
+  const bytes = new TextEncoder().encode(xml);
+  for (const source of [
+    new StringDocumentSource(xml),
+    new StreamDocumentSource(bytes),
+    new StreamDocumentSource(() =>
+      (function* () {
+        for (let offset = 0; offset < bytes.length; offset++)
+          yield bytes.subarray(offset, offset + 1);
+      })(),
+    ),
+  ]) {
+    const graph = await new RdfXmlSyntaxAdapter().parse(source);
+    const [quad] = [...graph];
+    expect(quad.object.value).toBe(content);
+    expect(quad.object.datatype.value).toBe(rdf + "XMLLiteral");
+  }
+});
+
+test("rejects a second encoding signature in all RDF/XML source forms", async () => {
+  const xml = `\uFEFF\uFEFF<r:RDF xmlns:r="${rdf}"/>`;
+  const bytes = new TextEncoder().encode(xml);
+  for (const source of [
+    new StringDocumentSource(xml),
+    new StreamDocumentSource(bytes),
+    new StreamDocumentSource(() => [bytes]),
+  ]) {
+    await expect(new RdfXmlSyntaxAdapter().parse(source)).rejects.toMatchObject(
+      {
+        code: "XML_PARSE_ERROR",
+        line: 1,
+        column: 1,
+        offset: 0,
+      },
+    );
+  }
+});
+
+test("controls positions on unterminated XML through sourceLocations", async () => {
+  const xml = `<r:RDF xmlns:r="${rdf}">\r\n<!-- unfinished`;
+  const bytes = new TextEncoder().encode(xml);
+  const adapter = new RdfXmlSyntaxAdapter();
+  for (const sourceLocations of [false, true]) {
+    const stream = new StreamDocumentSource(() => [bytes]);
+    const error = await adapter
+      .parse(stream, { sourceLocations })
+      .catch((cause) => cause);
+    expect(error).toMatchObject({
+      code: "XML_PARSE_ERROR",
+      parserMessage: "The XML markup is not terminated",
+    });
+    if (sourceLocations)
+      expect(error).toMatchObject({
+        line: 2,
+        column: 1,
+        offset: xml.indexOf("<!--"),
+      });
+    else
+      for (const field of ["line", "column", "offset"])
+        expect(error).not.toHaveProperty(field);
   }
 });

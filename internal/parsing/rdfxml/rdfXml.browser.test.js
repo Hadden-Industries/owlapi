@@ -1,5 +1,3 @@
-import { DOMParser as NodeDomParser } from "@xmldom/xmldom";
-
 import { StringDocumentSource } from "../../../index.js";
 import { rdfDataFactory } from "../../rdfjs/environment.js";
 
@@ -19,19 +17,11 @@ afterEach(() => {
 });
 
 describe("RdfXmlSyntaxAdapter browser contract", () => {
-  it("uses the browser DOM contract while preserving the RDF/JS boundary", async () => {
-    let constructions = 0;
+  it("preserves RDF/JS XML literals when a window exposes a DOMParser", async () => {
     Object.defineProperty(globalThis, "DOMParser", {
       configurable: true,
-      value: class BrowserDomParser {
-        constructor() {
-          constructions += 1;
-          this.parser = new NodeDomParser();
-        }
-
-        parseFromString(...arguments_) {
-          return this.parser.parseFromString(...arguments_);
-        }
+      get() {
+        throw new Error("The RDF/XML reader must own XML parsing in windows");
       },
     });
 
@@ -48,7 +38,6 @@ describe("RdfXmlSyntaxAdapter browser contract", () => {
       `),
     );
 
-    expect(constructions).toBe(1);
     expect(
       dataset.match(
         rdfDataFactory.namedNode("urn:test:subject"),

@@ -1693,7 +1693,6 @@ describe("owlapi governance artifacts", () => {
       "internal/parsing/owlxml/streamDocument.js",
       "internal/parsing/xml/xmlChunkTokens.js",
       "internal/parsing/xml/xmlEntityPolicy.js",
-      "internal/parsing/xml/xmlParserAdapter.js",
     ]);
     expect(
       records

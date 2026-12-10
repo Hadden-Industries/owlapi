@@ -133,16 +133,16 @@ export async function exerciseXmlLiteralControls() {
   return controls;
 }
 
-async function exerciseOwlXmlErrors() {
-  const text =
-    '<Ontology xmlns="http://www.w3.org/2002/07/owl#">\r\n  <Declaration></Ontology>';
-  const format = formats.OWLDocumentFormats.OWL_XML;
-  const sources = [
+function xmlDocumentSources(text, format) {
+  return [
     new io.StringDocumentSource(text, { format }),
     new io.StreamDocumentSource(() => new Blob([text]).stream(), { format }),
   ];
+}
+
+async function exerciseXmlDocumentErrors(text, format) {
   return Promise.all(
-    sources.map(async (source) => {
+    xmlDocumentSources(text, format).map(async (source) => {
       try {
         await apibinding.OWLManager.createOWLOntologyManager().loadOntologyFromOntologyDocument(
           source,
@@ -158,8 +158,7 @@ async function exerciseOwlXmlErrors() {
           observedElement,
         } = error;
         return {
-          type:
-            error instanceof io.XmlParseError ? "XmlParseError" : error.name,
+          isXmlParseError: error instanceof io.XmlParseError,
           code,
           parserMessage,
           line,
@@ -168,9 +167,41 @@ async function exerciseOwlXmlErrors() {
           observedElement,
         };
       }
-      throw new Error("Malformed OWL/XML was loaded");
+      throw new Error("Malformed XML was loaded");
     }),
   );
+}
+
+function exerciseOwlXmlErrors() {
+  return exerciseXmlDocumentErrors(
+    '<Ontology xmlns="http://www.w3.org/2002/07/owl#">\r\n  <Declaration></Ontology>',
+    formats.OWLDocumentFormats.OWL_XML,
+  );
+}
+
+async function exerciseRdfXmlControls() {
+  const format = formats.OWLDocumentFormats.RDF_XML;
+  const rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+  const text = `<rdf:RDF xmlns:rdf="${rdf}" xmlns:owl="http://www.w3.org/2002/07/owl#"
+    xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#" xmlns:m="urn:markup:">
+    <owl:Ontology rdf:about="urn:browser:xml-literal"><rdfs:comment rdf:parseType="Literal"><m:label>one\u2028two</m:label></rdfs:comment></owl:Ontology>
+  </rdf:RDF>`;
+  const literals = await Promise.all(
+    xmlDocumentSources(text, format).map(async (source) => {
+      const ontology =
+        await apibinding.OWLManager.createOWLOntologyManager().loadOntologyFromOntologyDocument(
+          source,
+          { parsingMode: "compatible" },
+        );
+      const [annotation] = ontology.getAnnotations();
+      return annotation?.value.lexicalForm;
+    }),
+  );
+  const errors = await exerciseXmlDocumentErrors(
+    `<rdf:RDF xmlns:rdf="${rdf}">\r\n  <rdf:Description></rdf:RDF>`,
+    format,
+  );
+  return { literals, errors };
 }
 
 async function exerciseCooperativeAbort(manager, profile) {
@@ -447,6 +478,7 @@ export async function exerciseImportMapPackage() {
     bindingIdentity: verifyPublicBindings(),
     documents: summarizeDocuments(await loadDocuments()),
     owlXmlErrors: await exerciseOwlXmlErrors(),
+    rdfXmlControls: await exerciseRdfXmlControls(),
   };
 }
 
@@ -465,6 +497,7 @@ export async function exerciseWorkerPackage() {
     ),
     xmlControls: await exerciseXmlLiteralControls(),
     owlXmlErrors: await exerciseOwlXmlErrors(),
+    rdfXmlControls: await exerciseRdfXmlControls(),
   };
 }
 
@@ -498,6 +531,7 @@ export const exerciseInstalledPackage = async () => {
     rc2: await exerciseRC2PublicContract(root),
     documents,
     owlXmlErrors: await exerciseOwlXmlErrors(),
+    rdfXmlControls: await exerciseRdfXmlControls(),
     writerConfiguration: await exerciseWriterConfiguration(
       apibinding,
       model,

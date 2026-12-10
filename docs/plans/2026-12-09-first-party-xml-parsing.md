@@ -402,6 +402,16 @@ Proof:
 
 Release: no packed module imports xmldom.
 
+#### SLICE-028 results
+
+The DOM adapter and its two document-validation paths are retired. Native RDF/XML canonicalizes a literal from the events for its authored element. String and byte sources report matching XML errors at their prepared-document positions, including within literals and on standalone RDF nodes. The injected differential parser receives XML checked by the same reader and keeps its comparison-only parse-type adaptation.
+
+The 22 focused XML, RDF/XML, OWL/XML and I/O suites passed 512 tests. The 3,292 corpus outcomes and 4,548 re-save digests match the original report. The nine packaged browser checks cover both source forms, malformed XML diagnostics and an XML literal containing a preserved U+2028 line separator. The zero-provider import map regenerated to the committed bytes.
+
+The native reviews of SLICE-026 and SLICE-027 identified source-type differences, incorrect source coordinates, unbounded text-node growth, repeated position scans and missed cancellation. The reader now reuses valid UTF-8 before a decoder fault, publishes a completed entity-expanded import before resolving the next reference, consumes one signature at the input boundary, and suppresses location fields when configured. Finite tag limits can stop incomplete start tags. Contiguous text and long split references use bounded batches before assembly.
+
+On the saved 1,200-property RDF/XML workload, 16 fresh-worker pairs measured time ratios of 0.480 (0.474–0.494) for the normative profile and 0.473 (0.443–0.544) for the Java profile. These are compatible-mode, local Node measurements against the pinned JavaScript base. The functional re-saves matched. Additional checks recorded bounded reader work over successively larger ordinary XML inputs.
+
 ### SLICE-029 — Retire `@xmldom/xmldom` from the runtime
 
 Links: REQ-006; DEC-034; Q8.

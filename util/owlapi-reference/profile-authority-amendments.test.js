@@ -11,11 +11,19 @@ const current = read(
   "../../docs/compatibility/canonical-vowl-prerequisites.md",
 );
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const historicalPresentationBytes = Buffer.from(
+  current
+    .toString()
+    .replace(
+      "XML parsing uses the package's first-party reader in Node.js, browser windows, and dedicated workers.\n",
+      "The XML parser fallback remains a lazy, bundler-visible import for workers without a native `DOMParser`.\n",
+    ),
+);
 // These are the seven empty lines added in the published presentation diff.
 // Use their positions to check the verifier's text-based reconstruction independently.
 const addedParagraphBreaks = new Set([21, 43, 76, 80, 95, 134, 139]);
 const historicalProfileBytes = Buffer.from(
-  current
+  historicalPresentationBytes
     .toString()
     .split("\n")
     .filter(
@@ -46,6 +54,9 @@ describe("profile authority amendment verification", () => {
       "742ba46a79ef1c6f51c1aaad765c2292a30c07ca707955c5ff6191c9564b9d2b",
     );
     expect(sha256(current)).toBe(
+      "f33dce155c30acb2f63c5305e2d63721cd24d7b2395787e5a480a674c9df3fee",
+    );
+    expect(sha256(historicalPresentationBytes)).toBe(
       "044429e863d009b7cdbec3a80a85cc66db528184078d1ba4fad8abff36fc1169",
     );
     expect(sha256(historicalProfileBytes)).toBe(
@@ -81,13 +92,21 @@ describe("profile authority amendment verification", () => {
       ],
       [
         sha256(historicalProfileBytes),
-        sha256(current),
+        sha256(historicalPresentationBytes),
         sha256(historicalProfileBytes),
+      ],
+      [
+        sha256(historicalPresentationBytes),
+        sha256(current),
+        sha256(historicalPresentationBytes),
       ],
     ]);
     expect(
       verifyProfileAuthorityAmendments(authority, historicalProfileBytes),
     ).toEqual(amendments.slice(0, 3));
+    expect(
+      verifyProfileAuthorityAmendments(authority, historicalPresentationBytes),
+    ).toEqual(amendments.slice(0, 4));
   });
 
   it.each([

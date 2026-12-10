@@ -2,6 +2,8 @@ import { isAbsoluteIri } from "../iriCharacters.js";
 import { resolveIriReference } from "../iriResolution.js";
 import { XML_NAMESPACE, XmlEventReader } from "../xml/xmlEventReader.js";
 import { isNcName } from "../xml/xmlNames.js";
+import { XmlTreeBuilder } from "../xml/xmlTree.js";
+import { canonicalizeRdfXmlLiteral } from "./rdfXmlLiteral.js";
 
 const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const ITS = "http://www.w3.org/2005/11/its";
@@ -53,9 +55,9 @@ export function resolveRdfXmlIri(value, baseIRI) {
 
 /**
  * A streaming RDF/XML parser implementing the grammar of the RDF 1.1 XML
- * Syntax recommendation, section 7, over a first-party XML event reader. It
- * accepts the same constructor options and stream calls as the parser the
- * RDF/XML adapter used before.
+ * Syntax recommendation, section 7, over a first-party XML event reader.
+ * The adapter can pass its reader limits and observe the authored root before
+ * the grammar emits any quads. Input must already have its DTD/entities prepared.
  */
 export class RdfXmlParser {
   #factory;
@@ -64,6 +66,7 @@ export class RdfXmlParser {
   #trackPosition;
   #allowDuplicateIds;
   #parseUnsupportedVersions;
+  #onRoot;
   #reader;
   #stack = [];
   #literal;
@@ -85,6 +88,8 @@ export class RdfXmlParser {
     trackPosition = false,
     allowDuplicateRdfIds = false,
     parseUnsupportedVersions = false,
+    xmlOptions,
+    onRoot,
   } = {}) {
     if (!dataFactory) throw new TypeError("An RDF/JS data factory is required");
     this.#factory = dataFactory;
@@ -93,18 +98,23 @@ export class RdfXmlParser {
     this.#trackPosition = Boolean(trackPosition);
     this.#allowDuplicateIds = Boolean(allowDuplicateRdfIds);
     this.#parseUnsupportedVersions = Boolean(parseUnsupportedVersions);
+    this.#onRoot = onRoot;
     this.#rdfType = dataFactory.namedNode(`${RDF}type`);
     this.#rdfNil = dataFactory.namedNode(`${RDF}nil`);
     this.#rdfFirst = dataFactory.namedNode(`${RDF}first`);
     this.#rdfRest = dataFactory.namedNode(`${RDF}rest`);
     this.#rdfXmlLiteral = dataFactory.namedNode(`${RDF}XMLLiteral`);
-    this.#reader = new XmlEventReader({
-      open: (element, raw) => this.#open(element, raw),
-      close: (element, raw) => this.#close(element, raw),
-      text: (value, raw) => this.#text(value, raw),
-      comment: (_value, raw) => this.#literal?.parts.push(raw),
-      instruction: (_target, _value, raw) => this.#literal?.parts.push(raw),
-    });
+    this.#reader = new XmlEventReader(
+      {
+        open: (element) => this.#open(element),
+        close: () => this.#close(),
+        text: (value) => this.#text(value),
+        comment: (value) => this.#literal?.tree.comment(value),
+        instruction: (target, value) =>
+          this.#literal?.tree.instruction(target, value),
+      },
+      xmlOptions,
+    );
   }
 
   on(event, listener) {
@@ -194,15 +204,14 @@ export class RdfXmlParser {
     if (this.destroyed) throw new Stop();
   }
 
-  #emit(subject, predicate, object, statement, tripleTerms, reifier) {
+  #emit(subject, predicate, object, statement, reifier) {
     const quad = this.#factory.quad(
       subject,
       predicate,
       object,
       this.#defaultGraph,
     );
-    if (tripleTerms) tripleTerms.push(quad);
-    else this.#push(quad);
+    this.#push(quad);
     if (reifier)
       this.#push(
         this.#factory.quad(reifier, this.#namedNode(`${RDF}reifies`), quad),
@@ -320,7 +329,6 @@ export class RdfXmlParser {
       language: parent?.language,
       direction: parent?.direction,
       rdfVersion: parent?.rdfVersion,
-      tripleTerms: parent?.tripleTerms,
       liCounter: 0,
       datatype: undefined,
       statement: undefined,
@@ -332,18 +340,26 @@ export class RdfXmlParser {
       text: undefined,
       collectionSubject: undefined,
       collectionPredicate: undefined,
-      literal: false,
-      tripleOwner: false,
     };
   }
 
-  #open(element, raw) {
+  #open(element) {
     if (this.#literal) {
       this.#literal.depth += 1;
-      this.#literal.parts.push(raw);
+      this.#literal.tree.open(element);
       return;
     }
-    const parent = this.#stack.at(-1);
+    let parent = this.#stack.at(-1);
+    if (!parent) {
+      this.#onRoot?.(element);
+      if (this.destroyed) throw new Stop();
+      if (element.uri !== RDF || element.local !== "RDF") {
+        // A standalone node has the same grammar context as a child of rdf:RDF.
+        // Keep that context outside the XML reader's depth and position.
+        parent = this.#frame();
+        parent.nodeChildren = true;
+      }
+    }
     if (parent) parent.hadChildren = true;
     const frame = this.#frame(parent);
     this.#stack.push(frame);
@@ -429,15 +445,7 @@ export class RdfXmlParser {
     else frame.subject = this.#factory.blankNode();
     if (claimSubject) this.#claim(frame.subject);
     const { subject } = frame;
-    if (typed)
-      this.#emit(
-        subject,
-        this.#rdfType,
-        this.#term(element.resolved),
-        undefined,
-        frame.tripleTerms,
-        undefined,
-      );
+    if (typed) this.#emit(subject, this.#rdfType, this.#term(element.resolved));
     if (!parent) return;
     if (parent.predicate) {
       if (parent.collectionSubject) {
@@ -448,24 +456,20 @@ export class RdfXmlParser {
           parent.collectionPredicate,
           link,
           rest ? undefined : parent.statement,
-          parent.tripleTerms,
           rest ? undefined : parent.reifier,
         );
-        this.#emit(link, this.#rdfFirst, subject, undefined, frame.tripleTerms);
+        this.#emit(link, this.#rdfFirst, subject);
         parent.collectionSubject = link;
         parent.collectionPredicate = this.#rdfRest;
       } else {
-        if (!parent.tripleOwner) {
-          this.#emit(
-            parent.subject,
-            parent.predicate,
-            subject,
-            parent.statement,
-            parent.tripleTerms,
-            parent.reifier,
-          );
-          parent.predicateEmitted = true;
-        }
+        this.#emit(
+          parent.subject,
+          parent.predicate,
+          subject,
+          parent.statement,
+          parent.reifier,
+        );
+        parent.predicateEmitted = true;
         if (parent.attributePredicates) {
           for (let i = 0; i < parent.attributePredicates.length; i++)
             this.#emit(
@@ -473,7 +477,6 @@ export class RdfXmlParser {
               parent.attributePredicates[i],
               parent.attributeObjects[i],
               undefined,
-              parent.tripleTerms,
               parent.reifier,
             );
           parent.attributePredicates = undefined;
@@ -487,16 +490,12 @@ export class RdfXmlParser {
           subject,
           predicates[i],
           this.#literalTerm(objects[i], frame),
-          undefined,
-          frame.tripleTerms,
         );
     if (explicitType)
       this.#emit(
         subject,
         this.#rdfType,
         this.#resolve(explicitType, frame.baseIRI),
-        undefined,
-        frame.tripleTerms,
       );
   }
 
@@ -589,10 +588,9 @@ export class RdfXmlParser {
               throw this.#error(
                 `rdf:parseType is not allowed on property elements with rdf:nodeID or rdf:resource (${objectValue})`,
               );
+            // RDF 1.1 XML Syntax treats other parseType values as XML literals.
             parseType =
-              value === "Resource" ||
-              value === "Collection" ||
-              value === "Triple"
+              value === "Resource" || value === "Collection"
                 ? value
                 : "Literal";
             continue;
@@ -637,7 +635,6 @@ export class RdfXmlParser {
         frame.predicate,
         nested,
         frame.statement,
-        frame.tripleTerms,
         frame.reifier,
       );
       frame.subject = nested;
@@ -652,13 +649,7 @@ export class RdfXmlParser {
       return;
     }
     if (parseType === "Literal") {
-      frame.literal = true;
-      this.#literal = { frame, depth: 0, parts: [] };
-      return;
-    }
-    if (parseType === "Triple") {
-      frame.tripleOwner = true;
-      frame.tripleTerms = [];
+      this.#literal = { depth: 0, tree: new XmlTreeBuilder() };
       return;
     }
     if (objectValue !== null) {
@@ -671,7 +662,6 @@ export class RdfXmlParser {
         frame.predicate,
         frame.subject,
         frame.statement,
-        frame.tripleTerms,
         frame.reifier,
       );
       if (predicates)
@@ -681,7 +671,6 @@ export class RdfXmlParser {
             predicates[i],
             objects[i],
             undefined,
-            frame.tripleTerms,
             frame.reifier,
           );
       frame.predicateEmitted = true;
@@ -691,9 +680,9 @@ export class RdfXmlParser {
     frame.attributeObjects = objects;
   }
 
-  #text(value, raw) {
+  #text(value) {
     if (this.#literal) {
-      this.#literal.parts.push(raw);
+      this.#literal.tree.text(value);
       return;
     }
     // Only a property element's own text is a literal; node elements and
@@ -703,44 +692,25 @@ export class RdfXmlParser {
       frame.text = frame.text === undefined ? value : frame.text + value;
   }
 
-  #close(element, raw) {
+  #close() {
     if (this.#literal && this.#literal.depth > 0) {
       this.#literal.depth -= 1;
-      // A self-closing element has no closing markup of its own.
-      if (raw) this.#literal.parts.push(raw);
+      this.#literal.tree.close();
       return;
     }
     const frame = this.#stack.pop();
-    const parent = this.#stack.at(-1);
-    if (frame.literal) {
-      const { parts } = this.#literal;
+    if (this.#literal) {
+      const { tree } = this.#literal;
       this.#literal = undefined;
       frame.datatype = this.#rdfXmlLiteral;
-      frame.text = parts.join("");
+      frame.text = canonicalizeRdfXmlLiteral(tree.finish());
       frame.hadChildren = false;
-    }
-    if (frame.tripleOwner && frame.predicate && frame.rdfVersion) {
-      if (frame.tripleTerms.length !== 1)
-        throw this.#error(
-          `Expected exactly one triple term in rdf:parseType="Triple" but got ${frame.tripleTerms.length}`,
-        );
-      this.#emit(
-        frame.subject,
-        frame.predicate,
-        frame.tripleTerms[0],
-        undefined,
-        parent?.tripleTerms,
-        parent?.reifier,
-      );
-      return;
     }
     if (frame.collectionSubject) {
       this.#emit(
         frame.collectionSubject,
         frame.collectionPredicate,
         this.#rdfNil,
-        undefined,
-        frame.tripleTerms,
       );
       return;
     }
@@ -751,7 +721,6 @@ export class RdfXmlParser {
         frame.predicate,
         this.#literalTerm(frame.text ?? "", frame),
         frame.statement,
-        frame.tripleTerms,
         frame.reifier,
       );
     } else if (!frame.predicateEmitted) {
@@ -761,7 +730,6 @@ export class RdfXmlParser {
         frame.predicate,
         node,
         frame.statement,
-        frame.tripleTerms,
         frame.reifier,
       );
       if (frame.attributePredicates)
@@ -770,8 +738,6 @@ export class RdfXmlParser {
             node,
             frame.attributePredicates[i],
             frame.attributeObjects[i],
-            undefined,
-            frame.tripleTerms,
           );
     }
   }

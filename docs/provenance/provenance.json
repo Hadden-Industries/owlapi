@@ -1210,9 +1210,7 @@
         "internal/rdfjs/datasetIsomorphism.test.js",
         "internal/storage/streamingStorers.test.js"
       ],
-      "thirdPartyDependencies": [
-        "@xmldom/xmldom"
-      ],
+      "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "not-applicable",
       "decisionRef": "ONTOLOGY-LIFECYCLE-2026-09-01",
       "reviewDate": "2026-09-25",
@@ -2267,73 +2265,6 @@
       ]
     },
     {
-      "id": "PHASE4-XML-PARSER-ADAPTER",
-      "path": "internal/parsing/xml/xmlParserAdapter.js",
-      "phase": 4,
-      "scope": "environment-neutral XML parsing boundary using native browser DOMParser and a lazily loaded Node DOM implementation",
-      "legacyWebVowlSources": [
-        "src/owl2vowl/js/domUtils.js",
-        "src/owl2vowl/js/xmlUtils.js"
-      ],
-      "provenanceCategory": "B_STANDARDS_ADAPTER",
-      "normativePublicSources": [
-        "https://dom.spec.whatwg.org/",
-        "https://www.w3.org/TR/xml/",
-        "docs/implementation-plan.md sections 17.11, 20, and 21"
-      ],
-      "compatibilityReferences": [
-        "OWLAPI 5.5.1 pinned OWL/XML structural snapshot; environment behavior is defined by project-owned adapter contracts"
-      ],
-      "referenceOwlapiRevision": "d7e997a53b470e32700de89cc610d9daf01ea769",
-      "focusedEvidence": [
-        "internal/parsing/xml/xmlParserAdapter.test.js",
-        "internal/parsing/owlxml/owlXml.test.js"
-      ],
-      "thirdPartyDependencies": [
-        "@xmldom/xmldom 0.9.10 (Node-only DOM implementation behind XmlParserAdapter)"
-      ],
-      "legacyDerivedImplementationDisposition": "replaced",
-      "decisionRef": "PHASE4-2026-08-11",
-      "reviewDate": "2026-08-11",
-      "laterPhaseChanges": [
-        {
-          "phase": 23,
-          "scope": "Keep the existing XML parser fallback as a lazy analyzable import so bundled browser workers can validate RDF XML literals",
-          "normativePublicSources": [
-            "https://www.w3.org/TR/2012/REC-owl2-syntax-20121211/",
-            "https://www.w3.org/TR/2012/REC-owl2-mapping-to-rdf-20121211/",
-            "https://www.w3.org/TR/2012/REC-xmlschema11-2-20120405/",
-            "docs/compatibility/canonical-vowl-prerequisites.md"
-          ],
-          "focusedEvidence": [
-            "internal/parsing/xml/xmlParserAdapter.test.js",
-            "test/consumers/browser/browser-consumers.playwright.js"
-          ],
-          "decisionRef": "CANONICAL-VOWL-PREREQUISITES",
-          "recordedOn": "2026-09-30"
-        },
-        {
-          "phase": 25,
-          "scope": "Apply the selected immutable behavior profile at this module boundary; preserve normative-v1 behavior and use the released Java observations for the matched Java API contract.",
-          "normativePublicSources": [
-            "docs/plans/2026-10-13-java-compatible-api-behavior-implementation-plan.md",
-            "docs/compatibility/behavior-profiles.md"
-          ],
-          "compatibilityReferences": [
-            "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json",
-            "docs/compatibility/java-api-parity-decisions.json"
-          ],
-          "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
-          "focusedEvidence": [
-            "internal/parsing/xml/behaviorXml.test.js",
-            "model/behaviorParserSelection.test.js"
-          ],
-          "decisionRef": "JAVA-BEHAVIOR-2026-10-13",
-          "recordedOn": "2026-10-14"
-        }
-      ]
-    },
-    {
       "id": "PHASE5-RDF-VOCABULARY",
       "path": "internal/rdfjs/vocabulary.js",
       "phase": 5,
@@ -2685,7 +2616,7 @@
         },
         {
           "phase": 25,
-          "scope": "Canonicalize RDF/XML parseType literal values from the first-party fragment tree. String-source metadata still uses the host DOM adapter.",
+          "scope": "Canonicalize RDF/XML parseType literal values from the first-party fragment tree. String-source metadata still uses the host DOM adapter. Read authored root metadata and positioned XML faults directly from the first-party pipeline. The comparison-only parser receives validated input.",
           "normativePublicSources": [
             "https://www.w3.org/TR/rdf-syntax-grammar/",
             "https://www.w3.org/TR/REC-xml/",
@@ -2698,7 +2629,9 @@
           "focusedEvidence": [
             "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.test.js",
             "internal/parsing/rdfxml/rdfXmlStream.test.js",
-            "internal/parsing/rdfxml/rdfXml.conformance.test.js"
+            "internal/parsing/rdfxml/rdfXml.conformance.test.js",
+            "internal/parsing/rdfxml/rdfXmlStringPreparation.test.js",
+            "internal/parsing/rdfxml/rdfXml.browser.test.js"
           ],
           "decisionRef": "FIRST-PARTY-XML-2026-12-10",
           "recordedOn": "2026-12-10"
@@ -4509,9 +4442,7 @@
         "util/owlapi-reference/RunWriterConfigurationContract.java",
         "util/owlapi-reference/run-writer-configuration-contract.test.js"
       ],
-      "thirdPartyDependencies": [
-        "@xmldom/xmldom"
-      ],
+      "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "not-applicable",
       "decisionRef": "RDFXML-REFINEMENTS-2026-10-08",
       "recordedOn": "2026-10-09",
@@ -4772,9 +4703,7 @@
         "util/owlapi-reference/fixtures/rc2/",
         "internal/storage/streamingStorers.test.js"
       ],
-      "thirdPartyDependencies": [
-        "@xmldom/xmldom"
-      ],
+      "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "not-applicable",
       "decisionRef": "RC2-JAVA-PARITY-2026-10-09",
       "recordedOn": "2026-10-09",
@@ -7003,7 +6932,7 @@
       "laterPhaseChanges": [
         {
           "phase": 25,
-          "scope": "Drive a persistent first-party reader over entity-prepared XML and deliver a root context plus bounded top-level subtrees with absolute positions.",
+          "scope": "Drive a persistent first-party reader over entity-prepared XML and deliver a root context plus bounded top-level subtrees with absolute positions. Cooperate while delivering adjacent completed XML subtrees and apply start-tag limits during token formation.",
           "normativePublicSources": [
             "https://www.w3.org/TR/REC-xml/",
             "https://www.w3.org/TR/owl2-xml-serialization/"
@@ -7049,7 +6978,7 @@
       "laterPhaseChanges": [
         {
           "phase": 25,
-          "scope": "Supply streamed RDF/XML literal content and its original namespace context to the first-party fragment reader.",
+          "scope": "Supply streamed RDF/XML literal content and its original namespace context to the first-party fragment reader. Prepare each string or byte source once, limit expanded bytes, and drive the first-party XML reader for the injected comparison parser's literal metadata.",
           "normativePublicSources": [
             "https://www.w3.org/TR/rdf-syntax-grammar/",
             "https://www.w3.org/TR/REC-xml/",
@@ -7061,7 +6990,8 @@
           "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
           "focusedEvidence": [
             "internal/parsing/rdfxml/rdfXmlStream.test.js",
-            "internal/parsing/rdfxml/rdfXml.conformance.test.js"
+            "internal/parsing/rdfxml/rdfXml.conformance.test.js",
+            "internal/parsing/rdfxml/rdfXmlStringPreparation.test.js"
           ],
           "decisionRef": "FIRST-PARTY-XML-2026-12-10",
           "recordedOn": "2026-12-10"
@@ -7072,7 +7002,7 @@
       "id": "INTERNAL-PARSING-RDFXML-PARSER",
       "path": "internal/parsing/rdfxml/rdfXmlParser.js",
       "phase": 25,
-      "scope": "Parse RDF/XML with the RDF 1.1 XML Syntax grammar over the first-party XML event reader, keeping the earlier provider's options, error messages and stream calls. Consume distinct comment and processing-instruction events from the first-party reader when collecting RDF/XML literal content.",
+      "scope": "Parse RDF/XML with the RDF 1.1 XML Syntax grammar over the first-party XML event reader, keeping the earlier provider's options, error messages and stream calls. Consume distinct comment and processing-instruction events from the first-party reader when collecting RDF/XML literal content. Build trees only for RDF/XML parseType literal content while interpreting the authored XML through one reader. Preserve the lexical values of explicitly typed literals.",
       "legacyWebVowlSources": [],
       "provenanceCategory": "A_PROJECT_ORIGINAL",
       "normativePublicSources": [
@@ -7098,6 +7028,32 @@
       "origin": "Project-authored from the W3C grammar; the earlier provider's messages and blank-node creation order are matched for compatibility without reusing its code."
     },
     {
+      "id": "INTERNAL-RDFXML-LITERAL",
+      "path": "internal/parsing/rdfxml/rdfXmlLiteral.js",
+      "phase": 25,
+      "scope": "Render canonical RDF/XML literal values from a first-party XML subtree in document order, preserving the distinct RDF/XML lexical contract and namespace scope.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "A_PROJECT_ORIGINAL",
+      "normativePublicSources": [
+        "https://www.w3.org/TR/REC-xml/",
+        "https://www.w3.org/TR/rdf-syntax-grammar/",
+        "https://www.w3.org/TR/2004/REC-rdf-concepts-20040210/"
+      ],
+      "compatibilityReferences": [
+        "docs/plans/2026-12-09-first-party-xml-parsing.md"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/parsing/xml/xmlTree.test.js",
+        "internal/parsing/rdfxml/rdfXmlStringPreparation.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "FIRST-PARTY-XML-2026-12-10",
+      "recordedOn": "2026-12-10",
+      "origin": "Project-authored extraction of the RDF/XML canonical writer formerly held in rdfXmlSyntaxAdapter.js."
+    },
+    {
       "id": "INTERNAL-PARSING-STREAM-BYTE-READER",
       "path": "internal/parsing/streamByteReader.js",
       "phase": 1,
@@ -7119,7 +7075,25 @@
       "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "not-applicable",
       "decisionRef": "JAVA-PEAK-MEMORY-AND-STREAM-IO-2026-11-24",
-      "recordedOn": "2026-11-24"
+      "recordedOn": "2026-11-24",
+      "laterPhaseChanges": [
+        {
+          "phase": 25,
+          "normativePublicSources": [
+            "https://www.w3.org/TR/REC-xml/"
+          ],
+          "compatibilityReferences": [
+            "docs/plans/2026-12-09-first-party-xml-parsing.md"
+          ],
+          "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+          "decisionRef": "FIRST-PARTY-XML-2026-12-10",
+          "recordedOn": "2026-12-10",
+          "scope": "Preserve the valid prefix of a failed UTF-8 chunk for the incremental OWL/XML reader so chunk placement cannot suppress an already complete import.",
+          "focusedEvidence": [
+            "io/streamDocument.test.js"
+          ]
+        }
+      ]
     },
     {
       "id": "INTERNAL-PARSING-XML-XML-CHUNK-TOKENS",
@@ -7147,7 +7121,7 @@
       "laterPhaseChanges": [
         {
           "phase": 25,
-          "scope": "Preserve the UTF-16 offset and XML line position of incomplete markup across chunk boundaries, and use XML whitespace in reference framing.",
+          "scope": "Preserve the UTF-16 offset and XML line position of incomplete markup across chunk boundaries, and use XML whitespace in reference framing. Report positioned lexical failures and enforce finite raw QName and attribute limits while receiving each start tag.",
           "normativePublicSources": [
             "https://www.w3.org/TR/REC-xml/"
           ],
@@ -7157,7 +7131,8 @@
           "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
           "focusedEvidence": [
             "internal/parsing/xml/xmlChunkTokens.test.js",
-            "internal/parsing/xml/xmlEventReader.test.js"
+            "internal/parsing/xml/xmlEventReader.test.js",
+            "internal/parsing/rdfxml/rdfXmlStream.test.js"
           ],
           "decisionRef": "FIRST-PARTY-XML-2026-12-10",
           "recordedOn": "2026-12-10"
@@ -7168,7 +7143,7 @@
       "id": "INTERNAL-PARSING-XML-EVENT-READER",
       "path": "internal/parsing/xml/xmlEventReader.js",
       "phase": 25,
-      "scope": "Read a namespace-aware XML 1.0 event stream with well-formedness checks from prepared text or from tokens that preparation already split. Read XML 1.0 documents or balanced fragments, enforce namespace and lexical rules, normalize line endings, and apply resource limits before materializing element attributes or fragment nodes.",
+      "scope": "Read a namespace-aware XML 1.0 event stream with well-formedness checks from prepared text or from tokens that preparation already split. Read XML 1.0 documents or balanced fragments, enforce namespace and lexical rules, normalize line endings, and apply resource limits before materializing element attributes or fragment nodes. Locate reference errors on demand, apply finite tokenizer and reader limits, and expose the authored field positions used by the injected RDF/XML parser.",
       "legacyWebVowlSources": [],
       "provenanceCategory": "A_PROJECT_ORIGINAL",
       "normativePublicSources": [
@@ -7185,7 +7160,8 @@
       "focusedEvidence": [
         "internal/parsing/xml/xmlEventReader.test.js",
         "internal/parsing/rdfxml/rdfXml.conformance.test.js",
-        "internal/parsing/xml/xmlTree.test.js"
+        "internal/parsing/xml/xmlTree.test.js",
+        "internal/parsing/rdfxml/rdfXmlStringPreparation.test.js"
       ],
       "thirdPartyDependencies": [],
       "legacyDerivedImplementationDisposition": "not-applicable",
@@ -7247,6 +7223,54 @@
       "decisionRef": "FIRST-PARTY-XML-2026-12-10",
       "recordedOn": "2026-12-10",
       "origin": "Project-authored fragment representation over the first-party XML reader."
+    },
+    {
+      "id": "INTERNAL-XML-GENERAL-ENTITY-TOKENS",
+      "path": "internal/parsing/xml/xmlGeneralEntityTokens.js",
+      "scope": "Identify complete general references across character-data chunks so each expansion reaches the parser before the next reference is resolved.",
+      "phase": 25,
+      "normativePublicSources": [
+        "https://www.w3.org/TR/REC-xml/"
+      ],
+      "compatibilityReferences": [
+        "docs/plans/2026-12-09-first-party-xml-parsing.md"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "decisionRef": "FIRST-PARTY-XML-2026-12-10",
+      "recordedOn": "2026-12-10",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "A_PROJECT_ORIGINAL",
+      "focusedEvidence": [
+        "io/streamDocument.test.js",
+        "internal/parsing/rdfxml/rdfXmlStream.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "origin": "Project-authored implementation for the first-party XML reader and its source pipelines."
+    },
+    {
+      "id": "INTERNAL-XML-TEXT-BUFFER",
+      "path": "internal/parsing/xml/xmlTextBuffer.js",
+      "scope": "Collect adjacent XML character data and reference slices in bounded batches to control retained chunk overhead.",
+      "phase": 25,
+      "normativePublicSources": [
+        "https://www.w3.org/TR/REC-xml/"
+      ],
+      "compatibilityReferences": [
+        "docs/plans/2026-12-09-first-party-xml-parsing.md"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "decisionRef": "FIRST-PARTY-XML-2026-12-10",
+      "recordedOn": "2026-12-10",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "A_PROJECT_ORIGINAL",
+      "focusedEvidence": [
+        "internal/parsing/xml/xmlTree.test.js",
+        "internal/parsing/xml/xmlEventReader.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "origin": "Project-authored implementation for the first-party XML reader and its source pipelines."
     },
     {
       "id": "INTERNAL-PROFILES-MODEL-TRAVERSAL",

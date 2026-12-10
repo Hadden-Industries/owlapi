@@ -89,8 +89,7 @@ export function normalizeStreamDocumentSource(source, metadata) {
     : new StreamDocumentSource((signal) => source.openBytes(signal), metadata);
 }
 
-/** A true stream keeps its streaming contract. A buffered source can also provide
- * its original XML diagnostics or feed a parser that is faster on whole text. */
+/** Decode the original byte snapshot for a parser that consumes whole text. */
 export function bufferedTextDocument(source, limit) {
   const body = bufferedBodies.get(source);
   if (

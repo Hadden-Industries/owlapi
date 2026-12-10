@@ -3,8 +3,8 @@ import {
   OntologyBehaviorContext,
 } from "../../behavior/ontologyBehaviorContext.js";
 
-/** XML provider rules are independent of external-resource authorization.
- * Both selected provider contracts disable external retrieval.
+/** XML entity and name rules are independent of external-resource authorization.
+ * Both behavior profiles disable external retrieval.
  */
 export const xmlProcessingPolicy = (configuration) => {
   const definition = configuration?.getBehaviorProfileId

@@ -137,7 +137,7 @@ The loader's separate 30,000 ms default remains unchanged; see the [default-poli
 The depth ceiling is 512 and numeric-digit ceiling is 65536.
 XML traversal consumes the same work/depth budget; literal input size bounds the parser allocation.
 
-The XML parser fallback remains a lazy, bundler-visible import for workers without a native `DOMParser`.
+XML parsing uses the package's first-party reader in Node.js, browser windows, and dedicated workers.
 The formal and source passes share one budget and one captured closure.
 Cooperative work yields periodically; cancellation uses the intrinsic AbortSignal state and rejects with `AbortError`.
 Resource exhaustion produces an unverified result and cannot certify unfinished work.

@@ -12,7 +12,6 @@ import { pathToFileURL } from "node:url";
 import { PACKAGE_NAME, PACKAGE_VERSION } from "./package-identity.mjs";
 import {
   BROWSER_CONSUMER_SPECIFIERS,
-  excludeNodeXmlParserFallback,
   generateReferenceImportMap,
   hydrateReferenceImportMap,
   resolveReferenceBrowserDependency,
@@ -430,52 +429,6 @@ describe("reference import-map evidence", () => {
     ).rejects.toThrow(/redirect/iu);
     expect(redirectMode).toBe("error");
     expect(writes).toEqual([]);
-  });
-
-  it("traces literal validation and rejects document DOM dependencies in the streaming writers", () => {
-    expect(
-      excludeNodeXmlParserFallback(
-        "@xmldom/xmldom",
-        "file:///package/internal/storage/rdfxml/xmlLiteralValidation.js",
-      ),
-    ).toBe(false);
-    for (const previous of [
-      "rdfxml/rdfXmlGraphWriter.js",
-      "owlxml/owlXmlStorer.js",
-    ])
-      expect(() =>
-        excludeNodeXmlParserFallback(
-          "@xmldom/xmldom",
-          "file:///package/internal/storage/" + previous,
-        ),
-      ).toThrow(/approved/u);
-    expect(
-      excludeNodeXmlParserFallback(
-        "@xmldom/xmldom",
-        "file:///package/formats/rdfXMLDocumentFormat.js",
-      ),
-    ).toBe(false);
-    expect(
-      excludeNodeXmlParserFallback(
-        "@xmldom/xmldom",
-        "file:///package/internal/parsing/xml/xmlParserAdapter.js",
-      ),
-    ).toBe(true);
-    expect(excludeNodeXmlParserFallback("n3", "file:///package/index.js")).toBe(
-      false,
-    );
-    expect(() =>
-      excludeNodeXmlParserFallback(
-        "@xmldom/xmldom",
-        "file:///package/unapproved.js",
-      ),
-    ).toThrow(/approved/u);
-    expect(() =>
-      excludeNodeXmlParserFallback(
-        "@xmldom/xmldom",
-        "file:///package/formats/otherRDFXMLDocumentFormat.js",
-      ),
-    ).toThrow(/approved/u);
   });
 
   it("requires every portable public entry point and excludes the approved Node transport boundary", () => {

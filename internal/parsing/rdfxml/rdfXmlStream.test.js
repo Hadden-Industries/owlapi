@@ -234,7 +234,7 @@ test("counts expanded entity markup once when it yields several provider tokens"
   });
 });
 
-test("keeps XML provider preflight ahead of the expanded byte limit in the same chunk", async () => {
+test("enforces the raw attribute limit while framing an over-limit start tag", async () => {
   const namespaces = Array.from(
     { length: 200 },
     (_, index) => ` xmlns:n${index}="urn:namespace:${index}"`,
@@ -252,25 +252,26 @@ test("keeps XML provider preflight ahead of the expanded byte limit in the same 
   });
 });
 
-test("counts all attributes before rejecting a long non-root provider-only tag", async () => {
+test("enforces Java's attribute limit on literal-free RDF/XML", async () => {
   const attributes = Array.from(
     { length: 205 },
     (_, index) => ` a${index}="café"`,
   ).join("");
-  const text = `<rdf:RDF xmlns:rdf="${rdf}"><rdf:Description${attributes}><rdf:value rdf:parseType="Literal"><b/></rdf:value></rdf:Description></rdf:RDF>`;
-  await expect(
-    new RdfXmlSyntaxAdapter().parse(
-      streamSource(text, new TextEncoder().encode(text).length),
-      {
+  const text = `<rdf:RDF xmlns:rdf="${rdf}"><rdf:Description${attributes}/></rdf:RDF>`;
+  for (const source of [
+    new StringDocumentSource(text),
+    streamSource(text, 29),
+  ]) {
+    await expect(
+      new RdfXmlSyntaxAdapter().parse(source, {
         behaviorProfileId: "java-owlapi-5.5.1",
-        maxExpandedXmlBytes: 1,
-      },
-    ),
-  ).rejects.toMatchObject({
-    resource: "maxAttributesPerElement",
-    limit: 200,
-    observed: 205,
-  });
+      }),
+    ).rejects.toMatchObject({
+      resource: "maxAttributesPerElement",
+      limit: 200,
+      observed: 201,
+    });
+  }
 });
 
 test("rejects an over-limit comment while its delimiter is still pending", async () => {

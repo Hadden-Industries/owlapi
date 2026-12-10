@@ -7,6 +7,7 @@ import {
   xmlParseErrorFromReader,
 } from "./xmlDiagnostics.js";
 import { isNcName } from "./xmlNames.js";
+import { XmlTextBuffer } from "./xmlTextBuffer.js";
 
 export { XML_NAMESPACE };
 
@@ -50,12 +51,13 @@ const normalizeAttribute = (value) => value.replace(/\r\n|[\t\n\r]/gu, " ");
  * carry a UTF-16 offset and one-based line and column.
  */
 export class XmlEventReader {
-  #tokens = new XmlChunkTokens();
+  #tokens;
   #handler;
   #fragment;
   #stripBom;
   #inputStarted = false;
   #limits;
+  #sourceLocations;
   #check;
   #checkDepth;
   #bindings;
@@ -75,6 +77,7 @@ export class XmlEventReader {
       fragment = false,
       initialNamespaces,
       stripBom = true,
+      sourceLocations = true,
       maxXmlNestingDepth = Infinity,
       maxAttributesPerElement = Infinity,
       maxXmlNameCodeUnits = Infinity,
@@ -85,11 +88,13 @@ export class XmlEventReader {
     this.#handler = handler;
     this.#fragment = fragment;
     this.#stripBom = stripBom && !fragment;
+    this.#sourceLocations = sourceLocations;
     this.#limits = {
       maxXmlNestingDepth,
       maxAttributesPerElement,
       maxXmlNameCodeUnits,
     };
+    this.#tokens = new XmlChunkTokens({ ...this.#limits, sourceLocations });
     this.#check = check;
     this.#checkDepth = checkDepth;
     this.#bindings = new Map(initialNamespaces);
@@ -141,7 +146,7 @@ export class XmlEventReader {
         resource,
         limit,
         observed,
-        ...this.position(),
+        ...(this.#sourceLocations && this.position()),
       });
   }
 
@@ -241,11 +246,14 @@ export class XmlEventReader {
       const value = attributeValue.exec(text);
       if (!value) this.#fail(`Malformed attribute: ${name}`);
       const lexical = value[1] ?? value[2];
-      const start = attributeValue.lastIndex - lexical.length - 1;
+      const valueEnd = attributeValue.lastIndex - 1;
+      const valueStart = valueEnd - lexical.length;
       raw.push({
         name,
         parts,
-        value: this.#attributeValue(lexical, text, start),
+        value: this.#attributeValue(lexical, text, valueStart),
+        valueStart,
+        valueEnd,
       });
       position = attributeValue.lastIndex;
     }
@@ -291,7 +299,7 @@ export class XmlEventReader {
     const element = this.#resolve(name, parts, this.#elements, false);
     const attributes = [];
     let expandedNames;
-    for (const { name, parts, value } of raw) {
+    for (const { name, parts, value, valueStart, valueEnd } of raw) {
       if (name === "xmlns" || parts.prefix === "xmlns") continue;
       const resolved = this.#resolve(name, parts, this.#attributes, true);
       const { prefix, local, uri } = resolved;
@@ -303,7 +311,16 @@ export class XmlEventReader {
         if (localNames.has(local)) this.#fail(`Duplicate attribute: ${name}`);
         localNames.add(local);
       }
-      attributes.push({ name, prefix, local, uri, value, resolved });
+      attributes.push({
+        name,
+        prefix,
+        local,
+        uri,
+        value,
+        valueStart,
+        valueEnd,
+        resolved,
+      });
     }
 
     const { prefix, local, uri } = element;
@@ -360,40 +377,37 @@ export class XmlEventReader {
       this.#fail("Invalid XML character", position.at(value, index));
   }
 
-  #referenceValue(match, text, position) {
+  #referenceValue(match, positionAt) {
     const [lexical, hex, decimal, name, semicolon] = match;
     if (!semicolon || (name !== undefined && !isNcName(name)))
-      this.#fail("Malformed reference", position.at(text, match.index));
+      this.#fail("Malformed reference", positionAt(match.index));
     if (name !== undefined) {
       const replacement = predefined.get(name);
       if (replacement === undefined)
-        this.#fail(
-          `Undefined entity: ${lexical}`,
-          position.at(text, match.index),
-        );
+        this.#fail(`Undefined entity: ${lexical}`, positionAt(match.index));
       return replacement;
     }
     const codePoint = Number.parseInt(hex ?? decimal, hex ? 16 : 10);
     if (!(codePoint <= 0x10ffff))
       this.#fail(
         `Invalid character reference: ${lexical}`,
-        position.at(text, match.index),
+        positionAt(match.index),
       );
     const replacement = String.fromCodePoint(codePoint);
     if (invalidCharacter.test(replacement))
       this.#fail(
         `Invalid character reference: ${lexical}`,
-        position.at(text, match.index),
+        positionAt(match.index),
       );
     return replacement;
   }
 
-  #references(text, position, normalize) {
+  #references(text, normalize, positionAt) {
     let value = "";
     let offset = 0;
     for (const match of text.matchAll(reference)) {
       value += normalize(text.slice(offset, match.index));
-      value += this.#referenceValue(match, text, position);
+      value += this.#referenceValue(match, positionAt);
       offset = match.index + match[0].length;
     }
     return value + normalize(text.slice(offset));
@@ -409,8 +423,12 @@ export class XmlEventReader {
     if (invalidCharacter.test(raw))
       this.#characters(raw, this.#position.at(tag, start));
     // XML 1.0 §3.3.3 preserves whitespace introduced by a reference.
+    // Locate a failed reference on demand, so a valid escaped attribute
+    // does not cause a scan of all preceding attributes in the tag.
     return raw.includes("&")
-      ? this.#references(raw, this.#position.at(tag, start), normalizeAttribute)
+      ? this.#references(raw, normalizeAttribute, (index) =>
+          this.#position.at(tag, start + index),
+        )
       : normalizeAttribute(raw);
   }
 
@@ -418,19 +436,19 @@ export class XmlEventReader {
     let position = this.#position;
     const pending = this.#pending;
     this.#pending = undefined;
-    if (pending?.parts) {
+    if (pending?.reference) {
       // Scan only new code units while a reference spans chunks. Joining its
       // fragments once also preserves the raw lexical form for RDF/XML.
       const end = text.search(referenceBoundary);
       if (end < 0) {
-        pending.parts.push(text);
+        pending.reference.append(text);
         this.#pending = pending;
         return;
       }
       if (text[end] !== ";")
         this.#fail("Malformed reference", pending.position);
-      pending.parts.push(text.slice(0, end + 1));
-      this.#characterData(pending.parts.join(""), pending.position);
+      pending.reference.append(text.slice(0, end + 1));
+      this.#characterData(pending.reference.take(), pending.position);
       position = position.at(text, end + 1);
       text = text.slice(end + 1);
     } else if (pending) {
@@ -451,8 +469,10 @@ export class XmlEventReader {
 
     const ampersand = text.lastIndexOf("&");
     if (ampersand >= 0 && !referenceBoundary.test(text.slice(ampersand + 1))) {
+      const reference = new XmlTextBuffer();
+      reference.append(text.slice(ampersand));
       this.#pending = {
-        parts: [text.slice(ampersand)],
+        reference,
         position: position.at(text, ampersand).copy(),
       };
       text = text.slice(0, ampersand);
@@ -475,7 +495,7 @@ export class XmlEventReader {
     const pending = this.#pending;
     if (!pending) return;
     this.#pending = undefined;
-    if (pending.parts) this.#fail("Malformed reference", pending.position);
+    if (pending.reference) this.#fail("Malformed reference", pending.position);
     this.#characterData(pending.text, pending.position);
   }
 
@@ -498,7 +518,9 @@ export class XmlEventReader {
     this.#textTail = probe.slice(-2);
     this.#characters(text, position);
     const value = text.includes("&")
-      ? this.#references(text, position, normalizeText)
+      ? this.#references(text, normalizeText, (index) =>
+          position.at(text, index),
+        )
       : normalizeText(text);
     this.#handler.text?.(value, text);
   }

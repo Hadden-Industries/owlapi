@@ -1,6 +1,6 @@
 import { OWLOntologyStorageError } from "../../../io/errors.js";
 import { OWLOntologyLoaderConfiguration } from "../../../model/owlOntologyLoaderConfiguration.js";
-import { canonicalizeRdfXmlLiteral } from "../../parsing/rdfxml/rdfXmlSyntaxAdapter.js";
+import { canonicalizeRdfXmlLiteral } from "../../parsing/rdfxml/rdfXmlLiteral.js";
 import { prepareXml } from "../../parsing/xml/xmlEntityPolicy.js";
 import { readPreparedXml } from "../../parsing/xml/xmlEventReader.js";
 import { xmlProcessingPolicy } from "../../parsing/xml/xmlProcessingPolicy.js";

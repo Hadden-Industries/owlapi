@@ -28,8 +28,8 @@ const parse = (Parser, text, options = {}) =>
     parser.resume?.();
   });
 
-// The adapter replaces each XML literal value with the canonical value that
-// preparation computed, so compare XML literals by type only.
+// The stock parser returns raw XML literal markup. Compare its literal
+// datatype here and check the native parser's canonical value separately.
 const comparable = (quads) =>
   rdfDatasetFactory.dataset(
     quads.map((quad) =>
@@ -105,6 +105,79 @@ const values = (quads, predicate) =>
   quads
     .filter((quad) => quad.predicate.value === predicate)
     .map((quad) => quad.object.value);
+
+test("interprets an authored node root at its own position and XML depth", async () => {
+  const text = [
+    '<?xml version="1.0"?>',
+    `  <rdf:Description xmlns:rdf="${RDF}" xmlns:ex="http://example.org/" rdf:about="subject">`,
+    '    <ex:p rdf:resource="object"/>',
+    "  </rdf:Description>",
+  ].join("\n");
+  const roots = [];
+  const quads = await parse(RdfXmlParser, text, {
+    xmlOptions: { maxXmlNestingDepth: 2 },
+    onRoot: (frame) => roots.push(frame),
+  });
+  expect(roots).toEqual([
+    expect.objectContaining({
+      name: "rdf:Description",
+      line: 2,
+      column: 3,
+      attributes: [
+        expect.objectContaining({ name: "rdf:about", value: "subject" }),
+      ],
+    }),
+  ]);
+  expect(quads).toEqual([
+    rdfDataFactory.quad(
+      rdfDataFactory.namedNode("http://example.org/subject"),
+      rdfDataFactory.namedNode("http://example.org/p"),
+      rdfDataFactory.namedNode("http://example.org/object"),
+    ),
+  ]);
+  await expect(
+    parse(RdfXmlParser, text, {
+      xmlOptions: { maxXmlNestingDepth: 1 },
+    }),
+  ).rejects.toMatchObject({
+    code: "RESOURCE_LIMIT_EXCEEDED",
+    resource: "maxXmlNestingDepth",
+    limit: 1,
+    observed: 2,
+    line: 3,
+    column: 5,
+  });
+});
+
+test("canonicalizes parseType fragments while preserving explicit XMLLiteral lexical values", async () => {
+  const quads = await parse(
+    RdfXmlParser,
+    document(
+      `<rdf:Description rdf:about="a" rdf:version="1.2">
+        <ex:p rdf:parseType="Triple">before<ex:child z="last" a="first"/><!--keep--><?process   value?>after</ex:p>
+        <ex:q rdf:datatype="${RDF}XMLLiteral"><![CDATA[<ex:child z="last" a="first"/>]]></ex:q>
+      </rdf:Description>`,
+    ),
+  );
+  expect(
+    quads.map(({ predicate, object }) => [
+      predicate.value,
+      object.datatype?.value,
+      object.value,
+    ]),
+  ).toEqual([
+    [
+      "http://example.org/p",
+      `${RDF}XMLLiteral`,
+      'before<ex:child xmlns:ex="http://example.org/" a="first" z="last"></ex:child><!--keep--><?process value?>after',
+    ],
+    [
+      "http://example.org/q",
+      `${RDF}XMLLiteral`,
+      '<ex:child z="last" a="first"/>',
+    ],
+  ]);
+});
 
 test("joins text that a comment interrupts", async () => {
   const quads = await parse(

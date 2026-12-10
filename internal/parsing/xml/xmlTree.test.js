@@ -1,6 +1,7 @@
 import { expect, test } from "@jest/globals";
-import { canonicalizeRdfXmlLiteral } from "../rdfxml/rdfXmlSyntaxAdapter.js";
-import { readXmlFragment } from "./xmlTree.js";
+import { canonicalizeRdfXmlLiteral } from "../rdfxml/rdfXmlLiteral.js";
+import { XmlEventReader } from "./xmlEventReader.js";
+import { readXmlFragment, XmlTreeBuilder } from "./xmlTree.js";
 
 test("retains namespace declarations, values, parent links and source position", () => {
   const fragment = readXmlFragment(
@@ -35,8 +36,7 @@ test("retains namespace declarations, values, parent links and source position",
   });
   expect(outer.children[0].parent).toBe(outer);
   expect(outer.children.slice(1)).toEqual([
-    { kind: "text", data: "text" },
-    { kind: "text", data: "<" },
+    { kind: "text", data: "text<" },
     { kind: "comment", data: "line\nend" },
     { kind: "instruction", target: "step", data: "data\nmore" },
   ]);
@@ -55,4 +55,21 @@ test("canonicalizes XML literal markup with visible namespaces, sorted attribute
     '<a xmlns:p="urn:p:" z="1" p:z="&#xD;">é<p:b xmlns:p="urn:b:"></p:b>' +
       '<!--line\nend--></a><p:c xmlns:p="urn:p:"></p:c>',
   );
+});
+
+test("coalesces character data even when a stream divides it into single characters", () => {
+  const tree = new XmlTreeBuilder();
+  const reader = new XmlEventReader(tree, { fragment: true });
+  const text = "readable XML ".repeat(256);
+  reader.write("<a>");
+  for (const character of text) reader.write(character);
+  reader.write("<![CDATA[<content>]]><!--boundary-->tail</a>");
+  reader.end();
+  const [element] = tree.finish();
+  expect(element.children.length).toBe(3);
+  expect(element.children).toEqual([
+    { kind: "text", data: text + "<content>" },
+    { kind: "comment", data: "boundary" },
+    { kind: "text", data: "tail" },
+  ]);
 });

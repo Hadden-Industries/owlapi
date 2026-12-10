@@ -154,27 +154,86 @@ export function decodeStreamText(
   configuration,
   signal,
   invalidEncoding,
+  options,
 ) {
   return decodeUtf8Chunks(
     readStreamBytes(source, configuration, signal),
     invalidEncoding,
+    options,
   );
 }
 
-export async function* decodeUtf8Chunks(chunks, invalidEncoding) {
-  const decoder = new TextDecoder("utf-8", { fatal: true });
-  const decode = (bytes, stream) => {
+/** Recover the valid prefix of a failed decoder chunk with the native decoder.
+ * The last three prior bytes contain any pending UTF-8 sequence. Complete
+ * characters recovered from those bytes have already been delivered.
+ */
+function recoverUtf8Prefix(previous, consumed, bytes) {
+  let start = 0;
+  while (start < previous.length && (previous[start] & 0xc0) === 0x80) start++;
+  const decoder = new TextDecoder("utf-8", {
+    fatal: true,
+    ignoreBOM: consumed > previous.length || start > 0,
+  });
+  const streaming = { stream: true };
+  decoder.decode(previous.subarray(start), streaming);
+  let prefix = "";
+  for (let index = 0; index < bytes.length; index++) {
     try {
-      return decoder.decode(bytes, { stream });
+      prefix += decoder.decode(bytes.subarray(index, index + 1), streaming);
+    } catch {
+      break;
+    }
+  }
+  return prefix;
+}
+
+/** Decode UTF-8 while retaining at most the decoder's incomplete-byte carry.
+ * Streaming XML can request the valid prefix before a fatal byte error so
+ * parser effects do not depend on where the producer divided valid bytes.
+ */
+export async function* decodeUtf8Chunks(
+  chunks,
+  invalidEncoding,
+  { yieldValidPrefixOnError = false } = {},
+) {
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  const streaming = { stream: true };
+  const previous = yieldValidPrefixOnError ? new Uint8Array(3) : undefined;
+  let previousLength = 0;
+  let consumed = 0;
+  for await (const bytes of chunks) {
+    let text;
+    try {
+      text = decoder.decode(bytes, streaming);
     } catch (cause) {
+      if (previous) {
+        const validPrefix = recoverUtf8Prefix(
+          previous.subarray(0, previousLength),
+          consumed,
+          bytes,
+        );
+        if (validPrefix) yield validPrefix;
+      }
       throw invalidEncoding ? invalidEncoding(cause) : cause;
     }
-  };
-  for await (const bytes of chunks) {
-    const text = decode(bytes, true);
+    if (previous) {
+      const suffix = bytes.subarray(
+        Math.max(0, bytes.length - previous.length),
+      );
+      const keep = Math.min(previousLength, previous.length - suffix.length);
+      previous.copyWithin(0, previousLength - keep, previousLength);
+      previous.set(suffix, keep);
+      previousLength = keep + suffix.length;
+      consumed += bytes.length;
+    }
     if (text) yield text;
   }
-  const tail = decode(undefined, false);
+  let tail;
+  try {
+    tail = decoder.decode();
+  } catch (cause) {
+    throw invalidEncoding ? invalidEncoding(cause) : cause;
+  }
   if (tail) yield tail;
 }
 

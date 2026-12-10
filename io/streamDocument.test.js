@@ -386,6 +386,129 @@ test.each([1, 7, 64])(
   },
 );
 
+test("retains a Java-profile import before invalid UTF-8 independently of chunking", async () => {
+  const owl = "http://www.w3.org/2002/07/owl#";
+  const childIRI = "https://example.test/child.owx";
+  const format = OWLDocumentFormats.OWL_XML;
+  const encoder = new TextEncoder();
+  const heading = `<Ontology xmlns="${owl}"><!--`;
+  const start = encoder.encode(`${heading}🐈--><Import>${childIRI}</Import>`);
+  const invalid = Uint8Array.of(0xff);
+  const end = encoder.encode("</Ontology>");
+  const whole = Uint8Array.from([...start, ...invalid, ...end]);
+  const partialScalar = encoder.encode(heading).length + 2;
+  for (const chunks of [
+    [whole],
+    [whole.subarray(0, partialScalar), whole.subarray(partialScalar)],
+    [start, invalid, end],
+  ]) {
+    const manager = OWLManager.createOWLOntologyManager({
+      behaviorProfileId: "java-owlapi-5.5.1",
+      documentLoader: {
+        load: () =>
+          new StringDocumentSource(
+            `<Ontology xmlns="${owl}" ontologyIRI="${childIRI}"><Declaration><Class IRI="urn:child"/></Declaration></Ontology>`,
+            { format, documentIRI: childIRI },
+          ),
+      },
+    });
+    const source = new StreamDocumentSource(() => chunks, { format });
+    const error = await manager
+      .loadOntologyFromOntologyDocument(source, { remoteImports: true })
+      .catch((cause) => cause);
+    expect(error.errors ?? [error]).toContainEqual(
+      expect.objectContaining({
+        code: "XML_PARSE_ERROR",
+        message: "The OWL/XML source is not valid UTF-8",
+      }),
+    );
+    const childID = manager
+      .getOWLDataFactory()
+      .getOWLOntologyID(IRI.create(childIRI));
+    expect(manager.getOntology(childID)?.getAxiomCount()).toBe(1);
+  }
+});
+
+test("publishes a Java import expanded from an entity before a later undeclared reference", async () => {
+  const owl = "http://www.w3.org/2002/07/owl#";
+  const childIRI = "https://example.test/child.owx";
+  const format = OWLDocumentFormats.OWL_XML;
+  const text = `<!DOCTYPE Ontology [<!ENTITY load "<Import>${childIRI}</Import>">]>
+<Ontology xmlns="${owl}">&load;&missing;</Ontology>`;
+  for (const source of [
+    new StringDocumentSource(text, { format }),
+    byteSource(text, format, 1),
+    byteSource(text, format, text.length),
+  ]) {
+    const manager = OWLManager.createOWLOntologyManager({
+      behaviorProfileId: "java-owlapi-5.5.1",
+      documentLoader: {
+        load: () =>
+          new StringDocumentSource(
+            `<Ontology xmlns="${owl}" ontologyIRI="${childIRI}"/>`,
+            { format, documentIRI: childIRI },
+          ),
+      },
+    });
+    const failure = await manager
+      .loadOntologyFromOntologyDocument(source, { remoteImports: true })
+      .catch((cause) => cause);
+    expect(failure.errors ?? [failure]).toContainEqual(
+      expect.objectContaining({
+        code: "XML_PARSE_ERROR",
+        message: "The XML entity missing is not declared",
+        entityName: "missing",
+      }),
+    );
+    const childID = manager
+      .getOWLDataFactory()
+      .getOWLOntologyID(IRI.create(childIRI));
+    expect(manager.getOntology(childID)).toBeDefined();
+  }
+});
+
+test("keeps undeclared OWL/XML entity diagnostics across the string chunk boundary", async () => {
+  const format = OWLDocumentFormats.OWL_XML;
+  const root = '<Ontology xmlns="http://www.w3.org/2002/07/owl#">';
+  const name = "&missing";
+  const text =
+    root +
+    " ".repeat(32_768 - root.length - name.length) +
+    name +
+    ";</Ontology>";
+  await expect(
+    OWLManager.createOWLOntologyManager().loadOntologyFromOntologyDocument(
+      new StringDocumentSource(text, { format }),
+    ),
+  ).rejects.toMatchObject({
+    code: "XML_PARSE_ERROR",
+    message: "The XML entity missing is not declared",
+    entityName: "missing",
+  });
+});
+
+test("consumes one OWL/XML signature from strings, buffered bytes and streams", async () => {
+  const format = OWLDocumentFormats.OWL_XML;
+  const xml = '\uFEFF<Ontology xmlns="http://www.w3.org/2002/07/owl#"/>';
+  for (const text of [xml, "\uFEFF" + xml]) {
+    const bytes = new TextEncoder().encode(text);
+    for (const source of [
+      new StringDocumentSource(text, { format }),
+      bytes,
+      byteSource(text, format, 1),
+    ]) {
+      const load =
+        OWLManager.createOWLOntologyManager().loadOntologyFromOntologyDocument(
+          source,
+          { format },
+        );
+      if (text === xml) expect((await load).getAxiomCount()).toBe(0);
+      else
+        await expect(load).rejects.toMatchObject({ code: "XML_PARSE_ERROR" });
+    }
+  }
+});
+
 test.each([
   [
     "functional",

@@ -1,4 +1,5 @@
 import { readPreparedXml } from "./xmlEventReader.js";
+import { XmlTextBuffer } from "./xmlTextBuffer.js";
 
 const empty = Object.freeze([]);
 
@@ -43,6 +44,7 @@ export class XmlTreeBuilder {
   #ancestors = [];
   #children = [];
   #parent;
+  #text;
 
   constructor(parent = null) {
     this.#parent = parent;
@@ -54,6 +56,7 @@ export class XmlTreeBuilder {
   }
 
   open(frame) {
+    this.#flushText();
     const element = xmlTreeElement(
       frame,
       this.#ancestors.at(-1) ?? this.#parent,
@@ -64,25 +67,34 @@ export class XmlTreeBuilder {
   }
 
   close() {
+    this.#flushText();
     const element = this.#ancestors.pop();
     Object.freeze(element.children);
     Object.freeze(element);
   }
 
   text(data) {
+    if (data) (this.#text ??= new XmlTextBuffer()).append(data);
+  }
+
+  #flushText() {
+    const data = this.#text?.take();
     if (data) this.#append(Object.freeze({ kind: "text", data }));
   }
 
   comment(data) {
+    this.#flushText();
     this.#append(Object.freeze({ kind: "comment", data }));
   }
 
   instruction(target, data) {
+    this.#flushText();
     this.#append(Object.freeze({ kind: "instruction", target, data }));
   }
 
   /** Expose the completed, read-only fragment after the reader finishes. */
   finish() {
+    this.#flushText();
     return Object.freeze(this.#children);
   }
 }
