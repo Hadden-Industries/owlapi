@@ -1,9 +1,13 @@
 import { jest } from "@jest/globals";
-import { createXmlEntityPreparation, prepareXml } from "./xmlEntityPolicy.js";
+import {
+  createXmlEntityPreparation,
+  prepareMalformedXmlOpen,
+  prepareXml,
+} from "./xmlEntityPolicy.js";
 import { ResourceLimitError } from "../../../io/errors.js";
 import { OWLOntologyLoaderConfiguration } from "../../../model/owlOntologyLoaderConfiguration.js";
 import { XmlPosition } from "./xmlDiagnostics.js";
-import { readPreparedXml } from "./xmlEventReader.js";
+import { readPreparedXml, XmlEventReader } from "./xmlEventReader.js";
 
 describe("XML entity preparation boundaries", () => {
   it.each([
@@ -588,6 +592,77 @@ describe("DTD attribute preparation order", () => {
     for (const field of ["line", "column", "offset"])
       expect(error).not.toHaveProperty(field);
   });
+
+  it.each([Infinity, '<r a="expanded" t="a'.length])(
+    "expands earlier DTD values before the terminal less-than with a byte limit of %s",
+    (maxExpandedXmlBytes) => {
+      const doctype =
+        '<!DOCTYPE r [<!ENTITY x "expanded"><!ATTLIST r t CDATA #IMPLIED later CDATA "unreached default">]>';
+      const entities = createXmlEntityPreparation(
+        doctype,
+        config({ maxExpandedXmlBytes }),
+      );
+      const offset = '<r a="expanded" t="a'.length;
+      const reader = new XmlEventReader();
+
+      expect(() =>
+        reader.writeToken(
+          prepareMalformedXmlOpen(
+            { text: '<r a="&x;" t="a', quote: '"', lessThan: true },
+            {
+              position: new XmlPosition(),
+              precedingBytes: 0,
+              maxExpandedXmlBytes,
+              entities,
+            },
+          ),
+        ),
+      ).toThrow(
+        expect.objectContaining({
+          parserMessage: "An attribute value cannot contain <",
+          line: 1,
+          column: offset + 1,
+          offset,
+        }),
+      );
+    },
+  );
+
+  it.each([
+    ["\u0001", "Invalid XML character"],
+    ["&#0;", "Invalid character reference: &#0;"],
+  ])(
+    "reports %s in the value prefix before the terminal less-than",
+    (lexical, parserMessage) => {
+      for (const entities of [
+        undefined,
+        createXmlEntityPreparation(
+          "<!DOCTYPE r [<!ATTLIST r t CDATA #IMPLIED>]>",
+          config(),
+        ),
+      ]) {
+        const opening = '<r t="';
+        const reader = new XmlEventReader();
+        const prepared = prepareMalformedXmlOpen(
+          { text: opening + lexical, quote: '"', lessThan: true },
+          {
+            position: new XmlPosition(),
+            precedingBytes: 0,
+            maxExpandedXmlBytes: Infinity,
+            entities,
+          },
+        );
+        expect(() => reader.writeToken(prepared)).toThrow(
+          expect.objectContaining({
+            parserMessage,
+            line: 1,
+            column: opening.length + 1,
+            offset: opening.length,
+          }),
+        );
+      }
+    },
+  );
 
   it.each(["<r>&#0; &bad </r>", '<r>&#0; &bad <b title="&unknown;"/></r>'])(
     "lets the reader report an earlier ordinary text fault despite an unrelated ATTLIST in %s",

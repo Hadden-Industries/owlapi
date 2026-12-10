@@ -1,7 +1,16 @@
 import { ResourceLimitError } from "../../../io/errors.js";
 import { utf8Length } from "../../utf8Length.js";
-import { XmlPosition, XmlReadError } from "./xmlDiagnostics.js";
-import { isNcNameCodePoint, isNcNameStartCodePoint } from "./xmlNames.js";
+import {
+  isXmlCharacterCodePoint,
+  XmlPosition,
+  XmlReadError,
+} from "./xmlDiagnostics.js";
+import {
+  isNcNameCodePoint,
+  isNcNameStartCodePoint,
+  isXmlNameCodePoint,
+  isXmlNameStartCodePoint,
+} from "./xmlNames.js";
 
 const tagMarkers = /[>"']/gu;
 const doctypeMarkers = /[[\]>"']/gu;
@@ -17,12 +26,23 @@ const markupPrefixes = [
 ];
 const textBoundary = Object.freeze({ kind: "textBoundary", text: "" });
 const valueMarker = /[<&]/gu;
-const quotedReferenceBoundary = /[;&<>"' \t\r\n]/gu;
 const isDecimal = (unit) => unit >= 0x30 && unit <= 0x39;
 const isHex = (unit) =>
   isDecimal(unit) ||
   (unit >= 0x41 && unit <= 0x46) ||
   (unit >= 0x61 && unit <= 0x66);
+const acceptsNameCodePoint = (state, value) =>
+  (state.referenceHasBody ? isXmlNameCodePoint : isXmlNameStartCodePoint)(
+    value,
+  );
+
+function appendNumericSpelling(state, character) {
+  // Keep the ordinary reader's lexical detail, with a bounded excerpt for a
+  // reference whose spelling is longer than the diagnostic needs.
+  if (state.numericSpelling.length <= 64)
+    state.numericSpelling +=
+      state.numericSpelling.length === 64 ? "…" : character;
+}
 
 /** Find the end of one quoted value. Keep only the reference grammar state
  * when a source chunk ends within a reference.
@@ -30,21 +50,45 @@ const isHex = (unit) =>
 function scanQuotedValue(text, start, state, shift = 0) {
   const end = text.indexOf(state.quote, start);
   const value = text.slice(start, end < 0 ? text.length : end);
-  const fault = (offset, lessThan = false) => {
+  const fault = (offset, details) => {
     state.malformedOpen = {
       end: start + offset + shift,
       quote: state.quote,
-      lessThan,
+      ...details,
     };
   };
+  const invalidNumber = (offset) =>
+    fault(offset, {
+      parserMessage: `Invalid character reference: ${state.numericSpelling}`,
+    });
   let index = 0;
+  if (state.referenceSurrogate !== undefined) {
+    if (!value.length) {
+      if (end >= 0) fault(0);
+      return end;
+    }
+    const low = value.charCodeAt(0);
+    const codePoint =
+      0x10000 + (state.referenceSurrogate - 0xd800) * 1024 + low - 0xdc00;
+    if (
+      low < 0xdc00 ||
+      low > 0xdfff ||
+      !acceptsNameCodePoint(state, codePoint)
+    ) {
+      fault(0);
+      return end;
+    }
+    state.referenceSurrogate = undefined;
+    state.referenceHasBody = true;
+    index = 1;
+  }
   while (index < value.length) {
     if (state.reference === undefined) {
       valueMarker.lastIndex = index;
       if (!valueMarker.test(value)) break;
       const marker = valueMarker.lastIndex - 1;
       if (value[marker] === "<") {
-        fault(marker, true);
+        fault(marker, { lessThan: true });
         return end;
       }
       state.referenceStart = start + marker + shift;
@@ -58,45 +102,76 @@ function scanQuotedValue(text, start, state, shift = 0) {
     if (state.reference === "start") {
       if (unit === 0x23) {
         state.reference = "number";
+        state.referenceValue = 0;
+        state.numericSpelling = "&#";
         index += 1;
         continue;
       }
       state.reference = "name";
     }
     if (state.reference === "name") {
-      quotedReferenceBoundary.lastIndex = index;
-      if (!quotedReferenceBoundary.test(value)) {
-        state.referenceHasBody ||= index < value.length;
-        break;
+      if (unit !== 0x3b || !state.referenceHasBody) {
+        if (
+          unit >= 0xd800 &&
+          unit <= 0xdbff &&
+          index + 1 === value.length &&
+          end < 0
+        ) {
+          state.referenceSurrogate = unit;
+          break;
+        }
+        const codePoint = value.codePointAt(index);
+        if (!acceptsNameCodePoint(state, codePoint)) {
+          fault(index);
+          return end;
+        }
+        state.referenceHasBody = true;
+        index += codePoint > 0xffff ? 2 : 1;
+        continue;
       }
-      const boundary = quotedReferenceBoundary.lastIndex - 1;
-      if (
-        value[boundary] !== ";" ||
-        (!state.referenceHasBody && boundary === index)
-      ) {
-        fault(boundary);
-        return end;
-      }
-      index = boundary + 1;
     } else {
       if (state.reference === "number") {
         if (unit === 0x78) {
           state.reference = "hex";
+          appendNumericSpelling(state, "x");
           index += 1;
           continue;
         }
         state.reference = "decimal";
       }
-      if ((state.reference === "hex" ? isHex : isDecimal)(unit)) {
+      const hex = state.reference === "hex";
+      if ((hex ? isHex : isDecimal)(unit)) {
         state.referenceHasBody = true;
+        appendNumericSpelling(state, value[index]);
+        const digit = isDecimal(unit)
+          ? unit - 0x30
+          : unit >= 0x61
+            ? unit - 0x57
+            : unit - 0x37;
+        state.referenceValue = state.referenceValue * (hex ? 16 : 10) + digit;
         index += 1;
+        if (state.referenceValue > 0x10ffff) {
+          if (value[index] === ";")
+            appendNumericSpelling(state, value[index++]);
+          invalidNumber(index);
+          return end;
+        }
         continue;
       }
       if (unit !== 0x3b || !state.referenceHasBody) {
         fault(index);
         return end;
       }
-      index += 1;
+      if (!isXmlCharacterCodePoint(state.referenceValue)) {
+        appendNumericSpelling(state, ";");
+        invalidNumber(index + 1);
+        return end;
+      }
+    }
+    index += 1;
+    if (state.compactedBudget) {
+      fault(index, { completedReference: true });
+      return end;
     }
     state.reference = undefined;
     state.referenceStart = undefined;
@@ -295,6 +370,7 @@ function scanDelimited(text, offset, state) {
 /**
  * Split XML markup and character data without accumulating the document.
  * The optional boundary predicate runs before scanning each fresh markup token.
+ * The optional no-DTD byte budget bounds retention of a pending reference.
  */
 export class XmlChunkTokens {
   #prefix = "";
@@ -305,6 +381,7 @@ export class XmlChunkTokens {
   #sourceLocations;
   #reportMarkupBoundaries;
   #reportMalformedOpen;
+  #expandedByteBudget;
 
   constructor({
     maxAttributesPerElement = Infinity,
@@ -313,6 +390,7 @@ export class XmlChunkTokens {
     position,
     reportMarkupBoundaries,
     reportMalformedOpen,
+    expandedByteBudget,
   } = {}) {
     this.#maxAttributesPerElement = maxAttributesPerElement;
     this.#maxXmlNameCodeUnits = maxXmlNameCodeUnits;
@@ -320,6 +398,7 @@ export class XmlChunkTokens {
     this.#position = position?.copy() ?? new XmlPosition();
     this.#reportMarkupBoundaries = reportMarkupBoundaries;
     this.#reportMalformedOpen = reportMalformedOpen;
+    this.#expandedByteBudget = expandedByteBudget;
   }
 
   /** Whether markup started and awaits more input before it can be emitted. */
@@ -422,26 +501,59 @@ export class XmlChunkTokens {
       const malformed = state.malformedOpen;
       if (malformed && state.reportMalformedOpen) {
         const prefix = text.slice(start, malformed.end);
-        this.#markup = undefined;
-        yield {
+        const budget = state.compactedBudget;
+        const terminal = {
           kind: "malformedOpen",
-          text: state.parts ? state.parts.join("") + prefix : prefix,
+          text: state.parts
+            ? state.parts.join("") + (budget ? "" : prefix)
+            : prefix,
           quote: malformed.quote,
           lessThan: malformed.lessThan,
+          parserMessage: malformed.parserMessage,
         };
+        if (malformed.completedReference) {
+          terminal.limitFailure = new ResourceLimitError(
+            "The XML maxExpandedXmlBytes limit was exceeded",
+            {
+              resource: "maxExpandedXmlBytes",
+              limit: budget.limit,
+              observed:
+                budget.precedingBytes + state.bytes + utf8Length(prefix),
+            },
+          );
+        }
+        this.#markup = undefined;
+        yield terminal;
         return;
       }
       if (end < 0) {
         state.malformedOpen = undefined;
         this.#markup = state;
-        if (state.reportMalformedOpen && state.referenceStart !== undefined)
-          state.referencePrecedingBytes =
-            state.bytes + utf8Length(text.slice(start, state.referenceStart));
-        // The UTF-8 decoder emits complete scalar values. The XML markers
-        // are ASCII, so retaining a markup fragment cannot split a pair.
         const markup = text.slice(start);
-        (state.parts ??= []).push(markup);
+        const parts = (state.parts ??= []);
+        if (state.reportMalformedOpen && state.referenceStart !== undefined) {
+          state.referencePart = parts.length;
+          state.referenceInPart = state.referenceStart - start;
+          state.referencePrecedingBytes =
+            state.bytes + utf8Length(markup.slice(0, state.referenceInPart));
+        }
         state.bytes += utf8Length(markup);
+        if (!state.compactedBudget) {
+          const budget =
+            state.reportMalformedOpen && state.reference !== undefined
+              ? this.#expandedByteBudget?.()
+              : undefined;
+          if (budget && budget.precedingBytes + state.bytes > budget.limit) {
+            // Nothing beyond the ampersand can be emitted if the reference
+            // completes. Keep its lexical prefix and continue checking its
+            // grammar without retaining the over-budget spelling.
+            const part = state.referencePart;
+            const throughAmpersand = state.referenceInPart + 1;
+            parts[part] = (parts[part] ?? markup).slice(0, throughAmpersand);
+            parts.length = part + 1;
+            state.compactedBudget = budget;
+          } else parts.push(markup);
+        }
         break;
       }
       let markup = text.slice(start, end);

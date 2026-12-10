@@ -113,7 +113,7 @@ test.each([
   },
 );
 
-test.each(["&amp;", "&#32;", "&#x20;", "&entity;"])(
+test.each(["&amp;", "&#32;", "&#x20;", "&entity;", "&𐐀;"])(
   "keeps checking the next attribute after a complete %s reference",
   (reference) => {
     const text = `<r a="${reference}" b="value"/>`;
@@ -158,6 +158,75 @@ test.each([Infinity, 4])(
     ]);
   },
 );
+
+test.each([
+  ["&1", undefined],
+  ["&name!", undefined],
+  ["&#x110000", "Invalid character reference: &#x110000"],
+  ["&#0;", "Invalid character reference: &#0;"],
+])(
+  "reports the known quoted reference fault in %s without more input",
+  (reference, parserMessage) => {
+    const prefix = '<r a="';
+    for (let split = 0; split < reference.length; split++) {
+      const tokens = new XmlChunkTokens({ reportMalformedOpen: () => true });
+      expect([...tokens.read(prefix + reference.slice(0, split))]).toEqual([]);
+      expect([...tokens.read(reference.slice(split))]).toEqual([
+        expect.objectContaining({
+          kind: "malformedOpen",
+          ...(parserMessage && { parserMessage }),
+        }),
+      ]);
+    }
+  },
+);
+
+test("keeps the capped pending spelling bounded and preserves its observed byte count", () => {
+  const prefix = '<r a="';
+  const budget = { limit: 9, precedingBytes: 2 };
+  const tokenizer = () =>
+    new XmlChunkTokens({
+      reportMalformedOpen: () => true,
+      expandedByteBudget: () => budget,
+    });
+  const malformed = tokenizer();
+  const completed = tokenizer();
+  for (const tokens of [malformed, completed]) {
+    expect([...tokens.read(prefix + "&long")]).toEqual([]);
+    expect([...tokens.read("name")]).toEqual([]);
+    expect(tokens.pendingExpandedBytes(false)).toBe(prefix.length);
+  }
+  expect([...malformed.read(" ")]).toEqual([
+    expect.objectContaining({ kind: "malformedOpen", text: prefix + "&" }),
+  ]);
+  expect([...completed.read(';"/>')]).toEqual([
+    expect.objectContaining({
+      kind: "malformedOpen",
+      text: prefix + "&",
+      limitFailure: expect.objectContaining({
+        resource: "maxExpandedXmlBytes",
+        limit: budget.limit,
+        observed: budget.precedingBytes + (prefix + "&longname;").length,
+      }),
+    }),
+  ]);
+});
+
+test("keeps a completed invalid numeric diagnostic after compacting its pending spelling", () => {
+  const prefix = '<r a="';
+  const tokens = new XmlChunkTokens({
+    reportMalformedOpen: () => true,
+    expandedByteBudget: () => ({ limit: prefix.length, precedingBytes: 0 }),
+  });
+  expect([...tokens.read(prefix + "&#")]).toEqual([]);
+  expect([...tokens.read("0;")]).toEqual([
+    expect.objectContaining({
+      kind: "malformedOpen",
+      text: prefix + "&",
+      parserMessage: "Invalid character reference: &#0;",
+    }),
+  ]);
+});
 
 test("reads a complete split reference before unfinished markup without adding a control token", () => {
   const entities = new XmlGeneralEntityTokens();

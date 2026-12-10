@@ -2,6 +2,7 @@ import { ResourceLimitError } from "../../../io/errors.js";
 import { XMLNS_NAMESPACE, XML_NAMESPACE } from "../../rdfjs/vocabulary.js";
 import { XmlChunkTokens } from "./xmlChunkTokens.js";
 import {
+  isXmlCharacterCodePoint,
   XmlPosition,
   XmlReadError,
   xmlParseErrorFromReader,
@@ -404,18 +405,12 @@ export class XmlEventReader {
       return replacement;
     }
     const codePoint = Number.parseInt(hex ?? decimal, hex ? 16 : 10);
-    if (!(codePoint <= 0x10ffff))
+    if (!isXmlCharacterCodePoint(codePoint))
       this.#fail(
         `Invalid character reference: ${lexical}`,
         positionAt(match.index),
       );
-    const replacement = String.fromCodePoint(codePoint);
-    if (invalidCharacter.test(replacement))
-      this.#fail(
-        `Invalid character reference: ${lexical}`,
-        positionAt(match.index),
-      );
-    return replacement;
+    return String.fromCodePoint(codePoint);
   }
 
   #references(text, normalize, positionAt) {

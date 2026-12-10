@@ -63,15 +63,22 @@ function owlXmlPreparation(configuration, check, position) {
   };
   const entityText = new XmlGeneralEntityTokens();
   let replacementTokens;
+  let hasDoctype = false;
+  let expandedBytes = 0;
   const tokens = new XmlChunkTokens({
     ...limits,
     reportMarkupBoundaries: () => entityText.hasPendingReference(),
     reportMalformedOpen: () => !replacementTokens?.hasPendingMarkup(),
+    expandedByteBudget: () =>
+      hasDoctype
+        ? undefined
+        : {
+            limit: configuration.maxExpandedXmlBytes,
+            precedingBytes: expandedBytes,
+          },
   });
   let entities = createXmlEntityPreparation(undefined, configuration);
   let prolog = true;
-  let hasDoctype = false;
-  let expandedBytes = 0;
 
   function checkBytes(bytes) {
     if (bytes > configuration.maxExpandedXmlBytes)

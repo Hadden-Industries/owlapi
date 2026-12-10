@@ -96,14 +96,21 @@ async function* preparedRdfTokens(input, configuration, signal, execution) {
   };
   const entityText = new XmlGeneralEntityTokens();
   let replacement;
+  let entities;
+  let expandedBytes = 0;
   const authored = new XmlChunkTokens({
     ...limits,
     reportMarkupBoundaries: () => entityText.hasPendingReference(),
     reportMalformedOpen: () => !replacement?.hasPendingMarkup(),
+    expandedByteBudget: () =>
+      entities
+        ? undefined
+        : {
+            limit: configuration.maxExpandedXmlBytes,
+            precedingBytes: expandedBytes,
+          },
   });
   const position = new XmlPosition();
-  let entities;
-  let expandedBytes = 0;
   let beforeRoot = true;
 
   function* readReplacement(text, final = false) {

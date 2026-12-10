@@ -2,6 +2,15 @@ import { XmlParseError } from "../../../io/errors.js";
 
 const lineBreak = /\r\n|[\r\n]/gu;
 
+/** XML 1.0 §2.2 Char production. */
+export const isXmlCharacterCodePoint = (value) =>
+  value === 0x9 ||
+  value === 0xa ||
+  value === 0xd ||
+  (value >= 0x20 && value <= 0xd7ff) ||
+  (value >= 0xe000 && value <= 0xfffd) ||
+  (value >= 0x10000 && value <= 0x10ffff);
+
 /** UTF-16 position in prepared XML, with XML 1.0 §2.11 line endings. */
 export class XmlPosition {
   offset = 0;
