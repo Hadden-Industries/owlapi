@@ -1,0 +1,425 @@
+# Plan: parse XML with first-party code in every host and retire `@xmldom/xmldom`
+
+**Draft implementation plan · Parent: [fewer runtime dependencies](2026-12-08-fewer-runtime-dependencies.md), under the accepted [ontology load plan](2026-12-01-ontology-load-performance-and-benchmark-evidence.md) · HISEW risk route R2, sensitive scopes: untrusted XML parsing and input limits · Inspected at `0af5179e` on 9 December 2026 · Owner direction of 9 December 2026**
+
+`@xmldom/xmldom` 0.9.12 is the package's last runtime dependency.
+It builds DOM trees for OWL/XML documents, for RDF/XML literal metadata and canonical values, for the `rdf:XMLLiteral` profile check and for XML-literal validation in RDF/XML storage.
+Browser windows already parse documents with their engine's `DOMParser`, and the package's own `XmlEventReader` already parses all RDF/XML.
+This plan moves every XML consumer onto that reader in every host, adds a small purpose-built tree for the consumers that walk subtrees, and then makes `@xmldom/xmldom` a development dependency.
+
+## Current direction
+
+- Status: draft. Nothing here is accepted or baselined, and the plan authorizes no slice, including the discovery slice.
+- Decisions proposed for acceptance: DEC-027 to DEC-034.
+- Owner decisions needed: Q4 before SLICE-026, Q5 only if SLICE-025 finds a real document whose outcome would change, and Q6 before SLICE-029.
+- Order: SLICE-025 (discovery) → SLICE-026 (XML literals) → SLICE-027 (OWL/XML) and SLICE-028 (RDF/XML literal metadata and errors) → SLICE-029 (dependency retirement).
+- Proof throughout: the specifications and accepted outputs are the oracles; xmldom and the browsers' parsers are comparisons, not authorities.
+
+## Observed baseline at `0af5179e`
+
+### Consumers
+
+| Consumer                                                                                    | What it parses                                                                                                                                                                         | How it uses the result                                                                                                                                      | Hosts                                                     |
+| ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| `internal/parsing/owlxml/parser.js`, string documents                                       | The whole prepared document                                                                                                                                                            | The grammar walks a DOM: local names, attributes, children, parent links for `xml:base` and `xml:lang`, text values and node line and column               | The engine's parser in windows; xmldom in Node and workers |
+| `internal/parsing/owlxml/streamDocument.js`, streams                                        | Each top-level element, wrapped in the root start tag and parsed as its own document, after `XmlChunkTokens` has already split and prepared the same text                              | The same grammar, one subtree at a time                                                                                                                     | As above                                                  |
+| `internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js`                                            | Whole string documents that mention `parseType` or `XMLLiteral`; batches of root children; streamed `rdf:parseType="Literal"` fragments under a synthetic root; a re-parse after a failure | Literal classification and canonical values through `canonicalizeRdfXmlLiteral`, attribute observation, and the XML error with its position                | As above                                                  |
+| `internal/profiles/datatypes.js` with `internal/profiles/xmlLiteral.js`                     | An `rdf:XMLLiteral` value inside a wrapper element                                                                                                                                     | Well-formedness and exclusive canonical form through `isCanonicalXmlContent`; a missing parser yields `XML_VALIDATOR_UNAVAILABLE`                           | As above                                                  |
+| `internal/storage/rdfxml/xmlLiteralValidation.js`                                           | Literal values as documents, and inside a wrapper that carries the default namespace                                                                                                   | Well-formedness, with a batching path for long flat siblings; for SWRL literals, Java's rendering comparison and RDF/XML canonicalization                   | xmldom in every host, through a static import             |
+
+The first four reach xmldom through `internal/parsing/xml/xmlParserAdapter.js`.
+It loads xmldom lazily when no global `DOMParser` exists, and checks the attribute-count and name-length limits after a frame is parsed.
+`internal/parsing/xml/xmlEntityPolicy.js` and `internal/parsing/xml/xmlProcessingPolicy.js` prepare every document first: they own DOCTYPE handling, external-entity refusal and the expansion limits for both profiles, and this plan leaves them unchanged.
+
+### Facts and observations
+
+- The npm registry lists `@xmldom/xmldom` 0.9.12 (MIT, published 21 August 2026) as current on 9 December 2026.
+- xmldom sits in the entry chunk of the public-entry browser build through the static import in literal validation.
+  The initial graph is 777,397 minified and 224,806 gzip bytes, and the governance record measured xmldom's isolated exports at 84,935 and 30,216 bytes on 29 September 2026.
+- Parsing differs by host.
+  Chromium, Firefox and WebKit windows each use their own parser, and Node and browser workers use xmldom.
+  The engines report errors as `parsererror` documents and give nodes no line or column.
+- In one in-process CPU profile, xmldom took 31.0% of self time, the package's XML preparation and framing 12.2%, and native time including garbage collection 19.6%.
+  The profile covered 30 loads of OntoBench saved as OWL/XML (661,405 characters, 2,888 axioms, 36.3 ms a load) and five loads of a generated 20,000-declaration document (147.1 ms a load).
+  It locates cost; it is not a speed claim (DEC-034).
+- `XmlEventReader` checks namespace-aware XML 1.0 well-formedness over chunked, entity-prepared text.
+  It covers names, namespace declarations and reserved prefixes, duplicate attributes after namespace resolution, the Char production, references, attribute-value and end-of-line normalization, comments, processing instructions, CDATA, the XML declaration and content outside the root element.
+  Its errors carry `line:column:`, and it reads `XmlChunkTokens` tokens directly.
+  It does not expose namespace declarations or frame positions, it merges CDATA into text, it passes comments and processing instructions as raw text, and it builds no tree.
+- Some records are out of date.
+  The governance record says RDF/XML storage imports xmldom's `DOMImplementation` and `XMLSerializer`, which it no longer does.
+  Provenance names xmldom for `formats/rdfXMLDocumentFormat.js` and `internal/storage/owlxml/owlXmlStorer.js`, which do not import it, and version 0.9.10 for the adapter.
+  The seam rules in `scripts/reference-import-map.mjs` still allow `formats/rdfXMLDocumentFormat.js` to import it.
+- Few tests pin provider specifics.
+  `internal/parsing/xml/xmlParserAdapter.test.js` pins host selection and a native `parsererror` normalized at line 2, column 7; `internal/parsing/rdfxml/rdfXmlStringPreparation.test.js` pins one column; `scripts/reference-import-map.test.js` pins the seam rules; `test/import-closure/public-contract.test.js` uses xmldom on the test side.
+- The packed `docs/compatibility/canonical-vowl-prerequisites.md` promises a lazy parser fallback for workers without a native `DOMParser`.
+- `docs/dependency-governance.schema.json` requires at least one runtime dependency record (`minItems: 1`), and `governance.test.js` pairs each record with a runtime dependency in `package.json`.
+- The W3C OWL 2 suite in `docs/conformance/upstream/w3c-owl2/all.rdf` carries RDF/XML serializations only.
+  OWL/XML oracles are the project's structural pair `util/owlapi-reference/fixtures/owlxml/phase4-structural.owx` and `.ofn`, the pinned Java summary differential, and documents saved by the current writer.
+- The maintained browser runner, `npm run test:browser`, drives the bundler, import-map and worker consumers in Chromium, Firefox and WebKit; it was not run during planning.
+
+## Purpose anchor
+
+- Beneficiaries: the package's users in Node, browser windows and browser workers, including the downstream WebVOWL build, and the maintainer, who keeps one XML implementation instead of answering for four parsers' behaviours.
+- Desired result: the package installs with no runtime dependencies; XML is accepted, rejected and reported the same way in every host; OWL/XML loads without building a DOM for each top-level element; and the browser bundle carries no DOM implementation.
+- Constraints and guardrails: XML 1.0 and Namespaces conformance as DEC-032 defines it, the existing entity policy and limits, Java parity, the existing error classes and codes, and no runtime telemetry.
+- Trade-offs: the package alone answers for XML well-formedness and its security, with no upstream fixes to inherit; browser windows lose their engines' own parsing, and any tolerance an engine had; the OWL/XML grammar's DOM reads change mechanically.
+
+## Scope
+
+**In scope.**
+
+- Extending `XmlEventReader` and adding a tree for bounded subtrees.
+- Moving the five consumers above onto them.
+- Retiring `XmlParserAdapter`, the xmldom seam rules of the import-map generator, the fallback statement in the packed WebVOWL document, and the out-of-date records.
+- Moving `@xmldom/xmldom` to development dependencies with its evidence cascade.
+
+**Non-goals.**
+
+- Changing DOCTYPE and entity policy, external-entity refusal, or any limit's value or profile default.
+- New XML capabilities: XML 1.1 rules, DTD or schema validation, external DTD retrieval, XInclude, or a public DOM.
+- Changing OWL/XML or RDF/XML semantics, the writers or their output.
+- Rewriting the RDF/XML parser beyond literal metadata and error reporting.
+
+**Preserved behavior.**
+
+- Loaded models (axioms, annotations, declarations, IRIs, anonymous individuals, ordering, diagnostics and warnings) and every saved output.
+- Entity preparation results and limit outcomes for both profiles.
+- Error classes, codes and top-level messages, and the OWL/XML messages that tests pin.
+- OWL/XML source locations: the line and column of the element an error refers to.
+- Cancellation, deadlines and the cooperative-yield cadence that tests observe.
+- Literal verdicts and canonical values: profile results, storage refusals and RDF/XML canonical literals.
+
+**Intentional changes, each needing acceptance.**
+
+1. Browser windows parse documents with the first-party reader instead of their engine's parser (Q4).
+2. `XmlParseError` details (`parserMessage`, `line` and `column`) come from the reader in every host, so Node's wording and positions change from xmldom's and browsers gain positions.
+3. Inside one element, a limit violation that precedes a well-formedness error in the document is reported first (DEC-033).
+4. The profile check's `XML_VALIDATOR_UNAVAILABLE` outcome can no longer occur, because a parser is always present, so its branch retires; no document outside `internal/profiles/datatypes.js` names it.
+5. Each acceptance difference that SLICE-025 finds is resolved under DEC-032, with Q5 when a real document's outcome changes.
+
+## Owner decisions
+
+- **Q4 — one reader in browser windows.**
+  Windows would stop using their engine's parser for documents and XML literals.
+  They would gain Node's acceptance, diagnostics and positions, and lose any engine-specific tolerance.
+  Recommended: accept, under DEC-027.
+  Declining keeps windows on the engine's parser and the host split, and xmldom can still leave, because Node and workers would use the reader.
+- **Q5 — dispositions that change a real outcome.**
+  Asked only when a corpus document or pinned fixture would be accepted or refused differently; dispositions that affect only generated inputs follow DEC-032 without a question.
+- **Q6 — governance with no runtime dependency.**
+  The governance schema requires one runtime record.
+  Recommended: let the schema admit an empty list, keep the pairing with `package.json`, and record the empty production closure explicitly.
+  An alternative is a different record for a dependency-free package; either needs the governance owner's decision before SLICE-029.
+
+## Requirements, acceptance criteria and quality scenarios
+
+The parent plan's REQ-004/AC-004 (ontology and resource correctness), REQ-005/AC-005 (change merit), QA-003 and QA-004 apply unchanged.
+
+| Requirement and acceptance criterion                    | Observable completion                                                                                                                                                                                                                                  |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **REQ-006 / AC-008** No XML runtime dependency          | No packed module imports `@xmldom/xmldom`; `package.json` declares no runtime dependency; the reviewed import map pins no third-party module; a production install resolves only the package.                                                         |
+| **REQ-007 / AC-009** One XML authority across hosts     | An input gets the same acceptance, error class, message, `parserMessage`, line and column in Node, in Chromium, Firefox and WebKit windows, and in a browser worker.                                                                                    |
+| **REQ-008 / AC-010** Preserved results                  | Loads and saves over the local corpus match the base revision byte for byte; the W3C RDF/XML, OWL/XML, profile and Java parity suites pass; every difference carries an accepted disposition.                                                          |
+| **REQ-009 / AC-011** Controls before allocation         | Entity preparation, external-entity refusal and every XML limit keep their outcomes; each limit trips before the offending nodes are allocated; adversarial inputs grow linearly in time and cause no crash or hang.                                   |
+| **REQ-010 / AC-012** No load regression                 | OWL/XML workloads and RDF/XML string sources with XML literals do not regress in alternating fresh-worker blocks against a location-matched base; improvements are credited under REQ-005.                                                            |
+
+| ID and priority           | Stimulus, environment and owner                                                                                                                                                                                                                   | Expected result and independent check                                                                                                                                                                                                                          |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **QA-006 · hard**         | A consumer loads well-formed and malformed OWL/XML, RDF/XML with XML literals, and bare XML literals in Node and through the browser runner's window and worker consumers in three engines.                                                     | Every host reports the same outcome, error class, message and position. The expected outcomes come from the XML specifications' productions and the accepted fixtures, not from a host's parser.                                                               |
+| **QA-007 · hard**         | An attacker supplies deep nesting, attribute floods, long names, long text runs, many references, expansion bombs, unterminated constructs and markup split at every chunk boundary.                                                              | Limits trip at their owning boundary before tree nodes exist; errors carry positions; time grows linearly with input size for each shape; there is no crash or hang. A generator over several seeds and a scaling check per shape establish it.                |
+| **QA-008 · optimization** | The parser maintainer times OntoBench, UO Extended and a generated declaration document saved as OWL/XML, and RDF/XML string sources with `rdf:parseType="Literal"`.                                                                             | Alternating fresh-worker blocks against a location-matched base report each median ratio with its interval. Models match the base. A profile locates cost but never stands in for a timing claim.                                                             |
+| **QA-009 · hard**         | A writer or validator processes XML literals from the corpus, the W3C RDF/XML suite and hand-derived cases: namespaces in use and unused, attribute order, escaping, comments, processing instructions, CDATA and Unicode normalization.        | RDF/XML canonical values, the profile's exclusive-canonical verdicts and the SWRL storage verdicts equal the base revision's. Hand-derived cases take their expected form from the Exclusive XML Canonicalization and RDF Concepts rules.                       |
+
+## Software selection
+
+- Requirement: check namespace-aware XML 1.0 well-formedness with positions, after the package's own entity preparation, in Node, browser windows and workers; give the OWL/XML grammar and the literal rules bounded subtrees; enforce limits before allocation; no native code; small browser cost.
+- Research: this planning session, 9 December 2026; the repository at `0af5179e`; npm registry metadata for versions and declared licences on the same day.
+- Questions: which supported component meets the requirement in every host, and whether the repository's own reader already does.
+
+| Candidate and version                                                                              | Fit                                                                                                                                                                              | Declared licence | Constraints                                                                                                                               | Decision                                                                       |
+| -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| In-repository `XmlEventReader` with `XmlChunkTokens` and the entity policy, at `0af5179e`          | Checks the required well-formedness and namespaces over prepared, chunked text in every host, reads pre-split tokens and reports positions; parses all RDF/XML in production     | AGPL-3.0-only    | No tree; namespace declarations and positions are not exposed in frames                                                                   | Selected, with the residual gap below                                          |
+| `@xmldom/xmldom` 0.9.12                                                                            | A DOM in Node and workers                                                                                                                                                        | MIT              | A second tokenization after framing; about 85 KB in the initial browser graph; a host split with the engines; positions parsed from text | Leaves the runtime; stays as a development oracle                              |
+| Browsers' `DOMParser`                                                                              | Windows only                                                                                                                                                                     | Platform         | Absent in Node and workers; engine-specific errors; no node positions                                                                    | Not a sole provider                                                            |
+| `saxes` 6.0.0                                                                                      | A namespace-aware streaming parser                                                                                                                                               | ISC              | Would duplicate the selected reader and still need the package's DOCTYPE preparation in front                                             | Not adopted; fit not re-verified, and reopened only by the trigger below        |
+| `sax` 1.6.1                                                                                        | A streaming parser                                                                                                                                                               | BlueOak-1.0.0    | The same duplication                                                                                                                      | Not adopted                                                                    |
+| `fast-xml-parser` 5.12.1 and `txml` 6.0.4                                                          | Object or tree output                                                                                                                                                            | MIT              | The same duplication; namespace and strictness fit not verified                                                                           | Not adopted                                                                    |
+| `htmlparser2` 12.0.0 and `linkedom` 0.18.15                                                        | An HTML-first parser and a DOM built on it                                                                                                                                       | MIT and ISC      | The same duplication; XML strictness not verified                                                                                         | Not adopted                                                                    |
+| `libxmljs2` 0.37.0                                                                                 | A libxml2 binding                                                                                                                                                                | MIT              | Native code and no browser support; SLICE-020 removed the package's native bindings                                                     | Rejected                                                                       |
+| `xmllint-wasm` 5.3.0                                                                               | libxml2 checking in WebAssembly                                                                                                                                                  | MIT              | Reports validity, not a tree; a large binary                                                                                             | Rejected                                                                       |
+
+- Residual custom gap: frames that expose namespace declarations and start positions, an immutable tree for bounded subtrees, and limit checks taken from frames.
+- Notices and restrictions: none new; the gap is project-original code and adapts no third-party text.
+- Status: research partial, with the repository capability inspected and registry identities and declared licences checked.
+  The external candidates' fit claims are not verified here, and no decision rests on them: they are not adopted because they would duplicate the existing in-repository capability, as REU-01 and DRY-01 allow.
+  Technical selection, integration and the owner's decision are pending.
+- Refresh trigger: SLICE-025 finds a specification-valid input class that the reader cannot accept without being rewritten, a security finding in the reader, or a requirement for an XML feature outside its scope.
+
+## Decisions
+
+### DEC-027 — One first-party XML reader in every host
+
+Every XML consumer in the package reads prepared text through `XmlEventReader`, with `XmlChunkTokens` and the unchanged entity preparation, in Node, browser windows and workers.
+No path falls back to an engine's parser or to xmldom, and no code detects the host for parsing (NSH-01).
+One authority decides XML acceptance (DRY-01); the reader already parses RDF/XML; and the change removes the last runtime dependency, the second tokenization and the host split.
+
+Reject: keeping windows on their engine's parser for speed, which keeps the split for an unmeasured gain; keeping xmldom as a fallback; parsing differently in tests and production.
+Left open: how the reader's extensions are organized internally.
+
+### DEC-028 — A purpose-built tree for bounded subtrees, in the reader's vocabulary
+
+Elements carry the qualified name, prefix, local name and namespace URI; attributes with the same fields and their value; namespace declarations in source order; children; the parent; and the start line and column.
+Other nodes are character data, with CDATA folded into text unless SLICE-025 finds a consumer that distinguishes them, comments, and processing instructions with their target and data.
+Trees cover a bounded scope only: one OWL/XML top-level element with its root context, or one literal fragment, never a whole large document.
+Consumers move to the tree's names in their own slices; nothing emulates DOM properties or presents DOM names (NAM-01, NSH-01).
+The OWL/XML grammar and the three literal rules are tree algorithms, so a tree keeps their changes mechanical, and the reader's frame vocabulary avoids a second naming scheme.
+
+Reject: a reduced DOM that mimics `childNodes` and `getAttribute`, which implies a contract it does not keep; mutable nodes; trees for the RDF/XML parse itself.
+Left open: classes or plain objects, child arrays or sibling links, and a separate CDATA kind if a consumer needs one.
+
+### DEC-029 — Read an OWL/XML document once
+
+String and stream sources take one path: `XmlChunkTokens` tokens, prepared by the entity policy, read by one `XmlEventReader`.
+The root element's context (namespaces, `xml:base`, `xml:lang` and header attributes) is retained, and each top-level child's subtree goes to the grammar when it closes.
+The re-wrapping and re-parsing of each frame end, positions are absolute, and the nesting depth, attribute count, name length and expanded-byte limits keep their outcomes.
+The OWL/XML path's own messages for markup outside the root, a misplaced XML declaration and a missing or unclosed root keep their wording where tests pin them; otherwise the reader's message applies.
+
+Reject: one tree for the whole document, whose memory grows with the document.
+Left open: an event-driven grammar, if SLICE-025 or SLICE-027 measurements show that building trees dominates.
+
+### DEC-030 — Keep the three literal rules separate, sharing the reader and the tree
+
+RDF/XML canonical literal values (`canonicalizeRdfXmlLiteral`), the profile's exclusive-canonical check (`isCanonicalXmlContent`) and Java's rendering comparison in literal validation are different rules with different owners, and they stay separate (DRY-01).
+They take the tree; checks that need only well-formedness read events and build no tree.
+Where a consumer needs in-scope namespaces, a literal fragment is read with that context supplied to the reader rather than recovered from string wrapping; the SWRL check's default-namespace wrapper keeps its meaning.
+
+Reject: merging the rules into one canonicalizer; any change to canonical output.
+
+### DEC-031 — Diagnostics come from the reader, the same in every host
+
+`XmlParseError` keeps its class, code and top-level messages; `parserMessage`, `line` and `column` come from the reader's `line:column: message` in every host.
+Re-parses that exist only to recover a provider's diagnostic, such as the RDF/XML failure re-parse and the batching fallback in literal validation, retire where the reader already reports the error.
+Tests take expected messages from the reader's documented messages and positions from the input, not from re-running the implementation.
+
+### DEC-032 — The XML specifications decide acceptance
+
+The authority is the productions of XML 1.0 (Fifth Edition) and Namespaces in XML 1.0 (Third Edition), applied to entity-prepared text, with the package's entity policy deciding DOCTYPE content.
+xmldom 0.9.12 and the three engines are comparisons.
+Each observed difference gets a disposition that cites the production (a reader fix, an intended stricter or looser outcome, or out of scope) before the slice that changes the affected consumer.
+A difference that changes the outcome of a corpus document or a pinned fixture goes to the owner (Q5).
+
+Reject: relaxing the reader to match a parser's tolerance without a citation; treating Node's current behavior as the specification.
+
+### DEC-033 — Check the XML limits while reading
+
+`maxAttributesPerElement`, `maxXmlNameCodeUnits` and `maxXmlNestingDepth` apply as each start tag is read, before its nodes exist; `maxExpandedXmlBytes` stays in preparation.
+Inside one element, a limit violation that precedes a well-formedness error in the document is therefore reported first, as streaming parsers such as Java's report it; between top-level elements the order already follows the document.
+
+Reject: checking after a tree is built, which allocates before protecting (VAL-01).
+
+### DEC-034 — Evidence and delivery
+
+- Behavior: the corpus save and load differential used for SLICE-022 to SLICE-024, extended to OWL/XML loads and round trips; the W3C RDF/XML suite; the OWL/XML structural pair and Java summary; the Java parity suites; and the browser runner in three engines and a worker.
+- Speed: alternating fresh-worker blocks against a location-matched base for the QA-008 workloads, reporting each median ratio with a bootstrap interval.
+  A profile locates cost and never establishes a speed claim.
+- Delivery: each consumer slice is one commit with its records, and the dependency move is a separate build commit, as for `n3`, the RDF/JS factories and `@hyperjump/uri`.
+- Housekeeping: recycle `.release/` comparison copies once a slice's evidence is recorded, because the Markdown check stops at its directory limit.
+
+## Slices
+
+### SLICE-025 — Discovery: acceptance, structure and cost
+
+Purpose: settle U1 to U4 before any product edit; this slice changes no product code.
+
+- Assemble a comparison corpus:
+  - the 365 local documents saved as OWL/XML and as RDF/XML by the base revision;
+  - the project's OWL/XML fixtures;
+  - every XML literal and `rdf:parseType="Literal"` fragment in the corpus and the W3C RDF/XML suite;
+  - generated malformed variants across the well-formedness classes (tag balance, names, duplicate and unbound attributes, reserved prefixes, invalid characters and references, comments, processing instructions, CDATA, `]]>`, declaration placement and content outside the root element) at several chunk boundaries.
+- For each input, record acceptance and diagnostics from xmldom in Node, from the reader in Node, and from the engines' parsers in Chromium, Firefox and WebKit through the maintained browser runner.
+  For accepted inputs, record a structural digest (names, namespaces, attributes and normalized text) from xmldom and from the reader's events.
+- Prototype a tree built from reader events under the OWL/XML grammar, outside the product tree, and time it against the current path in alternating fresh workers.
+- Measure the QA-008 baselines, the browser's initial graph and xmldom's share of it.
+
+Output: a findings section in this plan with each difference, its proposed disposition and citation, the baselines, and the go or no-go.
+
+Branches:
+
+- Only parser tolerance or diagnostics differ: proceed under DEC-032.
+- The reader rejects specification-valid input or accepts invalid input: fix it in SLICE-026, with tests citing the production.
+- A corpus document or pinned fixture would change outcome: ask Q5 while independent slices continue.
+- The tree path is not faster than the DOM path for OWL/XML (a median ratio of 1.0 or more with its interval above 1.0): reconsider DEC-029 before SLICE-027, while the literal slice continues.
+
+Proof: the recorded corpus, scripts and raw results let a reviewer replay every classification.
+
+### SLICE-026 — XML literals on the first-party reader
+
+Links: REQ-006 (in part), REQ-007, REQ-008, REQ-009; QA-006, QA-007, QA-009; DEC-027, DEC-028, DEC-030 to DEC-033.
+
+Changes, as predictions:
+
+- `internal/parsing/xml/xmlEventReader.js` exposes namespace declarations and start positions on frames and applies the DEC-033 limits.
+- A new tree module, proposed as `internal/parsing/xml/xmlTree.js`.
+- `internal/profiles/xmlLiteral.js` and `internal/profiles/datatypes.js` check literals on the tree, and the unavailable-parser branch retires.
+- `internal/storage/rdfxml/xmlLiteralValidation.js` checks well-formedness from events; its batching path retires, because a streaming check needs no bounded documents.
+- `canonicalizeRdfXmlLiteral` and the streamed-literal callback in `internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js` take the tree.
+
+Proof:
+
+- Every W3C RDF/XML case passes from string and stream sources.
+- For every literal in the corpus and the W3C suite, the canonical value, the exclusive-canonical verdict and the SWRL storage verdict equal the base revision's.
+- Literals checked in the three engines' windows and in a worker get Node's verdicts.
+- Malformed literals, undeclared prefixes, relative namespace names, a literal carrying an XML declaration or a DOCTYPE, oversized attribute counts and names, and deep nesting get the specified refusals with positions.
+- Adversarial literal shapes scale linearly.
+- Hand-derived cases take their expected forms from the Exclusive XML Canonicalization and RDF Concepts rules; xmldom is only a comparison.
+- Regressions: the storage, profile, RDF/XML, SWRL and Java parity suites.
+- Browser cost: xmldom leaves the entry chunk; record the initial graph's size.
+
+Release: xmldom remains a lazy runtime import for documents until SLICE-028.
+
+### SLICE-027 — OWL/XML on the first-party reader
+
+Links: REQ-007 to REQ-010; QA-004, QA-006 to QA-008; DEC-027 to DEC-029, DEC-031, DEC-033, DEC-034.
+
+Changes, as predictions: `internal/parsing/owlxml/streamDocument.js` keeps one reader and the root context and yields a subtree per top-level element; `internal/parsing/owlxml/parser.js` reads the tree, and string documents take the same path; the tree grows only as SLICE-025 found necessary.
+
+Proof:
+
+- The OWL/XML unit, conformance, resource and differential suites pass, including the Java summary.
+- Every corpus ontology saved as OWL/XML by the base revision loads to the same model under both profiles, shown by byte-identical Functional Syntax and OWL/XML re-saves against the base.
+- String sources, stream sources and several chunk sizes give the same model.
+- Malformed documents from SLICE-025 get their dispositioned outcomes with positions.
+- Nesting, attribute and name limits trip before allocation, and cancellation and deadlines interrupt within one top-level element.
+- QA-008 workloads run in alternating fresh workers, 16 blocks each.
+- OWL/XML loads in the three engines and a worker match Node.
+
+Release: OWL/XML stops using `XmlParserAdapter`.
+
+### SLICE-028 — RDF/XML literal metadata and errors on the reader, retiring the DOM adapter
+
+Links: REQ-006 to REQ-008, REQ-010; QA-006, QA-008, QA-009; DEC-027, DEC-030, DEC-031.
+
+Changes, as predictions:
+
+- In `internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js`, literal classification for string sources reads events, preferably within the RDF/XML parse's own reader pass, or else in one event pass without a document tree.
+- Establish at the implementation base what the root-child validation batches protect, and retire them or move them onto the reader.
+- The failure re-parse retires where the parse's reader has already reported the XML error.
+- `internal/parsing/xml/xmlParserAdapter.js` and its test retire, and host-consistency tests replace the host-selection tests.
+- The limit helper moves with DEC-033, and its caller in `internal/parsing/rdfxml/rdfXmlStreamPreparation.js` keeps the same outcome.
+
+Proof:
+
+- The W3C RDF/XML suite passes from strings and streams.
+- The RDF/XML string-preparation, resource and source-location tests pass, with expectations re-derived from the reader's messages and the inputs' positions.
+- The corpus load differential matches the base.
+- Malformed RDF/XML reports the reader's error and position once, with no parser re-run.
+- RDF/XML string sources with XML literals are timed in fresh workers; a speed-up is expected from the removed second parse but claimed only if measured.
+
+Release: no packed module imports xmldom.
+
+### SLICE-029 — Retire `@xmldom/xmldom` from the runtime
+
+Links: REQ-006; DEC-034; Q6.
+
+Records commit, with SLICE-028 or on its own:
+
+- Remove the xmldom seam rules (`excludeNodeXmlParserFallback` and its allowlist) from `scripts/reference-import-map.mjs` and its test, and regenerate the reviewed map, which then pins no third-party module.
+- Update the fallback statement in the packed `docs/compatibility/canonical-vowl-prerequisites.md`.
+- Make `util/measure-owlapi-rdfxml-browser-cost.mjs` require xmldom's absence.
+- Remove xmldom from the seven provenance records, with phase 25 changes, and record the plan's results.
+
+Dependency commit:
+
+- Move `@xmldom/xmldom` to `devDependencies`, as the oracle of the differential tests and the public-contract test.
+- Rebind the lock and the npm evidence, reusing archives; rebuild the provider and action manifests; regenerate the third-party classification, the rights scope and the review facts.
+- Remove the governance record under the Q6 decision, and record the production audit, expected to count only the package.
+
+Proof: a release candidate installs with one npm occurrence in each layout; browser-consumer preparation regenerates the reviewed map; every gate passes; and the tools that may assume a runtime dependency (the governance schema and tests, the third-party generator, the SBOM, the release gates and consumer qualification) are checked with none.
+
+Release: the package has no runtime dependencies.
+
+## Traceability
+
+| Slice     | Requirements, scenarios and decisions                                                       | Proof                                                                          | Release and cleanup                       |
+| --------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------- |
+| SLICE-025 | U1 to U4; DEC-032, DEC-034                                                                  | Replayable corpus classification, prototype timing and baselines               | None; recycle copies and prototypes       |
+| SLICE-026 | REQ-006 in part, REQ-007 to REQ-009; QA-006, QA-007, QA-009; DEC-027, DEC-028, DEC-030 to DEC-033 | Literal differential, W3C RDF/XML, three engines and a worker, scaling checks  | xmldom leaves the initial browser graph   |
+| SLICE-027 | REQ-007 to REQ-010; QA-004, QA-006 to QA-008; DEC-027 to DEC-029, DEC-031, DEC-033, DEC-034 | OWL/XML suites, round-trip corpus, chunk invariance, timing, browsers          | OWL/XML no longer needs xmldom            |
+| SLICE-028 | REQ-006 to REQ-008, REQ-010; QA-006, QA-008, QA-009; DEC-027, DEC-030, DEC-031              | RDF/XML suites, error and position tests, corpus loads, timing                 | No packed module imports xmldom           |
+| SLICE-029 | REQ-006; DEC-034; Q6                                                                        | Release candidate, regenerated map, audit, gates, zero-dependency tool checks  | No runtime dependencies                   |
+
+## Ordering, ownership and parallel work
+
+- The package owner integrates; this plan is the handoff.
+- SLICE-025 comes first; SLICE-026 follows, because the tree and frame extensions land with their first consumer.
+- SLICE-027 and SLICE-028 change disjoint consumers and may run in parallel after SLICE-026, but only if neither changes the reader's or the tree's contract; otherwise SLICE-027 goes first, because it makes the larger demands on the tree.
+- SLICE-029 needs SLICE-026 to SLICE-028.
+- While Q4 to Q6 are open, SLICE-025, the reader's frame extensions with their tests, and SLICE-029's check of zero-dependency assumptions can proceed.
+
+## Data, compatibility and interruption
+
+- No persisted data or schema migrates, and outputs stay byte-identical (REQ-008).
+- No DOM object crosses the public API today, so the tree stays internal.
+- Each slice is a commit.
+  A stopped slice leaves the previous parser in place for its consumers, and no consumer runs both.
+  The dependency stays installed until SLICE-029.
+
+## Security and trust boundary
+
+- Untrusted XML text arrives in documents and literals; declare the sensitive scopes for untrusted input parsing and input limits in the route record.
+- Entity preparation still runs before any reading, with external entities refused and expansion limited, and limits apply from frames before allocation (DEC-033).
+  Nothing loads documents or touches the network.
+- New exposure: the package alone defends its XML parsing.
+  Review the reader's regular expressions for super-linear backtracking, and its state for quadratic growth in pending text, duplicate-attribute sets and per-element namespace maps.
+- Independent assurance at handoff: a security review of the reader and the tree under adversarial input, with fuzzing from the SLICE-025 generator over several seeds and chunk sizes and a linear-scaling check for each attack shape.
+
+## Observability
+
+- The library adds no runtime telemetry, a non-goal of the parent plan.
+- Signals: positioned diagnostics, the recorded differential and timing evidence, and the browser runner's host-consistency results.
+- Production acceptance: the release candidate checks, the browser consumers and the first CI run on the supported Node versions.
+
+## Rollout, abort and recovery
+
+- Until SLICE-029, reverting a slice's commit restores its consumers' previous parser, because the dependency is still installed.
+  After SLICE-029, reverting a consumer slice also needs the dependency restored, or a forward fix.
+- Abort a slice when SLICE-025's branches say so, when its differential shows an unexplained difference, or when a security finding has no fix.
+- The owner observes through CI and the release candidate checks.
+
+## Unknowns and discriminating observations
+
+| Unknown                                                                                       | Cheapest observation                                                                                   | Decision affected |
+| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ----------------- |
+| U1 — how many inputs xmldom, the engines and the reader classify differently, and why         | SLICE-025 corpus classification                                                                        | DEC-032, Q5       |
+| U2 — whether building trees costs more than building a DOM for OWL/XML                        | SLICE-025 prototype timing in fresh workers                                                            | DEC-029           |
+| U3 — whether a literal rule needs CDATA as its own node kind, or exact text-node boundaries   | SLICE-025 literal comparison                                                                           | DEC-028           |
+| U4 — what the RDF/XML root-child validation batches protect                                   | Inspection at the implementation base, in SLICE-025 or SLICE-028                                       | SLICE-028 scope   |
+| U5 — which tools assume at least one runtime dependency                                       | SLICE-029's check of the governance schema and tests, generator, SBOM, gates and consumer checks       | Q6                |
+| U6 — whether WebVOWL relies on an engine's tolerance                                          | WebVOWL's own consumer evidence, from its owner                                                        | Q4                |
+
+## Evidence that reopens a decision
+
+- A specification-valid input class that the reader cannot accept without a rewrite reopens DEC-027 and the software selection.
+- An OWL/XML tree path slower than the DOM path reopens DEC-029.
+- A literal rule that needs more than the tree offers reopens DEC-028.
+- The owner declining Q4 reopens DEC-027 for windows only.
+- A security finding in the reader pauses the dependent slices.
+
+## Names and meanings
+
+- `XmlParserAdapter` and the "XML provider" wording retire with the DOM; the limit helper and the error details are named for the reader (NAM-01), and the exact names are the implementer's choice.
+- The tree is not a DOM: its names follow the reader's frames, and its module documentation says so.
+- No shim, alias or fallback is planned, and no NSH-01 override is requested.
+
+## Implementation arrangement (predicted)
+
+The paths are predictions and the test files marked "proposed" do not exist yet; the commands are the maintained runners, not results.
+
+| Slice     | Predicted paths                                                                                                                                                                                                                                                                                                                                                                                  | Focused checks                                                                                                                                                                                                                                                            | After                |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| SLICE-025 | This plan's findings section only                                                                                                                                                                                                                                                                                                                                                                | Replayable corpus scripts outside the product tree                                                                                                                                                                                                                        | —                    |
+| SLICE-026 | `internal/parsing/xml/xmlEventReader.js` and its test, `internal/parsing/xml/xmlTree.js` and `xmlTree.test.js` (proposed), `internal/profiles/xmlLiteral.js`, `internal/profiles/datatypes.js`, `internal/storage/rdfxml/xmlLiteralValidation.js` and its test, `internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js`, `docs/provenance/provenance.json`, this plan                                      | `xmlEventReader.test.js`, `xmlTree.test.js` (proposed), `datatypes.test.js`, `xmlLiteralValidation.test.js`, `rdfXml.conformance.test.js`, `rdfXmlSyntaxAdapter.test.js`, `rdfXmlStorer.test.js`, `rdfXmlGraphWriter.test.js`, `npm run test:browser`                     | SLICE-025            |
+| SLICE-027 | `internal/parsing/owlxml/streamDocument.js`, `internal/parsing/owlxml/parser.js`, the tree module if it grows, `docs/provenance/provenance.json`, this plan                                                                                                                                                                                                                                       | `owlXml.test.js`, `owlXml.conformance.test.js`, `owlXml.differential.test.js`, `owlXml.resource.test.js`, `literalLanguageDatatype.test.js`, `behaviorXml.test.js`, `npm run test:browser`                                                                                | SLICE-026            |
+| SLICE-028 | `internal/parsing/rdfxml/rdfXmlSyntaxAdapter.js`, `internal/parsing/rdfxml/rdfXmlStreamPreparation.js`, `internal/parsing/xml/xmlParserAdapter.js` and its test (retired), a host-consistency test (proposed), `docs/provenance/provenance.json`, this plan                                                                                                                                     | `rdfXml.test.js`, `rdfXml.conformance.test.js`, `rdfXmlStringPreparation.test.js`, `rdfXmlStream.test.js`, `rdfXmlSyntaxAdapter.resource.test.js`, `rdfXml.browser.test.js`, `npm run test:browser`                                                                       | SLICE-026            |
+| SLICE-029 | `package.json`, `package-lock.json`, `docs/dependency-governance.json` and, under Q6, its schema, `governance.test.js`, `scripts/reference-import-map.mjs` and its test, `test/consumers/browser/import-map/reference-import-map.json`, `docs/compatibility/canonical-vowl-prerequisites.md`, `util/measure-owlapi-rdfxml-browser-cost.mjs`, the provenance records and build manifests, this plan | `governance.test.js`, `scripts/reference-import-map.test.js`, `npm test`, `npm run build:release-candidate`, `npm run prepare:browser-consumers`, the repository gates                                                                                                    | SLICE-027, SLICE-028 |
