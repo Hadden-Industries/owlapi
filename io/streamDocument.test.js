@@ -560,6 +560,83 @@ test("keeps undeclared OWL/XML entity diagnostics across the string chunk bounda
   });
 });
 
+const entityNamePrefix = "a".repeat(64);
+
+test.each(
+  [
+    { boundary: "before the semicolon", name: "missing", delta: 0 },
+    { boundary: "after the semicolon", name: "missing", delta: 1 },
+    { boundary: "well past the reference", name: "missing", delta: 4096 },
+    {
+      boundary: "after the full long name",
+      name: entityNamePrefix + "x",
+      delta: 0,
+    },
+    {
+      boundary: "after the full long reference",
+      name: entityNamePrefix + "y",
+      delta: 1,
+    },
+    {
+      boundary: "inside a compacted name",
+      name: entityNamePrefix + "z",
+      delta: -1,
+      excerpt: entityNamePrefix + "…",
+    },
+  ].flatMap((testCase) =>
+    ["string", "byte stream", "split byte stream"].map((layout) => ({
+      ...testCase,
+      layout,
+    })),
+  ),
+)(
+  "reports an undeclared OWL/XML attribute in a $layout with the cap $boundary",
+  async ({ name, delta, excerpt, layout }) => {
+    const format = OWLDocumentFormats.OWL_XML;
+    const prefix =
+      '<Ontology xmlns="http://www.w3.org/2002/07/owl#" ontologyIRI="';
+    const opening = prefix + "&" + name;
+    const encoder = new TextEncoder();
+    const makeSource = () => {
+      if (layout === "string")
+        return new StringDocumentSource(opening + ';"/>', { format });
+      return new StreamDocumentSource(
+        function* () {
+          if (layout === "split byte stream") {
+            yield encoder.encode(opening);
+            yield encoder.encode(";");
+            throw new Error("The parser pulled past the undeclared reference");
+          }
+          yield encoder.encode(opening + ';"');
+          yield encoder.encode("/>");
+        },
+        { format },
+      );
+    };
+    for (const behaviorProfileId of ["normative-v1", "java-owlapi-5.5.1"]) {
+      const failure = await OWLManager.createOWLOntologyManager({
+        behaviorProfileId,
+      })
+        .loadOntologyFromOntologyDocument(makeSource(), {
+          maxExpandedXmlBytes: opening.length + delta,
+        })
+        .catch((cause) => cause);
+      const diagnostic =
+        failure.errors?.find((error) => error.code === "XML_PARSE_ERROR") ??
+        failure;
+      expect(diagnostic).toMatchObject({
+        code: "XML_PARSE_ERROR",
+        offset: prefix.length,
+        ...(name === "missing" && {
+          message: "The XML entity missing is not declared",
+        }),
+        ...(excerpt ? { entityNameExcerpt: excerpt } : { entityName: name }),
+      });
+      if (excerpt) expect(diagnostic).not.toHaveProperty("entityName");
+    }
+  },
+);
+
 test("consumes one OWL/XML signature from strings, buffered bytes and streams", async () => {
   const format = OWLDocumentFormats.OWL_XML;
   const xml = '\uFEFF<Ontology xmlns="http://www.w3.org/2002/07/owl#"/>';

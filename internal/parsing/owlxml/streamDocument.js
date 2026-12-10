@@ -9,6 +9,7 @@ import {
 } from "../xml/xmlDiagnostics.js";
 import {
   createXmlEntityPreparation,
+  isBuiltInXmlReference,
   prepareMalformedXmlOpen,
 } from "../xml/xmlEntityPolicy.js";
 import { XmlEventReader } from "../xml/xmlEventReader.js";
@@ -75,6 +76,7 @@ function owlXmlPreparation(configuration, check, position) {
         : {
             limit: configuration.maxExpandedXmlBytes,
             precedingBytes: expandedBytes,
+            isDeclaredReference: isBuiltInXmlReference,
           },
   });
   let entities = createXmlEntityPreparation(undefined, configuration);

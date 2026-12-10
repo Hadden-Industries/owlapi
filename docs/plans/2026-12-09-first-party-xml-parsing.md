@@ -457,7 +457,16 @@ The follow-up charges normalized attribute content as it becomes definite and in
 
 On an XML or UTF-8 fault, the RDF/XML adapter starts writing the validated prefix and starts producer cancellation before awaiting acknowledgement, including during EOF validation. Injected providers can declare write acknowledgements. Other writers retain their text and `drain` contract, including provider-owned corks. A readable-side end leaves outstanding writes pending until delivery, failure, or close. A synchronous writer that has consumed its prefix can shut down without a close event. Before publishing a graph, the adapter checks outstanding writes and errors recorded or emitted during acknowledgement. Error handling stays active through teardown.
 
-DTD entity lookup errors retain the authored attribute position before whitespace folding. The reader checks the prepared XML before a malformed quoted reference or a literal less-than character. Both profiles use the same fault boundary across complete and split start tags. The tokenizer checks XML name characters and numeric character values incrementally, then delivers a known fault before the next source read. A pending reference charges its known prefix, and the tokenizer drops an over-budget spelling while retaining its grammar state and byte count. Completed references meet the byte budget at the same boundary across source chunks. OWL/XML undeclared entities preserve their lookup diagnostic because they emit no prepared bytes. An active replacement tokenizer still checks the prepared tag prefix for earlier name and attribute limits.
+DTD entity lookup errors retain the authored attribute position before whitespace folding.
+The reader checks the prepared XML before a malformed quoted reference or a literal less-than character.
+Both profiles use the same fault boundary across complete and split start tags.
+The tokenizer checks XML name characters and numeric character values incrementally, then delivers a known fault before the next source read.
+A pending reference charges its known prefix, and the tokenizer drops an over-budget spelling while retaining its grammar state and byte count.
+Completed references meet the byte budget at the same boundary across source chunks.
+OWL/XML reports an undeclared attribute entity at its authored ampersand as soon as the reference completes, because it emits no prepared bytes.
+The diagnostic provides the complete `entityName` when retained and an explicit `entityNameExcerpt` when only the excerpt is available.
+The tokenizer counts exact bytes at reference boundaries when a conservative upper bound can exceed the remaining cap.
+An active replacement tokenizer still checks the prepared tag prefix for earlier name and attribute limits.
 
 A malformed synthesized default retains its locationless diagnostic when it is the first fault. Entity lookup charges preceding output bytes in documents with and without attribute declarations, including OWL/XML tokens that skip entity preparation. DTD enumeration trimming visits each edge once using XML whitespace rules. Declared attribute values normalize in bounded spans, and the byte limit includes a folded separator before a malformed reference.
 

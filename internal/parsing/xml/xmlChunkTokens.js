@@ -45,10 +45,11 @@ function appendNumericSpelling(state, character) {
 }
 
 function appendEntityName(state, codePoint) {
-  if (state.entityName === undefined || state.entityName.endsWith("…")) return;
+  if (state.entityName === undefined || state.entityNameTruncated) return;
   const character = String.fromCodePoint(codePoint);
-  state.entityName +=
-    state.entityName.length + character.length <= 64 ? character : "…";
+  if (state.entityName.length + character.length <= 64)
+    state.entityName += character;
+  else state.entityNameTruncated = true;
 }
 
 /** Find the end of one quoted value. Keep only the reference grammar state
@@ -57,6 +58,7 @@ function appendEntityName(state, codePoint) {
 function scanQuotedValue(text, start, state, shift = 0) {
   const end = text.indexOf(state.quote, start);
   const value = text.slice(start, end < 0 ? text.length : end);
+  const isDeclaredReference = state.referenceBudget?.isDeclaredReference;
   const fault = (offset, details) => {
     state.malformedOpen = {
       end: start + offset + shift,
@@ -116,7 +118,8 @@ function scanQuotedValue(text, start, state, shift = 0) {
         continue;
       }
       state.reference = "name";
-      state.entityName = state.countReferenceBytes ? "" : undefined;
+      state.entityName = isDeclaredReference ? "" : undefined;
+      state.entityNameTruncated = false;
     }
     if (state.reference === "name") {
       if (unit !== 0x3b || !state.referenceHasBody) {
@@ -177,15 +180,33 @@ function scanQuotedValue(text, start, state, shift = 0) {
       }
     }
     index += 1;
-    if (state.countReferenceBytes) {
-      const observed = state.countReferenceBytes(start + index + shift);
-      if (observed > state.referenceBudget.limit) {
-        fault(index, {
-          observed,
-          entityName: state.reference === "name" ? state.entityName : undefined,
-        });
-        return end;
-      }
+    const observed = state.countReferenceBytes?.(start + index + shift);
+    const overBudget =
+      observed !== undefined && observed > state.referenceBudget.limit;
+    if (
+      state.reference === "name" &&
+      isDeclaredReference &&
+      (state.entityNameTruncated || !isDeclaredReference(state.entityName))
+    ) {
+      // An undeclared name emits no prepared bytes. Only the name, without
+      // its terminating semicolon, needs to fit for an exact diagnostic.
+      fault(index, {
+        undeclared: {
+          name: state.entityNameTruncated ? undefined : state.entityName,
+          excerpt: state.entityNameTruncated
+            ? state.entityName + "…"
+            : undefined,
+          readRetainedName:
+            state.entityNameTruncated &&
+            !state.compactedBudget &&
+            (!overBudget || observed - 1 <= state.referenceBudget.limit),
+        },
+      });
+      return end;
+    }
+    if (overBudget) {
+      fault(index, { observed });
+      return end;
     }
     state.reference = undefined;
     state.referenceStart = undefined;
@@ -384,7 +405,8 @@ function scanDelimited(text, offset, state) {
 /**
  * Split XML markup and character data without accumulating the document.
  * The optional boundary predicate runs before scanning each fresh markup token.
- * The optional no-DTD byte budget bounds retention of a pending reference.
+ * The optional no-DTD byte budget bounds retention of a pending reference
+ * and may identify the named references the caller permits in attributes.
  */
 export class XmlChunkTokens {
   #prefix = "";
@@ -511,7 +533,11 @@ export class XmlChunkTokens {
         state.compactedBudget ??
         (state.reportMalformedOpen ? this.#expandedByteBudget?.() : undefined);
       state.referenceBudget = budget;
-      if (budget && budget.limit !== Infinity) {
+      if (
+        budget &&
+        3 * (text.length - start) >
+          budget.limit - budget.precedingBytes - state.bytes
+      ) {
         let scanStart = start;
         let observed = budget.precedingBytes + state.bytes;
         // Measure disjoint authored spans as reference boundaries are reached.
@@ -542,8 +568,16 @@ export class XmlChunkTokens {
           quote: malformed.quote,
           lessThan: malformed.lessThan,
           parserMessage: malformed.parserMessage,
-          entityName: malformed.entityName,
         };
+        if (malformed.undeclared) {
+          const { name, excerpt, readRetainedName } = malformed.undeclared;
+          terminal.undeclared = {
+            name: readRetainedName
+              ? terminal.text.slice(terminal.text.lastIndexOf("&") + 1, -1)
+              : name,
+            excerpt,
+          };
+        }
         if (malformed.observed !== undefined) {
           terminal.limitFailure = new ResourceLimitError(
             "The XML maxExpandedXmlBytes limit was exceeded",
