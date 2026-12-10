@@ -123,7 +123,10 @@ describe("RdfXmlSyntaxAdapter replacement boundary", () => {
     }
     const adapter = new RdfXmlSyntaxAdapter({
       chunkSize: 1,
-      loadImplementation: () => ({ RdfXmlParser: BackpressuredParser }),
+      loadImplementation: () => ({
+        RdfXmlParser: BackpressuredParser,
+        acknowledgesWrites: true,
+      }),
     });
     const source = new StringDocumentSource(
       rdfDocument('<rdf:Description rdf:about="urn:test:s"/>'),
@@ -142,15 +145,26 @@ describe("RdfXmlSyntaxAdapter replacement boundary", () => {
     "finishes initially corked RDF/XML with a high water mark of %i",
     async (writableHighWaterMark) => {
       let writer;
+      let initialized = writableHighWaterMark > 1;
       const chunks = [];
       class CorkedParser extends Transform {
         constructor() {
           super({ writableHighWaterMark });
           this.cork();
           writer = this;
+          if (!initialized) {
+            setImmediate(() => {
+              initialized = true;
+              this.uncork();
+            });
+          }
         }
 
         _transform(chunk, encoding, callback) {
+          if (!initialized) {
+            callback(new Error("Writer entered before initialization"));
+            return;
+          }
           chunks.push(String(chunk));
           callback();
         }
@@ -289,7 +303,10 @@ describe("RdfXmlSyntaxAdapter replacement boundary", () => {
       }
     }
     const adapter = new RdfXmlSyntaxAdapter({
-      loadImplementation: () => ({ RdfXmlParser: WaitingWriter }),
+      loadImplementation: () => ({
+        RdfXmlParser: WaitingWriter,
+        acknowledgesWrites: true,
+      }),
     });
     const source = new StreamDocumentSource(
       () =>
@@ -341,6 +358,78 @@ describe("RdfXmlSyntaxAdapter replacement boundary", () => {
     ).rejects.toBe(failure);
   });
 
+  it("stops submitting chunks once asynchronous writer teardown starts", async () => {
+    const failure = Object.assign(new Error("Writer cleanup failed"), {
+      code: "EIO",
+    });
+    const parts = [`<rdf:RDF xmlns:rdf="${RDF_NAMESPACE}">`, "</rdf:RDF>"];
+    const { promise: closed, resolve: onClose } = Promise.withResolvers();
+    const writes = [];
+    class ClosingWriter extends Transform {
+      constructor() {
+        super();
+        this.once("close", onClose);
+      }
+
+      write(text, callback) {
+        writes.push(String(text));
+        return super.write(text, callback);
+      }
+
+      _transform(_chunk, _encoding, callback) {
+        callback();
+        queueMicrotask(() => this.destroy());
+      }
+
+      _destroy(_error, callback) {
+        setImmediate(() => callback(failure));
+      }
+    }
+    const encoder = new TextEncoder();
+    const source = new StreamDocumentSource(() =>
+      parts.map((text) => encoder.encode(text)),
+    );
+    const adapter = new RdfXmlSyntaxAdapter({
+      loadImplementation: () => ({ RdfXmlParser: ClosingWriter }),
+    });
+    const outcome = await adapter
+      .parse(source, configuration({ timeoutMs: 200 }))
+      .catch((cause) => cause);
+    await closed;
+    expect(writes).toEqual([parts[0]]);
+    expect(outcome).toBe(failure);
+  });
+
+  it("writes a verified prefix to a callback-free wrapper around a Node Transform", async () => {
+    const prefix = `<rdf:RDF xmlns:rdf="${RDF_NAMESPACE}">`;
+    const writes = [];
+    class TextWrapper extends Transform {
+      write(text) {
+        return super.write(text);
+      }
+
+      _transform(chunk, _encoding, callback) {
+        writes.push(String(chunk));
+        callback();
+      }
+    }
+    const adapter = new RdfXmlSyntaxAdapter({
+      loadImplementation: () => ({ RdfXmlParser: TextWrapper }),
+    });
+    const failure = await adapter
+      .parse(
+        new StringDocumentSource(prefix + "</other>"),
+        configuration({ timeoutMs: 200 }),
+      )
+      .catch((cause) => cause);
+    expect(writes).toEqual([prefix]);
+    expect(failure).toMatchObject({
+      code: "XML_PARSE_ERROR",
+      parserMessage: "The XML closing tag does not match its open element",
+      offset: prefix.length,
+    });
+  });
+
   it.each([false, true])(
     "preserves a writer I/O error queued after acknowledgement with split source %s",
     async (split) => {
@@ -365,7 +454,10 @@ describe("RdfXmlSyntaxAdapter replacement boundary", () => {
         pieces.map((piece) => encoder.encode(piece)),
       );
       const adapter = new RdfXmlSyntaxAdapter({
-        loadImplementation: () => ({ RdfXmlParser: ReportingWriter }),
+        loadImplementation: () => ({
+          RdfXmlParser: ReportingWriter,
+          acknowledgesWrites: true,
+        }),
       });
       await expect(
         adapter.parse(source, configuration({ timeoutMs: 200 })),
@@ -375,6 +467,7 @@ describe("RdfXmlSyntaxAdapter replacement boundary", () => {
 
   it("uses callbacks without reading a foreign parser's writeTokens getter", async () => {
     let getterReads = 0;
+    let callbackWrites = 0;
     const chunks = [];
 
     class CallbackParser extends Transform {
@@ -387,6 +480,11 @@ describe("RdfXmlSyntaxAdapter replacement boundary", () => {
         return this.#writeTokens;
       }
 
+      write(chunk, callback) {
+        if (typeof callback === "function") callbackWrites++;
+        return super.write(chunk, callback);
+      }
+
       _transform(chunk, encoding, callback) {
         chunks.push(String(chunk));
         callback();
@@ -394,7 +492,10 @@ describe("RdfXmlSyntaxAdapter replacement boundary", () => {
     }
 
     const adapter = new RdfXmlSyntaxAdapter({
-      loadImplementation: async () => ({ RdfXmlParser: CallbackParser }),
+      loadImplementation: async () => ({
+        RdfXmlParser: CallbackParser,
+        acknowledgesWrites: true,
+      }),
     });
     const source = new StringDocumentSource(rdfDocument());
     const dataset = await adapter.parse(
@@ -404,6 +505,7 @@ describe("RdfXmlSyntaxAdapter replacement boundary", () => {
 
     expect(dataset.size).toBe(0);
     expect(chunks.join("")).toBe(source.getText());
+    expect(callbackWrites).toBe(chunks.length);
     expect(getterReads).toBe(0);
   });
 

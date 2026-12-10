@@ -566,7 +566,10 @@ test.each([
       }
     }
     const adapter = new RdfXmlSyntaxAdapter({
-      loadImplementation: () => ({ RdfXmlParser: BufferedWriter }),
+      loadImplementation: () => ({
+        RdfXmlParser: BufferedWriter,
+        acknowledgesWrites: true,
+      }),
     });
     const source = new StreamDocumentSource((signal) => {
       signal.addEventListener(
@@ -720,7 +723,10 @@ test.each([
       }
     }
     const adapter = new RdfXmlSyntaxAdapter({
-      loadImplementation: () => ({ RdfXmlParser: TerminalWriter }),
+      loadImplementation: () => ({
+        RdfXmlParser: TerminalWriter,
+        acknowledgesWrites: true,
+      }),
     });
     const source = new StreamDocumentSource((signal) => {
       signal.addEventListener(
@@ -778,6 +784,152 @@ test("reports a provider closing during a valid RDF/XML write as a stream failur
   expect(failure).toMatchObject({
     code: "ERR_STREAM_PREMATURE_CLOSE",
     message: "The RDF/XML provider closed during a write",
+  });
+});
+
+test("keeps the writer error handled when its failed callback also cancels the byte producer", async () => {
+  const text = `<r:RDF xmlns:r="${rdf}"/>`;
+  const ioError = Object.assign(new Error("Provider write failed"), {
+    code: "EIO",
+  });
+  const { promise: closed, resolve: onClose } = Promise.withResolvers();
+  let writer;
+  let written;
+  let reachedEof = false;
+  let cancelledAfterEof;
+  const notifications = [];
+  class FailingWriter extends Transform {
+    constructor() {
+      super();
+      writer = this;
+      this.once("close", onClose);
+      // Observe listener ownership without turning a regression into an
+      // uncaught exception in the test runner.
+      this.on("error", (error) => {
+        notifications.push({ error, handled: this.listenerCount("error") > 1 });
+      });
+    }
+
+    _transform(chunk, _encoding, callback) {
+      written = String(chunk);
+      this.failWrite = () => callback(ioError);
+    }
+
+    end(...args) {
+      const result = super.end(...args);
+      setImmediate(this.failWrite);
+      return result;
+    }
+  }
+  const adapter = new RdfXmlSyntaxAdapter({
+    loadImplementation: () => ({
+      RdfXmlParser: FailingWriter,
+      acknowledgesWrites: true,
+    }),
+  });
+  const source = new StreamDocumentSource(function* (signal) {
+    signal.addEventListener(
+      "abort",
+      () => {
+        cancelledAfterEof = reachedEof;
+        writer.emit("error", signal.reason);
+      },
+      { once: true },
+    );
+    yield new TextEncoder().encode(text);
+    reachedEof = true;
+  });
+  const failure = await adapter
+    .parse(source, { timeoutMs: 200 })
+    .catch((cause) => cause);
+  await closed;
+  expect(written).toBe(text);
+  expect(cancelledAfterEof).toBe(true);
+  expect(failure).toBe(ioError);
+  expect(notifications).toEqual([
+    { error: ioError, handled: true },
+    { error: ioError, handled: true },
+  ]);
+});
+
+test("waits for a final failed write even if the provider has ended its readable side", async () => {
+  const text = `<r:RDF xmlns:r="${rdf}"/>`;
+  const ioError = Object.assign(new Error("Final write failed"), {
+    code: "EIO",
+  });
+  const { promise: closed, resolve: onClose } = Promise.withResolvers();
+  const lifecycle = [];
+  class EarlyEndWriter extends Transform {
+    constructor() {
+      super();
+      this.once("end", () => lifecycle.push("readable end"));
+      this.once("close", onClose);
+    }
+
+    _transform(chunk, _encoding, callback) {
+      lifecycle.push(String(chunk));
+      this.push(null);
+      setImmediate(() => {
+        lifecycle.push("write failed");
+        callback(ioError);
+      });
+    }
+  }
+  const adapter = new RdfXmlSyntaxAdapter({
+    loadImplementation: () => ({
+      RdfXmlParser: EarlyEndWriter,
+      acknowledgesWrites: true,
+    }),
+  });
+  const outcome = await adapter
+    .parse(new StringDocumentSource(text), { timeoutMs: 200 })
+    .catch((cause) => cause);
+  await closed;
+  expect(lifecycle).toEqual([text, "readable end", "write failed"]);
+  expect(outcome).toBe(ioError);
+});
+
+test("remembers a callback-free writer closing synchronously before its drain wait", async () => {
+  const prefix = `<r:RDF xmlns:r="${rdf}">`;
+  const events = [];
+  let writer;
+  class ClosingWriter extends EventEmitter {
+    constructor() {
+      super();
+      this.destroyed = false;
+      writer = this;
+    }
+
+    write(text) {
+      events.push(text, "readable end");
+      this.emit("end");
+      return false;
+    }
+
+    end() {}
+
+    destroy() {
+      if (this.destroyed) return;
+      this.destroyed = true;
+      events.push("close");
+      this.emit("close");
+    }
+  }
+  const adapter = new RdfXmlSyntaxAdapter({
+    loadImplementation: () => ({ RdfXmlParser: ClosingWriter }),
+  });
+  const source = new StreamDocumentSource((signal) => {
+    signal.addEventListener("abort", () => writer.destroy(), { once: true });
+    return [new TextEncoder().encode(prefix + "</wrong>")];
+  });
+  const failure = await adapter
+    .parse(source, { timeoutMs: 200 })
+    .catch((cause) => cause);
+  expect(events).toEqual([prefix, "readable end", "close"]);
+  expect(failure).toMatchObject({
+    code: "XML_PARSE_ERROR",
+    parserMessage: "The XML closing tag does not match its open element",
+    offset: prefix.length,
   });
 });
 
@@ -921,7 +1073,10 @@ test("preserves the XML mismatch when producer cleanup reports an error after a 
     }
   }
   const adapter = new RdfXmlSyntaxAdapter({
-    loadImplementation: () => ({ RdfXmlParser: DeferredAcknowledgementWriter }),
+    loadImplementation: () => ({
+      RdfXmlParser: DeferredAcknowledgementWriter,
+      acknowledgesWrites: true,
+    }),
   });
   const source = new StreamDocumentSource((signal) => {
     signal.addEventListener(
@@ -989,7 +1144,10 @@ test("reports a recorded I/O error after acknowledgement before its error event"
     }
   }
   const adapter = new RdfXmlSyntaxAdapter({
-    loadImplementation: () => ({ RdfXmlParser: FailingWriter }),
+    loadImplementation: () => ({
+      RdfXmlParser: FailingWriter,
+      acknowledgesWrites: true,
+    }),
   });
   try {
     const failure = await adapter

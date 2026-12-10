@@ -95,6 +95,44 @@ test.each(['<root a="one"\u00a0b="two"/>', '<root a="one" p:q:r="two"/>'])(
   },
 );
 
+test.each([
+  ['<r a="&unfinished" longname="value"/>', { maxXmlNameCodeUnits: 4 }],
+  ["<r a='before &bad word' b='value'/>", { maxAttributesPerElement: 1 }],
+  ['<r a="&bad&good;" b="value"/>', { maxAttributesPerElement: 1 }],
+  ['<r a="&;" b="value"/>', { maxAttributesPerElement: 1 }],
+])(
+  "leaves an earlier malformed quoted reference for the reader in %j",
+  (text, limits) => {
+    for (let split = 0; split <= text.length; split++) {
+      const tokens = new XmlChunkTokens(limits);
+      expect([
+        ...tokens.read(text.slice(0, split)),
+        ...tokens.read(text.slice(split), true),
+      ]).toEqual([{ kind: "open", text }]);
+    }
+  },
+);
+
+test.each(["&amp;", "&#x20;", "&entity;"])(
+  "keeps checking the next attribute after a complete %s reference",
+  (reference) => {
+    const text = `<r a="${reference}" b="value"/>`;
+    for (let split = 0; split <= text.length; split++) {
+      const tokens = new XmlChunkTokens({ maxAttributesPerElement: 1 });
+      expect(() => [
+        ...tokens.read(text.slice(0, split)),
+        ...tokens.read(text.slice(split), true),
+      ]).toThrow(
+        expect.objectContaining({
+          resource: "maxAttributesPerElement",
+          observed: 2,
+          offset: text.indexOf('b="'),
+        }),
+      );
+    }
+  },
+);
+
 test("reads a complete split reference before unfinished markup without adding a control token", () => {
   const entities = new XmlGeneralEntityTokens();
   const markup = markupWithReferenceBoundaries(entities);

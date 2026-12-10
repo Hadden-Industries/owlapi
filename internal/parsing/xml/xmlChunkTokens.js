@@ -40,6 +40,7 @@ function scanTag(text, offset, state) {
 
 const isXmlSpace = (unit) =>
   unit === 0x20 || unit === 0x9 || unit === 0xa || unit === 0xd;
+const quotedReferenceBoundary = /[;&<>"' \t\r\n]/gu;
 
 /** Enforce finite resource limits on start-tag prefixes before buffering them. */
 class XmlStartTagLimits {
@@ -54,6 +55,7 @@ class XmlStartTagLimits {
   #hasPrefix = false;
   #quote;
   #pendingHighSurrogate = "";
+  #referenceHasBody;
 
   constructor(maxAttributes, maxNameLength, position) {
     this.#maxAttributes = maxAttributes;
@@ -66,6 +68,31 @@ class XmlStartTagLimits {
     const position = this.#position?.copy();
     position?.advance(text.slice(start, index));
     return position;
+  }
+
+  /** Detect a broken reference boundary before advancing to later attributes.
+   * Keep only whether an unfinished reference already has a body.
+   */
+  #malformedValueReference(value, closed) {
+    let offset = 0;
+    for (;;) {
+      if (this.#referenceHasBody === undefined) {
+        const start = value.indexOf("&", offset);
+        if (start < 0) return false;
+        offset = start + 1;
+        this.#referenceHasBody = false;
+      }
+      quotedReferenceBoundary.lastIndex = offset;
+      if (!quotedReferenceBoundary.test(value)) {
+        this.#referenceHasBody ||= offset < value.length;
+        return closed;
+      }
+      const end = quotedReferenceBoundary.lastIndex - 1;
+      if (value[end] !== ";" || (!this.#referenceHasBody && end === offset))
+        return true;
+      this.#referenceHasBody = undefined;
+      offset = end + 1;
+    }
   }
 
   scan(text, start, state) {
@@ -157,7 +184,10 @@ class XmlStartTagLimits {
       } else if (this.#phase === "value") {
         const end = text.indexOf(this.#quote, index);
         const value = text.slice(index, end < 0 ? text.length : end);
-        if (value.includes("<")) {
+        if (
+          value.includes("<") ||
+          this.#malformedValueReference(value, end >= 0)
+        ) {
           // Leave lexically malformed markup to the reader instead of
           // counting attributes that follow an already invalid value.
           state.quote = this.#quote;
@@ -179,8 +209,8 @@ class XmlStartTagLimits {
       this.#position?.advance(text.slice(start, index));
       return -1;
     }
-    // Closing markup and malformed prefixes belong to the regular tokenizer
-    // and reader. At this point any preceding quote has already closed.
+    // The regular tokenizer owns closing markup and the rest of a malformed
+    // tag. It retains quote context if a value interrupted the limit scan.
     state.limits = undefined;
     const end = scanTag(text, index, state);
     return end < 0 ? end : end + shift;
