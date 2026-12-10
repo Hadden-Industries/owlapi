@@ -523,9 +523,22 @@ test.each([
   ["silently closes a backpressured writer", false, []],
   ["destroys a corked writer", true, ["ERR_STREAM_DESTROYED"]],
   ["destroys a writer that suppresses its close event", false, [], false],
+  [
+    "asynchronously destroys a writer that suppresses close",
+    false,
+    [],
+    false,
+    true,
+  ],
 ])(
   "keeps the XML fault when producer cancellation %s",
-  async (_description, corked, expectedAcknowledgements, emitClose = true) => {
+  async (
+    _description,
+    corked,
+    expectedAcknowledgements,
+    emitClose = true,
+    deferred = false,
+  ) => {
     const prefix = `<r:RDF xmlns:r="${rdf}">`;
     const bytes = new TextEncoder().encode(prefix + "&unfinished<");
     const { promise: closed, resolve: onClose } = Promise.withResolvers();
@@ -563,7 +576,8 @@ test.each([
               writer.writableLength === prefixBytes
             : writer.readableFlowing === false &&
               writer.readableLength === prefixBytes;
-          writer.destroy();
+          if (deferred) queueMicrotask(() => writer.destroy());
+          else writer.destroy();
         },
         { once: true },
       );
@@ -633,6 +647,137 @@ test.each([
     });
   },
 );
+
+test("keeps an independent asynchronous writer AbortError on a string source", async () => {
+  const reason = new DOMException(
+    "Provider stopped independently",
+    "AbortError",
+  );
+  let written;
+  class IndependentWriter extends Transform {
+    _transform(chunk, encoding, callback) {
+      written = String(chunk);
+      queueMicrotask(() => callback(reason));
+    }
+  }
+  const prefix = `<r:RDF xmlns:r="${rdf}">`;
+  const adapter = new RdfXmlSyntaxAdapter({
+    loadImplementation: () => ({ RdfXmlParser: IndependentWriter }),
+  });
+  const failure = await adapter
+    .parse(new StringDocumentSource(prefix + "&unfinished<"), {
+      timeoutMs: 200,
+    })
+    .catch((cause) => cause);
+  expect(written).toBe(prefix);
+  expect(failure).toBe(reason);
+});
+
+test.each([
+  ["a synchronous acknowledgement", "acknowledged", false],
+  ["a recorded grammar error before delayed destruction", "recorded", true],
+  [
+    "a same-turn grammar error after a cancellation acknowledgement",
+    "reported",
+    true,
+  ],
+])(
+  "preserves diagnostic precedence for %s",
+  async (_description, mode, invalidGrammar) => {
+    const grammarError = new Error("Illegal node element name: about");
+    const shutdownError = new Error("Producer stopped");
+    const { promise: destroyGate, resolve: finishDestroy } =
+      Promise.withResolvers();
+    const prefix =
+      `<r:RDF xmlns:r="${rdf}">` + (invalidGrammar ? "<r:about/>" : "");
+    let writer;
+    let written;
+    let pending;
+    let observedRecordedError;
+    let acknowledged = false;
+    let acknowledgedBeforeAbort = false;
+    class TerminalWriter extends Transform {
+      constructor() {
+        super();
+        writer = this;
+      }
+
+      write(chunk, callback) {
+        written = String(chunk);
+        pending = callback;
+        if (mode === "acknowledged") {
+          callback();
+          acknowledged = true;
+        }
+        return true;
+      }
+
+      _destroy(error, callback) {
+        if (mode === "recorded") void destroyGate.then(() => callback(error));
+        else callback(error);
+      }
+    }
+    const adapter = new RdfXmlSyntaxAdapter({
+      loadImplementation: () => ({ RdfXmlParser: TerminalWriter }),
+    });
+    const source = new StreamDocumentSource((signal) => {
+      signal.addEventListener(
+        "abort",
+        () => {
+          if (mode === "acknowledged") {
+            acknowledgedBeforeAbort = acknowledged;
+            writer.emit("error", shutdownError);
+          } else if (mode === "recorded") {
+            writer.destroy(grammarError);
+            observedRecordedError = writer.errored;
+          } else {
+            pending(signal.reason);
+            writer.emit("error", grammarError);
+          }
+        },
+        { once: true },
+      );
+      return [new TextEncoder().encode(prefix + "&unfinished<")];
+    });
+    try {
+      const failure = await adapter
+        .parse(source, { timeoutMs: 200 })
+        .catch((cause) => cause);
+      expect(written).toBe(prefix);
+      if (mode === "acknowledged") expect(acknowledgedBeforeAbort).toBe(true);
+      if (mode === "recorded") expect(observedRecordedError).toBe(grammarError);
+      expect(failure).toMatchObject(
+        invalidGrammar
+          ? { code: "OWL_SYNTAX_ERROR", parserMessage: grammarError.message }
+          : { code: "XML_PARSE_ERROR", parserMessage: "Malformed reference" },
+      );
+    } finally {
+      finishDestroy();
+    }
+  },
+);
+
+test("reports a provider closing during a valid RDF/XML write as a stream failure", async () => {
+  const text = `<r:RDF xmlns:r="${rdf}"/>`;
+  let written;
+  class ClosingWriter extends Transform {
+    _transform(chunk) {
+      written = String(chunk);
+      this.destroy();
+    }
+  }
+  const adapter = new RdfXmlSyntaxAdapter({
+    loadImplementation: () => ({ RdfXmlParser: ClosingWriter }),
+  });
+  const failure = await adapter
+    .parse(new StringDocumentSource(text), { timeoutMs: 200 })
+    .catch((cause) => cause);
+  expect(written).toBe(text);
+  expect(failure).toMatchObject({
+    code: "ERR_STREAM_PREMATURE_CLOSE",
+    message: "The RDF/XML provider closed during a write",
+  });
+});
 
 test("keeps an unvalidated reference out of the injected parser's verified prefix", async () => {
   const first = `<r:RDF xmlns:r="${rdf}">&bad\u0001`;

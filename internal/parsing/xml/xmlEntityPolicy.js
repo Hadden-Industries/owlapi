@@ -832,14 +832,10 @@ const expandDocumentEntities = (
       offset = end + 1;
       continue;
     }
-    if (checksReferenceBoundaries) {
-      append(text.slice(chunkStart, offset));
-      chunkStart = offset;
-    }
+    // The prepared lexical prefix precedes this lookup, with or without a DTD.
+    append(text.slice(chunkStart, offset));
     const authoredReferenceOffset = offsetOf(
       (attributeOutput ? preNormalizationLength : outputLength) +
-        offset -
-        chunkStart +
         authoredOpeningDelta,
     );
     const entity = resolveEntity(name, authoredReferenceOffset);
@@ -874,7 +870,6 @@ const expandDocumentEntities = (
         quote === '"' ? "&quot;" : "&apos;",
       );
     }
-    append(text.slice(chunkStart, offset));
     append(replacement);
     offset = end + 1;
     chunkStart = offset;

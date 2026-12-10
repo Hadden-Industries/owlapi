@@ -110,34 +110,46 @@ export function* dtdAttributeParts({ name, body, definitions }) {
 }
 
 const normalizationSpanLength = 4096;
-const numericReference = /&#(?:[0-9]+|[xX][0-9a-fA-F]+);/gu;
-const numericSpace = /^&#(?:32|x0*20);$/iu;
+const numericSpace = /&#(?:32|x0*20);/giu;
+const numericSpaceAt = new RegExp(numericSpace.source, "iuy");
 
-/** Limit normalization buffers without dividing a scalar or numeric reference. */
-function writeNormalizationSpans(value, write, writeReference) {
+/** Only a numeric space crossing the cut needs to remain in one span. */
+function crossingNumericSpace(value, start, end) {
+  for (let candidate = end - 1; candidate >= start; candidate -= 1) {
+    const character = value[candidate];
+    if (character === "&") {
+      numericSpaceAt.lastIndex = candidate;
+      if (numericSpaceAt.test(value) && numericSpaceAt.lastIndex > end)
+        return { start: candidate, end: numericSpaceAt.lastIndex };
+      return undefined;
+    }
+    if (!"#xX230".includes(character)) return undefined;
+  }
+}
+
+/** Limit normalization buffers while preserving scalars and numeric spaces. */
+function writeNormalizationSpans(value, write, normalizeNumericSpace = false) {
   if (value.length <= normalizationSpanLength) {
     write(value);
     return;
   }
-  const references = value.matchAll(numericReference);
-  let reference = references.next().value;
   for (let start = 0; start < value.length;) {
     let end = Math.min(start + normalizationSpanLength, value.length);
-    while (reference && reference.index + reference[0].length <= end)
-      reference = references.next().value;
-    if (reference && reference.index < end) {
-      if (reference.index === start) {
-        writeReference(reference[0]);
-        start += reference[0].length;
-        reference = references.next().value;
-        continue;
-      }
-      end = reference.index;
-    }
     const last = value.charCodeAt(end - 1);
     const next = value.charCodeAt(end);
     if (last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff)
       end -= 1;
+    if (normalizeNumericSpace && end < value.length) {
+      const crossing = crossingNumericSpace(value, start, end);
+      if (crossing) {
+        if (crossing.start === start) {
+          write(" ");
+          start = crossing.end;
+          continue;
+        }
+        end = crossing.start;
+      }
+    }
     write(value.slice(start, end));
     start = end;
   }
@@ -151,10 +163,8 @@ export function dtdAttributeOutput(definition, append) {
     return {
       write: definition
         ? (value) =>
-            writeNormalizationSpans(
-              value,
-              (span) => append(span.replace(/[\t\n\r]/gu, " ")),
-              append,
+            writeNormalizationSpans(value, (span) =>
+              append(span.replace(/[\t\n\r]/gu, " ")),
             )
         : append,
       pendingSeparator: () => "",
@@ -170,21 +180,14 @@ export function dtdAttributeOutput(definition, append) {
   const normalize = (value) => {
     if (!value) return;
     const spaces = value
-      .replace(/&#(?:32|x0*20);/giu, " ")
+      .replace(numericSpace, " ")
       .replace(/[ \t\n\r]+/gu, " ");
     const content = spaces.replace(/^ | $/gu, "");
     if (content) writeContent(content, spaces.startsWith(" "));
     pendingSpace = hasContent && spaces.endsWith(" ");
   };
   return {
-    write: (value) =>
-      writeNormalizationSpans(value, normalize, (reference) => {
-        if (numericSpace.test(reference)) normalize(" ");
-        else {
-          writeContent(reference);
-          pendingSpace = false;
-        }
-      }),
+    write: (value) => writeNormalizationSpans(value, normalize, true),
     pendingSeparator: () => (pendingSpace ? " " : ""),
   };
 }

@@ -4,7 +4,11 @@ import {
   blankNodeKeys,
 } from "../rdf/streamPrimitives.js";
 import { RDF_NAMESPACE } from "../../rdfjs/vocabulary.js";
-import { OWLSyntaxError, ResourceLimitError } from "../../../io/errors.js";
+import {
+  OWLAPIError,
+  OWLSyntaxError,
+  ResourceLimitError,
+} from "../../../io/errors.js";
 import { OWLOntologyLoaderConfiguration } from "../../../model/owlOntologyLoaderConfiguration.js";
 import { rdfDataFactory } from "../../rdfjs/environment.js";
 import {
@@ -400,21 +404,64 @@ export class RdfXmlSyntaxAdapter {
     let emittedQuads = 0;
     let adapterFailure;
     let parserFailure;
-    let terminalInputFailure;
-    let cancellingSourceForInputFailure = false;
+    let sourceShutdown;
+    let parserEnded = false;
     let rejectCompletion;
-    let rejectPendingWrite;
-    const failureFromWriter = (error) =>
-      cancellingSourceForInputFailure &&
-      (rejectPendingWrite === undefined ||
-        error?.name === "AbortError" ||
-        error?.code === "ABORT_ERR" ||
-        error?.code === "ERR_STREAM_DESTROYED")
-        ? terminalInputFailure.cause
-        : error;
+    let pendingWrite;
+    let writerCloseTimer;
+    const failureFromWriter = (error) => {
+      if (!sourceShutdown) return error;
+      const { cause, notifying } = sourceShutdown;
+      if (
+        pendingWrite?.acknowledged !== false ||
+        error === cause ||
+        (error?.cause !== undefined && error.cause === cause)
+      )
+        return cause;
+      if (
+        (notifying || parser.destroyed) &&
+        (error?.name === "AbortError" ||
+          error?.code === "ABORT_ERR" ||
+          error?.code === "ERR_STREAM_DESTROYED")
+      )
+        return cause;
+      return error;
+    };
     const rejectParserWork = (error) => {
-      rejectPendingWrite?.(error);
+      pendingWrite?.reject(error);
       rejectCompletion(error);
+    };
+    const rememberParserFailure = (error) => {
+      const failure = failureFromWriter(error);
+      if (
+        parserFailure === undefined &&
+        (!sourceShutdown || failure !== sourceShutdown.cause)
+      )
+        parserFailure = failure;
+      return parserFailure === undefined ? failure : parserFailure;
+    };
+    const settleClosedWriter = () => {
+      if (parserEnded) return;
+      const recorded = parser.errored;
+      if (adapterFailure !== undefined) rejectParserWork(adapterFailure);
+      else if (parserFailure !== undefined) rejectParserWork(parserFailure);
+      else if (recorded !== undefined && recorded !== null)
+        rejectParserWork(rememberParserFailure(recorded));
+      else if (sourceShutdown) rejectParserWork(sourceShutdown.cause);
+      else {
+        const message = pendingWrite
+          ? "The RDF/XML provider closed during a write"
+          : "The RDF/XML provider closed before parsing completed";
+        adapterFailure = new OWLAPIError(message, "ERR_STREAM_PREMATURE_CLOSE");
+        streamAbort.abort(adapterFailure);
+        rejectParserWork(adapterFailure);
+      }
+    };
+    const waitForDestroyedWriter = () => {
+      if (!pendingWrite || pendingWrite.acknowledged) return;
+      // Some producers schedule destruction and the writer can suppress close.
+      if (parser.destroyed) settleClosedWriter();
+      else writerCloseTimer = globalThis.setTimeout(waitForDestroyedWriter, 25);
     };
     const completion = new Promise((resolve, reject) => {
       rejectCompletion = reject;
@@ -458,22 +505,15 @@ export class RdfXmlSyntaxAdapter {
         }
       });
       parser.once("error", (error) => {
-        parserFailure = failureFromWriter(error);
-        streamAbort.abort(parserFailure);
-        rejectParserWork(parserFailure);
+        const failure = rememberParserFailure(error);
+        streamAbort.abort(failure);
+        rejectParserWork(failure);
       });
-      if (foreign)
-        parser.once("close", () => {
-          if (!rejectPendingWrite) return;
-          if (parserFailure !== undefined) rejectPendingWrite(parserFailure);
-          else if (terminalInputFailure)
-            rejectPendingWrite(terminalInputFailure.cause);
-          else
-            rejectPendingWrite(
-              new Error("The RDF/XML provider closed during a write"),
-            );
-        });
-      parser.once("end", resolve);
+      if (foreign) parser.once("close", settleClosedWriter);
+      parser.once("end", () => {
+        parserEnded = true;
+        resolve();
+      });
     });
     completion.catch(() => {});
 
@@ -539,40 +579,42 @@ export class RdfXmlSyntaxAdapter {
                 chunk.text === undefined
                   ? undefined
                   : new Promise((resolve, reject) => {
-                      rejectPendingWrite = reject;
-                      parser.write(chunk.text, (error) =>
-                        error ? reject(failureFromWriter(error)) : resolve(),
-                      );
+                      const acknowledgement = { acknowledged: false, reject };
+                      pendingWrite = acknowledgement;
+                      parser.write(chunk.text, (error) => {
+                        if (error) reject(failureFromWriter(error));
+                        else {
+                          acknowledgement.acknowledged = true;
+                          resolve();
+                        }
+                      });
                     });
               // Start the write first. Signal before awaiting a writer that
               // may depend on the producer's cancellation to acknowledge it.
-              if (inputFailure) {
-                terminalInputFailure = inputFailure;
-                cancellingSourceForInputFailure =
-                  !streamAbort.signal.aborted && !parser.destroyed;
+              if (inputFailure && sourceText === undefined) {
+                if (!streamAbort.signal.aborted && !parser.destroyed)
+                  sourceShutdown = {
+                    cause: inputFailure.cause,
+                    notifying: true,
+                  };
                 streamAbort.abort(inputFailure.cause);
-                if (
-                  cancellingSourceForInputFailure &&
-                  parser.destroyed &&
-                  rejectPendingWrite
-                ) {
-                  // A destroyed writer can suppress its close event. Give
-                  // queued parser errors a turn before settling that write.
-                  const rejectClosedWrite = rejectPendingWrite;
-                  void eventLoopTurn().then(() =>
-                    rejectClosedWrite(inputFailure.cause),
-                  );
+                if (sourceShutdown) {
+                  sourceShutdown.notifying = false;
+                  if (pendingWrite && !pendingWrite.acknowledged)
+                    void eventLoopTurn().then(waitForDestroyedWriter);
                 }
               }
               await write;
             } catch (error) {
               // Stop the producer before for-await closes its input iterator.
               streamAbort.abort(error);
-              if (terminalInputFailure && error === terminalInputFailure.cause)
-                callingParser = false;
-              throw error;
+              if (!inputFailure || error !== inputFailure.cause) throw error;
+              const recorded = parser.errored;
+              if (recorded !== undefined && recorded !== null)
+                rememberParserFailure(recorded);
             } finally {
-              rejectPendingWrite = undefined;
+              pendingWrite = undefined;
+              globalThis.clearTimeout(writerCloseTimer);
             }
           } else {
             parser.writeTokens(chunk);

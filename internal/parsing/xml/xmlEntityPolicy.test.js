@@ -268,6 +268,24 @@ describe("DTD attribute preparation order", () => {
     },
   );
 
+  it.each(["", "<!DOCTYPE r []>"])(
+    "charges the prefix before a general entity without an ATTLIST (%s)",
+    (doctype) => {
+      expect(() =>
+        prepareXml(
+          doctype + "<r>abcdef&missing;</r>",
+          config({ maxExpandedXmlBytes: 5 }),
+        ),
+      ).toThrow(
+        expect.objectContaining({
+          resource: "maxExpandedXmlBytes",
+          limit: 5,
+          observed: "<r>abcdef".length,
+        }),
+      );
+    },
+  );
+
   it.each([
     ["CDATA", 19],
     ["NMTOKENS", 17],
@@ -304,6 +322,7 @@ describe("DTD attribute preparation order", () => {
   it.each([
     ["x".repeat(4095) + "😀&#x0020;tail", "x".repeat(4095) + "😀 tail"],
     ["x".repeat(4095) + "&#x0020;tail", "x".repeat(4095) + " tail"],
+    ["x".repeat(4095) + "&#65;tail", "x".repeat(4095) + "&#65;tail"],
     ["head&#x" + "0".repeat(4_100) + "20;tail", "head tail"],
   ])(
     "preserves complete Unicode scalars and numeric spaces across bounded spans",
