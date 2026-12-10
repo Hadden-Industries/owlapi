@@ -194,8 +194,10 @@ async function* prepareForeignInput(
   const bases = [];
   let literal;
   let wrapper;
-  let output;
-  let replacementOpen;
+  let output = [];
+  const forward = (raw) => {
+    if (raw.length) output.push(raw);
+  };
   const reader = new XmlEventReader(
     {
       open(frame, text) {
@@ -214,18 +216,20 @@ async function* prepareForeignInput(
         bases.push(base);
         if (literal) {
           literal.tree?.open(frame);
+          forward(text);
           return;
         }
         const parseType = frame.attributes.find(
           ({ uri, local }) => uri === RDF_NAMESPACE && local === "parseType",
         );
+        let opening = text;
         if (
           parseType &&
           parseType.value !== "Collection" &&
           parseType.value !== "Resource"
         ) {
           if (parseType.value !== "Literal")
-            replacementOpen =
+            opening =
               text.slice(0, parseType.valueStart) +
               "Literal" +
               text.slice(parseType.valueEnd);
@@ -240,9 +244,11 @@ async function* prepareForeignInput(
             literal = { depth };
           }
         }
+        forward(opening);
       },
-      close() {
+      close(_frame, raw) {
         bases.pop();
+        forward(raw);
         if (!literal) return;
         if (literal.depth === bases.length) {
           if (literal.tree)
@@ -252,15 +258,20 @@ async function* prepareForeignInput(
           literal.tree?.close();
         }
       },
-      text(value) {
+      text(value, raw) {
+        forward(raw);
         literal?.tree?.text(value);
       },
-      comment(value) {
+      comment(value, raw) {
+        forward(raw);
         literal?.tree?.comment(value);
       },
-      instruction(target, value) {
+      instruction(target, value, raw) {
+        forward(raw);
         literal?.tree?.instruction(target, value);
       },
+      declaration: forward,
+      documentWhitespace: forward,
     },
     {
       ...xmlProcessingPolicy(configuration),
@@ -269,25 +280,24 @@ async function* prepareForeignInput(
       check: () => execution?.check(),
     },
   );
-  for await (const tokens of input) {
-    output = [];
-    try {
+  try {
+    for await (const tokens of input) {
       for (const token of tokens) {
-        replacementOpen = undefined;
         reader.writeToken(token);
-        if (token.kind !== "textBoundary")
-          output.push(replacementOpen ?? token.text);
       }
-    } catch (error) {
-      // Earlier RDF grammar errors belong to the injected parser even if
-      // later XML in the same producer chunk fails reader validation.
-      if (output.length) yield output.join("");
-      throw error;
+      const preparedChunk = output.length ? output.join("") : undefined;
+      output = [];
+      yield preparedChunk;
     }
-    yield output.length ? output.join("") : undefined;
+    reader.end();
+    if (wrapper) forward(rdfWrapperEnd);
+  } catch (error) {
+    // Only the reader can release a lexical span. An unfinished reference
+    // cannot reach the comparison parser before validation.
+    if (output.length) yield output.join("");
+    throw error;
   }
-  reader.end();
-  if (wrapper) yield rdfWrapperEnd;
+  if (output.length) yield output.join("");
 }
 
 /** Produce validated provider text or prepared tokens for the native parser. */

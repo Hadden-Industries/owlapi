@@ -2404,6 +2404,7 @@ export class OWLOntologyManager {
         };
       } catch (error) {
         publication?.discard();
+        if (configuration.signal?.aborted) throw error;
         if (
           this.#behaviorContext.behaviorProfileDefinition.parserSelectionPolicy
             .aggregatesParserFailures &&

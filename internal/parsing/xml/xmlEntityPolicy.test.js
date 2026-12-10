@@ -217,6 +217,86 @@ describe("XML entity diagnostic offsets", () => {
   );
 });
 
+describe("DTD attribute preparation order", () => {
+  const config = (limits) =>
+    new OWLOntologyLoaderConfiguration({
+      behaviorProfileId: "java-owlapi-5.5.1",
+      ...limits,
+    });
+
+  it("charges earlier prepared tokens and the tag prefix before later attribute errors", () => {
+    const doctype =
+      '<!DOCTYPE r [<!ENTITY first "long-first"><!ENTITY second "é猫"><!ATTLIST r marker CDATA #IMPLIED>]>';
+    const preceding = "<root>é";
+    const token = '<r a="&first;" b="&second;" c="&missing;"/>';
+    const preparedThroughSecond = preceding + '<r a="long-first" b="é猫';
+    const measured = new TextEncoder().encode(preparedThroughSecond).length;
+    const { prepare } = createXmlEntityPreparation(
+      doctype,
+      config({ maxExpandedXmlBytes: measured - 1 }),
+    );
+    expect(prepare(preceding)).toBe(preceding);
+    expect(() => prepare(token, preceding.length)).toThrow(
+      expect.objectContaining({
+        resource: "maxExpandedXmlBytes",
+        limit: measured - 1,
+        observed: measured,
+      }),
+    );
+  });
+
+  it.each([
+    ["", "first", "<r>".length],
+    ['<!ENTITY first "é猫 longer">', "second", '<r>é猫 longer<b ref="'.length],
+  ])(
+    "finishes the preceding document text before a later ATTLIST attribute",
+    (entity, name, offset) => {
+      const input =
+        `<!DOCTYPE r [${entity}<!ATTLIST b marker CDATA #IMPLIED>]>` +
+        '<r>&first;<b ref="&second;"/></r>';
+      expect(() => prepareXml(input, config())).toThrow(
+        expect.objectContaining({
+          code: "XML_PARSE_ERROR",
+          entityName: name,
+          offset,
+        }),
+      );
+    },
+  );
+
+  it.each([true, false])(
+    "reports an unfinished quoted reference before later lookups with sourceLocations=%s",
+    (sourceLocations) => {
+      const input =
+        '<!DOCTYPE r [<!ATTLIST r marker CDATA #IMPLIED>]><r a="&broken" b="&missing;"/>';
+      const error = captureFailure(() =>
+        prepareXml(input, config({ sourceLocations })),
+      );
+      expect(error).toMatchObject({
+        code: "XML_PARSE_ERROR",
+        parserMessage: "Malformed reference",
+      });
+      if (sourceLocations) expect(error.offset).toBe('<r a="'.length);
+      else expect(error).not.toHaveProperty("offset");
+    },
+  );
+
+  it("charges a tokenized attribute's normalized value and leaves incomplete suffix markup intact", () => {
+    const doctype =
+      '<!DOCTYPE r [<!ENTITY spaces "     "><!ATTLIST r labels NMTOKENS #IMPLIED>]>';
+    const input = doctype + '<r labels="  one&spaces;two  " /><next attr="';
+    const expected = '<r labels="one two" /><next attr="';
+    expect(
+      prepareXml(
+        input,
+        config({
+          maxExpandedXmlBytes: new TextEncoder().encode(expected).length,
+        }),
+      ),
+    ).toBe(expected);
+  });
+});
+
 function captureFailure(operation) {
   try {
     operation();

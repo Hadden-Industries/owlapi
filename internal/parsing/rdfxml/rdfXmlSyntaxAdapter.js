@@ -1,7 +1,6 @@
 import {
   DEFAULT_CHUNK_SIZE,
   MAX_TIMER_DELAY_MS,
-  waitForDrain,
   blankNodeKeys,
 } from "../rdf/streamPrimitives.js";
 import { RDF_NAMESPACE } from "../../rdfjs/vocabulary.js";
@@ -395,6 +394,11 @@ export class RdfXmlSyntaxAdapter {
     let adapterFailure;
     let parserFailure;
     let rejectCompletion;
+    let rejectPendingWrite;
+    const rejectParserWork = (error) => {
+      rejectPendingWrite?.(error);
+      rejectCompletion(error);
+    };
     const completion = new Promise((resolve, reject) => {
       rejectCompletion = reject;
       parser.on("data", (quad) => {
@@ -432,13 +436,14 @@ export class RdfXmlSyntaxAdapter {
           dataset.add(normalizedQuad);
         } catch (error) {
           adapterFailure = error;
+          rejectParserWork(error);
           parser.destroy(error);
         }
       });
       parser.once("error", (error) => {
         parserFailure = error;
         streamAbort.abort(error);
-        reject(error);
+        rejectParserWork(error);
       });
       parser.once("end", resolve);
     });
@@ -461,6 +466,7 @@ export class RdfXmlSyntaxAdapter {
         }
         adapterFailure = execution.timeoutError();
         streamAbort.abort(adapterFailure);
+        rejectParserWork(adapterFailure);
         parser.destroy(adapterFailure);
       }, delay);
     };
@@ -469,8 +475,8 @@ export class RdfXmlSyntaxAdapter {
       if (adapterFailure === undefined) {
         adapterFailure = abortError(signal, "The RDF/XML parse was aborted");
         streamAbort.abort(adapterFailure);
+        rejectParserWork(adapterFailure);
         parser.destroy(adapterFailure);
-        rejectCompletion(adapterFailure);
       }
     };
     signal?.addEventListener("abort", onAbort, { once: true });
@@ -495,13 +501,26 @@ export class RdfXmlSyntaxAdapter {
         execution.check();
         if (chunk !== undefined) {
           callingParser = true;
-          const acceptsMore = foreign
-            ? parser.write(chunk)
-            : parser.writeTokens(chunk);
+          if (foreign) {
+            // The injected provider can consume a validated prefix
+            // asynchronously. Let it report any earlier grammar fault
+            // before advancing the input or propagating a later XML fault.
+            try {
+              await new Promise((resolve, reject) => {
+                rejectPendingWrite = reject;
+                parser.write(chunk, (error) =>
+                  error ? reject(error) : resolve(),
+                );
+              });
+            } finally {
+              rejectPendingWrite = undefined;
+            }
+          } else {
+            parser.writeTokens(chunk);
+          }
           callingParser = false;
           if (adapterFailure !== undefined) throw adapterFailure;
           if (parserFailure !== undefined) throw parserFailure;
-          if (!acceptsMore) await waitForDrain(parser);
         }
         await execution.cooperate(++chunkIndex);
       }

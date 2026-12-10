@@ -468,6 +468,7 @@ export class XmlEventReader {
           "XML character data is not allowed outside the root element",
           position.at(text, index),
         );
+      this.#handler.documentWhitespace?.(text);
       return;
     }
 
@@ -558,6 +559,7 @@ export class XmlEventReader {
           "Invalid processing instruction target: The XML declaration must start the document",
         );
       if (!xmlDeclaration.test(text)) this.#fail("Malformed XML declaration");
+      this.#handler.declaration?.(text);
       return;
     }
     if (!target || !isNcName(target))

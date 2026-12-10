@@ -325,24 +325,58 @@ test("reports the earlier malformed reference before preparing a complete start 
   }
 });
 
-test("delivers an RDF grammar fault to an injected parser before later XML damage", async () => {
-  const el = `<r:RDF xmlns:r="${rdf}"><r:about/>`;
-  const text = "&name<";
-  const encoder = new TextEncoder();
+test.each([false, true])(
+  "delivers an RDF grammar fault before later XML damage with a deferred provider set to %s",
+  async (deferred) => {
+    const el = `<r:RDF xmlns:r="${rdf}"><r:about/>`;
+    const text = "&name<";
+    const encoder = new TextEncoder();
+    const { RdfXmlParser } = await import("rdfxml-streaming-parser");
+    class DeferredParser extends RdfXmlParser {
+      _transform(chunk, encoding, callback) {
+        setImmediate(() => super._transform(chunk, encoding, callback));
+      }
+    }
+    const adapter = new RdfXmlSyntaxAdapter({
+      loadImplementation: () => ({
+        RdfXmlParser: deferred ? DeferredParser : RdfXmlParser,
+      }),
+    });
+    for (const pieces of [[el + text], [el, text]]) {
+      const source = new StreamDocumentSource(() =>
+        pieces.map((part) => encoder.encode(part)),
+      );
+      await expect(adapter.parse(source)).rejects.toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+        parserMessage: expect.stringContaining(
+          "Illegal node element name: about",
+        ),
+      });
+    }
+  },
+);
+
+test("keeps an unvalidated reference out of the injected parser's verified prefix", async () => {
+  const first = `<r:RDF xmlns:r="${rdf}">&bad\u0001`;
   const adapter = new RdfXmlSyntaxAdapter({
     loadImplementation: () => import("rdfxml-streaming-parser"),
   });
-  for (const pieces of [[el + text], [el, text]]) {
-    const source = new StreamDocumentSource(() =>
-      pieces.map((part) => encoder.encode(part)),
-    );
-    await expect(adapter.parse(source)).rejects.toMatchObject({
-      code: "OWL_SYNTAX_ERROR",
-      parserMessage: expect.stringContaining(
-        "Illegal node element name: about",
-      ),
-    });
-  }
+  const error = {
+    code: "XML_PARSE_ERROR",
+    parserMessage: "Malformed reference",
+  };
+  await expect(
+    adapter.parse(new StringDocumentSource(first + "<")),
+  ).rejects.toMatchObject(error);
+  const encoder = new TextEncoder();
+  await expect(
+    adapter.parse(
+      new StreamDocumentSource(() => [
+        encoder.encode(first),
+        encoder.encode("<"),
+      ]),
+    ),
+  ).rejects.toMatchObject(error);
 });
 
 test("rejects an over-limit comment while its delimiter is still pending", async () => {

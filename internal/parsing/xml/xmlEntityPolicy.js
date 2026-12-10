@@ -1,8 +1,10 @@
 import { isXmlName } from "./xmlNames.js";
 import { xmlProcessingPolicy } from "./xmlProcessingPolicy.js";
 import {
-  applyDtdAttributes,
+  dtdAttributeParts,
+  normalizeDtdAttribute,
   readAttributeListDeclaration,
+  readDtdAttributeTag,
 } from "./xmlDtdAttributes.js";
 import {
   validateElementDeclaration,
@@ -620,16 +622,16 @@ const expandDocumentEntities = (
     precedingBytes = 0,
     documentOffset = 0,
     attributeQuote,
-    expandedTagEnds,
+    checkExpandedBytes = true,
   } = {},
 ) => {
   const output = [];
   let outputBytes = precedingBytes;
-  let entityExpansions = counters.expansions;
-  let expandedEntityCodeUnits = counters.expandedEntityCodeUnits ?? 0;
+  let outputLength = 0;
   const append = (value) => {
+    if (!value) return;
     const nextBytes = outputBytes + byteLength(value);
-    if (nextBytes > limits.maxExpandedXmlBytes) {
+    if (checkExpandedBytes && nextBytes > limits.maxExpandedXmlBytes) {
       resourceLimit(
         "maxExpandedXmlBytes",
         limits.maxExpandedXmlBytes,
@@ -638,11 +640,50 @@ const expandDocumentEntities = (
     }
     output.push(value);
     outputBytes = nextBytes;
+    outputLength += value.length;
   };
+  const offsetOf = (length) =>
+    documentOffset === null ? undefined : documentOffset + length;
+  const declarations = counters.attributeDeclarations;
+  const hasDtdAttributes =
+    attributeQuote === undefined && declarations.size > 0;
+  const referenceDelimiter =
+    attributeQuote !== undefined || hasDtdAttributes
+      ? /[;&<> \t\r\n]/gu
+      : undefined;
+
+  function appendDtdTag(tag) {
+    for (const part of dtdAttributeParts(tag)) {
+      if (typeof part === "string") {
+        append(part);
+        continue;
+      }
+      const { value, quote, definition, authoredOpeningDelta } = part;
+      const expanded = value.includes("&")
+        ? expandDocumentEntities(
+            value,
+            resolveEntity,
+            limits,
+            policy,
+            counters,
+            {
+              precedingBytes: outputBytes,
+              documentOffset:
+                authoredOpeningDelta === undefined
+                  ? null
+                  : (offsetOf(outputLength + authoredOpeningDelta) ?? null),
+              attributeQuote: quote,
+              // Tokenized values can shrink when DTD whitespace is normalized.
+              // Charge the completed value below once its lexical length is known.
+              checkExpandedBytes: !definition?.isTokenized,
+            },
+          ).text
+        : value;
+      append(normalizeDtdAttribute(expanded, definition));
+    }
+  }
 
   let chunkStart = 0;
-  // Only substitutions before the failing reference have changed its position.
-  let replacementLengthDelta = 0;
   let insideTag = attributeQuote !== undefined;
   let quote = attributeQuote;
   const markers = /[<&>"\x27]/gu;
@@ -676,10 +717,15 @@ const expandDocumentEntities = (
     }
     const character = text[offset];
     if (!insideTag && character === "<") {
-      const expandedEnd = expandedTagEnds?.get(offset);
-      if (expandedEnd !== undefined) {
-        offset = expandedEnd;
-        continue;
+      if (hasDtdAttributes) {
+        const tag = readDtdAttributeTag(text, offset, declarations);
+        if (tag) {
+          append(text.slice(chunkStart, offset));
+          appendDtdTag(tag);
+          offset = tag.end;
+          chunkStart = offset;
+          continue;
+        }
       }
       insideTag = true;
       offset += 1;
@@ -699,7 +745,25 @@ const expandDocumentEntities = (
       offset += 1;
       continue;
     }
-    const end = text.indexOf(";", offset + 1);
+    if (attributeQuote !== undefined) {
+      append(text.slice(chunkStart, offset));
+      chunkStart = offset;
+    }
+    const referenceOffset = offsetOf(outputLength + offset - chunkStart);
+    let end;
+    if (referenceDelimiter) {
+      referenceDelimiter.lastIndex = offset + 1;
+      const boundary = referenceDelimiter.exec(text);
+      if (boundary?.[0] === ";") end = boundary.index;
+      else if (boundary || attributeQuote !== undefined)
+        xmlError("The XML document is not well formed", {
+          parserMessage: "Malformed reference",
+          offset: referenceOffset,
+        });
+      else end = -1;
+    } else {
+      end = text.indexOf(";", offset + 1);
+    }
     // Nothing later can end an entity reference. Preserve the remaining
     // lexical input for the reader, without searching each suffix again.
     if (end < 0) break;
@@ -708,25 +772,21 @@ const expandDocumentEntities = (
       offset = end + 1;
       continue;
     }
-    const referenceOffset =
-      documentOffset === null
-        ? undefined
-        : documentOffset + offset + replacementLengthDelta;
     const entity = resolveEntity(name, referenceOffset);
     let replacement = entity.text;
-    entityExpansions += entity.expansionCount;
-    expandedEntityCodeUnits += replacement.length;
-    if (entityExpansions > policy.maxEntityExpansions)
+    counters.expansions += entity.expansionCount;
+    counters.expandedEntityCodeUnits += replacement.length;
+    if (counters.expansions > policy.maxEntityExpansions)
       resourceLimit(
         "entityExpansionLimit",
         policy.maxEntityExpansions,
-        entityExpansions,
+        counters.expansions,
       );
-    if (expandedEntityCodeUnits > policy.maxTotalEntityCodeUnits)
+    if (counters.expandedEntityCodeUnits > policy.maxTotalEntityCodeUnits)
       resourceLimit(
         "maxTotalEntityCodeUnits",
         policy.maxTotalEntityCodeUnits,
-        expandedEntityCodeUnits,
+        counters.expandedEntityCodeUnits,
       );
     if (insideTag) {
       if (entity.usesExternalEntity)
@@ -746,13 +806,10 @@ const expandDocumentEntities = (
     }
     append(text.slice(chunkStart, offset));
     append(replacement);
-    replacementLengthDelta += replacement.length - (end + 1 - offset);
     offset = end + 1;
     chunkStart = offset;
   }
   append(text.slice(chunkStart));
-  counters.expansions = entityExpansions;
-  counters.expandedEntityCodeUnits = expandedEntityCodeUnits;
   return { text: output.join(""), outputBytes };
 };
 
@@ -762,6 +819,7 @@ export const createXmlEntityPreparation = (doctype, configuration = {}) => {
   const policy = xmlProcessingPolicy(configuration);
   const counters = {
     expansions: 0,
+    expandedEntityCodeUnits: 0,
     declaredCodeUnits: 0,
     attributeDeclarations: new Map(),
     externalEntities: new Set(),
@@ -787,63 +845,27 @@ export const createXmlEntityPreparation = (doctype, configuration = {}) => {
   );
   let preparedBytes = 0;
   const prepare = (text, documentOffset = 0) => {
-    const locatedOffset =
-      configuration.sourceLocations === false ? null : documentOffset;
-    // Default values enter the same expansion and accounting path as authored values.
-    const { text: prepared, expandedTagEnds } = applyDtdAttributes(
-      text,
-      counters.attributeDeclarations,
-      (value, quote, valueOffset, declared = true) => {
-        const attributeOffset =
-          locatedOffset === null || valueOffset === undefined
-            ? null
-            : locatedOffset + valueOffset;
-        if (!declared)
-          return expandDocumentEntities(
-            value,
-            resolveEntity,
-            limits,
-            policy,
-            counters,
-            {
-              documentOffset: attributeOffset,
-              attributeQuote: quote,
-            },
-          ).text;
-        const prefix = `<a value=${quote}`;
-        const suffix = `${quote}/>`;
-        const escaped = value.replaceAll(
-          quote,
-          quote === '"' ? "&quot;" : "&apos;",
-        );
-        return expandDocumentEntities(
-          prefix + escaped + suffix,
-          resolveEntity,
-          limits,
-          policy,
-          counters,
-          // Rebase the synthetic tag on the authored value, when one exists.
-          {
-            documentOffset:
-              attributeOffset === null ? null : attributeOffset - prefix.length,
-          },
-        ).text.slice(prefix.length, -suffix.length);
-      },
-    );
-    const expanded = expandDocumentEntities(
-      prepared,
-      resolveEntity,
-      limits,
-      policy,
-      counters,
-      {
-        precedingBytes: preparedBytes,
-        documentOffset: locatedOffset,
-        expandedTagEnds,
-      },
-    );
-    preparedBytes = expanded.outputBytes;
-    return expanded.text;
+    const { expansions, expandedEntityCodeUnits } = counters;
+    try {
+      const prepared = expandDocumentEntities(
+        text,
+        resolveEntity,
+        limits,
+        policy,
+        counters,
+        {
+          precedingBytes: preparedBytes,
+          documentOffset:
+            configuration.sourceLocations === false ? null : documentOffset,
+        },
+      );
+      preparedBytes = prepared.outputBytes;
+      return prepared.text;
+    } catch (error) {
+      counters.expansions = expansions;
+      counters.expandedEntityCodeUnits = expandedEntityCodeUnits;
+      throw error;
+    }
   };
   let longestEntityName = 4;
   for (const name of declarations.keys())

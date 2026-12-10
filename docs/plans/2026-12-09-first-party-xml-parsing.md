@@ -451,6 +451,8 @@ The dependency-retirement review found an omitted-field bug in the default packe
 
 The follow-up review verified the packed lock. Its XML regressions now cover the start of complete and incomplete markup, an injected parser's earlier grammar fault, an event-only signal's supplied reason, and DTD attribute offsets after preceding authored expansions.
 
+The final input pass accounts for earlier prepared bytes before expanding DTD attributes and refuses unfinished quoted references before later lookups. The injected RDF/XML provider receives only spans the reader has validated, and each write is acknowledged before the next span or fault. Cancellation can settle a pending write with the caller's original reason, including a reason that has the shape of an OWL grammar error.
+
 ## Traceability
 
 | Slice     | Requirements, scenarios and decisions                                                       | Proof                                                                          | Release and cleanup                       |

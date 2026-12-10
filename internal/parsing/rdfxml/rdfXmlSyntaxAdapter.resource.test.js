@@ -5,6 +5,7 @@ import { jest } from "@jest/globals";
 import {
   OWLDocumentFormats,
   OWLManager,
+  OWLSyntaxError,
   OWLOntologyLoaderConfiguration,
   StreamDocumentSource,
   StringDocumentSource,
@@ -396,7 +397,12 @@ describe("RdfXmlSyntaxAdapter security and finite resources", () => {
     },
   );
 
-  it.each(["native", "event-only", "event-only with reason"])(
+  it.each([
+    "native",
+    "event-only",
+    "event-only with reason",
+    "event-only with syntax error",
+  ])(
     "preserves cancellation during pending RDF/XML input with a %s signal",
     async (signalKind) => {
       const format = OWLDocumentFormats.RDF_XML;
@@ -404,7 +410,12 @@ describe("RdfXmlSyntaxAdapter security and finite resources", () => {
         `<rdf:RDF xmlns:rdf="${RDF_NAMESPACE}">`,
       );
       const controller = new AbortController();
-      const reason = new Error("the caller cancelled the pending read");
+      const reason =
+        signalKind === "event-only with syntax error"
+          ? new OWLSyntaxError(
+              "the caller cancelled with a grammar-shaped reason",
+            )
+          : new Error("the caller cancelled the pending read");
       const pending = Promise.withResolvers();
       const stream = new StreamDocumentSource(
         async function* (signal) {
@@ -433,7 +444,7 @@ describe("RdfXmlSyntaxAdapter security and finite resources", () => {
                 nativeSignal.removeEventListener.bind(nativeSignal),
             }
           : nativeSignal;
-      if (signalKind === "event-only with reason")
+      if (signalKind.startsWith("event-only with"))
         Object.defineProperty(signal, "reason", {
           get: () => nativeSignal.reason,
         });
@@ -449,6 +460,40 @@ describe("RdfXmlSyntaxAdapter security and finite resources", () => {
       await result;
     },
   );
+
+  it("preserves null cancellation while an injected writable is backpressured", async () => {
+    const entered = Promise.withResolvers();
+    class BackpressuredParser extends Transform {
+      constructor() {
+        super({ highWaterMark: 1 });
+      }
+
+      _transform() {
+        entered.resolve();
+      }
+    }
+    const controller = new AbortController();
+    const nativeSignal = controller.signal;
+    const signal = {
+      get aborted() {
+        return nativeSignal.aborted;
+      },
+      get reason() {
+        return nativeSignal.reason;
+      },
+      addEventListener: nativeSignal.addEventListener.bind(nativeSignal),
+      removeEventListener: nativeSignal.removeEventListener.bind(nativeSignal),
+    };
+    const adapter = new RdfXmlSyntaxAdapter({
+      loadImplementation: async () => ({ RdfXmlParser: BackpressuredParser }),
+    });
+    const check = expect(
+      adapter.parse(source(document()), { signal }),
+    ).rejects.toBeNull();
+    await entered.promise;
+    controller.abort(null);
+    await check;
+  });
 
   it.each(["write", "end"])(
     "normalizes synchronous grammar failures from an injected parser's %s",
