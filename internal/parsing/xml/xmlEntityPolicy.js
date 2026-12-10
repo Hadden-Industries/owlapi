@@ -924,7 +924,10 @@ export const createXmlEntityPreparation = (
   const prepare = (
     text,
     position = new XmlPosition(),
-    { deferMalformedAttribute = false } = {},
+    {
+      deferMalformedAttribute = false,
+      precedingBytes: inputPrefixBytes = preparedBytes,
+    } = {},
   ) => {
     const { expansions, expandedEntityCodeUnits } = counters;
     let prepared;
@@ -936,7 +939,7 @@ export const createXmlEntityPreparation = (
         policy,
         counters,
         {
-          precedingBytes: preparedBytes,
+          precedingBytes: inputPrefixBytes,
           documentPosition:
             configuration.sourceLocations === false ? null : position,
           deferMalformedAttribute,

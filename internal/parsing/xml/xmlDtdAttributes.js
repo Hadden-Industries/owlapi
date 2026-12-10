@@ -8,7 +8,9 @@ export function readAttributeListDeclaration(
   declaration,
   attributeDeclarations,
 ) {
-  const head = /^<!ATTLIST\s+([^\s]+)\s*/u.exec(declaration);
+  const head = /^<!ATTLIST[ \t\r\n]+([^ \t\r\n>]+)[ \t\r\n]*/u.exec(
+    declaration,
+  );
   if (!head || !isXmlName(head[1]))
     throw new XmlParseError("An XML attribute list declaration is malformed");
   let attributes = attributeDeclarations.get(head[1]);
@@ -19,7 +21,7 @@ export function readAttributeListDeclaration(
   let offset = head[0].length;
   while (offset < declaration.length - 1) {
     const match =
-      /^([^\s]+)\s+(CDATA|IDREFS?|ID|ENTITIES|ENTITY|NMTOKENS?|(?:NOTATION\s+)?\([^)]*\))\s+(#REQUIRED|#IMPLIED|(?:#FIXED\s+)?(?:"[^"]*"|'[^']*'))\s*/u.exec(
+      /^([^ \t\r\n]+)[ \t\r\n]+(CDATA|IDREFS?|ID|ENTITIES|ENTITY|NMTOKENS?|(?:NOTATION[ \t\r\n]+)?\([^)]*\))[ \t\r\n]+(#REQUIRED|#IMPLIED|(?:#FIXED[ \t\r\n]+)?(?:"[^"]*"|'[^']*'))[ \t\r\n]*/u.exec(
         declaration.slice(offset),
       );
     if (!match || !isXmlName(match[1]))
@@ -28,17 +30,15 @@ export function readAttributeListDeclaration(
     const enumeration = /\(([^)]*)\)/u.exec(type);
     if (
       enumeration &&
-      enumeration[1]
-        .split("|")
-        .some(
-          (value) =>
-            !(type.startsWith("NOTATION")
-              ? isXmlName(value.trim())
-              : isXmlNmToken(value.trim())),
-        )
+      enumeration[1].split("|").some((value) => {
+        const token = value.replace(/^[ \t\r\n]+|[ \t\r\n]+$/gu, "");
+        return !(type.startsWith("NOTATION")
+          ? isXmlName(token)
+          : isXmlNmToken(token));
+      })
     )
       throw new XmlParseError("An XML attribute enumeration is malformed");
-    const value = /["']([\s\S]*)["']$/u.exec(definition)?.[1];
+    const value = /["'](.*)["']$/su.exec(definition)?.[1];
     if (value?.includes("<"))
       throw new XmlParseError("An XML attribute default contains markup");
     if (!attributes.has(name))
@@ -50,7 +50,8 @@ export function readAttributeListDeclaration(
   }
 }
 
-const openName = /<([^\s/!?<>]+)/uy;
+// XML S separates names. Other Unicode space characters can be XML names.
+const openName = /<([^ \t\r\n/!?<>]+)/uy;
 const openBody = /((?:"[^"]*"|'[^']*'|[^'"<>])*)>/uy;
 
 /** Describe only a complete start tag covered by an ATTLIST. Other markup,
@@ -75,7 +76,9 @@ export function* dtdAttributeParts({ name, body, definitions }) {
   yield "<" + name;
   const names = new Set();
   let end = 0;
-  for (const match of body.matchAll(/([^\s=]+)\s*=\s*(["'])([\s\S]*?)\2/gu)) {
+  for (const match of body.matchAll(
+    /([^ \t\r\n=]+)[ \t\r\n]*=[ \t\r\n]*(["'])(.*?)\2/gsu,
+  )) {
     const [attribute, name, quote, value] = match;
     const definition = definitions.get(name);
     names.add(name);

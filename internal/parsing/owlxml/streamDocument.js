@@ -123,6 +123,7 @@ function owlXmlPreparation(configuration, check, position) {
         if (hasDoctype || text.includes("&")) {
           check();
           const prepared = entities.prepare(text, position(), {
+            precedingBytes: expandedBytes,
             deferMalformedAttribute:
               kind === "open" && !replacementTokens?.hasPendingMarkup(),
           });

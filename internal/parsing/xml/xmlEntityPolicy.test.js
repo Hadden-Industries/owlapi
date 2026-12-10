@@ -236,6 +236,22 @@ describe("DTD attribute preparation order", () => {
       ...limits,
     });
 
+  it.each([
+    ["r", "marker CDATA #IMPLIED"],
+    ["\u1680", "\u1680 CDATA #IMPLIED"],
+    ["r", "\u1680 ( \u1680 | expanded ) #IMPLIED"],
+  ])(
+    "retains XML name characters outside XML whitespace on %s with %s",
+    (element, declaration) => {
+      const opening = (element === "r" ? "" : "<r>") + `<${element} \u1680="`;
+      const tail = '" other\t = "ordinary"/>' + (element === "r" ? "" : "</r>");
+      const doctype = `<!DOCTYPE r [<!ENTITY e "expanded"><!ATTLIST ${element} ${declaration}>]>`;
+      const prepared = prepareXml(doctype + opening + "&e;" + tail, config());
+      expect(prepared).toBe(opening + "expanded" + tail);
+      expect(() => readPreparedXml(prepared)).not.toThrow();
+    },
+  );
+
   it("retains a contiguous lexical span of unchanged built-in attribute references", () => {
     const body = '<r a="' + "text &amp; &lt; &#32; ".repeat(64) + '"/>';
     const input = "<!DOCTYPE r [<!ATTLIST other title CDATA #IMPLIED>]>" + body;

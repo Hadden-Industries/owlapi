@@ -134,6 +134,47 @@ test("includes the prolog in the OWL/XML DTD attribute byte limit", async () => 
   }
 });
 
+test.each(["string", "split stream"])(
+  "counts skipped no-DTD bytes before an entity lookup in a %s",
+  async (mode) => {
+    const beforeEscape =
+      `<Ontology xmlns="${OWL_NAMESPACE}">` +
+      "<Annotation><AnnotationProperty IRI='urn:test:label'/><Literal>" +
+      "é" +
+      "x".repeat(500);
+    const preceding = beforeEscape + "&amp;</Literal></Annotation>";
+    const attributePrefix = '<Declaration value="' + "a".repeat(300);
+    const text = preceding + attributePrefix + '&missing;"/></Ontology>';
+    const encoder = new TextEncoder();
+    const bytes = encoder.encode(text);
+    const split = encoder.encode(beforeEscape).length;
+    const limit = encoder.encode(preceding).length + 3;
+    const settings = configuration({
+      behaviorProfileId: "java-owlapi-5.5.1",
+      maxExpandedXmlBytes: limit,
+    });
+    const source =
+      mode === "string"
+        ? new StringDocumentSource(text)
+        : new StreamDocumentSource(() => [
+            bytes.subarray(0, split),
+            bytes.subarray(split),
+          ]);
+    await expect(
+      Array.fromAsync(
+        owlXmlDocuments(source, settings, {
+          check() {},
+          async cooperate() {},
+        }),
+      ),
+    ).rejects.toMatchObject({
+      resource: "maxExpandedXmlBytes",
+      limit,
+      observed: encoder.encode(preceding + attributePrefix).length,
+    });
+  },
+);
+
 test.each(["Other", "Declaration"])(
   "checks earlier start-tag faults before a malformed reference with an ATTLIST for %s",
   async (declaredElement) => {

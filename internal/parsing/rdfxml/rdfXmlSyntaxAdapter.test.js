@@ -52,6 +52,90 @@ describe("RdfXmlSyntaxAdapter replacement boundary", () => {
     ).toEqual([["urn:test:s", "urn:test:p", "value"]]);
   });
 
+  it("uses a bundled subclass's transforming write override", async () => {
+    let writes = 0;
+    class TransformingParser extends RdfXmlParser {
+      write(text) {
+        writes++;
+        return super.write(String(text).replace("before", "after"));
+      }
+    }
+    const adapter = new RdfXmlSyntaxAdapter({
+      loadImplementation: () => ({ RdfXmlParser: TransformingParser }),
+    });
+    const source = new StringDocumentSource(
+      rdfDocument(
+        '<rdf:Description rdf:about="urn:test:s"><ex:p>before</ex:p></rdf:Description>',
+      ),
+    );
+    const dataset = await adapter.parse(
+      source,
+      configuration({ timeoutMs: 200 }),
+    );
+    expect([...dataset].map(({ object }) => object.value)).toEqual(["after"]);
+    expect(writes).toBeGreaterThan(0);
+  });
+
+  it.each([false, true])(
+    "supports a bound bundled parser with a malformed document: %s",
+    async (malformed) => {
+      const adapter = new RdfXmlSyntaxAdapter({
+        chunkSize: 1,
+        loadImplementation: () => ({ RdfXmlParser: RdfXmlParser.bind(null) }),
+      });
+      const prefix = `<rdf:RDF xmlns:rdf="${RDF_NAMESPACE}">`;
+      const source = new StringDocumentSource(
+        prefix + (malformed ? "</wrong>" : "</rdf:RDF>"),
+      );
+      const parse = adapter.parse(source, configuration({ timeoutMs: 200 }));
+      if (malformed) {
+        await expect(parse).rejects.toMatchObject({
+          code: "XML_PARSE_ERROR",
+          parserMessage: "The XML closing tag does not match its open element",
+          offset: prefix.length,
+        });
+      } else await expect(parse).resolves.toMatchObject({ size: 0 });
+    },
+  );
+
+  it("waits for delayed drain after a provider synchronously acknowledges write", async () => {
+    const chunks = [];
+    let awaitingDrain = false;
+    let drains = 0;
+    class BackpressuredParser extends Transform {
+      write(chunk, callback) {
+        if (awaitingDrain)
+          throw new Error("Write arrived before provider drain");
+        chunks.push(String(chunk));
+        awaitingDrain = true;
+        callback();
+        setImmediate(() => {
+          awaitingDrain = false;
+          if (!this.destroyed) {
+            drains++;
+            this.emit("drain");
+          }
+        });
+        return false;
+      }
+    }
+    const adapter = new RdfXmlSyntaxAdapter({
+      chunkSize: 1,
+      loadImplementation: () => ({ RdfXmlParser: BackpressuredParser }),
+    });
+    const source = new StringDocumentSource(
+      rdfDocument('<rdf:Description rdf:about="urn:test:s"/>'),
+    );
+    const dataset = await adapter.parse(
+      source,
+      configuration({ timeoutMs: 200 }),
+    );
+    expect(chunks.length).toBeGreaterThan(2);
+    expect(chunks.join("")).toBe(source.getText());
+    expect(drains).toBe(chunks.length);
+    expect(dataset.size).toBe(0);
+  });
+
   it.each([1, 16_384])(
     "finishes initially corked RDF/XML with a high water mark of %i",
     async (writableHighWaterMark) => {

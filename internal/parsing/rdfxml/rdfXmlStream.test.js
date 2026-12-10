@@ -848,41 +848,63 @@ test.each([false, true])(
   },
 );
 
-test("delivers a known UTF-8 fault while the writer awaits producer cancellation", async () => {
-  const prefix = `<r:RDF xmlns:r="${rdf}">`;
-  const bytes = Uint8Array.from([...new TextEncoder().encode(prefix), 0xff]);
-  let producerSignal;
-  let written;
-  let acknowledged = false;
-  class CancellationAwareWriter extends Transform {
-    _transform(chunk, encoding, callback) {
-      written = String(chunk);
-      const acknowledge = () => {
-        acknowledged = true;
-        callback();
-      };
-      if (producerSignal.aborted) acknowledge();
-      else
-        producerSignal.addEventListener("abort", acknowledge, { once: true });
+test.each([
+  [
+    "invalid UTF-8 in the input",
+    [0xff],
+    { message: "The RDF/XML source is not valid UTF-8" },
+  ],
+  [
+    "truncated UTF-8 at EOF",
+    [0xe2, 0x82],
+    { message: "The RDF/XML source is not valid UTF-8" },
+  ],
+  [
+    "an unclosed element at EOF",
+    [],
+    { parserMessage: "The XML element is not closed" },
+  ],
+])(
+  "delivers %s while the writer awaits producer cancellation",
+  async (_description, suffix, diagnostic) => {
+    const prefix = `<r:RDF xmlns:r="${rdf}">`;
+    const bytes = Uint8Array.from([
+      ...new TextEncoder().encode(prefix),
+      ...suffix,
+    ]);
+    let producerSignal;
+    let written;
+    let acknowledged = false;
+    class CancellationAwareWriter extends Transform {
+      _transform(chunk, encoding, callback) {
+        written = String(chunk);
+        const acknowledge = () => {
+          acknowledged = true;
+          callback();
+        };
+        if (producerSignal.aborted) acknowledge();
+        else
+          producerSignal.addEventListener("abort", acknowledge, { once: true });
+      }
     }
-  }
-  const adapter = new RdfXmlSyntaxAdapter({
-    loadImplementation: () => ({ RdfXmlParser: CancellationAwareWriter }),
-  });
-  const source = new StreamDocumentSource((signal) => {
-    producerSignal = signal;
-    return [bytes];
-  });
-  const failure = await adapter
-    .parse(source, { timeoutMs: 200 })
-    .catch((cause) => cause);
-  expect(written).toBe(prefix);
-  expect(acknowledged).toBe(true);
-  expect(failure).toMatchObject({
-    code: "XML_PARSE_ERROR",
-    message: "The RDF/XML source is not valid UTF-8",
-  });
-});
+    const adapter = new RdfXmlSyntaxAdapter({
+      loadImplementation: () => ({ RdfXmlParser: CancellationAwareWriter }),
+    });
+    const source = new StreamDocumentSource((signal) => {
+      producerSignal = signal;
+      return [bytes];
+    });
+    const failure = await adapter
+      .parse(source, { timeoutMs: 200 })
+      .catch((cause) => cause);
+    expect(written).toBe(prefix);
+    expect(acknowledged).toBe(true);
+    expect(failure).toMatchObject({
+      code: "XML_PARSE_ERROR",
+      ...diagnostic,
+    });
+  },
+);
 
 test("keeps an unvalidated reference out of the injected parser's verified prefix", async () => {
   const first = `<r:RDF xmlns:r="${rdf}">&bad\u0001`;
@@ -905,6 +927,21 @@ test("keeps an unvalidated reference out of the injected parser's verified prefi
       ]),
     ),
   ).rejects.toMatchObject(error);
+});
+
+test("keeps the byte producer signal live after successful injected parsing", async () => {
+  const bytes = new TextEncoder().encode(`<r:RDF xmlns:r="${rdf}"/>`);
+  let producerSignal;
+  const source = new StreamDocumentSource((signal) => {
+    producerSignal = signal;
+    return [bytes];
+  });
+  const adapter = new RdfXmlSyntaxAdapter({
+    loadImplementation: () => import("rdfxml-streaming-parser"),
+  });
+  const graph = await adapter.parse(source);
+  expect(graph.size).toBe(0);
+  expect(producerSignal.aborted).toBe(false);
 });
 
 test("rejects an over-limit comment while its delimiter is still pending", async () => {

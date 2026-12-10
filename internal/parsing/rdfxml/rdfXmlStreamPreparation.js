@@ -70,7 +70,11 @@ function rdfInputChunks(
       signal,
       (cause) =>
         new XmlParseError("The RDF/XML source is not valid UTF-8", { cause }),
-      { yieldValidPrefixOnError: true, yieldTerminalError: foreign },
+      {
+        yieldValidPrefixOnError: true,
+        yieldTerminalError: foreign,
+        retainProducerSignalAfterEof: foreign,
+      },
     );
   if (typeof sourceText !== "string")
     throw new TypeError("RDF/XML source text must be a string");

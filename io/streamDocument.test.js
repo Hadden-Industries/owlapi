@@ -65,6 +65,36 @@ test("hands off the recovered UTF-8 prefix and terminal fault before closing the
   expect(closed).toBe(true);
 });
 
+test("can cancel a producer after an invalid UTF-8 sequence is confirmed at EOF", async () => {
+  const controller = new AbortController();
+  const failure = new Error("truncated UTF-8");
+  let producerSignal;
+  const source = new StreamDocumentSource((signal) => {
+    producerSignal = signal;
+    return [Uint8Array.of(0x41, 0xf0, 0x9f)];
+  });
+  const decoded = decodeStreamText(
+    source,
+    { maxInputBytes: Infinity, timeoutMs: Infinity },
+    controller.signal,
+    () => failure,
+    { yieldTerminalError: true, retainProducerSignalAfterEof: true },
+  );
+  try {
+    await expect(decoded.next()).resolves.toEqual({ value: "A", done: false });
+    await expect(decoded.next()).resolves.toEqual({
+      value: { text: "", failure: { cause: failure } },
+      done: false,
+    });
+    expect(producerSignal.aborted).toBe(false);
+  } finally {
+    await decoded.return();
+  }
+  controller.abort(failure);
+  expect(producerSignal.aborted).toBe(true);
+  expect(producerSignal.reason).toBe(failure);
+});
+
 test("buffered UTF-8 documents snapshot only the supplied view and replay independent chunks", async () => {
   const encoded = new TextEncoder().encode(input),
     backing = new Uint8Array(encoded.length + 8);

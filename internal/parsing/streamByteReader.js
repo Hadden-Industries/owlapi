@@ -49,12 +49,17 @@ function byteIterator(bytes) {
   return iterator;
 }
 
-/** Count each producer chunk before exposing any portion to a decoder or parser. */
+/**
+ * Count each producer chunk before exposing it to a decoder or parser.
+ * Opt-in callers can keep the producer reachable through an upstream
+ * AbortSignal after the reader finishes and releases its own resources.
+ */
 export async function* readStreamBytes(
   source,
   configuration,
   upstream = configuration.signal,
   byteLimit = "maxInputBytes",
+  { retainProducerSignalAfterEof = false } = {},
 ) {
   const controller = new AbortController();
   const { signal } = controller;
@@ -85,8 +90,12 @@ export async function* readStreamBytes(
   let observed = 0;
   try {
     signal.throwIfAborted();
+    const producerSignal =
+      retainProducerSignalAfterEof && upstream
+        ? AbortSignal.any([producer.signal, upstream])
+        : producer.signal;
     await awaitAbortableOperation(
-      Promise.resolve(source.openBytes(producer.signal)).then((bytes) => {
+      Promise.resolve(source.openBytes(producerSignal)).then((bytes) => {
         iterator = byteIterator(bytes);
         if (closing) void close();
       }),
@@ -157,7 +166,7 @@ export function decodeStreamText(
   options,
 ) {
   return decodeUtf8Chunks(
-    readStreamBytes(source, configuration, signal),
+    readStreamBytes(source, configuration, signal, "maxInputBytes", options),
     invalidEncoding,
     options,
   );
