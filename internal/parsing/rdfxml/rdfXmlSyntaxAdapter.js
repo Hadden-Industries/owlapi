@@ -65,14 +65,6 @@ const abortError = (signal, message) => {
   return error;
 };
 
-function writerAbortedForInputFailure(error, failure) {
-  return (
-    failure !== undefined &&
-    (error === failure.cause ||
-      (error?.code === "ABORT_ERR" && error.cause === failure.cause))
-  );
-}
-
 class ExecutionController {
   #configuration;
   #startedAt;
@@ -408,8 +400,18 @@ export class RdfXmlSyntaxAdapter {
     let emittedQuads = 0;
     let adapterFailure;
     let parserFailure;
+    let terminalInputFailure;
+    let cancellingSourceForInputFailure = false;
     let rejectCompletion;
     let rejectPendingWrite;
+    const failureFromWriter = (error) =>
+      cancellingSourceForInputFailure &&
+      (rejectPendingWrite === undefined ||
+        error?.name === "AbortError" ||
+        error?.code === "ABORT_ERR" ||
+        error?.code === "ERR_STREAM_DESTROYED")
+        ? terminalInputFailure.cause
+        : error;
     const rejectParserWork = (error) => {
       rejectPendingWrite?.(error);
       rejectCompletion(error);
@@ -456,10 +458,21 @@ export class RdfXmlSyntaxAdapter {
         }
       });
       parser.once("error", (error) => {
-        parserFailure = error;
-        streamAbort.abort(error);
-        rejectParserWork(error);
+        parserFailure = failureFromWriter(error);
+        streamAbort.abort(parserFailure);
+        rejectParserWork(parserFailure);
       });
+      if (foreign)
+        parser.once("close", () => {
+          if (!rejectPendingWrite) return;
+          if (parserFailure !== undefined) rejectPendingWrite(parserFailure);
+          else if (terminalInputFailure)
+            rejectPendingWrite(terminalInputFailure.cause);
+          else
+            rejectPendingWrite(
+              new Error("The RDF/XML provider closed during a write"),
+            );
+        });
       parser.once("end", resolve);
     });
     completion.catch(() => {});
@@ -528,19 +541,36 @@ export class RdfXmlSyntaxAdapter {
                   : new Promise((resolve, reject) => {
                       rejectPendingWrite = reject;
                       parser.write(chunk.text, (error) =>
-                        error ? reject(error) : resolve(),
+                        error ? reject(failureFromWriter(error)) : resolve(),
                       );
                     });
               // Start the write first. Signal before awaiting a writer that
               // may depend on the producer's cancellation to acknowledge it.
-              if (inputFailure) streamAbort.abort(inputFailure.cause);
+              if (inputFailure) {
+                terminalInputFailure = inputFailure;
+                cancellingSourceForInputFailure =
+                  !streamAbort.signal.aborted && !parser.destroyed;
+                streamAbort.abort(inputFailure.cause);
+                if (
+                  cancellingSourceForInputFailure &&
+                  parser.destroyed &&
+                  rejectPendingWrite
+                ) {
+                  // A destroyed writer can suppress its close event. Give
+                  // queued parser errors a turn before settling that write.
+                  const rejectClosedWrite = rejectPendingWrite;
+                  void eventLoopTurn().then(() =>
+                    rejectClosedWrite(inputFailure.cause),
+                  );
+                }
+              }
               await write;
             } catch (error) {
-              if (!writerAbortedForInputFailure(error, inputFailure)) {
-                // Stop the producer before for-await closes its iterator.
-                streamAbort.abort(error);
-                throw error;
-              }
+              // Stop the producer before for-await closes its input iterator.
+              streamAbort.abort(error);
+              if (terminalInputFailure && error === terminalInputFailure.cause)
+                callingParser = false;
+              throw error;
             } finally {
               rejectPendingWrite = undefined;
             }
@@ -551,7 +581,7 @@ export class RdfXmlSyntaxAdapter {
           if (adapterFailure !== undefined) throw adapterFailure;
           if (
             parserFailure !== undefined &&
-            !writerAbortedForInputFailure(parserFailure, inputFailure)
+            parserFailure !== inputFailure?.cause
           )
             throw parserFailure;
           if (inputFailure) throw inputFailure.cause;

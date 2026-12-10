@@ -1,5 +1,5 @@
 import { test, expect } from "@jest/globals";
-import { addAbortSignal } from "node:stream";
+import { addAbortSignal, PassThrough, Transform } from "node:stream";
 import { runInNewContext } from "node:vm";
 import { IRI, OWLDocumentFormats, OWLManager } from "../../../index.js";
 import {
@@ -516,6 +516,121 @@ test.each([
       parserMessage: expect.stringContaining(message),
     });
     expect(writes).toBe(1);
+  },
+);
+
+test.each([
+  ["silently closes a backpressured writer", false, []],
+  ["destroys a corked writer", true, ["ERR_STREAM_DESTROYED"]],
+  ["destroys a writer that suppresses its close event", false, [], false],
+])(
+  "keeps the XML fault when producer cancellation %s",
+  async (_description, corked, expectedAcknowledgements, emitClose = true) => {
+    const prefix = `<r:RDF xmlns:r="${rdf}">`;
+    const bytes = new TextEncoder().encode(prefix + "&unfinished<");
+    const { promise: closed, resolve: onClose } = Promise.withResolvers();
+    let writer;
+    let writes = 0;
+    const acknowledgements = [];
+    let bufferedOnAbort = false;
+    class BufferedWriter extends PassThrough {
+      constructor() {
+        super({ readableHighWaterMark: 1, emitClose });
+        if (corked) this.cork();
+        else this.pause();
+        this.once("close", onClose);
+        writer = this;
+      }
+
+      write(chunk, callback) {
+        writes++;
+        return super.write(chunk, (error) => {
+          acknowledgements.push(error?.code);
+          callback(error);
+        });
+      }
+    }
+    const adapter = new RdfXmlSyntaxAdapter({
+      loadImplementation: () => ({ RdfXmlParser: BufferedWriter }),
+    });
+    const source = new StreamDocumentSource((signal) => {
+      signal.addEventListener(
+        "abort",
+        () => {
+          const prefixBytes = Buffer.byteLength(prefix);
+          bufferedOnAbort = corked
+            ? writer.writableCorked === 1 &&
+              writer.writableLength === prefixBytes
+            : writer.readableFlowing === false &&
+              writer.readableLength === prefixBytes;
+          writer.destroy();
+        },
+        { once: true },
+      );
+      return [bytes];
+    });
+
+    const failure = await adapter
+      .parse(source, { timeoutMs: 200 })
+      .catch((cause) => cause);
+    if (emitClose) await closed;
+    expect(writer.destroyed).toBe(true);
+    expect(writes).toBe(1);
+    expect(bufferedOnAbort).toBe(true);
+    expect(acknowledgements).toEqual(expectedAcknowledgements);
+    expect(failure).toMatchObject({
+      code: "XML_PARSE_ERROR",
+      parserMessage: "Malformed reference",
+      offset: prefix.length,
+    });
+  },
+);
+
+test.each([
+  ["DOM AbortError", () => new DOMException("Producer stopped", "AbortError")],
+  ["ordinary Error", () => new Error("Producer stopped")],
+])(
+  "keeps the first XML fault when producer cancellation emits a synchronous %s",
+  async (_description, shutdownError) => {
+    let writer;
+    let writes = 0;
+    let producerAborts = 0;
+    class CallbackWriter extends Transform {
+      constructor() {
+        super();
+        writer = this;
+      }
+
+      _transform(chunk, encoding, callback) {
+        writes++;
+        callback();
+      }
+    }
+    const adapter = new RdfXmlSyntaxAdapter({
+      loadImplementation: () => ({ RdfXmlParser: CallbackWriter }),
+    });
+    const source = new StreamDocumentSource((signal) => {
+      signal.addEventListener(
+        "abort",
+        () => {
+          producerAborts++;
+          writer.emit("error", shutdownError());
+        },
+        { once: true },
+      );
+      return [new TextEncoder().encode("<>")];
+    });
+
+    const failure = await adapter
+      .parse(source, { timeoutMs: 200 })
+      .catch((cause) => cause);
+    expect(producerAborts).toBe(1);
+    expect(writes).toBe(0);
+    expect(failure).toMatchObject({
+      code: "XML_PARSE_ERROR",
+      parserMessage: "The XML start tag has no name",
+      offset: 0,
+    });
   },
 );
 

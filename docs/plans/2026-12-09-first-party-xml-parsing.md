@@ -455,9 +455,9 @@ The final input pass accounts for earlier prepared bytes before expanding DTD at
 
 The follow-up charges normalized attribute content as it becomes definite and includes the prolog in the retained byte count. Both streaming readers deliver preceding character data before resolving a later entity. Authored attribute diagnostics retain prepared line, column and offset. The injected RDF/XML path releases validated input before waiting for producer cleanup, and an explicitly selected bundled parser still consumes tokens synchronously. Ontology loading preserves the signal's reason if a parser fails while the caller cancels.
 
-On an XML fault, the RDF/XML adapter starts writing the validated prefix to the injected parser and signals producer cancellation before awaiting acknowledgement. The adapter preserves the prefix's earlier grammar error or the known XML fault if that cancellation closes the writer. Parser selection leaves provider getters untouched.
+On an XML fault, the RDF/XML adapter starts writing the validated prefix to the injected parser and signals producer cancellation before awaiting acknowledgement. If producer shutdown destroys the writer, the pending write settles even when the writer suppresses its close event. The adapter preserves a grammar error already reported by the provider and otherwise retains the known XML fault. Parser selection leaves provider getters untouched.
 
-DTD entity lookup errors retain the authored attribute position before whitespace folding. For a malformed quoted reference, the reader checks the tag depth and preceding attributes from the prepared prefix before it reports the reference. Later attributes are outside that prefix, and unchanged built-in references stay in a contiguous span.
+DTD entity lookup errors retain the authored attribute position before whitespace folding. For a malformed quoted reference, the reader checks the tag depth and preceding attributes from the prepared prefix before it reports the reference. Entity lookup charges the preceding output bytes first, and declared attribute values normalize in bounded spans. Unchanged built-in references stay together while the span is within the byte budget.
 
 ## Traceability
 

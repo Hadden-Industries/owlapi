@@ -248,6 +248,76 @@ describe("DTD attribute preparation order", () => {
     }
   });
 
+  it.each([
+    ['<r a="abcdef&amp;">&missing;</r>', '<r a="abcdef'.length],
+    ["<r>abcdef&missing;</r>", "<r>abcdef".length],
+  ])(
+    "charges buffered markup before an undeclared ordinary text entity in %s",
+    (body, observed) => {
+      const input =
+        "<!DOCTYPE r [<!ATTLIST other title CDATA #IMPLIED>]>" + body;
+      expect(() =>
+        prepareXml(input, config({ maxExpandedXmlBytes: 5 })),
+      ).toThrow(
+        expect.objectContaining({
+          resource: "maxExpandedXmlBytes",
+          limit: 5,
+          observed,
+        }),
+      );
+    },
+  );
+
+  it.each([
+    ["CDATA", 19],
+    ["NMTOKENS", 17],
+  ])(
+    "charges the first over-limit normalized %s span before later built-ins",
+    (type, observed) => {
+      const doctype = `<!DOCTYPE r [<!ATTLIST r t ${type} #IMPLIED>]>`;
+      const input = doctype + '<r t="' + "\t&amp;".repeat(12) + '"/>';
+      expect(() =>
+        prepareXml(input, config({ maxExpandedXmlBytes: 16 })),
+      ).toThrow(
+        expect.objectContaining({
+          resource: "maxExpandedXmlBytes",
+          limit: 16,
+          observed,
+        }),
+      );
+    },
+  );
+
+  it("charges a bounded part of a long declared lexical value", () => {
+    const value = "\t".repeat(12_000);
+    const input =
+      '<!DOCTYPE r [<!ATTLIST r t CDATA #IMPLIED>]><r t="' + value + '"/>';
+    const limit = 16;
+    const error = captureFailure(() =>
+      prepareXml(input, config({ maxExpandedXmlBytes: limit })),
+    );
+    expect(error).toMatchObject({ resource: "maxExpandedXmlBytes", limit });
+    expect(error.observed).toBeGreaterThan(limit);
+    expect(error.observed).toBeLessThan(value.length);
+  });
+
+  it.each([
+    ["x".repeat(4095) + "😀&#x0020;tail", "x".repeat(4095) + "😀 tail"],
+    ["x".repeat(4095) + "&#x0020;tail", "x".repeat(4095) + " tail"],
+    ["head&#x" + "0".repeat(4_100) + "20;tail", "head tail"],
+  ])(
+    "preserves complete Unicode scalars and numeric spaces across bounded spans",
+    (value, normalized) => {
+      const input =
+        '<!DOCTYPE r [<!ATTLIST r t NMTOKENS #IMPLIED>]><r t="' + value + '"/>';
+      const expected = '<r t="' + normalized + '"/>';
+      const limit = new TextEncoder().encode(expected).length;
+      expect(prepareXml(input, config({ maxExpandedXmlBytes: limit }))).toBe(
+        expected,
+      );
+    },
+  );
+
   it("reports a malformed quoted reference before charging later undeclared attributes", () => {
     const body = '<r a="&bad " b="a later attribute"/>';
     const input = "<!DOCTYPE r [<!ATTLIST other title CDATA #IMPLIED>]>" + body;

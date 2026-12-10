@@ -109,6 +109,40 @@ export function* dtdAttributeParts({ name, body, definitions }) {
   yield close;
 }
 
+const normalizationSpanLength = 4096;
+const numericReference = /&#(?:[0-9]+|[xX][0-9a-fA-F]+);/gu;
+const numericSpace = /^&#(?:32|x0*20);$/iu;
+
+/** Limit normalization buffers without dividing a scalar or numeric reference. */
+function writeNormalizationSpans(value, write, writeReference) {
+  if (value.length <= normalizationSpanLength) {
+    write(value);
+    return;
+  }
+  const references = value.matchAll(numericReference);
+  let reference = references.next().value;
+  for (let start = 0; start < value.length;) {
+    let end = Math.min(start + normalizationSpanLength, value.length);
+    while (reference && reference.index + reference[0].length <= end)
+      reference = references.next().value;
+    if (reference && reference.index < end) {
+      if (reference.index === start) {
+        writeReference(reference[0]);
+        start += reference[0].length;
+        reference = references.next().value;
+        continue;
+      }
+      end = reference.index;
+    }
+    const last = value.charCodeAt(end - 1);
+    const next = value.charCodeAt(end);
+    if (last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff)
+      end -= 1;
+    write(value.slice(start, end));
+    start = end;
+  }
+}
+
 /** Emit normalized expanded text as soon as its lexical characters are
  * definite. Only a tokenized value's possible trailing space stays pending.
  */
@@ -116,28 +150,41 @@ export function dtdAttributeOutput(definition, append) {
   if (!definition?.isTokenized) {
     return {
       write: definition
-        ? (value) => append(value.replace(/[\t\n\r]/gu, " "))
+        ? (value) =>
+            writeNormalizationSpans(
+              value,
+              (span) => append(span.replace(/[\t\n\r]/gu, " ")),
+              append,
+            )
         : append,
       pendingSeparator: () => "",
     };
   }
   let hasContent = false;
   let pendingSpace = false;
+  const writeContent = (content, startsWithSpace = false) => {
+    const separator = hasContent && (pendingSpace || startsWithSpace);
+    append(separator ? " " + content : content);
+    hasContent = true;
+  };
+  const normalize = (value) => {
+    if (!value) return;
+    const spaces = value
+      .replace(/&#(?:32|x0*20);/giu, " ")
+      .replace(/[ \t\n\r]+/gu, " ");
+    const content = spaces.replace(/^ | $/gu, "");
+    if (content) writeContent(content, spaces.startsWith(" "));
+    pendingSpace = hasContent && spaces.endsWith(" ");
+  };
   return {
-    write(value) {
-      if (!value) return;
-      const spaces = value
-        .replace(/&#(?:32|x0*20);/giu, " ")
-        .replace(/[ \t\n\r]+/gu, " ");
-      const content = spaces.replace(/^ | $/gu, "");
-      if (content) {
-        const separator =
-          hasContent && (pendingSpace || spaces.startsWith(" "));
-        append(separator ? " " + content : content);
-        hasContent = true;
-      }
-      pendingSpace = hasContent && spaces.endsWith(" ");
-    },
+    write: (value) =>
+      writeNormalizationSpans(value, normalize, (reference) => {
+        if (numericSpace.test(reference)) normalize(" ");
+        else {
+          writeContent(reference);
+          pendingSpace = false;
+        }
+      }),
     pendingSeparator: () => (pendingSpace ? " " : ""),
   };
 }

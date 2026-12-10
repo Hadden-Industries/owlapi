@@ -817,10 +817,22 @@ const expandDocumentEntities = (
     if (end < 0) break;
     const name = text.slice(offset + 1, end);
     if (isBuiltInXmlReference(name)) {
+      // Keep unchanged references together unless the buffered prefix
+      // might exhaust the remaining UTF-8 budget at this boundary.
+      if (
+        checksReferenceBoundaries &&
+        quote !== undefined &&
+        3 * (offset - chunkStart) +
+          (attributeOutput?.pendingSeparator().length ?? 0) >
+          limits.maxExpandedXmlBytes - outputBytes
+      ) {
+        append(text.slice(chunkStart, offset));
+        chunkStart = offset;
+      }
       offset = end + 1;
       continue;
     }
-    if (checksReferenceBoundaries && quote !== undefined) {
+    if (checksReferenceBoundaries) {
       append(text.slice(chunkStart, offset));
       chunkStart = offset;
     }
