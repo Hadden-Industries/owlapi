@@ -274,6 +274,46 @@ test("reports expanded RDF/XML name limits at the document position", async () =
   }
 });
 
+test.each([
+  ["a complete tag", "ok"],
+  ["a deferred malformed default", "&unfinished"],
+])(
+  "reports the first expanded RDF/XML name overrun before %s",
+  async (_name, value) => {
+    const first = "<r:Description/>";
+    const root = `<r:RDF xmlns:r="${rdf}">`;
+    const longName = "a".repeat(1005);
+    const declaration =
+      `<!DOCTYPE r:RDF [<!ENTITY first "${first}">` +
+      `<!ATTLIST r:Description ${longName} CDATA "v" bad CDATA "${value}">]>`;
+    const before = declaration + root + "&first;";
+    const after = "<r:Description/></r:RDF>";
+    const offset = (root + first + "<r:Description ").length + 1000;
+    const encoder = new TextEncoder();
+    for (const source of [
+      new StringDocumentSource(before + after),
+      new StreamDocumentSource(() => [
+        encoder.encode(before),
+        encoder.encode(after),
+      ]),
+    ]) {
+      await expect(
+        new RdfXmlSyntaxAdapter().parse(source, {
+          behaviorProfileId: "java-owlapi-5.5.1",
+          sourceLocations: true,
+        }),
+      ).rejects.toMatchObject({
+        resource: "maxXmlNameCodeUnits",
+        limit: 1000,
+        observed: 1001,
+        line: 1,
+        column: offset + 1,
+        offset,
+      });
+    }
+  },
+);
+
 test("reports the document offset of rejected entity markup in an RDF/XML attribute", async () => {
   const root = `<r:RDF xmlns:r="${rdf}">\n  <r:Description r:about="&item;"/>\n</r:RDF>`;
   const text = '<!DOCTYPE r:RDF [<!ENTITY item "<element/>">]>\n' + root;

@@ -128,6 +128,9 @@ function owlXmlPreparation(configuration, check, position) {
               kind === "open" && !replacementTokens?.hasPendingMarkup(),
           });
           if (typeof prepared !== "string") {
+            // A bounded terminal tag cannot emit a token, but the active
+            // replacement scanner can report an earlier lexical limit.
+            if (replacementTokens) yield* replacementTokens.read(prepared.text);
             yield prepared;
             throw prepared.error;
           }

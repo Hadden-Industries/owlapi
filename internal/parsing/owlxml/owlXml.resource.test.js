@@ -93,6 +93,52 @@ test("reports an expanded OWL/XML name limit at the document position", async ()
   });
 });
 
+test.each([
+  ["a complete tag", "ok"],
+  ["a deferred malformed default", "&unfinished"],
+])(
+  "reports the first expanded OWL/XML name overrun before %s",
+  async (_name, value) => {
+    const first = "<Declaration><Class IRI='urn:test:accepted'/></Declaration>";
+    const root = `<Ontology xmlns="${OWL_NAMESPACE}">`;
+    const longName = "a".repeat(1005);
+    const declaration =
+      `<!DOCTYPE Ontology [<!ENTITY first "${first}">` +
+      `<!ATTLIST Declaration ${longName} CDATA "v" bad CDATA "${value}">]>`;
+    const before = declaration + root + "&first;";
+    const after = "<Declaration/></Ontology>";
+    const offset = (root + first + "<Declaration ").length + 1000;
+    const encoder = new TextEncoder();
+    const config = configuration({
+      behaviorProfileId: "java-owlapi-5.5.1",
+      sourceLocations: true,
+    });
+    for (const source of [
+      new StringDocumentSource(before + after),
+      new StreamDocumentSource(() => [
+        encoder.encode(before),
+        encoder.encode(after),
+      ]),
+    ]) {
+      await expect(
+        Array.fromAsync(
+          owlXmlDocuments(source, config, {
+            check() {},
+            async cooperate() {},
+          }),
+        ),
+      ).rejects.toMatchObject({
+        resource: "maxXmlNameCodeUnits",
+        limit: 1000,
+        observed: 1001,
+        line: 1,
+        column: offset + 1,
+        offset,
+      });
+    }
+  },
+);
+
 test("includes the prolog in the OWL/XML DTD attribute byte limit", async () => {
   const prolog = "\r\n<!--é-->\r\n";
   const value = "urn:ontology:authored";

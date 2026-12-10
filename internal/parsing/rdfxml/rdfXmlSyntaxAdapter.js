@@ -531,9 +531,12 @@ export class RdfXmlSyntaxAdapter {
         observeDestroyedWriter();
       });
     };
-    const waitForWrittenPrefix = (waitForTeardown = false) => {
+    const checkWriterFailure = () => {
       if (adapterFailure !== undefined) throw adapterFailure;
       if (parserFailure !== undefined) throw parserFailure;
+    };
+    const waitForWrittenPrefix = (waitForTeardown = false) => {
+      checkWriterFailure();
       if (writerStopped || (!waitForTeardown && !hasPendingWrites()))
         return undefined;
       return new Promise((resolve, reject) => {
@@ -542,8 +545,7 @@ export class RdfXmlSyntaxAdapter {
       });
     };
     const waitForDrainAfter = (generation) => {
-      if (adapterFailure !== undefined) throw adapterFailure;
-      if (parserFailure !== undefined) throw parserFailure;
+      checkWriterFailure();
       if (writerStopped || drainGeneration !== generation) return undefined;
       return new Promise((resolve, reject) => {
         waitingForDrain = { resolve, reject };
@@ -719,9 +721,15 @@ export class RdfXmlSyntaxAdapter {
                 void input.return().catch(() => {});
               }
               observeDestroyedWriter();
-              if (writerClosed || parser.destroyed)
-                await waitForWrittenPrefix(true);
-              else if (!inputFailure) {
+              if (writerClosed || parser.destroyed) {
+                // A synchronous writer can finish its prefix and destroy
+                // itself in response to our signal without emitting close.
+                const finishedBeforeShutdown =
+                  inputFailure &&
+                  sourceShutdown?.destroyedDuringNotification &&
+                  !hasPendingWrites();
+                if (!finishedBeforeShutdown) await waitForWrittenPrefix(true);
+              } else if (!inputFailure) {
                 if (!acceptsMore) await waitForDrainAfter(previousDrain);
               } else if (!parser.writableCorked) {
                 // A provider controls when to release its own corks. A
@@ -769,7 +777,8 @@ export class RdfXmlSyntaxAdapter {
         await waitForWrittenPrefix();
         const recorded = parser.errored;
         if (recorded !== undefined && recorded !== null)
-          throw rememberParserFailure(recorded);
+          rememberParserFailure(recorded);
+        checkWriterFailure();
       }
       execution.check();
       dataset.seal();

@@ -150,6 +150,9 @@ async function* preparedRdfTokens(input, configuration, signal, execution) {
                 kind === "open" && !replacement?.hasPendingMarkup(),
             });
             if (typeof prepared !== "string") {
+              // A bounded terminal tag cannot emit a token, but the active
+              // replacement scanner can report an earlier lexical limit.
+              if (replacement) yield* readReplacement(prepared.text);
               yield prepared;
               throw prepared.error;
             }

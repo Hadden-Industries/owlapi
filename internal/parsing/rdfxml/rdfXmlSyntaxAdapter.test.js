@@ -290,6 +290,64 @@ describe("RdfXmlSyntaxAdapter replacement boundary", () => {
     expect(accepted).toEqual([prefix]);
   });
 
+  it("keeps a terminal XML fault when producer cancellation destroys a synchronous writer", async () => {
+    let writer;
+    class TracingParser extends RdfXmlParser {
+      constructor(options) {
+        super(options);
+        writer = this;
+      }
+    }
+    const adapter = new RdfXmlSyntaxAdapter({
+      loadImplementation: () => ({ RdfXmlParser: TracingParser }),
+    });
+    const text = `<rdf:RDF xmlns:rdf="${RDF_NAMESPACE}"></other>`;
+    const bytes = new TextEncoder().encode(text);
+    const source = new StreamDocumentSource((signal) => {
+      signal.addEventListener("abort", () => writer.destroy(), { once: true });
+      return [bytes];
+    });
+    await expect(
+      adapter.parse(source, configuration({ timeoutMs: 200 })),
+    ).rejects.toMatchObject({
+      code: "XML_PARSE_ERROR",
+      parserMessage: "The XML closing tag does not match its open element",
+    });
+    expect(writer.destroyed).toBe(true);
+  });
+
+  it("reports a writer error delivered in the same turn as its final acknowledgement", async () => {
+    const failure = Object.assign(new Error("Writer reported an I/O failure"), {
+      code: "EIO",
+    });
+    class FinishingWriter extends Transform {
+      _transform(_chunk, _encoding, callback) {
+        this.push(null);
+        setImmediate(callback);
+      }
+
+      write(text, callback) {
+        return super.write(text, (error) => {
+          callback(error);
+          this.emit("error", failure);
+        });
+      }
+    }
+    const adapter = new RdfXmlSyntaxAdapter({
+      loadImplementation: () => ({
+        RdfXmlParser: FinishingWriter,
+        acknowledgesWrites: true,
+      }),
+    });
+    const text = `<rdf:RDF xmlns:rdf="${RDF_NAMESPACE}"/>`;
+    await expect(
+      adapter.parse(
+        new StringDocumentSource(text),
+        configuration({ timeoutMs: 200 }),
+      ),
+    ).rejects.toBe(failure);
+  });
+
   it("starts byte-stream cancellation before waiting for a terminal write", async () => {
     const prefix = `<rdf:RDF xmlns:rdf="${RDF_NAMESPACE}">`;
     const bytes = new TextEncoder().encode(prefix + "</other>");
