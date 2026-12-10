@@ -1,7 +1,9 @@
+import { EventEmitter } from "node:events";
 import { Transform } from "node:stream";
 
 import {
   OWLOntologyLoaderConfiguration,
+  StreamDocumentSource,
   StringDocumentSource,
 } from "../../../index.js";
 import { rdfDataFactory } from "../../rdfjs/environment.js";
@@ -238,6 +240,103 @@ describe("RdfXmlSyntaxAdapter replacement boundary", () => {
     expect(quad.graph).toBe(rdfDataFactory.defaultGraph());
     expect(quad.subject).not.toBe(foreignSubject);
     expect(Object.getPrototypeOf(quad.subject)).not.toBe(Object.prototype);
+  });
+
+  it("reports XML diagnostics with a synchronous text writer", async () => {
+    const accepted = [];
+    class TextWriter extends EventEmitter {
+      write(text) {
+        accepted.push(text);
+        return true;
+      }
+
+      end() {
+        this.emit("end");
+      }
+
+      destroy() {
+        this.destroyed = true;
+      }
+    }
+    const prefix = `<rdf:RDF xmlns:rdf="${RDF_NAMESPACE}">`;
+    const adapter = new RdfXmlSyntaxAdapter({
+      loadImplementation: () => ({ RdfXmlParser: TextWriter }),
+    });
+    await expect(
+      adapter.parse(
+        new StringDocumentSource(prefix + "</other>"),
+        configuration({ timeoutMs: 200 }),
+      ),
+    ).rejects.toMatchObject({
+      code: "XML_PARSE_ERROR",
+      parserMessage: "The XML closing tag does not match its open element",
+    });
+    expect(accepted).toEqual([prefix]);
+  });
+
+  it("starts byte-stream cancellation before waiting for a terminal write", async () => {
+    const prefix = `<rdf:RDF xmlns:rdf="${RDF_NAMESPACE}">`;
+    const bytes = new TextEncoder().encode(prefix + "</other>");
+    const { promise: cleanup, resolve: finishCleanup } =
+      Promise.withResolvers();
+    let acknowledge;
+    let cancelled = false;
+    class WaitingWriter extends Transform {
+      _transform(_chunk, _encoding, callback) {
+        acknowledge = callback;
+      }
+    }
+    const adapter = new RdfXmlSyntaxAdapter({
+      loadImplementation: () => ({ RdfXmlParser: WaitingWriter }),
+    });
+    const source = new StreamDocumentSource(
+      () =>
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(bytes);
+          },
+          cancel() {
+            cancelled = true;
+            acknowledge?.();
+            return cleanup;
+          },
+        }),
+    );
+    try {
+      await expect(
+        adapter.parse(source, configuration({ timeoutMs: 200 })),
+      ).rejects.toMatchObject({
+        code: "XML_PARSE_ERROR",
+        parserMessage: "The XML closing tag does not match its open element",
+      });
+      expect(cancelled).toBe(true);
+    } finally {
+      finishCleanup();
+    }
+  });
+
+  it("preserves a writer I/O error reported during asynchronous teardown", async () => {
+    const failure = Object.assign(new Error("Writer cleanup failed"), {
+      code: "EIO",
+    });
+    class ClosingWriter extends Transform {
+      _transform() {
+        this.destroy();
+      }
+
+      _destroy(_error, callback) {
+        setImmediate(() => callback(failure));
+      }
+    }
+    const adapter = new RdfXmlSyntaxAdapter({
+      loadImplementation: () => ({ RdfXmlParser: ClosingWriter }),
+    });
+    await expect(
+      adapter.parse(
+        new StringDocumentSource(rdfDocument()),
+        configuration({ timeoutMs: 200 }),
+      ),
+    ).rejects.toBe(failure);
   });
 
   it("uses callbacks without reading a foreign parser's writeTokens getter", async () => {

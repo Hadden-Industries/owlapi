@@ -395,10 +395,9 @@ export class RdfXmlSyntaxAdapter {
         "The RDF/XML implementation must provide a writable RDF/JS quad stream",
       );
     }
-    // Text writes on an explicitly injected bundled subclass or bound
-    // constructor keep the writer's synchronous contract and overrides.
-    const writesSynchronously =
-      foreign && Object.prototype.isPrototypeOf.call(Bundled.prototype, parser);
+    // Node-compatible writables expose writable state and acknowledge writes.
+    // Other injected writers keep their synchronous text contract.
+    const acknowledgesWrites = foreign && typeof parser.writable === "boolean";
 
     const dataset = new CompactRdfGraph();
     const blankNodes = new Set();
@@ -477,7 +476,12 @@ export class RdfXmlSyntaxAdapter {
       if ((outstandingWrites === 0 && !waitingForDrain) || writerStopped)
         return;
       // Some writable streams suppress their close event.
-      if (parser.destroyed) settleClosedWriter();
+      const recorded = parser.errored;
+      if (
+        parser.closed === true ||
+        (parser.destroyed && recorded !== undefined && recorded !== null)
+      )
+        settleClosedWriter();
       else if (writerCloseTimer === undefined)
         writerCloseTimer = globalThis.setTimeout(() => {
           writerCloseTimer = undefined;
@@ -485,7 +489,7 @@ export class RdfXmlSyntaxAdapter {
         }, 25);
     };
     const writeValidatedText = (text) => {
-      if (writesSynchronously) return parser.write(text);
+      if (!acknowledgesWrites) return parser.write(text);
       outstandingWrites++;
       return parser.write(text, (error) => {
         if (error) {
@@ -652,6 +656,9 @@ export class RdfXmlSyntaxAdapter {
                   sourceShutdown.notifying = false;
                   sourceShutdown.destroyedDuringNotification = parser.destroyed;
                 }
+                // Release the reader so even a producer that ignores its
+                // signal can run cancellation before the writer acknowledges.
+                void input.return().catch(() => {});
               }
               // end() normally flushes corks. A writer must be able to
               // consume its verified prefix before a wait that precedes end.
