@@ -160,7 +160,7 @@ export function assertBrowserPreparation(
   assert.match(manifest.referenceImportMap.generatedSha256, digestPattern);
   assert.ok(
     Number.isSafeInteger(manifest.referenceImportMap.providerModuleCount) &&
-      manifest.referenceImportMap.providerModuleCount > 0,
+      manifest.referenceImportMap.providerModuleCount >= 0,
   );
   if (directory !== undefined)
     assert.ok(

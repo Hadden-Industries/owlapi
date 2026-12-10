@@ -686,10 +686,9 @@ const expandDocumentEntities = (
       continue;
     }
     const end = text.indexOf(";", offset + 1);
-    if (end < 0) {
-      offset += 1;
-      continue;
-    }
+    // Nothing later can end an entity reference. Preserve the remaining
+    // lexical input for the reader, without searching each suffix again.
+    if (end < 0) break;
     const name = text.slice(offset + 1, end);
     if (isBuiltInReference(name)) {
       offset = end + 1;

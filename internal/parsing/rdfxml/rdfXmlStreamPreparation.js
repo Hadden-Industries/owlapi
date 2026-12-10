@@ -53,15 +53,6 @@ function resolveDatatype(raw, baseIRI, datatypes) {
   return datatype;
 }
 
-const escapeAttribute = (value) =>
-  value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("\t", "&#x9;")
-    .replaceAll("\n", "&#xA;")
-    .replaceAll("\r", "&#xD;");
-
 const references = { amp: "&", apos: "'", gt: ">", lt: "<", quot: '"' };
 function attributeValue(raw) {
   return raw
@@ -166,21 +157,6 @@ function normalizeParseType(text, entry) {
   );
 }
 
-async function literalMarkup(parts, namespaces, canonicalizeLiteral) {
-  const declarations = [];
-  for (const [prefix, value] of namespaces) {
-    declarations.push(
-      (prefix ? " xmlns:" + prefix : " xmlns") +
-        '="' +
-        escapeAttribute(value) +
-        '"',
-    );
-  }
-  return canonicalizeLiteral(
-    "<literal" + declarations.join("") + ">" + parts.join("") + "</literal>",
-  );
-}
-
 function checkBytes(resource, limit, observed) {
   if (observed > limit) {
     throw new ResourceLimitError("The RDF/XML byte limit was exceeded", {
@@ -229,9 +205,7 @@ export async function* prepareRdfXmlStream({
   );
 
   const recordLiteral = (parts, frame) =>
-    literalMarkup(parts, frame.namespaces, canonicalizeLiteral).then(
-      noteLiteral,
-    );
+    canonicalizeLiteral(parts.join(""), frame.namespaces).then(noteLiteral);
 
   // Keep the provider's token stream beside its text when a token-aware
   // parser reads it; reuse an unchanged token object.

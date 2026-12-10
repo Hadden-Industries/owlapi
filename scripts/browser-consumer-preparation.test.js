@@ -106,6 +106,7 @@ async function withPreparation(run) {
     const fetches = [];
     const prepare = ({
       existingPin = REPLACEMENT_PIN,
+      includeExisting = true,
       includeNew = true,
       duringHydration,
       ...options
@@ -142,16 +143,18 @@ async function withPreparation(run) {
         },
         createGenerator: () => ({
           link: async () => ({
-            staticDeps: [EXISTING],
+            staticDeps: includeExisting ? [EXISTING] : [],
             dynamicDeps: includeNew ? [NEW] : [],
           }),
           getMap: () => ({
             imports: importsFor("./node_modules/owlapi/index.js"),
             integrity: {
-              [EXISTING]: existingPin,
+              ...(includeExisting ? { [EXISTING]: existingPin } : {}),
               ...(includeNew ? { [NEW]: NEW_PIN } : {}),
             },
-            scopes: { "./node_modules/owlapi/": { example: EXISTING } },
+            ...(includeExisting
+              ? { scopes: { "./node_modules/owlapi/": { example: EXISTING } } }
+              : {}),
           }),
         }),
         fetchImplementation: async (url, { redirect }) => {
@@ -521,6 +524,49 @@ describe("browser-consumer preparation and publication", () => {
         );
       },
     );
+  });
+
+  it("refreshes a reviewed map after the last provider leaves the browser graph", async () => {
+    await withPreparation(async (fixture) => {
+      const {
+        prepare,
+        reviewedMapPath,
+        approvalPath,
+        startingBytes,
+        fixtureDirectory,
+        runtimeDirectory,
+        manifestPath,
+        fetches,
+        read,
+      } = fixture;
+      writeFileSync(
+        approvalPath,
+        json({ startingMapSha256: sha256(startingBytes), replacements: [] }),
+      );
+      await prepare({
+        writeReviewedMap: true,
+        approvedProviderPinChangesPath: approvalPath,
+        includeExisting: false,
+        includeNew: false,
+      });
+
+      const expected = {
+        imports: importsFor("./package/owlapi/index.js"),
+        integrity: {},
+      };
+      expect(read(reviewedMapPath)).toEqual(expected);
+      expect(
+        read(join(runtimeDirectory, "reference-import-map.local.json")),
+      ).toEqual(expected);
+      expect(
+        read(join(fixtureDirectory, "provider-inventory.json")).modules,
+      ).toEqual([]);
+      expect(read(manifestPath).referenceImportMap).toMatchObject({
+        generatedSha256: sha256(json(expected)),
+        providerModuleCount: 0,
+      });
+      expect(fetches).toEqual([]);
+    });
   });
 
   it("writes staged evidence before atomic replacement and publishes the success manifest last", async () => {

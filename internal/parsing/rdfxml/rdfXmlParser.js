@@ -102,7 +102,8 @@ export class RdfXmlParser {
       open: (element, raw) => this.#open(element, raw),
       close: (element, raw) => this.#close(element, raw),
       text: (value, raw) => this.#text(value, raw),
-      other: (raw) => this.#literal?.parts.push(raw),
+      comment: (_value, raw) => this.#literal?.parts.push(raw),
+      instruction: (_target, _value, raw) => this.#literal?.parts.push(raw),
     });
   }
 

@@ -1,7 +1,10 @@
 import { isXmlName, isNcName, isXmlNmToken } from "../parsing/xml/xmlNames.js";
 import { languageTagKind } from "../parsing/languageTag.js";
-import { XmlParseError } from "../../io/errors.js";
-import { xmlParserAdapter } from "../parsing/xml/xmlParserAdapter.js";
+import { ResourceLimitError, XmlParseError } from "../../io/errors.js";
+import { OWLOntologyLoaderConfiguration } from "../../model/owlOntologyLoaderConfiguration.js";
+import { xmlProcessingPolicy } from "../parsing/xml/xmlProcessingPolicy.js";
+import { readXmlFragment } from "../parsing/xml/xmlTree.js";
+import { utf8Length } from "../utf8Length.js";
 import { isCanonicalXmlContent } from "./xmlLiteral.js";
 import {
   OWL_BUILT_IN_DATATYPES,
@@ -116,28 +119,48 @@ const validDateTime = (lexical, timezoneRequired) => {
   );
 };
 
+const defaultXmlConfiguration = new OWLOntologyLoaderConfiguration();
+
 const inspectXmlLiteral = async (lexical, configuration, budget) => {
   budget?.check(Math.ceil(lexical.length / 256));
+  // Preserve the lexical-space verdict for forbidden XML characters.
   if (!xmlCharacters(lexical)) return result(false);
+  const maxBytes =
+    configuration.maxExpandedXmlBytes ??
+    defaultXmlConfiguration.maxExpandedXmlBytes;
+  // A fragment skips DTD/entity preparation, so bound its source bytes here.
+  if (maxBytes !== Infinity) {
+    const observed = utf8Length(lexical);
+    if (observed > maxBytes)
+      throw new ResourceLimitError(
+        "The XML maxExpandedXmlBytes limit was exceeded",
+        { resource: "maxExpandedXmlBytes", limit: maxBytes, observed },
+      );
+  }
+  const { maxAttributesPerElement, maxXmlNameCodeUnits } =
+    xmlProcessingPolicy(configuration);
   try {
-    const document = await xmlParserAdapter.parseXml(
-      `<owlapi-fragment>${lexical}</owlapi-fragment>`,
-      configuration,
-    );
+    const nodes = readXmlFragment(lexical, {
+      maxAttributesPerElement,
+      maxXmlNameCodeUnits,
+      maxXmlNestingDepth:
+        configuration.maxXmlNestingDepth ??
+        defaultXmlConfiguration.maxXmlNestingDepth,
+      check: budget?.check,
+      checkDepth: budget?.depth,
+    });
     return result(
-      await isCanonicalXmlContent(document.documentElement, lexical, budget),
+      await isCanonicalXmlContent(nodes, lexical, budget),
       "XML_LITERAL_NOT_CANONICAL",
     );
   } catch (error) {
     if (!(error instanceof XmlParseError)) throw error;
-    if (error.message.startsWith("No XML parser implementation"))
-      return unverified("XML_VALIDATOR_UNAVAILABLE");
     return result(false, "XML_LITERAL_NOT_WELL_FORMED");
   }
 };
 
 /** Validate value-space membership without changing lexical form. Pure checks
- * return immediately; XML validation returns a promise for its native parser.
+ * return immediately; XML validation returns a promise for cooperative checking.
  */
 export const inspectLiteral = (literal, configuration = {}, budget) => {
   const { lexicalForm: lexical, language, datatype } = literal;

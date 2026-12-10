@@ -18,6 +18,12 @@ import {
 import { OWLOntologyLoaderConfiguration } from "../../../model/owlOntologyLoaderConfiguration.js";
 import { rdfDataFactory } from "../../rdfjs/environment.js";
 import { prepareXml } from "../xml/xmlEntityPolicy.js";
+import {
+  XmlReadError,
+  xmlParseErrorFromReader,
+} from "../xml/xmlDiagnostics.js";
+import { readXmlFragment } from "../xml/xmlTree.js";
+import { xmlProcessingPolicy } from "../xml/xmlProcessingPolicy.js";
 import { xmlParserAdapter } from "../xml/xmlParserAdapter.js";
 import { recordSourceStatementCount } from "../../rdfjs/sourceStatementCount.js";
 import {
@@ -70,19 +76,16 @@ const isNamespaceAttribute = (attribute) =>
   attribute.name === "xmlns" ||
   attribute.prefix === "xmlns";
 
-const namespacePrefix = (node) => node.prefix || "";
-
 const visibleNamespaces = (element, renderedNamespaces) => {
   const visible = new Map();
-  const elementPrefix = namespacePrefix(element);
+  const elementPrefix = element.prefix;
   if (elementPrefix !== "xml") {
-    visible.set(elementPrefix, element.namespaceURI || "");
+    visible.set(elementPrefix, element.uri);
   }
 
-  for (const attribute of xmlAttributes(element)) {
-    const prefix = namespacePrefix(attribute);
-    if (!isNamespaceAttribute(attribute) && prefix && prefix !== "xml") {
-      visible.set(prefix, attribute.namespaceURI || "");
+  for (const { prefix, uri } of element.attributes) {
+    if (prefix && prefix !== "xml") {
+      visible.set(prefix, uri);
     }
   }
 
@@ -95,88 +98,129 @@ const visibleNamespaces = (element, renderedNamespaces) => {
 };
 
 const canonicalAttributes = (element) =>
-  xmlAttributes(element)
-    .filter((attribute) => !isNamespaceAttribute(attribute))
-    .sort((left, right) => {
-      const namespaceOrder = compareCodePoints(
-        left.namespaceURI || "",
-        right.namespaceURI || "",
-      );
-      return (
-        namespaceOrder ||
-        compareCodePoints(
-          left.localName || left.name,
-          right.localName || right.name,
-        )
-      );
-    });
+  [...element.attributes].sort((left, right) => {
+    const namespaceOrder = compareCodePoints(left.uri, right.uri);
+    return namespaceOrder || compareCodePoints(left.local, right.local);
+  });
 
-export function canonicalizeRdfXmlLiteral(element) {
+/** Write the RDF/XML literal lexical form from one fragment's events. */
+function rdfXmlLiteralWriter() {
   const renderedNamespaces = new Map();
-  const frames = [{ next: element.firstChild }];
   let output = "";
-  while (frames.length) {
-    const frame = frames.at(-1);
+  return {
+    open(element) {
+      const changed = [];
+      output += `<${element.name}`;
+      for (const [prefix, uri] of visibleNamespaces(
+        element,
+        renderedNamespaces,
+      )) {
+        changed.push([prefix, renderedNamespaces.get(prefix)]);
+        renderedNamespaces.set(prefix, uri);
+        output += prefix
+          ? ` xmlns:${prefix}="${escapeCanonicalAttribute(uri)}"`
+          : ` xmlns="${escapeCanonicalAttribute(uri)}"`;
+      }
+      for (const { name, value } of canonicalAttributes(element)) {
+        output += ` ${name}="${escapeCanonicalAttribute(value)}"`;
+      }
+      output += ">";
+      return changed;
+    },
+    close(name, changed) {
+      output += `</${name}>`;
+      // Restore bindings on exit so a rebinding cannot leak into a sibling.
+      for (const [prefix, previous] of changed) {
+        if (previous === undefined) renderedNamespaces.delete(prefix);
+        else renderedNamespaces.set(prefix, previous);
+      }
+    },
+    text(data) {
+      output += escapeCanonicalText(data);
+    },
+    comment(data) {
+      output += `<!--${data}-->`;
+    },
+    instruction(target, data) {
+      output += `<?${target}${data ? ` ${data}` : ""}?>`;
+    },
+    finish() {
+      return output.normalize("NFC");
+    },
+  };
+}
+
+/** Canonicalize a balanced RDF/XML literal fragment without recursive walks. */
+export function canonicalizeRdfXmlLiteral(children) {
+  const writer = rdfXmlLiteralWriter();
+  const stack = [{ children, index: 0 }];
+  while (stack.length) {
+    const frame = stack.at(-1);
+    const node = frame.children[frame.index++];
+    if (!node) {
+      stack.pop();
+      if (frame.name !== undefined) writer.close(frame.name, frame.changed);
+    } else if (node.kind === "element") {
+      stack.push({
+        children: node.children,
+        index: 0,
+        name: node.name,
+        changed: writer.open(node),
+      });
+    } else if (node.kind === "instruction") {
+      writer.instruction(node.target, node.data);
+    } else if (node.kind === "comment") {
+      writer.comment(node.data);
+    } else {
+      writer.text(node.data);
+    }
+  }
+  return writer.finish();
+}
+
+/** Use the shared literal writer while string metadata still comes from a DOM. */
+function canonicalizeDomRdfXmlLiteral(element) {
+  const writer = rdfXmlLiteralWriter();
+  const stack = [{ next: element.firstChild }];
+  while (stack.length) {
+    const frame = stack.at(-1);
     const node = frame.next;
     if (!node) {
-      frames.pop();
-      if (frame.name !== undefined) {
-        output += `</${frame.name}>`;
-        // Restore only the bindings changed on entry. Siblings see the same
-        // rendered namespaces as their parent even if an earlier child rebound one.
-        for (const [prefix, previous] of frame.changedNamespaces) {
-          if (previous === undefined) renderedNamespaces.delete(prefix);
-          else renderedNamespaces.set(prefix, previous);
-        }
-      }
+      stack.pop();
+      if (frame.name !== undefined) writer.close(frame.name, frame.changed);
       continue;
     }
     frame.next = node.nextSibling;
-    switch (node.nodeType) {
-      case ELEMENT_NODE: {
-        const changedNamespaces = [];
-        output += `<${node.nodeName}`;
-        for (const [prefix, namespaceURI] of visibleNamespaces(
-          node,
-          renderedNamespaces,
-        )) {
-          changedNamespaces.push([prefix, renderedNamespaces.get(prefix)]);
-          renderedNamespaces.set(prefix, namespaceURI);
-          output += prefix
-            ? ` xmlns:${prefix}="${escapeCanonicalAttribute(namespaceURI)}"`
-            : ` xmlns="${escapeCanonicalAttribute(namespaceURI)}"`;
-        }
-        for (const attribute of canonicalAttributes(node)) {
-          output += ` ${attribute.name}="${escapeCanonicalAttribute(
-            attribute.value,
-          )}"`;
-        }
-        output += ">";
-        frames.push({
-          next: node.firstChild,
-          name: node.nodeName,
-          changedNamespaces,
-        });
-        break;
-      }
-      case TEXT_NODE:
-      case CDATA_SECTION_NODE:
-        output += escapeCanonicalText(node.data ?? node.nodeValue ?? "");
-        break;
-      case PROCESSING_INSTRUCTION_NODE: {
-        const data = node.data || "";
-        output += `<?${node.target || node.nodeName}${data ? ` ${data}` : ""}?>`;
-        break;
-      }
-      case COMMENT_NODE:
-        output += `<!--${node.data ?? node.nodeValue ?? ""}-->`;
-        break;
-      case DOCUMENT_FRAGMENT_NODE:
-        frames.push({ next: node.firstChild });
-        break;
+    if (node.nodeType === ELEMENT_NODE) {
+      const changed = writer.open({
+        name: node.nodeName,
+        prefix: node.prefix ?? "",
+        uri: node.namespaceURI ?? "",
+        attributes: xmlAttributes(node)
+          .filter((attribute) => !isNamespaceAttribute(attribute))
+          .map(({ name, prefix, namespaceURI, localName, value }) => ({
+            name,
+            prefix: prefix ?? "",
+            uri: namespaceURI ?? "",
+            local: localName || name,
+            value,
+          })),
+      });
+      stack.push({ next: node.firstChild, name: node.nodeName, changed });
+    } else if (
+      node.nodeType === TEXT_NODE ||
+      node.nodeType === CDATA_SECTION_NODE
+    ) {
+      writer.text(node.data ?? node.nodeValue ?? "");
+    } else if (node.nodeType === COMMENT_NODE) {
+      writer.comment(node.data ?? node.nodeValue ?? "");
+    } else if (node.nodeType === PROCESSING_INSTRUCTION_NODE) {
+      writer.instruction(node.target || node.nodeName, node.data || "");
+    } else if (node.nodeType === DOCUMENT_FRAGMENT_NODE) {
+      stack.push({ next: node.firstChild });
     }
   }
-  return output.normalize("NFC");
+  return writer.finish();
 }
 
 const attributeNS = (element, namespaceURI, localName) =>
@@ -244,7 +288,7 @@ const classifyXmlLiterals = (
   const parseType = attributeNS(element, RDF_NAMESPACE, "parseType")?.value;
   if (parseType !== undefined && !RDF_NON_LITERAL_PARSE_TYPES.has(parseType)) {
     classifications.push({
-      canonicalValue: canonicalizeRdfXmlLiteral(element),
+      canonicalValue: canonicalizeDomRdfXmlLiteral(element),
       kind: "PARSE_TYPE_LITERAL",
     });
     for (const child of childNodes(element)) {
@@ -923,6 +967,8 @@ const parserLocation = (message) => {
 };
 
 const normalizeParserFailure = async (cause, text, configuration) => {
+  if (cause instanceof XmlReadError)
+    return xmlParseErrorFromReader(cause, configuration.sourceLocations);
   if (
     cause?.code ||
     cause?.name === "AbortError" ||
@@ -1222,15 +1268,15 @@ export class RdfXmlSyntaxAdapter {
             execution,
             metadata: identity,
             noteLiteral: (value) => classifications.push(value),
-            canonicalizeLiteral: async (fragment) =>
+            canonicalizeLiteral: async (fragment, initialNamespaces) =>
               canonicalizeRdfXmlLiteral(
-                (
-                  await xmlParserAdapter.parsePreparedXml(
-                    fragment,
-                    normalizedConfiguration,
-                    { syntheticRoot: true },
-                  )
-                ).documentElement,
+                readXmlFragment(fragment, {
+                  ...xmlProcessingPolicy(normalizedConfiguration),
+                  initialNamespaces,
+                  maxXmlNestingDepth:
+                    normalizedConfiguration.maxXmlNestingDepth,
+                  sourceLocations: normalizedConfiguration.sourceLocations,
+                }),
               ),
           })
         : chunksOf(normalizedText, this.#chunkSize);

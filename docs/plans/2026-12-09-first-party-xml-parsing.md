@@ -168,7 +168,7 @@ The parent plan's REQ-004/AC-004 (ontology and resource correctness), REQ-005/AC
 - Notices and restrictions: none new; the gap is project-original code and adapts no third-party text.
 - Status: research partial, with the repository capability inspected and registry identities and declared licences checked.
   The external candidates' fit claims are not verified here, and no decision rests on them: they are not adopted because they would duplicate the existing in-repository capability, as REU-01 and DRY-01 allow.
-  Owner decisions Q6, Q8 and Q9 are recorded; plan acceptance and SLICE-025 verification remain pending.
+  The owner accepted this plan with Q6, Q8 and Q9. See the SLICE-025 findings for the selected reader's observed fit and the remaining production checks.
 - Refresh trigger: SLICE-025 finds a specification-valid input class that the reader cannot accept without being rewritten, a security finding in the reader, or a requirement for an XML feature outside its scope.
 
 ## Decisions
@@ -275,13 +275,13 @@ Proof: the recorded corpus, scripts and raw results let a reviewer replay every 
 
 #### SLICE-025 findings
 
-The pinned product revision was `0af5179eaf31bcf339503dbf50aa5f381c6e3cb2`. The maintained RDF/XML graph expectations passed on all 166 W3C cases, each loaded from a string and a 29-byte stream. Node comparisons covered 823 distinct writer outputs (781 OWL/XML and 667 RDF/XML saves before content deduplication) and all three checked-in OWL/XML documents. The saved documents and pinned OWL/XML documents agreed with xmldom on acceptance and the comparable tree structure. The two W3C character-model fixtures with unequal event digests contain CRLF inside comments. Their graph results agree. Normalizing CR and CRLF in comment data follows XML 1.0 §2.11.
+The pinned product revision was `0af5179eaf31bcf339503dbf50aa5f381c6e3cb2`. All 126 positive W3C RDF/XML cases matched their expected graphs. The 40 negative cases produced their expected syntax refusals. Each ran from a string and a 29-byte stream. Node comparisons covered 823 distinct writer outputs (781 OWL/XML and 667 RDF/XML saves before content deduplication) and all three checked-in OWL/XML documents. The saved documents and pinned OWL/XML documents agreed with xmldom on acceptance and the comparable tree structure. The two W3C character-model fixtures with unequal event digests contain CRLF inside comments. Their graph results agree. Normalizing CR and CRLF in comment data follows XML 1.0 §2.11.
 
 The initial browser matrix covered 123 inputs across xmldom 0.9.12, Chromium 159, Firefox 159, WebKit 27.2 and the reader. Among those inputs, 45 differed in whole-string acceptance and five differed in the comparable structure among accepting providers. The three pinned OWL/XML documents agreed in every provider and every tested chunk schedule. The extended browser run covered 992 prepared inputs, comprising the 823 distinct writer outputs, 166 W3C cases and three pinned OWL/XML documents. All three native engines and xmldom agreed on acceptance and the comparable tree structure across that corpus.
 
 | Class | Disposition for the reader | Authority |
 | ----- | -------------------------- | --------- |
-| Tag balance, occurrence of the root and malformed empty tags | Require matching qualified names, exact empty-tag syntax, one document root and XML whitespace outside the root. | [XML 1.0 §§2.1, 2.8 and 3.1](https://www.w3.org/TR/REC-xml/#sec-starttags) |
+| Tag balance, occurrence of the root and malformed empty tags | Require matching qualified names, exact empty-tag syntax and one document root. `Misc` permits XML whitespace, comments and processing instructions before and after the root. | [XML 1.0 §§2.1, 2.8 and 3.1](https://www.w3.org/TR/REC-xml/#sec-starttags) |
 | Namespaces and names | Require QName and NCName syntax, legal declarations and unique expanded attribute names. Reject an empty suffix after `xmlns:` and retain the Fifth Edition name ranges. | [Namespaces in XML §§3–7](https://www.w3.org/TR/xml-names/#ns-decl), [XML 1.0 §2.3](https://www.w3.org/TR/REC-xml/#sec-common-syn) |
 | Markup whitespace and character data | Use XML `S` in markup, enforce `Char` and preserve supplementary characters at chunk boundaries. Preserve U+0085 and U+2028 in content. | [XML 1.0 §§2.2–2.4 and 2.11](https://www.w3.org/TR/REC-xml/#charsets) |
 | References and character data terminators | Resolve only defined references, preserve the existing entity preparation and reject a literal `]]>` in character data. | [XML 1.0 §§2.4 and 4.1](https://www.w3.org/TR/REC-xml/#sec-references) |
@@ -291,7 +291,9 @@ The initial browser matrix covered 123 inputs across xmldom 0.9.12, Chromium 159
 
 With the released Java OWLAPI 5.5.1 distribution and the repository's Temurin 25.0.5.1+2 reference runtime, a malformed OWL/XML root failed after the import had loaded, removed the root and retained the child ontology. Malformation before the import left neither ontology. `XMLWriterImpl` rejected 201 attributes, a 1,001-code-unit name component and depth 101, including namespace attributes and self-closing leaf elements in the counts. Storage wrapped the SAX parser failure. Java 17 uses different JAXP defaults. It reproduced these outcomes with the same limits configured for the test process. Q9 uses the repository's reference runtime thresholds.
 
-The prototype built one subtree at a time against the unchanged OWL/XML grammar on Node 26.14.0. Each row used eight alternating fresh-process pairs, with two warm-ups and three timed loads per process. Functional Syntax re-save digests matched. The interval is a paired bootstrap interval. Heap figures come from the highest sampled JS heap at load completion. OS figures come from the process peak working set. Both are diagnostic and the final candidate needs its own measurements.
+The released Java writer's Xerces also rejected the generated XML 1.0 element named U+10400. It admitted the same name under an XML 1.1 declaration. DEC-032 uses the Fifth Edition grammar in both profiles. Java-profile storage admits that XML 1.0 name and applies the Java 1,000-code-unit limit to it. This difference from the Java oracle is confined to the generated discovery input.
+
+The prototype built one subtree at a time against the unchanged OWL/XML grammar on Node 26.14.0 with `parsingMode: "compatible"` in both profiles. Each row used eight alternating fresh-process pairs, with two warm-ups and three timed loads per process. Functional Syntax re-save digests matched. The paired bootstrap intervals describe an optimistic pilot. The prototype skips the base's post-parse attribute, name and depth validation and does not yet enforce equivalent checks inline. Heap figures are samples at load completion. In-load peak JS heap remains outstanding for the validating path. OS figures come from the process peak working set. SLICE-027 must measure the validating implementation before claiming a performance result.
 
 | OWL/XML input | Profile | Base median (ms) | Prototype/base time (95% interval) | Heap at load completion ratio | Peak working set ratio |
 | ------------- | ------- | ---------------- | ---------------------------------- | ----------------------------- | ---------------------- |
@@ -302,9 +304,11 @@ The prototype built one subtree at a time against the unchanged OWL/XML grammar 
 | 20,000 declarations | Normative | 144.62 | 0.584 (0.552–0.615) | 0.290 | 0.484 |
 | 20,000 declarations | Java | 144.56 | 0.636 (0.591–0.667) | 0.299 | 0.473 |
 
-The baseline median for 1,200 RDF/XML `parseType="Literal"` properties was 36.89 ms under the normative profile and 36.31 ms under the Java profile. The initial browser graph measured 777,397 minified and 224,806 gzip bytes, with xmldom in the entry chunk.
+The baseline median for 1,200 RDF/XML `parseType="Literal"` properties was 36.89 ms under the normative profile and 36.31 ms under the Java profile, both with `parsingMode: "compatible"`. The initial browser graph measured 777,397 minified and 224,806 gzip bytes, with xmldom in the entry chunk. The discovery measured the whole initial graph. The isolated cost of the base's exact xmldom import was unmeasured.
 
-Proceed with the reader repairs, literal migration and bounded OWL/XML subtrees. Observed acceptance differences affect generated fixtures. The measured corpus differences leave the ontology outcomes unchanged, so the discovery does not trigger Q7. The local replay evidence is retained in `owlapi-evidence/first-party-xml-01a25f3e` under the Codex home, in `browser`, `corpus`, `java` and `timing`. Final per-consumer differentials and release gates remain due in their slices.
+A separate fragment comparison ran against the repaired reader, archived xmldom and all three browser engines. All 26 fragments matched in acceptance and structure. These include 12 original RDF/XML literal fragments with inherited namespace bindings, their 12 canonical lexical values, and two decoded OWL/XML datatype values. Six literal occurrences came from the pinned W3C OWL 2 premises. The resulting canonical values, profile checks and Java storage verdicts matched the base. The two W3C RDF/XML negative cases remained negative at the enclosing RDF syntax boundary.
+
+The measured corpus differences leave ontology outcomes unchanged, so the discovery does not trigger Q7. Replay sources, content-addressed payloads and original observations are in the retained `slice-025-0af5179e-replay-v1.tar.gz` bundle under `owlapi-evidence/first-party-xml-01a25f3e` in the Codex home. Its SHA-256 is `b140d6cd76211f6dbc05601cb17d36746e3e3b81ce4a0b56bdeb311e67bcbe07`. The bundle preserves the original observations even when replay writes new output. Final per-consumer differentials and release gates remain due in their slices.
 
 ### SLICE-026 — XML literals on the first-party reader
 
@@ -330,6 +334,14 @@ Proof:
 - Browser cost: xmldom leaves the entry chunk; record the initial graph's size.
 
 Release: xmldom remains a lazy runtime import for documents until SLICE-028.
+
+#### SLICE-026 results
+
+The reader, RDF/XML and storage run passed 565 tests across 22 suites. The profile run passed 315 tests across eight suites. Archived and first-party results matched for the extracted literal values. The released browser fixture passed the three maintained consumer tests in Chromium, Firefox and WebKit. Each engine covered the bundled consumer, native import maps and the dedicated worker.
+
+The public-entry graph now measures 702,962 minified and 198,243 gzip bytes. xmldom sits in an 84,800-byte minified lazy chunk (30,188 gzip bytes) outside the initial graph. This is the size of that chunk, which includes the module wrapper.
+
+The browser-facing part of Q8 landed in this slice. Removing the static storage import eliminated the reference import map's last provider pin because the existing map rule already excludes the lazy Node adapter edge. The browser evidence validator and the regression tests accept the resulting zero-provider graph. The package still declares xmldom for the standalone document paths.
 
 ### SLICE-027 — OWL/XML on the first-party reader
 
@@ -408,7 +420,7 @@ Release: the package has no runtime dependencies.
 - SLICE-025 comes first; SLICE-026 follows, because the tree and frame extensions land with their first consumer.
 - SLICE-027 and SLICE-028 change disjoint consumers and may run in parallel after SLICE-026, but only if neither changes the reader's or the tree's contract; otherwise SLICE-027 goes first, because it makes the larger demands on the tree.
 - SLICE-029 needs SLICE-026 to SLICE-028.
-- With Q6, Q8 and Q9 decided, once the owner accepts this plan, SLICE-025 proceeds first and conditional Q7 is raised only if SLICE-025 finds a real document whose outcome would change.
+- The accepted Q6, Q8 and Q9 decisions apply from the discovery checkpoint. Conditional Q7 applies if a real document's outcome changes.
 
 ## Data, compatibility and interruption
 

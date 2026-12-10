@@ -1,5 +1,6 @@
 import { XmlParseError } from "../../../io/errors.js";
 import { utf8Length } from "../../utf8Length.js";
+import { XmlPosition } from "./xmlDiagnostics.js";
 
 const tagMarkers = /[>"']/gu;
 const doctypeMarkers = /[[\]>"']/gu;
@@ -55,6 +56,7 @@ export class XmlChunkTokens {
   #prefix = "";
   #markup;
   #longestEntityName;
+  #position = new XmlPosition();
 
   setEntityNameLimit(longestEntityName) {
     this.#longestEntityName = longestEntityName;
@@ -93,7 +95,11 @@ export class XmlChunkTokens {
           }
           this.#prefix = text.slice(end);
         }
-        if (end > offset) yield { kind: "text", text: text.slice(offset, end) };
+        if (end > offset) {
+          const value = text.slice(offset, end);
+          this.#position.advance(value);
+          yield { kind: "text", text: value };
+        }
         offset = end;
         if (markup < 0) break;
         continue;
@@ -159,10 +165,19 @@ export class XmlChunkTokens {
         markup = state.parts.join("");
       }
       this.#markup = undefined;
+      this.#position.advance(markup);
       yield { kind: state.kind, text: markup };
       offset = end;
     }
-    if (final && this.#markup)
-      throw new XmlParseError("The XML markup is not terminated");
+    if (final && this.#markup) {
+      const { line, column, offset } = this.#position;
+      const parserMessage = "The XML markup is not terminated";
+      throw new XmlParseError(`${line}:${column}: ${parserMessage}`, {
+        parserMessage,
+        line,
+        column,
+        offset,
+      });
+    }
   }
 }

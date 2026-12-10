@@ -1,425 +1,565 @@
+import { ResourceLimitError } from "../../../io/errors.js";
+import { XMLNS_NAMESPACE, XML_NAMESPACE } from "../../rdfjs/vocabulary.js";
 import { XmlChunkTokens } from "./xmlChunkTokens.js";
+import {
+  XmlPosition,
+  XmlReadError,
+  xmlParseErrorFromReader,
+} from "./xmlDiagnostics.js";
 import { isNcName } from "./xmlNames.js";
 
-export const XML_NAMESPACE = "http://www.w3.org/XML/1998/namespace";
-const XMLNS_NAMESPACE = "http://www.w3.org/2000/xmlns/";
+export { XML_NAMESPACE };
 
 // The code points that the Char production of XML 1.0, section 2.2, excludes.
 // With the u flag only an unpaired surrogate matches the surrogate range.
 const invalidCharacter =
   // eslint-disable-next-line no-control-regex -- XML forbids these control characters.
   /[\x00-\x08\x0B\x0C\x0E-\x1F\u{D800}-\u{DFFF}\u{FFFE}\u{FFFF}]/u;
-const openTagName = /^<([^\s/>]+)/u;
-const attribute = /\s+([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/uy;
-const openTagEnd = /\s*(\/?)>/uy;
-const closeTag = /^<\/([^\s>]+)\s*>$/u;
+const openTagName = /^<([^ \t\r\n/>]+)/u;
+const attributeName = /[ \t\r\n]+([^ \t\r\n=/>]+)/uy;
+const attributeValue = /[ \t\r\n]*=[ \t\r\n]*(?:"([^"]*)"|'([^']*)')/uy;
+const openTagEnd = /[ \t\r\n]*(\/?)>/uy;
+const closeTag = /^<\/([^ \t\r\n>]+)[ \t\r\n]*>$/u;
 const nonWhitespace = /[^ \t\r\n]/u;
-const reference = /&(?:#x([0-9A-Fa-f]+)|#([0-9]+)|([^\s&;<]*))(;?)/gu;
-const instructionTarget = /^<\?([^\s?]+)/u;
+const referenceBoundary = /[;&<> \t\r\n]/u;
+const reference = /&(?:#x([0-9A-Fa-f]+)|#([0-9]+)|([^ \t\r\n&;<>]*))(;?)/gu;
+const instructionTarget = /^<\?([^ \t\r\n?]+)/u;
 const xmlDeclaration =
-  /^<\?xml\s+version\s*=\s*(["'])1\.[0-9]+\1(?:\s+encoding\s*=\s*(["'])[A-Za-z][A-Za-z0-9._-]*\2)?(?:\s+standalone\s*=\s*(["'])(?:yes|no)\3)?\s*\?>$/u;
-const predefined = { amp: "&", apos: "'", gt: ">", lt: "<", quot: '"' };
-const initialNamespaces = new Map([["xml", XML_NAMESPACE]]);
+  /^<\?xml[ \t\r\n]+version[ \t\r\n]*=[ \t\r\n]*(["'])1\.[0-9]+\1(?:[ \t\r\n]+encoding[ \t\r\n]*=[ \t\r\n]*(["'])[A-Za-z][A-Za-z0-9._-]*\2)?(?:[ \t\r\n]+standalone[ \t\r\n]*=[ \t\r\n]*(["'])(?:yes|no)\3)?[ \t\r\n]*\?>$/u;
+const xmlSpaceStart = /^[ \t\r\n]+/u;
+const predefined = new Map([
+  ["amp", "&"],
+  ["apos", "'"],
+  ["gt", ">"],
+  ["lt", "<"],
+  ["quot", '"'],
+]);
+const empty = Object.freeze([]);
+const cachedNamesPerKind = 2048;
+const cachedNameCodeUnits = 512;
 
-class XmlSyntaxProblem extends Error {}
+const normalizeText = (value) =>
+  value.includes("\r") ? value.replace(/\r\n?/gu, "\n") : value;
+const normalizeAttribute = (value) => value.replace(/\r\n|[\t\n\r]/gu, " ");
 
 /**
  * Read a namespace-aware XML 1.0 event stream from text chunks, checking
  * well-formedness. Documents arrive after entity preparation, so only the
- * predefined entities and character references remain. Errors carry a
- * "line:column:" prefix, the form the RDF/XML adapter reports as an XML fault.
+ * predefined entities and character references remain. Fragment mode accepts
+ * balanced content with optional inherited namespace bindings. Reader faults
+ * carry a UTF-16 offset and one-based line and column.
  */
 export class XmlEventReader {
   #tokens = new XmlChunkTokens();
   #handler;
-  #names = new Map();
-  #scopes = new WeakMap();
+  #fragment;
+  #stripBom;
+  #inputStarted = false;
+  #limits;
+  #check;
+  #checkDepth;
+  #bindings;
+  #elements = new Map();
+  #attributes = new Map();
   #stack = [];
   #rootSeen = false;
   #rootClosed = false;
-  #pendingText = "";
+  #pending;
   #textTail = "";
   #started = false;
-  #line = 1;
-  #column = 1;
+  #position = new XmlPosition();
 
-  constructor(handler) {
+  constructor(
+    handler = {},
+    {
+      fragment = false,
+      initialNamespaces,
+      stripBom = true,
+      maxXmlNestingDepth = Infinity,
+      maxAttributesPerElement = Infinity,
+      maxXmlNameCodeUnits = Infinity,
+      check,
+      checkDepth,
+    } = {},
+  ) {
     this.#handler = handler;
+    this.#fragment = fragment;
+    this.#stripBom = stripBom && !fragment;
+    this.#limits = {
+      maxXmlNestingDepth,
+      maxAttributesPerElement,
+      maxXmlNameCodeUnits,
+    };
+    this.#check = check;
+    this.#checkDepth = checkDepth;
+    this.#bindings = new Map(initialNamespaces);
+    this.#bindings.set("xml", XML_NAMESPACE);
   }
 
+  /** Read a text chunk. A document may start with one encoding signature. */
   write(chunk) {
-    for (const token of this.#tokens.read(chunk, false)) this.#token(token);
+    if (!this.#inputStarted && chunk.length) {
+      this.#inputStarted = true;
+      if (this.#stripBom && chunk.charCodeAt(0) === 0xfeff)
+        chunk = chunk.slice(1);
+    }
+    this.writeTokens(this.#tokens.read(chunk));
   }
 
-  /** Read tokens that a caller already split with XmlChunkTokens. */
+  /** Read tokens from a caller that owns tokenization and BOM handling. */
   writeTokens(tokens) {
-    for (const token of tokens) this.#token(token);
+    for (const token of tokens) this.writeToken(token);
   }
 
-  /** The line and column where the current token starts, both from 1. */
+  /** Location of the next event's token or the event being dispatched. */
   position() {
-    return { line: this.#line, column: this.#column };
+    const { line, column, offset } = this.#position;
+    return { line, column, offset };
   }
 
+  /** Complete the document or fragment and check any remaining lexical state. */
   end() {
-    for (const token of this.#tokens.read("", true)) this.#token(token);
-    if (this.#pendingText) {
-      try {
-        this.#flushPendingText();
-      } catch (error) {
-        if (error instanceof XmlSyntaxProblem) this.#fail(error.message);
-        throw error;
-      }
-    }
-    if (!this.#rootSeen) this.#fail("The XML document has no root element");
-    if (this.#stack.length) this.#fail("The XML element is not closed");
+    this.#flushPending();
+    this.writeTokens(this.#tokens.read("", true));
+    if (!this.#fragment && !this.#rootSeen)
+      this.#fail("The XML document has no root element");
+    const unclosed = this.#stack.at(-1)?.frame;
+    if (unclosed)
+      this.#fail("The XML element is not closed", unclosed, {
+        observedElement: unclosed.name,
+      });
   }
 
-  #fail(message) {
-    throw new Error(`${this.#line}:${this.#column}: ${message}`);
+  #fail(message, position = this.#position, details) {
+    throw new XmlReadError(message, position, details);
   }
 
-  #advance(text) {
-    let index = text.indexOf("\n");
-    if (index < 0) {
-      this.#column += text.length;
-      return;
-    }
-    let last = index;
-    while (index >= 0) {
-      this.#line += 1;
-      last = index;
-      index = text.indexOf("\n", index + 1);
-    }
-    this.#column = text.length - last;
+  #limit(resource, observed, message) {
+    const limit = this.#limits[resource];
+    if (observed > limit)
+      throw new ResourceLimitError(message, {
+        resource,
+        limit,
+        observed,
+        ...this.position(),
+      });
   }
 
-  #token(token) {
-    try {
-      this.#dispatch(token);
-    } catch (error) {
-      if (error instanceof XmlSyntaxProblem) this.#fail(error.message);
-      throw error;
-    }
-    this.#started = true;
-    this.#advance(token.text);
-  }
-
-  #dispatch({ kind, text }) {
+  /** Advance through one prepared token and synchronously deliver its events. */
+  writeToken({ kind, text }) {
+    this.#check?.(Math.max(1, Math.ceil(text.length / 256)));
     if (kind !== "text") {
-      if (this.#pendingText) this.#flushPendingText();
+      this.#flushPending();
       this.#textTail = "";
     }
     switch (kind) {
       case "open":
-        return this.#open(text);
+        this.#open(text);
+        break;
       case "close":
-        return this.#close(text);
+        this.#close(text);
+        break;
       case "text":
-        return this.#text(text);
+        this.#text(text);
+        break;
       case "cdata":
-        return this.#cdata(text);
+        this.#cdata(text);
+        break;
       case "comment":
-        return this.#comment(text);
+        this.#comment(text);
+        break;
       case "instruction":
-        return this.#instruction(text);
+        this.#instruction(text);
+        break;
       default:
-        throw new XmlSyntaxProblem(
+        this.#fail(
           kind === "doctype"
-            ? "A DOCTYPE must be removed by XML preparation"
+            ? "DOCTYPE is not allowed in prepared XML content"
             : "Unsupported XML markup declaration",
         );
     }
+    this.#started = true;
+    this.#position.advance(text);
   }
 
-  #scope(namespaces) {
-    let scope = this.#scopes.get(namespaces);
-    if (scope === undefined) {
-      scope = { elements: new Map(), attributes: new Map() };
-      this.#scopes.set(namespaces, scope);
-    }
-    return scope;
-  }
-
-  #qualifiedName(name) {
-    let parts = this.#names.get(name);
-    if (parts) return parts;
+  #name(name, cache) {
+    const cached = cache.get(name);
+    if (cached) return cached;
     const separator = name.indexOf(":");
+    this.#limit(
+      "maxXmlNameCodeUnits",
+      Math.max(separator, name.length - separator - 1),
+      "The XML name length limit was exceeded",
+    );
     const prefix = separator < 0 ? "" : name.slice(0, separator);
     const local = separator < 0 ? name : name.slice(separator + 1);
     if (!isNcName(local) || (separator >= 0 && !isNcName(prefix)))
-      throw new XmlSyntaxProblem(`Invalid XML name: ${name}`);
-    parts = { prefix, local };
-    this.#names.set(name, parts);
-    return parts;
+      this.#fail(`Invalid XML name: ${name}`);
+    return { prefix, local };
   }
 
-  #open(text) {
-    if (this.#rootClosed)
-      throw new XmlSyntaxProblem(
-        "An XML document cannot contain more than one root element",
-      );
-    const nameMatch = openTagName.exec(text);
-    if (!nameMatch) throw new XmlSyntaxProblem("The XML start tag has no name");
-    const name = nameMatch[1];
-    const declared = [];
+  #resolve(name, parts, cache, isAttribute) {
+    const { prefix, local } = parts;
+    const uri = prefix
+      ? this.#bindings.get(prefix)
+      : isAttribute
+        ? ""
+        : (this.#bindings.get("") ?? "");
+    if (uri === undefined || (prefix && !uri))
+      this.#fail(`Unbound namespace prefix: ${prefix}`);
+    if (parts.uri === uri) return parts;
+    const resolved = { prefix, local, uri, iri: uri + local, term: undefined };
+    // RDF/XML memoizes common terms here. Resolve the URI against the active
+    // scope on every use, and cap the number and weight of retained names.
+    if (name.length + uri.length <= cachedNameCodeUnits) {
+      if (cache.size === cachedNamesPerKind && !cache.has(name)) cache.clear();
+      cache.set(name, resolved);
+    }
+    return resolved;
+  }
+
+  #scanAttributes(text, name) {
     const raw = [];
-    // A failed sticky match resets lastIndex, so keep the last match's end.
+    let seen;
     let position = name.length + 1;
-    attribute.lastIndex = position;
-    for (
-      let match = attribute.exec(text);
-      match;
-      match = attribute.exec(text)
-    ) {
-      raw.push(match[1], match[2] ?? match[3]);
-      position = attribute.lastIndex;
+    for (;;) {
+      attributeName.lastIndex = position;
+      const match = attributeName.exec(text);
+      if (!match) break;
+      this.#check?.(1);
+      const name = match[1];
+      this.#limit(
+        "maxAttributesPerElement",
+        raw.length + 1,
+        "The XML attribute count limit was exceeded",
+      );
+      const parts = this.#name(name, this.#attributes);
+      if (raw.length === 1) seen = new Set([raw[0].name]);
+      if (seen?.has(name)) this.#fail(`Duplicate attribute: ${name}`);
+      seen?.add(name);
+      attributeValue.lastIndex = attributeName.lastIndex;
+      const value = attributeValue.exec(text);
+      if (!value) this.#fail(`Malformed attribute: ${name}`);
+      const lexical = value[1] ?? value[2];
+      const start = attributeValue.lastIndex - lexical.length - 1;
+      raw.push({
+        name,
+        parts,
+        value: this.#attributeValue(lexical, text, start),
+      });
+      position = attributeValue.lastIndex;
     }
     openTagEnd.lastIndex = position;
     const end = openTagEnd.exec(text);
     if (!end || openTagEnd.lastIndex !== text.length)
-      throw new XmlSyntaxProblem(`Malformed start tag: ${name}`);
-    const selfClosing = end[1] === "/";
-
-    const parent = this.#stack.at(-1);
-    let namespaces = parent ? parent.namespaces : initialNamespaces;
-    for (let index = 0; index < raw.length; index += 2) {
-      const attributeName = raw[index];
-      if (attributeName !== "xmlns" && !attributeName.startsWith("xmlns:"))
-        continue;
-      const value = this.#attributeValue(raw[index + 1]);
-      const prefix = attributeName === "xmlns" ? "" : attributeName.slice(6);
-      if (prefix && !isNcName(prefix))
-        throw new XmlSyntaxProblem(`Invalid namespace prefix: ${prefix}`);
-      if (
-        prefix === "xmlns" ||
-        value === XMLNS_NAMESPACE ||
-        (prefix === "xml") !== (value === XML_NAMESPACE) ||
-        (prefix && value === "")
-      )
-        throw new XmlSyntaxProblem(
-          `Invalid namespace declaration: ${attributeName}="${value}"`,
-        );
-      if (declared.includes(prefix))
-        throw new XmlSyntaxProblem(`Duplicate attribute: ${attributeName}`);
-      declared.push(prefix);
-      if (namespaces === (parent?.namespaces ?? initialNamespaces))
-        namespaces = new Map(namespaces);
-      namespaces.set(prefix, value);
-    }
-
-    // Resolve each qualified name once per namespace scope. Consumers may
-    // cache a term in a resolved name's `term` slot.
-    const scope = this.#scope(namespaces);
-    let element = scope.elements.get(name);
-    if (element === undefined) {
-      const parts = this.#qualifiedName(name);
-      const uri = parts.prefix
-        ? namespaces.get(parts.prefix)
-        : (namespaces.get("") ?? "");
-      if (uri === undefined || (parts.prefix && uri === ""))
-        throw new XmlSyntaxProblem(`Unbound namespace prefix: ${parts.prefix}`);
-      element = {
-        local: parts.local,
-        uri,
-        iri: uri + parts.local,
-        term: undefined,
-      };
-      scope.elements.set(name, element);
-    }
-    const attributes = [];
-    const seen = raw.length > 2 ? new Set() : undefined;
-    for (let index = 0; index < raw.length; index += 2) {
-      const attributeName = raw[index];
-      if (seen) {
-        if (seen.has(attributeName))
-          throw new XmlSyntaxProblem(`Duplicate attribute: ${attributeName}`);
-        seen.add(attributeName);
-      }
-      if (attributeName === "xmlns" || attributeName.startsWith("xmlns:"))
-        continue;
-      let resolved = scope.attributes.get(attributeName);
-      if (resolved === undefined) {
-        const parts = this.#qualifiedName(attributeName);
-        const uri = parts.prefix ? namespaces.get(parts.prefix) : "";
-        if (uri === undefined || (parts.prefix && uri === ""))
-          throw new XmlSyntaxProblem(
-            `Unbound namespace prefix: ${parts.prefix}`,
-          );
-        resolved = {
-          local: parts.local,
-          uri,
-          iri: uri + parts.local,
-          term: undefined,
-          expanded: parts.prefix ? `${uri}\u0000${parts.local}` : undefined,
-        };
-        scope.attributes.set(attributeName, resolved);
-      }
-      if (resolved.expanded && seen) {
-        if (seen.has(resolved.expanded))
-          throw new XmlSyntaxProblem(`Duplicate attribute: ${attributeName}`);
-        seen.add(resolved.expanded);
-      }
-      attributes.push({
-        name: attributeName,
-        local: resolved.local,
-        uri: resolved.uri,
-        value: this.#attributeValue(raw[index + 1]),
-        resolved,
-      });
-    }
-
-    const frame = {
-      name,
-      local: element.local,
-      uri: element.uri,
-      resolved: element,
-      attributes,
-      namespaces,
-      selfClosing,
-    };
-    this.#rootSeen = true;
-    this.#handler.open(frame, text);
-    if (selfClosing) this.#finish(frame, "");
-    else this.#stack.push(frame);
+      this.#fail(`Malformed start tag: ${name}`);
+    return { raw, selfClosing: end[1] === "/" };
   }
 
-  #finish(frame, text) {
+  #open(text) {
+    if (!this.#fragment && this.#rootClosed)
+      this.#fail("An XML document cannot contain more than one root element");
+    const name = openTagName.exec(text)?.[1];
+    if (!name) this.#fail("The XML start tag has no name");
+    const depth = this.#stack.length + 1;
+    this.#limit(
+      "maxXmlNestingDepth",
+      depth,
+      "The XML element nesting depth limit was exceeded",
+    );
+    this.#checkDepth?.(depth);
+    const parts = this.#name(name, this.#elements);
+    const { raw, selfClosing } = this.#scanAttributes(text, name);
+
+    let namespaceDeclarations;
+    let previousBindings;
+    for (const { name, parts, value: uri } of raw) {
+      if (name !== "xmlns" && parts.prefix !== "xmlns") continue;
+      const prefix = name === "xmlns" ? "" : parts.local;
+      if (
+        prefix === "xmlns" ||
+        uri === XMLNS_NAMESPACE ||
+        (prefix === "xml") !== (uri === XML_NAMESPACE) ||
+        (prefix && uri === "")
+      )
+        this.#fail(`Invalid namespace declaration: ${name}="${uri}"`);
+      (namespaceDeclarations ??= []).push({ prefix, uri });
+      (previousBindings ??= []).push([prefix, this.#bindings.get(prefix)]);
+      this.#bindings.set(prefix, uri);
+    }
+
+    const element = this.#resolve(name, parts, this.#elements, false);
+    const attributes = [];
+    let expandedNames;
+    for (const { name, parts, value } of raw) {
+      if (name === "xmlns" || parts.prefix === "xmlns") continue;
+      const resolved = this.#resolve(name, parts, this.#attributes, true);
+      const { prefix, local, uri } = resolved;
+      if (prefix && raw.length > 1) {
+        // Group by URI so long namespace names need not be copied into every key.
+        expandedNames ??= new Map();
+        let localNames = expandedNames.get(uri);
+        if (!localNames) expandedNames.set(uri, (localNames = new Set()));
+        if (localNames.has(local)) this.#fail(`Duplicate attribute: ${name}`);
+        localNames.add(local);
+      }
+      attributes.push({ name, prefix, local, uri, value, resolved });
+    }
+
+    const { prefix, local, uri } = element;
+    const { line, column, offset } = this.#position;
+    const frame = {
+      name,
+      prefix,
+      local,
+      uri,
+      resolved: element,
+      attributes,
+      namespaceDeclarations: namespaceDeclarations ?? empty,
+      selfClosing,
+      line,
+      column,
+      offset,
+    };
+    this.#rootSeen = true;
+    this.#handler.open?.(frame, text);
+    if (selfClosing) this.#finish(frame, previousBindings, "");
+    else this.#stack.push({ frame, previousBindings });
+  }
+
+  #finish(frame, previousBindings, text) {
     if (!this.#stack.length) this.#rootClosed = true;
-    this.#handler.close(frame, text);
+    this.#handler.close?.(frame, text);
+    if (!previousBindings) return;
+    for (const [prefix, previous] of previousBindings) {
+      if (previous === undefined) this.#bindings.delete(prefix);
+      else this.#bindings.set(prefix, previous);
+    }
   }
 
   #close(text) {
-    const match = closeTag.exec(text);
-    const frame = this.#stack.pop();
-    if (!match || !frame || frame.name !== match[1])
-      throw new XmlSyntaxProblem(
+    const observedElement = closeTag.exec(text)?.[1];
+    const current = this.#stack.at(-1);
+    if (observedElement) this.#name(observedElement, this.#elements);
+    if (!observedElement || !current || current.frame.name !== observedElement)
+      this.#fail(
         "The XML closing tag does not match its open element",
+        this.#position,
+        {
+          expectedElement: current?.frame.name,
+          observedElement,
+        },
       );
-    this.#finish(frame, text);
+    this.#stack.pop();
+    this.#finish(current.frame, current.previousBindings, text);
   }
 
-  #characters(value) {
-    if (invalidCharacter.test(value))
-      throw new XmlSyntaxProblem("Invalid XML character");
+  #characters(value, position = this.#position) {
+    const index = value.search(invalidCharacter);
+    if (index >= 0)
+      this.#fail("Invalid XML character", position.at(value, index));
   }
 
-  #references(value) {
-    reference.lastIndex = 0;
-    return value.replace(reference, (match, hex, decimal, name, semicolon) => {
-      if (!semicolon)
-        throw new XmlSyntaxProblem(`Malformed reference: ${match}`);
-      if (name !== undefined) {
-        const replacement = predefined[name];
-        if (replacement === undefined)
-          throw new XmlSyntaxProblem(`Undefined entity: ${match}`);
-        return replacement;
-      }
-      const codePoint = Number.parseInt(hex ?? decimal, hex ? 16 : 10);
-      if (
-        !(codePoint <= 0x10ffff) ||
-        invalidCharacter.test(String.fromCodePoint(codePoint))
-      )
-        throw new XmlSyntaxProblem(`Invalid character reference: ${match}`);
-      return String.fromCodePoint(codePoint);
-    });
-  }
-
-  #attributeValue(raw) {
-    if (raw.includes("<"))
-      throw new XmlSyntaxProblem("An attribute value cannot contain <");
-    this.#characters(raw);
-    const normalized = /[\t\n\r]/u.test(raw)
-      ? raw.replace(/\r\n|[\t\n\r]/gu, " ")
-      : raw;
-    return normalized.includes("&") ? this.#references(normalized) : normalized;
-  }
-
-  // Text tokens end at chunk boundaries, which can split a reference or a
-  // CR LF pair. Hold such a tail back until the next text token.
-  #text(token) {
-    let text = this.#pendingText ? this.#pendingText + token : token;
-    this.#pendingText = "";
-    const ampersand = text.lastIndexOf("&");
-    const split =
-      ampersand >= 0 && text.indexOf(";", ampersand) < 0
-        ? ampersand
-        : text.endsWith("\r")
-          ? text.length - 1
-          : -1;
-    if (split >= 0) {
-      this.#pendingText = text.slice(split);
-      text = text.slice(0, split);
-      if (!text) return;
+  #referenceValue(match, text, position) {
+    const [lexical, hex, decimal, name, semicolon] = match;
+    if (!semicolon || (name !== undefined && !isNcName(name)))
+      this.#fail("Malformed reference", position.at(text, match.index));
+    if (name !== undefined) {
+      const replacement = predefined.get(name);
+      if (replacement === undefined)
+        this.#fail(
+          `Undefined entity: ${lexical}`,
+          position.at(text, match.index),
+        );
+      return replacement;
     }
-    this.#characterData(text);
+    const codePoint = Number.parseInt(hex ?? decimal, hex ? 16 : 10);
+    if (!(codePoint <= 0x10ffff))
+      this.#fail(
+        `Invalid character reference: ${lexical}`,
+        position.at(text, match.index),
+      );
+    const replacement = String.fromCodePoint(codePoint);
+    if (invalidCharacter.test(replacement))
+      this.#fail(
+        `Invalid character reference: ${lexical}`,
+        position.at(text, match.index),
+      );
+    return replacement;
   }
 
-  #flushPendingText() {
-    const pending = this.#pendingText;
-    this.#pendingText = "";
-    if (pending.startsWith("&"))
-      throw new XmlSyntaxProblem(`Malformed reference: ${pending}`);
-    this.#characterData(pending);
+  #references(text, position, normalize) {
+    let value = "";
+    let offset = 0;
+    for (const match of text.matchAll(reference)) {
+      value += normalize(text.slice(offset, match.index));
+      value += this.#referenceValue(match, text, position);
+      offset = match.index + match[0].length;
+    }
+    return value + normalize(text.slice(offset));
   }
 
-  #characterData(text) {
-    if (!this.#stack.length) {
-      if (nonWhitespace.test(text))
-        throw new XmlSyntaxProblem(
+  #attributeValue(raw, tag, start) {
+    const forbidden = raw.indexOf("<");
+    if (forbidden >= 0)
+      this.#fail(
+        "An attribute value cannot contain <",
+        this.#position.at(tag, start + forbidden),
+      );
+    if (invalidCharacter.test(raw))
+      this.#characters(raw, this.#position.at(tag, start));
+    // XML 1.0 §3.3.3 preserves whitespace introduced by a reference.
+    return raw.includes("&")
+      ? this.#references(raw, this.#position.at(tag, start), normalizeAttribute)
+      : normalizeAttribute(raw);
+  }
+
+  #text(text) {
+    let position = this.#position;
+    const pending = this.#pending;
+    this.#pending = undefined;
+    if (pending?.parts) {
+      // Scan only new code units while a reference spans chunks. Joining its
+      // fragments once also preserves the raw lexical form for RDF/XML.
+      const end = text.search(referenceBoundary);
+      if (end < 0) {
+        pending.parts.push(text);
+        this.#pending = pending;
+        return;
+      }
+      if (text[end] !== ";")
+        this.#fail("Malformed reference", pending.position);
+      pending.parts.push(text.slice(0, end + 1));
+      this.#characterData(pending.parts.join(""), pending.position);
+      position = position.at(text, end + 1);
+      text = text.slice(end + 1);
+    } else if (pending) {
+      text = pending.text + text;
+      position = pending.position;
+    }
+
+    if (!text.length) return;
+    if (!this.#fragment && !this.#stack.length) {
+      const index = text.search(nonWhitespace);
+      if (index >= 0)
+        this.#fail(
           "XML character data is not allowed outside the root element",
+          position.at(text, index),
         );
       return;
     }
-    // A text run can arrive in several tokens, so test across the boundary.
+
+    const ampersand = text.lastIndexOf("&");
+    if (ampersand >= 0 && !referenceBoundary.test(text.slice(ampersand + 1))) {
+      this.#pending = {
+        parts: [text.slice(ampersand)],
+        position: position.at(text, ampersand).copy(),
+      };
+      text = text.slice(0, ampersand);
+    } else {
+      const last = text.charCodeAt(text.length - 1);
+      // Do not validate half a scalar or normalize half a CRLF.
+      if (last === 13 || (last >= 0xd800 && last <= 0xdbff)) {
+        const split = text.length - 1;
+        this.#pending = {
+          text: text.slice(split),
+          position: position.at(text, split).copy(),
+        };
+        text = text.slice(0, split);
+      }
+    }
+    if (text.length) this.#characterData(text, position);
+  }
+
+  #flushPending() {
+    const pending = this.#pending;
+    if (!pending) return;
+    this.#pending = undefined;
+    if (pending.parts) this.#fail("Malformed reference", pending.position);
+    this.#characterData(pending.text, pending.position);
+  }
+
+  #characterData(text, position) {
     const probe = this.#textTail + text;
-    if (probe.includes("]]>"))
-      throw new XmlSyntaxProblem("Character data cannot contain ]]>");
+    const terminator = probe.indexOf("]]>");
+    if (terminator >= 0) {
+      const index = terminator - this.#textTail.length;
+      this.#fail(
+        "Character data cannot contain ]]>",
+        index >= 0
+          ? position.at(text, index)
+          : {
+              line: position.line,
+              column: position.column + index,
+              offset: position.offset + index,
+            },
+      );
+    }
     this.#textTail = probe.slice(-2);
-    this.#characters(text);
-    let value = text.includes("\r") ? text.replace(/\r\n?/gu, "\n") : text;
-    if (value.includes("&")) value = this.#references(value);
-    this.#handler.text(value, text);
+    this.#characters(text, position);
+    const value = text.includes("&")
+      ? this.#references(text, position, normalizeText)
+      : normalizeText(text);
+    this.#handler.text?.(value, text);
   }
 
   #cdata(text) {
-    if (!this.#stack.length)
-      throw new XmlSyntaxProblem(
-        "XML character data is not allowed outside the root element",
-      );
+    if (!this.#fragment && !this.#stack.length)
+      this.#fail("XML character data is not allowed outside the root element");
     const content = text.slice(9, -3);
-    this.#characters(content);
-    this.#handler.text(
-      content.includes("\r") ? content.replace(/\r\n?/gu, "\n") : content,
-      text,
-    );
+    if (invalidCharacter.test(content))
+      this.#characters(content, this.#position.at(text, 9));
+    this.#handler.text?.(normalizeText(content), text);
   }
 
   #comment(text) {
     const content = text.slice(4, -3);
     if (content.includes("--") || content.endsWith("-"))
-      throw new XmlSyntaxProblem("An XML comment cannot contain --");
-    this.#characters(content);
-    if (this.#stack.length) this.#handler.other(text);
+      this.#fail("An XML comment cannot contain --");
+    if (invalidCharacter.test(content))
+      this.#characters(content, this.#position.at(text, 4));
+    this.#handler.comment?.(normalizeText(content), text);
   }
 
   #instruction(text) {
     const target = instructionTarget.exec(text)?.[1];
-    if (target === "xml" && !this.#started) {
-      if (!xmlDeclaration.test(text))
-        throw new XmlSyntaxProblem("Malformed XML declaration");
+    if (target?.toLowerCase() === "xml") {
+      if (target !== "xml") this.#fail("Invalid processing instruction target");
+      if (this.#fragment)
+        this.#fail("An XML declaration is not allowed in an XML fragment");
+      if (this.#started)
+        this.#fail(
+          "Invalid processing instruction target: The XML declaration must start the document",
+        );
+      if (!xmlDeclaration.test(text)) this.#fail("Malformed XML declaration");
       return;
     }
-    if (!target || target.toLowerCase() === "xml" || !this.#isName(target))
-      throw new XmlSyntaxProblem("Invalid processing instruction target");
-    this.#characters(text);
-    if (this.#stack.length) this.#handler.other(text);
+    if (!target || !isNcName(target))
+      this.#fail("Invalid processing instruction target");
+    const tail = text.slice(target.length + 2, -2);
+    if (tail && !xmlSpaceStart.test(tail))
+      this.#fail(
+        "A processing instruction target must be followed by whitespace or ?>",
+      );
+    if (invalidCharacter.test(tail))
+      this.#characters(tail, this.#position.at(text, target.length + 2));
+    this.#handler.instruction?.(
+      target,
+      normalizeText(tail.replace(xmlSpaceStart, "")),
+      text,
+    );
   }
+}
 
-  #isName(value) {
-    const separator = value.indexOf(":");
-    return separator < 0
-      ? isNcName(value)
-      : value.split(":").every((part) => part === "" || isNcName(part));
+/** Read one complete prepared XML value, translating only reader syntax faults. */
+export function readPreparedXml(text, handler, options) {
+  const reader = new XmlEventReader(handler, options);
+  try {
+    reader.write(text);
+    reader.end();
+  } catch (cause) {
+    if (cause instanceof XmlReadError)
+      throw xmlParseErrorFromReader(cause, options?.sourceLocations);
+    throw cause;
   }
 }

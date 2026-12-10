@@ -1,10 +1,9 @@
 import { parseUri } from "../iriSyntax.js";
-import { XMLNS_NAMESPACE as XMLNS } from "../rdfjs/vocabulary.js";
 
 const validNamespaceName = (value) => {
   if (!value) return true;
   // Namespaces 1.0 section 3 requires a URI reference. C14N also forbids
-  // relative namespace names. A DOM parser need not check either condition.
+  // relative namespace names. XML well-formedness alone does not check these.
   if (/[^\x21-\x7e]/u.test(value)) return false;
   try {
     parseUri(value);
@@ -41,77 +40,87 @@ const compareUnicode = (left, right) => {
 
 /** RDF Concepts 2004 section 5.1: exclusive C14N, comments, empty prefix list.
  * Compare chunks to the original lexical form; never normalize the literal.
- * The supplied element is a synthetic, namespace-free fragment container.
+ * The supplied nodes are the children of a namespace-free XML fragment.
  */
-export const isCanonicalXmlContent = async (container, lexical, budget) => {
+export const isCanonicalXmlContent = async (nodes, lexical, budget) => {
   let offset = 0;
   const append = (chunk) => {
     if (!lexical.startsWith(chunk, offset)) return false;
     offset += chunk.length;
     return true;
   };
-  const pending = [];
-  const enqueue = async (parent, namespaces, depth) => {
-    for (let node = parent.lastChild; node; node = node.previousSibling) {
-      if (budget) await budget.checkpoint();
-      budget?.depth(depth);
-      pending.push({ node, namespaces, depth });
+  // The rendered namespaces extend along the active path. Restore just the
+  // declarations emitted at each element when returning to its siblings.
+  const rendered = new Map([["", ""]]);
+  const stack = [{ children: nodes, next: 0 }];
+  while (stack.length) {
+    const frame = stack.at(-1);
+    if (frame.next === frame.children.length) {
+      stack.pop();
+      if (frame.name) {
+        if (budget) await budget.checkpoint();
+        if (!append(`</${frame.name}>`)) return false;
+        for (const [prefix, old] of frame.previousNamespaces) {
+          if (old === undefined) rendered.delete(prefix);
+          else rendered.set(prefix, old);
+        }
+      }
+      continue;
     }
-  };
-  await enqueue(container, new Map([["", ""]]), 1);
-  while (pending.length) {
-    const { node, namespaces, end, depth } = pending.pop();
+
+    const node = frame.children[frame.next++];
     if (budget) await budget.checkpoint();
-    if (end) {
-      if (!append(`</${node.nodeName}>`)) return false;
-    } else if (node.nodeType === 1) {
-      const rendered = new Map(namespaces);
-      const visible = new Map([[node.prefix ?? "", node.namespaceURI ?? ""]]);
-      const attributes = [];
+    budget?.depth(stack.length);
+    if (node.kind === "element") {
+      const visible = new Map();
+      if (node.prefix !== "xml") visible.set(node.prefix, node.uri);
+      for (const declaration of node.namespaceDeclarations) {
+        if (budget) await budget.checkpoint();
+        if (!validNamespaceName(declaration.uri)) return false;
+      }
       for (const attribute of node.attributes) {
         if (budget) await budget.checkpoint();
-        if (attribute.namespaceURI === XMLNS) {
-          if (!validNamespaceName(attribute.value)) return false;
-        } else attributes.push(attribute);
-      }
-      for (const attribute of attributes) {
         if (attribute.prefix && attribute.prefix !== "xml")
-          visible.set(attribute.prefix, attribute.namespaceURI ?? "");
+          visible.set(attribute.prefix, attribute.uri);
       }
-      visible.delete("xml");
-      if (!append(`<${node.nodeName}`)) return false;
+      if (!append(`<${node.name}`)) return false;
+      const previousNamespaces = [];
       for (const [prefix, iri] of [...visible].sort(([a], [b]) =>
         compareUnicode(a, b),
       )) {
+        const old = rendered.get(prefix);
+        if (old === iri) continue;
         // Relative namespace names cannot be canonicalized (C14N 1.0, 2.3).
         if (!validNamespaceName(iri)) return false;
-        if (rendered.get(prefix) !== iri) {
-          if (
-            !append(
-              ` xmlns${prefix ? `:${prefix}` : ""}="${escapeAttribute(iri)}"`,
-            )
+        if (
+          !append(
+            ` xmlns${prefix ? `:${prefix}` : ""}="${escapeAttribute(iri)}"`,
           )
-            return false;
-          rendered.set(prefix, iri);
-        }
+        )
+          return false;
+        previousNamespaces.push([prefix, old]);
+        rendered.set(prefix, iri);
       }
-      attributes.sort(
+      const attributes = node.attributes.toSorted(
         (a, b) =>
-          compareUnicode(a.namespaceURI ?? "", b.namespaceURI ?? "") ||
-          compareUnicode(a.localName, b.localName),
+          compareUnicode(a.uri, b.uri) || compareUnicode(a.local, b.local),
       );
       for (const attribute of attributes)
         if (!append(` ${attribute.name}="${escapeAttribute(attribute.value)}"`))
           return false;
       if (!append(">")) return false;
-      pending.push({ node, end: true });
-      await enqueue(node, rendered, depth + 1);
-    } else if (node.nodeType === 3 || node.nodeType === 4) {
+      stack.push({
+        children: node.children,
+        next: 0,
+        name: node.name,
+        previousNamespaces,
+      });
+    } else if (node.kind === "text") {
       if (!append(escapeText(node.data))) return false;
-    } else if (node.nodeType === 8) {
+    } else if (node.kind === "comment") {
       if (!append(`<!--${node.data.replaceAll("\r", "&#xD;")}-->`))
         return false;
-    } else if (node.nodeType === 7) {
+    } else if (node.kind === "instruction") {
       if (
         !append(
           `<?${node.target}${node.data ? ` ${node.data.replaceAll("\r", "&#xD;")}` : ""}?>`,

@@ -166,17 +166,11 @@ function expectXmlLiteralControls(xmlControls) {
     codes: [],
     unverified: [],
   });
-  expect(xmlControls[1]).toMatchObject({
+  expect(xmlControls[1]).toEqual({
     status: "invalid",
+    codes: ["XML_LITERAL_NOT_WELL_FORMED"],
     unverified: [],
   });
-  expect(xmlControls[1].codes).toHaveLength(1);
-  // Native XML parsers can return an error document instead of throwing;
-  // canonical-form comparison must reject that document too.
-  expect([
-    "XML_LITERAL_NOT_WELL_FORMED",
-    "XML_LITERAL_NOT_CANONICAL",
-  ]).toContain(xmlControls[1].codes[0]);
 }
 
 test("bundler consumes the retained package through public specifiers", async ({
@@ -203,7 +197,6 @@ test("import-map consumes the retained package through public specifiers", async
   const inlineMap = page.locator('script[type="importmap"]');
   await expect(inlineMap).toHaveCount(1);
   const { integrity } = JSON.parse(await inlineMap.textContent());
-  expect(Object.keys(reviewed.integrity).length).toBeGreaterThan(0);
   const expected = Object.fromEntries(
     Object.entries(reviewed.integrity).map(([url, pin]) => {
       const provider = "https://ga.jspm.io/";

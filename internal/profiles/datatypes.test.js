@@ -1,4 +1,5 @@
 import { IRI, OWLDataFactory } from "../../index.js";
+import { createProfileBudget } from "./budget.js";
 import { inspectLiteral } from "./datatypes.js";
 
 const factory = new OWLDataFactory();
@@ -79,6 +80,11 @@ describe("OWL datatype lexical and value constraints", () => {
       '<p:a xmlns:p="urn:p"><p:b xmlns:p="urn:p"></p:b></p:a>',
       false,
     ],
+    [
+      "rdf:XMLLiteral",
+      '<p:a xmlns:p="urn:a"><p:b xmlns:p="urn:b"></p:b><p:c></p:c></p:a><p:d xmlns:p="urn:a"></p:d>',
+      true,
+    ],
     ["rdf:XMLLiteral", '<a xmlns="urn:a"><b xmlns=""></b></a>', true],
     ["rdf:XMLLiteral", '<a xmlns="relative"></a>', false],
     ["rdf:XMLLiteral", '<a xmlns="http://example.test/a b"></a>', false],
@@ -101,6 +107,54 @@ describe("OWL datatype lexical and value constraints", () => {
     expect((await inspectLiteral(literal(type, value))).status).toBe(
       valid ? "valid" : "invalid",
     );
+  });
+
+  test.each(["<a>one & two</a>", "<?work:task data?>"])(
+    "classifies malformed XML fragment %s as a well-formedness error",
+    async (lexical) => {
+      await expect(
+        inspectLiteral(literal("rdf:XMLLiteral", lexical)),
+      ).resolves.toEqual({
+        status: "invalid",
+        rule: "XML_LITERAL_NOT_WELL_FORMED",
+      });
+    },
+  );
+
+  it("distinguishes canonical and noncanonical well-formed XML fragments", async () => {
+    await expect(
+      inspectLiteral(literal("rdf:XMLLiteral", "<a />")),
+    ).resolves.toEqual({
+      status: "invalid",
+      rule: "XML_LITERAL_NOT_CANONICAL",
+    });
+    await expect(
+      inspectLiteral(literal("rdf:XMLLiteral", "<a>one &amp; two</a>")),
+    ).resolves.toMatchObject({ status: "valid" });
+  });
+
+  it("enforces the profile depth limit at the fragment start tag", async () => {
+    const budget = createProfileBudget({ maxDepth: 1 });
+    await expect(
+      inspectLiteral(literal("rdf:XMLLiteral", "<a></a>"), {}, budget),
+    ).resolves.toMatchObject({ status: "valid" });
+    await expect(
+      inspectLiteral(literal("rdf:XMLLiteral", "<a><b></a>"), {}, budget),
+    ).rejects.toMatchObject({ resource: "profileDepth", limit: 1 });
+  });
+
+  it("bounds UTF-8 bytes before reading an XML fragment", async () => {
+    const configuration = { maxExpandedXmlBytes: 2 };
+    await expect(
+      inspectLiteral(literal("rdf:XMLLiteral", "é"), configuration),
+    ).resolves.toMatchObject({ status: "valid" });
+    await expect(
+      inspectLiteral(literal("rdf:XMLLiteral", "éa"), configuration),
+    ).rejects.toMatchObject({
+      resource: "maxExpandedXmlBytes",
+      limit: 2,
+      observed: 3,
+    });
   });
 
   test.each([
