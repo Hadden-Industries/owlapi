@@ -230,7 +230,7 @@ export class XmlEventReader {
     return resolved;
   }
 
-  #scanAttributes(text, name) {
+  #scanAttributes(text, name, terminal) {
     const raw = [];
     let seen;
     let position = name.length + 1;
@@ -264,6 +264,8 @@ export class XmlEventReader {
       });
       position = attributeValue.lastIndex;
     }
+    if (terminal && position === text.length)
+      return { raw, selfClosing: false };
     openTagEnd.lastIndex = position;
     const end = openTagEnd.exec(text);
     if (!end || openTagEnd.lastIndex !== text.length)
@@ -284,7 +286,11 @@ export class XmlEventReader {
     );
     this.#checkDepth?.(depth);
     const parts = this.#name(name, this.#elements);
-    const { raw, selfClosing } = this.#scanAttributes(text, name);
+    const { raw, selfClosing } = this.#scanAttributes(
+      text,
+      name,
+      Boolean(terminalError),
+    );
     // This bounded prefix ends at a known malformed value. Never publish an
     // element from it, even if the scanner's earlier checks all complete.
     if (terminalError) throw terminalError;

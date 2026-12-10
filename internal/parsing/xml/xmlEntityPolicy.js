@@ -629,6 +629,7 @@ const expandDocumentEntities = (
     attributeDefinition,
     authoredOpeningDelta = 0,
     deferMalformedAttribute = false,
+    defaultedAttribute = false,
   } = {},
 ) => {
   const output = [];
@@ -703,8 +704,8 @@ const expandDocumentEntities = (
             authoredOpening === undefined
               ? 0
               : authoredOpening.length - opening.length,
-          deferMalformedAttribute:
-            deferMalformedAttribute && authoredOpening !== undefined,
+          deferMalformedAttribute,
+          defaultedAttribute: authoredOpening === undefined,
         },
       );
       if (expanded.malformedOpen) {
@@ -806,7 +807,9 @@ const expandDocumentEntities = (
           tagStart,
           malformedOpen: {
             kind: "openPrefix",
-            text: output.join("") + "&" + quote,
+            // An authored reference has a reader position. A synthesized
+            // default instead ends with its prepared value prefix.
+            text: output.join("") + (defaultedAttribute ? "" : "&") + quote,
             error,
           },
         };

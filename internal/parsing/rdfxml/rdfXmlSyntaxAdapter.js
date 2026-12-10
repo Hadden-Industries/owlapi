@@ -420,9 +420,12 @@ export class RdfXmlSyntaxAdapter {
     let writerCloseTimer;
     const failureFromWriter = (error) => {
       if (!sourceShutdown) return error;
-      const { cause, notifying, destroyedDuringNotification } = sourceShutdown;
+      const { cause, notifying, destroyedDuringNotification, writerError } =
+        sourceShutdown;
+      const reportedDuringShutdown =
+        notifying || (writerError !== undefined && error === writerError);
       if (
-        (notifying && outstandingWrites === 0 && !writeFailed) ||
+        (reportedDuringShutdown && outstandingWrites === 0 && !writeFailed) ||
         error === cause ||
         (error?.cause !== undefined && error.cause === cause)
       )
@@ -456,7 +459,11 @@ export class RdfXmlSyntaxAdapter {
       return parserFailure === undefined ? failure : parserFailure;
     };
     const settleClosedWriter = () => {
-      if (parserEnded || writerStopped) return;
+      if (
+        writerStopped ||
+        (parserEnded && outstandingWrites === 0 && !waitingForDrain)
+      )
+        return;
       writerStopped = true;
       const recorded = parser.errored;
       if (adapterFailure !== undefined) rejectParserWork(adapterFailure);
@@ -575,7 +582,9 @@ export class RdfXmlSyntaxAdapter {
         parser.once("close", settleClosedWriter);
         parser.on("drain", () => {
           drainGeneration++;
-          waitingForDrain?.resolve();
+          const waiter = waitingForDrain;
+          waitingForDrain = undefined;
+          waiter?.resolve();
         });
       }
       parser.once("end", () => {
@@ -649,6 +658,14 @@ export class RdfXmlSyntaxAdapter {
               // Start the write first. Signal before awaiting a writer that
               // may depend on the producer's cancellation to acknowledge it.
               if (inputFailure && sourceText === undefined) {
+                // A synchronous transform can consume the whole queue while
+                // its successful acknowledgement is still scheduled.
+                if (
+                  outstandingWrites &&
+                  parser.writableLength === 0 &&
+                  !parser.destroyed
+                )
+                  await eventLoopTurn();
                 if (!streamAbort.signal.aborted && !parser.destroyed)
                   sourceShutdown = {
                     cause: inputFailure.cause,
@@ -658,6 +675,8 @@ export class RdfXmlSyntaxAdapter {
                 if (sourceShutdown) {
                   sourceShutdown.notifying = false;
                   sourceShutdown.destroyedDuringNotification = parser.destroyed;
+                  if (parser.destroyed)
+                    sourceShutdown.writerError = parser.errored;
                 }
                 // Release the reader so even a producer that ignores its
                 // signal can run cancellation before the writer acknowledges.
@@ -675,19 +694,22 @@ export class RdfXmlSyntaxAdapter {
               }
               observeDestroyedWriter();
               // Read faults wait for the verified prefix's callbacks. A
-              // backpressured writer separately signals capacity on drain.
-              if (inputFailure) await waitForWrittenPrefix();
-              else if (!acceptsMore) await waitForDrainAfter(previousDrain);
+              // callback-free writer still uses its drain or close signal.
+              if (!acceptsMore && (!inputFailure || !acknowledgesWrites))
+                await waitForDrainAfter(previousDrain);
+              else if (inputFailure) await waitForWrittenPrefix();
             } catch (error) {
               // Stop the producer before for-await closes its input iterator.
               streamAbort.abort(error);
               if (!inputFailure || error !== inputFailure.cause) throw error;
-              const recorded = parser.errored;
-              if (recorded !== undefined && recorded !== null)
-                rememberParserFailure(recorded);
             } finally {
               waitingForWrites = undefined;
               waitingForDrain = undefined;
+            }
+            if (inputFailure) {
+              const recorded = parser.errored;
+              if (recorded !== undefined && recorded !== null)
+                rememberParserFailure(recorded);
             }
           } else {
             parser.writeTokens(chunk);

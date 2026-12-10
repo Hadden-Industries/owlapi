@@ -160,27 +160,76 @@ test.each([
 ])(
   "reports the first $name overrun before a malformed deferred literal reference",
   ({ markup, resource, limit, offset }) => {
-    const lexical =
+    const authored =
       "<!DOCTYPE r [<!ATTLIST r t CDATA #IMPLIED>]>" +
       markup +
       ' t="&unfinished"/>';
+    const defaulted =
+      '<!DOCTYPE r [<!ATTLIST r t CDATA "&unfinished">]>' + markup + "/>";
+    for (const lexical of [authored, defaulted]) {
+      expect(() => writeEmbeddedLiteral(lexical)).toThrow(
+        expect.objectContaining({
+          code: "ONTOLOGY_STORAGE_FAILED",
+          message: "XML literal is not self contained",
+          cause: expect.objectContaining({
+            code: "RESOURCE_LIMIT_EXCEEDED",
+            resource,
+            limit,
+            observed: limit + 1,
+            offset,
+            line: 1,
+            column: offset + 1,
+          }),
+        }),
+      );
+    }
+  },
+);
+
+test.each([
+  ["<!-- early -- comment -->", "<r/>", "An XML comment cannot contain --"],
+  ["", '<r x="1" x="2"/>', "Duplicate attribute: x"],
+])(
+  "reports earlier XML faults before a malformed DTD default in %s%s",
+  (prolog, markup, parserMessage) => {
+    const lexical =
+      prolog + '<!DOCTYPE r [<!ATTLIST r t CDATA "&unfinished">]>' + markup;
     expect(() => writeEmbeddedLiteral(lexical)).toThrow(
       expect.objectContaining({
         code: "ONTOLOGY_STORAGE_FAILED",
         message: "XML literal is not self contained",
         cause: expect.objectContaining({
-          code: "RESOURCE_LIMIT_EXCEEDED",
-          resource,
-          limit,
-          observed: limit + 1,
-          offset,
+          code: "XML_PARSE_ERROR",
+          parserMessage,
           line: 1,
-          column: offset + 1,
+          column: 1,
+          offset: 0,
         }),
       }),
     );
   },
 );
+
+test("keeps the first malformed default diagnostic locationless", () => {
+  const lexical =
+    '<!DOCTYPE r [<!ATTLIST r t CDATA "before &unfinished">]><r/>';
+  let failure;
+  try {
+    writeEmbeddedLiteral(lexical);
+  } catch (error) {
+    failure = error;
+  }
+  expect(failure).toMatchObject({
+    code: "ONTOLOGY_STORAGE_FAILED",
+    message: "XML literal is not self contained",
+    cause: {
+      code: "XML_PARSE_ERROR",
+      parserMessage: "Malformed reference",
+    },
+  });
+  for (const field of ["line", "column", "offset"])
+    expect(failure.cause).not.toHaveProperty(field);
+});
 
 test("preserves Java's scoped XML literal rendering in the surrounding default namespace", () => {
   const lexical = '<p:r xmlns:p="urn:p">a&amp;b</p:r>';

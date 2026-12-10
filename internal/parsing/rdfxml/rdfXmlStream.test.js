@@ -1,4 +1,5 @@
 import { test, expect } from "@jest/globals";
+import { EventEmitter } from "node:events";
 import { addAbortSignal, PassThrough, Transform } from "node:stream";
 import { runInNewContext } from "node:vm";
 import { IRI, OWLDocumentFormats, OWLManager } from "../../../index.js";
@@ -9,6 +10,7 @@ import {
   StringDocumentTarget,
 } from "../../../io/index.js";
 import { OWLOntologyLoaderConfiguration } from "../../../model/owlOntologyLoaderConfiguration.js";
+import { RdfXmlParser } from "./rdfXmlParser.js";
 import { RdfXmlSyntaxAdapter } from "./rdfXmlSyntaxAdapter.js";
 
 const rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
@@ -777,6 +779,231 @@ test("reports a provider closing during a valid RDF/XML write as a stream failur
     code: "ERR_STREAM_PREMATURE_CLOSE",
     message: "The RDF/XML provider closed during a write",
   });
+});
+
+test("settles an unacknowledged terminal write when the provider closes after readable end", async () => {
+  const prefix = `<r:RDF xmlns:r="${rdf}">`;
+  const lifecycle = [];
+  class ClosingWriter extends Transform {
+    constructor() {
+      super();
+      this.once("end", () => {
+        lifecycle.push("readable end");
+        this.destroy();
+      });
+      this.once("close", () => lifecycle.push("close"));
+    }
+
+    _transform(chunk) {
+      lifecycle.push(String(chunk));
+      this.push(null);
+    }
+  }
+  const adapter = new RdfXmlSyntaxAdapter({
+    loadImplementation: () => ({ RdfXmlParser: ClosingWriter }),
+  });
+  const failure = await adapter
+    .parse(new StringDocumentSource(prefix + "</wrong>"), { timeoutMs: 200 })
+    .catch((cause) => cause);
+  expect(lifecycle).toEqual([prefix, "readable end", "close"]);
+  expect(failure).toMatchObject({
+    code: "XML_PARSE_ERROR",
+    parserMessage: "The XML closing tag does not match its open element",
+    offset: prefix.length,
+  });
+});
+
+test.each([
+  ["drain", "", "XML_PARSE_ERROR", "Malformed reference"],
+  [
+    "error",
+    "<r:about/>",
+    "OWL_SYNTAX_ERROR",
+    "Illegal node element name: about",
+  ],
+])(
+  "awaits %s from a callback-free writer that backpressures a terminal prefix",
+  async (event, body, code, message) => {
+    const prefix = `<r:RDF xmlns:r="${rdf}">${body}`;
+    const { promise: writeTurn, resolve: finishWriteTurn } =
+      Promise.withResolvers();
+    let offered;
+    let consumed;
+    const notifications = [];
+    class CallbackFreeWriter extends EventEmitter {
+      constructor(options) {
+        super();
+        this.parser = new RdfXmlParser(options);
+        this.parser.on("error", (error) => {
+          notifications.push("error");
+          this.emit("error", error);
+        });
+      }
+
+      get destroyed() {
+        return this.parser.destroyed;
+      }
+
+      write(text) {
+        offered = text;
+        setImmediate(() => {
+          try {
+            if (this.destroyed) return;
+            consumed = text;
+            this.parser.write(text);
+            if (!this.destroyed) {
+              notifications.push("drain");
+              this.emit("drain");
+            }
+          } finally {
+            finishWriteTurn();
+          }
+        });
+        return false;
+      }
+
+      end() {
+        this.parser.end();
+      }
+
+      destroy() {
+        this.parser.destroy();
+      }
+    }
+    const adapter = new RdfXmlSyntaxAdapter({
+      loadImplementation: () => ({ RdfXmlParser: CallbackFreeWriter }),
+    });
+    const failure = await adapter
+      .parse(new StringDocumentSource(prefix + "&unfinished<"), {
+        timeoutMs: 200,
+      })
+      .catch((cause) => cause);
+    expect(offered).toBe(prefix);
+    await writeTurn;
+    expect({ consumed, notifications, failure }).toMatchObject({
+      consumed: prefix,
+      notifications: [event],
+      failure: { code, parserMessage: expect.stringContaining(message) },
+    });
+  },
+);
+
+test("preserves the XML mismatch when producer cleanup reports an error after a deferred write", async () => {
+  const prefix = `<r:RDF xmlns:r="${rdf}">`;
+  const bytes = new TextEncoder().encode(prefix + "</wrong>");
+  let writer;
+  let consumed;
+  let acknowledged = false;
+  let atWriteReturn;
+  let atCancellation;
+  const cleanupError = new Error("Producer cleanup failed");
+  const { promise: acknowledgement, resolve: acknowledge } =
+    Promise.withResolvers();
+  class DeferredAcknowledgementWriter extends Transform {
+    constructor() {
+      super();
+      writer = this;
+    }
+
+    write(chunk, callback) {
+      const acceptsMore = super.write(chunk, (error) => {
+        acknowledged = !error;
+        acknowledge(acknowledged);
+        callback(error);
+      });
+      atWriteReturn = { consumed, acknowledged };
+      return acceptsMore;
+    }
+
+    _transform(chunk, _encoding, callback) {
+      consumed = String(chunk);
+      callback();
+    }
+  }
+  const adapter = new RdfXmlSyntaxAdapter({
+    loadImplementation: () => ({ RdfXmlParser: DeferredAcknowledgementWriter }),
+  });
+  const source = new StreamDocumentSource((signal) => {
+    signal.addEventListener(
+      "abort",
+      () => {
+        atCancellation = consumed;
+        writer.emit("error", cleanupError);
+      },
+      { once: true },
+    );
+    return [bytes];
+  });
+  const failure = await adapter
+    .parse(source, { timeoutMs: 200 })
+    .catch((cause) => cause);
+  expect(atWriteReturn).toEqual({ consumed: prefix, acknowledged: false });
+  expect(atCancellation).toBe(prefix);
+  expect(await acknowledgement).toBe(true);
+  expect(failure).toMatchObject({
+    code: "XML_PARSE_ERROR",
+    parserMessage: "The XML closing tag does not match its open element",
+    offset: prefix.length,
+  });
+});
+
+test("reports a recorded I/O error after acknowledgement before its error event", async () => {
+  const prefix = `<r:RDF xmlns:r="${rdf}">`;
+  const ioError = Object.assign(new Error("Provider I/O error"), {
+    code: "EIO",
+  });
+  const { promise: destruction, resolve: finishDestruction } =
+    Promise.withResolvers();
+  const { promise: closed, resolve: onClose } = Promise.withResolvers();
+  let written;
+  let recorded;
+  let acknowledged = false;
+  let emittedError = false;
+  class FailingWriter extends Transform {
+    constructor() {
+      super();
+      this.once("error", () => {
+        emittedError = true;
+      });
+      this.once("close", onClose);
+    }
+
+    write(chunk, callback) {
+      return super.write(chunk, (error) => {
+        acknowledged = !error;
+        callback(error);
+      });
+    }
+
+    _transform(chunk, _encoding, callback) {
+      written = String(chunk);
+      queueMicrotask(() => {
+        callback();
+        this.destroy(ioError);
+        recorded = this.errored;
+      });
+    }
+
+    _destroy(error, callback) {
+      void destruction.then(() => callback(error));
+    }
+  }
+  const adapter = new RdfXmlSyntaxAdapter({
+    loadImplementation: () => ({ RdfXmlParser: FailingWriter }),
+  });
+  try {
+    const failure = await adapter
+      .parse(new StringDocumentSource(prefix + "</wrong>"), { timeoutMs: 200 })
+      .catch((cause) => cause);
+    expect(written).toBe(prefix);
+    expect(acknowledged).toBe(true);
+    expect(recorded).toBe(ioError);
+    expect(emittedError).toBe(false);
+    expect(failure).toBe(ioError);
+  } finally {
+    finishDestruction();
+    if (recorded) await closed;
+  }
 });
 
 test.each([
