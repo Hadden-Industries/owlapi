@@ -207,6 +207,78 @@ test.each([
   },
 );
 
+test.each(
+  [
+    {
+      name: "an undeclared name",
+      pieces: ['<r a="&miss', 'ing;"/>'],
+      limit: 9,
+      observed: 15,
+      owl: {
+        code: "XML_PARSE_ERROR",
+        message: "The XML entity missing is not declared",
+        entityName: "missing",
+        offset: 6,
+      },
+    },
+    {
+      name: "a built-in after a duplicate attribute",
+      pieces: ['<r a="1" a="&am', 'p;"/>'],
+      limit: 13,
+      xml: { code: "XML_PARSE_ERROR", parserMessage: "Duplicate attribute: a" },
+    },
+    {
+      name: "a numeric reference after a duplicate attribute",
+      pieces: ['<r a="1" a="&#3', '2;"/>'],
+      limit: 13,
+      xml: { code: "XML_PARSE_ERROR", parserMessage: "Duplicate attribute: a" },
+    },
+    {
+      name: "a numeric overflow before its semicolon",
+      pieces: ['<r a="&#x110000', ';"/>'],
+      xml: {
+        code: "XML_PARSE_ERROR",
+        parserMessage: "Invalid character reference: &#x110000",
+        offset: 6,
+      },
+    },
+  ].flatMap((scenario) =>
+    ["RDF/XML", "OWL/XML"].map((format) => ({ ...scenario, format })),
+  ),
+)(
+  "preserves the first $format fault for $name in whole and split XML",
+  async ({ pieces, limit, observed, owl, xml, format }) => {
+    const encoder = new TextEncoder();
+    const expected =
+      xml ??
+      (format === "OWL/XML"
+        ? owl
+        : {
+            code: "RESOURCE_LIMIT_EXCEEDED",
+            resource: "maxExpandedXmlBytes",
+            limit,
+            observed,
+          });
+    for (const behaviorProfileId of ["normative-v1", "java-owlapi-5.5.1"]) {
+      for (const source of [
+        new StringDocumentSource(pieces.join("")),
+        new StreamDocumentSource(() =>
+          pieces.map((piece) => encoder.encode(piece)),
+        ),
+      ]) {
+        const config = new OWLOntologyLoaderConfiguration({
+          behaviorProfileId,
+          ...(limit === undefined ? {} : { maxExpandedXmlBytes: limit }),
+          sourceLocations: true,
+        });
+        await expect(
+          readXmlStream(format, source, config),
+        ).rejects.toMatchObject(expected);
+      }
+    }
+  },
+);
+
 test("XML policy retains the selected identity when a configuration overrides its public getter", async () => {
   class MisreportedConfiguration extends OWLOntologyLoaderConfiguration {
     getBehaviorProfileId() {

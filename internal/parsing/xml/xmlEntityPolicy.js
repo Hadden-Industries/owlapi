@@ -728,17 +728,34 @@ const expandDocumentEntities = (
   let tagStart = 0;
   let insideTag = attributeQuote !== undefined;
   let quote = attributeQuote;
-  function malformedAttribute(offset, marker, parserMessage, savedError) {
+  function malformedAttribute(
+    offset,
+    marker,
+    parserMessage,
+    savedError,
+    entityName,
+  ) {
     append(text.slice(chunkStart, offset));
     retain(attributeOutput?.pendingSeparator() ?? "");
     const error =
       savedError ??
-      new XmlParseError("The XML document is not well formed", {
-        parserMessage,
-        offset: offsetOf(outputLength),
-        line: position?.line,
-        column: position?.column,
-      });
+      (entityName === undefined
+        ? new XmlParseError("The XML document is not well formed", {
+            parserMessage,
+            offset: offsetOf(outputLength),
+            line: position?.line,
+            column: position?.column,
+          })
+        : new XmlParseError(
+            "The XML entity " + entityName + " is not declared",
+            {
+              entityName,
+              offset: offsetOf(
+                (attributeOutput ? preNormalizationLength : outputLength) +
+                  authoredOpeningDelta,
+              ),
+            },
+          ));
     if (!deferMalformedAttribute) throw error;
     return {
       tagStart,
@@ -786,6 +803,7 @@ const expandDocumentEntities = (
         "",
         terminalAttributeFault.parserMessage,
         terminalAttributeFault.limitFailure,
+        terminalAttributeFault.entityName,
       );
     if (!insideTag && character === "<") {
       if (deferMalformedAttribute)
@@ -990,7 +1008,7 @@ export const createXmlEntityPreparation = (
 
 /** Prepare the authored prefix for reader validation before a known quoted value fault. */
 export function prepareMalformedXmlOpen(
-  { text, quote, lessThan, parserMessage, limitFailure },
+  { text, quote, lessThan, parserMessage, limitFailure, entityName },
   { position, precedingBytes, maxExpandedXmlBytes, entities },
 ) {
   const offset = lessThan ? text.length : text.lastIndexOf("&");
@@ -998,9 +1016,19 @@ export function prepareMalformedXmlOpen(
   const message =
     parserMessage ??
     (lessThan ? "An attribute value cannot contain <" : "Malformed reference");
+  // Only no-DTD budget terminals carry a name. The entity preparer would
+  // reject an undeclared name without charging its spelling to XML output.
+  const undeclared =
+    entities && entityName !== undefined && !isBuiltInXmlReference(entityName)
+      ? entityName
+      : undefined;
   const terminalAttributeFault =
     lessThan || parserMessage !== undefined || limitFailure !== undefined
-      ? { parserMessage: message, limitFailure }
+      ? {
+          parserMessage: message,
+          limitFailure: undeclared === undefined ? limitFailure : undefined,
+          entityName: undeclared,
+        }
       : undefined;
   if (entities) {
     // Complete the tag for the DTD scanner. A synthetic '<' marks the

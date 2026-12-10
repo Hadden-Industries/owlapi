@@ -228,6 +228,29 @@ test("keeps a completed invalid numeric diagnostic after compacting its pending 
   ]);
 });
 
+test("charges disjoint UTF-8 spans through the first over-budget reference", () => {
+  const committed = '<r a="é&amp;😀&#32;';
+  const text = committed + '"/>';
+  const precedingBytes = 4;
+  const observed = precedingBytes + new TextEncoder().encode(committed).length;
+  const limit = observed - 1;
+  for (const split of [0, text.indexOf("😀"), committed.length - 1]) {
+    const tokens = new XmlChunkTokens({
+      reportMalformedOpen: () => true,
+      expandedByteBudget: () => ({ limit, precedingBytes }),
+    });
+    expect([
+      ...tokens.read(text.slice(0, split)),
+      ...tokens.read(text.slice(split), true),
+    ]).toEqual([
+      expect.objectContaining({
+        kind: "malformedOpen",
+        limitFailure: expect.objectContaining({ limit, observed }),
+      }),
+    ]);
+  }
+});
+
 test("reads a complete split reference before unfinished markup without adding a control token", () => {
   const entities = new XmlGeneralEntityTokens();
   const markup = markupWithReferenceBoundaries(entities);

@@ -44,6 +44,13 @@ function appendNumericSpelling(state, character) {
       state.numericSpelling.length === 64 ? "…" : character;
 }
 
+function appendEntityName(state, codePoint) {
+  if (state.entityName === undefined || state.entityName.endsWith("…")) return;
+  const character = String.fromCodePoint(codePoint);
+  state.entityName +=
+    state.entityName.length + character.length <= 64 ? character : "…";
+}
+
 /** Find the end of one quoted value. Keep only the reference grammar state
  * when a source chunk ends within a reference.
  */
@@ -80,6 +87,7 @@ function scanQuotedValue(text, start, state, shift = 0) {
     }
     state.referenceSurrogate = undefined;
     state.referenceHasBody = true;
+    appendEntityName(state, codePoint);
     index = 1;
   }
   while (index < value.length) {
@@ -108,6 +116,7 @@ function scanQuotedValue(text, start, state, shift = 0) {
         continue;
       }
       state.reference = "name";
+      state.entityName = state.countReferenceBytes ? "" : undefined;
     }
     if (state.reference === "name") {
       if (unit !== 0x3b || !state.referenceHasBody) {
@@ -126,6 +135,7 @@ function scanQuotedValue(text, start, state, shift = 0) {
           return end;
         }
         state.referenceHasBody = true;
+        appendEntityName(state, codePoint);
         index += codePoint > 0xffff ? 2 : 1;
         continue;
       }
@@ -151,8 +161,6 @@ function scanQuotedValue(text, start, state, shift = 0) {
         state.referenceValue = state.referenceValue * (hex ? 16 : 10) + digit;
         index += 1;
         if (state.referenceValue > 0x10ffff) {
-          if (value[index] === ";")
-            appendNumericSpelling(state, value[index++]);
           invalidNumber(index);
           return end;
         }
@@ -169,9 +177,15 @@ function scanQuotedValue(text, start, state, shift = 0) {
       }
     }
     index += 1;
-    if (state.compactedBudget) {
-      fault(index, { completedReference: true });
-      return end;
+    if (state.countReferenceBytes) {
+      const observed = state.countReferenceBytes(start + index + shift);
+      if (observed > state.referenceBudget.limit) {
+        fault(index, {
+          observed,
+          entityName: state.reference === "name" ? state.entityName : undefined,
+        });
+        return end;
+      }
     }
     state.reference = undefined;
     state.referenceStart = undefined;
@@ -493,32 +507,50 @@ export class XmlChunkTokens {
       }
 
       state.referenceStart = undefined;
-      const end = state.delimiter
-        ? scanDelimited(text, offset, state)
-        : state.limits
-          ? state.limits.scan(text, offset, state)
-          : scanTag(text, offset, state);
+      const budget =
+        state.compactedBudget ??
+        (state.reportMalformedOpen ? this.#expandedByteBudget?.() : undefined);
+      state.referenceBudget = budget;
+      if (budget && budget.limit !== Infinity) {
+        let scanStart = start;
+        let observed = budget.precedingBytes + state.bytes;
+        // Measure disjoint authored spans as reference boundaries are reached.
+        state.countReferenceBytes = (boundary) => {
+          observed += utf8Length(text.slice(scanStart, boundary));
+          scanStart = boundary;
+          return observed;
+        };
+      }
+      let end;
+      try {
+        end = state.delimiter
+          ? scanDelimited(text, offset, state)
+          : state.limits
+            ? state.limits.scan(text, offset, state)
+            : scanTag(text, offset, state);
+      } finally {
+        state.countReferenceBytes = undefined;
+      }
       const malformed = state.malformedOpen;
       if (malformed && state.reportMalformedOpen) {
         const prefix = text.slice(start, malformed.end);
-        const budget = state.compactedBudget;
         const terminal = {
           kind: "malformedOpen",
           text: state.parts
-            ? state.parts.join("") + (budget ? "" : prefix)
+            ? state.parts.join("") + (state.compactedBudget ? "" : prefix)
             : prefix,
           quote: malformed.quote,
           lessThan: malformed.lessThan,
           parserMessage: malformed.parserMessage,
+          entityName: malformed.entityName,
         };
-        if (malformed.completedReference) {
+        if (malformed.observed !== undefined) {
           terminal.limitFailure = new ResourceLimitError(
             "The XML maxExpandedXmlBytes limit was exceeded",
             {
               resource: "maxExpandedXmlBytes",
               limit: budget.limit,
-              observed:
-                budget.precedingBytes + state.bytes + utf8Length(prefix),
+              observed: malformed.observed,
             },
           );
         }
@@ -539,11 +571,11 @@ export class XmlChunkTokens {
         }
         state.bytes += utf8Length(markup);
         if (!state.compactedBudget) {
-          const budget =
-            state.reportMalformedOpen && state.reference !== undefined
-              ? this.#expandedByteBudget?.()
-              : undefined;
-          if (budget && budget.precedingBytes + state.bytes > budget.limit) {
+          if (
+            budget &&
+            state.reference !== undefined &&
+            budget.precedingBytes + state.bytes > budget.limit
+          ) {
             // Nothing beyond the ampersand can be emitted if the reference
             // completes. Keep its lexical prefix and continue checking its
             // grammar without retaining the over-budget spelling.
