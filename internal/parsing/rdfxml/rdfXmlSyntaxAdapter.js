@@ -59,6 +59,8 @@ const abortError = (signal, message) => {
       return error;
     }
   }
+  const reason = signal?.reason;
+  if (reason !== undefined) return reason;
   const error = new Error(message);
   error.name = "AbortError";
   return error;

@@ -449,6 +449,8 @@ The selected-file JSON checks passed for all changed JSON documents. The complet
 
 The dependency-retirement review found an omitted-field bug in the default packed comparison lock. The fixed campaign consumer installs the real zero-dependency tarball offline and reopens it with the same dependency-graph identity. Associated review repairs preserve event-only cancellation signals, synchronous injected-parser diagnostics, chunk-independent XML error ordering, and prepared positions for undeclared entities and DTD attributes.
 
+The follow-up review verified the packed lock. Its XML regressions now cover the start of complete and incomplete markup, an injected parser's earlier grammar fault, an event-only signal's supplied reason, and DTD attribute offsets after preceding authored expansions.
+
 ## Traceability
 
 | Slice     | Requirements, scenarios and decisions                                                       | Proof                                                                          | Release and cleanup                       |

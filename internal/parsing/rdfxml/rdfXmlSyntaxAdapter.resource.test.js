@@ -396,9 +396,9 @@ describe("RdfXmlSyntaxAdapter security and finite resources", () => {
     },
   );
 
-  it.each([false, true])(
-    "preserves cancellation during pending RDF/XML input with an event-only signal set to %s",
-    async (eventOnly) => {
+  it.each(["native", "event-only", "event-only with reason"])(
+    "preserves cancellation during pending RDF/XML input with a %s signal",
+    async (signalKind) => {
       const format = OWLDocumentFormats.RDF_XML;
       const prefix = new TextEncoder().encode(
         `<rdf:RDF xmlns:rdf="${RDF_NAMESPACE}">`,
@@ -421,22 +421,29 @@ describe("RdfXmlSyntaxAdapter security and finite resources", () => {
         behaviorProfileId: "java-owlapi-5.5.1",
       });
       const nativeSignal = controller.signal;
-      const signal = eventOnly
-        ? {
-            get aborted() {
-              return nativeSignal.aborted;
-            },
-            addEventListener: nativeSignal.addEventListener.bind(nativeSignal),
-            removeEventListener:
-              nativeSignal.removeEventListener.bind(nativeSignal),
-          }
-        : nativeSignal;
+      const signal =
+        signalKind !== "native"
+          ? {
+              get aborted() {
+                return nativeSignal.aborted;
+              },
+              addEventListener:
+                nativeSignal.addEventListener.bind(nativeSignal),
+              removeEventListener:
+                nativeSignal.removeEventListener.bind(nativeSignal),
+            }
+          : nativeSignal;
+      if (signalKind === "event-only with reason")
+        Object.defineProperty(signal, "reason", {
+          get: () => nativeSignal.reason,
+        });
       const loading = manager.loadOntologyFromOntologyDocument(stream, {
         signal,
       });
-      const result = eventOnly
-        ? expect(loading).rejects.toMatchObject({ name: "AbortError" })
-        : expect(loading).rejects.toBe(reason);
+      const result =
+        signalKind === "event-only"
+          ? expect(loading).rejects.toMatchObject({ name: "AbortError" })
+          : expect(loading).rejects.toBe(reason);
       await pending.promise;
       controller.abort(reason);
       await result;

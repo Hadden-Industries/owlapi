@@ -3,6 +3,12 @@ import { XmlChunkTokens } from "./xmlChunkTokens.js";
 import { XmlEventReader } from "./xmlEventReader.js";
 import { XmlGeneralEntityTokens } from "./xmlGeneralEntityTokens.js";
 
+const markupWithReferenceBoundaries = (entities, options) =>
+  new XmlChunkTokens({
+    ...options,
+    reportMarkupBoundaries: () => entities.hasPendingReference(),
+  });
+
 test("XML markup has the same tokens at every scalar-safe chunk boundary", () => {
   const expected = [
     { kind: "instruction", text: "<?xml version='1.0'?>" },
@@ -90,8 +96,8 @@ test.each(['<root a="one"\u00a0b="two"/>', '<root a="one" p:q:r="two"/>'])(
 );
 
 test("reads a complete split reference before unfinished markup without adding a control token", () => {
-  const markup = new XmlChunkTokens({ reportMarkupBoundaries: true });
   const entities = new XmlGeneralEntityTokens();
+  const markup = markupWithReferenceBoundaries(entities);
   const read = (chunk, final) => [
     ...entities.read(markup.read(chunk, final), final),
   ];
@@ -106,8 +112,8 @@ test("reads a complete split reference before unfinished markup without adding a
 });
 
 test("validates the unfinished reference at its own position before another read", () => {
-  const markup = new XmlChunkTokens({ reportMarkupBoundaries: true });
   const entities = new XmlGeneralEntityTokens();
+  const markup = markupWithReferenceBoundaries(entities);
   const reader = new XmlEventReader();
   const scalar = "𐐀";
   const read = (chunk) => reader.writeTokens(entities.read(markup.read(chunk)));
@@ -119,6 +125,26 @@ test("validates the unfinished reference at its own position before another read
       line: 2,
       column: 3,
       offset: 10,
+    }),
+  );
+});
+
+test("validates an unfinished reference before scanning a complete start tag", () => {
+  const entities = new XmlGeneralEntityTokens();
+  const markup = markupWithReferenceBoundaries(entities, {
+    maxAttributesPerElement: 0,
+  });
+  const reader = new XmlEventReader();
+  expect(() =>
+    reader.writeTokens(
+      entities.read(markup.read('<root>&name<child a="value"/>')),
+    ),
+  ).toThrow(
+    expect.objectContaining({
+      parserMessage: "Malformed reference",
+      line: 1,
+      column: 7,
+      offset: 6,
     }),
   );
 });
@@ -148,8 +174,8 @@ test("reports the first excess name code point even across a surrogate split", (
 test.each([["<root>&name<"], ["<root>&na", "me", "<"], ["<root>&name<chi"]])(
   "reports the markup boundary after unfinished reference chunks %j",
   (...chunks) => {
-    const markup = new XmlChunkTokens({ reportMarkupBoundaries: true });
     const entities = new XmlGeneralEntityTokens();
+    const markup = markupWithReferenceBoundaries(entities);
     const produced = chunks.flatMap((chunk) => [
       ...entities.read(markup.read(chunk)),
     ]);

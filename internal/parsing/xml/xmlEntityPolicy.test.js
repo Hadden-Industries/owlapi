@@ -145,6 +145,45 @@ describe("XML entity diagnostic offsets", () => {
   });
 
   it.each([true, false])(
+    "counts an earlier namespace expansion for a DTD-declared attribute with sourceLocations=%s",
+    (sourceLocations) => {
+      const ns = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+      const input =
+        `<!DOCTYPE r:RDF [<!ENTITY ns "${ns}"><!ATTLIST r:RDF xml:lang CDATA #IMPLIED>]>` +
+        '<r:RDF xmlns:r="&ns;" xml:lang="&missing;"/>';
+      const error = captureFailure(() =>
+        prepareXml(input, javaConfig(sourceLocations)),
+      );
+      expect(error).toMatchObject({
+        code: "XML_PARSE_ERROR",
+        message: "The XML entity missing is not declared",
+        entityName: "missing",
+      });
+      if (sourceLocations) expect(error.offset).toBe(71);
+      else expect(error).not.toHaveProperty("offset");
+    },
+  );
+
+  it("preserves undeclared attribute syntax and counts authored and default expansions once", () => {
+    const doctype = `<!DOCTYPE r [<!ENTITY value 'with "quotes"'><!ATTLIST r reference CDATA "&value;">]>`;
+    const source = doctype + '<r other\t =  "&value;&amp;"/>';
+    expect(
+      prepareXml(source, javaConfig(true).setEntityExpansionLimit("2")),
+    ).toBe(
+      '<r other\t =  "with &quot;quotes&quot;&amp;" reference="with &quot;quotes&quot;"/>',
+    );
+    expect(() =>
+      prepareXml(source, javaConfig(true).setEntityExpansionLimit("1")),
+    ).toThrow(
+      expect.objectContaining({
+        resource: "entityExpansionLimit",
+        limit: 1,
+        observed: 2,
+      }),
+    );
+  });
+
+  it.each([true, false])(
     "locates a lookup for an undeclared document entity with sourceLocations=%s",
     (sourceLocations) => {
       const document = "<!DOCTYPE r []>\n<r>é😀 &missing;</r>";

@@ -204,7 +204,7 @@ function scanDelimited(text, offset, state) {
 
 /**
  * Split XML markup and character data without accumulating the document.
- * Opt-in text boundaries mark the start of markup that needs more input.
+ * The optional boundary predicate runs before scanning each fresh markup token.
  */
 export class XmlChunkTokens {
   #prefix = "";
@@ -220,7 +220,7 @@ export class XmlChunkTokens {
     maxXmlNameCodeUnits = Infinity,
     sourceLocations = true,
     position,
-    reportMarkupBoundaries = false,
+    reportMarkupBoundaries,
   } = {}) {
     this.#maxAttributesPerElement = maxAttributesPerElement;
     this.#maxXmlNameCodeUnits = maxXmlNameCodeUnits;
@@ -262,8 +262,11 @@ export class XmlChunkTokens {
 
       const start = offset;
       let state = this.#markup;
-      const newMarkup = !state && (offset > 0 || !retainedPrefix);
       if (!state) {
+        // Character data ends at '<'. Give the consumer a chance to validate
+        // a pending reference before any checks on the following markup.
+        if ((offset > 0 || !retainedPrefix) && this.#reportMarkupBoundaries?.())
+          yield textBoundary;
         const remaining = text.length - offset;
         if (remaining < 9 && !final) {
           const prefix = text.slice(offset);
@@ -273,7 +276,6 @@ export class XmlChunkTokens {
             )
           ) {
             this.#prefix = prefix;
-            if (newMarkup && this.#reportMarkupBoundaries) yield textBoundary;
             return;
           }
         }
@@ -322,9 +324,6 @@ export class XmlChunkTokens {
           : scanTag(text, offset, state);
       if (end < 0) {
         this.#markup = state;
-        // A '<' already closes the preceding character data even while the
-        // markup token itself needs another chunk.
-        if (newMarkup && this.#reportMarkupBoundaries) yield textBoundary;
         // The UTF-8 decoder emits complete scalar values. The XML markers
         // are ASCII, so retaining a markup fragment cannot split a pair.
         const markup = text.slice(start);

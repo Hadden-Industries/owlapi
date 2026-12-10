@@ -58,11 +58,11 @@ function owlXmlPreparation(configuration, check, position) {
     ...xmlProcessingPolicy(configuration),
     sourceLocations: configuration.sourceLocations,
   };
+  const entityText = new XmlGeneralEntityTokens();
   const tokens = new XmlChunkTokens({
     ...limits,
-    reportMarkupBoundaries: true,
+    reportMarkupBoundaries: () => entityText.hasPendingReference(),
   });
-  const entityText = new XmlGeneralEntityTokens();
   let entities = createXmlEntityPreparation(undefined, configuration);
   let prolog = true;
   let hasDoctype = false;

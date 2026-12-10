@@ -12,7 +12,7 @@ function referenceBoundary(text, start) {
 
 /** Split character data at general-entity boundaries, independently of
  * producer chunks. A caller can consume one expansion before resolving the next.
- * Forward a partial markup boundary only when it ends a pending reference.
+ * Forward a markup boundary only when it ends a pending reference.
  */
 export class XmlGeneralEntityTokens {
   #pending;
@@ -28,6 +28,11 @@ export class XmlGeneralEntityTokens {
     const { text } = this.#pending;
     this.#pending = undefined;
     return { kind: "text", text: text.take() };
+  }
+
+  /** Whether observing '<' would end a still-incomplete reference. */
+  hasPendingReference() {
+    return this.#pending !== undefined;
   }
 
   /** Charge an incomplete name when no declared entity could replace it. */

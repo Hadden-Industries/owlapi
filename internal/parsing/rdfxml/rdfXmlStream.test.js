@@ -308,6 +308,43 @@ test("reports the earlier RDF/XML fault when invalid UTF-8 arrives in the same o
   }
 });
 
+test("reports the earlier malformed reference before preparing a complete start tag", async () => {
+  const start = `<!DOCTYPE rdf:RDF []><rdf:RDF xmlns:rdf="${rdf}">&name<`;
+  const rest = 'rdf:Description rdf:about="&missing;"/></rdf:RDF>';
+  const encoder = new TextEncoder();
+  for (const pieces of [[start + rest], [start, rest]]) {
+    const source = new StreamDocumentSource(() =>
+      pieces.map((part) => encoder.encode(part)),
+    );
+    await expect(new RdfXmlSyntaxAdapter().parse(source)).rejects.toMatchObject(
+      {
+        code: "XML_PARSE_ERROR",
+        parserMessage: "Malformed reference",
+      },
+    );
+  }
+});
+
+test("delivers an RDF grammar fault to an injected parser before later XML damage", async () => {
+  const el = `<r:RDF xmlns:r="${rdf}"><r:about/>`;
+  const text = "&name<";
+  const encoder = new TextEncoder();
+  const adapter = new RdfXmlSyntaxAdapter({
+    loadImplementation: () => import("rdfxml-streaming-parser"),
+  });
+  for (const pieces of [[el + text], [el, text]]) {
+    const source = new StreamDocumentSource(() =>
+      pieces.map((part) => encoder.encode(part)),
+    );
+    await expect(adapter.parse(source)).rejects.toMatchObject({
+      code: "OWL_SYNTAX_ERROR",
+      parserMessage: expect.stringContaining(
+        "Illegal node element name: about",
+      ),
+    });
+  }
+});
+
 test("rejects an over-limit comment while its delimiter is still pending", async () => {
   const bytes = new TextEncoder().encode(
     "<!--" + "x".repeat(600) + "--><RDF/>",

@@ -616,8 +616,12 @@ const expandDocumentEntities = (
   limits,
   policy,
   counters,
-  precedingBytes = 0,
-  documentOffset = 0,
+  {
+    precedingBytes = 0,
+    documentOffset = 0,
+    attributeQuote,
+    expandedTagEnds,
+  } = {},
 ) => {
   const output = [];
   let outputBytes = precedingBytes;
@@ -639,8 +643,8 @@ const expandDocumentEntities = (
   let chunkStart = 0;
   // Only substitutions before the failing reference have changed its position.
   let replacementLengthDelta = 0;
-  let insideTag = false;
-  let quote;
+  let insideTag = attributeQuote !== undefined;
+  let quote = attributeQuote;
   const markers = /[<&>"\x27]/gu;
   for (let offset = 0; offset < text.length;) {
     if (typeof text === "string") {
@@ -672,6 +676,11 @@ const expandDocumentEntities = (
     }
     const character = text[offset];
     if (!insideTag && character === "<") {
+      const expandedEnd = expandedTagEnds?.get(offset);
+      if (expandedEnd !== undefined) {
+        offset = expandedEnd;
+        continue;
+      }
       insideTag = true;
       offset += 1;
       continue;
@@ -781,10 +790,26 @@ export const createXmlEntityPreparation = (doctype, configuration = {}) => {
     const locatedOffset =
       configuration.sourceLocations === false ? null : documentOffset;
     // Default values enter the same expansion and accounting path as authored values.
-    const prepared = applyDtdAttributes(
+    const { text: prepared, expandedTagEnds } = applyDtdAttributes(
       text,
       counters.attributeDeclarations,
-      (value, quote, valueOffset) => {
+      (value, quote, valueOffset, declared = true) => {
+        const attributeOffset =
+          locatedOffset === null || valueOffset === undefined
+            ? null
+            : locatedOffset + valueOffset;
+        if (!declared)
+          return expandDocumentEntities(
+            value,
+            resolveEntity,
+            limits,
+            policy,
+            counters,
+            {
+              documentOffset: attributeOffset,
+              attributeQuote: quote,
+            },
+          ).text;
         const prefix = `<a value=${quote}`;
         const suffix = `${quote}/>`;
         const escaped = value.replaceAll(
@@ -797,11 +822,11 @@ export const createXmlEntityPreparation = (doctype, configuration = {}) => {
           limits,
           policy,
           counters,
-          0,
           // Rebase the synthetic tag on the authored value, when one exists.
-          locatedOffset === null || valueOffset === undefined
-            ? null
-            : locatedOffset + valueOffset - prefix.length,
+          {
+            documentOffset:
+              attributeOffset === null ? null : attributeOffset - prefix.length,
+          },
         ).text.slice(prefix.length, -suffix.length);
       },
     );
@@ -811,8 +836,11 @@ export const createXmlEntityPreparation = (doctype, configuration = {}) => {
       limits,
       policy,
       counters,
-      preparedBytes,
-      locatedOffset,
+      {
+        precedingBytes: preparedBytes,
+        documentOffset: locatedOffset,
+        expandedTagEnds,
+      },
     );
     preparedBytes = expanded.outputBytes;
     return expanded.text;

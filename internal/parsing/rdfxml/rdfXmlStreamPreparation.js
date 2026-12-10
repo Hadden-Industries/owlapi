@@ -80,11 +80,11 @@ async function* preparedRdfTokens(input, configuration, signal, execution) {
     ...xmlProcessingPolicy(configuration),
     sourceLocations: configuration.sourceLocations,
   };
+  const entityText = new XmlGeneralEntityTokens();
   const authored = new XmlChunkTokens({
     ...limits,
-    reportMarkupBoundaries: true,
+    reportMarkupBoundaries: () => entityText.hasPendingReference(),
   });
-  const entityText = new XmlGeneralEntityTokens();
   const position = new XmlPosition();
   let entities;
   let replacement;
@@ -271,11 +271,18 @@ async function* prepareForeignInput(
   );
   for await (const tokens of input) {
     output = [];
-    for (const token of tokens) {
-      replacementOpen = undefined;
-      reader.writeToken(token);
-      if (token.kind !== "textBoundary")
-        output.push(replacementOpen ?? token.text);
+    try {
+      for (const token of tokens) {
+        replacementOpen = undefined;
+        reader.writeToken(token);
+        if (token.kind !== "textBoundary")
+          output.push(replacementOpen ?? token.text);
+      }
+    } catch (error) {
+      // Earlier RDF grammar errors belong to the injected parser even if
+      // later XML in the same producer chunk fails reader validation.
+      if (output.length) yield output.join("");
+      throw error;
     }
     yield output.length ? output.join("") : undefined;
   }
