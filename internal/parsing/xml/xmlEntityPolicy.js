@@ -628,6 +628,7 @@ const expandDocumentEntities = (
     attributeQuote,
     attributeDefinition,
     authoredOpeningDelta = 0,
+    deferMalformedAttribute = false,
   } = {},
 ) => {
   const output = [];
@@ -702,8 +703,15 @@ const expandDocumentEntities = (
             authoredOpening === undefined
               ? 0
               : authoredOpening.length - opening.length,
+          deferMalformedAttribute:
+            deferMalformedAttribute && authoredOpening !== undefined,
         },
       );
+      if (expanded.malformedOpen) {
+        expanded.malformedOpen.text =
+          output.join("") + expanded.malformedOpen.text;
+        return expanded;
+      }
       // The many emitted pieces have already been measured at this prefix.
       retain(expanded.text, expanded.outputBytes);
     }
@@ -747,7 +755,8 @@ const expandDocumentEntities = (
         const tag = readDtdAttributeTag(text, offset, declarations);
         if (tag) {
           append(text.slice(chunkStart, offset));
-          appendDtdTag(tag);
+          const fault = appendDtdTag(tag);
+          if (fault) return fault;
           offset = tag.end;
           chunkStart = offset;
           continue;
@@ -771,14 +780,6 @@ const expandDocumentEntities = (
       offset += 1;
       continue;
     }
-    if (checksReferenceBoundaries && quote !== undefined) {
-      append(text.slice(chunkStart, offset));
-      chunkStart = offset;
-    }
-    const pendingSeparator = attributeOutput?.pendingSeparator() ?? "";
-    const referenceOffset = offsetOf(
-      outputLength + offset - chunkStart + pendingSeparator.length,
-    );
     let end;
     if (checksReferenceBoundaries) {
       const delimiter =
@@ -787,16 +788,26 @@ const expandDocumentEntities = (
       const boundary = delimiter.exec(text);
       if (boundary?.[0] === ";") end = boundary.index;
       else if (quote !== undefined) {
+        append(text.slice(chunkStart, offset));
+        const pendingSeparator = attributeOutput?.pendingSeparator() ?? "";
         const referencePosition = position?.at(
           pendingSeparator,
           pendingSeparator.length,
         );
-        xmlError("The XML document is not well formed", {
+        const error = new XmlParseError("The XML document is not well formed", {
           parserMessage: "Malformed reference",
-          offset: referenceOffset,
+          offset: offsetOf(outputLength + pendingSeparator.length),
           line: referencePosition?.line,
           column: referencePosition?.column,
         });
+        if (!deferMalformedAttribute) throw error;
+        return {
+          malformedOpen: {
+            kind: "openPrefix",
+            text: output.join("") + pendingSeparator + "&" + quote,
+            error,
+          },
+        };
       } else break; // Let the reader validate the authored text and its prefix.
     } else {
       end = text.indexOf(";", offset + 1);
@@ -808,6 +819,10 @@ const expandDocumentEntities = (
     if (isBuiltInXmlReference(name)) {
       offset = end + 1;
       continue;
+    }
+    if (checksReferenceBoundaries && quote !== undefined) {
+      append(text.slice(chunkStart, offset));
+      chunkStart = offset;
     }
     const authoredReferenceOffset = offsetOf(
       (attributeOutput ? preNormalizationLength : outputLength) +
@@ -893,10 +908,17 @@ export const createXmlEntityPreparation = (
     counters.unparsedEntities,
   );
   let preparedBytes = precedingBytes;
-  const prepare = (text, position = new XmlPosition()) => {
+  // Stream callers may return a terminal prefix to the XML reader, which
+  // owns tag validation and has already seen the surrounding document.
+  const prepare = (
+    text,
+    position = new XmlPosition(),
+    { deferMalformedAttribute = false } = {},
+  ) => {
     const { expansions, expandedEntityCodeUnits } = counters;
+    let prepared;
     try {
-      const prepared = expandDocumentEntities(
+      prepared = expandDocumentEntities(
         text,
         resolveEntity,
         limits,
@@ -906,14 +928,17 @@ export const createXmlEntityPreparation = (
           precedingBytes: preparedBytes,
           documentPosition:
             configuration.sourceLocations === false ? null : position,
+          deferMalformedAttribute,
         },
       );
+      if (prepared.malformedOpen) return prepared.malformedOpen;
       preparedBytes = prepared.outputBytes;
       return prepared.text;
-    } catch (error) {
-      counters.expansions = expansions;
-      counters.expandedEntityCodeUnits = expandedEntityCodeUnits;
-      throw error;
+    } finally {
+      if (!prepared || prepared.malformedOpen) {
+        counters.expansions = expansions;
+        counters.expandedEntityCodeUnits = expandedEntityCodeUnits;
+      }
     }
   };
   let longestEntityName = 4;

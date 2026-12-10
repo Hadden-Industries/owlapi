@@ -134,6 +134,62 @@ test("includes the prolog in the OWL/XML DTD attribute byte limit", async () => 
   }
 });
 
+test.each(["Other", "Declaration"])(
+  "checks earlier start-tag faults before a malformed reference with an ATTLIST for %s",
+  async (declaredElement) => {
+    const root = `<Ontology xmlns="${OWL_NAMESPACE}">`;
+    const doctype = `<!DOCTYPE Ontology [<!ATTLIST ${declaredElement} title CDATA #IMPLIED>]>`;
+    const cases = [
+      {
+        child: '<Declaration title="&bad "/>',
+        settings: { maxXmlNestingDepth: 1 },
+        error: {
+          code: "RESOURCE_LIMIT_EXCEEDED",
+          resource: "maxXmlNestingDepth",
+          limit: 1,
+          observed: 2,
+        },
+      },
+      {
+        child: '<Declaration first="&#0;" title="&bad "/>',
+        settings: {},
+        error: {
+          code: "XML_PARSE_ERROR",
+          parserMessage: "Invalid character reference: &#0;",
+        },
+      },
+      {
+        child: '<Declaration title="&bad " later="text beyond the byte cap"/>',
+        settings: { maxExpandedXmlBytes: root.length + 30 },
+        error: {
+          code: "XML_PARSE_ERROR",
+          parserMessage: "Malformed reference",
+        },
+      },
+    ];
+    for (const { child, settings, error } of cases) {
+      const source = new StringDocumentSource(
+        doctype + root + child + "</Ontology>",
+      );
+      const seen = [];
+      const consume = async () => {
+        for await (const frame of owlXmlDocuments(
+          source,
+          configuration({
+            behaviorProfileId: "java-owlapi-5.5.1",
+            ...settings,
+          }),
+          { check() {}, async cooperate() {} },
+        ))
+          seen.push(frame);
+      };
+      await expect(consume()).rejects.toMatchObject(error);
+      expect(seen).toHaveLength(1);
+      expect(seen[0].root.name).toBe("Ontology");
+    }
+  },
+);
+
 const nestedClassExpression = (depth) => {
   let expression = '<Class IRI="urn:test:B"/>';
   for (let index = 0; index < depth; index += 1) {

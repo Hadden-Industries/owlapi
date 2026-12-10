@@ -150,7 +150,7 @@ export class XmlEventReader {
   }
 
   /** Advance through one prepared token and synchronously deliver its events. */
-  writeToken({ kind, text }) {
+  writeToken({ kind, text, error }) {
     if (kind === "textBoundary") {
       this.#flushPending();
       this.#textTail = "";
@@ -165,6 +165,9 @@ export class XmlEventReader {
       case "open":
         this.#open(text);
         break;
+      case "openPrefix":
+        this.#open(text, error);
+        return;
       case "close":
         this.#close(text);
         break;
@@ -268,7 +271,7 @@ export class XmlEventReader {
     return { raw, selfClosing: end[1] === "/" };
   }
 
-  #open(text) {
+  #open(text, terminalError) {
     if (!this.#fragment && this.#rootClosed)
       this.#fail("An XML document cannot contain more than one root element");
     const name = openTagName.exec(text)?.[1];
@@ -282,6 +285,9 @@ export class XmlEventReader {
     this.#checkDepth?.(depth);
     const parts = this.#name(name, this.#elements);
     const { raw, selfClosing } = this.#scanAttributes(text, name);
+    // This bounded prefix ends at a known malformed value. Never publish an
+    // element from it, even if the scanner's earlier checks all complete.
+    if (terminalError) throw terminalError;
 
     let namespaceDeclarations;
     let previousBindings;

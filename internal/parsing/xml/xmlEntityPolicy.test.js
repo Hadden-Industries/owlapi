@@ -1,3 +1,4 @@
+import { jest } from "@jest/globals";
 import { createXmlEntityPreparation, prepareXml } from "./xmlEntityPolicy.js";
 import { ResourceLimitError } from "../../../io/errors.js";
 import { OWLOntologyLoaderConfiguration } from "../../../model/owlOntologyLoaderConfiguration.js";
@@ -234,6 +235,18 @@ describe("DTD attribute preparation order", () => {
       behaviorProfileId: "java-owlapi-5.5.1",
       ...limits,
     });
+
+  it("retains a contiguous lexical span of unchanged built-in attribute references", () => {
+    const body = '<r a="' + "text &amp; &lt; &#32; ".repeat(64) + '"/>';
+    const input = "<!DOCTYPE r [<!ATTLIST other title CDATA #IMPLIED>]>" + body;
+    const advance = jest.spyOn(XmlPosition.prototype, "advance");
+    try {
+      expect(prepareXml(input, config())).toBe(body);
+      expect(advance.mock.calls).toEqual([[body]]);
+    } finally {
+      advance.mockRestore();
+    }
+  });
 
   it("reports a malformed quoted reference before charging later undeclared attributes", () => {
     const body = '<r a="&bad " b="a later attribute"/>';

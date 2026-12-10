@@ -122,7 +122,15 @@ function owlXmlPreparation(configuration, check, position) {
         // Without a DTD, only tokens with a reference need entity preparation.
         if (hasDoctype || text.includes("&")) {
           check();
-          text = entities.prepare(text, position());
+          const prepared = entities.prepare(text, position(), {
+            deferMalformedAttribute:
+              kind === "open" && !replacementTokens?.hasPendingMarkup(),
+          });
+          if (typeof prepared !== "string") {
+            yield prepared;
+            throw prepared.error;
+          }
+          text = prepared;
         }
       }
 

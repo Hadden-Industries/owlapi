@@ -133,7 +133,17 @@ async function* preparedRdfTokens(input, configuration, signal, execution) {
               position,
             );
           if (kind === "open") beforeRoot = false;
-          if (entities) text = entities.prepare(text, position);
+          if (entities) {
+            const prepared = entities.prepare(text, position, {
+              deferMalformedAttribute:
+                kind === "open" && !replacement?.hasPendingMarkup(),
+            });
+            if (typeof prepared !== "string") {
+              yield prepared;
+              throw prepared.error;
+            }
+            text = prepared;
+          }
         }
 
         expandedBytes += utf8Length(text);
@@ -193,7 +203,6 @@ async function* prepareForeignInput(
   execution,
   metadata,
   noteLiteral,
-  abortInput,
 ) {
   const bases = [];
   let literal;
@@ -201,6 +210,11 @@ async function* prepareForeignInput(
   let output = [];
   const forward = (raw) => {
     if (raw.length) output.push(raw);
+  };
+  const takeOutput = () => {
+    const text = output.length ? output.join("") : undefined;
+    output = [];
+    return text;
   };
   const reader = new XmlEventReader(
     {
@@ -289,27 +303,24 @@ async function* prepareForeignInput(
       for (const token of tokens) {
         reader.writeToken(token);
       }
-    } catch (error) {
-      // Signal the producer before a provider can wait for that cancellation.
-      // Deliver the verified prefix without waiting for iterator cleanup.
-      abortInput(error);
-      if (output.length) yield output.join("");
-      throw error;
+    } catch (cause) {
+      // Hand off the verified prefix and its terminal read fault together.
+      yield { text: takeOutput(), failure: { cause } };
+      throw cause;
     }
-    const preparedChunk = output.length ? output.join("") : undefined;
-    output = [];
-    yield preparedChunk;
+    const text = takeOutput();
+    yield text === undefined ? undefined : { text };
   }
   try {
     reader.end();
     if (wrapper) forward(rdfWrapperEnd);
-  } catch (error) {
+  } catch (cause) {
     // Only the reader can release a lexical span. An unfinished reference
     // cannot reach the comparison parser before validation.
-    if (output.length) yield output.join("");
-    throw error;
+    yield { text: takeOutput(), failure: { cause } };
+    throw cause;
   }
-  if (output.length) yield output.join("");
+  if (output.length) yield { text: takeOutput() };
 }
 
 /** Produce validated provider text or prepared tokens for the native parser. */
@@ -320,7 +331,6 @@ export async function* prepareRdfXmlInput({
   chunkSize = DEFAULT_CHUNK_SIZE,
   configuration,
   signal,
-  abortInput,
   execution,
   metadata,
   foreign,
@@ -343,7 +353,6 @@ export async function* prepareRdfXmlInput({
       execution,
       metadata,
       noteLiteral,
-      abortInput,
     );
   else yield* tokens;
 }

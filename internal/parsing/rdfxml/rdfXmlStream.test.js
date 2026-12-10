@@ -1,4 +1,5 @@
 import { test, expect } from "@jest/globals";
+import { addAbortSignal } from "node:stream";
 import { runInNewContext } from "node:vm";
 import { IRI, OWLDocumentFormats, OWLManager } from "../../../index.js";
 import {
@@ -477,6 +478,46 @@ test("signals producer cancellation before a validated write waits for it", asyn
     },
   );
 });
+
+test.each([
+  ["", "XML_PARSE_ERROR", "Malformed reference"],
+  ["<r:about/>", "OWL_SYNTAX_ERROR", "Illegal node element name: about"],
+])(
+  "keeps the first diagnostic when producer cancellation closes the writer for %s",
+  async (body, code, message) => {
+    const { RdfXmlParser } = await import("rdfxml-streaming-parser");
+    const bytes = new TextEncoder().encode(
+      `<r:RDF xmlns:r="${rdf}">${body}&unfinished<`,
+    );
+    let writer;
+    let writes = 0;
+    class ProducerBoundParser extends RdfXmlParser {
+      constructor(options) {
+        super(options);
+        writer = this;
+      }
+
+      _transform(chunk, encoding, callback) {
+        writes++;
+        super._transform(chunk, encoding, callback);
+      }
+    }
+    const adapter = new RdfXmlSyntaxAdapter({
+      loadImplementation: () => ({ RdfXmlParser: ProducerBoundParser }),
+    });
+    const source = new StreamDocumentSource((signal) => {
+      addAbortSignal(signal, writer);
+      return [bytes];
+    });
+    await expect(
+      adapter.parse(source, { timeoutMs: 200 }),
+    ).rejects.toMatchObject({
+      code,
+      parserMessage: expect.stringContaining(message),
+    });
+    expect(writes).toBe(1);
+  },
+);
 
 test("keeps an unvalidated reference out of the injected parser's verified prefix", async () => {
   const first = `<r:RDF xmlns:r="${rdf}">&bad\u0001`;

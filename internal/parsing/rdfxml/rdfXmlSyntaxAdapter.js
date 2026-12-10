@@ -65,6 +65,14 @@ const abortError = (signal, message) => {
   return error;
 };
 
+function writerAbortedForInputFailure(error, failure) {
+  return (
+    failure !== undefined &&
+    (error === failure.cause ||
+      (error?.code === "ABORT_ERR" && error.cause === failure.cause))
+  );
+}
+
 class ExecutionController {
   #configuration;
   #startedAt;
@@ -498,7 +506,6 @@ export class RdfXmlSyntaxAdapter {
         chunkSize: this.#chunkSize,
         configuration,
         signal: streamAbort.signal,
-        abortInput: (reason) => streamAbort.abort(reason),
         execution,
         metadata,
         foreign,
@@ -508,22 +515,32 @@ export class RdfXmlSyntaxAdapter {
       for await (const chunk of input) {
         execution.check();
         if (chunk !== undefined) {
+          const inputFailure = foreign ? chunk.failure : undefined;
           callingParser = true;
           if (foreign) {
             // The injected provider can consume a validated prefix
             // asynchronously. Let it report any earlier grammar fault
             // before advancing the input or propagating a later XML fault.
             try {
-              await new Promise((resolve, reject) => {
-                rejectPendingWrite = reject;
-                parser.write(chunk, (error) =>
-                  error ? reject(error) : resolve(),
-                );
-              });
+              const write =
+                chunk.text === undefined
+                  ? undefined
+                  : new Promise((resolve, reject) => {
+                      rejectPendingWrite = reject;
+                      parser.write(chunk.text, (error) =>
+                        error ? reject(error) : resolve(),
+                      );
+                    });
+              // Start the write first. Signal before awaiting a writer that
+              // may depend on the producer's cancellation to acknowledge it.
+              if (inputFailure) streamAbort.abort(inputFailure.cause);
+              await write;
             } catch (error) {
-              // Stop the producer before for-await closes its input iterator.
-              streamAbort.abort(error);
-              throw error;
+              if (!writerAbortedForInputFailure(error, inputFailure)) {
+                // Stop the producer before for-await closes its iterator.
+                streamAbort.abort(error);
+                throw error;
+              }
             } finally {
               rejectPendingWrite = undefined;
             }
@@ -532,7 +549,12 @@ export class RdfXmlSyntaxAdapter {
           }
           callingParser = false;
           if (adapterFailure !== undefined) throw adapterFailure;
-          if (parserFailure !== undefined) throw parserFailure;
+          if (
+            parserFailure !== undefined &&
+            !writerAbortedForInputFailure(parserFailure, inputFailure)
+          )
+            throw parserFailure;
+          if (inputFailure) throw inputFailure.cause;
         }
         await execution.cooperate(++chunkIndex);
       }
