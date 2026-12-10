@@ -1,6 +1,6 @@
 # Plan: parse XML with first-party code in every host and retire `@xmldom/xmldom`
 
-**Draft implementation plan · Parent: [fewer runtime dependencies](2026-12-08-fewer-runtime-dependencies.md), under the accepted [ontology load plan](2026-12-01-ontology-load-performance-and-benchmark-evidence.md) · HISEW risk route R2, sensitive scopes: untrusted XML parsing and input limits · Inspected at `0af5179e` on 9 December 2026 · Owner direction of 9 December 2026; owner decisions Q6, Q8 and Q9 of 9–10 December 2026**
+**Implementation plan · Parent [fewer runtime dependencies](2026-12-08-fewer-runtime-dependencies.md), under the accepted [ontology load plan](2026-12-01-ontology-load-performance-and-benchmark-evidence.md) · HISEW R2 for untrusted XML parsing and input limits · Inspected at `0af5179e` on 9 December 2026 · Owner decisions Q6, Q8 and Q9 of 9–10 December 2026**
 
 `@xmldom/xmldom` 0.9.12 is the package's last runtime dependency.
 It builds DOM trees for OWL/XML documents, for RDF/XML literal metadata and canonical values, for the `rdf:XMLLiteral` profile check and for XML-literal validation in RDF/XML storage.
@@ -9,8 +9,8 @@ This plan moves every XML consumer onto that reader in every host, adds a small 
 
 ## Current direction
 
-- Status: draft. Nothing here is accepted or baselined, and the plan authorizes no slice, including the discovery slice.
-- Decisions proposed for acceptance: DEC-027 to DEC-034.
+- The owner authorized implementation on 10 December 2026. The implementation starts from the signed plan checkpoint `2ffadcc5a069fffb2a7d1e8e588ca75ee328cbbb`, whose only change from the inspected revision is this plan.
+- DEC-027 to DEC-034 govern the implementation under the stated branches.
 - Owner decisions: Q6, Q8 and Q9 are decided (9–10 December 2026); only conditional Q7 remains open, and applies only if SLICE-025 finds a real corpus document or pinned fixture whose outcome would change.
 - Order: SLICE-025 (discovery) → SLICE-026 (XML literals) → SLICE-027 (OWL/XML) and SLICE-028 (RDF/XML literal metadata and errors) → SLICE-029 (dependency retirement).
 - Proof throughout: the specifications and accepted outputs are the oracles; xmldom and the browsers' parsers are comparisons, not authorities.
@@ -272,6 +272,39 @@ Branches:
 - The tree path is not faster than the DOM path for OWL/XML (a median ratio of 1.0 or more with its interval above 1.0): reconsider DEC-029 before SLICE-027, while the literal slice continues.
 
 Proof: the recorded corpus, scripts and raw results let a reviewer replay every classification.
+
+#### SLICE-025 findings
+
+The pinned product revision was `0af5179eaf31bcf339503dbf50aa5f381c6e3cb2`. The maintained RDF/XML graph expectations passed on all 166 W3C cases, each loaded from a string and a 29-byte stream. Node comparisons covered 823 distinct writer outputs (781 OWL/XML and 667 RDF/XML saves before content deduplication) and all three checked-in OWL/XML documents. The saved documents and pinned OWL/XML documents agreed with xmldom on acceptance and the comparable tree structure. The two W3C character-model fixtures with unequal event digests contain CRLF inside comments. Their graph results agree. Normalizing CR and CRLF in comment data follows XML 1.0 §2.11.
+
+The initial browser matrix covered 123 inputs across xmldom 0.9.12, Chromium 159, Firefox 159, WebKit 27.2 and the reader. Among those inputs, 45 differed in whole-string acceptance and five differed in the comparable structure among accepting providers. The three pinned OWL/XML documents agreed in every provider and every tested chunk schedule. The extended browser run covered 992 prepared inputs, comprising the 823 distinct writer outputs, 166 W3C cases and three pinned OWL/XML documents. All three native engines and xmldom agreed on acceptance and the comparable tree structure across that corpus.
+
+| Class | Disposition for the reader | Authority |
+| ----- | -------------------------- | --------- |
+| Tag balance, occurrence of the root and malformed empty tags | Require matching qualified names, exact empty-tag syntax, one document root and XML whitespace outside the root. | [XML 1.0 §§2.1, 2.8 and 3.1](https://www.w3.org/TR/REC-xml/#sec-starttags) |
+| Namespaces and names | Require QName and NCName syntax, legal declarations and unique expanded attribute names. Reject an empty suffix after `xmlns:` and retain the Fifth Edition name ranges. | [Namespaces in XML §§3–7](https://www.w3.org/TR/xml-names/#ns-decl), [XML 1.0 §2.3](https://www.w3.org/TR/REC-xml/#sec-common-syn) |
+| Markup whitespace and character data | Use XML `S` in markup, enforce `Char` and preserve supplementary characters at chunk boundaries. Preserve U+0085 and U+2028 in content. | [XML 1.0 §§2.2–2.4 and 2.11](https://www.w3.org/TR/REC-xml/#charsets) |
+| References and character data terminators | Resolve only defined references, preserve the existing entity preparation and reject a literal `]]>` in character data. | [XML 1.0 §§2.4 and 4.1](https://www.w3.org/TR/REC-xml/#sec-references) |
+| Comments, processing instructions and CDATA | Normalize CR and CRLF in node values. Require an NCName PI target followed by XML whitespace or `?>`. Preserve the CDATA character data. The three literal rules consume CDATA and text identically. | [XML 1.0 §§2.5–2.7 and 2.11](https://www.w3.org/TR/REC-xml/#sec-comments), [Namespaces in XML §7](https://www.w3.org/TR/xml-names/#Conformance) |
+| Declaration and encoding signature | Apply XML 1.0 character rules for declared version `1.x`. Require the declaration at the start of the document. Consume one leading BOM as the encoding signature at the source boundary. | [XML 1.0 §§2.8 and 4.3.3](https://www.w3.org/TR/REC-xml/#sec-prolog-dtd) |
+| Diagnostics | Treat CRLF as one line break and CR as a line break. Report an unfinished reference or markup construct at its opening character. | [XML 1.0 §2.11](https://www.w3.org/TR/REC-xml/#sec-line-ends), DEC-031 |
+
+With the released Java OWLAPI 5.5.1 distribution and the repository's Temurin 25.0.5.1+2 reference runtime, a malformed OWL/XML root failed after the import had loaded, removed the root and retained the child ontology. Malformation before the import left neither ontology. `XMLWriterImpl` rejected 201 attributes, a 1,001-code-unit name component and depth 101, including namespace attributes and self-closing leaf elements in the counts. Storage wrapped the SAX parser failure. Java 17 uses different JAXP defaults. It reproduced these outcomes with the same limits configured for the test process. Q9 uses the repository's reference runtime thresholds.
+
+The prototype built one subtree at a time against the unchanged OWL/XML grammar on Node 26.14.0. Each row used eight alternating fresh-process pairs, with two warm-ups and three timed loads per process. Functional Syntax re-save digests matched. The interval is a paired bootstrap interval. Heap figures come from the highest sampled JS heap at load completion. OS figures come from the process peak working set. Both are diagnostic and the final candidate needs its own measurements.
+
+| OWL/XML input | Profile | Base median (ms) | Prototype/base time (95% interval) | Heap at load completion ratio | Peak working set ratio |
+| ------------- | ------- | ---------------- | ---------------------------------- | ----------------------------- | ---------------------- |
+| OntoBench | Normative | 32.23 | 0.712 (0.681–0.742) | 0.498 | 0.672 |
+| OntoBench | Java | 39.96 | 0.695 (0.675–0.739) | 0.429 | 0.615 |
+| UO Extended | Normative | 85.78 | 0.577 (0.569–0.601) | 0.263 | 0.519 |
+| UO Extended | Java | 101.92 | 0.594 (0.573–0.624) | 0.269 | 0.545 |
+| 20,000 declarations | Normative | 144.62 | 0.584 (0.552–0.615) | 0.290 | 0.484 |
+| 20,000 declarations | Java | 144.56 | 0.636 (0.591–0.667) | 0.299 | 0.473 |
+
+The baseline median for 1,200 RDF/XML `parseType="Literal"` properties was 36.89 ms under the normative profile and 36.31 ms under the Java profile. The initial browser graph measured 777,397 minified and 224,806 gzip bytes, with xmldom in the entry chunk.
+
+Proceed with the reader repairs, literal migration and bounded OWL/XML subtrees. Observed acceptance differences affect generated fixtures. The measured corpus differences leave the ontology outcomes unchanged, so the discovery does not trigger Q7. The local replay evidence is retained in `owlapi-evidence/first-party-xml-01a25f3e` under the Codex home, in `browser`, `corpus`, `java` and `timing`. Final per-consumer differentials and release gates remain due in their slices.
 
 ### SLICE-026 — XML literals on the first-party reader
 
