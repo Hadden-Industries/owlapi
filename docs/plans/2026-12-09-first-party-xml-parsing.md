@@ -463,8 +463,9 @@ Both profiles use the same fault boundary across complete and split start tags.
 The tokenizer checks XML name characters and numeric character values incrementally, then delivers a known fault before the next source read.
 A pending reference charges its known prefix, and the tokenizer drops an over-budget spelling while retaining its grammar state and byte count.
 Completed references meet the byte budget at the same boundary across source chunks.
-OWL/XML reports an undeclared attribute entity at its authored ampersand as soon as the reference completes, because it emits no prepared bytes.
-The diagnostic provides the complete `entityName` when retained and an explicit `entityNameExcerpt` when only the excerpt is available.
+In OWL/XML without a `DOCTYPE`, an undeclared attribute entity emits no prepared bytes and is reported at its authored ampersand as soon as the reference completes.
+The diagnostic uses the complete name in the message and `entityName` when retained.
+When compaction leaves only an excerpt, the diagnostic uses it in the message and provides it as `entityNameExcerpt`.
 The tokenizer counts exact bytes at reference boundaries when a conservative upper bound can exceed the remaining cap.
 An active replacement tokenizer still checks the prepared tag prefix for earlier name and attribute limits.
 

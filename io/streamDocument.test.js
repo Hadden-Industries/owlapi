@@ -627,9 +627,7 @@ test.each(
       expect(diagnostic).toMatchObject({
         code: "XML_PARSE_ERROR",
         offset: prefix.length,
-        ...(name === "missing" && {
-          message: "The XML entity missing is not declared",
-        }),
+        message: `The XML entity ${excerpt ?? name} is not declared`,
         ...(excerpt ? { entityNameExcerpt: excerpt } : { entityName: name }),
       });
       if (excerpt) expect(diagnostic).not.toHaveProperty("entityName");

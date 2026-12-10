@@ -748,7 +748,7 @@ const expandDocumentEntities = (
           })
         : new XmlParseError(
             "The XML entity " +
-              (undeclared.excerpt ?? undeclared.name) +
+              (undeclared.name ?? undeclared.excerpt) +
               " is not declared",
             {
               entityName: undeclared.name,
