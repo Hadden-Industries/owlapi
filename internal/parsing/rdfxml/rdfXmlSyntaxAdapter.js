@@ -395,9 +395,12 @@ export class RdfXmlSyntaxAdapter {
         "The RDF/XML implementation must provide a writable RDF/JS quad stream",
       );
     }
-    // Node-compatible writables expose writable state and acknowledge writes.
-    // Other injected writers keep their synchronous text contract.
-    const acknowledgesWrites = foreign && typeof parser.writable === "boolean";
+    // Node-compatible writables expose their queued length and drain state.
+    // Legacy text writers can expose a writable flag without callbacks.
+    const acknowledgesWrites =
+      foreign &&
+      typeof parser.writableLength === "number" &&
+      typeof parser.writableNeedDrain === "boolean";
 
     const dataset = new CompactRdfGraph();
     const blankNodes = new Set();
@@ -419,7 +422,7 @@ export class RdfXmlSyntaxAdapter {
       if (!sourceShutdown) return error;
       const { cause, notifying, destroyedDuringNotification } = sourceShutdown;
       if (
-        (outstandingWrites === 0 && !writeFailed) ||
+        (notifying && outstandingWrites === 0 && !writeFailed) ||
         error === cause ||
         (error?.cause !== undefined && error.cause === cause)
       )

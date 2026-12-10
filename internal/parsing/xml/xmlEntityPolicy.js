@@ -792,23 +792,21 @@ const expandDocumentEntities = (
       if (boundary?.[0] === ";") end = boundary.index;
       else if (quote !== undefined) {
         append(text.slice(chunkStart, offset));
-        const pendingSeparator = attributeOutput?.pendingSeparator() ?? "";
-        const referencePosition = position?.at(
-          pendingSeparator,
-          pendingSeparator.length,
-        );
+        // The reference is non-space lexical content, so a preceding folded
+        // separator would already have been retained at this position.
+        retain(attributeOutput?.pendingSeparator() ?? "");
         const error = new XmlParseError("The XML document is not well formed", {
           parserMessage: "Malformed reference",
-          offset: offsetOf(outputLength + pendingSeparator.length),
-          line: referencePosition?.line,
-          column: referencePosition?.column,
+          offset: offsetOf(outputLength),
+          line: position?.line,
+          column: position?.column,
         });
         if (!deferMalformedAttribute) throw error;
         return {
           tagStart,
           malformedOpen: {
             kind: "openPrefix",
-            text: output.join("") + pendingSeparator + "&" + quote,
+            text: output.join("") + "&" + quote,
             error,
           },
         };

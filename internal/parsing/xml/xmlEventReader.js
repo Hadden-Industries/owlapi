@@ -591,6 +591,10 @@ export function readPreparedXml(prepared, handler, options) {
   try {
     if (typeof prepared !== "string" && prepared?.kind === "openPrefix") {
       reader.write(prepared.prefix);
+      reader.writeToken({ kind: "textBoundary" });
+      // The bounded tag has no closing delimiter. Its tokenizer can check the
+      // lexical limits at their first overrun without publishing an element.
+      reader.write(prepared.text);
       reader.writeToken(prepared);
     } else reader.write(prepared);
     reader.end();

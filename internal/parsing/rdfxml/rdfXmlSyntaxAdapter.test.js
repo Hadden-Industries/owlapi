@@ -245,6 +245,8 @@ describe("RdfXmlSyntaxAdapter replacement boundary", () => {
   it("reports XML diagnostics with a synchronous text writer", async () => {
     const accepted = [];
     class TextWriter extends EventEmitter {
+      writable = true;
+
       write(text) {
         accepted.push(text);
         return true;
@@ -338,6 +340,38 @@ describe("RdfXmlSyntaxAdapter replacement boundary", () => {
       ),
     ).rejects.toBe(failure);
   });
+
+  it.each([false, true])(
+    "preserves a writer I/O error queued after acknowledgement with split source %s",
+    async (split) => {
+      const failure = Object.assign(
+        new Error("Writer reported an I/O failure"),
+        {
+          code: "EIO",
+        },
+      );
+      class ReportingWriter extends Transform {
+        write(_chunk, callback) {
+          callback();
+          queueMicrotask(() => this.emit("error", failure));
+          return true;
+        }
+      }
+      const prefix = `<rdf:RDF xmlns:rdf="${RDF_NAMESPACE}">`;
+      const suffix = "</other>";
+      const encoder = new TextEncoder();
+      const pieces = split ? [prefix, suffix] : [prefix + suffix];
+      const source = new StreamDocumentSource(() =>
+        pieces.map((piece) => encoder.encode(piece)),
+      );
+      const adapter = new RdfXmlSyntaxAdapter({
+        loadImplementation: () => ({ RdfXmlParser: ReportingWriter }),
+      });
+      await expect(
+        adapter.parse(source, configuration({ timeoutMs: 200 })),
+      ).rejects.toBe(failure);
+    },
+  );
 
   it("uses callbacks without reading a foreign parser's writeTokens getter", async () => {
     let getterReads = 0;

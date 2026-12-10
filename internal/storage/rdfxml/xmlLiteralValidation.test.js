@@ -137,6 +137,51 @@ test.each([
   },
 );
 
+test.each([
+  {
+    name: "name length",
+    markup: "<r " + "x".repeat(1005) + '="ok"',
+    resource: "maxXmlNameCodeUnits",
+    limit: 1000,
+    offset: 1003,
+  },
+  {
+    name: "attribute count",
+    markup:
+      "<r" +
+      Array.from({ length: 201 }, (_, index) => ` a${index}="ok"`).join(""),
+    resource: "maxAttributesPerElement",
+    limit: 200,
+    offset:
+      "<r ".length +
+      Array.from({ length: 200 }, (_, index) => ` a${index}="ok"`).join("")
+        .length,
+  },
+])(
+  "reports the first $name overrun before a malformed deferred literal reference",
+  ({ markup, resource, limit, offset }) => {
+    const lexical =
+      "<!DOCTYPE r [<!ATTLIST r t CDATA #IMPLIED>]>" +
+      markup +
+      ' t="&unfinished"/>';
+    expect(() => writeEmbeddedLiteral(lexical)).toThrow(
+      expect.objectContaining({
+        code: "ONTOLOGY_STORAGE_FAILED",
+        message: "XML literal is not self contained",
+        cause: expect.objectContaining({
+          code: "RESOURCE_LIMIT_EXCEEDED",
+          resource,
+          limit,
+          observed: limit + 1,
+          offset,
+          line: 1,
+          column: offset + 1,
+        }),
+      }),
+    );
+  },
+);
+
 test("preserves Java's scoped XML literal rendering in the surrounding default namespace", () => {
   const lexical = '<p:r xmlns:p="urn:p">a&amp;b</p:r>';
   expect(() =>

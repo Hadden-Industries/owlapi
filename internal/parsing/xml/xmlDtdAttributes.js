@@ -1,6 +1,15 @@
 import { XmlParseError } from "../../../io/errors.js";
 import { isXmlName, isXmlNmToken } from "./xmlNames.js";
 
+/** Trim only XML S, without checking any code unit from both ends. */
+function trimXmlSpace(value) {
+  let start = 0;
+  let end = value.length;
+  while (start < end && " \t\r\n".includes(value[start])) start += 1;
+  while (end - start > 1 && " \t\r\n".includes(value[end - 1])) end -= 1;
+  return value.slice(start, end);
+}
+
 /** Retain nonvalidating DTD defaults and attribute types. Entity expansion stays
  * with the existing entity policy, including declarations supplied by a PE.
  */
@@ -31,7 +40,7 @@ export function readAttributeListDeclaration(
     if (
       enumeration &&
       enumeration[1].split("|").some((value) => {
-        const token = value.replace(/^[ \t\r\n]+|[ \t\r\n]+$/gu, "");
+        const token = trimXmlSpace(value);
         return !(type.startsWith("NOTATION")
           ? isXmlName(token)
           : isXmlNmToken(token));

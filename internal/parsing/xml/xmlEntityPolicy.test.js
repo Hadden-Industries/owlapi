@@ -236,6 +236,45 @@ describe("DTD attribute preparation order", () => {
       ...limits,
     });
 
+  it("accepts XML space around DTD enumeration choices", () => {
+    const doctype =
+      "<!DOCTYPE r [<!ATTLIST r t ( \tfirst\r\n | second \t) #IMPLIED>]>";
+    expect(prepareXml(doctype + '<r t=" second "/>', config())).toBe(
+      '\r\n<r t="second"/>',
+    );
+  });
+
+  it.each(["first second|third", "first| \t |third"])(
+    "rejects an invalid DTD enumeration choice in %s",
+    (choices) => {
+      const input = `<!DOCTYPE r [<!ATTLIST r t (${choices}) #IMPLIED>]><r/>`;
+      expect(() => prepareXml(input, config())).toThrow(
+        "An XML attribute enumeration is malformed",
+      );
+    },
+  );
+
+  it.each([
+    [7, { resource: "maxExpandedXmlBytes", limit: 7, observed: 8 }],
+    [
+      8,
+      {
+        code: "XML_PARSE_ERROR",
+        parserMessage: "Malformed reference",
+        offset: 8,
+      },
+    ],
+  ])(
+    "charges the folded separator before a malformed reference at cap %i",
+    (limit, expected) => {
+      const input =
+        '<!DOCTYPE r [<!ATTLIST r t NMTOKENS #IMPLIED>]><r t="a &bad "/>';
+      expect(() =>
+        prepareXml(input, config({ maxExpandedXmlBytes: limit })),
+      ).toThrow(expect.objectContaining(expected));
+    },
+  );
+
   it.each([
     ["r", "marker CDATA #IMPLIED"],
     ["\u1680", "\u1680 CDATA #IMPLIED"],
