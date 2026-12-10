@@ -3,7 +3,10 @@ import { RDF_NAMESPACE, XML_NAMESPACE } from "../../rdfjs/vocabulary.js";
 import { utf8Length } from "../../utf8Length.js";
 import { chunksOf, DEFAULT_CHUNK_SIZE } from "../rdf/streamPrimitives.js";
 import { decodeStreamText } from "../streamByteReader.js";
-import { createXmlEntityPreparation } from "../xml/xmlEntityPolicy.js";
+import {
+  createXmlEntityPreparation,
+  prepareMalformedXmlOpen,
+} from "../xml/xmlEntityPolicy.js";
 import { XmlChunkTokens } from "../xml/xmlChunkTokens.js";
 import { XmlPosition, XmlReadError } from "../xml/xmlDiagnostics.js";
 import { XmlEventReader } from "../xml/xmlEventReader.js";
@@ -92,13 +95,14 @@ async function* preparedRdfTokens(input, configuration, signal, execution) {
     sourceLocations: configuration.sourceLocations,
   };
   const entityText = new XmlGeneralEntityTokens();
+  let replacement;
   const authored = new XmlChunkTokens({
     ...limits,
     reportMarkupBoundaries: () => entityText.hasPendingReference(),
+    reportMalformedOpen: () => !replacement?.hasPendingMarkup(),
   });
   const position = new XmlPosition();
   let entities;
-  let replacement;
   let expandedBytes = 0;
   let beforeRoot = true;
 
@@ -120,7 +124,14 @@ async function* preparedRdfTokens(input, configuration, signal, execution) {
           if (!replacement?.hasPendingMarkup()) yield token;
           continue;
         }
-        if (kind === "doctype") {
+        if (kind === "malformedOpen") {
+          text = prepareMalformedXmlOpen(token, {
+            position,
+            precedingBytes: expandedBytes,
+            maxExpandedXmlBytes: configuration.maxExpandedXmlBytes,
+            entities,
+          });
+        } else if (kind === "doctype") {
           if (!beforeRoot || entities)
             throw new XmlReadError(
               "One XML DOCTYPE is permitted before the document element",
@@ -145,21 +156,20 @@ async function* preparedRdfTokens(input, configuration, signal, execution) {
             );
           if (kind === "open") beforeRoot = false;
           if (entities) {
-            const prepared = entities.prepare(text, position, {
+            text = entities.prepare(text, position, {
               deferMalformedAttribute:
                 kind === "open" && !replacement?.hasPendingMarkup(),
             });
-            if (typeof prepared !== "string") {
-              // A bounded terminal tag cannot emit a token, but the active
-              // replacement scanner can report an earlier lexical limit.
-              if (replacement) yield* readReplacement(prepared.text);
-              yield prepared;
-              throw prepared.error;
-            }
-            text = prepared;
           }
         }
 
+        if (typeof text !== "string") {
+          // A bounded terminal tag cannot emit a token, but the active
+          // replacement scanner can report an earlier lexical limit.
+          if (replacement) yield* readReplacement(text.text);
+          yield text;
+          throw text.error;
+        }
         expandedBytes += utf8Length(text);
         checkBytes(
           "maxExpandedXmlBytes",

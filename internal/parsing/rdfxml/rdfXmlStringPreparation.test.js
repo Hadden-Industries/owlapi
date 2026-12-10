@@ -47,6 +47,24 @@ test.each(["java-owlapi-5.5.1", "normative-v1"])(
   },
 );
 
+test("preserves byte-source I/O errors in both maintained RDF/XML paths", async () => {
+  const failure = Object.assign(new Error("The document source failed"), {
+    code: "EIO",
+  });
+  const encoder = new TextEncoder();
+  for (const adapter of [new RdfXmlSyntaxAdapter(), fallback()]) {
+    const openingFailure = new StreamDocumentSource(() => {
+      throw failure;
+    });
+    const readingFailure = new StreamDocumentSource(function* () {
+      yield encoder.encode(header);
+      throw failure;
+    });
+    await expect(adapter.parse(openingFailure)).rejects.toBe(failure);
+    await expect(adapter.parse(readingFailure)).rejects.toBe(failure);
+  }
+});
+
 test("reads string source getters synchronously and reuses their original values", async () => {
   const reads = [];
   const xml = header + body + footer;

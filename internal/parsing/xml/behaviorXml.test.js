@@ -1,8 +1,122 @@
 import { OWLManager } from "../../../apibinding/index.js";
 import { OWLDocumentFormats } from "../../../formats/index.js";
-import { StringDocumentSource } from "../../../io/index.js";
+import {
+  StreamDocumentSource,
+  StringDocumentSource,
+} from "../../../io/index.js";
 import { OWLOntologyLoaderConfiguration } from "../../../model/index.js";
 import { xmlProviderDocument } from "../../../util/owlapi-reference/comparison-xml-provider.mjs";
+import { owlXmlDocuments } from "../owlxml/streamDocument.js";
+import { RdfXmlSyntaxAdapter } from "../rdfxml/rdfXmlSyntaxAdapter.js";
+
+const readXmlStream = (format, source, configuration) =>
+  format === "RDF/XML"
+    ? new RdfXmlSyntaxAdapter().parse(source, configuration)
+    : Array.fromAsync(
+        owlXmlDocuments(source, configuration, {
+          check() {},
+          async cooperate() {},
+        }),
+      );
+
+test.each([
+  ["RDF/XML", true],
+  ["RDF/XML", false],
+  ["OWL/XML", true],
+  ["OWL/XML", false],
+])(
+  "reports an incomplete %s attribute before another producer pull, failure=%s",
+  async (format, failing) => {
+    const isRdf = format === "RDF/XML";
+    const opening = isRdf
+      ? '<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#"'
+      : '<Ontology xmlns="http://www.w3.org/2002/07/owl#"';
+    const prefix = opening + ' a="&bad ';
+    let pulledAgain = false;
+    const source = new StreamDocumentSource(function* () {
+      yield new TextEncoder().encode(prefix);
+      pulledAgain = true;
+      if (failing) throw new Error("Later source failure");
+    });
+    const configuration = new OWLOntologyLoaderConfiguration({
+      behaviorProfileId: "java-owlapi-5.5.1",
+      sourceLocations: true,
+    });
+    const result = readXmlStream(format, source, configuration);
+    const offset = prefix.indexOf("&bad");
+    await expect(result).rejects.toMatchObject({
+      code: "XML_PARSE_ERROR",
+      parserMessage: "Malformed reference",
+      line: 1,
+      column: offset + 1,
+      offset,
+    });
+    expect(pulledAgain).toBe(false);
+  },
+);
+
+test.each([
+  ["RDF/XML", "r:RDF", 'xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#"'],
+  ["OWL/XML", "Ontology", 'xmlns="http://www.w3.org/2002/07/owl#"'],
+])(
+  "retains preceding DTD expansion and faults on a bounded %s tag",
+  async (format, root, namespace) => {
+    const doctype = `<!DOCTYPE ${root} [<!ENTITY earlier "é😀 long"><!ATTLIST ${root} b CDATA #IMPLIED>]>`;
+    const opening = `<${root} ${namespace} a="&earlier;"`;
+    const preparedOpening = opening.replace("&earlier;", "é😀 long");
+    const encoder = new TextEncoder();
+    const prefix = doctype + "\r\n" + opening;
+    const preparedPrefix = "\r\n" + preparedOpening + ' b="';
+    const observed = encoder.encode(preparedPrefix).length;
+    for (const [part, options, expected] of [
+      [
+        ' b="&bad ',
+        {},
+        {
+          code: "XML_PARSE_ERROR",
+          parserMessage: "Malformed reference",
+          line: 2,
+          column: preparedPrefix.length - 1,
+          offset: preparedPrefix.length,
+        },
+      ],
+      [
+        ' a="duplicate" b="&bad ',
+        {},
+        {
+          code: "XML_PARSE_ERROR",
+          parserMessage: "Duplicate attribute: a",
+        },
+      ],
+      [
+        ' b="&bad ',
+        { maxExpandedXmlBytes: observed - 1 },
+        {
+          resource: "maxExpandedXmlBytes",
+          limit: observed - 1,
+          observed,
+        },
+      ],
+    ]) {
+      let pulledAgain = false;
+      const source = new StreamDocumentSource(function* () {
+        yield encoder.encode(prefix + part.slice(0, -2));
+        yield encoder.encode(part.slice(-2));
+        pulledAgain = true;
+        throw new Error("Later source failure");
+      });
+      const config = new OWLOntologyLoaderConfiguration({
+        behaviorProfileId: "java-owlapi-5.5.1",
+        sourceLocations: true,
+        ...options,
+      });
+      await expect(readXmlStream(format, source, config)).rejects.toMatchObject(
+        expected,
+      );
+      expect(pulledAgain).toBe(false);
+    }
+  },
+);
 
 test("XML policy retains the selected identity when a configuration overrides its public getter", async () => {
   class MisreportedConfiguration extends OWLOntologyLoaderConfiguration {

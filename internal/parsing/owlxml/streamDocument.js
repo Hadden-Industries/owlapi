@@ -7,7 +7,10 @@ import {
   XmlReadError,
   xmlParseErrorFromReader,
 } from "../xml/xmlDiagnostics.js";
-import { createXmlEntityPreparation } from "../xml/xmlEntityPolicy.js";
+import {
+  createXmlEntityPreparation,
+  prepareMalformedXmlOpen,
+} from "../xml/xmlEntityPolicy.js";
 import { XmlEventReader } from "../xml/xmlEventReader.js";
 import { XmlGeneralEntityTokens } from "../xml/xmlGeneralEntityTokens.js";
 import { xmlProcessingPolicy } from "../xml/xmlProcessingPolicy.js";
@@ -59,15 +62,16 @@ function owlXmlPreparation(configuration, check, position) {
     sourceLocations: configuration.sourceLocations,
   };
   const entityText = new XmlGeneralEntityTokens();
+  let replacementTokens;
   const tokens = new XmlChunkTokens({
     ...limits,
     reportMarkupBoundaries: () => entityText.hasPendingReference(),
+    reportMalformedOpen: () => !replacementTokens?.hasPendingMarkup(),
   });
   let entities = createXmlEntityPreparation(undefined, configuration);
   let prolog = true;
   let hasDoctype = false;
   let expandedBytes = 0;
-  let replacementTokens;
 
   function checkBytes(bytes) {
     if (bytes > configuration.maxExpandedXmlBytes)
@@ -90,7 +94,14 @@ function owlXmlPreparation(configuration, check, position) {
         if (!replacementTokens?.hasPendingMarkup()) yield token;
         continue;
       }
-      if (kind === "doctype") {
+      if (kind === "malformedOpen") {
+        text = prepareMalformedXmlOpen(token, {
+          position: position(),
+          precedingBytes: expandedBytes,
+          maxExpandedXmlBytes: configuration.maxExpandedXmlBytes,
+          entities,
+        });
+      } else if (kind === "doctype") {
         if (!prolog || hasDoctype)
           throw new XmlParseError(
             "One XML DOCTYPE is permitted before the root element",
@@ -122,22 +133,21 @@ function owlXmlPreparation(configuration, check, position) {
         // Without a DTD, only tokens with a reference need entity preparation.
         if (hasDoctype || text.includes("&")) {
           check();
-          const prepared = entities.prepare(text, position(), {
+          text = entities.prepare(text, position(), {
             precedingBytes: expandedBytes,
             deferMalformedAttribute:
               kind === "open" && !replacementTokens?.hasPendingMarkup(),
           });
-          if (typeof prepared !== "string") {
-            // A bounded terminal tag cannot emit a token, but the active
-            // replacement scanner can report an earlier lexical limit.
-            if (replacementTokens) yield* replacementTokens.read(prepared.text);
-            yield prepared;
-            throw prepared.error;
-          }
-          text = prepared;
         }
       }
 
+      if (typeof text !== "string") {
+        // A bounded terminal tag cannot emit a token, but the active
+        // replacement scanner can report an earlier lexical limit.
+        if (replacementTokens) yield* replacementTokens.read(text.text);
+        yield text;
+        throw text.error;
+      }
       expandedBytes += utf8Length(text);
       checkBytes(expandedBytes);
       if (!text) continue;

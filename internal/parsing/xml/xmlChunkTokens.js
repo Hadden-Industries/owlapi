@@ -78,18 +78,18 @@ class XmlStartTagLimits {
     for (;;) {
       if (this.#referenceHasBody === undefined) {
         const start = value.indexOf("&", offset);
-        if (start < 0) return false;
+        if (start < 0) return undefined;
         offset = start + 1;
         this.#referenceHasBody = false;
       }
       quotedReferenceBoundary.lastIndex = offset;
       if (!quotedReferenceBoundary.test(value)) {
         this.#referenceHasBody ||= offset < value.length;
-        return closed;
+        return closed ? value.length : undefined;
       }
       const end = quotedReferenceBoundary.lastIndex - 1;
       if (value[end] !== ";" || (!this.#referenceHasBody && end === offset))
-        return true;
+        return end;
       this.#referenceHasBody = undefined;
       offset = end + 1;
     }
@@ -184,10 +184,13 @@ class XmlStartTagLimits {
       } else if (this.#phase === "value") {
         const end = text.indexOf(this.#quote, index);
         const value = text.slice(index, end < 0 ? text.length : end);
-        if (
-          value.includes("<") ||
-          this.#malformedValueReference(value, end >= 0)
-        ) {
+        const malformed = this.#malformedValueReference(value, end >= 0);
+        if (malformed !== undefined)
+          state.malformedOpen = {
+            end: index + malformed + shift,
+            quote: this.#quote,
+          };
+        if (value.includes("<") || malformed !== undefined) {
           // Leave lexically malformed markup to the reader instead of
           // counting attributes that follow an already invalid value.
           state.quote = this.#quote;
@@ -244,6 +247,7 @@ export class XmlChunkTokens {
   #maxXmlNameCodeUnits;
   #sourceLocations;
   #reportMarkupBoundaries;
+  #reportMalformedOpen;
 
   constructor({
     maxAttributesPerElement = Infinity,
@@ -251,12 +255,14 @@ export class XmlChunkTokens {
     sourceLocations = true,
     position,
     reportMarkupBoundaries,
+    reportMalformedOpen,
   } = {}) {
     this.#maxAttributesPerElement = maxAttributesPerElement;
     this.#maxXmlNameCodeUnits = maxXmlNameCodeUnits;
     this.#sourceLocations = sourceLocations;
     this.#position = position?.copy() ?? new XmlPosition();
     this.#reportMarkupBoundaries = reportMarkupBoundaries;
+    this.#reportMalformedOpen = reportMalformedOpen;
   }
 
   /** Whether markup started and awaits more input before it can be emitted. */
@@ -353,6 +359,18 @@ export class XmlChunkTokens {
           ? state.limits.scan(text, offset, state)
           : scanTag(text, offset, state);
       if (end < 0) {
+        const malformed = state.malformedOpen;
+        if (malformed && this.#reportMalformedOpen?.()) {
+          const prefix = text.slice(start, malformed.end);
+          this.#markup = undefined;
+          yield {
+            kind: "malformedOpen",
+            text: state.parts ? state.parts.join("") + prefix : prefix,
+            quote: malformed.quote,
+          };
+          return;
+        }
+        state.malformedOpen = undefined;
         this.#markup = state;
         // The UTF-8 decoder emits complete scalar values. The XML markers
         // are ASCII, so retaining a markup fragment cannot split a pair.

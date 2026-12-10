@@ -6,7 +6,7 @@ import {
   readAttributeListDeclaration,
   readDtdAttributeTag,
 } from "./xmlDtdAttributes.js";
-import { XmlPosition } from "./xmlDiagnostics.js";
+import { XmlPosition, XmlReadError } from "./xmlDiagnostics.js";
 import {
   validateElementDeclaration,
   validateNotationDeclaration,
@@ -630,6 +630,7 @@ const expandDocumentEntities = (
     authoredOpeningDelta = 0,
     deferMalformedAttribute = false,
     defaultedAttribute = false,
+    checkQuotedReferences = false,
   } = {},
 ) => {
   const output = [];
@@ -672,7 +673,7 @@ const expandDocumentEntities = (
       }
     : retain;
   const checksReferenceBoundaries =
-    attributeQuote !== undefined || hasDtdAttributes;
+    attributeQuote !== undefined || hasDtdAttributes || checkQuotedReferences;
 
   function appendDtdTag(tag) {
     for (const part of dtdAttributeParts(tag)) {
@@ -928,6 +929,7 @@ export const createXmlEntityPreparation = (
     {
       deferMalformedAttribute = false,
       precedingBytes: inputPrefixBytes = preparedBytes,
+      checkQuotedReferences = false,
     } = {},
   ) => {
     const { expansions, expandedEntityCodeUnits } = counters;
@@ -944,6 +946,7 @@ export const createXmlEntityPreparation = (
           documentPosition:
             configuration.sourceLocations === false ? null : position,
           deferMalformedAttribute,
+          checkQuotedReferences,
         },
       );
       if (prepared.malformedOpen) {
@@ -968,6 +971,33 @@ export const createXmlEntityPreparation = (
     longestEntityName = Math.max(longestEntityName, name.length);
   return { prepare, longestEntityName };
 };
+
+/** Prepare only the authored prefix before a known bad quoted reference. */
+export function prepareMalformedXmlOpen(
+  { text, quote },
+  { position, precedingBytes, maxExpandedXmlBytes, entities },
+) {
+  if (entities) {
+    // The synthetic delimiter lets DTD preparation inspect completed
+    // attributes. A malformed reference stops it before charging the close.
+    const prepared = entities.prepare(text + quote + ">", position, {
+      precedingBytes,
+      deferMalformedAttribute: true,
+      checkQuotedReferences: true,
+    });
+    if (typeof prepared !== "string") return prepared;
+  }
+  const offset = text.lastIndexOf("&");
+  const prefix = text.slice(0, offset);
+  const observed = precedingBytes + byteLength(prefix);
+  if (observed > maxExpandedXmlBytes)
+    resourceLimit("maxExpandedXmlBytes", maxExpandedXmlBytes, observed);
+  return {
+    kind: "openPrefix",
+    text: prefix + "&" + quote,
+    error: new XmlReadError("Malformed reference", position.at(text, offset)),
+  };
+}
 
 export const prepareXml = (text, configuration = {}, options) => {
   const doctype = findDoctype(text);
