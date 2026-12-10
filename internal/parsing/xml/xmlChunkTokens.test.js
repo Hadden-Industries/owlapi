@@ -113,12 +113,15 @@ test.each([
   },
 );
 
-test.each(["&amp;", "&#x20;", "&entity;"])(
+test.each(["&amp;", "&#32;", "&#x20;", "&entity;"])(
   "keeps checking the next attribute after a complete %s reference",
   (reference) => {
     const text = `<r a="${reference}" b="value"/>`;
     for (let split = 0; split <= text.length; split++) {
-      const tokens = new XmlChunkTokens({ maxAttributesPerElement: 1 });
+      const tokens = new XmlChunkTokens({
+        maxAttributesPerElement: 1,
+        reportMalformedOpen: () => true,
+      });
       expect(() => [
         ...tokens.read(text.slice(0, split)),
         ...tokens.read(text.slice(split), true),
@@ -130,6 +133,29 @@ test.each(["&amp;", "&#x20;", "&entity;"])(
         }),
       );
     }
+  },
+);
+
+test.each([Infinity, 4])(
+  "counts known bytes before a pending reference with name limit %s",
+  (maxXmlNameCodeUnits) => {
+    const tokens = new XmlChunkTokens({
+      maxXmlNameCodeUnits,
+      reportMalformedOpen: () => true,
+    });
+    const prefix = '<r a="é';
+    const encoder = new TextEncoder();
+    expect([...tokens.read(prefix + "&am")]).toEqual([]);
+    expect(tokens.pendingExpandedBytes(false)).toBe(
+      encoder.encode(prefix).length,
+    );
+    expect([...tokens.read("p;")]).toEqual([]);
+    expect(tokens.pendingExpandedBytes(false)).toBe(
+      encoder.encode(prefix + "&amp;").length,
+    );
+    expect([...tokens.read('"/>', true)]).toEqual([
+      { kind: "open", text: prefix + '&amp;"/>' },
+    ]);
   },
 );
 

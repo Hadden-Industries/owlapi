@@ -631,6 +631,7 @@ const expandDocumentEntities = (
     deferMalformedAttribute = false,
     defaultedAttribute = false,
     checkQuotedReferences = false,
+    terminalAttributeLessThan = false,
   } = {},
 ) => {
   const output = [];
@@ -707,6 +708,7 @@ const expandDocumentEntities = (
               : authoredOpening.length - opening.length,
           deferMalformedAttribute,
           defaultedAttribute: authoredOpening === undefined,
+          terminalAttributeLessThan,
         },
       );
       if (expanded.malformedOpen) {
@@ -723,6 +725,26 @@ const expandDocumentEntities = (
   let tagStart = 0;
   let insideTag = attributeQuote !== undefined;
   let quote = attributeQuote;
+  function malformedAttribute(offset, marker, parserMessage) {
+    append(text.slice(chunkStart, offset));
+    retain(attributeOutput?.pendingSeparator() ?? "");
+    const error = new XmlParseError("The XML document is not well formed", {
+      parserMessage,
+      offset: offsetOf(outputLength),
+      line: position?.line,
+      column: position?.column,
+    });
+    if (!deferMalformedAttribute) throw error;
+    return {
+      tagStart,
+      malformedOpen: {
+        kind: "openPrefix",
+        // Synthesized defaults have no authored reference position.
+        text: output.join("") + (defaultedAttribute ? "" : marker) + quote,
+        error,
+      },
+    };
+  }
   const markers = /[<&>"\x27]/gu;
   for (let offset = 0; offset < text.length;) {
     if (typeof text === "string") {
@@ -753,6 +775,12 @@ const expandDocumentEntities = (
       continue;
     }
     const character = text[offset];
+    if (terminalAttributeLessThan && quote !== undefined && character === "<")
+      return malformedAttribute(
+        offset,
+        "<",
+        "An attribute value cannot contain <",
+      );
     if (!insideTag && character === "<") {
       if (deferMalformedAttribute)
         tagStart = outputLength + offset - chunkStart;
@@ -792,29 +820,9 @@ const expandDocumentEntities = (
       delimiter.lastIndex = offset + 1;
       const boundary = delimiter.exec(text);
       if (boundary?.[0] === ";") end = boundary.index;
-      else if (quote !== undefined) {
-        append(text.slice(chunkStart, offset));
-        // The reference is non-space lexical content, so a preceding folded
-        // separator would already have been retained at this position.
-        retain(attributeOutput?.pendingSeparator() ?? "");
-        const error = new XmlParseError("The XML document is not well formed", {
-          parserMessage: "Malformed reference",
-          offset: offsetOf(outputLength),
-          line: position?.line,
-          column: position?.column,
-        });
-        if (!deferMalformedAttribute) throw error;
-        return {
-          tagStart,
-          malformedOpen: {
-            kind: "openPrefix",
-            // An authored reference has a reader position. A synthesized
-            // default instead ends with its prepared value prefix.
-            text: output.join("") + (defaultedAttribute ? "" : "&") + quote,
-            error,
-          },
-        };
-      } else break; // Let the reader validate the authored text and its prefix.
+      else if (quote !== undefined)
+        return malformedAttribute(offset, "&", "Malformed reference");
+      else break; // Let the reader validate the authored text and its prefix.
     } else {
       end = text.indexOf(";", offset + 1);
     }
@@ -930,6 +938,7 @@ export const createXmlEntityPreparation = (
       deferMalformedAttribute = false,
       precedingBytes: inputPrefixBytes = preparedBytes,
       checkQuotedReferences = false,
+      terminalAttributeLessThan = false,
     } = {},
   ) => {
     const { expansions, expandedEntityCodeUnits } = counters;
@@ -947,6 +956,7 @@ export const createXmlEntityPreparation = (
             configuration.sourceLocations === false ? null : position,
           deferMalformedAttribute,
           checkQuotedReferences,
+          terminalAttributeLessThan,
         },
       );
       if (prepared.malformedOpen) {
@@ -974,28 +984,36 @@ export const createXmlEntityPreparation = (
 
 /** Prepare only the authored prefix before a known bad quoted reference. */
 export function prepareMalformedXmlOpen(
-  { text, quote },
+  { text, quote, lessThan },
   { position, precedingBytes, maxExpandedXmlBytes, entities },
 ) {
   if (entities) {
     // The synthetic delimiter lets DTD preparation inspect completed
     // attributes. A malformed reference stops it before charging the close.
-    const prepared = entities.prepare(text + quote + ">", position, {
-      precedingBytes,
-      deferMalformedAttribute: true,
-      checkQuotedReferences: true,
-    });
+    const prepared = entities.prepare(
+      text + (lessThan ? "<" : "") + quote + ">",
+      position,
+      {
+        precedingBytes,
+        deferMalformedAttribute: true,
+        checkQuotedReferences: true,
+        terminalAttributeLessThan: lessThan,
+      },
+    );
     if (typeof prepared !== "string") return prepared;
   }
-  const offset = text.lastIndexOf("&");
+  const offset = lessThan ? text.length : text.lastIndexOf("&");
   const prefix = text.slice(0, offset);
   const observed = precedingBytes + byteLength(prefix);
   if (observed > maxExpandedXmlBytes)
     resourceLimit("maxExpandedXmlBytes", maxExpandedXmlBytes, observed);
   return {
     kind: "openPrefix",
-    text: prefix + "&" + quote,
-    error: new XmlReadError("Malformed reference", position.at(text, offset)),
+    text: prefix + (lessThan ? "<" : "&") + quote,
+    error: new XmlReadError(
+      lessThan ? "An attribute value cannot contain <" : "Malformed reference",
+      position.at(text, offset),
+    ),
   };
 }
 

@@ -16,6 +16,94 @@ const markupPrefixes = [
   "</",
 ];
 const textBoundary = Object.freeze({ kind: "textBoundary", text: "" });
+const valueMarker = /[<&]/gu;
+const quotedReferenceBoundary = /[;&<>"' \t\r\n]/gu;
+const isDecimal = (unit) => unit >= 0x30 && unit <= 0x39;
+const isHex = (unit) =>
+  isDecimal(unit) ||
+  (unit >= 0x41 && unit <= 0x46) ||
+  (unit >= 0x61 && unit <= 0x66);
+
+/** Find the end of one quoted value. Keep only the reference grammar state
+ * when a source chunk ends within a reference.
+ */
+function scanQuotedValue(text, start, state, shift = 0) {
+  const end = text.indexOf(state.quote, start);
+  const value = text.slice(start, end < 0 ? text.length : end);
+  const fault = (offset, lessThan = false) => {
+    state.malformedOpen = {
+      end: start + offset + shift,
+      quote: state.quote,
+      lessThan,
+    };
+  };
+  let index = 0;
+  while (index < value.length) {
+    if (state.reference === undefined) {
+      valueMarker.lastIndex = index;
+      if (!valueMarker.test(value)) break;
+      const marker = valueMarker.lastIndex - 1;
+      if (value[marker] === "<") {
+        fault(marker, true);
+        return end;
+      }
+      state.referenceStart = start + marker + shift;
+      state.reference = "start";
+      state.referenceHasBody = false;
+      index = marker + 1;
+      continue;
+    }
+
+    const unit = value.charCodeAt(index);
+    if (state.reference === "start") {
+      if (unit === 0x23) {
+        state.reference = "number";
+        index += 1;
+        continue;
+      }
+      state.reference = "name";
+    }
+    if (state.reference === "name") {
+      quotedReferenceBoundary.lastIndex = index;
+      if (!quotedReferenceBoundary.test(value)) {
+        state.referenceHasBody ||= index < value.length;
+        break;
+      }
+      const boundary = quotedReferenceBoundary.lastIndex - 1;
+      if (
+        value[boundary] !== ";" ||
+        (!state.referenceHasBody && boundary === index)
+      ) {
+        fault(boundary);
+        return end;
+      }
+      index = boundary + 1;
+    } else {
+      if (state.reference === "number") {
+        if (unit === 0x78) {
+          state.reference = "hex";
+          index += 1;
+          continue;
+        }
+        state.reference = "decimal";
+      }
+      if ((state.reference === "hex" ? isHex : isDecimal)(unit)) {
+        state.referenceHasBody = true;
+        index += 1;
+        continue;
+      }
+      if (unit !== 0x3b || !state.referenceHasBody) {
+        fault(index);
+        return end;
+      }
+      index += 1;
+    }
+    state.reference = undefined;
+    state.referenceStart = undefined;
+  }
+  if (end >= 0 && state.reference !== undefined) fault(value.length);
+  return end;
+}
 
 function scanTag(text, offset, state) {
   const { kind } = state;
@@ -23,8 +111,11 @@ function scanTag(text, offset, state) {
   markers.lastIndex = offset;
   for (;;) {
     if (state.quote) {
-      const end = text.indexOf(state.quote, markers.lastIndex);
-      if (end < 0) return -1;
+      const end = state.reportMalformedOpen
+        ? scanQuotedValue(text, markers.lastIndex, state)
+        : text.indexOf(state.quote, markers.lastIndex);
+      if (end < 0 || (state.reportMalformedOpen && state.malformedOpen))
+        return -1;
       state.quote = undefined;
       markers.lastIndex = end + 1;
     }
@@ -40,7 +131,6 @@ function scanTag(text, offset, state) {
 
 const isXmlSpace = (unit) =>
   unit === 0x20 || unit === 0x9 || unit === 0xa || unit === 0xd;
-const quotedReferenceBoundary = /[;&<>"' \t\r\n]/gu;
 
 /** Enforce finite resource limits on start-tag prefixes before buffering them. */
 class XmlStartTagLimits {
@@ -53,9 +143,7 @@ class XmlStartTagLimits {
   #attributeStart;
   #nameLength = 0;
   #hasPrefix = false;
-  #quote;
   #pendingHighSurrogate = "";
-  #referenceHasBody;
 
   constructor(maxAttributes, maxNameLength, position) {
     this.#maxAttributes = maxAttributes;
@@ -68,31 +156,6 @@ class XmlStartTagLimits {
     const position = this.#position?.copy();
     position?.advance(text.slice(start, index));
     return position;
-  }
-
-  /** Detect a broken reference boundary before advancing to later attributes.
-   * Keep only whether an unfinished reference already has a body.
-   */
-  #malformedValueReference(value, closed) {
-    let offset = 0;
-    for (;;) {
-      if (this.#referenceHasBody === undefined) {
-        const start = value.indexOf("&", offset);
-        if (start < 0) return undefined;
-        offset = start + 1;
-        this.#referenceHasBody = false;
-      }
-      quotedReferenceBoundary.lastIndex = offset;
-      if (!quotedReferenceBoundary.test(value)) {
-        this.#referenceHasBody ||= offset < value.length;
-        return closed ? value.length : undefined;
-      }
-      const end = quotedReferenceBoundary.lastIndex - 1;
-      if (value[end] !== ";" || (!this.#referenceHasBody && end === offset))
-        return end;
-      this.#referenceHasBody = undefined;
-      offset = end + 1;
-    }
   }
 
   scan(text, start, state) {
@@ -179,21 +242,14 @@ class XmlStartTagLimits {
           continue;
         }
         if (unit !== 0x22 && unit !== 0x27) break;
-        this.#quote = text[index++];
+        state.quote = text[index++];
         this.#phase = "value";
       } else if (this.#phase === "value") {
-        const end = text.indexOf(this.#quote, index);
-        const value = text.slice(index, end < 0 ? text.length : end);
-        const malformed = this.#malformedValueReference(value, end >= 0);
-        if (malformed !== undefined)
-          state.malformedOpen = {
-            end: index + malformed + shift,
-            quote: this.#quote,
-          };
-        if (value.includes("<") || malformed !== undefined) {
+        const end = scanQuotedValue(text, index, state, shift);
+        if (state.malformedOpen) {
           // Leave lexically malformed markup to the reader instead of
           // counting attributes that follow an already invalid value.
-          state.quote = this.#quote;
+          if (state.reportMalformedOpen) return -1;
           break;
         }
         if (end < 0) {
@@ -201,6 +257,7 @@ class XmlStartTagLimits {
           break;
         }
         index = end + 1;
+        state.quote = undefined;
         this.#phase = "afterValue";
       } else {
         if (!space) break;
@@ -274,7 +331,9 @@ export class XmlChunkTokens {
     const state = this.#markup;
     if (!state || state.kind === "doctype" || (hasDtd && state.kind === "open"))
       return 0;
-    return state.bytes;
+    return state.reportMalformedOpen && state.reference !== undefined
+      ? state.referencePrecedingBytes
+      : state.bytes;
   }
 
   *read(chunk, final = false) {
@@ -339,6 +398,7 @@ export class XmlChunkTokens {
           quote: undefined,
           parts: undefined,
           bytes: 0,
+          reportMalformedOpen: kind === "open" && this.#reportMalformedOpen?.(),
           limits:
             kind === "open" &&
             (this.#maxAttributesPerElement !== Infinity ||
@@ -353,25 +413,30 @@ export class XmlChunkTokens {
         offset += lexical?.[0].length ?? 1;
       }
 
+      state.referenceStart = undefined;
       const end = state.delimiter
         ? scanDelimited(text, offset, state)
         : state.limits
           ? state.limits.scan(text, offset, state)
           : scanTag(text, offset, state);
+      const malformed = state.malformedOpen;
+      if (malformed && state.reportMalformedOpen) {
+        const prefix = text.slice(start, malformed.end);
+        this.#markup = undefined;
+        yield {
+          kind: "malformedOpen",
+          text: state.parts ? state.parts.join("") + prefix : prefix,
+          quote: malformed.quote,
+          lessThan: malformed.lessThan,
+        };
+        return;
+      }
       if (end < 0) {
-        const malformed = state.malformedOpen;
-        if (malformed && this.#reportMalformedOpen?.()) {
-          const prefix = text.slice(start, malformed.end);
-          this.#markup = undefined;
-          yield {
-            kind: "malformedOpen",
-            text: state.parts ? state.parts.join("") + prefix : prefix,
-            quote: malformed.quote,
-          };
-          return;
-        }
         state.malformedOpen = undefined;
         this.#markup = state;
+        if (state.reportMalformedOpen && state.referenceStart !== undefined)
+          state.referencePrecedingBytes =
+            state.bytes + utf8Length(text.slice(start, state.referenceStart));
         // The UTF-8 decoder emits complete scalar values. The XML markers
         // are ASCII, so retaining a markup fragment cannot split a pair.
         const markup = text.slice(start);

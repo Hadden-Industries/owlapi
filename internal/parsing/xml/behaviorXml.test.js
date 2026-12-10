@@ -19,14 +19,15 @@ const readXmlStream = (format, source, configuration) =>
         }),
       );
 
-test.each([
-  ["RDF/XML", true],
-  ["RDF/XML", false],
-  ["OWL/XML", true],
-  ["OWL/XML", false],
-])(
-  "reports an incomplete %s attribute before another producer pull, failure=%s",
-  async (format, failing) => {
+test.each(
+  ["RDF/XML", "OWL/XML"].flatMap((format) =>
+    [undefined, "java-owlapi-5.5.1"].flatMap((profile) =>
+      [true, false].map((failing) => [format, profile, failing]),
+    ),
+  ),
+)(
+  "reports an incomplete %s attribute before another producer pull, profile=%s, failure=%s",
+  async (format, behaviorProfileId, failing) => {
     const isRdf = format === "RDF/XML";
     const opening = isRdf
       ? '<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#"'
@@ -39,7 +40,7 @@ test.each([
       if (failing) throw new Error("Later source failure");
     });
     const configuration = new OWLOntologyLoaderConfiguration({
-      behaviorProfileId: "java-owlapi-5.5.1",
+      ...(behaviorProfileId && { behaviorProfileId }),
       sourceLocations: true,
     });
     const result = readXmlStream(format, source, configuration);
@@ -52,6 +53,94 @@ test.each([
       offset,
     });
     expect(pulledAgain).toBe(false);
+  },
+);
+
+test.each([
+  {
+    name: "complete tag with a later built-in",
+    pieces: ['<!DOCTYPE r []><r a="&bad " b="&amp;"/>'],
+    reads: 1,
+  },
+  {
+    name: "split tag with a later built-in",
+    pieces: ['<!DOCTYPE r []><r a="&bad ', '" b="&amp;"/>'],
+    reads: 1,
+  },
+  {
+    name: "exact byte cap before a reference",
+    pieces: ['<r a="&bad ', '"/>'],
+    reads: 1,
+    maxExpandedXmlBytes: 6,
+  },
+  {
+    name: "exact byte cap across a reference split",
+    pieces: ['<r a="&bad', " ", '"/>'],
+    reads: 2,
+    maxExpandedXmlBytes: 6,
+  },
+  {
+    name: "malformed hexadecimal reference",
+    pieces: ['<r a="&#xZ;'],
+    reads: 1,
+  },
+  {
+    name: "split malformed hexadecimal reference",
+    pieces: ['<r a="&#x', "Z;"],
+    reads: 2,
+  },
+  {
+    name: "earlier literal less-than in the same chunk",
+    pieces: ['<r a="ok<q&bad '],
+    reads: 1,
+    offset: 8,
+    parserMessage: "An attribute value cannot contain <",
+  },
+  {
+    name: "earlier literal less-than before a later chunk",
+    pieces: ['<r a="ok<', "q&bad "],
+    reads: 1,
+    offset: 8,
+    parserMessage: "An attribute value cannot contain <",
+  },
+])(
+  "reports the earlier XML fault for $name",
+  async ({
+    pieces,
+    reads,
+    maxExpandedXmlBytes,
+    offset = 6,
+    parserMessage = "Malformed reference",
+  }) => {
+    for (const format of ["RDF/XML", "OWL/XML"]) {
+      for (const behaviorProfileId of [undefined, "java-owlapi-5.5.1"]) {
+        let nextCalls = 0;
+        const source = new StreamDocumentSource(function* () {
+          const encoder = new TextEncoder();
+          for (const piece of pieces) {
+            nextCalls++;
+            yield encoder.encode(piece);
+          }
+          nextCalls++;
+          throw new Error("Later source failure");
+        });
+        const config = new OWLOntologyLoaderConfiguration({
+          ...(behaviorProfileId && { behaviorProfileId }),
+          ...(maxExpandedXmlBytes !== undefined && { maxExpandedXmlBytes }),
+          sourceLocations: true,
+        });
+        await expect(
+          readXmlStream(format, source, config),
+        ).rejects.toMatchObject({
+          code: "XML_PARSE_ERROR",
+          parserMessage,
+          line: 1,
+          column: offset + 1,
+          offset,
+        });
+        expect(nextCalls).toBe(reads);
+      }
+    }
   },
 );
 
