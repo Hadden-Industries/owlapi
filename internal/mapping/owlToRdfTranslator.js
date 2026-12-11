@@ -879,6 +879,14 @@ class TranslationSession {
   }
 
   #mapBooleanDataRange(operands, predicate) {
+    // The compatible reader requires two distinct members. Repeating a
+    // preserved singleton satisfies list syntax only. Check it before any
+    // folding, even when the rule has no terms requiring projection.
+    if (this.#mappingRule && operands.length < 2)
+      throw new OWLOntologyStorageError(
+        "A SWRL data union or intersection requires two distinct operands",
+        { reason: "ONTOLOGY_NOT_REPRESENTABLE" },
+      );
     const node = this.#typedBlankNode(RDFS_VOCABULARY.Datatype);
     this.#add(
       node,

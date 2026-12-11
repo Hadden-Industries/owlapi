@@ -4,7 +4,7 @@ import {
   ResourceLimitError,
   SecurityPolicyError,
 } from "../../../io/errors.js";
-import { resolveIriReference } from "../../parsing/iriResolution.js";
+import { parseIriReference } from "../../iriSyntax.js";
 import { XML_NAMESPACE } from "../../rdfjs/vocabulary.js";
 import { OWLOntologyLoaderConfiguration } from "../../../model/owlOntologyLoaderConfiguration.js";
 import { canonicalizeRdfXmlLiteral } from "../../parsing/rdfxml/rdfXmlLiteral.js";
@@ -35,32 +35,44 @@ export function rdfXmlDocumentBase(defaultNamespace = "") {
 /** Validate semantic bases in the same scope as the reader while retaining
  * the authored lexical spelling, including every relative reference. */
 export function validateEmbeddedXmlLiteral(literal, defaultNamespace) {
-  const bases = [rdfXmlDocumentBase(defaultNamespace)];
+  // Only resolvability is needed here. A valid reference with a scheme is
+  // absolute, and a valid relative reference inherits the parent's scheme.
+  // No child needs the merged lexical path, which could be arbitrarily long.
+  const absoluteBases = [];
+  let documentAbsolute;
+  let invalidBase = false;
   // The lexical value is character data, as on Java's StringReader path.
   readPreparedXml(
     prepareXml(literal, javaConfiguration, { deferMalformedAttribute: true }),
     {
       open({ attributes }) {
-        let base = bases.at(-1);
+        let absolute = absoluteBases.at(-1);
         for (const { uri, local, value } of attributes) {
+          if (invalidBase) break;
           if (uri !== XML_NAMESPACE || local !== "base") continue;
-          base = resolveIriReference(value, base);
-          if (base === undefined)
-            throw new OWLOntologyStorageError(
-              "An embedded XML literal contains an invalid xml:base",
-              {
-                reason: "ONTOLOGY_NOT_REPRESENTABLE",
-              },
+          const reference = parseIriReference(value);
+          if (reference && !reference.scheme && absolute === undefined)
+            absolute = documentAbsolute ??= Boolean(
+              parseIriReference(rdfXmlDocumentBase(defaultNamespace))?.scheme,
             );
+          absolute = Boolean(reference && (reference.scheme || absolute));
+          invalidBase = !absolute;
         }
-        bases.push(base);
+        absoluteBases.push(absolute);
       },
       close() {
-        bases.pop();
+        absoluteBases.pop();
       },
     },
     { ...javaXmlLimits, stripBom: false },
   );
+  // A malformed standalone document owns the syntax failure and the Java
+  // writer prefix even when an earlier element has an invalid semantic base.
+  if (invalidBase)
+    throw new OWLOntologyStorageError(
+      "An embedded XML literal contains an invalid xml:base",
+      { reason: "ONTOLOGY_NOT_REPRESENTABLE" },
+    );
 }
 
 /** Refuse an unreadable semantic base before either target opens. Ordinary
@@ -146,7 +158,7 @@ export function validateScopedSwrlXmlLiteral(literal, defaultNamespace) {
     });
   } catch (cause) {
     throw new OWLOntologyStorageError(
-      "An XML literal cannot be embedded in a SWRL rule annotation",
+      "An XML literal cannot be embedded in a SWRL rule",
       { ...details, cause },
     );
   }

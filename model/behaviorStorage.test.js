@@ -13,6 +13,35 @@ import {
   storageComparisonCases,
 } from "../util/owlapi-reference/comparison-storage.mjs";
 
+test("malformed Java XML takes precedence over an invalid embedded base and retains the emitted prefix", async () => {
+  const manager = OWLManager.createOWLOntologyManager({
+    behaviorProfileId: "java-owlapi-5.5.1",
+  });
+  const factory = manager.getOWLDataFactory();
+  const ontology = manager.createOntology();
+  const lexical = '<r xml:base="urn:bad%">';
+  manager.addAxiom(
+    ontology,
+    factory.getOWLAnnotationAssertionAxiom(
+      factory.getRDFSLabel(),
+      IRI.create("urn:book"),
+      factory.getOWLLiteral(
+        lexical,
+        IRI.create("http://www.w3.org/1999/02/22-rdf-syntax-ns#XMLLiteral"),
+      ),
+    ),
+  );
+  const target = new StringDocumentTarget();
+  await expect(
+    manager.saveOntology(ontology, OWLDocumentFormats.RDF_XML, target),
+  ).rejects.toMatchObject({
+    code: "ONTOLOGY_STORAGE_FAILED",
+    cause: { code: "XML_PARSE_ERROR" },
+  });
+  expect(target.toString()).toMatch(/<rdfs:label rdf:parseType="Literal">$/u);
+  expect(target.toString()).not.toContain(lexical);
+});
+
 const formats = [
   OWLDocumentFormats.FUNCTIONAL,
   OWLDocumentFormats.TURTLE,

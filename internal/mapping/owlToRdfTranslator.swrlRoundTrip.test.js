@@ -343,6 +343,84 @@ test.each(formats)(
   },
 );
 
+test.each(formats)(
+  "refuses preserved singleton data ranges on both rule sides in $key",
+  async (format) => {
+    for (const [kind, side] of [
+      ["DataUnionOf", "Body"],
+      ["DataIntersectionOf", "Head"],
+    ]) {
+      for (const language of ["en-GB", "en"]) {
+        const manager = createManager();
+        const item = `DataOneOf("book@${language}"^^<${plainType.value}>)`;
+        const atom = `ClassAtom(DataSomeValuesFrom(<urn:catalog:label> ${kind}(${item} ${item})) Variable(<urn:catalog:item>))`;
+        const text = `Ontology(<urn:catalog> Declaration(DataProperty(<urn:catalog:label>))
+        DLSafeRule(Body(${side === "Body" ? atom : ""}) Head(${side === "Head" ? atom : ""})))`;
+        const source = await manager.loadOntologyFromOntologyDocument(
+          new StringDocumentSource(text, {
+            format: OWLDocumentFormats.FUNCTIONAL,
+          }),
+          { parsingMode: "preserve" },
+        );
+        const [rule] = source.getAxiomsByType("SWRLRule");
+        const range = rule[side.toLowerCase()][0].predicate.filler;
+        expect(range.operands).toHaveLength(1);
+        await expectNoPublication(manager, source, format);
+      }
+    }
+  },
+);
+
+test("reports the scope of an unembeddable XML literal inside an unannotated rule predicate", async () => {
+  const manager = createManager();
+  const { source } = await annotatedRuleFixture(manager);
+  const factory = manager.getOWLDataFactory();
+  const predicate = factory.getOWLDataHasValue(
+    factory.getOWLDataProperty(IRI.create("urn:catalog:label")),
+    factory.getOWLLiteral(
+      '<?xml version="1.0"?><leaf/>',
+      IRI.create(RDF_VOCABULARY.xmlLiteral),
+    ),
+  );
+  const atom = swrlClassAtom(
+    predicate,
+    swrlVariable(IRI.create("urn:catalog:item")),
+  );
+  manager.addAxiom(source, swrlRule([atom], []));
+  const target = new StringDocumentTarget();
+  await expect(
+    manager.saveOntology(source, OWLDocumentFormats.RDF_XML, target),
+  ).rejects.toMatchObject({
+    message: "An XML literal cannot be embedded in a SWRL rule",
+    reason: "ONTOLOGY_NOT_REPRESENTABLE",
+    cause: { code: "XML_PARSE_ERROR" },
+  });
+  expect(target.toString()).toBe("");
+});
+
+test.each(formats)(
+  "keeps two distinct data range operands after folding in $key",
+  async (format) => {
+    for (const constructor of [
+      "getOWLDataUnionOf",
+      "getOWLDataIntersectionOf",
+    ]) {
+      const { manager, source, addRange, oneOf, f } =
+        await dataRangeRuleFixture();
+      addRange(f[constructor]([oneOf("en-GB"), oneOf("fr")]));
+      const target = new StringDocumentTarget();
+      await manager.saveOntology(source, format, target);
+      const reloaded = await load(createManager(), target.toString(), format);
+      const [rule] = reloaded.getAxiomsByType("SWRLRule");
+      expect(
+        rule.body[0].predicate.filler.operands
+          .map((o) => o.values[0].language)
+          .sort(),
+      ).toEqual(["en-gb", "fr"]);
+    }
+  },
+);
+
 test.each(["ordinary", "annotation", "predicate"])(
   "refuses an invalid nested xml:base in a Java %s XML literal before either target opens",
   async (kind) => {

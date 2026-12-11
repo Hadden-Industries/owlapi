@@ -1,9 +1,12 @@
-import { expect, test } from "@jest/globals";
+import { expect, test, jest } from "@jest/globals";
 import { OntologyBehaviorContext } from "../../behavior/ontologyBehaviorContext.js";
 import { rdfDataFactory } from "../../rdfjs/environment.js";
 import { RDF_NAMESPACE } from "../../rdfjs/vocabulary.js";
 import { writeRdfXmlGraph } from "./rdfXmlGraphWriter.js";
-import { validateScopedSwrlXmlLiteral } from "./xmlLiteralValidation.js";
+import {
+  preflightEmbeddedXmlBase,
+  validateScopedSwrlXmlLiteral,
+} from "./xmlLiteralValidation.js";
 
 const { documentStoragePolicy } = new OntologyBehaviorContext(
   "java-owlapi-5.5.1",
@@ -69,6 +72,51 @@ test.each([
     expect(() => validateScopedSwrlXmlLiteral(disallowed)).toThrow(failure);
   },
 );
+
+test.each([8, 16])(
+  "validates the inherited XML base once across %i relative siblings per pass",
+  (count) => {
+    const base = "https://library.example/" + "chapter/".repeat(count);
+    const children = Array.from(
+      { length: count },
+      (_, index) => `<entry xml:base="../item${index}"></entry>`,
+    ).join("");
+    const xml = `<catalog xml:base="${base}">${children}</catalog>`;
+    for (const validate of [
+      preflightEmbeddedXmlBase,
+      writeEmbeddedLiteral,
+      validateScopedSwrlXmlLiteral,
+    ]) {
+      const calls = jest.spyOn(RegExp.prototype, "exec");
+      let scans;
+      try {
+        validate(xml);
+        // Only count executions of the IRI component grammar. The XML reader
+        // independently scans the authored attribute for well-formedness.
+        scans = calls.mock.calls.filter(
+          ([input], i) =>
+            input === base &&
+            calls.mock.contexts[i].source.includes("(?<scheme>"),
+        ).length;
+      } finally {
+        calls.mockRestore();
+      }
+      expect(scans).toBe(1);
+    }
+  },
+);
+
+test("restores the parent base for siblings and checks relative references only against an absolute base", () => {
+  const relative =
+    '<r><child xml:base="https://example.test/"/><other xml:base="item"/></r>';
+  expect(() => preflightEmbeddedXmlBase(relative)).toThrow(/invalid xml:base/);
+  expect(() =>
+    preflightEmbeddedXmlBase(relative, "https://catalog.test/#"),
+  ).not.toThrow();
+  expect(() => preflightEmbeddedXmlBase('<r xml:base="urn:bad%"></r>')).toThrow(
+    /invalid xml:base/,
+  );
+});
 
 test("writes a wide XML literal with every sibling and its original lexical form", () => {
   const root = '<r xmlns:p="urn:p">';
@@ -267,7 +315,7 @@ test.each(['<?xml version="1.0"?><r></r>', "<!DOCTYPE r><r></r>"])(
       expect.objectContaining({
         code: "ONTOLOGY_STORAGE_FAILED",
         reason: "ONTOLOGY_NOT_REPRESENTABLE",
-        message: "An XML literal cannot be embedded in a SWRL rule annotation",
+        message: "An XML literal cannot be embedded in a SWRL rule",
         cause: expect.objectContaining({ code: "XML_PARSE_ERROR" }),
       }),
     );
