@@ -18,7 +18,7 @@ const literalLengthError = (limit, observed) =>
   new ResourceLimitError("An RDF/XML term exceeded the token byte limit", {
     resource: "maxTokenLength",
     limit,
-    observed,
+    ...(observed === undefined ? {} : { observed }),
     termType: "Literal",
   });
 
@@ -61,8 +61,11 @@ function rdfXmlLiteralWriter(maxTokenLength) {
     if (limited) {
       // UTF-8 needs at least one byte per UTF-16 code unit. Oversized
       // comments and instructions can fail before scanning their contents.
-      if (value.length > maxTokenLength - outputBytes)
-        throw literalLengthError(maxTokenLength, outputBytes + value.length);
+      if (
+        value.length > escapeChunkSize &&
+        value.length > maxTokenLength - outputBytes
+      )
+        throw literalLengthError(maxTokenLength);
       const observed = outputBytes + utf8Length(value);
       if (observed > maxTokenLength)
         throw literalLengthError(maxTokenLength, observed);
@@ -72,10 +75,7 @@ function rdfXmlLiteralWriter(maxTokenLength) {
   };
   const checkNormalizationSize = (units) => {
     if (limited && units > (maxTokenLength - outputBytes) * rawUnitsPerNfcByte)
-      throw literalLengthError(
-        maxTokenLength,
-        outputBytes + Math.ceil(units / rawUnitsPerNfcByte),
-      );
+      throw literalLengthError(maxTokenLength);
   };
   const appendEscaped = (value, escape) => {
     if (!limited) append(escape(value));

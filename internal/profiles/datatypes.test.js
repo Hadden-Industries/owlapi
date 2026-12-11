@@ -15,21 +15,24 @@ const literal = (type, text) => {
   return factory.getOWLLiteral(text, IRI.create(namespaces[prefix] + name));
 };
 
-test("the canonical verifier escapes residual carriage returns in synthetic nodes", async () => {
-  const nodes = [
+test.each([
+  [
     { kind: "comment", data: "catalog\rnote" },
+    "<!--catalog&#xD;note-->",
+    "<!--catalog\rnote-->",
+  ],
+  [
     { kind: "instruction", target: "read", data: "first\rnext" },
-  ];
-  await expect(
-    isCanonicalXmlContent(
-      nodes,
-      "<!--catalog&#xD;note--><?read first&#xD;next?>",
-    ),
-  ).resolves.toBe(true);
-  await expect(
-    isCanonicalXmlContent(nodes, "<!--catalog\rnote--><?read first\rnext?>"),
-  ).resolves.toBe(false);
-});
+    "<?read first&#xD;next?>",
+    "<?read first\rnext?>",
+  ],
+])(
+  "the canonical verifier requires the escaped residual CR in %j",
+  async (node, canonical, raw) => {
+    await expect(isCanonicalXmlContent([node], canonical)).resolves.toBe(true);
+    await expect(isCanonicalXmlContent([node], raw)).resolves.toBe(false);
+  },
+);
 
 describe("OWL datatype lexical and value constraints", () => {
   test.each([
