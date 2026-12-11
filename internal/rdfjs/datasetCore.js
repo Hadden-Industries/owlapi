@@ -29,8 +29,8 @@ function leafKey(term) {
         term.value,
         term.language ?? "",
         term.direction ?? "",
-        term.datatype?.termType,
-        term.datatype?.value,
+        "NamedNode",
+        literalDatatypeValue(term),
       ]);
     default:
       throw new Error(`Unexpected termType: ${kind}`);
@@ -93,10 +93,21 @@ export function termToId(term) {
   return "[" + [...ordinals.keys()].join(",") + "]";
 }
 
+export function literalDatatypeValue(term) {
+  const datatype = term.datatype;
+  if (datatype?.termType !== "NamedNode" || typeof datatype.value !== "string")
+    throw new TypeError("Expected a literal datatype IRI");
+  return datatype.value;
+}
+
 // Use the original graph spelling only for enumeration, matching the
 // compact graph's numeric-key ordering and first-seen spelling groups.
-const graphOrderKey = (graph) =>
-  graph?.termType === "BlankNode" ? "_:" + graph.value : (graph?.value ?? "");
+export function graphOrderKey(graph) {
+  if (graph?.termType === "Variable") return "?" + graph.value;
+  return graph?.termType === "BlankNode"
+    ? "_:" + graph.value
+    : (graph?.value ?? "");
+}
 
 /** Whether an index level still holds an entry. */
 function hasEntries(index) {

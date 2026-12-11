@@ -66,6 +66,45 @@ function expectSame(ours, upstream) {
 }
 
 describe("DatasetCore", () => {
+  test("keeps numeric variable graph names in upstream insertion order", () => {
+    const rows = ["12", "2"].map((id) =>
+      data.quad(named("s" + id), named("p"), named("o"), data.variable(id)),
+    );
+    const graph = new DatasetCore(rows);
+    const upstream = upstreamFactory.dataset(rows);
+    expectSame(graph, upstream);
+    expectSame(graph.match(), upstream.match());
+    expect([...graph]).toEqual(rows);
+  });
+  test("validates literal datatypes before structural indexing", () => {
+    const label = data.literal("volume", "en");
+    const s = named("s"),
+      p = named("p");
+    const valid = data.quad(s, p, label);
+    const graph = new DatasetCore([valid]);
+    for (const datatype of [
+      undefined,
+      null,
+      data.blankNode(label.datatype.value),
+      { termType: "NamedNode", value: 42 },
+    ]) {
+      const literal = {
+        termType: "Literal",
+        language: "en",
+        value: "volume",
+        datatype,
+      };
+      const row = data.quad(s, p, literal);
+      expect(() => graph.add(row)).toThrow(TypeError);
+      expect(() => graph.delete(row)).toThrow(TypeError);
+      expect(() => graph.has(row)).toThrow(TypeError);
+      expect(() => graph.match(null, null, literal)).toThrow(TypeError);
+      expect(() => graph.add(data.quad(s, p, row))).toThrow(TypeError);
+      expect([...graph]).toEqual([valid]);
+    }
+    const legacy = { termType: "Literal", language: "en", value: "volume" };
+    expect(graph.has(data.quad(s, p, data.fromTerm(legacy)))).toBe(true);
+  });
   test("structural identity supersedes provider identifiers and separates multiline and nested terms", () => {
     const other = new UpstreamFactory();
     const s = named("s"),

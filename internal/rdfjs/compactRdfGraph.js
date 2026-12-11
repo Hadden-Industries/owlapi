@@ -1,5 +1,9 @@
 import { rdfDataFactory } from "./environment.js";
-import { termToId } from "./datasetCore.js";
+import {
+  graphOrderKey,
+  literalDatatypeValue,
+  termToId,
+} from "./datasetCore.js";
 import { OWL_VOCABULARY } from "./vocabulary.js";
 
 const rowsPerBlock = 65_536;
@@ -102,7 +106,7 @@ export class CompactRdfGraph {
         : this.#insertTerm(this.#blankNodeIds, value, term);
     }
     if (termType === "Literal") {
-      const datatype = term.datatype.value;
+      const datatype = literalDatatypeValue(term);
       let byDatatype = this.#literalIds.get(datatype);
       if (!byDatatype) {
         if (!insert) return undefined;
@@ -266,9 +270,7 @@ export class CompactRdfGraph {
         this.#graphIdsByKey = Object.create(null);
         if (this.#rowCount) this.#graphIdsByKey[""] = 0;
       }
-      const key =
-        graph.termType === "BlankNode" ? "_:" + graph.value : graph.value;
-      this.#recordGraphId(key, g);
+      this.#recordGraphId(graphOrderKey(graph), g);
       const column = (this.#graphBlocks[blockIndex] ??= new Uint32Array(
         block.length / width,
       ));

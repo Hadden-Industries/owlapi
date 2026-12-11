@@ -212,6 +212,33 @@ test("separates malformed default graph values inside quoted terms", () => {
   }
 });
 
+test("orders numeric variables separately from numeric named graphs", () => {
+  const graphs = [
+    data.variable("12"),
+    data.variable("2"),
+    data.namedNode("12"),
+    data.namedNode("2"),
+  ];
+  const rows = graphs.map((graph, index) =>
+    data.quad(
+      data.namedNode("urn:entry:" + index),
+      data.namedNode("urn:p"),
+      data.literal("volume"),
+      graph,
+    ),
+  );
+  const packed = new CompactRdfGraph();
+  for (const row of rows) packed.add(row);
+  packed.seal();
+  for (const dataset of [packed, rdfDatasetFactory.dataset(rows)]) {
+    expect([...dataset].map(({ subject }) => subject.value)).toEqual(
+      [3, 2, 0, 1].map((index) => "urn:entry:" + index),
+    );
+    for (const graph of graphs)
+      expect(dataset.match(null, null, null, graph).size).toBe(1);
+  }
+});
+
 test("ranks distinct graph terms once and preserves numeric graph ordering", () => {
   const packed = new CompactRdfGraph();
   const graphs = [
