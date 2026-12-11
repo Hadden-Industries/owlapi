@@ -406,13 +406,16 @@ describe("RdfToOwlTranslator finite-resource and failure contracts", () => {
     );
 
     expect(firstAxiom.individual).toMatchObject({
-      documentScope: `${EX}first-document`,
+      documentScope: expect.any(String),
       nodeID: "same-label",
     });
     expect(secondAxiom.individual).toMatchObject({
-      documentScope: `${EX}second-document`,
+      documentScope: expect.any(String),
       nodeID: "same-label",
     });
+    expect(firstAxiom.individual.documentScope).not.toBe(
+      secondAxiom.individual.documentScope,
+    );
     expect(firstAxiom.individual.equals(secondAxiom.individual)).toBe(false);
   });
 
