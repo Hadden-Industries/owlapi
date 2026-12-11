@@ -1087,7 +1087,11 @@ export class TurtleLexer {
       };
     // The broad escaped-IRI pattern can include a malformed Unicode escape.
     // A later suffix must not exhaust the budget ahead of that earlier error.
-    if (input[position + 1] !== "<") {
+    if (input[position + 1] === "<") {
+      // A split opener is now a quoted-term marker. Its first '<' can no
+      // longer leave a pending IRI cursor in a suspended line-mode token.
+      state.iri = undefined;
+    } else {
       const charge =
         (input.length - position) * 3 > this.#maxTokenLength
           ? (end) => {

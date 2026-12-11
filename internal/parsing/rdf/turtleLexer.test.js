@@ -122,6 +122,28 @@ test.each(["<book\\u00", "<b\\u00E9\\", "<b\\u00E9x"])(
   },
 );
 
+test.each([2048, 4096])(
+  "discards a suspended IRI cursor at a split line-mode << with %i following units",
+  async (count) => {
+    const text = "<< <urn:" + "x".repeat(count);
+    const includes = jest.spyOn(String.prototype, "includes");
+    let scans;
+    let tokens;
+    try {
+      tokens = await tokenize(new TurtleLexer({ lineMode: true }), text, 1);
+      scans = includes.mock.calls.filter(
+        ([needle], index) =>
+          needle === "\n" && includes.mock.contexts[index]?.length > 1024,
+      ).length;
+    } finally {
+      includes.mockRestore();
+    }
+    expect(tokens[0].error).toMatch(/Unexpected/u);
+    // Whole-token retries above 1024 units double the amount of input.
+    expect(scans).toBeLessThanOrEqual(4);
+  },
+);
+
 test.each([40, 80, 200, 400])(
   "resumes validation of %i split IRI escapes",
   async (count) => {
