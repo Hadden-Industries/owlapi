@@ -122,7 +122,7 @@ test.each(["<book\\u00", "<b\\u00E9\\", "<b\\u00E9x"])(
   },
 );
 
-test.each([40, 80])(
+test.each([40, 80, 200, 400])(
   "resumes validation of %i split IRI escapes",
   async (count) => {
     const text = "<urn:" + String.raw`\u00E9`.repeat(count) + ">";

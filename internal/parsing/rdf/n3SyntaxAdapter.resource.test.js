@@ -164,6 +164,35 @@ describe("N3SyntaxAdapter security and finite resources", () => {
     },
   );
 
+  it.each(["<", '<urn:s> <urn:p> "label"^^<'])(
+    "rejects a split impossible escape beyond the rescan threshold in %s",
+    async (start) => {
+      const encoder = new TextEncoder();
+      for (const width of [1021, 2045]) {
+        const head = start + "x".repeat(width) + "\\uD";
+        const limit = encoder.encode(head).length + 1;
+        for (const chunks of [
+          [head + "8"],
+          [head, "8"],
+          [head.slice(0, -2), "u", "D", "8"],
+        ]) {
+          const tail = jest.fn(() => encoder.encode("00> ."));
+          const input = new StreamDocumentSource(function* () {
+            for (const part of chunks) yield encoder.encode(part);
+            yield tail();
+          });
+          await expect(
+            createTurtleSyntaxAdapter().parse(
+              input,
+              configuration({ maxInputBytes: limit }),
+            ),
+          ).rejects.toMatchObject({ code: "OWL_SYNTAX_ERROR" });
+          expect(tail).not.toHaveBeenCalled();
+        }
+      }
+    },
+  );
+
   it("reports an earlier raw IRI byte overrun before a later malformed escape", async () => {
     const text = String.raw`<urn:s> <urn:p> <urn:book\uG000> .`;
     const bytes = new TextEncoder().encode(text);

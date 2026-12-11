@@ -366,6 +366,21 @@ const invalidIriEnd = (input, start, state, charge) => {
   return undefined;
 };
 
+// Between whole-token scans the byte threshold guarantees this chunk fits.
+// Validate just its new spelling. A trailing backslash is the only unit
+// invalidIriEnd can leave pending before the closing delimiter.
+function continueIri(pending, previousLength, chunk) {
+  const part = pending.checked === previousLength ? chunk : "\\" + chunk;
+  const state = { iri: { ...pending, checked: 0 } };
+  // Replay a faulty chunk in the normal scanner for its bounded diagnostic.
+  if (invalidIriEnd(part, 0, state) !== undefined) return false;
+  const { checked, remaining, scalar } = state.iri;
+  pending.checked += checked;
+  pending.remaining = remaining;
+  pending.scalar = scalar;
+  return part[checked] !== ">";
+}
+
 function hasLineBreak(input, start, end) {
   for (let offset = start; offset < end; offset++) {
     const code = input.charCodeAt(offset);
@@ -440,6 +455,8 @@ export class TurtleLexer {
         state.buffer === undefined ? start(chunk) : state.buffer + chunk;
       if (
         state.buffer.length >= retryLength ||
+        (state.iri &&
+          !continueIri(state.iri, state.buffer.length - chunk.length, chunk)) ||
         (this.#lineMode && /[\r\n]/u.test(chunk) && state.buffer[0] === '"')
       ) {
         run(false);
