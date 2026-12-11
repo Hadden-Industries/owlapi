@@ -572,6 +572,7 @@ const checkModel = async (
     await Promise.resolve();
     budget.check(0);
   } catch (error) {
+    if (budget.isCancellation(error)) throw error;
     if (error instanceof StructuralValidationError)
       violate("STRUCTURAL_OBJECT_INVALID");
     else if (error instanceof ResourceLimitError)

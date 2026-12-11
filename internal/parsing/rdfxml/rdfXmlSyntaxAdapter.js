@@ -480,6 +480,7 @@ export class RdfXmlSyntaxAdapter {
 
     const dataset = new CompactRdfGraph();
     const blankNodes = new Set();
+    const signal = configuration.signal;
     let emittedQuads = 0;
     let adapterFailure;
     let parserFailure;
@@ -530,6 +531,14 @@ export class RdfXmlSyntaxAdapter {
       waitingForDrain?.reject(error);
       rejectCompletion(error);
     };
+    const onAbort = () => {
+      if (adapterFailure === undefined && parserFailure === undefined) {
+        adapterFailure = abortReason(signal, "The RDF/XML parse was aborted");
+        streamAbort.abort(adapterFailure);
+        rejectParserWork(adapterFailure);
+        parser.destroy(adapterFailure);
+      }
+    };
     const rememberParserFailure = (error) => {
       const failure = failureFromWriter(error);
       if (
@@ -558,6 +567,7 @@ export class RdfXmlSyntaxAdapter {
         rejectParserWork(rememberParserFailure(recorded));
       else if (terminalInputFailure)
         rejectParserWork(terminalInputFailure.cause);
+      else if (signal?.aborted) onAbort();
       else {
         const message =
           hasPendingWrites() || waitingForDrain
@@ -697,7 +707,6 @@ export class RdfXmlSyntaxAdapter {
     });
     completion.catch(() => {});
 
-    const signal = configuration.signal;
     let timeoutId;
     const scheduleWatchdog = () => {
       const delay = Math.min(
@@ -705,7 +714,7 @@ export class RdfXmlSyntaxAdapter {
         MAX_TIMER_DELAY_MS,
       );
       timeoutId = globalThis.setTimeout(() => {
-        if (adapterFailure !== undefined) {
+        if (adapterFailure !== undefined || parserFailure !== undefined) {
           return;
         }
         if (execution.remainingTimeoutMs() > 0) {
@@ -719,14 +728,6 @@ export class RdfXmlSyntaxAdapter {
       }, delay);
     };
     if (configuration.timeoutMs !== Infinity) scheduleWatchdog();
-    const onAbort = () => {
-      if (adapterFailure === undefined) {
-        adapterFailure = abortReason(signal, "The RDF/XML parse was aborted");
-        streamAbort.abort(adapterFailure);
-        rejectParserWork(adapterFailure);
-        parser.destroy(adapterFailure);
-      }
-    };
     signal?.addEventListener("abort", onAbort, { once: true });
 
     let callingParser = false;
@@ -873,19 +874,24 @@ export class RdfXmlSyntaxAdapter {
       succeeded = true;
       return dataset;
     } catch (cause) {
-      if (!parser.destroyed) {
-        parser.destroy();
+      try {
+        if (adapterFailure !== undefined) throw adapterFailure;
+        if (
+          signal?.aborted &&
+          parserFailure === undefined &&
+          !terminalInputFailure
+        )
+          throw abortReason(signal, "The RDF/XML parse was aborted");
+        if (
+          callingParser ||
+          cause instanceof XmlReadError ||
+          (parserFailure !== undefined && cause === parserFailure)
+        )
+          throw normalizeParserFailure(cause, configuration, metadata);
+        throw cause;
+      } finally {
+        if (!parser.destroyed) parser.destroy();
       }
-      if (adapterFailure !== undefined) throw adapterFailure;
-      if (signal?.aborted && parserFailure === undefined)
-        throw abortReason(signal, "The RDF/XML parse was aborted");
-      if (
-        callingParser ||
-        cause instanceof XmlReadError ||
-        (parserFailure !== undefined && cause === parserFailure)
-      )
-        throw normalizeParserFailure(cause, configuration, metadata);
-      throw cause;
     } finally {
       if (!succeeded) streamAbort.abort();
       globalThis.clearTimeout(writerCloseTimer);

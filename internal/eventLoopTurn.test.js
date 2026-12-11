@@ -1,4 +1,5 @@
 import { afterEach, expect, jest, test } from "@jest/globals";
+import timers from "node:timers";
 import { eventLoopTurn } from "./eventLoopTurn.js";
 
 const setImmediateDescriptor = Object.getOwnPropertyDescriptor(
@@ -48,7 +49,7 @@ test("a turn after an immediate callback still passes through due timers", async
 });
 
 test("hosts with setImmediate take the turn without a zero-delay timer", async () => {
-  const immediate = jest.spyOn(globalThis, "setImmediate");
+  const immediate = jest.spyOn(timers, "setImmediate");
   const timer = jest.spyOn(globalThis, "setTimeout");
   await eventLoopTurn();
   expect(immediate).toHaveBeenCalledTimes(2);
@@ -56,6 +57,7 @@ test("hosts with setImmediate take the turn without a zero-delay timer", async (
 });
 
 test("hosts without setImmediate take the turn through a zero-delay timer", async () => {
+  jest.spyOn(process, "getBuiltinModule").mockReturnValue(undefined);
   Object.defineProperty(globalThis, "setImmediate", {
     configurable: true,
     writable: true,
@@ -64,6 +66,27 @@ test("hosts without setImmediate take the turn through a zero-delay timer", asyn
   const timer = jest.spyOn(globalThis, "setTimeout");
   await eventLoopTurn();
   expect(timer).toHaveBeenCalledWith(expect.any(Function), 0);
+});
+
+test("a Node setImmediate shim cannot run ahead of due timers", async () => {
+  const immediate = jest.fn((callback) => queueMicrotask(callback));
+  Object.defineProperty(globalThis, "setImmediate", {
+    configurable: true,
+    writable: true,
+    value: immediate,
+  });
+  let fired = false;
+  const timer = setTimeout(() => {
+    fired = true;
+  }, 0);
+  try {
+    waitUntil(3);
+    await eventLoopTurn();
+    expect(fired).toBe(true);
+    expect(immediate).not.toHaveBeenCalled();
+  } finally {
+    clearTimeout(timer);
+  }
 });
 
 test("a browser shim cannot make cooperative work skip due host timers", async () => {
@@ -98,6 +121,7 @@ test("a browser shim cannot make cooperative work skip due host timers", async (
 
 test("a browser turn lets an already queued cancellation run despite scheduler priority", async () => {
   jest.useFakeTimers();
+  jest.spyOn(process, "getBuiltinModule").mockReturnValue(undefined);
   Object.defineProperty(globalThis, "setImmediate", {
     configurable: true,
     value: undefined,

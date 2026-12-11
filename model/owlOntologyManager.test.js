@@ -454,6 +454,20 @@ describe("OWLOntologyManager", () => {
     },
   );
 
+  it("uses the native cancellation reason even when the signal shadows reason", async () => {
+    const reason = new Error("caller cancelled the root load");
+    const signal = AbortSignal.abort(reason);
+    Object.defineProperty(signal, "reason", {
+      get() {
+        throw new Error("shadowed reason getter");
+      },
+    });
+    const manager = new OWLOntologyManager();
+    await expect(
+      manager.loadOntologyFromOntologyDocument("Ontology()", { signal }),
+    ).rejects.toBe(reason);
+  });
+
   it("preserves a null cancellation reason from an event-only signal", async () => {
     const signal = Object.assign(new EventTarget(), {
       aborted: true,

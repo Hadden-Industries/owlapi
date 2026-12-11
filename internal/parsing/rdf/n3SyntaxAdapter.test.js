@@ -1,9 +1,11 @@
 import { EventEmitter } from "node:events";
 import { Transform } from "node:stream";
+import timers from "node:timers";
 import { jest } from "@jest/globals";
 
 import {
   OWLOntologyLoaderConfiguration,
+  StreamDocumentSource,
   StringDocumentSource,
 } from "../../../index.js";
 import { rdfDataFactory } from "../../rdfjs/environment.js";
@@ -21,11 +23,15 @@ const XSD_STRING = "http://www.w3.org/2001/XMLSchema#string";
 const configuration = (values = {}) =>
   new OWLOntologyLoaderConfiguration(values);
 
+class TestLexer {
+  tokenize() {}
+}
+
 test("keeps the StringDocumentSource syntax failure without scheduling more work", async () => {
   const controller = new AbortController();
-  const immediate = globalThis.setImmediate;
+  const immediate = timers.setImmediate;
   const turn = jest
-    .spyOn(globalThis, "setImmediate")
+    .spyOn(timers, "setImmediate")
     .mockImplementation((callback) =>
       immediate(() => {
         controller.abort(false);
@@ -48,6 +54,58 @@ test("keeps the StringDocumentSource syntax failure without scheduling more work
     now.mockRestore();
     turn.mockRestore();
   }
+});
+
+test("keeps a synchronous writer error when the write also signals backpressure", async () => {
+  const cause = new Error("Catalog entry was refused");
+  class RefusingParser extends Transform {
+    write() {
+      this.emit("error", cause);
+      return false;
+    }
+  }
+  const parser = createTurtleSyntaxAdapter({
+    loadImplementation: async () => ({
+      Lexer: TestLexer,
+      StreamParser: RefusingParser,
+    }),
+  });
+  await expect(
+    parser.parse(
+      new StringDocumentSource("<urn:s> <urn:p> <urn:o> ."),
+      configuration({ timeoutMs: 1000 }),
+    ),
+  ).rejects.toMatchObject({
+    code: "OWL_SYNTAX_ERROR",
+    cause,
+  });
+});
+
+test("rejects a writer that closes before finishing the input", async () => {
+  class ClosingParser extends Transform {
+    write() {
+      this.push(null);
+      this.destroy();
+      return true;
+    }
+  }
+  const parser = createTurtleSyntaxAdapter({
+    loadImplementation: async () => ({
+      Lexer: TestLexer,
+      StreamParser: ClosingParser,
+    }),
+  });
+  let pulls = 0;
+  const input = new StreamDocumentSource(function* () {
+    for (const text of ["<urn:s> ", "<urn:p> ", "<urn:o> ."]) {
+      pulls++;
+      yield new TextEncoder().encode(text);
+    }
+  });
+  await expect(
+    parser.parse(input, configuration({ timeoutMs: 1000 })),
+  ).rejects.toMatchObject({ code: "ERR_STREAM_PREMATURE_CLOSE" });
+  expect(pulls).toBe(1);
 });
 
 test.each([

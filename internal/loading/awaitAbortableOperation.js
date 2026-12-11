@@ -27,9 +27,22 @@ export const awaitAbortableOperation = (operation, signal) =>
       },
     );
   });
+const nativeAbortReason = Object.getOwnPropertyDescriptor(
+  globalThis.AbortSignal?.prototype ?? {},
+  "reason",
+)?.get;
+
 /** Preserve every supplied cause, including falsy cancellation reasons. */
 export function abortReason(signal, message) {
-  const reason = signal?.reason;
+  let reason;
+  try {
+    reason = nativeAbortReason
+      ? nativeAbortReason.call(signal)
+      : signal?.reason;
+  } catch {
+    // Event-only signals expose their cancellation state through properties.
+    reason = signal?.reason;
+  }
   if (reason !== undefined) return reason;
   if (typeof signal?.throwIfAborted === "function") {
     try {

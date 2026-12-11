@@ -219,12 +219,12 @@ async function exerciseCooperativeAbort(manager, profile) {
   });
   const controller = new AbortController();
   const priorClock = Object.getOwnPropertyDescriptor(performance, "now");
-  let elapsed = -60;
+  let clockReads = 0;
   let cancellationDelivered = false;
   // Reach the elapsed-work boundary independently of the engine's speed.
   Object.defineProperty(performance, "now", {
     configurable: true,
-    value: () => (elapsed += 60),
+    value: () => (++clockReads <= 2 ? 0 : 60),
   });
   const timer = globalThis.setTimeout(() => {
     cancellationDelivered = true;
@@ -243,7 +243,7 @@ async function exerciseCooperativeAbort(manager, profile) {
     else Reflect.deleteProperty(performance, "now");
   }
   throw new Error(
-    `Profile completed at ${elapsed} ms with timer delivered: ${cancellationDelivered}`,
+    `Profile completed after ${clockReads} clock reads with timer delivered: ${cancellationDelivered}`,
   );
 }
 

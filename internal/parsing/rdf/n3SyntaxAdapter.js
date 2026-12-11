@@ -5,7 +5,11 @@ import {
   waitForDrain,
   blankNodeKeys,
 } from "./streamPrimitives.js";
-import { OWLSyntaxError, ResourceLimitError } from "../../../io/errors.js";
+import {
+  OWLAPIError,
+  OWLSyntaxError,
+  ResourceLimitError,
+} from "../../../io/errors.js";
 import { StreamDocumentSource } from "../../../io/streamDocumentSource.js";
 import { decodeStreamText } from "../streamByteReader.js";
 import { OWLOntologyLoaderConfiguration } from "../../../model/owlOntologyLoaderConfiguration.js";
@@ -535,7 +539,21 @@ export class N3SyntaxAdapter {
     let emittedQuads = 0;
     let adapterFailure;
     let aborted = false;
+    let writerFinishing = false;
+    let parserEnded = false;
     const streamAbort = streamed ? new AbortController() : undefined;
+    const closeError = () =>
+      adapterFailure !== undefined
+        ? adapterFailure
+        : (parser.errored ??
+          new OWLAPIError(
+            `The ${this.#syntaxName} parser closed before parsing completed`,
+            "ERR_STREAM_PREMATURE_CLOSE",
+          ));
+    const checkWriter = () => {
+      if (adapterFailure !== undefined) throw adapterFailure;
+      if (parser.destroyed || parserEnded) throw closeError();
+    };
     const forceDefaultGraph = this.#mediaType === N_TRIPLES_MEDIA_TYPE;
     const isNativeImpl =
       this.#loadImplementation === defaultImplementationLoader;
@@ -635,7 +653,18 @@ export class N3SyntaxAdapter {
         streamAbort?.abort(cause);
         reject(cause);
       });
-      parser.once("end", resolve);
+      const onClose = () => {
+        if (writerFinishing && parserEnded) return;
+        if (adapterFailure === undefined) adapterFailure = closeError();
+        streamAbort?.abort(adapterFailure);
+        reject(adapterFailure);
+      };
+      parser.once("end", () => {
+        parserEnded = true;
+        if (writerFinishing) resolve();
+        else onClose();
+      });
+      parser.once("close", onClose);
     });
     completion.catch(() => {});
 
@@ -680,18 +709,21 @@ export class N3SyntaxAdapter {
         ? decodeStreamText(source, normalizedConfiguration, streamAbort.signal)
         : chunksOf(sourceText, this.#chunkSize);
       for await (const chunk of input) {
-        if (parser.destroyed) break;
+        checkWriter();
         execution.check();
-        if (!parser.write(chunk)) {
-          await waitForDrain(parser);
+        const acceptsMore = parser.write(chunk);
+        checkWriter();
+        if (!acceptsMore) {
+          await waitForDrain(parser, closeError);
+          checkWriter();
         }
-        if (parser.destroyed) break;
         const yieldRequest = execution.cooperate();
         if (yieldRequest) {
           await yieldRequest;
         }
       }
-      if (adapterFailure !== undefined) throw adapterFailure;
+      checkWriter();
+      writerFinishing = true;
       parser.end();
       await completion;
       execution.check();
@@ -702,12 +734,14 @@ export class N3SyntaxAdapter {
         prefixes: Object.freeze({ ...prefixes }),
       });
     } catch (cause) {
+      const failure = adapterFailure === undefined ? cause : adapterFailure;
+      const cancelled = aborted;
       if (!parser.destroyed) {
         parser.destroy();
       }
-      if (aborted) throw adapterFailure;
+      if (cancelled) throw failure;
       throw normalizeParserFailure(
-        adapterFailure === undefined ? cause : adapterFailure,
+        failure,
         normalizedConfiguration,
         this.#syntaxName,
       );

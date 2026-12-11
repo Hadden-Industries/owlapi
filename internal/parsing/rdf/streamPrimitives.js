@@ -20,11 +20,12 @@ export const chunksOf = function* (text, chunkSize) {
   }
 };
 
-export const waitForDrain = (parser) =>
+export const waitForDrain = (parser, closeError) =>
   new Promise((resolve, reject) => {
     function cleanup() {
       parser.removeListener("drain", onDrain);
       parser.removeListener("error", onError);
+      parser.removeListener("close", onClose);
     }
     function onDrain() {
       cleanup();
@@ -34,8 +35,12 @@ export const waitForDrain = (parser) =>
       cleanup();
       reject(error);
     }
+    function onClose() {
+      onError(closeError());
+    }
     parser.once("drain", onDrain);
     parser.once("error", onError);
+    parser.once("close", onClose);
   });
 
 export const blankNodeKeys = (term, keys) => {

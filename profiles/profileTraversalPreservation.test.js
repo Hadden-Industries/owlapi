@@ -1,5 +1,6 @@
 import { jest } from "@jest/globals";
 import { OWLManager } from "../apibinding/index.js";
+import { ResourceLimitError } from "../io/errors.js";
 import { IRI } from "../model/index.js";
 import { OWL2DLProfile, OWL2ELProfile, OWL2RLProfile } from "./index.js";
 
@@ -114,44 +115,50 @@ test.each(
     const checker = new OWL2RLProfile({ behaviorProfileId });
     expect((await checker.checkOntology(ontology)).status).toBe("valid");
     const controller = new AbortController();
-    // The initial checkpoint stays synchronous. The first sampled traversal
-    // boundary admits a timer; subsequent samples observe no elapsed work.
+    // Leave the initial checkpoint synchronous and make the queued timer due.
+    const readRealTime = performance.now.bind(performance);
     jest
       .spyOn(performance, "now")
       .mockReturnValueOnce(0)
       .mockReturnValueOnce(0)
       .mockReturnValue(60);
-    const timer = jest
-      .spyOn(globalThis, "setTimeout")
-      .mockImplementation((callback) => {
-        if (operation === "abort") controller.abort();
-        if (operation === "mutate")
-          manager.addAxiom(
-            ontology,
-            df.getOWLDeclarationAxiom(
-              df.getOWLClass(IRI.create("urn:yield:changed")),
-            ),
-          );
-        queueMicrotask(callback);
-        return 1;
+    let turns = 0;
+    const timer = setTimeout(() => {
+      turns++;
+      if (operation === "abort") controller.abort();
+      if (operation === "mutate")
+        manager.addAxiom(
+          ontology,
+          df.getOWLDeclarationAxiom(
+            df.getOWLClass(IRI.create("urn:yield:changed")),
+          ),
+        );
+    }, 0);
+    try {
+      const dueAt = readRealTime() + 3;
+      while (readRealTime() < dueAt) {
+        // Keep the real host timer due while advancing the controlled work clock.
+      }
+      const pending = checker.checkOntology(ontology, {
+        signal: controller.signal,
       });
-    const pending = checker.checkOntology(ontology, {
-      signal: controller.signal,
-    });
-    if (operation === "abort")
-      await expect(pending).rejects.toMatchObject({ name: "AbortError" });
-    else {
-      const report = await pending;
-      expect(report.status).toBe(
-        operation === "mutate" ? "unverified" : "valid",
-      );
-      expect(report.unverifiedChecks).toEqual(
-        operation === "mutate"
-          ? [{ code: "ONTOLOGY_CHANGED_DURING_CHECK" }]
-          : [],
-      );
+      if (operation === "abort")
+        await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+      else {
+        const report = await pending;
+        expect(report.status).toBe(
+          operation === "mutate" ? "unverified" : "valid",
+        );
+        expect(report.unverifiedChecks).toEqual(
+          operation === "mutate"
+            ? [{ code: "ONTOLOGY_CHANGED_DURING_CHECK" }]
+            : [],
+        );
+      }
+      expect(turns).toBe(1);
+    } finally {
+      clearTimeout(timer);
     }
-    expect(timer).toHaveBeenCalledTimes(1);
   },
 );
 
@@ -194,6 +201,7 @@ test.each(["java-owlapi-5.5.1", "normative-v1"])(
     jest
       .spyOn(performance, "now")
       .mockImplementation(() => (++reads <= 2 ? 0 : 60));
+    jest.spyOn(process, "getBuiltinModule").mockReturnValue(undefined);
     const timer = jest
       .spyOn(globalThis, "setTimeout")
       .mockImplementation((callback) => {
@@ -216,6 +224,19 @@ test.each(["java-owlapi-5.5.1", "normative-v1"])(
     expect(timer).toHaveBeenCalledTimes(1);
   },
 );
+
+test("an application resource error used to cancel a profile check remains the rejection reason", async () => {
+  const { ontology } = fixture("normative-v1");
+  const reason = new ResourceLimitError("Application work was cancelled", {
+    resource: "applicationWork",
+    limit: 1,
+  });
+  await expect(
+    new OWL2DLProfile().checkOntology(ontology, {
+      signal: AbortSignal.abort(reason),
+    }),
+  ).rejects.toBe(reason);
+});
 
 test("RL distinguishes reserved properties from the other property family", async () => {
   const { manager, df, ontology } = fixture("normative-v1");

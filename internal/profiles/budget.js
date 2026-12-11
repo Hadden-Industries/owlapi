@@ -1,6 +1,10 @@
 import { ResourceLimitError } from "../../io/errors.js";
 import { defaultBehaviorProfileDefinition } from "../behavior/ontologyBehaviorContext.js";
-import { CooperativeTurn, monotonicNow } from "../eventLoopTurn.js";
+import {
+  CooperativeTurn,
+  eventLoopTurn,
+  monotonicNow,
+} from "../eventLoopTurn.js";
 import { abortReason } from "../loading/awaitAbortableOperation.js";
 
 const defaults = Object.freeze({
@@ -56,6 +60,7 @@ export const createProfileBudget = (
   const turn = new CooperativeTurn(started);
   let work = 0;
   let yieldChecks = 0;
+  let cancellation;
   const maxWork = configuration.maxWork;
   const signal = configuration.signal;
   const timeoutMs = configuration.timeoutMs;
@@ -73,8 +78,12 @@ export const createProfileBudget = (
           }
       : (amount = 1) => {
           work += amount;
-          if (signal !== undefined && aborted.call(signal))
-            throw abortReason(signal, "Profile check aborted");
+          if (signal !== undefined && aborted.call(signal)) {
+            cancellation = {
+              reason: abortReason(signal, "Profile check aborted"),
+            };
+            throw cancellation.reason;
+          }
           if (work > maxWork)
             throw new ResourceLimitError("OWL profile work limit exceeded", {
               resource: "profileWork",
@@ -92,7 +101,8 @@ export const createProfileBudget = (
     return yieldChecks === 0 && turn.due();
   };
   const yieldTurn = async () => {
-    await turn.wait();
+    await eventLoopTurn();
+    turn.reset();
     check(0);
   };
   const checkpoint = async (amount = 1) => {
@@ -120,6 +130,8 @@ export const createProfileBudget = (
   };
   return {
     configuration,
+    isCancellation: (cause) =>
+      cancellation !== undefined && Object.is(cancellation.reason, cause),
     check,
     checkpoint,
     checkpointSync,

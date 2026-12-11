@@ -762,6 +762,38 @@ describe("RdfXmlSyntaxAdapter security and finite resources", () => {
     await check;
   });
 
+  it("keeps the cancellation reason when a backpressured writer closes during abort delivery", async () => {
+    const entered = Promise.withResolvers();
+    const controller = new AbortController();
+    class ClosingParser extends Transform {
+      constructor() {
+        super({ highWaterMark: 1, emitClose: false });
+        controller.signal.addEventListener(
+          "abort",
+          () => {
+            this.destroy();
+            this.emit("close");
+          },
+          { once: true },
+        );
+      }
+
+      _transform() {
+        entered.resolve();
+      }
+    }
+    const adapter = new RdfXmlSyntaxAdapter({
+      loadImplementation: async () => ({ RdfXmlParser: ClosingParser }),
+    });
+    const result = adapter.parse(source(document()), {
+      signal: controller.signal,
+    });
+    const rejection = expect(result).rejects.toBe(null);
+    await entered.promise;
+    controller.abort(null);
+    await rejection;
+  });
+
   it.each(["write", "end"])(
     "normalizes synchronous grammar failures from an injected parser's %s",
     async (method) => {

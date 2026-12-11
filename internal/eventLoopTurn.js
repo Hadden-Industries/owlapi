@@ -6,13 +6,16 @@
  * the next loop iteration,
  * which first runs due timers and polls I/O. That avoids the 1 ms minimum of a
  * zero-delay timer, which Windows' default 15.6 ms timer resolution can
- * stretch to a whole tick. Browsers use a timer even when a loaded dependency
- * supplies its own setImmediate with different scheduling semantics.
+ * stretch to a whole tick. Use Node's implementation directly since a
+ * dependency may provide a global setImmediate with microtask semantics.
  */
 export function eventLoopTurn() {
-  const setImmediate = Reflect.get(globalThis, "setImmediate");
-  const release = Reflect.get(globalThis, "process")?.release;
-  if (release?.name === "node" && typeof setImmediate === "function") {
+  const host = Reflect.get(globalThis, "process");
+  const setImmediate =
+    host?.release?.name === "node"
+      ? host.getBuiltinModule?.("node:timers")?.setImmediate
+      : undefined;
+  if (setImmediate) {
     return new Promise((resolve) => setImmediate(() => setImmediate(resolve)));
   }
   return new Promise((resolve) => globalThis.setTimeout(resolve, 0));
