@@ -420,6 +420,36 @@ describe("RdfXmlSyntaxAdapter security and finite resources", () => {
     expect(readLaterText).not.toHaveBeenCalled();
   });
 
+  it("reports measured UTF-8 bytes when an ordinary comment exceeds the term limit", () => {
+    expect(() =>
+      canonicalizeRdfXmlLiteral([{ kind: "comment", data: "éé" }], 5),
+    ).toThrow(
+      expect.objectContaining({
+        code: "RESOURCE_LIMIT_EXCEEDED",
+        limit: 5,
+        observed: 8,
+      }),
+    );
+  });
+
+  it.each([
+    ["large comment", { kind: "comment", data: "café".repeat(1025) }],
+    ["raw normalization input", { kind: "text", data: "é".repeat(31) }],
+  ])("omits an unmeasured byte count for %s", (_label, node) => {
+    let caught;
+    try {
+      canonicalizeRdfXmlLiteral([node], 6);
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toMatchObject({
+      code: "RESOURCE_LIMIT_EXCEEDED",
+      resource: "maxTokenLength",
+      limit: 6,
+    });
+    expect(caught).not.toHaveProperty("observed");
+  });
+
   it("enforces timeout and pre-aborted signals", async () => {
     const adapter = new RdfXmlSyntaxAdapter();
     const controller = new AbortController();
