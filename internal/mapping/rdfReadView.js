@@ -354,8 +354,9 @@ export function createRdfReadView(
           checkBefore,
         );
       },
-      *unconsumedQuads(marks) {
+      *unconsumedQuads(marks, interval = 0) {
         for (let position = 0; position < dataset.size; position += 1) {
+          if (interval && (position + 1) % interval === 0) yield undefined;
           const row = dataset.providerRowAt(position);
           if (!marks[row]) yield dataset.statementAt(row);
         }

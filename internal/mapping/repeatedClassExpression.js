@@ -56,13 +56,24 @@ function isTerminalOperand(term, role) {
 }
 
 /** Identify an authored class-expression tree independent of its blank node labels. */
-export function repeatedClassExpression(root, outgoing, termKey, isExclusive) {
-  const pending = [[root, "class"]];
+export function repeatedClassExpression(
+  root,
+  outgoing,
+  termKey,
+  isExclusive,
+  { check } = {},
+) {
+  const pending = [[root, "class", 0, 0]];
   const visited = new Set();
   const tokens = [];
   const quads = [];
   while (pending.length) {
-    const [term, role] = pending.pop();
+    const [term, role, depth, precedingCells] = pending.pop();
+    const listLength =
+      role === "list" && term.termType === "BlankNode"
+        ? precedingCells + 1
+        : undefined;
+    check?.(term, role === "class" ? depth : undefined, listLength);
     if (term.termType !== "BlankNode") {
       if (!isTerminalOperand(term, role)) return undefined;
       tokens.push(termKey(term));
@@ -76,6 +87,7 @@ export function repeatedClassExpression(root, outgoing, termKey, isExclusive) {
       return undefined;
     visited.add(term.value);
     const statements = outgoing(term);
+    if (statements.length > (role === "list" ? 2 : 4)) return undefined;
     const values = new Map(
       statements.map(({ predicate, object }) => [predicate.value, object]),
     );
@@ -86,8 +98,15 @@ export function repeatedClassExpression(root, outgoing, termKey, isExclusive) {
       return undefined;
     const predicates = [...values.keys()].sort();
     tokens.push(predicates);
-    for (const predicate of [...predicates].reverse())
-      pending.push([values.get(predicate), operandRoles.get(predicate)]);
+    for (let index = predicates.length - 1; index >= 0; index--) {
+      const predicate = predicates[index];
+      pending.push([
+        values.get(predicate),
+        operandRoles.get(predicate),
+        role === "class" ? depth + 1 : depth,
+        predicate === RDF.rest ? listLength : 0,
+      ]);
+    }
     for (const statement of statements) quads.push(statement);
   }
   return { signature: JSON.stringify(tokens), quads };

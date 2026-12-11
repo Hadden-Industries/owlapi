@@ -12,6 +12,76 @@ const load = (body, mode = "preserve") =>
   );
 const punned =
   ":p a owl:ObjectProperty, owl:DatatypeProperty . :A a owl:Class .";
+
+test.each([false, true])(
+  "grounds a preserve-mode datatype diamond through a distinct imported document (%s)",
+  async (reverse) => {
+    const seed = "urn:roles:seed";
+    const imported = new StringDocumentSource(
+      `${prefixes}
+    <${seed}> a owl:Ontology . :Seed a rdfs:Datatype . :label a owl:DatatypeProperty .`,
+      { documentIRI: seed, format: "turtle" },
+    );
+    const manager = OWLManager.createOWLOntologyManager({
+      documentLoader: {
+        authorize: (iri) => iri.value === seed,
+        load: () => imported,
+      },
+    });
+    const rows = [
+      ":Seed owl:equivalentClass :Left, :Right .",
+      ":Left owl:equivalentClass :Join .",
+      ":Right owl:equivalentClass :Join .",
+      ":Room a owl:Class; rdfs:subClassOf [ a owl:Restriction; owl:onProperty :label; owl:someValuesFrom :Join ] .",
+    ];
+    if (reverse) rows.reverse();
+    const source = new StringDocumentSource(
+      `${prefixes}
+    :root a owl:Ontology; owl:imports <${seed}> . ${rows.join("\n")}`,
+      { documentIRI: "urn:roles:root", format: "turtle" },
+    );
+    const ontology = await manager.loadOntologyFromOntologyDocument(source, {
+      parsingMode: "preserve",
+    });
+    const [subclass] = ontology.getAxiomsByType("OWLSubClassOfAxiom");
+    expect(subclass).toMatchObject({
+      superClass: {
+        kind: "OWLDataSomeValuesFrom",
+        properties: [{ iri: { value: "urn:roles:label" } }],
+        filler: { iri: { value: "urn:roles:Join" } },
+      },
+    });
+    expect(
+      ontology.getAxiomsByType("OWLDatatypeDefinitionAxiom"),
+    ).toHaveProperty("size", 4);
+    expect(manager.getImportsClosure(ontology)).toHaveProperty("size", 2);
+  },
+);
+test.each([false, true])(
+  "retains independent datatype support across a diamond (reverse=%s)",
+  async (reverse) => {
+    const statements = [
+      ":Seed a rdfs:Datatype; owl:equivalentClass :Left, :Right .",
+      ":Left owl:equivalentClass :Join .",
+      ":Right owl:equivalentClass :Join .",
+      ":label a owl:DatatypeProperty .",
+      ":Room a owl:Class; rdfs:subClassOf [ a owl:Restriction; owl:onProperty :label; owl:someValuesFrom :Join ] .",
+    ];
+    if (reverse) statements.reverse();
+    const ontology = await load(statements.join("\n"));
+    const [subclass] = ontology.getAxiomsByType("OWLSubClassOfAxiom");
+    expect(subclass).toMatchObject({
+      superClass: {
+        kind: "OWLDataSomeValuesFrom",
+        properties: [{ iri: { value: "urn:roles:label" } }],
+        filler: { iri: { value: "urn:roles:Join" } },
+      },
+    });
+    expect(
+      ontology.getAxiomsByType("OWLDatatypeDefinitionAxiom"),
+    ).toHaveProperty("size", 4);
+  },
+);
 test.each([false, true])(
   "retains every explicit property category (reverse=%s)",
   async (reverse) => {

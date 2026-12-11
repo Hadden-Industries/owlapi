@@ -4,6 +4,9 @@ import { IRI, OWLObjectKind } from "../../model/index.js";
 import { rdfDataFactory, rdfDatasetFactory } from "../rdfjs/environment.js";
 import { CompactRdfGraph } from "../rdfjs/compactRdfGraph.js";
 import { RdfToOwlTranslator } from "./rdfToOwlTranslator.js";
+import { repeatedClassExpression } from "./repeatedClassExpression.js";
+import { createPreserveRoleListReader } from "./preserveRoleList.js";
+import { createRdfReadView } from "./rdfReadView.js";
 
 const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const RDFS = "http://www.w3.org/2000/01/rdf-schema#";
@@ -17,6 +20,150 @@ const q = (...values) => rdfDataFactory.quad(...values);
 const datasetOf = (...quads) => rdfDatasetFactory.dataset(quads.flat());
 const declaration = (subject, type) => q(subject, nn(`${RDF}type`), nn(type));
 const configuration = (values) => new OWLOntologyLoaderConfiguration(values);
+
+test("memoizes a shared discovery tail and charges the full head on a warm cache", async () => {
+  const head = bn("head");
+  const middle = bn("middle");
+  const tail = bn("tail");
+  const nil = nn(`${RDF}nil`);
+  const cells = [
+    [head, middle],
+    [middle, tail],
+    [tail, nil],
+  ];
+  const graph = datasetOf(
+    cells.flatMap(([node, next]) => [
+      q(node, nn(`${RDF}first`), nn(`${EX}${node.value}`)),
+      q(node, nn(`${RDF}rest`), next),
+    ]),
+  );
+  const read = jest.fn((term, predicate) => [
+    ...graph.match(term, nn(predicate)),
+  ]);
+  const makeReader = (limit) =>
+    createPreserveRoleListReader(
+      read,
+      ({ termType, value }) => `${termType}:${value}`,
+      (length) => {
+        if (length > limit) throw new RangeError("RDF list too long");
+      },
+      () => {},
+    );
+  const warmed = makeReader(2);
+  expect([...(await warmed(middle))].map(({ value }) => value)).toEqual([
+    `${EX}middle`,
+    `${EX}tail`,
+  ]);
+  expect(read).toHaveBeenCalledTimes(4);
+  await expect(warmed(head)).rejects.toThrow("RDF list too long");
+  expect(read).toHaveBeenCalledTimes(6);
+  await expect(makeReader(2)(head)).rejects.toThrow("RDF list too long");
+  expect([...(await makeReader(3)(head))].map(({ value }) => value)).toEqual([
+    `${EX}head`,
+    `${EX}middle`,
+    `${EX}tail`,
+  ]);
+});
+
+test("compact accounting checkpoints include consumed rows without decoding them", () => {
+  const graph = new CompactRdfGraph();
+  for (const name of ["Ann", "Jo", "Li", "Sam"])
+    graph.add(declaration(nn(`${EX}${name}`), `${OWL}Class`));
+  graph.seal();
+  const statement = jest.spyOn(graph, "statementAt");
+  const view = createRdfReadView(graph, { check() {} });
+  const marks = graph.createRowMarks();
+  marks.fill(1);
+  expect([...view.unconsumedQuads(marks, 2)]).toEqual([undefined, undefined]);
+  expect(statement).not.toHaveBeenCalled();
+});
+
+test("preserve discovery keeps reconstruction's separate list owners", async () => {
+  const left = bn("left");
+  const right = bn("right");
+  const tail = bn("tail");
+  const listCell = (node, member, next) => [
+    q(node, nn(`${RDF}first`), nn(`${EX}${member}`)),
+    q(node, nn(`${RDF}rest`), next),
+  ];
+  const disjointUnion = (name, head) => [
+    declaration(nn(`${EX}${name}`), `${OWL}Class`),
+    q(nn(`${EX}${name}`), nn(`${OWL}disjointUnionOf`), head),
+  ];
+  const ordinary = [
+    disjointUnion("Left", left),
+    listCell(left, "Ann", tail),
+    listCell(tail, "Sam", nn(`${RDF}nil`)),
+  ];
+  const values = { parsingMode: "preserve", maxRdfListLength: 2 };
+  const result = await new RdfToOwlTranslator().translate(
+    datasetOf(...ordinary),
+    {
+      configuration: configuration(values),
+    },
+  );
+  expect(
+    result.ontology.getAxiomsByType(OWLObjectKind.DISJOINT_UNION_AXIOM),
+  ).toHaveProperty("size", 1);
+  await expect(
+    new RdfToOwlTranslator().translate(
+      datasetOf(
+        ...ordinary,
+        disjointUnion("Right", right),
+        listCell(right, "Jo", tail),
+      ),
+      { configuration: configuration(values) },
+    ),
+  ).rejects.toMatchObject({
+    code: "OWL_SYNTAX_ERROR",
+    message: "Shared or crossed RDF list tails are not allowed",
+  });
+});
+
+test("checks repeated-expression depth and list lengths before visiting the next node", () => {
+  const root = bn("intersection");
+  const first = bn("first-list-cell");
+  const second = bn("second-list-cell");
+  const nested = bn("complement");
+  const graph = datasetOf(
+    declaration(root, `${OWL}Class`),
+    q(root, nn(`${OWL}intersectionOf`), first),
+    q(first, nn(`${RDF}first`), nested),
+    q(first, nn(`${RDF}rest`), second),
+    q(second, nn(`${RDF}first`), nn(`${EX}B`)),
+    q(second, nn(`${RDF}rest`), nn(`${RDF}nil`)),
+    declaration(nested, `${OWL}Class`),
+    q(nested, nn(`${OWL}complementOf`), nn(`${EX}A`)),
+  );
+  const read = jest.fn((term) => [...graph.match(term)]);
+  const signature = (options) =>
+    repeatedClassExpression(
+      root,
+      read,
+      ({ termType, value }) => `${termType}:${value}`,
+      undefined,
+      options,
+    );
+  expect(signature({ check() {} }).quads).toHaveLength(8);
+  const depth = new Error("depth limit");
+  expect(() =>
+    signature({
+      check(_term, expressionDepth) {
+        if (expressionDepth > 1) throw depth;
+      },
+    }),
+  ).toThrow(depth);
+  read.mockClear();
+  const length = new Error("list length limit");
+  expect(() =>
+    signature({
+      check(_term, _expressionDepth, listLength) {
+        if (listLength > 1) throw length;
+      },
+    }),
+  ).toThrow(length);
+  expect(read).not.toHaveBeenCalledWith(second);
+});
 
 describe("RdfToOwlTranslator finite-resource and failure contracts", () => {
   it.each([

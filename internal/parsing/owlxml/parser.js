@@ -518,9 +518,18 @@ export class OWLXMLParser {
     const { annotations, operands } = this.#axiomOperands(element);
     this.#requireArity(element, operands, 2, Number.POSITIVE_INFINITY);
     return this.#dataFactory[constructor](
-      operands.map((operand) => parseOperand(operand)),
+      this.#parseOperands(operands, parseOperand),
       annotations,
     );
+  }
+
+  #parseOperands(operands, parseOperand, offset = 0) {
+    const parsed = [];
+    for (let index = offset; index < operands.length; index++) {
+      this.#checkExecutionBudget();
+      parsed.push(parseOperand(operands[index]));
+    }
+    return parsed;
   }
 
   #parseUnaryAxiom(element, constructor, parseOperand) {
@@ -552,9 +561,11 @@ export class OWLXMLParser {
     }
     return this.#dataFactory.getOWLDisjointUnionAxiom(
       this.#parseEntity(operands[0]),
-      operands
-        .slice(1)
-        .map((operand) => this.#parseClassExpression(operand, 1)),
+      this.#parseOperands(
+        operands,
+        (operand) => this.#parseClassExpression(operand, 1),
+        1,
+      ),
       annotations,
     );
   }
@@ -577,9 +588,11 @@ export class OWLXMLParser {
       this.#children(chainElement),
       2,
       Number.POSITIVE_INFINITY,
-    ).map((operand) => this.#parseObjectPropertyExpression(operand));
+    );
     return this.#dataFactory.getOWLSubPropertyChainOfAxiom(
-      chain,
+      this.#parseOperands(chain, (operand) =>
+        this.#parseObjectPropertyExpression(operand),
+      ),
       superProperty,
       annotations,
     );
@@ -592,7 +605,9 @@ export class OWLXMLParser {
     const objectProperties = [];
     const dataProperties = [];
     let readingDataProperties = false;
-    for (const operand of operands.slice(1)) {
+    for (let index = 1; index < operands.length; index++) {
+      this.#checkExecutionBudget();
+      const operand = operands[index];
       if (operand.local === "DataProperty") {
         readingDataProperties = true;
         dataProperties.push(this.#parseDataPropertyExpression(operand));
@@ -747,16 +762,16 @@ export class OWLXMLParser {
           this.#individualEnumerationPolicy.minimumIndividualCount,
           Number.POSITIVE_INFINITY,
         );
-        return this.#dataFactory.getOWLObjectOneOf(
-          children
-            .filter(
-              (child) =>
-                this.#individualEnumerationPolicy
-                  .includesAnonymousOwlXmlOperands ||
-                child.local !== "AnonymousIndividual",
-            )
-            .map((child) => this.#parseIndividual(child)),
-        );
+        const individuals = [];
+        for (const child of children) {
+          this.#checkExecutionBudget();
+          if (
+            this.#individualEnumerationPolicy.includesAnonymousOwlXmlOperands ||
+            child.local !== "AnonymousIndividual"
+          )
+            individuals.push(this.#parseIndividual(child));
+        }
+        return this.#dataFactory.getOWLObjectOneOf(individuals);
       }
       case "ObjectSomeValuesFrom":
         return this.#parseObjectRestriction(
@@ -1048,7 +1063,7 @@ export class OWLXMLParser {
           Number.POSITIVE_INFINITY,
         );
         return this.#dataFactory.getOWLDataOneOf(
-          children.map((child) => this.#requireLiteral(child)),
+          this.#parseOperands(children, (child) => this.#requireLiteral(child)),
         );
       }
       case "DatatypeRestriction": {
@@ -1070,7 +1085,11 @@ export class OWLXMLParser {
         }
         return this.#dataFactory.getOWLDatatypeRestriction(
           this.#parseEntity(children[0]),
-          children.slice(1).map((child) => this.#parseFacetRestriction(child)),
+          this.#parseOperands(
+            children,
+            (child) => this.#parseFacetRestriction(child),
+            1,
+          ),
         );
       }
     }

@@ -6207,6 +6207,56 @@
       "recordedOn": "2026-10-14"
     },
     {
+      "id": "REMEDIATION-2026-12-11-PRESERVE-ROLE-LIST",
+      "path": "internal/mapping/preserveRoleList.js",
+      "phase": 25,
+      "scope": "Share RDF list suffixes and enforce traversal budgets while discovering property roles in preserve mode.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "A_PROJECT_ORIGINAL",
+      "normativePublicSources": [
+        "https://www.w3.org/TR/owl2-mapping-to-rdf/",
+        "docs/plans/2026-12-11-post-0.1.0-runtime-and-release-remediation.md"
+      ],
+      "compatibilityReferences": [
+        "docs/compatibility/behavior-profiles.md",
+        "docs/compatibility/java-api-parity-decisions.json"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/mapping/rdfToOwlTranslator.resource.test.js",
+        "model/sourcePropertyRoles.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "OWLAPI-020-REMEDIATION-2026-12-11",
+      "recordedOn": "2026-12-12"
+    },
+    {
+      "id": "REMEDIATION-2026-12-11-ROLE-PROOF-INDEX",
+      "path": "internal/mapping/roleProofIndex.js",
+      "phase": 25,
+      "scope": "Index independently grounded role evidence, track changed premises, and retract conclusions affected by a rule.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "A_PROJECT_ORIGINAL",
+      "normativePublicSources": [
+        "https://www.w3.org/TR/owl2-mapping-to-rdf/",
+        "docs/plans/2026-12-11-post-0.1.0-runtime-and-release-remediation.md"
+      ],
+      "compatibilityReferences": [
+        "docs/compatibility/behavior-profiles.md",
+        "docs/compatibility/java-api-parity-decisions.json"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/mapping/roleProofIndex.test.js",
+        "model/sourcePropertyRoles.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "OWLAPI-020-REMEDIATION-2026-12-11",
+      "recordedOn": "2026-12-12"
+    },
+    {
       "id": "REMEDIATION-2026-12-11-RDFXML-COMPARISON-PROVIDER",
       "path": "internal/parsing/rdfxml/rdfXmlComparisonProvider.js",
       "phase": 25,

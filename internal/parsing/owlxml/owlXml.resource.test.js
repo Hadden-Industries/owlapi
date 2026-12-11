@@ -1,3 +1,5 @@
+import { jest } from "@jest/globals";
+
 import {
   OWLOntologyLoaderConfiguration,
   StreamDocumentSource,
@@ -20,6 +22,105 @@ const annotatedOntology = (doctype, literal) => `
 `;
 
 const configuration = (values) => new OWLOntologyLoaderConfiguration(values);
+
+test("delivers a queued timer during a shallow wide OWL/XML operand list", async () => {
+  const controller = new AbortController();
+  const reason = new Error("cancel wide OWL/XML input");
+  let elapsed = 0;
+  const clock = jest
+    .spyOn(performance, "now")
+    .mockImplementation(() => elapsed);
+  const dataFactory = new OWLDataFactory();
+  const individual = jest.spyOn(dataFactory, "getOWLNamedIndividual");
+  const bytes = new TextEncoder();
+  let timer;
+  const source = new StreamDocumentSource(
+    function* () {
+      yield bytes.encode(
+        `<Ontology xmlns="${OWL_NAMESPACE}"><SubClassOf><Class IRI="urn:A"/><ObjectOneOf>`,
+      );
+      timer = setTimeout(() => controller.abort(reason), 0);
+      elapsed = 60;
+      yield bytes.encode(
+        Array.from(
+          { length: 320 },
+          (_, index) => `<NamedIndividual IRI="urn:i:${index}"/>`,
+        ).join(""),
+      );
+      yield bytes.encode("</ObjectOneOf></SubClassOf></Ontology>");
+    },
+    { format: "owlxml" },
+  );
+  try {
+    const manager = OWLManager.createOWLOntologyManager({ dataFactory });
+    await expect(
+      manager.loadOntologyFromOntologyDocument(source, {
+        signal: controller.signal,
+      }),
+    ).rejects.toBe(reason);
+    expect(individual).not.toHaveBeenCalled();
+  } finally {
+    clearTimeout(timer);
+    individual.mockRestore();
+    clock.mockRestore();
+  }
+});
+
+test.each([
+  [
+    "n-ary properties",
+    "getOWLObjectProperty",
+    '<EquivalentObjectProperties><ObjectProperty IRI="urn:p"/><ObjectProperty IRI="urn:q"/></EquivalentObjectProperties>',
+  ],
+  [
+    "HasKey properties",
+    "getOWLObjectProperty",
+    '<HasKey><Class IRI="urn:A"/><ObjectProperty IRI="urn:p"/><ObjectProperty IRI="urn:q"/></HasKey>',
+  ],
+  [
+    "ObjectOneOf individuals",
+    "getOWLNamedIndividual",
+    '<SubClassOf><Class IRI="urn:A"/><ObjectOneOf><NamedIndividual IRI="urn:i"/><NamedIndividual IRI="urn:j"/></ObjectOneOf></SubClassOf>',
+  ],
+  [
+    "DataOneOf values",
+    "getOWLLiteral",
+    '<DataPropertyRange><DataProperty IRI="urn:p"/><DataOneOf><Literal>A</Literal><Literal>B</Literal></DataOneOf></DataPropertyRange>',
+  ],
+  [
+    "datatype facets",
+    "getOWLLiteral",
+    '<DataPropertyRange><DataProperty IRI="urn:p"/><DatatypeRestriction><Datatype IRI="http://www.w3.org/2001/XMLSchema#integer"/><FacetRestriction facet="http://www.w3.org/2001/XMLSchema#minInclusive"><Literal datatypeIRI="http://www.w3.org/2001/XMLSchema#integer">1</Literal></FacetRestriction><FacetRestriction facet="http://www.w3.org/2001/XMLSchema#maxInclusive"><Literal datatypeIRI="http://www.w3.org/2001/XMLSchema#integer">3</Literal></FacetRestriction></DatatypeRestriction></DataPropertyRange>',
+  ],
+])(
+  "checks available cancellation between converted OWL/XML %s",
+  async (_label, factoryMethod, markup) => {
+    const dataFactory = new OWLDataFactory();
+    const controller = new AbortController();
+    const reason = new Error("cancel operand conversion");
+    const create = dataFactory[factoryMethod].bind(dataFactory);
+    const calls = jest
+      .spyOn(dataFactory, factoryMethod)
+      .mockImplementation((...args) => {
+        controller.abort(reason);
+        return create(...args);
+      });
+    try {
+      const manager = OWLManager.createOWLOntologyManager({ dataFactory });
+      const load = manager.loadOntologyFromOntologyDocument(
+        new StringDocumentSource(
+          `<Ontology xmlns="${OWL_NAMESPACE}">${markup}</Ontology>`,
+          { format: "owlxml" },
+        ),
+        { signal: controller.signal },
+      );
+      await expect(load).rejects.toBe(reason);
+      expect(calls).toHaveBeenCalledTimes(1);
+    } finally {
+      calls.mockRestore();
+    }
+  },
+);
 
 test("cooperates while reading adjacent OWL/XML Prefix elements", async () => {
   const count = 600;
