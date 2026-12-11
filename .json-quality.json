@@ -59,6 +59,14 @@
     },
     {
       "paths": [
+        ".release/**"
+      ],
+      "owner": "native release evidence producers and validators",
+      "reason": "Git-ignored release and comparison evidence is verified by its owning commands. Tracked repository-owned JSON remains in the full source check.",
+      "excludeUntrackedSources": true
+    },
+    {
+      "paths": [
         "**/node_modules/**",
         ".git/**",
         ".release/**",

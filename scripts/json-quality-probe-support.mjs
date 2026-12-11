@@ -20,10 +20,10 @@ export async function readPolicyFixture(root) {
 }
 
 /** Source checks cannot discharge complete repository or linked-source closure. */
-export function sourceFixtureContract(path, policy) {
+export function sourceFixtureContract(path, policy, { pruned = false } = {}) {
   const { excludeUntrackedSources, exceptions, ...contract } =
     resolveJsonSourceContract(path, policy);
-  assert.equal(excludeUntrackedSources, false, path);
+  assert.equal(excludeUntrackedSources, pruned, path);
   const owner = exceptions[0] ?? {
     owner: "Finite source fixture",
     reason:

@@ -3,8 +3,9 @@ import { gzipSync } from "node:zlib";
 import { build } from "vite";
 
 /** Existing browser probe settings, shared by real and virtual entry probes. */
-export const buildBrowserBundle = (input, plugins = []) =>
+export const buildBrowserBundle = (input, plugins = [], { root } = {}) =>
   build({
+    root,
     configFile: false,
     logLevel: "silent",
     plugins,
@@ -21,7 +22,7 @@ export const codeSize = (code) => ({
   minifiedBytes: Buffer.byteLength(code),
 });
 
-/** Analyze static imports only; dynamic imports remain outside initial closure. */
+/** Analyze emitted chunks; dynamic imports are opt-in. */
 export function analyzeBrowserChunks(output) {
   const chunks = output.output.filter(({ type }) => type === "chunk");
   const chunksByFile = new Map(chunks.map((chunk) => [chunk.fileName, chunk]));
@@ -29,13 +30,15 @@ export function analyzeBrowserChunks(output) {
     Object.keys(chunk.modules).some((id) =>
       id.replaceAll("\\", "/").includes(fragment),
     );
-  const transitiveImports = (roots) => {
+  const transitiveImports = (roots, { dynamic = false } = {}) => {
     const visited = new Set();
     const visit = (fileName) => {
-      if (visited.has(fileName)) return;
+      const chunk = chunksByFile.get(fileName);
+      if (!chunk || visited.has(fileName)) return;
       visited.add(fileName);
-      for (const dependency of chunksByFile.get(fileName)?.imports || [])
-        visit(dependency);
+      for (const dependency of chunk.imports ?? []) visit(dependency);
+      if (dynamic)
+        for (const dependency of chunk.dynamicImports ?? []) visit(dependency);
     };
     for (const root of roots) visit(root.fileName);
     return visited;

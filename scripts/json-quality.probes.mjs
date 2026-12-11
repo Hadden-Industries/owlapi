@@ -123,9 +123,9 @@ test("Java and JavaScript comparison receipts require compact JSON and one final
     ]) {
       const rules = resolveJsonSourceContract(path, policy);
       assert.equal(rules.formatContract, "producer-json-compact", path);
-      assert.equal(rules.excludeUntrackedSources, false);
+      assert.equal(rules.excludeUntrackedSources, true);
       assert.equal(rules.allowSourceRewrites, false);
-      const contract = sourceFixtureContract(path, policy);
+      const contract = sourceFixtureContract(path, policy, { pruned: true });
       const accepted = await collectSourceEvents(
         session,
         Buffer.from(body),
@@ -311,7 +311,7 @@ test("ignored and hidden bad peers block an eligible guarded batch and unapprove
   );
 });
 
-test("only the approved installation trees are excluded and retained cargo provenance remains in scope", async () => {
+test("only approved installations and release output are pruned and retained cargo provenance remains in scope", async () => {
   const policy = await readPolicyFixture(repository);
   await validateRepositoryJsonPolicy(policy);
   assert.deepEqual(
@@ -319,7 +319,11 @@ test("only the approved installation trees are excluded and retained cargo prove
       .filter((entry) => entry.excludeUntrackedSources)
       .flatMap((entry) => entry.paths)
       .sort(),
-    ["node_modules/**", "tooling/artifact-transport/node_modules/**"].sort(),
+    [
+      ".release/**",
+      "node_modules/**",
+      "tooling/artifact-transport/node_modules/**",
+    ].sort(),
   );
   const path =
     "docs/provenance/markdown-quality-1.0.3-linux-cargo-notices.json";
@@ -445,6 +449,32 @@ test("the isolated installation boundary leaves tracked JSON and neighboring too
     );
   assert.equal(
     events.some((event) => event.path === "node_modules/bad.json"),
+    false,
+  );
+});
+
+test("release output pruning retains tracked evidence and neighboring sources", async (t) => {
+  const root = await repositoryFixture(t, [exclusion([".release/**"])]);
+  await writeFile(join(root, ".gitignore"), ".release/\n");
+  for (const dir of [".release", ".release-neighbor"]) {
+    await mkdir(join(root, dir));
+    await writeFile(join(root, dir, "ignored.json"), '{"bad":}\n');
+  }
+  await writeFile(join(root, ".release", "tracked.json"), '{"bad":}\n');
+  execFileSync("git", ["-C", root, "add", "--force", ".release/tracked.json"], {
+    windowsHide: true,
+  });
+  const events = await checkedFixture(root);
+  for (const path of [
+    ".release/tracked.json",
+    ".release-neighbor/ignored.json",
+  ])
+    assert.ok(
+      events.some((e) => e.type === "finding" && e.path === path),
+      path,
+    );
+  assert.equal(
+    events.some((e) => e.path === ".release/ignored.json"),
     false,
   );
 });

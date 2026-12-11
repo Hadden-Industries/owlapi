@@ -32,6 +32,12 @@ it("deduplicates static cycles/shared imports, excludes dynamic chunks and sorts
     graph.chunks.filter((c) => c.isEntry),
   );
   expect([...initial]).toEqual(["z", "a", "shared"]);
+  expect([
+    ...graph.transitiveImports(
+      graph.chunks.filter((c) => c.isEntry),
+      { dynamic: true },
+    ),
+  ]).toEqual(["z", "a", "shared", "lazy"]);
   const lazy = graph.transitiveImports(
     graph.chunks.filter((c) => graph.containsModule(c, "/node_modules/n3/")),
   );

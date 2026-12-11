@@ -123,6 +123,15 @@ export function productTestFiles(root = process.cwd()) {
     .sort();
 }
 
+/** Reuse the repository's Jest policy without starting producer host locks. */
+export function productJestConfiguration(root = process.cwd()) {
+  const { jest } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  const config = { ...jest, rootDir: root };
+  delete config.globalSetup;
+  delete config.globalTeardown;
+  return config;
+}
+
 if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(resolve(process.argv[1])).href
@@ -166,6 +175,8 @@ if (
         [
           "--experimental-vm-modules",
           "node_modules/jest/bin/jest.js",
+          "--config",
+          JSON.stringify(productJestConfiguration()),
           "--runInBand",
           "--runTestsByPath",
           ...files,
