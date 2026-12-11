@@ -53,25 +53,7 @@ export function createXmlPreparation(
     trackDtdOutputFloor: Number.isFinite(limit) ? () => hasDoctype : undefined,
     check,
     markupPosition: () => position,
-    checkLimitPrefix(kind, prefix, error) {
-      if (kind === "instruction") {
-        checkBytes(expandedBytes + utf8LengthAfter(prefix, lastUnit));
-      } else if (hasDoctype && kind === "open") {
-        // Earlier attributes may expand or normalize. Treat this as a
-        // terminal prefix so defaults are never inserted into a partial tag.
-        const prepared = entities.prepare(prefix, position, {
-          precedingBytes: expandedBytes,
-          deferMalformedAttribute: true,
-          terminalAttributeFault: { limitFailure: error },
-        });
-        if (prepared.error !== error) throw prepared.error;
-        if (sourceLocations === false) return;
-        throw new ResourceLimitError(error.message, {
-          ...error,
-          ...position.at(prepared.text, prepared.text.length),
-        });
-      }
-    },
+    checkLimitPrefix,
     reportMarkupBoundaries: () => entityText.hasPendingReference(),
     reportMalformedOpen: () => !replacement?.hasPendingMarkup(),
     expandedByteBudget: () =>
@@ -85,6 +67,27 @@ export function createXmlPreparation(
               : undefined,
           },
   });
+
+  function checkLimitPrefix(kind, prefix, error, entityMarkup = false) {
+    if (kind === "instruction") {
+      checkBytes(expandedBytes + utf8LengthAfter(prefix, lastUnit));
+    } else if (hasDoctype && kind === "open") {
+      // Earlier attributes may expand or normalize. Treat this as a
+      // terminal prefix so defaults are never inserted into a partial tag.
+      const prepared = entities.prepare(prefix, position, {
+        precedingBytes: expandedBytes,
+        entityMarkup,
+        deferMalformedAttribute: true,
+        terminalAttributeFault: { limitFailure: error },
+      });
+      if (prepared.error !== error) throw prepared.error;
+      if (sourceLocations === false) return;
+      throw new ResourceLimitError(error.message, {
+        ...error,
+        ...position.at(prepared.text, prepared.text.length),
+      });
+    }
+  }
 
   function checkBytes(observed) {
     if (observed > limit)
@@ -112,59 +115,88 @@ export function createXmlPreparation(
       yield publish(token, authoredPosition);
   }
 
-  // The pending reference fault is not an end-of-input signal. Validate
-  // definite earlier tokens without requiring still-open markup to finish.
-  function* discardedTokens(span) {
-    const lexical = new XmlChunkTokens({
-      ...limits,
-      position,
-      checkLimitPrefix: (_kind, prefix) =>
-        checkBytes(expandedBytes + utf8LengthAfter(prefix, lastUnit)),
-    });
-    for (; span; span = span.next) {
+  // Both the completed prefix and all privately validated spans pass through
+  // the same tag preparation, byte frontier and cooperative checkpoints.
+  function* readEntity(entity, authoredPosition) {
+    let work = 0;
+    yield entityBoundary;
+    for (
+      let span = entity;
+      span;
+      span = span === entity ? entity.discarded : span.next
+    ) {
+      const discarded = span !== entity;
+      if (discarded)
+        yield {
+          kind: "discardedEntity",
+          error: entity.boundaryFailure ? entity.failure : undefined,
+        };
+      const lexical = new XmlChunkTokens({
+        ...limits,
+        position,
+        check,
+        markupPosition: () => position,
+        checkLimitPrefix: (kind, prefix, error) =>
+          checkLimitPrefix(kind, prefix, error, true),
+      });
       let start = 0;
       for (let index = 0; index <= span.breaks.length; index++) {
         const end = span.breaks[index] ?? span.text.length;
+        if (end === start) continue;
         for (const token of lexical.read(span.text.slice(start, end))) {
           check?.();
-          expandedBytes += utf8LengthAfter(token.text, lastUnit);
-          checkBytes(expandedBytes);
-          lastUnit = token.text.charCodeAt(token.text.length - 1);
-          yield { ...token, eolNormalized: true };
+          const text =
+            token.kind === "open"
+              ? entities.prepare(token.text, position, {
+                  precedingBytes: expandedBytes,
+                  precedingUnit: lastUnit,
+                  deferMalformedAttribute: true,
+                  entityMarkup: true,
+                })
+              : token.text;
+          if (typeof text !== "string") {
+            yield publish({ ...text, eolNormalized: true }, authoredPosition);
+            throw text.error;
+          }
+          const observed = expandedBytes + utf8LengthAfter(text, lastUnit);
+          if (observed > limit && token.kind === "text") {
+            // A later overrun must not mask a definitive in-budget XML
+            // error. The encoder reads only whole scalars within the frontier.
+            const { read } = new TextEncoder().encodeInto(
+              text,
+              new Uint8Array(limit - expandedBytes),
+            );
+            if (read) {
+              if (!discarded) yield { kind: "discardedEntity" };
+              yield {
+                kind: "text",
+                text: text.slice(0, read),
+                eolNormalized: true,
+              };
+            }
+          }
+          checkBytes(observed);
+          expandedBytes = observed;
+          lastUnit = text.charCodeAt(text.length - 1);
+          yield publish(
+            { ...token, text, eolNormalized: true },
+            authoredPosition,
+          );
+          if (cooperative && limits.admitsParameterEntities && ++work === 256) {
+            work = 0;
+            yield xmlPreparationCheckpoint;
+          }
         }
         yield entityBoundary;
         start = end;
       }
+      // A pending reference failure is not EOF. An incomplete opening in
+      // its discarded prefix must not replace the known terminal fault.
+      if (!discarded)
+        for (const token of lexical.read("", true))
+          yield publish({ ...token, eolNormalized: true }, authoredPosition);
     }
-  }
-
-  function* readEntity(entity, authoredPosition) {
-    const lexical = new XmlChunkTokens({ ...limits, position });
-    let start = 0;
-    yield entityBoundary;
-    for (let index = 0; index <= entity.breaks.length; index++) {
-      const end = entity.breaks[index] ?? entity.text.length;
-      if (end === start) continue;
-      const text = entity.text.slice(start, end);
-      expandedBytes += utf8LengthAfter(text, lastUnit);
-      checkBytes(expandedBytes);
-      lastUnit = text.charCodeAt(text.length - 1);
-      for (const token of lexical.read(text)) {
-        check?.();
-        yield publish({ ...token, eolNormalized: true }, authoredPosition);
-      }
-      yield entityBoundary;
-      start = end;
-    }
-    if (entity.discarded)
-      yield {
-        kind: "discardedEntity",
-        tokens: discardedTokens(entity.discarded),
-        error: entity.boundaryFailure ? entity.failure : undefined,
-      };
     if (entity.failure) throw entity.failure;
-    for (const token of lexical.read("", true))
-      yield publish({ ...token, eolNormalized: true }, authoredPosition);
   }
 
   function* prepareDoctype(doctype, lineBytes) {

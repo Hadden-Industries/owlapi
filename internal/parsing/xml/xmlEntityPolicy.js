@@ -1025,6 +1025,7 @@ const expandDocumentEntities = (
     checkQuotedReferences = false,
     terminalAttributeFault,
     documentPlacement,
+    entityMarkup = false,
     afterDoctypeOffset = Infinity,
   } = {},
 ) => {
@@ -1097,8 +1098,13 @@ const expandDocumentEntities = (
         append(part);
         continue;
       }
-      const { value, quote, definition, opening, authoredOpening, terminal } =
-        part;
+      const { quote, definition, opening, authoredOpening, terminal } = part;
+      // Physical line endings in entity text were normalized at declaration
+      // time. A subsequent CR in a declared attribute is an independent unit.
+      const value =
+        entityMarkup && definition && authoredOpening !== undefined
+          ? part.value.replaceAll("\r", " ")
+          : part.value;
       append(opening);
       if (!terminal && !value.includes("&")) {
         if (definition) dtdAttributeOutput(definition, append).write(value);
@@ -1423,6 +1429,8 @@ export function* xmlEntityPreparationSteps(
     checkCharacters(doctype, 9, headEnd, 9);
     validateDoctypeHead(trimDtdSpace(doctype.slice(9, headEnd)), policy);
     const subset = opening < 0 ? "" : doctype.slice(opening + 1, closing);
+    // The byte frontier can follow an already closed internal subset.
+    const partialSubset = partial && closing === doctype.length;
     const checkSubset = (text, start, end, offset) =>
       checkCharacters(
         text,
@@ -1441,7 +1449,7 @@ export function* xmlEntityPreparationSteps(
           counters,
           check,
           checkSubset,
-          partial,
+          partialSubset,
         )
       : [{ text: subset, offset: 0, authoredOffset: 0 }];
     for (const span of spans) {
@@ -1455,7 +1463,7 @@ export function* xmlEntityPreparationSteps(
           declarations,
           check,
           checkSubset,
-          partial && span.authoredOffset !== undefined,
+          partialSubset && span.authoredOffset !== undefined,
         );
     }
     // A closed subset admits only XML S before the final '>'. An unfinished
@@ -1501,7 +1509,7 @@ export function* xmlEntityPreparationSteps(
         },
       );
       const end = entity.unclosedPrefixLength;
-      if (!policy.resolvesUnusedEntities && end > 0) {
+      if (!policy.resolvesUnusedEntities && end !== undefined) {
         return {
           ...entity,
           text: entity.text.slice(0, end),
@@ -1524,6 +1532,7 @@ export function* xmlEntityPreparationSteps(
       deferMalformedAttribute = false,
       precedingBytes: inputPrefixBytes = preparedBytes,
       precedingUnit = lastPreparedUnit,
+      entityMarkup = false,
       checkQuotedReferences = false,
       terminalAttributeFault,
       afterDoctypeOffset,
@@ -1547,7 +1556,10 @@ export function* xmlEntityPreparationSteps(
           checkQuotedReferences,
           terminalAttributeFault,
           afterDoctypeOffset,
-          documentPlacement,
+          // A replacement is independently balanced. Never use its internal
+          // elements to open or close the containing document's root.
+          documentPlacement: entityMarkup ? undefined : documentPlacement,
+          entityMarkup,
         },
       );
       if (prepared.malformedOpen) {

@@ -74,6 +74,8 @@ export class XmlEventReader {
   #attributes = new Map();
   #stack = [];
   #inheritedDepth = 0;
+  #discarded;
+  #entityFloor = 0;
   #rootSeen = false;
   #rootClosed = false;
   #pending;
@@ -160,32 +162,46 @@ export class XmlEventReader {
   }
 
   /** Advance through one prepared token and synchronously deliver its events. */
-  writeToken({ kind, text, error, eolNormalized, tokens }) {
+  writeToken(token) {
+    const { kind, text, error, eolNormalized } = token;
     if (kind === "discardedEntity") {
-      // Only a terminal entity fault takes this path. Preserve the use-site
-      // bindings and limits without invoking handlers or mutating live state.
-      const reader = new XmlEventReader(
-        {},
-        {
-          ...this.#limits,
-          fragment: true,
-          sourceLocations: this.#sourceLocations,
-          initialNamespaces: this.#bindings,
-          check: this.#check,
-        },
-      );
-      reader.#position = this.#position.copy();
-      reader.#inheritedDepth = this.#stack.length;
-      reader.#started = this.#started;
+      // Only a terminal fault takes this path. Keep the same private
+      // namespace scope and cursor across turns, without invoking handlers.
+      if (!this.#discarded) {
+        const reader = new XmlEventReader(
+          {},
+          {
+            ...this.#limits,
+            fragment: true,
+            sourceLocations: this.#sourceLocations,
+            initialNamespaces: this.#bindings,
+            check: this.#check,
+          },
+        );
+        reader.#position = this.#position.copy();
+        reader.#inheritedDepth = this.#stack.length;
+        reader.#started = this.#started;
+        this.#discarded = { reader, error };
+      }
+      const { reader } = this.#discarded;
+      // Linked rejected spans descend from caller to child. A child must
+      // never close an element opened in an enclosing replacement.
+      reader.#entityFloor = reader.#stack.length;
+      return;
+    }
+    if (this.#discarded) {
+      const { reader, error: boundary } = this.#discarded;
       try {
-        reader.writeTokens(tokens);
+        reader.writeToken(token);
       } catch (cause) {
-        if (!error || !(cause instanceof XmlReadError)) throw cause;
-        throw xmlParseErrorFromReader(
+        if (!boundary || !(cause instanceof XmlReadError)) throw cause;
+        const failure = xmlParseErrorFromReader(
           cause,
           this.#sourceLocations,
-          error.message,
+          boundary.message,
         );
+        failure.entityName = boundary.entityName;
+        throw failure;
       }
       return;
     }
@@ -431,7 +447,8 @@ export class XmlEventReader {
 
   #close(text) {
     const observedElement = closeTag.exec(text)?.[1];
-    const current = this.#stack.at(-1);
+    const current =
+      this.#stack.length > this.#entityFloor ? this.#stack.at(-1) : undefined;
     if (observedElement) this.#name(observedElement, this.#elements);
     if (!observedElement || !current || current.frame.name !== observedElement)
       this.#fail(

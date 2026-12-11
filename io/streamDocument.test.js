@@ -1327,6 +1327,50 @@ test.each([
   },
 );
 
+test.each(["inline", "complete", "recovered"])(
+  "applies a DTD namespace default before a Java %s import can load",
+  async (mode) => {
+    const format = OWLDocumentFormats.OWL_XML;
+    const owl = "http://www.w3.org/2002/07/owl#";
+    const iri = "https://example.test/other.owx";
+    const element = `<Import>${iri}</Import>`;
+    const dtd = `<!DOCTYPE Ontology [<!ATTLIST Import xmlns CDATA 'urn:other:'><!ENTITY load "${element}${mode === "recovered" ? "<>&missing;" : ""}">]>`;
+    const text = `${dtd}<Ontology xmlns="${owl}">${mode === "inline" ? element : "&load;"}</Ontology>`;
+    for (const source of [
+      new StringDocumentSource(text, { format }),
+      byteSource(text, format, 1),
+    ]) {
+      const calls = [];
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId: "java-owlapi-5.5.1",
+        documentLoader: {
+          load(target) {
+            calls.push(target.value);
+            return new StringDocumentSource(
+              `<Ontology xmlns="${owl}" ontologyIRI="${iri}"/>`,
+              { format, documentIRI: iri },
+            );
+          },
+        },
+      });
+      const error = await manager
+        .loadOntologyFromOntologyDocument(source, { remoteImports: true })
+        .catch((cause) => cause);
+      expect(calls).toEqual([]);
+      expect(
+        manager.getOntology(
+          manager.getOWLDataFactory().getOWLOntologyID(IRI.create(iri)),
+        ),
+      ).toBeUndefined();
+      expect(error.errors ?? [error]).toContainEqual(
+        expect.objectContaining({
+          message: expect.stringMatching(/not in the OWL namespace/u),
+        }),
+      );
+    }
+  },
+);
+
 test("keeps undeclared OWL/XML entity diagnostics across the string chunk boundary", async () => {
   const format = OWLDocumentFormats.OWL_XML;
   const root = '<Ontology xmlns="http://www.w3.org/2002/07/owl#">';
