@@ -79,8 +79,11 @@ export const createRdfStorageOntology = (snapshot) => {
     getAnnotations: () => direct.annotations,
     getAxioms: () => direct.axioms,
     getImportsDeclarations: () => direct.imports,
-    getAxiomsByType: (kind) =>
-      direct.axioms.values().filter((axiom) => axiom.kind === kind),
+    *getAxiomsByType(kind) {
+      for (const axiom of direct.axioms) {
+        if (axiom.kind === kind) yield axiom;
+      }
+    },
   };
 };
 
@@ -187,10 +190,16 @@ export async function verifyScopedSwrlRdfStorage(
       { reason: "ONTOLOGY_NOT_REPRESENTABLE", cause },
     );
   }
-  if (
-    reconstructed.size !== expected.size ||
-    reconstructed.values().some((rule) => !expected.has(rule.structuralKey()))
-  )
+  let matches = reconstructed.size === expected.size;
+  if (matches) {
+    for (const rule of reconstructed) {
+      if (!expected.has(rule.structuralKey())) {
+        matches = false;
+        break;
+      }
+    }
+  }
+  if (!matches)
     throw new OWLOntologyStorageError(
       "An RDF logical property role changes a SWRL rule annotation",
       { reason: "ONTOLOGY_NOT_REPRESENTABLE" },

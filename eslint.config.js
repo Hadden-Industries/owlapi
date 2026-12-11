@@ -10,6 +10,18 @@ const shippedSourceFiles = [
   "io/**/*.js",
   "formats/**/*.js",
   "internal/**/*.js",
+  "manchestersyntax/**/*.js",
+  "modularity/locality/**/*.js",
+  "profiles/**/*.js",
+  "search/**/*.js",
+  "util/index.js",
+  "util/owlOntologyImportsClosureSetProvider.js",
+  "util/owlOntologyMerger.js",
+  "util/owlObjectDuplicator.js",
+  "util/owlEntityRenamer.js",
+  "util/owlEntityRemover.js",
+  "util/simpleShortFormProvider.js",
+  "util/annotationValueShortFormProvider.js",
 ];
 
 const qualityRules = {

@@ -123,8 +123,10 @@ async function prepareTurtle(
   function* sections() {
     if (!java) yield [undefined, dataset.statements()];
     else
-      for (const [section, rows] of groups)
-        yield [section, rows.values().map((row) => dataset.statementAt(row))];
+      for (const [section, rows] of groups) yield [section, statementsAt(rows)];
+  }
+  function* statementsAt(rows) {
+    for (const row of rows) yield dataset.statementAt(row);
   }
   function* fragments() {
     let bytes = 0;

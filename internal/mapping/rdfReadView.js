@@ -124,19 +124,32 @@ class OutgoingRows {
   }
 
   filter(predicate) {
-    return this[Symbol.iterator]().filter(predicate).toArray();
+    const result = [];
+    let index = 0;
+    for (const statement of this) {
+      if (predicate(statement, index++)) result.push(statement);
+    }
+    return result;
   }
 
   map(project) {
-    return this[Symbol.iterator]().map(project).toArray();
+    return Array.from(this, project);
   }
 
   some(predicate) {
-    return this[Symbol.iterator]().some(predicate);
+    let index = 0;
+    for (const statement of this) {
+      if (predicate(statement, index++)) return true;
+    }
+    return false;
   }
 
   every(predicate) {
-    return this[Symbol.iterator]().every(predicate);
+    let index = 0;
+    for (const statement of this) {
+      if (!predicate(statement, index++)) return false;
+    }
+    return true;
   }
 }
 const nativeDatasetPrototype = Object.getPrototypeOf(

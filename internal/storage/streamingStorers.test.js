@@ -14,6 +14,64 @@ import {
   StreamDocumentTarget,
 } from "../../index.js";
 
+test.each(["normative-v1", "java-owlapi-5.5.1"])(
+  "%s loads Turtle and saves each storer format without iterator helpers",
+  async (behaviorProfileId) => {
+    const options = { behaviorProfileId };
+    const manager = OWLManager.createOWLOntologyManager(options);
+    const factory = manager.getOWLDataFactory();
+    const declaration = factory.getOWLDeclarationAxiom(
+      factory.getOWLClass(IRI.create("urn:portable:Entity")),
+    );
+    const formats = [
+      OWLDocumentFormats.TURTLE,
+      OWLDocumentFormats.RDF_XML,
+      OWLDocumentFormats.OWL_XML,
+      OWLDocumentFormats.FUNCTIONAL,
+    ];
+    const prototype = Object.getPrototypeOf(
+      Object.getPrototypeOf([][Symbol.iterator]()),
+    );
+    const names = ["every", "filter", "find", "map", "some", "toArray"];
+    const descriptors = names.map((name) => [
+      name,
+      Object.getOwnPropertyDescriptor(prototype, name),
+    ]);
+    const retained = [];
+    try {
+      for (const [name, descriptor] of descriptors) {
+        if (descriptor && !Reflect.deleteProperty(prototype, name)) {
+          throw new Error(`Could not disable the runtime's ${name} helper`);
+        }
+      }
+      const ontology = await manager.loadOntologyFromOntologyDocument(
+        new StringDocumentSource(
+          `@prefix owl: <http://www.w3.org/2002/07/owl#> .
+          <urn:portable:ontology> a owl:Ontology .
+          <urn:portable:Entity> a owl:Class .`,
+          { format: OWLDocumentFormats.TURTLE },
+        ),
+      );
+      retained.push(ontology.containsAxiom(declaration));
+      for (const format of formats) {
+        const target = new StringDocumentTarget();
+        await manager.saveOntology(ontology, format, target);
+        const copied = await OWLManager.createOWLOntologyManager(
+          options,
+        ).loadOntologyFromOntologyDocument(
+          new StringDocumentSource(target.toString(), { format }),
+        );
+        retained.push(copied.containsAxiom(declaration));
+      }
+    } finally {
+      for (const [name, descriptor] of descriptors) {
+        if (descriptor) Object.defineProperty(prototype, name, descriptor);
+      }
+    }
+    expect(retained).toEqual([true, true, true, true, true]);
+  },
+);
+
 test("a rejected large Turtle quad retains the previous chunk boundary", async () => {
   const behavior = resolveOntologyBehaviorDefinition("java-owlapi-5.5.1");
   const manager = OWLManager.createOWLOntologyManager({

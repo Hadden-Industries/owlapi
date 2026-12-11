@@ -139,11 +139,20 @@ class SubjectTriples {
   }
 
   find(predicate) {
-    return this[Symbol.iterator]().find(predicate);
+    let index = 0;
+    for (const statement of this) {
+      if (predicate(statement, index++)) return statement;
+    }
+    return undefined;
   }
 
   filter(predicate) {
-    return this[Symbol.iterator]().filter(predicate).toArray();
+    const result = [];
+    let index = 0;
+    for (const statement of this) {
+      if (predicate(statement, index++)) result.push(statement);
+    }
+    return result;
   }
 }
 const notRepresentable = (message, details = {}) => {
