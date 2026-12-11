@@ -14,7 +14,10 @@ import { rdfDataFactory } from "../../rdfjs/environment.js";
 import { XmlTextBuffer } from "../xml/xmlTextBuffer.js";
 import { XmlTreeBuilder } from "../xml/xmlTree.js";
 
-import { canonicalizeRdfXmlLiteral } from "./rdfXmlLiteral.js";
+import {
+  canonicalizeRdfXmlLiteral,
+  captureRdfXmlLiteral,
+} from "./rdfXmlLiteral.js";
 import { RdfXmlParser } from "./rdfXmlParser.js";
 import { RdfXmlSyntaxAdapter } from "./rdfXmlSyntaxAdapter.js";
 
@@ -470,6 +473,46 @@ describe("RdfXmlSyntaxAdapter security and finite resources", () => {
       });
     },
   );
+
+  it.each([Infinity, 8192])(
+    "batches fragmented NFC input without splitting combining sequences at limit %s",
+    (limit) => {
+      const capture = captureRdfXmlLiteral(limit);
+      const take = jest.spyOn(XmlTextBuffer.prototype, "take");
+      let batches;
+      let literal;
+      try {
+        for (let index = 0; index < 512; index++) capture.text("é");
+        capture.text("\u03b1");
+        capture.text("\u0313\u0300");
+        capture.text("\u0345");
+        literal = capture.finish();
+        batches = take.mock.results.map(({ value }) => value.length);
+      } finally {
+        take.mockRestore();
+      }
+      expect(literal).toBe("é".repeat(512) + "\u1f82");
+      expect(batches).toEqual([516, 513]);
+    },
+  );
+  it("reports deferred markup overflow only after the selected form is known", () => {
+    for (const size of [130, 5000]) {
+      const raw = captureRdfXmlLiteral(128, true);
+      raw.comment("a".repeat(size));
+      raw.text("text");
+      expect(raw.finish()).toBe("text");
+      const markup = captureRdfXmlLiteral(128);
+      markup.comment("a".repeat(size));
+      expect(() => markup.finish()).toThrow(
+        expect.objectContaining({
+          code: "RESOURCE_LIMIT_EXCEEDED",
+          limit: 128,
+          termType: "Literal",
+          ...(size === 130 ? { observed: 134 } : {}),
+        }),
+      );
+    }
+  });
 
   it("preserves NFC across XML literal output pieces", () => {
     const children = [

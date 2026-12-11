@@ -54,7 +54,8 @@ function rdfXmlLiteralWriter(maxTokenLength) {
   const renderedNamespaces = new Map();
   const limited = maxTokenLength !== Infinity;
   const escapeWindow = Math.min(escapeChunkSize, Math.max(1, maxTokenLength));
-  let pendingText = "";
+  const pendingText = new XmlTextBuffer();
+  let pendingUnits = 0;
   const output = new XmlTextBuffer();
   let outputBytes = 0;
   const append = (value) => {
@@ -83,11 +84,11 @@ function rdfXmlLiteralWriter(maxTokenLength) {
       for (const piece of chunksOf(value, escapeWindow)) append(escape(piece));
   };
   const flushText = () => {
-    if (!pendingText) return;
+    if (!pendingUnits) return;
     // XML markup separates text runs. NFC can compose across consecutive
     // text events but must never consume a serialized delimiter or name.
-    appendEscaped(pendingText.normalize("NFC"), escapeCanonicalText);
-    pendingText = "";
+    appendEscaped(pendingText.take().normalize("NFC"), escapeCanonicalText);
+    pendingUnits = 0;
   };
   return {
     open(element) {
@@ -134,17 +135,19 @@ function rdfXmlLiteralWriter(maxTokenLength) {
     },
     text(data) {
       if (!limited) {
-        pendingText += data;
+        pendingText.append(data);
+        pendingUnits += data.length;
         return;
       }
       for (const piece of chunksOf(data, escapeWindow)) {
         // An ASCII starter gives NFC a safe boundary before that character.
         // Use it to admit completed text before visiting the next node.
-        if (pendingText.length >= escapeWindow && piece.charCodeAt(0) <= 0x7f) {
+        if (pendingUnits >= escapeWindow && piece.charCodeAt(0) <= 0x7f) {
           flushText();
         }
-        checkNormalizationSize(pendingText.length + piece.length);
-        pendingText += piece;
+        checkNormalizationSize(pendingUnits + piece.length);
+        pendingText.append(piece);
+        pendingUnits += piece.length;
       }
     },
     comment(data) {
@@ -178,7 +181,7 @@ export function captureRdfXmlLiteral(
   textOnly = false,
 ) {
   let writer = rdfXmlLiteralWriter(maxTokenLength);
-  let failure;
+  let observed;
   let plain = textOnly ? new XmlTextBuffer() : undefined;
   let plainBytes = 0;
   const stack = [];
@@ -188,7 +191,9 @@ export function captureRdfXmlLiteral(
       write(writer);
     } catch (error) {
       if (!(error instanceof ResourceLimitError)) throw error;
-      failure = error;
+      // A lazy error stack may retain the rejected event through the
+      // callback. Only its measured size is needed if markup wins.
+      observed = error.observed;
       writer = undefined;
       stack.length = 0;
     }
@@ -226,7 +231,7 @@ export function captureRdfXmlLiteral(
         if (!plain) throw literalLengthError(maxTokenLength, plainBytes);
         return plain.take();
       }
-      if (failure) throw failure;
+      if (!writer) throw literalLengthError(maxTokenLength, observed);
       return writer.finish();
     },
   };
