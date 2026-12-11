@@ -171,6 +171,24 @@ test("pairs validated expanded names on regular and self-closing SAX callbacks",
   }
 });
 
+test("keeps a getter-bound comparison resolver on validated datatype input", async () => {
+  const { RdfXmlParser: Stock } = await import("rdfxml-streaming-parser");
+  class GetterBound extends Stock {
+    bound = super.valueToUri.bind(this);
+    get valueToUri() {
+      return this.bound;
+    }
+  }
+  const adapter = new RdfXmlSyntaxAdapter({
+    loadImplementation: () => ({ RdfXmlParser: GetterBound }),
+  });
+  const text = `<r:RDF xmlns:r="${rdf}" xmlns:ex="urn:example:"><r:Description r:about="urn:catalog"><ex:label xml:base="example:catalog" r:datatype="./book">Catalog</ex:label></r:Description></r:RDF>`;
+  for (const input of [new StringDocumentSource(text), streamSource(text, 3)]) {
+    const [quad] = await adapter.parse(input);
+    expect(quad.object.datatype.value).toBe("example:book");
+  }
+});
+
 test("resolves once through an inherited bound RDF/XML resolver and preserves a custom resolver", async () => {
   const { RdfXmlParser: Stock } = await import("rdfxml-streaming-parser");
   class BoundResolution extends Stock {

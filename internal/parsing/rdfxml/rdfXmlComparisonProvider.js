@@ -46,6 +46,10 @@ export function stockComparisonParser(Parser) {
     prototype = Object.getPrototypeOf(prototype)
   ) {
     const method = Object.getOwnPropertyDescriptor(prototype, "valueToUri");
+    // A visible accessor can bind directly to the provider and bypass the
+    // hook. Keep its input on the generic, already-resolved datatype path.
+    if (!originalResolution && method && typeof method.value !== "function")
+      return undefined;
     if (typeof method?.value === "function") originalResolution = method.value;
   }
   if (!originalResolution) return undefined;
