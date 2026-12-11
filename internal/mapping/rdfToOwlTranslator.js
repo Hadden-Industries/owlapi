@@ -76,6 +76,32 @@ const DECLARATION_CONSTRUCTORS = new Map([
   [RDFS_VOCABULARY.Datatype, "getOWLDatatype"],
 ]);
 const SUBJECT_TERM_TYPES = new Set(["BlankNode", "NamedNode"]);
+// OWLAPI 5.5.1's XSDVocabulary supplements the OWL datatype map in
+// compatible RDF dispatch. Its gMonthYear spelling is intentional.
+const JAVA_RDF_DATATYPES = new Set([
+  ...OWL_BUILT_IN_DATATYPES,
+  RDFS_VOCABULARY.Literal,
+  ...[
+    "anyType",
+    "anySimpleType",
+    "QName",
+    "NOTATION",
+    "NMTOKENS",
+    "ID",
+    "IDREF",
+    "IDREFS",
+    "ENTITY",
+    "ENTITIES",
+    "duration",
+    "time",
+    "date",
+    "gYearMonth",
+    "gYear",
+    "gMonthYear",
+    "gDay",
+    "gMonth",
+  ].map((name) => XSD_NAMESPACE + name),
+]);
 const NAMED_NODE_TERM_TYPES = new Set(["NamedNode"]);
 import { ENTITY_DECLARATION_TYPES } from "./entityDeclarations.js";
 const ENTITY_KIND_BY_ROLE = new Map(
@@ -728,6 +754,9 @@ class RdfGraphInterpreter {
   #individualIris = new Set();
   #javaAssertionObjectPropertyIris;
   #javaLiteralRdfTypeHasDataRole = false;
+  #javaRdfTypeHasAnnotationRole = false;
+  #javaRdfTypeLogicalRange;
+  #javaRdfTypeHasDataRange = false;
   #javaHeaderTypeReifiers;
   #rdfAxiomNodeStatus = new Map();
   #javaPunnedPropertyRoles;
@@ -2062,19 +2091,8 @@ class RdfGraphInterpreter {
         ),
       );
     }
-    if (includeAxiomAnnotations && this.#retainsJavaLiteralRdfType()) {
-      // Java dispatches literal type assertions using authored roles, with
-      // annotation declarations taking precedence over a competing data role.
-      const { type } = RDF_VOCABULARY;
-      const property = rdfDataFactory.namedNode(type);
-      this.#javaLiteralRdfTypeHasDataRole =
-        !this.#hasAuthoredRdfTypeAnnotation() &&
-        (this.#knownRoles.get(OWL_VOCABULARY.DatatypeProperty).has(type) ||
-          this.#outgoing(property, RDFS_VOCABULARY.range).some(({ object }) =>
-            this.#isJavaRdfTypeDatatype(object),
-          ) ||
-          this.#hasJavaRdfTypeSomeValues(property));
-    }
+    if (includeAxiomAnnotations && this.#retainsJavaLiteralRdfType())
+      this.#resolveJavaRdfTypeRoles();
     this.#declareRdfsClasses();
     this.#declareUntypedProperties();
     if (await this.#inferCompatiblePropertyUses())
@@ -2615,8 +2633,13 @@ class RdfGraphInterpreter {
         retainsLiteralVersionAsAnnotation &&
         currentQuad.predicate.value === OWL_VOCABULARY.versionIRI &&
         currentQuad.object.termType === "Literal";
-      const literalTypeRole = this.#javaLiteralRdfTypeRole(currentQuad);
-      if (literalTypeRole === "data" || literalTypeRole === "unparsed")
+      const literalTypeRole = this.#javaLiteralRdfTypeRole(currentQuad, true);
+      // Class membership, structural markers and axiom-owned literals are
+      // handled by their respective consumers, even on the selected header.
+      if (
+        this.#isJavaRdfTypeProperty(currentQuad.predicate) &&
+        literalTypeRole !== "annotation"
+      )
         continue;
       const literalType = literalTypeRole === "annotation";
       if (
@@ -2637,7 +2660,9 @@ class RdfGraphInterpreter {
                 this.#iri.create(RDF_VOCABULARY.type),
               ),
             }
-          : undefined,
+          : this.#javaRdfTypeHasAnnotationRole
+            ? { ontologyAnnotation: true }
+            : undefined,
       );
       if (annotation) {
         this.#transaction.addAnnotation(annotation);
@@ -2666,17 +2691,19 @@ class RdfGraphInterpreter {
     return this.#rdfAxiomNodeStatus.get(key);
   }
 
-  #javaLiteralRdfTypeRole({ predicate, object, subject }) {
+  #javaLiteralRdfTypeRole({ predicate, object, subject }, header = false) {
     if (
       !this.#isJavaRdfTypeProperty(predicate) ||
       object.termType !== "Literal"
     )
       return undefined;
-    if (this.#javaLiteralRdfTypeHasDataRole) return "data";
+    if (
+      this.#javaLiteralRdfTypeHasDataRole &&
+      !(header && this.#javaRdfTypeHasAnnotationRole)
+    )
+      return "data";
     if (!this.#isRdfAxiomNode(subject)) return "annotation";
-    return this.#hasAuthoredRdfTypeAnnotation()
-      ? "axiom-annotation"
-      : "unparsed";
+    return this.#javaRdfTypeHasAnnotationRole ? "axiom-annotation" : "unparsed";
   }
 
   #retainsJavaLiteralRdfType() {
@@ -2694,40 +2721,118 @@ class RdfGraphInterpreter {
     );
   }
 
-  #hasAuthoredRdfTypeAnnotation() {
-    return this.#knownRoles
-      .get(OWL_VOCABULARY.AnnotationProperty)
-      .has(RDF_VOCABULARY.type);
-  }
-
   #isJavaRdfTypeDatatype(term) {
+    if (term.termType === "BlankNode") return this.#isDataRangeTerm(term);
     return (
       term.termType === "NamedNode" &&
-      this.#knownRoles.get(RDFS_VOCABULARY.Datatype).has(term.value)
+      (JAVA_RDF_DATATYPES.has(term.value) ||
+        this.#knownRoles.get(RDFS_VOCABULARY.Datatype).has(term.value))
     );
   }
 
-  #hasJavaRdfTypeSomeValues(property) {
-    for (const { subject } of this.#dataset.match(
-      null,
-      rdfDataFactory.namedNode(OWL_VOCABULARY.onProperty),
+  // A class declaration takes precedence over datatype membership on a
+  // punned target unless rdf:type itself is a declared data property.
+  #javaTypeDataRange(term) {
+    const datatype = this.#isJavaRdfTypeDatatype(term);
+    if (this.#isKnownClassExpressionTerm(term))
+      return (
+        datatype &&
+        this.#knownRoles
+          .get(OWL_VOCABULARY.DatatypeProperty)
+          .has(RDF_VOCABULARY.type)
+      );
+    return (
+      datatype ||
+      (term.termType === "NamedNode" && this.#javaRdfTypeHasDataRange)
+    );
+  }
+
+  // Keep the Java consumer's streaming decisions separate from the final
+  // graph used to reconstruct complete restrictions and related ranges.
+  #resolveJavaRdfTypeRoles() {
+    const { type } = RDF_VOCABULARY;
+    const property = rdfDataFactory.namedNode(type);
+    this.#javaRdfTypeHasAnnotationRole = this.#knownRoles
+      .get(OWL_VOCABULARY.AnnotationProperty)
+      .has(type);
+    if (this.#javaRdfTypeHasAnnotationRole) return;
+    this.#javaRdfTypeHasDataRange = this.#outgoing(
       property,
-      null,
-    )) {
+      RDFS_VOCABULARY.range,
+    ).some(({ object }) => {
       this.#execution.checkEach();
-      const fillers = this.#outgoing(subject, OWL_VOCABULARY.someValuesFrom);
-      if (
-        fillers.length === 1 &&
-        this.#isJavaRdfTypeDatatype(fillers[0].object) &&
-        this.#outgoing(subject, RDF_VOCABULARY.type).some(
-          ({ object }) =>
-            object.termType === "NamedNode" &&
-            object.value === OWL_VOCABULARY.Restriction,
-        )
-      )
-        return true;
+      return this.#javaTypeDataRange(object);
+    });
+    this.#javaLiteralRdfTypeHasDataRole =
+      this.#knownRoles.get(OWL_VOCABULARY.DatatypeProperty).has(type) ||
+      this.#javaRdfTypeHasDataRange;
+    const evidence = this.#propertyEvidenceIndex().NamedNode.get(type);
+    const inferAnnotation = evidence?.related.length;
+    const inferExistential =
+      !this.#javaLiteralRdfTypeHasDataRole &&
+      evidence?.usedAsRestrictionProperty;
+    if (!inferAnnotation && !inferExistential) return;
+    const predicates = [];
+    const typeValues = [];
+    if (inferAnnotation) {
+      predicates.push(RDFS_VOCABULARY.subPropertyOf);
+      typeValues.push(OWL_VOCABULARY.AnnotationProperty);
     }
-    return false;
+    if (inferExistential) {
+      predicates.push(OWL_VOCABULARY.onProperty, OWL_VOCABULARY.someValuesFrom);
+      typeValues.push(RDFS_VOCABULARY.Datatype);
+    }
+    const annotations = new Set(BUILT_IN_ANNOTATION_PROPERTIES);
+    const datatypes = new Set(JAVA_RDF_DATATYPES);
+    const restrictions = new Set();
+    for (const { subject, predicate, object } of this.#read.sourceQuads({
+      predicates,
+      typeValues,
+    })) {
+      this.#execution.checkEach();
+      if (
+        predicate.value === type &&
+        subject.termType === "NamedNode" &&
+        object.termType === "NamedNode"
+      ) {
+        if (object.value === OWL_VOCABULARY.AnnotationProperty)
+          annotations.add(subject.value);
+        if (object.value === RDFS_VOCABULARY.Datatype)
+          datatypes.add(subject.value);
+      } else if (
+        predicate.value === RDFS_VOCABULARY.subPropertyOf &&
+        subject.termType === "NamedNode" &&
+        object.termType === "NamedNode"
+      ) {
+        if (annotations.has(subject.value)) annotations.add(object.value);
+        if (annotations.has(object.value)) annotations.add(subject.value);
+      } else if (
+        predicate.value === OWL_VOCABULARY.onProperty &&
+        this.#isJavaRdfTypeProperty(object)
+      )
+        restrictions.add(this.#termIndexKey(subject));
+      else if (
+        predicate.value === OWL_VOCABULARY.someValuesFrom &&
+        restrictions.has(this.#termIndexKey(subject)) &&
+        object.termType === "NamedNode" &&
+        datatypes.has(object.value)
+      )
+        this.#javaLiteralRdfTypeHasDataRole = true;
+    }
+    if (annotations.has(type)) {
+      // An inferred annotation role owns header values. When Java also
+      // retains an authored logical role, it still uses that role for
+      // ordinary assertions and ranges in the annotation-enabled pass.
+      this.#javaRdfTypeHasAnnotationRole = true;
+      if (this.#configuration.loadAnnotationAxioms) {
+        if (this.#knownRoles.get(OWL_VOCABULARY.DatatypeProperty).has(type))
+          this.#javaRdfTypeLogicalRange = "data";
+        else if (this.#knownRoles.get(OWL_VOCABULARY.ObjectProperty).has(type))
+          this.#javaRdfTypeLogicalRange = "object";
+      }
+      this.#javaLiteralRdfTypeHasDataRole =
+        this.#javaRdfTypeLogicalRange === "data";
+    }
   }
 
   #javaRdfHeaderImports(ontologyNode, imports) {
@@ -2991,7 +3096,7 @@ class RdfGraphInterpreter {
       ) {
         // The released annotation handler chooses by the source link, not by
         // reifier type, target, or the runtime's subject ordering.
-        const order = this.#read.rowOf?.(source);
+        const order = this.#read.sourceOrdinalOf?.(source);
         const reifiers = (this.#javaHeaderTypeReifiers ??= new Map());
         const existing = reifiers.get(key);
         if (!existing || (order !== undefined && order < existing.order))
@@ -3226,7 +3331,8 @@ class RdfGraphInterpreter {
 
   #axiomReificationNodes(baseQuad) {
     if (
-      !this.#configuration.loadAnnotationAxioms ||
+      (!this.#configuration.loadAnnotationAxioms &&
+        !this.#javaRdfTypeHasAnnotationRole) ||
       !this.#axiomReificationPredicates?.has(baseQuad.predicate.value)
     ) {
       return [];
@@ -3256,7 +3362,15 @@ class RdfGraphInterpreter {
   async #annotationGroupsOf(nodes) {
     const groups = [];
     for (const node of nodes) {
-      const nested = await this.#nodeAnnotations(node, 0);
+      // The Java rdf:type marker and its siblings belong to the owning
+      // logical axiom even when standalone annotation axioms are disabled.
+      const nested = await this.#nodeAnnotations(
+        node,
+        0,
+        this.#javaRdfTypeHasAnnotationRole
+          ? { axiomAnnotation: true }
+          : undefined,
+      );
       groups.push(nested);
       const detached = this.#detachedSubclassRestrictions.get(
         this.#termIndexKey(node),
@@ -3354,21 +3468,21 @@ class RdfGraphInterpreter {
     const annotations = [];
     for (const currentQuad of this.#outgoing(node)) {
       const { predicate, object } = currentQuad;
-      if (
-        options?.skipAnnotationTypeMarker &&
-        predicate.value === RDF_VOCABULARY.type &&
-        object.termType === "NamedNode" &&
-        object.value === OWL_VOCABULARY.Annotation
-      )
-        continue;
-      const javaAxiomType =
-        this.#isJavaRdfTypeProperty(predicate) &&
-        this.#hasAuthoredRdfTypeAnnotation() &&
-        this.#isRdfAxiomNode(node);
-      if (
-        !javaAxiomType &&
-        !this.#annotationPropertyIris.has(predicate.value)
-      ) {
+      const javaAxiomType = this.#isJavaRdfTypeProperty(predicate);
+      if (javaAxiomType) {
+        // An owl:Annotation marker is structural. Other unrelated types
+        // belong to assertion dispatch, even on a punned axiom node.
+        const marker =
+          object.termType === "NamedNode" &&
+          object.value !== OWL_VOCABULARY.Annotation &&
+          RDF_AXIOM_NODE_TYPES.has(object.value);
+        if (
+          !this.#javaRdfTypeHasAnnotationRole ||
+          !this.#isRdfAxiomNode(node) ||
+          (!marker && object.termType !== "Literal")
+        )
+          continue;
+      } else if (!this.#annotationPropertyIris.has(predicate.value)) {
         continue;
       }
       const annotation = await this.#annotationFromQuad(
@@ -3399,7 +3513,6 @@ class RdfGraphInterpreter {
       ontologyAnnotation = false,
       axiomAnnotation = false,
       javaHeaderType = false,
-      skipAnnotationTypeMarker = false,
     } = {},
   ) {
     this.#checkAnnotationDepth(depth);
@@ -3419,10 +3532,20 @@ class RdfGraphInterpreter {
         currentQuad.object,
       );
       if (javaHeaderType) {
-        const selected = this.#hasAuthoredRdfTypeAnnotation()
+        const selected = this.#javaRdfTypeHasAnnotationRole
           ? this.#javaHeaderTypeReifiers?.get(key)
           : undefined;
-        if (selected) nestedNodes.push(selected.node);
+        for (const node of this.#annotationReifications.get(key) ?? []) {
+          this.#execution.checkEach();
+          if (node === selected?.node) nestedNodes.push(node);
+          else {
+            // Java consumes the other payloads without attaching them to
+            // the header or exposing their comments as unparsed triples.
+            await this.#nodeAnnotations(node, depth + 1, {
+              ontologyAnnotation,
+            });
+          }
+        }
       } else {
         nestedNodes = this.#annotationReifications.get(key) || [];
       }
@@ -3434,7 +3557,6 @@ class RdfGraphInterpreter {
         ...(await this.#nodeAnnotations(node, depth + 1, {
           ontologyAnnotation,
           axiomAnnotation,
-          skipAnnotationTypeMarker: javaHeaderType || skipAnnotationTypeMarker,
         })),
       );
     }
@@ -3687,6 +3809,14 @@ class RdfGraphInterpreter {
         } else if (
           this.#isAnnotationPropertyTerm(currentQuad.subject, selectedCategory)
         ) {
+          if (
+            this.#configuration.parsingMode === "compatible" &&
+            this.#rdfReconstructionPolicy.usesJavaResourcePropertyTyping &&
+            !this.#configuration.loadAnnotationAxioms
+          ) {
+            this.#consume(currentQuad);
+            continue;
+          }
           axiom = this.#dataFactory.getOWLSubAnnotationPropertyOfAxiom(
             this.#annotationProperty(currentQuad.subject),
             this.#annotationProperty(currentQuad.object),
@@ -3849,12 +3979,23 @@ class RdfGraphInterpreter {
       ) {
         const property = this.#iri.create(currentQuad.subject.value);
         const range = this.#iri.create(currentQuad.object.value);
-        if (this.#hasAuthoredRdfTypeAnnotation()) {
+        if (
+          this.#javaRdfTypeHasAnnotationRole &&
+          !this.#javaRdfTypeLogicalRange
+        ) {
+          if (!this.#configuration.loadAnnotationAxioms) {
+            this.#consume(currentQuad);
+            continue;
+          }
           axiom = this.#dataFactory.getOWLAnnotationPropertyRangeAxiom(
             this.#dataFactory.getOWLAnnotationProperty(property),
             range,
           );
-        } else if (this.#isJavaRdfTypeDatatype(currentQuad.object)) {
+        } else if (
+          this.#javaRdfTypeLogicalRange
+            ? this.#javaRdfTypeLogicalRange === "data"
+            : this.#javaTypeDataRange(currentQuad.object)
+        ) {
           axiom = this.#dataFactory.getOWLDataPropertyRangeAxiom(
             this.#dataFactory.getOWLDataProperty(property),
             this.#dataFactory.getOWLDatatype(range),

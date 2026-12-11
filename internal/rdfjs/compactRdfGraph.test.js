@@ -4,6 +4,42 @@ import { CompactRdfGraph, isCompactRdfGraph } from "./compactRdfGraph.js";
 import { createRdfReadView } from "../mapping/rdfReadView.js";
 import { selectOntologyGraph } from "./graphPolicy.js";
 
+test("keeps the first source ordinal for merged triples without changing provider order", () => {
+  const graph = new CompactRdfGraph();
+  const named = data.namedNode("urn:graph");
+  const triple = (s, g) =>
+    data.quad(
+      data.namedNode(s),
+      data.namedNode("urn:p"),
+      data.literal("note"),
+      g,
+    );
+  graph.add(triple("urn:a"));
+  graph.add(triple("urn:b", named));
+  graph.add(triple("urn:c"));
+  graph.add(triple("urn:b"));
+  graph.seal();
+  const merged = graph.project();
+  const one = graph.project(named);
+  graph.release();
+  for (const projected of [merged, merged.project()]) {
+    const read = createRdfReadView(projected, { check() {} }, false, new Set());
+    expect(read.sourceOrdinalOf(triple("urn:b"))).toBe(1);
+    expect(read.sourceOrdinalOf(triple("urn:c"))).toBe(2);
+    expect(read.sourceOrdinalOf(triple("urn:d"))).toBeUndefined();
+    const selection = { predicates: ["urn:p"], typeValues: [] };
+    const names = (quads) => [...quads].map((q) => q.subject.value);
+    const before = names(read.indexedQuads(selection));
+    expect(names(read.sourceQuads(selection))).toEqual([
+      "urn:a",
+      "urn:b",
+      "urn:c",
+    ]);
+    expect(names(read.indexedQuads(selection))).toEqual(before);
+  }
+  expect(one.sourceOrdinalAt(one.rowOf(triple("urn:b")))).toBe(1);
+});
+
 test("ranks distinct graph terms once and preserves numeric graph ordering", () => {
   const packed = new CompactRdfGraph();
   const graphs = [

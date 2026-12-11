@@ -362,6 +362,21 @@ export function createRdfReadView(
         }
       },
       rowOf: (quad) => dataset.rowOf(quad),
+      sourceOrdinalOf: (quad) => dataset.sourceOrdinalAt(dataset.rowOf(quad)),
+      // The Java streaming rules need first-occurrence order. Retain only
+      // selected row IDs during sorting, decoding each statement on demand.
+      *sourceQuads({ predicates, typeValues }) {
+        const rows = [];
+        for (const position of dispatch.positions(predicates, typeValues)) {
+          checkRow();
+          rows.push(dataset.providerRowAt(position));
+        }
+        rows.sort((a, b) => {
+          checkRow();
+          return dataset.sourceOrdinalAt(a) - dataset.sourceOrdinalAt(b);
+        });
+        for (const row of rows) yield dataset.statementAt(row);
+      },
       createRowMarks: () => dataset.createRowMarks(),
       termId: (term) => dataset.termId(term),
       termById: (id) => dataset.termById(id),
@@ -484,6 +499,9 @@ export function createRdfReadView(
   let matched, matchedDispatch;
   const view = Object.freeze({
     quads,
+    // A caller-supplied DatasetCore supplies its own iteration order and
+    // carries no additional parser-owned occurrence information.
+    sourceQuads: (selection) => view.indexedQuads(selection),
     matchedQuads() {
       execution.check();
       if (matched !== undefined) return matched;

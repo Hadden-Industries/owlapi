@@ -81,6 +81,7 @@ export class CompactRdfGraph {
   #graphIdsByKey;
   #graphRanks;
   #graphRanges;
+  #sourceOrdinals;
   #rowCount = 0;
   #buckets;
   #orders;
@@ -217,6 +218,12 @@ export class CompactRdfGraph {
   }
 
   add(quad) {
+    return this.#insert(quad);
+  }
+
+  // Only projection needs an explicit ordinal. Ordinary ingestion already
+  // assigns physical row IDs in first-occurrence order.
+  #insert(quad, sourceOrdinal) {
     if (this.#orders) throw new TypeError("The parsed RDF graph is sealed");
     const s = this.#termId(quad.subject, true);
     const p = this.#termId(quad.predicate, true);
@@ -225,7 +232,17 @@ export class CompactRdfGraph {
     const g = this.#termId(graph, true);
     let buckets = (this.#buckets ??= new Uint32Array(64));
     let bucket = this.#findBucket(buckets, s, p, o, g);
-    if (buckets[bucket]) return this;
+    if (buckets[bucket]) {
+      // The same triple may be visited in a different graph first.
+      if (this.#sourceOrdinals) {
+        const row = buckets[bucket] - 1;
+        this.#sourceOrdinals[row] = Math.min(
+          this.#sourceOrdinals[row],
+          sourceOrdinal,
+        );
+      }
+      return this;
+    }
     if (this.#rowCount >= buckets.length * 0.75) {
       buckets = this.#growBuckets();
       bucket = this.#findBucket(buckets, s, p, o, g);
@@ -265,6 +282,8 @@ export class CompactRdfGraph {
     } else if (this.#graphIdsByKey) {
       this.#recordGraphId("", 0);
     }
+    if (this.#sourceOrdinals)
+      this.#sourceOrdinals[this.#rowCount] = sourceOrdinal;
     this.#rowCount += 1;
     buckets[bucket] = this.#rowCount;
     return this;
@@ -382,6 +401,7 @@ export class CompactRdfGraph {
    * references to shared blocks, while this graph relinquishes every index.
    */
   release() {
+    this.#sourceOrdinals = undefined;
     this.#buckets = undefined;
     this.#terms =
       this.#termIds =
@@ -445,15 +465,24 @@ export class CompactRdfGraph {
               undefined,
               this.termId(selectedGraph) ?? -1,
             );
+      // Preserve direct and matched enumeration order independently of the
+      // authored order used by streaming Java consumer rules.
+      result.#sourceOrdinals = new Uint32Array(rows.length);
       for (const row of rows) {
-        result.add(
+        result.#insert(
           rdfDataFactory.quad(
             this.#terms[this.#term(row, 0)],
             this.#terms[this.#term(row, 1)],
             this.#terms[this.#term(row, 2)],
           ),
+          row,
         );
       }
+      if (result.#rowCount < rows.length)
+        result.#sourceOrdinals = result.#sourceOrdinals.slice(
+          0,
+          result.#rowCount,
+        );
       return result.seal();
     }
     // A default projection shares immutable packed rows and terms. Its ranks
@@ -464,6 +493,7 @@ export class CompactRdfGraph {
     result.#blankNodeIds = this.#blankNodeIds;
     result.#literalIds = this.#literalIds;
     result.#blocks = this.#blocks;
+    result.#sourceOrdinals = this.#sourceOrdinals;
     result.#rowCount = this.#rowCount;
     const matched =
       selectedGraph === undefined ? this.#orders[0] : this.#replayedRows();
@@ -498,6 +528,11 @@ export class CompactRdfGraph {
       (term) => this.termId(term),
     );
     return ids.includes(undefined) ? undefined : this.#matchedRows(...ids)[0];
+  }
+
+  /** Position of this physical row's first occurrence in the parsed graph. */
+  sourceOrdinalAt(row) {
+    return this.#sourceOrdinals?.[row] ?? row;
   }
 
   has(quad) {
