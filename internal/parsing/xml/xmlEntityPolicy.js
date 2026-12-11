@@ -112,7 +112,7 @@ const balancedContent = Object.freeze({ balancedContent: true });
 const invalidContent = Object.freeze({ balancedContent: false });
 
 /** Check markup boundaries without resolving prefixes supplied by the use site.
- * If an entity ends early, keep the prefix before its first unclosed element.
+ * The first unmatched opening or invalid token bounds the completed prefix.
  */
 function entityContentShape(text) {
   if (!text.includes("<")) return balancedContent;
@@ -126,7 +126,7 @@ function entityContentShape(text) {
     for (const token of new XmlChunkTokens().read(text, true)) {
       if (token.kind === "open") {
         const name = /^<([^\t\r\n />]+)/u.exec(token.text)?.[1];
-        if (!name) return invalidContent;
+        if (!name) return unclosed();
         if (!token.text.endsWith("/>")) elements.push({ name, offset });
       } else if (token.kind === "close") {
         const name = /^<\/([^\t\r\n >]+)[\t\r\n ]*>$/u.exec(token.text)?.[1];
@@ -139,16 +139,27 @@ function entityContentShape(text) {
         token.kind === "doctype" ||
         (token.kind === "instruction" && xmlDeclaration.test(token.text))
       )
-        return invalidContent;
+        return unclosed();
       offset += token.text.length;
     }
   } catch (error) {
     if (!(error instanceof XmlReadError)) throw error;
-    return error.parserMessage === "The XML markup is not terminated"
-      ? unclosed()
-      : invalidContent;
+    return unclosed();
   }
   return elements.length === 0 ? balancedContent : unclosed();
+}
+
+// Keep discarded spans in source order without flattening the suffix again
+// at each enclosing entity. The consuming reader supplies namespace scope.
+function discardedSuffix(text, breaks, start, next) {
+  if (start >= text.length) return next;
+  return {
+    text: text.slice(start),
+    breaks: breaks
+      .filter((offset) => offset > start)
+      .map((offset) => offset - start),
+    next,
+  };
 }
 
 const readDoctypeEnd = (text, start) => {
@@ -260,9 +271,6 @@ const internalSubsetBounds = (doctype, check, partial) => {
     closing < opening
   ) {
     xmlError("The XML DOCTYPE internal subset is malformed");
-  }
-  if (closing >= 0 && trimDtdSpace(doctype.slice(closing + 1, -1)).length > 0) {
-    xmlError("Unexpected content follows the XML DOCTYPE internal subset");
   }
   return {
     headEnd: opening < 0 ? doctype.length - 1 : opening,
@@ -413,7 +421,10 @@ function* parameterDeclarationSpans(
         check,
         partial && input === subset,
       );
-      if (end === undefined) return;
+      if (end === undefined) {
+        checkCharacters(input, offset, input.length, authoredOffset);
+        return;
+      }
       const declaration = input.slice(offset, end);
       if (!/^<!ENTITY[\t\r\n ]+%/u.test(declaration))
         yield span(declaration, authoredOffset);
@@ -504,7 +515,10 @@ const parseEntityDeclarations = (
     if (subset.startsWith("<!--", offset)) {
       const end = subset.indexOf("-->", offset + 4);
       if (end < 0) {
-        if (partial) return;
+        if (partial) {
+          checkSpan(offset, subset.length);
+          return;
+        }
         xmlError("A comment in the XML DOCTYPE is not terminated", {
           offset: baseOffset + offset,
         });
@@ -542,7 +556,10 @@ const parseEntityDeclarations = (
           },
         );
       checkNameLength(target, policy);
-      if (end < 0) return;
+      if (end < 0) {
+        checkSpan(targetEnd, subset.length);
+        return;
+      }
       checkSpan(targetEnd, end + 2);
       offset = end + 2;
       continue;
@@ -556,8 +573,10 @@ const parseEntityDeclarations = (
       partial &&
       subset.startsWith("<!", offset) &&
       readMarkupDeclarationEnd(subset, offset, check, true) === undefined
-    )
+    ) {
+      checkSpan(offset, subset.length);
       return;
+    }
     if (!subset.startsWith("<!ENTITY", offset)) {
       if (
         policy.admitsDtdMetadataDeclarations &&
@@ -839,6 +858,7 @@ const createEntityResolver = (
         );
       const { insideTag, quote } = frame.reference;
       const failBoundary = () => {
+        frame.boundaryFailure = true;
         frame.failure = new XmlParseError(
           "A parsed XML entity must contain balanced content",
           { entityName: frame.reference.name, offset: referenceOffset },
@@ -865,7 +885,9 @@ const createEntityResolver = (
         // A later reference failure must never make this child eligible
         // for replay across its boundary. Only its completed prefix is safe.
         if (allowPrefix && !child.balancedContent && !child.failure) {
-          text = text.slice(0, child.unclosedPrefixLength ?? 0);
+          const end = child.unclosedPrefixLength ?? 0;
+          frame.discarded = discardedSuffix(text, child.breaks, end);
+          text = text.slice(0, end);
           failBoundary();
         }
         const start = frame.units;
@@ -880,6 +902,8 @@ const createEntityResolver = (
         boundary(start + text.length);
       }
       frame.failure ??= child.failure;
+      frame.boundaryFailure ??= child.boundaryFailure;
+      frame.discarded ??= child.discarded;
       appendEntityFragment(
         frame,
         text,
@@ -925,6 +949,12 @@ const createEntityResolver = (
         // Enforce the caller's independent boundary before unwinding again.
         if (frame.failure && !shape.balancedContent) {
           const end = shape.unclosedPrefixLength ?? 0;
+          frame.discarded = discardedSuffix(
+            text,
+            frame.breaks,
+            end,
+            frame.discarded,
+          );
           text = text.slice(0, end);
           frame.breaks = frame.breaks.filter((offset) => offset < end);
           frame.bytes = byteLength(text);
@@ -934,6 +964,8 @@ const createEntityResolver = (
           text,
           breaks: frame.breaks,
           failure: frame.failure,
+          boundaryFailure: frame.boundaryFailure,
+          discarded: frame.discarded,
           bytes: frame.bytes,
           depth: frame.depth,
           expansionCount: frame.expansionCount,
@@ -1362,7 +1394,6 @@ export function* xmlEntityPreparationSteps(
       check,
       partial,
     );
-    if (partial && opening < 0) return;
     const checkCharacters = (text, start, end, authoredOffset) => {
       if (authoredOffset === undefined) return;
       let nextCheck = start;
@@ -1385,6 +1416,10 @@ export function* xmlEntityPreparationSteps(
         offset += code > 0xffff ? 2 : 1;
       }
     };
+    if (partial && opening < 0) {
+      checkCharacters(doctype, 9, doctype.length, 9);
+      return;
+    }
     checkCharacters(doctype, 9, headEnd, 9);
     validateDoctypeHead(trimDtdSpace(doctype.slice(9, headEnd)), policy);
     const subset = opening < 0 ? "" : doctype.slice(opening + 1, closing);
@@ -1423,6 +1458,14 @@ export function* xmlEntityPreparationSteps(
           partial && span.authoredOffset !== undefined,
         );
     }
+    // A closed subset admits only XML S before the final '>'. An unfinished
+    // token has no closing '>' to discard. Check after all preceding spans.
+    if (
+      closing >= 0 &&
+      closing < doctype.length &&
+      trimDtdSpace(doctype.slice(closing + 1, partial ? undefined : -1)).length
+    )
+      xmlError("Unexpected content follows the XML DOCTYPE internal subset");
     if (partial) return;
   }
   const resolveEntity = createEntityResolver(
@@ -1463,6 +1506,8 @@ export function* xmlEntityPreparationSteps(
           ...entity,
           text: entity.text.slice(0, end),
           breaks: entity.breaks.filter((offset) => offset < end),
+          discarded: discardedSuffix(entity.text, entity.breaks, end),
+          boundaryFailure: true,
           failure,
         };
       }

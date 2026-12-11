@@ -1276,6 +1276,57 @@ test.each([
   },
 );
 
+test.each([
+  [
+    "a misplaced XML declaration",
+    "<?xml version='1.0'?>",
+    /XML declaration must start the document/u,
+  ],
+  ["a malformed opening tag", "<>", /start tag has no name/u],
+  ["a mismatched close", "<X></Wrong>", /closing tag does not match/u],
+])(
+  "retains a completed Java import before %s and a later missing entity",
+  async (_description, suffix, diagnostic) => {
+    const format = OWLDocumentFormats.OWL_XML;
+    const owl = "http://www.w3.org/2002/07/owl#";
+    const iri = "https://example.test/first.owx";
+    const text = `<!DOCTYPE Ontology [<!ENTITY load "<Import>${iri}</Import>${suffix}&missing;">]><Ontology xmlns="${owl}">&load;</Ontology>`;
+    for (const source of [
+      new StringDocumentSource(text, { format }),
+      byteSource(text, format, 1),
+    ]) {
+      const calls = [];
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId: "java-owlapi-5.5.1",
+        documentLoader: {
+          load(target) {
+            calls.push(target.value);
+            return new StringDocumentSource(
+              `<Ontology xmlns="${owl}" ontologyIRI="${iri}"/>`,
+              { format, documentIRI: iri },
+            );
+          },
+        },
+      });
+      const error = await manager
+        .loadOntologyFromOntologyDocument(source, { remoteImports: true })
+        .catch((cause) => cause);
+      expect(calls).toEqual([iri]);
+      expect(
+        manager.getOntology(
+          manager.getOWLDataFactory().getOWLOntologyID(IRI.create(iri)),
+        ),
+      ).toBeDefined();
+      expect(error.errors ?? [error]).toContainEqual(
+        expect.objectContaining({
+          code: "XML_PARSE_ERROR",
+          parserMessage: expect.stringMatching(diagnostic),
+        }),
+      );
+    }
+  },
+);
+
 test("keeps undeclared OWL/XML entity diagnostics across the string chunk boundary", async () => {
   const format = OWLDocumentFormats.OWL_XML;
   const root = '<Ontology xmlns="http://www.w3.org/2002/07/owl#">';

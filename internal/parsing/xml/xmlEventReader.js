@@ -73,6 +73,7 @@ export class XmlEventReader {
   #elements = new Map();
   #attributes = new Map();
   #stack = [];
+  #inheritedDepth = 0;
   #rootSeen = false;
   #rootClosed = false;
   #pending;
@@ -159,7 +160,35 @@ export class XmlEventReader {
   }
 
   /** Advance through one prepared token and synchronously deliver its events. */
-  writeToken({ kind, text, error, eolNormalized }) {
+  writeToken({ kind, text, error, eolNormalized, tokens }) {
+    if (kind === "discardedEntity") {
+      // Only a terminal entity fault takes this path. Preserve the use-site
+      // bindings and limits without invoking handlers or mutating live state.
+      const reader = new XmlEventReader(
+        {},
+        {
+          ...this.#limits,
+          fragment: true,
+          sourceLocations: this.#sourceLocations,
+          initialNamespaces: this.#bindings,
+          check: this.#check,
+        },
+      );
+      reader.#position = this.#position.copy();
+      reader.#inheritedDepth = this.#stack.length;
+      reader.#started = this.#started;
+      try {
+        reader.writeTokens(tokens);
+      } catch (cause) {
+        if (!error || !(cause instanceof XmlReadError)) throw cause;
+        throw xmlParseErrorFromReader(
+          cause,
+          this.#sourceLocations,
+          error.message,
+        );
+      }
+      return;
+    }
     if (kind === "textBoundary") {
       this.#flushPending();
       this.#textTail = "";
@@ -306,7 +335,7 @@ export class XmlEventReader {
       this.#fail("An XML document cannot contain more than one root element");
     const name = openTagName.exec(text)?.[1];
     if (!name) this.#fail("The XML start tag has no name");
-    const depth = this.#stack.length + 1;
+    const depth = this.#inheritedDepth + this.#stack.length + 1;
     this.#limit(
       "maxXmlNestingDepth",
       depth,
@@ -602,7 +631,7 @@ export class XmlEventReader {
       );
     if (target?.toLowerCase() === "xml") {
       if (target !== "xml") this.#fail("Invalid processing instruction target");
-      if (this.#fragment)
+      if (this.#fragment && !this.#inheritedDepth)
         this.#fail("An XML declaration is not allowed in an XML fragment");
       if (this.#started)
         this.#fail(

@@ -249,6 +249,140 @@ test.each(["OWL/XML", "RDF/XML"])(
   },
 );
 
+test.each([OWLDocumentFormats.OWL_XML, OWLDocumentFormats.RDF_XML])(
+  "keeps invalid DTD characters and trailing syntax ahead of a later byte refusal for $key",
+  async (format) => {
+    for (const behaviorProfileId of ["java-owlapi-5.5.1", "normative-v1"]) {
+      for (const [declaration, message] of [
+        [
+          "[<!--\u0000\n\n\n-->]",
+          "The XML DOCTYPE contains an invalid XML character",
+        ],
+        [
+          "[<?probe \u0000\n\n\n?>]",
+          "The XML DOCTYPE contains an invalid XML character",
+        ],
+        [
+          "[<!ENTITY a 'x\u0000\n\n\n'>]",
+          "The XML DOCTYPE contains an invalid XML character",
+        ],
+        [
+          "[]!\n\n\n",
+          "Unexpected content follows the XML DOCTYPE internal subset",
+        ],
+      ]) {
+        const text = "<!DOCTYPE r " + declaration + "><r/>";
+        for (const source of [
+          new StringDocumentSource(text, { format }),
+          new StreamDocumentSource(
+            function* () {
+              for (const byte of new TextEncoder().encode(text))
+                yield Uint8Array.of(byte);
+            },
+            { format },
+          ),
+        ]) {
+          const failure = await OWLManager.createOWLOntologyManager({
+            behaviorProfileId,
+          })
+            .loadOntologyFromOntologyDocument(source, {
+              maxExpandedXmlBytes: 2,
+              sourceLocations: true,
+            })
+            .catch((error) => error);
+          expect(failure.errors ?? [failure]).toContainEqual(
+            expect.objectContaining({
+              code: "XML_PARSE_ERROR",
+              message,
+              ...(text.includes("\u0000") && {
+                line: 1,
+                offset: text.indexOf("\u0000"),
+                column: text.indexOf("\u0000") + 1,
+              }),
+            }),
+          );
+        }
+      }
+    }
+  },
+);
+
+test.each([OWLDocumentFormats.OWL_XML, OWLDocumentFormats.RDF_XML])(
+  "reports an earlier fault in discarded Java entity markup for $key",
+  async (format) => {
+    const name = format === OWLDocumentFormats.OWL_XML ? "Ontology" : "r:RDF";
+    const root = `<${name} xmlns="http://www.w3.org/2002/07/owl#" xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:ex="urn:catalog:">`;
+    for (const [markup, expected] of [
+      [
+        "<ex:X></Wrong>",
+        {
+          code: "XML_PARSE_ERROR",
+          parserMessage: "The XML closing tag does not match its open element",
+          expectedElement: "ex:X",
+          observedElement: "Wrong",
+          offset: root.length + 6,
+        },
+      ],
+      [
+        "<" + "a".repeat(1001) + ">",
+        {
+          code: "RESOURCE_LIMIT_EXCEEDED",
+          resource: "maxXmlNameCodeUnits",
+          observed: 1001,
+          offset: root.length + 1001,
+        },
+      ],
+      ["<ex:X>", { code: "XML_PARSE_ERROR", entityName: "missing" }],
+    ]) {
+      const text = `<!DOCTYPE ${name} [<!ENTITY item "${markup}&missing;">]>${root}&item;</${name}>`;
+      for (const source of [
+        new StringDocumentSource(text, { format }),
+        new StreamDocumentSource(
+          function* () {
+            for (const byte of new TextEncoder().encode(text))
+              yield Uint8Array.of(byte);
+          },
+          { format },
+        ),
+      ]) {
+        const failure = await OWLManager.createOWLOntologyManager({
+          behaviorProfileId: "java-owlapi-5.5.1",
+        })
+          .loadOntologyFromOntologyDocument(source, { sourceLocations: true })
+          .catch((error) => error);
+        expect(failure.errors ?? [failure]).toContainEqual(
+          expect.objectContaining(expected),
+        );
+      }
+    }
+  },
+);
+
+test("validates discarded nested entity markup with inherited namespace and depth", async () => {
+  const root = '<Ontology xmlns="http://www.w3.org/2002/07/owl#">';
+  const text = `<!DOCTYPE Ontology [<!ENTITY nested "<p:X></Wrong>&missing;"><!ENTITY load "<Outer xmlns:p='urn:catalog:'>&nested;">]>${root}&load;</Ontology>`;
+  for (const [maxXmlNestingDepth, expected] of [
+    [2, { resource: "maxXmlNestingDepth", observed: 3 }],
+    [
+      3,
+      {
+        parserMessage: "The XML closing tag does not match its open element",
+        expectedElement: "p:X",
+        observedElement: "Wrong",
+      },
+    ],
+  ]) {
+    const config = new OWLOntologyLoaderConfiguration({
+      behaviorProfileId: "java-owlapi-5.5.1",
+      sourceLocations: true,
+      maxXmlNestingDepth,
+    });
+    await expect(
+      readXmlStream("OWL/XML", new StringDocumentSource(text), config),
+    ).rejects.toMatchObject(expected);
+  }
+});
+
 test("pending DTD accounting charges only the line endings that survive stripping", () => {
   const config = new OWLOntologyLoaderConfiguration({ maxExpandedXmlBytes: 2 });
   const read = createXmlPreparation(config);

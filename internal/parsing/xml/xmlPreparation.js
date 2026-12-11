@@ -112,6 +112,32 @@ export function createXmlPreparation(
       yield publish(token, authoredPosition);
   }
 
+  // The pending reference fault is not an end-of-input signal. Validate
+  // definite earlier tokens without requiring still-open markup to finish.
+  function* discardedTokens(span) {
+    const lexical = new XmlChunkTokens({
+      ...limits,
+      position,
+      checkLimitPrefix: (_kind, prefix) =>
+        checkBytes(expandedBytes + utf8LengthAfter(prefix, lastUnit)),
+    });
+    for (; span; span = span.next) {
+      let start = 0;
+      for (let index = 0; index <= span.breaks.length; index++) {
+        const end = span.breaks[index] ?? span.text.length;
+        for (const token of lexical.read(span.text.slice(start, end))) {
+          check?.();
+          expandedBytes += utf8LengthAfter(token.text, lastUnit);
+          checkBytes(expandedBytes);
+          lastUnit = token.text.charCodeAt(token.text.length - 1);
+          yield { ...token, eolNormalized: true };
+        }
+        yield entityBoundary;
+        start = end;
+      }
+    }
+  }
+
   function* readEntity(entity, authoredPosition) {
     const lexical = new XmlChunkTokens({ ...limits, position });
     let start = 0;
@@ -130,6 +156,12 @@ export function createXmlPreparation(
       yield entityBoundary;
       start = end;
     }
+    if (entity.discarded)
+      yield {
+        kind: "discardedEntity",
+        tokens: discardedTokens(entity.discarded),
+        error: entity.boundaryFailure ? entity.failure : undefined,
+      };
     if (entity.failure) throw entity.failure;
     for (const token of lexical.read("", true))
       yield publish({ ...token, eolNormalized: true }, authoredPosition);
