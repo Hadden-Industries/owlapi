@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { createRequire } from "node:module";
 
 import { prepareBrowserConsumers } from "./browser-consumer-preparation.mjs";
+import { readBrowserAssertions } from "./browser-consumer-evidence.mjs";
 import { PACKAGE_NAME, PACKAGE_VERSION } from "./package-identity.mjs";
 import { BROWSER_CONSUMER_SPECIFIERS } from "./reference-import-map.mjs";
 
@@ -45,6 +46,68 @@ const mapFor = (existingPin, includeNew = false) => ({
   },
   scopes: { "./package/owlapi/": { example: EXISTING } },
 });
+
+const nativeBrowserReport = (workerObservation) => ({
+  errors: [],
+  stats: { expected: 3, flaky: 0, skipped: 0, unexpected: 0 },
+  suites: [
+    {
+      file: "browser-consumers.playwright.js",
+      specs: [
+        [
+          "bundler consumes the retained package through public specifiers",
+          "emulated",
+        ],
+        [
+          "import-map consumes the retained package through public specifiers",
+          "emulated",
+        ],
+        [
+          "bundled DedicatedWorker returns clone-safe parsing evidence",
+          workerObservation,
+        ],
+      ].map(([title, description]) => ({
+        title,
+        ok: true,
+        tests: [
+          {
+            projectName: "chromium",
+            expectedStatus: "passed",
+            status: "expected",
+            results: [{ status: "passed", retry: 0 }],
+            annotations:
+              description === undefined
+                ? []
+                : [{ type: "iterator-helpers", description }],
+          },
+        ],
+      })),
+    },
+  ],
+});
+
+test("retains pre-mask capability observations separately for each browser consumer", () => {
+  const assertions = readBrowserAssertions(
+    nativeBrowserReport("native-absent"),
+    ["chromium"],
+  );
+  expect(
+    assertions.map(({ mode, iteratorHelpers }) => [mode, iteratorHelpers]),
+  ).toEqual([
+    ["bundler", "emulated"],
+    ["import-map", "emulated"],
+    ["worker", "native-absent"],
+  ]);
+});
+
+test.each([undefined, "unknown"])(
+  "requires a valid worker capability observation (%s)",
+  (observation) => {
+    expect(() =>
+      readBrowserAssertions(nativeBrowserReport(observation), ["chromium"]),
+    ).toThrow(/browser iterator capability observation/u);
+  },
+);
 
 async function withPreparation(run) {
   const root = mkdtempSync(join(tmpdir(), "owlapi-browser-prep-"));
@@ -129,6 +192,10 @@ async function withPreparation(run) {
           );
           writeFileSync(
             join(fixtureDirectory, "main.js"),
+            'await import("./exercise-package.js");\n',
+          );
+          writeFileSync(
+            join(fixtureDirectory, "exercise-package.js"),
             "import 'owlapi';\n",
           );
           writeFileSync(
@@ -138,14 +205,17 @@ async function withPreparation(run) {
           return {
             directory: fixtureDirectory,
             packageRoot,
-            fixtureModules: ["main.js"],
+            fixtureModules: ["main.js", "exercise-package.js"],
           };
         },
-        createGenerator: () => ({
-          link: async () => ({
-            staticDeps: includeExisting ? [EXISTING] : [],
-            dynamicDeps: includeNew ? [NEW] : [],
-          }),
+        createGenerator: ({ baseUrl }) => ({
+          link: async (entry) => {
+            expect(entry).toBe(new URL("exercise-package.js", baseUrl).href);
+            return {
+              staticDeps: includeExisting ? [EXISTING] : [],
+              dynamicDeps: includeNew ? [NEW] : [],
+            };
+          },
           getMap: () => ({
             imports: importsFor("./node_modules/owlapi/index.js"),
             integrity: {

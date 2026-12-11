@@ -24,6 +24,11 @@ const shippedSourceFiles = [
   "util/annotationValueShortFormProvider.js",
 ];
 
+const iteratorHelperCall =
+  "CallExpression[callee.property.name=/^(drop|every|filter|find|flatMap|forEach|map|reduce|some|take|toArray)$/][callee.object.type='CallExpression']";
+const iteratorHelperMessage =
+  "This receiver is an iterator. Use standard iteration in the portable package.";
+
 const qualityRules = {
   "no-var": "error",
   "prefer-const": "error",
@@ -96,6 +101,24 @@ export default [
     settings: {
       ...compat.configs["flat/recommended"].settings,
       lintAllEsApis: true,
+    },
+    rules: {
+      ...compat.configs["flat/recommended"].rules,
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            iteratorHelperCall +
+            "[callee.object.callee.property.name=/^(entries|keys|values)$/]:not([callee.object.callee.object.name='Object'])",
+          message: iteratorHelperMessage,
+        },
+        {
+          selector:
+            iteratorHelperCall +
+            "[callee.object.callee.property.object.name='Symbol'][callee.object.callee.property.property.name='iterator']",
+          message: iteratorHelperMessage,
+        },
+      ],
     },
   },
   prettier,

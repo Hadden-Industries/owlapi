@@ -1,11 +1,15 @@
-import {
-  exerciseInstalledPackage,
-  exerciseXmlLiteralControls,
-} from "./exercise-package.js";
+import { withoutIteratorHelpers } from "./without-iterator-helpers.js";
 
 try {
-  globalThis.__OWLAPI_RESULT = await exerciseInstalledPackage();
-  globalThis.__OWLAPI_XML_LITERAL_CONTROLS = exerciseXmlLiteralControls;
+  const { consumer, iteratorHelpers } = await withoutIteratorHelpers(
+    () => import("./exercise-package.js"),
+  );
+  globalThis.__OWLAPI_RESULT = {
+    ...(await consumer.exerciseInstalledPackage()),
+    iteratorHelpers,
+  };
+  globalThis.__OWLAPI_XML_LITERAL_CONTROLS =
+    consumer.exerciseXmlLiteralControls;
   globalThis.document.body.dataset.state = "passed";
 } catch (error) {
   globalThis.__OWLAPI_ERROR = {

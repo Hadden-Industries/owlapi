@@ -57,6 +57,10 @@ const FIXTURE_SOURCE_ROOT = join(
 const SHARED_MODULES = Object.freeze([
   ["scripts/canonical-json.mjs", "json-identity.mjs"],
   ["test/consumers/browser/_shared/exercise-package.js", "exercise-package.js"],
+  [
+    "test/consumers/browser/_shared/without-iterator-helpers.js",
+    "without-iterator-helpers.js",
+  ],
   ["test/import-closure/public-contract.js", "public-contract.js"],
   ["test/import-closure/rc2-public-contract.js", "rc2-public-contract.js"],
   ...[
@@ -366,7 +370,9 @@ export const prepareBrowserConsumers = async ({
     verifyConsumerEvidence,
   });
   const generatedMap = await generateReferenceImportMap({
-    applicationPath: join(directory, "main.js"),
+    // Trace the module that imports OwlAPI so JSPM records the public specifiers
+    // at the top level. The browser bootstrap loads that module after masking.
+    applicationPath: join(directory, "exercise-package.js"),
     packageRoot,
     fixtureModules,
     createGenerator,

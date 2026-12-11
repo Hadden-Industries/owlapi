@@ -52,6 +52,11 @@ const runConsumer = async (page, mode) => {
   page.off("console", collectConsoleError);
 
   const result = await page.evaluate(() => globalThis.__OWLAPI_RESULT);
+  expect(["emulated", "native-absent"]).toContain(result.iteratorHelpers);
+  test.info().annotations.push({
+    type: "iterator-helpers",
+    description: result.iteratorHelpers,
+  });
   expect(result.bindingIdentity).toEqual({
     apibinding: true,
     formats: true,
@@ -92,8 +97,10 @@ const runConsumer = async (page, mode) => {
     expectedElement: "rdf:Description",
     observedElement: "rdf:RDF",
   };
-  const canonicalLiteral =
-    '<m:label xmlns:m="urn:markup:">one\u2028two</m:label>';
+  const canonicalLiteral = {
+    lexicalForm: '<m:label xmlns:m="urn:markup:">one\u2028two</m:label>',
+    datatype: "http://www.w3.org/1999/02/22-rdf-syntax-ns#XMLLiteral",
+  };
   expect(result.rdfXmlControls).toEqual({
     literals: [canonicalLiteral, canonicalLiteral],
     errors: [rdfXmlError, rdfXmlError],

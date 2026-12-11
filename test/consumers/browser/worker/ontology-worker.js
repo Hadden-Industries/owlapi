@@ -1,7 +1,13 @@
-import { exerciseWorkerPackage } from "./exercise-package.js";
+import { withoutIteratorHelpers } from "./without-iterator-helpers.js";
 
 try {
-  const result = await exerciseWorkerPackage();
+  const { consumer, iteratorHelpers } = await withoutIteratorHelpers(
+    () => import("./exercise-package.js"),
+  );
+  const result = {
+    ...(await consumer.exerciseWorkerPackage()),
+    iteratorHelpers,
+  };
   globalThis.postMessage({ ok: true, result });
 } catch (error) {
   globalThis.postMessage({

@@ -1,7 +1,13 @@
-import { exerciseImportMapPackage } from "./exercise-package.js";
+import { withoutIteratorHelpers } from "./without-iterator-helpers.js";
 
 try {
-  globalThis.__OWLAPI_RESULT = await exerciseImportMapPackage();
+  const { consumer, iteratorHelpers } = await withoutIteratorHelpers(
+    () => import("./exercise-package.js"),
+  );
+  globalThis.__OWLAPI_RESULT = {
+    ...(await consumer.exerciseImportMapPackage()),
+    iteratorHelpers,
+  };
   globalThis.document.body.dataset.state = "passed";
 } catch (error) {
   globalThis.__OWLAPI_ERROR = {

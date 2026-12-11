@@ -194,7 +194,10 @@ async function exerciseRdfXmlControls() {
           { parsingMode: "compatible" },
         );
       const [annotation] = ontology.getAnnotations();
-      return annotation?.value.lexicalForm;
+      return {
+        lexicalForm: annotation?.value.lexicalForm,
+        datatype: annotation?.value.datatype?.iri.value,
+      };
     }),
   );
   const errors = await exerciseXmlDocumentErrors(
@@ -473,29 +476,7 @@ async function exerciseFileRoundTrips(manager, ontology, managerOptions) {
   }
 }
 
-async function exerciseWithoutIteratorHelpers() {
-  const methods = [
-    "drop",
-    "every",
-    "filter",
-    "find",
-    "flatMap",
-    "forEach",
-    "map",
-    "reduce",
-    "some",
-    "take",
-    "toArray",
-  ];
-  const iteratorPrototype = Object.getPrototypeOf(
-    Object.getPrototypeOf([][Symbol.iterator]()),
-  );
-  const descriptors = new Map(
-    methods.map((method) => [
-      method,
-      Object.getOwnPropertyDescriptor(iteratorPrototype, method),
-    ]),
-  );
+export async function exerciseIteratorLimitedPackage() {
   const turtle = DOCUMENTS.find(({ key }) => key === "turtle");
   const rdfXmlFormat = formats.OWLDocumentFormats.RDF_XML;
   const xmlLiteral = `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
@@ -504,74 +485,55 @@ async function exerciseWithoutIteratorHelpers() {
   </rdf:RDF>`;
   const expectedLiteral =
     '<m:label xmlns:m="urn:markup:">one &amp; two</m:label>';
-  try {
-    for (const [method, descriptor] of descriptors) {
-      if (descriptor) Reflect.deleteProperty(iteratorPrototype, method);
-    }
-    const iterators = [
-      [][Symbol.iterator](),
-      new Set().values(),
-      new Map().values(),
-    ];
-    if (
-      iterators.some((iterator) => methods.some((method) => method in iterator))
-    ) {
-      throw new Error("Could not disable the runtime's iterator helpers");
-    }
-    for (const behaviorProfileId of ["normative-v1", "java-owlapi-5.5.1"]) {
-      const options = { behaviorProfileId };
-      const manager = apibinding.OWLManager.createOWLOntologyManager(options);
-      const ontology = await manager.loadOntologyFromOntologyDocument(
-        new io.StringDocumentSource(turtle.text, {
-          format: formats.OWLDocumentFormats.TURTLE,
-        }),
+  for (const behaviorProfileId of ["normative-v1", "java-owlapi-5.5.1"]) {
+    const options = { behaviorProfileId };
+    const manager = apibinding.OWLManager.createOWLOntologyManager(options);
+    const ontology = await manager.loadOntologyFromOntologyDocument(
+      new io.StringDocumentSource(turtle.text, {
+        format: formats.OWLDocumentFormats.TURTLE,
+      }),
+    );
+    const declaration = manager
+      .getOWLDataFactory()
+      .getOWLDeclarationAxiom(
+        manager
+          .getOWLDataFactory()
+          .getOWLClass(
+            model.IRI.create("https://example.com/browser/turtle#Entity"),
+          ),
       );
-      const declaration = manager
-        .getOWLDataFactory()
-        .getOWLDeclarationAxiom(
-          manager
-            .getOWLDataFactory()
-            .getOWLClass(
-              model.IRI.create("https://example.com/browser/turtle#Entity"),
-            ),
-        );
-      if (!ontology.containsAxiom(declaration)) {
-        throw new Error(
-          `${behaviorProfileId} lost the Turtle class declaration`,
-        );
-      }
-      await exerciseFileRoundTrips(manager, ontology, options);
+    if (!ontology.containsAxiom(declaration)) {
+      throw new Error(`${behaviorProfileId} lost the Turtle class declaration`);
+    }
+    await exerciseFileRoundTrips(manager, ontology, options);
 
-      const markup = await manager.loadOntologyFromOntologyDocument(
-        new io.StringDocumentSource(xmlLiteral, { format: rdfXmlFormat }),
-        { parsingMode: "compatible" },
-      );
-      const target = new io.StringDocumentTarget();
-      await manager.saveOntology(markup, rdfXmlFormat, target);
-      const reopened = await apibinding.OWLManager.createOWLOntologyManager(
-        options,
-      ).loadOntologyFromOntologyDocument(
-        new io.StringDocumentSource(target.toString(), {
-          format: rdfXmlFormat,
-        }),
-        { parsingMode: "compatible" },
-      );
-      const [annotation] = reopened.getAnnotations();
-      if (annotation?.value.lexicalForm !== expectedLiteral) {
-        throw new Error(`${behaviorProfileId} changed the RDF/XML literal`);
-      }
-    }
-  } finally {
-    for (const [method, descriptor] of descriptors) {
-      if (descriptor)
-        Object.defineProperty(iteratorPrototype, method, descriptor);
+    const markup = await manager.loadOntologyFromOntologyDocument(
+      new io.StringDocumentSource(xmlLiteral, { format: rdfXmlFormat }),
+      { parsingMode: "compatible" },
+    );
+    const target = new io.StringDocumentTarget();
+    await manager.saveOntology(markup, rdfXmlFormat, target);
+    const reopened = await apibinding.OWLManager.createOWLOntologyManager(
+      options,
+    ).loadOntologyFromOntologyDocument(
+      new io.StringDocumentSource(target.toString(), {
+        format: rdfXmlFormat,
+      }),
+      { parsingMode: "compatible" },
+    );
+    const [annotation] = reopened.getAnnotations();
+    if (
+      annotation?.value.lexicalForm !== expectedLiteral ||
+      annotation.value.datatype?.iri.value !==
+        "http://www.w3.org/1999/02/22-rdf-syntax-ns#XMLLiteral"
+    ) {
+      throw new Error(`${behaviorProfileId} changed the RDF/XML literal`);
     }
   }
 }
 
 /** Resolve the public specifiers and lazy parser providers through the import map. */
 export async function exerciseImportMapPackage() {
-  await exerciseWithoutIteratorHelpers();
   return {
     bindingIdentity: verifyPublicBindings(),
     documents: summarizeDocuments(await loadDocuments()),
@@ -582,7 +544,6 @@ export async function exerciseImportMapPackage() {
 
 /** Exercise stream I/O, scheduling and XML validation in the worker realm. */
 export async function exerciseWorkerPackage() {
-  await exerciseWithoutIteratorHelpers();
   const bindingIdentity = verifyPublicBindings();
   const loaded = await loadDocuments({ fileRoundTrips: true });
   const { manager, ontology } = loaded.get("functional");
@@ -602,7 +563,6 @@ export async function exerciseWorkerPackage() {
 
 /** Run the full browser behavior coverage on the bundled package. */
 export const exerciseInstalledPackage = async () => {
-  await exerciseWithoutIteratorHelpers();
   const bindingIdentity = verifyPublicBindings();
   const loaded = await loadDocuments({ fileRoundTrips: true });
 

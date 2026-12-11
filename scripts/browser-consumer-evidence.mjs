@@ -30,6 +30,7 @@ const assertions = Object.freeze({
 });
 const modes = Object.keys(assertions);
 const digestPattern = /^[a-f0-9]{64}$/u;
+const iteratorHelperCapabilities = ["emulated", "native-absent"];
 
 /** GitHub identifies the reusable execution separately from the browser it tested. */
 export function hostedBrowserRole(project, env = process.env) {
@@ -218,11 +219,25 @@ export function readBrowserAssertions(native, projects) {
           test.results.length === 1 &&
           test.results[0].retry === 0,
       );
+      const observations = (test.annotations ?? []).filter(
+        ({ type }) => type === "iterator-helpers",
+      );
+      assert.equal(
+        observations.length,
+        1,
+        "Missing or repeated browser iterator capability observation",
+      );
+      const iteratorHelpers = observations[0].description;
+      assert.ok(
+        iteratorHelperCapabilities.includes(iteratorHelpers),
+        "Invalid browser iterator capability observation",
+      );
       observed.push({
         project: test.projectName,
         mode: byTitle.get(title),
         title,
         status: test.results[0].status,
+        iteratorHelpers,
       });
     }
   }
@@ -233,7 +248,10 @@ export function readBrowserAssertions(native, projects) {
     ),
   );
   assert.ok(
-    jsonEquals(observed, expected),
+    jsonEquals(
+      observed.map(({ iteratorHelpers, ...test }) => test),
+      expected,
+    ),
     "Browser assertion inventory differs from the selected projects",
   );
   return observed;
@@ -258,7 +276,7 @@ export function assertBrowserQualification(
       ].sort(),
     ),
   );
-  assert.equal(record.schemaVersion, 1);
+  assert.ok([1, 2].includes(record.schemaVersion));
   assert.equal(record.result, "PASS");
   assert.ok(
     jsonEquals(record.identity, identity),
@@ -280,8 +298,20 @@ export function assertBrowserQualification(
     for (const mode of modes)
       readQualificationDecision(preparation, mode, decisionDirectory);
   }
+  // Schema 1 receipts predate the iterator-limited cold imports. Keep their
+  // original roster admissible without attributing new coverage to them.
+  const inventory =
+    record.schemaVersion === 1
+      ? record.assertions
+      : record.assertions.map(({ iteratorHelpers, ...test }) => {
+          assert.ok(
+            iteratorHelperCapabilities.includes(iteratorHelpers),
+            "Invalid browser iterator capability observation",
+          );
+          return test;
+        });
   assert.ok(
-    jsonEquals(record.assertions, expectedAssertions(projects)),
+    jsonEquals(inventory, expectedAssertions(projects)),
     "Browser qualification test inventory differs",
   );
   return record;
