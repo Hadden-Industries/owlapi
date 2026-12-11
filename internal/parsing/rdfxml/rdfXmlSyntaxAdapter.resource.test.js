@@ -123,6 +123,49 @@ describe("RdfXmlSyntaxAdapter security and finite resources", () => {
   );
 
   it.each([1, 1024])(
+    "preserves adjacent character data through XML provider boundaries at chunk size %i",
+    async (chunkSize) => {
+      class Injected extends RdfXmlParser {}
+      const dtd = `<!DOCTYPE rdf:RDF [
+      <!ENTITY line "&#10;"><!ENTITY empty "">
+      <!ENTITY node '<rdf:Description rdf:about="urn:s" ex:p="A&#13;&#10;B"/>'>
+    ]>`;
+      const content = (body) =>
+        `<rdf:Description rdf:about="urn:s"><ex:p>${body}</ex:p></rdf:Description>`;
+      for (const options of [
+        {},
+        { loadImplementation: () => import("rdfxml-streaming-parser") },
+        { loadImplementation: () => ({ RdfXmlParser: Injected }) },
+      ]) {
+        const adapter = new RdfXmlSyntaxAdapter({ chunkSize, ...options });
+        for (const [body, expected] of [
+          [content("a<![CDATA[b]]>c"), "abc"],
+          [content("a<![CDATA[<&>]]>c"), "a<&>c"],
+          [content("X\r&line;Y"), "X\n\nY"],
+          [content("X\r&empty;\nY"), "X\n\nY"],
+          [content("X\r\nY"), "X\nY"],
+          ["&node;", "A  B"],
+        ]) {
+          const text = dtd + document(body);
+          const bytes = new TextEncoder().encode(text);
+          for (const input of [
+            source(text),
+            new StreamDocumentSource(function* () {
+              for (let offset = 0; offset < bytes.length; offset += chunkSize)
+                yield bytes.subarray(offset, offset + chunkSize);
+            }),
+          ]) {
+            const dataset = await adapter.parse(input, configuration({}));
+            expect([...dataset].map(({ object }) => object.value)).toEqual([
+              expected,
+            ]);
+          }
+        }
+      }
+    },
+  );
+
+  it.each([1, 1024])(
     "preserves authored XML 1.1 character references beside ordinary > at chunk size %i",
     async (chunkSize) => {
       const adapter = new RdfXmlSyntaxAdapter({
