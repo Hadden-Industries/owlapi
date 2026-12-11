@@ -42,19 +42,235 @@ describe("bounded RDF consumer compatibility", () => {
   const typeIri = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
   const propertyIri = "http://www.w3.org/1999/02/22-rdf-syntax-ns#Property";
   const literalType = `:root a owl:Ontology . :Volume a "${classIri}" .`;
+  const loadJavaType = (body, options) =>
+    OWLManager.createOWLOntologyManager({
+      behaviorProfileId: "java-owlapi-5.5.1",
+    }).loadOntologyFromOntologyDocument(
+      source(`:root a owl:Ontology . ${body}`),
+      options,
+    );
 
-  it("refuses a textual RDF type before publishing the normative ontology", async () => {
-    const manager = OWLManager.createOWLOntologyManager();
-    await expect(
-      manager.loadOntologyFromOntologyDocument(source(literalType), {
-        parsingMode: "compatible",
-      }),
-    ).rejects.toMatchObject({ code: "OWL_SYNTAX_ERROR" });
-    const id = manager
-      .getOWLDataFactory()
-      .getOWLOntologyID(IRI.create("urn:consumer:root"));
-    expect(manager.getOntology(id)).toBeUndefined();
+  it("uses the Java data assertion role without losing the transitive object axiom", async () => {
+    const ontology = await loadJavaType(
+      `<${typeIri}> a owl:DatatypeProperty, owl:TransitiveProperty . :Volume a "catalog" .`,
+    );
+    const [assertion] = ontology.getAxiomsByType(
+      K.DATA_PROPERTY_ASSERTION_AXIOM,
+    );
+    expect(assertion).toMatchObject({
+      property: { iri: { value: typeIri } },
+      subject: { iri: { value: "urn:consumer:Volume" } },
+      value: { lexicalForm: "catalog" },
+    });
+    expect(
+      ontology.getAxiomsByType(K.TRANSITIVE_OBJECT_PROPERTY_AXIOM),
+    ).toHaveProperty("size", 1);
   });
+
+  it.each([
+    ["xsd:string", "", "http://www.w3.org/2001/XMLSchema#string"],
+    [
+      "xsd:string",
+      `<${typeIri}> a rdfs:Property .`,
+      "http://www.w3.org/2001/XMLSchema#string",
+    ],
+    ["owl:real", "", "http://www.w3.org/2002/07/owl#real"],
+    [
+      "<http://www.w3.org/1999/02/22-rdf-syntax-ns#PlainLiteral>",
+      "",
+      "http://www.w3.org/1999/02/22-rdf-syntax-ns#PlainLiteral",
+    ],
+    [":Local", ":Local a rdfs:Datatype .", "urn:consumer:Local"],
+  ])(
+    "uses the exact Java datatype range %s with declarations %s",
+    async (range, declarations, iri) => {
+      const ontology = await loadJavaType(
+        `${declarations} <${typeIri}> rdfs:range ${range} . :Volume a "catalog" .`,
+      );
+      expect([
+        ...ontology.getAxiomsByType(K.DATA_PROPERTY_RANGE_AXIOM),
+      ]).toMatchObject([
+        {
+          property: { iri: { value: typeIri } },
+          range: { iri: { value: iri } },
+        },
+      ]);
+      expect([
+        ...ontology.getAxiomsByType(K.DATA_PROPERTY_ASSERTION_AXIOM),
+      ]).toMatchObject([
+        {
+          property: { iri: { value: typeIri } },
+          value: { lexicalForm: "catalog" },
+        },
+      ]);
+      if (declarations.includes("rdfs:Property")) {
+        expect([
+          ...ontology.getAxiomsByType(K.CLASS_ASSERTION_AXIOM),
+        ]).toMatchObject([
+          {
+            classExpression: {
+              iri: { value: "http://www.w3.org/2000/01/rdf-schema#Property" },
+            },
+          },
+        ]);
+      }
+    },
+  );
+
+  it("keeps an unrecognized XML Schema name as a Java object range", async () => {
+    const ontology = await loadJavaType(
+      `<${typeIri}> rdfs:range xsd:catalogCode . :Volume a "catalog" .`,
+    );
+    expect([
+      ...ontology.getAxiomsByType(K.OBJECT_PROPERTY_RANGE_AXIOM),
+    ]).toMatchObject([
+      {
+        property: { iri: { value: typeIri } },
+        range: {
+          iri: { value: "http://www.w3.org/2001/XMLSchema#catalogCode" },
+        },
+      },
+    ]);
+    expect(
+      ontology.getAxiomsByType(K.DATA_PROPERTY_ASSERTION_AXIOM),
+    ).toHaveProperty("size", 0);
+    expect(
+      ontology.getAxiomsByType(K.ANNOTATION_ASSERTION_AXIOM),
+    ).toHaveProperty("size", 1);
+  });
+
+  it.each([
+    [
+      "someValuesFrom xsd:string",
+      K.DATA_SOME_VALUES_FROM,
+      K.DATA_PROPERTY_ASSERTION_AXIOM,
+    ],
+    ['hasValue "label"', K.DATA_HAS_VALUE, K.ANNOTATION_ASSERTION_AXIOM],
+  ])(
+    "separates Java literal type evidence from restriction owl:%s",
+    async (restriction, expression, assertion) => {
+      const ontology = await loadJavaType(`
+      :Room a owl:Class; rdfs:subClassOf [ a owl:Restriction; owl:onProperty <${typeIri}>; owl:${restriction} ] .
+      :Volume a "catalog" .
+    `);
+      const [subclass] = ontology.getAxiomsByType(K.SUBCLASS_OF_AXIOM);
+      expect(subclass.superClass.kind).toBe(expression);
+      expect(ontology.getAxiomsByType(assertion)).toHaveProperty("size", 1);
+    },
+  );
+
+  it.each([
+    [
+      "AllDifferent",
+      "owl:distinctMembers (:Ann :Jo)",
+      K.DIFFERENT_INDIVIDUALS_AXIOM,
+      true,
+    ],
+    [
+      "AllDifferent",
+      "owl:distinctMembers (:Ann :Jo)",
+      K.DIFFERENT_INDIVIDUALS_AXIOM,
+      false,
+    ],
+    [
+      "AllDisjointClasses",
+      "owl:members (:A :B)",
+      K.DISJOINT_CLASSES_AXIOM,
+      true,
+    ],
+  ])(
+    "retains Java punned rdf:type annotations on %s using %s",
+    async (owner, members, axiomKind, loadAnnotationAxioms) => {
+      const ontology = await loadJavaType(
+        `
+      <${typeIri}> a owl:DatatypeProperty, owl:ObjectProperty, owl:AnnotationProperty .
+      :A a owl:Class . :B a owl:Class .
+      [] a owl:${owner}, "catalog"; ${members} .
+    `,
+        { loadAnnotationAxioms },
+      );
+      const [axiom] = ontology.getAxiomsByType(axiomKind);
+      expect(axiom.annotations).toHaveLength(2);
+      for (const annotation of axiom.annotations)
+        expect(annotation.property.iri.value).toBe(typeIri);
+      expect(
+        axiom.annotations.map(({ value }) => value.value ?? value.lexicalForm),
+      ).toEqual(
+        expect.arrayContaining([
+          "catalog",
+          `http://www.w3.org/2002/07/owl#${owner}`,
+        ]),
+      );
+      expect(
+        ontology.getAxiomsByType(K.ANNOTATION_ASSERTION_AXIOM),
+      ).toHaveProperty("size", 0);
+    },
+  );
+
+  const reification = (node, note) =>
+    `${node} owl:annotatedProperty <${typeIri}>; owl:annotatedTarget "catalog"; rdfs:comment "${note}" .`;
+
+  it("keeps an undeclared Java header type annotation without reified children", async () => {
+    const ontology = await loadJavaType(`:root a "catalog" .
+      _:node a owl:Annotation; owl:annotatedSource :root .
+      ${reification("_:node", "unowned note")}`);
+    expect([...ontology.getAnnotations()]).toMatchObject([
+      {
+        property: { iri: { value: typeIri } },
+        value: { lexicalForm: "catalog" },
+        annotations: [],
+      },
+    ]);
+  });
+
+  it.each([
+    [":z", ":a", "from z"],
+    [":a", ":z", "from a"],
+  ])(
+    "selects the Java reifier from the first annotatedSource %s",
+    async (first, second, note) => {
+      const ontology = await loadJavaType(`
+      <${typeIri}> a owl:AnnotationProperty . :root a "catalog" .
+      :a a owl:Annotation . :z a owl:Annotation .
+      ${first} owl:annotatedSource :root . ${second} owl:annotatedSource :root .
+      ${reification(second, second === ":a" ? "from a" : "from z")}
+      ${reification(first, note)}
+    `);
+      expect([...ontology.getAnnotations()]).toMatchObject([
+        {
+          property: { iri: { value: typeIri } },
+          value: { lexicalForm: "catalog" },
+          annotations: [
+            {
+              property: {
+                iri: { value: "http://www.w3.org/2000/01/rdf-schema#comment" },
+              },
+              value: { lexicalForm: note },
+            },
+          ],
+        },
+      ]);
+    },
+  );
+
+  it.each(["", `<${typeIri}> rdfs:range xsd:string .`])(
+    "refuses a textual RDF type before publishing the normative ontology (%j)",
+    async (range) => {
+      const manager = OWLManager.createOWLOntologyManager();
+      await expect(
+        manager.loadOntologyFromOntologyDocument(
+          source(`${range} ${literalType}`),
+          {
+            parsingMode: "compatible",
+          },
+        ),
+      ).rejects.toMatchObject({ code: "OWL_SYNTAX_ERROR" });
+      const id = manager
+        .getOWLDataFactory()
+        .getOWLOntologyID(IRI.create("urn:consumer:root"));
+      expect(manager.getOntology(id)).toBeUndefined();
+    },
+  );
 
   it("keeps a textual RDF type as a Java annotation", async () => {
     const manager = OWLManager.createOWLOntologyManager({
@@ -98,7 +314,7 @@ describe("bounded RDF consumer compatibility", () => {
       behaviorProfileId: "java-owlapi-5.5.1",
     });
     const ontology = await manager.loadOntologyFromOntologyDocument(
-      source(`:root a owl:Ontology, "catalog" .
+      source(`:root a owl:Ontology, "catalog" . <${typeIri}> a owl:AnnotationProperty .
         [] a owl:Annotation; owl:annotatedSource :root;
           owl:annotatedProperty <${typeIri}>; owl:annotatedTarget "catalog";
           rdfs:comment "reviewed" .`),
@@ -124,10 +340,6 @@ describe("bounded RDF consumer compatibility", () => {
     [
       "annotation, data and object declarations",
       `<${typeIri}> a owl:AnnotationProperty, owl:DatatypeProperty, owl:ObjectProperty .`,
-    ],
-    [
-      "a range without a property declaration",
-      `<${typeIri}> rdfs:range xsd:string .`,
     ],
     [
       "an unrelated subproperty",
