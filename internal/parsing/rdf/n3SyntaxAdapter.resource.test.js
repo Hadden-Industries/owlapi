@@ -273,6 +273,30 @@ describe("N3SyntaxAdapter security and finite resources", () => {
     },
   );
 
+  it.each([createNTriplesSyntaxAdapter, createNQuadsSyntaxAdapter])(
+    "keeps a complete supplementary scalar in line-mode syntax errors (%#)",
+    async (create) => {
+      const text = "<<🦉";
+      const bytes = new TextEncoder().encode(text);
+      const tail = jest.fn(() => new TextEncoder().encode("unread"));
+      for (const input of [
+        source(text),
+        new StreamDocumentSource(function* () {
+          for (const byte of bytes) yield Uint8Array.of(byte);
+          yield tail();
+        }),
+      ]) {
+        await expect(
+          create().parse(input, configuration({})),
+        ).rejects.toMatchObject({
+          code: "OWL_SYNTAX_ERROR",
+          parserMessage: expect.stringContaining(text),
+        });
+      }
+      expect(tail).not.toHaveBeenCalled();
+    },
+  );
+
   it("refuses a line-mode apostrophe opener before another byte pull", async () => {
     const encoder = new TextEncoder();
     const readTail = jest.fn(() => encoder.encode("Catalogue' ."));

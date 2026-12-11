@@ -303,10 +303,15 @@ const unexpectedText = (input, start, end, line) => {
   const bound = Math.min(end, start + maximum + 1);
   let stop = start;
   while (stop < bound && !/\s/u.test(input[stop])) stop++;
-  const issue =
-    stop - start > maximum
-      ? input.slice(start, start + maximum - 1) + "\u2026"
-      : input.slice(start, stop);
+  const truncated = stop - start > maximum;
+  const endOfText = truncated ? start + maximum - 1 : stop;
+  // A bounded diagnostic never needs another read for half a scalar.
+  const safeEnd =
+    endOfText -
+    Number(
+      endOfText > start && isHighSurrogate(input.charCodeAt(endOfText - 1)),
+    );
+  const issue = input.slice(start, safeEnd) + (truncated ? "\u2026" : "");
   return `Unexpected "${issue}${suffix}`;
 };
 
@@ -1098,7 +1103,11 @@ export class TurtleLexer {
         input.length > position + 2 &&
         input[position + 2] !== "("
       )
-        return { type: null, invalid: position + 3 };
+        return {
+          type: null,
+          invalid:
+            position + (input.codePointAt(position + 2) > 0xffff ? 4 : 3),
+        };
     } else {
       const charge =
         (input.length - position) * 3 > this.#maxTokenLength
