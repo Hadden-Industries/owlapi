@@ -38,26 +38,250 @@ const cases = [
 ];
 
 describe("N3SyntaxAdapter security and finite resources", () => {
-  it("counts pending internal dots in a split blank label", async () => {
-    const encoder = new TextEncoder();
-    const readLabelEnd = jest.fn(() => "entry <urn:p> <urn:o> .");
-    const splitLabel = () =>
-      new StreamDocumentSource(function* () {
-        yield encoder.encode("_:note.....");
-        yield encoder.encode(readLabelEnd());
+  it.each([
+    ["baseIRI", "BASE <./café/> "],
+    ["prefixIRI", "PREFIX local: <./café/> "],
+  ])(
+    "admits a resolved unused %s at the exact UTF-8 limit",
+    async (tokenType, directive) => {
+      const sourceText = "BASE <https://example.test/catalog/> " + directive;
+      const limit = new TextEncoder().encode(
+        "https://example.test/catalog/café/",
+      ).length;
+      for (const behaviorProfileId of ["normative-v1", "java-owlapi-5.5.1"]) {
+        for (const create of [
+          createTurtleSyntaxAdapter,
+          createTriGSyntaxAdapter,
+        ]) {
+          const adapter = create({ chunkSize: 1 });
+          const admitted = await adapter.parse(
+            source(sourceText),
+            configuration({
+              behaviorProfileId,
+              maxTokenLength: limit,
+            }),
+          );
+          expect(admitted.dataset.size).toBe(0);
+          await expect(
+            adapter.parse(
+              source(sourceText),
+              configuration({
+                behaviorProfileId,
+                maxTokenLength: limit - 1,
+              }),
+            ),
+          ).rejects.toMatchObject({
+            code: "RESOURCE_LIMIT_EXCEEDED",
+            resource: "maxTokenLength",
+            tokenType,
+            limit: limit - 1,
+            observed: limit,
+          });
+        }
+      }
+    },
+  );
+
+  it.each([
+    [
+      "impossible long quote in N-Triples",
+      createNTriplesSyntaxAdapter,
+      '<urn:s> <urn:p> """',
+    ],
+    [
+      "physical newline in N-Quads text",
+      createNQuadsSyntaxAdapter,
+      '<urn:s> <urn:p> "label\r',
+    ],
+    ["impossible first token in Turtle", createTurtleSyntaxAdapter, "$"],
+  ])(
+    "reports an %s before pulling another byte chunk",
+    async (_label, create, prefix) => {
+      const tail = jest.fn(() => new TextEncoder().encode("entry ."));
+      const input = new StreamDocumentSource(function* () {
+        yield new TextEncoder().encode(prefix);
+        yield tail();
       });
+      await expect(
+        create({ chunkSize: 1 }).parse(input, configuration({})),
+      ).rejects.toMatchObject({ code: "OWL_SYNTAX_ERROR" });
+      expect(tail).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps a prefixed name viable through repeated dots and a split escape", async () => {
+    const chunks = [
+      "PREFIX catalog..local: <urn:book:> <urn:s> <urn:p> catalog..",
+      "local:section..entry%",
+      "4",
+      "1 .",
+    ].map((text) => new TextEncoder().encode(text));
+    const { dataset } = await createTurtleSyntaxAdapter({ chunkSize: 1 }).parse(
+      new StreamDocumentSource(() => chunks),
+      configuration({ maxTokenLength: 40 }),
+    );
+    expect([...dataset][0].object.value).toBe("urn:book:section..entry%41");
+  });
+  describe.each(["normative-v1", "java-owlapi-5.5.1"])(
+    "grammar resource boundaries in %s",
+    (behaviorProfileId) => {
+      it.each([
+        ["property lists", '[ <urn:contains> [ <urn:label> "Entry" ] ]'],
+        ["collections", "( <urn:entry> ( <urn:note> ) )"],
+        [
+          "quoted terms",
+          '<<( <urn:item> <urn:contains> <<( <urn:page> <urn:label> "Entry" )>> )>>',
+        ],
+        [
+          "annotations",
+          '<urn:entry> {| <urn:note> <urn:page> {| <urn:label> "Entry" |} |}',
+        ],
+      ])(
+        "counts simultaneously open %s before retaining another frame",
+        async (_label, object) => {
+          for (const [create, wrap] of [
+            [createTurtleSyntaxAdapter, (triple) => triple],
+            [createTriGSyntaxAdapter, (triple) => "<urn:g> { " + triple + " }"],
+          ]) {
+            const adapter = create({ chunkSize: 1 });
+            const text = wrap(`<urn:s> <urn:p> ${object} .`);
+            const bytes = new TextEncoder().encode(text);
+            for (const input of [
+              source(text),
+              new StreamDocumentSource(() =>
+                Array.from(bytes, (byte) => Uint8Array.of(byte)),
+              ),
+            ]) {
+              await expect(
+                adapter.parse(
+                  input,
+                  configuration({
+                    behaviorProfileId,
+                    maxTurtleNestingDepth: 2,
+                  }),
+                ),
+              ).resolves.toBeDefined();
+              await expect(
+                adapter.parse(
+                  input,
+                  configuration({
+                    behaviorProfileId,
+                    maxTurtleNestingDepth: 1,
+                  }),
+                ),
+              ).rejects.toMatchObject({
+                code: "RESOURCE_LIMIT_EXCEEDED",
+                resource: "maxTurtleNestingDepth",
+                limit: 1,
+                observed: 2,
+              });
+            }
+          }
+        },
+      );
+
+      it("permits flat Turtle with a zero nesting budget", async () => {
+        const config = configuration({
+          behaviorProfileId,
+          maxTurtleNestingDepth: 0,
+        });
+        const adapter = createTurtleSyntaxAdapter();
+        await expect(
+          adapter.parse(source('<urn:s> <urn:p> "Entry" .'), config),
+        ).resolves.toBeDefined();
+        await expect(
+          adapter.parse(
+            source('<urn:s> <urn:p> [ <urn:q> "Entry" ] .'),
+            config,
+          ),
+        ).rejects.toMatchObject({
+          resource: "maxTurtleNestingDepth",
+          limit: 0,
+          observed: 1,
+        });
+      });
+
+      it.each(["maxTurtleNestingDepth", "maxBlankNodes"])(
+        "exceeds %s before another byte pull or a completed quad",
+        async (resource) => {
+          const readTail = jest.fn(() =>
+            new TextEncoder().encode('"Entry" ] ] .'),
+          );
+          const pending = new StreamDocumentSource(function* () {
+            yield new TextEncoder().encode(
+              "<urn:s> <urn:p> [ <urn:q> [ <urn:r> ",
+            );
+            yield readTail();
+          });
+          await expect(
+            createTurtleSyntaxAdapter().parse(
+              pending,
+              configuration({
+                behaviorProfileId,
+                [resource]: 1,
+              }),
+            ),
+          ).rejects.toMatchObject({
+            code: "RESOURCE_LIMIT_EXCEEDED",
+            resource,
+            limit: 1,
+            observed: 2,
+          });
+          expect(readTail).not.toHaveBeenCalled();
+        },
+      );
+    },
+  );
+  it.each([9, 10])(
+    "counts pending internal dots in a split blank label at limit %i",
+    async (limit) => {
+      const encoder = new TextEncoder();
+      const readLabelEnd = jest.fn(() => "entry <urn:p> <urn:o> .");
+      const splitLabel = () =>
+        new StreamDocumentSource(function* () {
+          yield encoder.encode("_:note.....");
+          yield encoder.encode(readLabelEnd());
+        });
+      const adapter = createTurtleSyntaxAdapter({ chunkSize: 1 });
+      await expect(
+        adapter.parse(splitLabel(), configuration({ maxTokenLength: limit })),
+      ).rejects.toMatchObject({
+        resource: "maxTokenLength",
+        tokenType: "blank",
+        observed: 11,
+      });
+      expect(readLabelEnd).not.toHaveBeenCalled();
+
+      const accepted = await adapter.parse(
+        splitLabel(),
+        configuration({ maxTokenLength: 64 }),
+      );
+      expect(accepted.dataset.size).toBe(1);
+    },
+  );
+
+  it("charges every dot of a pending prefixed name while preserving a single statement dot", async () => {
+    const encoder = new TextEncoder();
+    const readTail = jest.fn(() => "entry .");
     const adapter = createTurtleSyntaxAdapter({ chunkSize: 1 });
+    const stream = new StreamDocumentSource(function* () {
+      yield encoder.encode("PREFIX n: <urn:n:> <urn:s> <urn:p> n:note.....");
+      yield encoder.encode(readTail());
+    });
     await expect(
-      adapter.parse(splitLabel(), configuration({ maxTokenLength: 9 })),
+      adapter.parse(stream, configuration({ maxTokenLength: 10 })),
     ).rejects.toMatchObject({
       resource: "maxTokenLength",
-      tokenType: "blank",
+      tokenType: "prefixed",
+      observed: 11,
     });
-    expect(readLabelEnd).not.toHaveBeenCalled();
-
+    expect(readTail).not.toHaveBeenCalled();
     const accepted = await adapter.parse(
-      splitLabel(),
-      configuration({ maxTokenLength: 64 }),
+      new StreamDocumentSource(() => [
+        encoder.encode("<x:s> <x:p> _:note."),
+        encoder.encode("\n"),
+      ]),
+      configuration({ maxTokenLength: 6 }),
     );
     expect(accepted.dataset.size).toBe(1);
   });

@@ -9,6 +9,7 @@
 // N3.js too, so diagnostics and source locations do not change. The grammar
 // itself is project-authored from the W3C grammars and departs from N3.js where
 // N3.js does not follow them: see docs/plans/2026-12-08-fewer-runtime-dependencies.md.
+import { ResourceLimitError } from "../../../io/errors.js";
 import { isAbsoluteIri, TurtleBaseIri } from "./turtleBaseIri.js";
 import { TurtleLexer } from "./turtleLexer.js";
 
@@ -88,14 +89,27 @@ class Frame {
 }
 
 const termText = (term) => {
-  switch (term?.termType) {
-    case "BlankNode":
-      return `_:${term.value}`;
-    case "Quad":
-      return `<<( ${termText(term.subject)} ${termText(term.predicate)} ${termText(term.object)} )>>`;
-    default:
-      return String(term?.value);
+  const pending = [term];
+  let text = "";
+  while (pending.length && text.length < MAX_MESSAGE_LENGTH) {
+    const next = pending.pop();
+    if (next?.termType === "Quad") {
+      pending.push(
+        " )>>",
+        next.object,
+        " ",
+        next.predicate,
+        " ",
+        next.subject,
+        "<<( ",
+      );
+    } else {
+      const value = typeof next === "string" ? next : String(next?.value);
+      if (next?.termType === "BlankNode") text += "_:";
+      text += value.slice(0, MAX_MESSAGE_LENGTH - text.length);
+    }
   }
+  return text;
 };
 
 /** The format family of a format name, as N3.js read it from the last word. */
@@ -126,7 +140,11 @@ export class TurtleStreamParser {
   #base;
   #prefixes = new Map();
   #blankPrefix;
+  #authoredBlankNodes;
   #generatedBlankNodes = 0;
+  #maxBlankNodes;
+  #maxNestingDepth;
+  #maxTokenLength;
   #version = "1.2";
   #state = STATEMENT;
   #stack = [];
@@ -156,12 +174,24 @@ export class TurtleStreamParser {
   #rdfReifies;
   #defaultGraph;
 
-  constructor({ baseIRI = "", factory, format, lexer } = {}) {
+  constructor({
+    baseIRI = "",
+    factory,
+    format,
+    lexer,
+    maxBlankNodes = Infinity,
+    maxTokenLength = Infinity,
+    maxTurtleNestingDepth = Infinity,
+  } = {}) {
     if (!factory) throw new TypeError("An RDF/JS data factory is required");
     const family = formatFamily(format);
     this.#trig = family === "trig";
     this.#lineMode = family === "ntriples" || family === "nquads";
     this.#quads = family === "nquads";
+    this.#maxBlankNodes = maxBlankNodes;
+    if (maxBlankNodes !== Infinity) this.#authoredBlankNodes = new Map();
+    this.#maxNestingDepth = maxTurtleNestingDepth;
+    this.#maxTokenLength = maxTokenLength;
     this.#factory = factory;
     if (!this.#lineMode) this.#base = new TurtleBaseIri(baseIRI);
     this.#rdfFirst = factory.namedNode(`${RDF}first`);
@@ -293,14 +323,16 @@ export class TurtleStreamParser {
       case PREFIX_IRI:
         return this.#readPrefixIri(token);
       case BASE_IRI: {
-        const iri =
-          token.type === "IRI" ? this.#base.resolve(token.value) : null;
-        if (!iri || !isAbsoluteIri(iri))
+        if (
+          token.type !== "IRI" ||
+          !this.#base.replace(token.value, (bytes) =>
+            this.#admitIri(bytes, "baseIRI"),
+          )
+        )
           throw this.#error(
             "Expected valid IRI to follow base declaration",
             token,
           );
-        this.#base = new TurtleBaseIri(iri);
         this.#state = this.#sparqlDirective ? STATEMENT : DIRECTIVE_END;
         return undefined;
       }
@@ -507,13 +539,30 @@ export class TurtleStreamParser {
   #readPrefixIri(token) {
     if (token.type !== "IRI")
       throw this.#error(
-        `Expected IRI to follow prefix "${this.#prefixName}:"`,
+        `Expected IRI to follow prefix "${this.#prefixName.slice(0, MAX_MESSAGE_LENGTH)}:"`,
         token,
       );
-    const namespace = this.#entity(token);
+    const value = this.#base.resolvePrefix(token.value, (bytes) =>
+      this.#admitIri(bytes, "prefixIRI"),
+    );
+    if (value === null) throw this.#error("Invalid IRI", token);
+    const namespace = this.#factory.namedNode(value);
     this.#prefixes.set(this.#prefixName, namespace.value);
     this.#emitEvent("prefix", this.#prefixName, namespace);
     this.#state = this.#sparqlDirective ? STATEMENT : DIRECTIVE_END;
+  }
+
+  #admitIri(observed, tokenType) {
+    if (observed > this.#maxTokenLength)
+      throw new ResourceLimitError(
+        "The resolved RDF directive IRI exceeded the token byte limit",
+        {
+          resource: "maxTokenLength",
+          limit: this.#maxTokenLength,
+          observed,
+          tokenType,
+        },
+      );
   }
 
   #readVersion(token) {
@@ -526,7 +575,7 @@ export class TurtleStreamParser {
       throw this.#error("Version declarations must use single quotes", token);
     if (!SUPPORTED_VERSIONS.has(token.value))
       throw this.#error(
-        `Detected unsupported version: "${token.value}"`,
+        `Detected unsupported version: "${token.value.slice(0, MAX_MESSAGE_LENGTH)}"`,
         token,
       );
     this.#version = token.value;
@@ -757,7 +806,7 @@ export class TurtleStreamParser {
       case "{|":
         this.#emitTriple();
         this.#tripleTerm = null;
-        this.#openAnnotationBlock(this.#fresh());
+        this.#openAnnotationBlock();
         return;
       case "|}":
         if (this.#terminate(token, true)) return;
@@ -873,18 +922,18 @@ export class TurtleStreamParser {
         return;
       }
       case "[": {
+        const frame = this.#push(BLANK, AS_ITEM);
         const node = this.#startItem(list);
         const blank = this.#fresh();
         this.#emit(node, this.#rdfFirst, blank);
-        const frame = this.#push(BLANK, AS_ITEM);
         frame.node = this.#subject = blank;
         this.#predicate = null;
         this.#state = BLANK_HEAD;
         return;
       }
       case "(": {
-        const node = this.#startItem(list);
-        this.#push(LIST, AS_ITEM).node = node;
+        const frame = this.#push(LIST, AS_ITEM);
+        frame.node = this.#startItem(list);
         return;
       }
       case "<<":
@@ -942,16 +991,19 @@ export class TurtleStreamParser {
   // ### Reified triples and triple terms
 
   #enterTriple(kind, role, token) {
+    const frame = this.#push(kind, role, token);
+    this.#subject = this.#predicate = this.#object = null;
+    this.#state = INNER_SUBJECT;
+    return frame;
+  }
+
+  #assertTripleDepth(token) {
     if (this.#tripleDepth >= MAX_TRIPLE_TERM_DEPTH)
       throw this.#error(
         `Triple terms nested deeper than ${MAX_TRIPLE_TERM_DEPTH} levels`,
         token,
       );
     this.#tripleDepth++;
-    const frame = this.#push(kind, role);
-    this.#subject = this.#predicate = this.#object = null;
-    this.#state = INNER_SUBJECT;
-    return frame;
   }
 
   #readInnerSubject(token) {
@@ -1073,7 +1125,7 @@ export class TurtleStreamParser {
         this.#state = ANNOTATION_REIFIER;
         return;
       case "{|":
-        this.#openAnnotationBlock(this.#fresh());
+        this.#openAnnotationBlock();
         return;
       case ",":
         this.#tripleTerm = null;
@@ -1105,8 +1157,9 @@ export class TurtleStreamParser {
   }
 
   #openAnnotationBlock(reifier) {
-    this.#emitReifies(reifier);
     const frame = this.#push(ANNOTATION_BLOCK, 0);
+    reifier ??= this.#fresh();
+    this.#emitReifies(reifier);
     frame.tripleTerm = this.#tripleTerm;
     this.#subject = reifier;
     this.#predicate = this.#object = this.#tripleTerm = null;
@@ -1132,17 +1185,43 @@ export class TurtleStreamParser {
       case "type": {
         const namespace = this.#prefixes.get(token.prefix);
         if (namespace === undefined)
-          throw this.#error(`Undefined prefix "${token.prefix}:"`, token);
+          throw this.#error(
+            `Undefined prefix "${token.prefix.slice(0, MAX_MESSAGE_LENGTH)}:"`,
+            token,
+          );
         return this.#factory.namedNode(namespace + token.value);
       }
       case "blank":
-        return this.#scopedBlank("a_" + token.value);
+        return this.#authoredBlank(token.value);
       default:
         throw this.#error(`Expected entity but got ${token.type}`, token);
     }
   }
 
+  #authoredBlank(label) {
+    if (!this.#authoredBlankNodes) return this.#scopedBlank("a_" + label);
+    let node = this.#authoredBlankNodes.get(label);
+    if (node !== undefined) return node;
+    this.#admitBlank();
+    node = this.#scopedBlank("a_" + label);
+    this.#authoredBlankNodes.set(label, node);
+    return node;
+  }
+
+  #admitBlank() {
+    if (!this.#authoredBlankNodes) return;
+    const observed =
+      this.#authoredBlankNodes.size + this.#generatedBlankNodes + 1;
+    if (observed > this.#maxBlankNodes)
+      throw new ResourceLimitError("The RDF blank-node limit was exceeded", {
+        resource: "maxBlankNodes",
+        limit: this.#maxBlankNodes,
+        observed,
+      });
+  }
+
   #fresh() {
+    this.#admitBlank();
     return this.#scopedBlank("g_" + ++this.#generatedBlankNodes);
   }
 
@@ -1153,7 +1232,19 @@ export class TurtleStreamParser {
     return this.#factory.blankNode(this.#blankPrefix + localName);
   }
 
-  #push(kind, role) {
+  #push(kind, role, token) {
+    const observed = this.#stack.length + 1;
+    if (observed > this.#maxNestingDepth)
+      throw new ResourceLimitError(
+        "The RDF text grammar nesting limit was exceeded",
+        {
+          resource: "maxTurtleNestingDepth",
+          limit: this.#maxNestingDepth,
+          observed,
+        },
+      );
+    if (kind === REIFIED || kind === TRIPLE_TERM)
+      this.#assertTripleDepth(token);
     const frame = new Frame(
       kind,
       role,

@@ -618,6 +618,20 @@ describe("TurtleStreamParser", () => {
     );
   });
 
+  test("bounds a deeply quoted object in the final punctuation diagnostic", async () => {
+    const object =
+      "<<( <urn:s> <urn:p> ".repeat(128) + "<urn:o>" + " )>>".repeat(128);
+    const { error } = await parse(
+      turtleFamily,
+      TURTLE,
+      "<urn:s> <urn:p> " + object + " <urn:next> .",
+      { chunkSize: 13 },
+    );
+    expect(error).toMatch(/^Expected punctuation to follow "<<\(/u);
+    expect(error).toMatch(/\u2026 on line 1\.$/u);
+    expect(error.length).toBeLessThanOrEqual(200);
+  });
+
   test("resolves prefixes and bases and reports each prefix", async () => {
     const { quads, prefixes } = await parse(
       turtleFamily,

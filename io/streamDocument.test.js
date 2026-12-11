@@ -1,4 +1,9 @@
-import { IRI, OWLManager, OWLDocumentFormats } from "../index.js";
+import {
+  IRI,
+  OWLManager,
+  OWLDocumentFormats,
+  OWLOntologyLoaderConfiguration,
+} from "../index.js";
 import { OWLDocumentFormat } from "../model/owlDocumentFormat.js";
 import { OWLParserRegistry } from "../internal/parsing/parserRegistry.js";
 import { functionalSyntaxParserDescriptor } from "../internal/parsing/functional/descriptor.js";
@@ -130,6 +135,186 @@ function byteSource(text, format, chunkBytes) {
     { format, documentIRI: "https://example.test/document" },
   );
 }
+
+test("the public resource options survive configuration cloning independently", () => {
+  const config = new OWLOntologyLoaderConfiguration({
+    maxSniffTriviaBytes: 2,
+    maxTurtleNestingDepth: 3,
+  });
+  const derived = config.with({ maxSniffTriviaBytes: 0 }).withFormat("turtle");
+  expect(derived).toMatchObject({
+    maxSniffTriviaBytes: 0,
+    maxTurtleNestingDepth: 3,
+  });
+  expect(config).toMatchObject({
+    maxSniffTriviaBytes: 2,
+    maxTurtleNestingDepth: 3,
+  });
+  for (const resource of ["maxSniffTriviaBytes", "maxTurtleNestingDepth"]) {
+    expect(() => config.with({ [resource]: -1 })).toThrow(RangeError);
+  }
+});
+
+test("automatic format detection charges exact leading UTF-8 trivia on string and split byte loads", async () => {
+  const trivia = " # Café 🦉\r\n";
+  const body = "<urn:trivia> a <http://www.w3.org/2002/07/owl#Ontology> .";
+  const text = "\uFEFF" + trivia + body;
+  const limit = new TextEncoder().encode(trivia).length;
+  const rawLength = new TextEncoder().encode(text).length;
+  const load = (source, options) =>
+    OWLManager.createOWLOntologyManager().loadOntologyFromOntologyDocument(
+      source,
+      options,
+    );
+  for (const source of [
+    new StringDocumentSource(text),
+    byteSource(text, undefined, 1),
+    byteSource(text, undefined, rawLength),
+  ]) {
+    await expect(
+      load(source, {
+        maxSniffTriviaBytes: limit,
+        maxInputBytes: rawLength,
+      }),
+    ).resolves.toBeDefined();
+    await expect(
+      load(source, {
+        maxSniffTriviaBytes: limit - 1,
+        maxInputBytes: rawLength,
+      }),
+    ).rejects.toMatchObject({
+      code: "RESOURCE_LIMIT_EXCEEDED",
+      resource: "maxSniffTriviaBytes",
+      limit: limit - 1,
+      observed: limit,
+    });
+    await expect(
+      load(source, {
+        maxSniffTriviaBytes: limit,
+        maxInputBytes: rawLength - 1,
+      }),
+    ).rejects.toMatchObject({ resource: "maxInputBytes" });
+  }
+});
+
+test.each(["normative-v1", "java-owlapi-5.5.1"])(
+  "%s bypasses trivia acquisition for explicit formats and Java factory order",
+  async (behaviorProfileId) => {
+    const text =
+      " # Catalog\r\n<urn:trivia> a <http://www.w3.org/2002/07/owl#Ontology> .";
+    const managerOptions = { behaviorProfileId };
+    for (const source of [
+      new StringDocumentSource(text, { contentType: "text/turtle" }),
+      byteSource(text, undefined, 1),
+    ]) {
+      const manager = OWLManager.createOWLOntologyManager(managerOptions);
+      await expect(
+        manager.loadOntologyFromOntologyDocument(source, {
+          maxSniffTriviaBytes: 0,
+          format: "turtle",
+        }),
+      ).resolves.toBeDefined();
+      if (behaviorProfileId === "java-owlapi-5.5.1") {
+        const fresh = OWLManager.createOWLOntologyManager(managerOptions);
+        await expect(
+          fresh.loadOntologyFromOntologyDocument(source, {
+            maxSniffTriviaBytes: 0,
+          }),
+        ).resolves.toBeDefined();
+      }
+    }
+  },
+);
+
+test.each(["normative-v1", "java-owlapi-5.5.1"])(
+  "stops an active %s sniff at the first excess byte and keeps EOF at the exact limit",
+  async (behaviorProfileId) => {
+    const bytes = new TextEncoder().encode("# Café");
+    let pulledTail = false;
+    const source = new StreamDocumentSource(function* () {
+      yield bytes;
+      pulledTail = true;
+      yield new TextEncoder().encode("\r\nOntology()");
+    });
+    const config = new OWLOntologyLoaderConfiguration({
+      behaviorProfileId,
+      maxSniffTriviaBytes: bytes.length - 1,
+    });
+    await expect(streamTextSource(source, config, true)).rejects.toMatchObject({
+      resource: "maxSniffTriviaBytes",
+      limit: bytes.length - 1,
+      observed: bytes.length,
+    });
+    expect(pulledTail).toBe(false);
+    const exact = await streamTextSource(
+      new StreamDocumentSource(bytes),
+      config.with({ maxSniffTriviaBytes: bytes.length }),
+      true,
+    );
+    expect(exact.getText()).toBe("");
+    const zero = await streamTextSource(
+      new StreamDocumentSource(new TextEncoder().encode("Ontology()")),
+      config.with({ maxSniffTriviaBytes: 0 }),
+      true,
+    );
+    expect(zero.getText()).toBe("Ontology()");
+  },
+);
+
+test.each(["normative-v1", "java-owlapi-5.5.1"])(
+  "%s manager applies the configured Turtle frame limit on text and split bytes",
+  async (behaviorProfileId) => {
+    const text = `
+      @prefix owl: <http://www.w3.org/2002/07/owl#> .
+      <urn:catalog> a owl:Ontology .
+      <urn:contains> a owl:ObjectProperty .
+      <urn:catalogue> a owl:NamedIndividual ;
+        <urn:contains> [ <urn:contains> [] ] .
+    `;
+    const load = (source, maxTurtleNestingDepth) =>
+      OWLManager.createOWLOntologyManager({
+        behaviorProfileId,
+      }).loadOntologyFromOntologyDocument(source, {
+        format: "turtle",
+        maxTurtleNestingDepth,
+      });
+    for (const source of [
+      new StringDocumentSource(text),
+      byteSource(text, undefined, 1),
+    ]) {
+      await expect(load(source, 2)).resolves.toBeDefined();
+      await expect(load(source, 1)).rejects.toMatchObject({
+        resource: "maxTurtleNestingDepth",
+        limit: 1,
+        observed: 2,
+      });
+    }
+  },
+);
+
+test("keeps all 8192 default sniff bytes after BOM and leading trivia", async () => {
+  const body = "Ontology(" + " ".repeat(8192) + ")";
+  const text = "\uFEFF# Café\r\n" + body;
+  const observed = [];
+  const registry = new OWLParserRegistry([
+    {
+      ...functionalSyntaxParserDescriptor,
+      detect: (source) => {
+        observed.push(source.getText());
+        return { result: "MATCH", reason: "fixture", reasonCode: "FIXTURE" };
+      },
+    },
+  ]);
+  const config = new OWLOntologyLoaderConfiguration({ maxSniffTriviaBytes: 9 });
+  registry.resolveCandidates(new StringDocumentSource(text), config);
+  const sample = await streamTextSource(
+    byteSource(text, undefined, 37),
+    config,
+    true,
+  );
+  registry.resolveCandidates(sample, config, { sampled: true });
+  expect(observed).toEqual([body.slice(0, 8192), body.slice(0, 8192)]);
+});
 
 test.each(["java-owlapi-5.5.1", "normative-v1"])(
   "%s preserves input limit errors from raw imported bytes",

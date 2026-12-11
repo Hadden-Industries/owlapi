@@ -1,5 +1,5 @@
 import { StringDocumentSource } from "../../io/stringDocumentSource.js";
-import { skipTrivia } from "./asciiLeadingTrivia.js";
+import { sniffTriviaCursor } from "./asciiLeadingTrivia.js";
 import { OntologyBehaviorContext } from "../behavior/ontologyBehaviorContext.js";
 
 const DETECTION_RESULTS = new Set(["MATCH", "NO_MATCH", "INDETERMINATE"]);
@@ -27,15 +27,16 @@ const fileExtension = (fileName) => {
   return index < 0 ? "" : fileName.slice(index + 1).toLowerCase();
 };
 
-const boundedUtf8Prefix = (text, maxBytes) => {
-  if (maxBytes === Infinity) return text;
+const boundedUtf8Prefix = (text, maxBytes, start) => {
+  if (maxBytes === Infinity) return text.slice(start);
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) {
     throw new RangeError("maxSniffBytes must be a non-negative safe integer");
   }
-  const capacity = Math.min(maxBytes, text.length * 3);
+  const candidate = text.slice(start, start + maxBytes);
+  const capacity = Math.min(maxBytes, candidate.length * 3);
   const destination = new Uint8Array(capacity);
-  const { read } = new TextEncoder().encodeInto(text, destination);
-  return text.slice(0, read);
+  const { read } = new TextEncoder().encodeInto(candidate, destination);
+  return candidate.slice(0, read);
 };
 
 const validateDetection = (detection, parserId) => {
@@ -141,7 +142,7 @@ export class OWLParserRegistry {
     return [...this.#descriptors];
   }
 
-  resolveCandidates(source, configuration = {}) {
+  resolveCandidates(source, configuration = {}, { sampled = false } = {}) {
     const explicitFormat = source.getFormat?.() ?? configuration.format;
     if (explicitFormat !== undefined) {
       const key =
@@ -208,14 +209,23 @@ export class OWLParserRegistry {
     }
     const maxSniffBytes = configuration.maxSniffBytes ?? 8192;
     const text = source.getText();
-    const boundedSource = new StringDocumentSource(
-      boundedUtf8Prefix(text.slice(skipTrivia(text, 0)), maxSniffBytes),
-      {
-        contentType: source.getContentType(),
-        documentIRI: source.getDocumentIRI(),
-        fileName: source.getFileName(),
-      },
-    );
+    const sample = sampled
+      ? text
+      : maxSniffBytes === 0
+        ? ""
+        : boundedUtf8Prefix(
+            text,
+            maxSniffBytes,
+            sniffTriviaCursor(configuration)(
+              text,
+              text.charCodeAt(0) === 0xfeff ? 1 : 0,
+            ),
+          );
+    const boundedSource = new StringDocumentSource(sample, {
+      contentType: source.getContentType(),
+      documentIRI: source.getDocumentIRI(),
+      fileName: source.getFileName(),
+    });
     const contentType = normalizeMediaType(source.getContentType());
     const extension = fileExtension(source.getFileName());
 

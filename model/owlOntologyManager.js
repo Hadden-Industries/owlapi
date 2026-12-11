@@ -2329,13 +2329,15 @@ export class OWLOntologyManager {
     const streamed = source instanceof StreamDocumentSource;
     const { parserSelectionPolicy } =
       this.#behaviorContext.behaviorProfileDefinition;
-    const detectionSource =
-      streamed && !explicitFormat && !parserSelectionPolicy.factoryOrder
-        ? await streamTextSource(source, configuration, true)
-        : source;
+    const sampled =
+      streamed && !explicitFormat && !parserSelectionPolicy.factoryOrder;
+    const detectionSource = sampled
+      ? await streamTextSource(source, configuration, true)
+      : source;
     const candidates = this.#registry.resolveCandidates(
       detectionSource,
       configuration,
+      { sampled },
     );
     const mismatches = [];
     let bufferedText;

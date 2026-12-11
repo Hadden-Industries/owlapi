@@ -126,6 +126,26 @@ const edgeInputs = [
 ];
 
 describe("TurtleLexer", () => {
+  test("discards comment chunks while retaining split CRLF positions", async () => {
+    const text =
+      "# Café 🦉 " + "catalog ".repeat(176) + "\r\n<urn:s> <urn:p> <urn:o> .";
+    for (const size of [0, 1, 3, 37]) {
+      const tokens = await tokenize(new TurtleLexer(), text, size);
+      expect(tokens[0]).toMatchObject({
+        type: "IRI",
+        value: "urn:s",
+        line: 2,
+        start: 0,
+      });
+      expect(tokens.at(-1)).toMatchObject({ type: "eof", line: 2 });
+    }
+  });
+
+  test("bounds the terminal diagnostic for incomplete names", async () => {
+    const tokens = await tokenize(new TurtleLexer(), "catalog".repeat(90), 13);
+    expect(tokens.at(-1).error).toMatch(/\u2026" on line 1\.$/u);
+    expect(tokens.at(-1).error.length).toBeLessThanOrEqual(200);
+  });
   test.each([false, true])(
     "lexes an empty double-quoted literal at EOF in line mode %s",
     async (lineMode) => {
@@ -144,24 +164,41 @@ describe("TurtleLexer", () => {
   );
   test("matches the N3.js lexer on every W3C Turtle and TriG source", async () => {
     const sources = [...w3cSources("turtle"), ...w3cSources("trig")];
-    // RDF 1.2 lexes the tilde in these RDF 1.1 negative fixtures as a
-    // reifier delimiter. The parser still rejects the malformed names.
-    expect(await differences(sources, false, [0, 1, 64])).toEqual([
-      "turtle-syntax-bad-pname-01 in chunks of 0",
-      "trig-syntax-bad-pname-01 in chunks of 0",
-    ]);
+    // Both lexers reject these W3C negative fixtures. The shipped lexer stops
+    // at a decided error, including the RDF 1.2 tilde reifier boundary.
+    const negative = [
+      "bad-uri-escape-04",
+      "bad-n3-extras-09",
+      "bad-pname-01",
+      "bad-pname-02",
+      "bad-pname-03",
+      "bad-ln-dash-start",
+      "bad-ln-escape-start",
+      "bad-ln-escape",
+    ];
+    expect(await differences(sources, false, [0, 1, 64])).toEqual(
+      ["turtle", "trig"].flatMap((family) =>
+        negative.map((name) => family + "-syntax-" + name + " in chunks of 0"),
+      ),
+    );
   }, 60_000);
 
   test("matches the N3.js lexer in line mode on every W3C N-Triples and N-Quads source", async () => {
     const sources = [...w3cSources("ntriples"), ...w3cSources("nquads")];
-    expect(await differences(sources, true, [0, 1, 64])).toEqual([]);
+    // Both line syntaxes encounter the same impossible long-string opener.
+    expect(await differences(sources, true, [0, 1, 64])).toEqual([
+      "nt-syntax-bad-string-05 in chunks of 0",
+      "nt-syntax-bad-string-05 in chunks of 0",
+    ]);
   }, 60_000);
 
   test("matches the N3.js lexer on edge inputs in every chunk size", async () => {
     expect(await differences(edgeInputs, false, [0, 1, 2, 3, 5, 7])).toEqual(
       [],
     );
-    expect(await differences(edgeInputs, true, [0, 1, 2, 3, 5, 7])).toEqual([]);
+    expect(await differences(edgeInputs, true, [0, 1, 2, 3, 5, 7])).toEqual([
+      "long literals in chunks of 0",
+    ]);
   }, 30_000);
 
   test("reports token positions in UTF-16 columns of their lines", async () => {
@@ -196,7 +233,7 @@ describe("TurtleLexer", () => {
     ["a reified triple", "<< <urn:a> <urn:b> <urn:c> >> <urn:d> <urn:e> ."],
     ["a blank node property list", "<urn:a> <urn:b> [] ."],
     ["a lowercase version keyword", 'version "1.2"'],
-  ])("rejects %s in line mode, as N3.js did", async (_, text) => {
+  ])("rejects %s in line mode, as N3.js did", async (label, text) => {
     const tokens = await tokenize(new TurtleLexer({ lineMode: true }), text, 0);
     expect(tokens.at(-1)).toEqual(
       expect.objectContaining({
@@ -204,9 +241,18 @@ describe("TurtleLexer", () => {
         token: undefined,
       }),
     );
-    expect(tokens).toEqual(
-      await tokenize(new N3Lexer({ lineMode: true, n3: false }), text, 0),
+    const comparison = await tokenize(
+      new N3Lexer({ lineMode: true, n3: false }),
+      text,
+      0,
     );
+    if (label === "a long string") {
+      expect(tokens.slice(0, -1)).toEqual(comparison.slice(0, -1));
+      expect(tokens.at(-1).error).toBe(
+        "Unexpected " + '"'.repeat(5) + " on line 1.",
+      );
+      expect(comparison.at(-1).error).toMatch(/^Unexpected/u);
+    } else expect(tokens).toEqual(comparison);
   });
 
   test("names the token before a lexical error", async () => {

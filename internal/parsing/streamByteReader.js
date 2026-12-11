@@ -4,7 +4,7 @@ import { StringDocumentSource } from "../../io/stringDocumentSource.js";
 import { awaitAbortableOperation } from "../loading/awaitAbortableOperation.js";
 import { scheduleOperationDeadline } from "../loading/operationDeadline.js";
 import { DEFAULT_CHUNK_SIZE } from "./rdf/streamPrimitives.js";
-import { skipTrivia } from "./asciiLeadingTrivia.js";
+import { sniffTriviaCursor } from "./asciiLeadingTrivia.js";
 
 const typedArray = Object.getOwnPropertyDescriptors(
   Object.getPrototypeOf(Uint8Array.prototype),
@@ -299,14 +299,14 @@ async function sniffStreamText(source, configuration) {
   let remaining = configuration.maxSniffBytes;
   if (!remaining) return "";
   const parts = [];
-  const state = { inComment: false };
+  const scanLeading = sniffTriviaCursor(configuration);
   let leading = true;
   const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   for await (let bytes of afterInitialBom(
     readStreamBytes(source, configuration),
   )) {
     if (leading) {
-      const offset = skipTrivia(bytes, 0, state);
+      const offset = scanLeading(bytes);
       if (offset) decoder.decode(bytes.subarray(0, offset), { stream: true });
       if (offset === bytes.length) continue;
       bytes = bytes.subarray(offset);

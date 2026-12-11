@@ -29,8 +29,10 @@ const DEFAULTS = Object.freeze({
   maxRemoteDocumentBytes: 33554432,
   maxRetries: 0,
   maxSniffBytes: 8192,
+  maxSniffTriviaBytes: Infinity,
   maxTokenCount: 5000000,
   maxTokenLength: 1048576,
+  maxTurtleNestingDepth: Infinity,
   maxXmlNestingDepth: 512,
   missingImportHandling: "throw",
   parsingMode: "strict",
@@ -61,8 +63,10 @@ const NUMERIC_LIMITS = Object.freeze([
   "maxRemoteDocumentBytes",
   "maxRetries",
   "maxSniffBytes",
+  "maxSniffTriviaBytes",
   "maxTokenCount",
   "maxTokenLength",
+  "maxTurtleNestingDepth",
   "maxXmlNestingDepth",
   "timeoutMs",
 ]);
@@ -128,8 +132,10 @@ const copyPublicSettings = (target, values) => {
   target.maxRemoteDocumentBytes = values.maxRemoteDocumentBytes;
   target.maxRetries = values.maxRetries;
   target.maxSniffBytes = values.maxSniffBytes;
+  target.maxSniffTriviaBytes = values.maxSniffTriviaBytes;
   target.maxTokenCount = values.maxTokenCount;
   target.maxTokenLength = values.maxTokenLength;
+  target.maxTurtleNestingDepth = values.maxTurtleNestingDepth;
   target.maxXmlNestingDepth = values.maxXmlNestingDepth;
   target.missingImportHandling = values.missingImportHandling;
   target.parsingMode = values.parsingMode;
@@ -183,7 +189,11 @@ const validate = (values, allowsUnboundedResources) => {
     throw new TypeError("selectGraph requires selectedGraph");
   }
   for (const name of NUMERIC_LIMITS) {
-    if (allowsUnboundedResources && values[name] === Infinity) continue;
+    if (
+      values[name] === Infinity &&
+      (allowsUnboundedResources || DEFAULTS[name] === Infinity)
+    )
+      continue;
     if (!Number.isSafeInteger(values[name]) || values[name] < 0) {
       throw new RangeError(`${name} must be a non-negative safe integer`);
     }
@@ -265,8 +275,10 @@ export class OWLOntologyLoaderConfiguration {
   maxRemoteDocumentBytes;
   maxRetries;
   maxSniffBytes;
+  maxSniffTriviaBytes;
   maxTokenCount;
   maxTokenLength;
+  maxTurtleNestingDepth;
   maxXmlNestingDepth;
   missingImportHandling;
   parsingMode;

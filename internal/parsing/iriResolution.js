@@ -4,10 +4,9 @@ import { SIMPLE_ASCII_IRI } from "./iriCharacters.js";
 
 export const hasDotSegments = (path) => /(?:^|\/)\.\.?(?:$|\/)/u.test(path);
 
-export const removeDotSegments = (path) => {
-  if (!hasDotSegments(path)) return path;
+/** Project RFC 3986 path segments onto an existing normalized stack. */
+export const visitDotSegments = (path, push, pop) => {
   let offset = 0;
-  const segments = [];
   while (offset < path.length) {
     const remaining = path.length - offset;
     if (path.startsWith("../", offset)) {
@@ -19,13 +18,13 @@ export const removeDotSegments = (path) => {
       offset += 2;
     } else if (path.startsWith("/../", offset)) {
       offset += 3;
-      segments.pop();
+      pop();
     } else if (remaining === 3 && path.startsWith("/..", offset)) {
-      segments.pop();
-      segments.push("/");
+      pop();
+      push("/");
       break;
     } else if (remaining === 2 && path.startsWith("/.", offset)) {
-      segments.push("/");
+      push("/");
       break;
     } else if (
       (remaining === 1 && path[offset] === ".") ||
@@ -35,10 +34,20 @@ export const removeDotSegments = (path) => {
     } else {
       const next = path.indexOf("/", offset + (path[offset] === "/" ? 1 : 0));
       const end = next < 0 ? path.length : next;
-      segments.push(path.slice(offset, end));
+      push(path.slice(offset, end));
       offset = end;
     }
   }
+};
+
+export const removeDotSegments = (path) => {
+  if (!hasDotSegments(path)) return path;
+  const segments = [];
+  visitDotSegments(
+    path,
+    (segment) => segments.push(segment),
+    () => segments.pop(),
+  );
   return segments.join("");
 };
 

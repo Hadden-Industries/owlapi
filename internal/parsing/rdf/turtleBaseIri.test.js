@@ -93,6 +93,64 @@ const references = [
 ];
 
 describe("TurtleBaseIri", () => {
+  test("accumulates directory changes with RFC projection and N3.js agreement", () => {
+    const root = "https://example.org/catalog/index";
+    const steps = [
+      "./books/",
+      "./café/",
+      "../maps/",
+      "./current/",
+      "?edition=2",
+    ];
+    const bytes = [];
+    const base = new TurtleBaseIri(root);
+    for (const reference of steps)
+      expect(base.replace(reference, (size) => bytes.push(size))).toBe(true);
+
+    // Independent RFC 3986 target components for the relative directory,
+    // parent, and query branches. N3.js verifies the final ordinary case.
+    const expected = [
+      "https://example.org/catalog/books/",
+      "https://example.org/catalog/books/café/",
+      "https://example.org/catalog/books/maps/",
+      "https://example.org/catalog/books/maps/current/",
+      "https://example.org/catalog/books/maps/current/?edition=2",
+    ];
+    expect(bytes).toEqual(
+      expected.map((value) => new TextEncoder().encode(value).length),
+    );
+    expect(base.value).toBe(expected.at(-1));
+    const [quad] = new N3Parser({ baseIRI: root, format: "text/turtle" }).parse(
+      steps.map((step) => "BASE <" + step + ">").join("\n") +
+        "\n<entry> <urn:p> <urn:o> .",
+    );
+    expect(base.resolve("entry")).toBe(quad.subject.value);
+  });
+
+  test("accounts for the serialized no-authority path escape before admitting a PREFIX", () => {
+    const base = new TurtleBaseIri("example:/catalog/index");
+    const expected = "example:/.//books";
+    const sizes = [];
+    expect(base.resolvePrefix("..//books", (size) => sizes.push(size))).toBe(
+      expected,
+    );
+    expect(sizes).toEqual([expected.length]);
+    expect(base.replace("..//books", (size) => sizes.push(size))).toBe(true);
+    expect(base.value).toBe(expected);
+    expect(sizes).toEqual([expected.length, expected.length]);
+  });
+
+  test("charges a fragment only when the directive retains it", () => {
+    const root = "https://example.org/catalog/";
+    const base = new TurtleBaseIri(root);
+    const sizes = [];
+    expect(base.replace("#index", (size) => sizes.push(size))).toBe(true);
+    expect(base.value).toBe(root);
+    expect(base.resolvePrefix("#index", (size) => sizes.push(size))).toBe(
+      root + "#index",
+    );
+    expect(sizes).toEqual([root.length, root.length + "#index".length]);
+  });
   test.each(rfcExamples)(
     "resolves %j as RFC 3986 section 5.4 does",
     (reference, expected) => {

@@ -510,7 +510,21 @@ export class N3SyntaxAdapter {
       );
     }
 
+    const isNativeImpl =
+      this.#loadImplementation === defaultImplementationLoader;
+    const grammarLimits =
+      isNativeImpl &&
+      (this.#mediaType === TURTLE_MEDIA_TYPE ||
+        this.#mediaType === TRIG_MEDIA_TYPE)
+        ? {
+            maxBlankNodes: normalizedConfiguration.maxBlankNodes,
+            maxTokenLength: normalizedConfiguration.maxTokenLength,
+            maxTurtleNestingDepth:
+              normalizedConfiguration.maxTurtleNestingDepth,
+          }
+        : {};
     const parser = new implementation.StreamParser({
+      ...grammarLimits,
       baseIRI: source.getDocumentIRI()?.value || "",
       factory: rdfDataFactory,
       format: this.#implementationFormat,
@@ -555,8 +569,6 @@ export class N3SyntaxAdapter {
       if (parser.destroyed || parserEnded) throw closeError();
     };
     const forceDefaultGraph = this.#mediaType === N_TRIPLES_MEDIA_TYPE;
-    const isNativeImpl =
-      this.#loadImplementation === defaultImplementationLoader;
     const completion = new Promise((resolve, reject) => {
       parser.on("data", (quad) => {
         if (adapterFailure !== undefined) {
