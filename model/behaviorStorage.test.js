@@ -43,12 +43,15 @@ const storageFixture = (manager) => {
   return ontology;
 };
 
-test.each([OWLDocumentFormats.TURTLE, OWLDocumentFormats.OWL_XML])(
-  "refuses case-preserving Java typed language before the $key sink opens",
-  async (format) => {
-    const manager = OWLManager.createOWLOntologyManager({
-      behaviorProfileId: "java-owlapi-5.5.1",
-    });
+test.each([
+  [OWLDocumentFormats.TURTLE, "@en-gb"],
+  [OWLDocumentFormats.RDF_XML, 'xml:lang="en-gb"'],
+  [OWLDocumentFormats.OWL_XML, 'xml:lang="en-GB"'],
+])(
+  "writes a case-preserving Java model language in %s",
+  async (format, spelling) => {
+    const options = { behaviorProfileId: "java-owlapi-5.5.1" };
+    const manager = OWLManager.createOWLOntologyManager(options);
     const factory = manager.getOWLDataFactory();
     const ontology = storageFixture(manager);
     const datatype = IRI.create(
@@ -64,23 +67,31 @@ test.each([OWLDocumentFormats.TURTLE, OWLDocumentFormats.OWL_XML])(
         literal,
       ),
     );
-    let sinkOpened = false;
-    let sinkBytes = 0;
-    await expect(
-      manager.saveOntology(
-        ontology,
-        format,
-        new StreamDocumentTarget(async (bytes) => {
-          sinkOpened = true;
-          for await (const chunk of bytes) sinkBytes += chunk.byteLength;
-        }),
-      ),
-    ).rejects.toMatchObject({
-      code: "ONTOLOGY_STORAGE_FAILED",
-      reason: "ONTOLOGY_NOT_REPRESENTABLE",
+    const decoder = new TextDecoder();
+    let text = "";
+    await manager.saveOntology(
+      ontology,
+      format,
+      new StreamDocumentTarget(async (bytes) => {
+        for await (const chunk of bytes)
+          text += decoder.decode(chunk, { stream: true });
+        text += decoder.decode();
+      }),
+    );
+    expect(text).toContain(spelling);
+    const reopened = await OWLManager.createOWLOntologyManager(
+      options,
+    ).loadOntologyFromOntologyDocument(
+      new StringDocumentSource(text, { format }),
+    );
+    const annotation = [...reopened.getAxioms()].find(
+      ({ subject }) => subject?.value === "urn:catalog:entry",
+    );
+    expect(annotation?.value).toMatchObject({
+      lexicalForm: "Catalog entry",
+      language: "en-gb",
     });
-    expect(sinkOpened).toBe(false);
-    expect(sinkBytes).toBe(0);
+    expect(literal.language).toBe("en-GB");
   },
 );
 

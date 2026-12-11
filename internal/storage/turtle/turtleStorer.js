@@ -51,6 +51,7 @@ async function prepareTurtle(
   );
   const original = createRdfStorageOntology(snapshot);
   const dataset = mapStorageOntologyToRdf(original, {
+    behaviorProfileId: behaviorProfileDefinition.behaviorProfileId,
     supportsScopedSwrl: documentStoragePolicy.supportsScopedSwrl,
     maxQuads: Number.isFinite(configuration.maxQuads)
       ? configuration.maxQuads

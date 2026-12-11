@@ -18,6 +18,7 @@ import { checkStructuralGraphLimits } from "../model/structuralValidation.js";
 import { isCompactRdfGraph } from "../rdfjs/compactRdfGraph.js";
 import { rdfDataFactory } from "../rdfjs/environment.js";
 import { DataFactory as RdfDataFactory } from "../rdfjs/dataModel.js";
+import { languageTagKind } from "../parsing/languageTag.js";
 import {
   BUILT_IN_DATA_PROPERTIES,
   BUILT_IN_OBJECT_PROPERTIES,
@@ -87,10 +88,28 @@ export const createRdfStorageOntology = (snapshot) => {
   };
 };
 
+/** The released Java RDF writers fold valid language tags before serialization. */
+class JavaStorageDataFactory extends RdfDataFactory {
+  literal(value, languageOrDatatype) {
+    const language =
+      typeof languageOrDatatype === "string" &&
+      languageTagKind(languageOrDatatype) !== undefined
+        ? languageOrDatatype.toLowerCase()
+        : languageOrDatatype;
+    return super.literal(value, language);
+  }
+}
+
 /** Each save owns its blank-node allocator independently of earlier parsing. */
-export const mapStorageOntologyToRdf = (ontology, options) =>
+export const mapStorageOntologyToRdf = (
+  ontology,
+  { behaviorProfileId, ...options } = {},
+) =>
   new OwlToRdfTranslator({
-    dataFactory: new RdfDataFactory(),
+    dataFactory:
+      behaviorProfileId === "java-owlapi-5.5.1"
+        ? new JavaStorageDataFactory()
+        : new RdfDataFactory(),
   }).translateForStorage(ontology, options);
 
 const hasPotentialLogicalRuleAnnotation = (

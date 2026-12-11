@@ -13,10 +13,7 @@ import {
 } from "../../../model/kinds.js";
 import { StructuralSet } from "../../../model/structural.js";
 import { structuralFields } from "../../model/structuralFields.js";
-import {
-  minimumTwoSetFields,
-  repeatSingleton,
-} from "../../model/setConstructs.js";
+import { minimumTwoSetFields } from "../../model/setConstructs.js";
 import {
   createStructuralValidator,
   validateStructuralShape,
@@ -62,30 +59,38 @@ const fail = (message) => {
 };
 const chainTag = Symbol("ObjectPropertyChain");
 
+function* arrayChildren(values, minimumTwo = false) {
+  if (!Array.isArray(values)) fail("OWL/XML requires an array of operands");
+  validateStructuralShape(values);
+  for (let index = 0; index < values.length; index += 1) yield values[index];
+  if (minimumTwo && values.length === 1) yield values[0];
+}
+
 function* children(value) {
   // The Java-compatible writer attaches the chain container before the
   // annotation siblings, then fills its operands in their authored order.
   if (value.kind === K.SUB_PROPERTY_CHAIN_AXIOM)
     yield { kind: chainTag, chain: value.chain };
   if (AXIOM_KINDS.includes(value.kind) || value.kind === K.ANNOTATION)
-    yield* value.annotations;
+    yield* arrayChildren(value.annotations);
   for (const field of structuralFields.get(value.kind)) {
     if (
       ["annotations", "cardinality", "facet"].includes(field) ||
       (value.kind === K.SUB_PROPERTY_CHAIN_AXIOM && field === "chain")
     )
       continue;
-    const result =
-      minimumTwoSetFields.get(value.kind) === field
-        ? repeatSingleton(value[field])
-        : value[field];
-    if (Array.isArray(result)) yield* result;
+    const result = value[field];
+    if (Array.isArray(result))
+      yield* arrayChildren(
+        result,
+        minimumTwoSetFields.get(value.kind) === field,
+      );
     else if (result !== undefined) yield result;
   }
 }
 
 const elementChildren = (value) =>
-  value.kind === chainTag ? value.chain.values() : children(value);
+  value.kind === chainTag ? arrayChildren(value.chain) : children(value);
 
 const rootElementFrame = (value) => ({
   value,
@@ -114,14 +119,30 @@ function enforceElementDepth({ depth, annotations }, policy) {
     });
 }
 
-/** Use the emitted child order and depth before writing any language metadata. */
-function preflightXmlLanguages(root, policy) {
+const leafHeight = Object.freeze({ depth: 0, annotations: 0 });
+
+/** Reuse proven immutable subtrees only when both limits fit this path. */
+function preflightXmlLanguages(root, policy, heights) {
   const pending = [rootElementFrame(root)];
   const active = new Set();
   const java = policy.owlXmlPresentation === "java-writer";
+  const complete = (height) => {
+    const frame = pending.pop();
+    const parent = pending.at(-1);
+    if (!parent) return;
+    parent.subtreeDepth = Math.max(
+      parent.subtreeDepth ?? 0,
+      frame.depth - parent.depth + height.depth,
+    );
+    parent.subtreeAnnotations = Math.max(
+      parent.subtreeAnnotations ?? 0,
+      frame.annotations - parent.annotations + height.annotations,
+    );
+  };
   while (pending.length) {
     const frame = pending.at(-1);
     const { value } = frame;
+    const chain = value.kind === chainTag;
     if (frame.children) {
       const next = frame.children.next();
       if (!next.done) {
@@ -129,12 +150,30 @@ function preflightXmlLanguages(root, policy) {
         continue;
       }
       active.delete(value);
-      pending.pop();
+      const height = {
+        depth: frame.subtreeDepth ?? 0,
+        annotations: frame.subtreeAnnotations ?? 0,
+      };
+      if (!chain) heights.set(value, height);
+      complete(height);
       continue;
     }
 
-    const chain = value.kind === chainTag;
-    if (!chain) enforceElementDepth(frame, policy);
+    if (!chain) {
+      enforceElementDepth(frame, policy);
+      const height = heights.get(value);
+      if (
+        height &&
+        frame.depth + height.depth <= policy.maxStructureDepth &&
+        frame.annotations + height.annotations <= policy.maxAnnotationDepth
+      ) {
+        complete(height);
+        continue;
+      }
+      // On an overrun, follow child order instead of guessing the first limit
+      // from the subtree's two independent maxima.
+      validateStructuralShape(value);
+    }
     if (value.kind === K.LITERAL) {
       const langString =
         value.datatype?.iri?.value === RDF_NAMESPACE + "langString";
@@ -143,7 +182,7 @@ function preflightXmlLanguages(root, policy) {
         language
           ? !langString ||
             languageTagKind(language) === undefined ||
-            language !== language.toLowerCase()
+            (!java && language !== language.toLowerCase())
           : java && langString
       )
         fail("OWL/XML cannot represent the literal language tag");
@@ -159,7 +198,8 @@ function preflightXmlLanguages(root, policy) {
       frame.children = elementChildren(value);
       continue;
     }
-    pending.pop();
+    heights.set(value, leafHeight);
+    complete(leafHeight);
   }
 }
 
@@ -384,11 +424,12 @@ function checkedFragments(
   writer,
   policy = defaultDocumentStoragePolicy,
 ) {
+  const heights = new WeakMap();
   for (const values of [
     snapshot.directOntologyAnnotations,
     snapshotAxioms(snapshot),
   ]) {
-    for (const root of values) preflightXmlLanguages(root, policy);
+    for (const root of values) preflightXmlLanguages(root, policy, heights);
   }
   return admitted();
 

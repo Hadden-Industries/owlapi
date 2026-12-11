@@ -1,3 +1,4 @@
+import { jest } from "@jest/globals";
 import { readFileSync } from "node:fs";
 import {
   OWLOntologyManager,
@@ -206,13 +207,190 @@ test("OWL/XML checks the language of a nested annotation at a non-enumerable arr
   );
   manager.applyChange(new AddOntologyAnnotation(ontology, annotation));
   const written = [];
+  let opened = false;
   const target = new StreamDocumentTarget(async (parts) => {
+    opened = true;
     for await (const part of parts) written.push(part);
   });
   await expect(
     manager.saveOntology(ontology, OWLDocumentFormats.OWL_XML, target),
-  ).rejects.toMatchObject({ reason: "ONTOLOGY_NOT_REPRESENTABLE" });
+  ).rejects.toMatchObject({
+    message: "OWL/XML cannot represent the literal language tag",
+    reason: "ONTOLOGY_NOT_REPRESENTABLE",
+  });
+  expect(opened).toBe(false);
   expect(written).toEqual([]);
+});
+
+test("OWL/XML preflights a repeatedly shared singleton subtree once before the output limit", () => {
+  const manager = new OWLOntologyManager({
+    behaviorProfileId: "java-owlapi-5.5.1",
+  });
+  const factory = manager.getOWLDataFactory();
+  const cls = factory.getOWLClass(IRI.create("urn:catalog:Book"));
+  const label = factory.getOWLDataProperty(IRI.create("urn:catalog:label"));
+  let expression = factory.getOWLDataHasValue(
+    label,
+    factory.getOWLLiteral("Title", "qaa"),
+  );
+  for (let index = 0; index < 7; index++)
+    expression = factory.getOWLObjectUnionOf([expression]);
+  const ontology = manager.createOntology();
+  manager.addAxiom(ontology, factory.getOWLSubClassOfAxiom(cls, expression));
+  const snapshot = readOntologySnapshot(ontology);
+  const writer = readOntologyWriterConfiguration(
+    new OWLOntologyWriterConfiguration(),
+  );
+  const lower = String.prototype.toLowerCase;
+  let occurrences = 0;
+  const observation = jest
+    .spyOn(String.prototype, "toLowerCase")
+    .mockImplementation(function () {
+      if (this.valueOf() === "qaa") occurrences++;
+      return lower.call(this);
+    });
+  try {
+    expect(() =>
+      owlXmlStorer.render(snapshot, OWLDocumentFormats.OWL_XML, writer, {
+        ...defaultDocumentStoragePolicy,
+        maxOutputBytes: 32,
+      }),
+    ).toThrow(
+      expect.objectContaining({
+        code: "RESOURCE_LIMIT_EXCEEDED",
+        resource: "outputBytes",
+        limit: 32,
+      }),
+    );
+    expect(occurrences).toBe(1);
+  } finally {
+    observation.mockRestore();
+  }
+});
+
+test("OWL/XML rechecks both relative heights in emitted order on a deeper shared path", () => {
+  const manager = new OWLOntologyManager();
+  const factory = manager.getOWLDataFactory();
+  const property = factory.getRDFSLabel();
+  const value = factory.getOWLLiteral("Catalog");
+  const leaf = factory.getOWLAnnotation(property, value);
+  const shared = factory.getOWLAnnotation(property, value, [leaf]);
+  const outer = factory.getOWLAnnotation(property, value, [shared]);
+  const snapshot = {
+    ...readOntologySnapshot(manager.createOntology()),
+    directOntologyAnnotations: [shared, outer],
+  };
+  const writer = readOntologyWriterConfiguration(
+    new OWLOntologyWriterConfiguration(),
+  );
+  const bytes = (maxStructureDepth, maxAnnotationDepth) =>
+    owlXmlStorer.renderBytes(snapshot, OWLDocumentFormats.OWL_XML, writer, {
+      ...defaultDocumentStoragePolicy,
+      maxStructureDepth,
+      maxAnnotationDepth,
+    });
+  expect(() => bytes(4, 2)).toThrow(
+    expect.objectContaining({ resource: "annotationDepth", limit: 2 }),
+  );
+  expect(() => bytes(4, 3)).toThrow(
+    expect.objectContaining({ resource: "outputDepth", limit: 4 }),
+  );
+  expect(new TextDecoder().decode([...bytes(5, 3)][0])).toContain("Catalog");
+});
+
+test.each(["annotations", "singleton", "chain"])(
+  "OWL/XML rejects a custom %s iterator before opening the byte renderer",
+  (which) => {
+    const manager = new OWLOntologyManager();
+    const factory = manager.getOWLDataFactory();
+    const base = readOntologySnapshot(manager.createOntology());
+    const writer = readOntologyWriterConfiguration(
+      new OWLOntologyWriterConfiguration(),
+    );
+    const cls = factory.getOWLClass(IRI.create("urn:catalog:Book"));
+    const property = factory.getOWLObjectProperty(
+      IRI.create("urn:catalog:related"),
+    );
+    const label = factory.getRDFSLabel();
+    const text = factory.getOWLLiteral("Catalog");
+    const custom = (member) => {
+      const values = [member];
+      Object.defineProperty(values, Symbol.iterator, {
+        value() {
+          throw new Error("custom iterator should not run");
+        },
+      });
+      return Object.freeze(values);
+    };
+    const empty = Object.freeze([]);
+    let snapshot;
+    if (which === "annotations") {
+      const annotations = custom(factory.getOWLAnnotation(label, text));
+      const annotation = new OWLStructuralObject(
+        "OWLAnnotation",
+        { property: label, value: text, annotations },
+        [label, text, annotations],
+      );
+      snapshot = { ...base, directOntologyAnnotations: [annotation] };
+    } else {
+      const chain = custom(property);
+      const operands = custom(cls);
+      const expression = new OWLStructuralObject(
+        "OWLObjectUnionOf",
+        { operands },
+        [operands],
+      );
+      const axiom =
+        which === "chain"
+          ? new OWLStructuralObject(
+              "OWLSubPropertyChainOfAxiom",
+              { chain, superProperty: property, annotations: empty },
+              [chain, property, empty],
+            )
+          : new OWLStructuralObject(
+              "OWLSubClassOfAxiom",
+              { subClass: cls, superClass: expression, annotations: empty },
+              [cls, expression, empty],
+            );
+      snapshot = { ...base, directAxioms: [axiom] };
+    }
+    expect(() =>
+      owlXmlStorer.renderBytes(snapshot, OWLDocumentFormats.OWL_XML, writer),
+    ).toThrow("Not an immutable package structural model");
+  },
+);
+
+test("Java OWL/XML writes mixed-case language spelling and reloads the same language tag", async () => {
+  const options = { behaviorProfileId: "java-owlapi-5.5.1" };
+  const manager = new OWLOntologyManager(options);
+  const factory = manager.getOWLDataFactory();
+  const ontology = manager.createOntology();
+  const plainLiteral = factory.getOWLDatatype(
+    IRI.create("http://www.w3.org/1999/02/22-rdf-syntax-ns#PlainLiteral"),
+  );
+  const literal = factory.getOWLLiteral("hello@EN", plainLiteral);
+  expect(literal.language).toBe("EN");
+  manager.applyChange(
+    new AddOntologyAnnotation(
+      ontology,
+      factory.getOWLAnnotation(factory.getRDFSLabel(), literal),
+    ),
+  );
+  const target = new StringDocumentTarget();
+  await manager.saveOntology(ontology, OWLDocumentFormats.OWL_XML, target);
+  expect(target.toString()).toContain('<Literal xml:lang="EN">hello</Literal>');
+  const reopened = await new OWLOntologyManager(
+    options,
+  ).loadOntologyFromOntologyDocument(
+    new StringDocumentSource(target.toString(), {
+      format: OWLDocumentFormats.OWL_XML,
+    }),
+  );
+  const [annotation] = reopened.getAnnotations();
+  expect(annotation.value).toMatchObject({
+    lexicalForm: "hello",
+    language: "en",
+  });
 });
 
 test("OWL/XML reports annotation depth before inspecting an over-depth language", async () => {
