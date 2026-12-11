@@ -75,7 +75,10 @@ function escapeText(text) {
 }
 
 function escapedByteLength(text, maximum) {
-  if (maximum === Infinity && !NEEDS_ESCAPE.test(text)) return utf8Length(text);
+  // The longest escape uses six bytes per code unit. When even that fits,
+  // native scans handle the common unescaped text without a bounded loop.
+  if (text.length <= maximum / 6 && !NEEDS_ESCAPE.test(text))
+    return utf8Length(text);
   let bytes = 0;
   for (let index = 0; index < text.length; index += 1) {
     const code = text.charCodeAt(index);

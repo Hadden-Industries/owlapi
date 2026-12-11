@@ -84,6 +84,85 @@ function* children(value) {
   }
 }
 
+const elementChildren = (value) =>
+  value.kind === chainTag ? value.chain.values() : children(value);
+
+const rootElementFrame = (value) => ({
+  value,
+  depth: 2,
+  level: 1,
+  annotations: Number(value.kind === K.ANNOTATION),
+});
+
+const childElementFrame = (parent, value) => ({
+  value,
+  depth: parent.depth + Number(parent.value.kind !== chainTag),
+  level: parent.level + 1,
+  annotations: parent.annotations + Number(value.kind === K.ANNOTATION),
+});
+
+function enforceElementDepth({ depth, annotations }, policy) {
+  if (depth > policy.maxStructureDepth)
+    throw new ResourceLimitError("OWL/XML output depth limit exceeded", {
+      resource: "outputDepth",
+      limit: policy.maxStructureDepth,
+    });
+  if (annotations > policy.maxAnnotationDepth)
+    throw new ResourceLimitError("OWL/XML annotation depth limit exceeded", {
+      resource: "annotationDepth",
+      limit: policy.maxAnnotationDepth,
+    });
+}
+
+/** Use the emitted child order and depth before writing any language metadata. */
+function preflightXmlLanguages(root, policy) {
+  const pending = [rootElementFrame(root)];
+  const active = new Set();
+  const java = policy.owlXmlPresentation === "java-writer";
+  while (pending.length) {
+    const frame = pending.at(-1);
+    const { value } = frame;
+    if (frame.children) {
+      const next = frame.children.next();
+      if (!next.done) {
+        pending.push(childElementFrame(frame, next.value));
+        continue;
+      }
+      active.delete(value);
+      pending.pop();
+      continue;
+    }
+
+    const chain = value.kind === chainTag;
+    if (!chain) enforceElementDepth(frame, policy);
+    if (value.kind === K.LITERAL) {
+      const langString =
+        value.datatype?.iri?.value === RDF_NAMESPACE + "langString";
+      const language = value.language;
+      if (
+        language
+          ? !langString ||
+            languageTagKind(language) === undefined ||
+            language !== language.toLowerCase()
+          : java && langString
+      )
+        fail("OWL/XML cannot represent the literal language tag");
+    } else if (
+      chain ||
+      (structuralFields.has(value.kind) &&
+        !ENTITY_KINDS.includes(value.kind) &&
+        value.kind !== K.IRI &&
+        value.kind !== K.ANONYMOUS_INDIVIDUAL)
+    ) {
+      if (active.has(value)) fail("Cyclic OWL/XML structural input");
+      active.add(value);
+      frame.children = elementChildren(value);
+      continue;
+    }
+    pending.pop();
+  }
+}
+
 /** Emit XML start, content and end tokens while retaining only the active path. */
 function* owlXmlFragments(
   snapshot,
@@ -129,28 +208,15 @@ function* owlXmlFragments(
     active = new Set();
   let forceXsdString = !java;
   function* element(root) {
-    const pending = [
-      {
-        value: root,
-        depth: 2,
-        level: 1,
-        annotations: root.kind === K.ANNOTATION ? 1 : 0,
-      },
-    ];
+    const pending = [rootElementFrame(root)];
     while (pending.length) {
       const frame = pending.at(-1);
-      const { value, depth, level, annotations } = frame;
+      const { value, level } = frame;
       const chain = value.kind === chainTag;
       if (frame.children) {
         const next = frame.children.next();
         if (!next.done) {
-          const child = next.value;
-          pending.push({
-            value: child,
-            depth: depth + (chain ? 0 : 1),
-            level: level + 1,
-            annotations: annotations + Number(child.kind === K.ANNOTATION),
-          });
+          pending.push(childElementFrame(frame, next.value));
           continue;
         }
         if (!chain) {
@@ -162,16 +228,7 @@ function* owlXmlFragments(
         continue;
       }
       if (!chain) {
-        if (depth > policy.maxStructureDepth)
-          throw new ResourceLimitError("OWL/XML output depth limit exceeded", {
-            resource: "outputDepth",
-            limit: policy.maxStructureDepth,
-          });
-        if (annotations > policy.maxAnnotationDepth)
-          throw new ResourceLimitError(
-            "OWL/XML annotation depth limit exceeded",
-            { resource: "annotationDepth", limit: policy.maxAnnotationDepth },
-          );
+        enforceElementDepth(frame, policy);
         if (active.has(value)) fail("Cyclic OWL/XML structural input");
         validateStructuralShape(value);
       }
@@ -210,20 +267,14 @@ function* owlXmlFragments(
           opening += attribute("facet", iri(value.facet));
         if (value.cardinality !== undefined)
           opening += attribute("cardinality", admit(String(value.cardinality)));
-        const items = chain ? value.chain.values() : children(value);
+        const items = elementChildren(value);
         const next = items.next();
         if (!next.done) {
           frame.children = items;
           frame.tag = tag;
           if (!chain) active.add(value);
           yield opening + ">";
-          const child = next.value;
-          pending.push({
-            value: child,
-            depth: depth + (chain ? 0 : 1),
-            level: level + 1,
-            annotations: annotations + Number(child.kind === K.ANNOTATION),
-          });
+          pending.push(childElementFrame(frame, next.value));
           continue;
         }
       }
@@ -337,22 +388,7 @@ function checkedFragments(
     snapshot.directOntologyAnnotations,
     snapshotAxioms(snapshot),
   ]) {
-    for (const root of values) {
-      visitStructuralValues(root, (value) => {
-        if (value.kind !== K.LITERAL) return;
-        const datatype = value.datatype?.iri?.value;
-        const language = value.language;
-        if (
-          datatype === RDF_NAMESPACE + "dirLangString" ||
-          (language
-            ? datatype !== RDF_NAMESPACE + "langString" ||
-              languageTagKind(language) === undefined ||
-              language !== language.toLowerCase()
-            : datatype === RDF_NAMESPACE + "langString")
-        )
-          fail("OWL/XML cannot represent the literal language tag");
-      });
-    }
+    for (const root of values) preflightXmlLanguages(root, policy);
   }
   return admitted();
 

@@ -4,6 +4,7 @@ import {
   OWLOntologyWriterConfiguration,
   IRI,
   AddOntologyAnnotation,
+  OWLStructuralObject,
 } from "../../model/index.js";
 import { readOntologySnapshot } from "../../model/owlOntology.js";
 import { readOntologyWriterConfiguration } from "../../model/owlOntologyWriterConfiguration.js";
@@ -11,6 +12,7 @@ import { OWLDocumentFormats } from "../../formats/index.js";
 import {
   StringDocumentSource,
   StringDocumentTarget,
+  StreamDocumentTarget,
   OWLOntologyStorageError,
   OWLStorerNotFoundError,
 } from "../../io/index.js";
@@ -153,6 +155,93 @@ test("OWL/XML counts the Ontology root and rejects depth 513 before target publi
     cause: { code: "RESOURCE_LIMIT_EXCEEDED", limit: 512 },
   });
   expect(target.toString()).toBe("prior text");
+});
+
+test.each([
+  ["normative-v1", "langString"],
+  ["normative-v1", "dirLangString"],
+  ["java-owlapi-5.5.1", "dirLangString"],
+])(
+  "OWL/XML reopens the datatype-only %s RDF %s literal",
+  async (behaviorProfileId, type) => {
+    const options = { behaviorProfileId };
+    const format = OWLDocumentFormats.OWL_XML;
+    const iri = `http://www.w3.org/1999/02/22-rdf-syntax-ns#${type}`;
+    const manager = new OWLOntologyManager(options);
+    const factory = manager.getOWLDataFactory();
+    const ontology = manager.createOntology();
+    const annotation = factory.getOWLAnnotation(
+      factory.getRDFSLabel(),
+      factory.getOWLLiteral("Catalog", factory.getOWLDatatype(IRI.create(iri))),
+    );
+    manager.applyChange(new AddOntologyAnnotation(ontology, annotation));
+    const target = new StringDocumentTarget();
+    await manager.saveOntology(ontology, format, target);
+    const copy = await new OWLOntologyManager(
+      options,
+    ).loadOntologyFromOntologyDocument(
+      new StringDocumentSource(target.toString(), { format }),
+    );
+    expect([...copy.getAnnotations()][0].value).toEqual(annotation.value);
+  },
+);
+
+test("OWL/XML checks the language of a nested annotation at a non-enumerable array index", async () => {
+  const manager = new OWLOntologyManager({
+    behaviorProfileId: "java-owlapi-5.5.1",
+  });
+  const factory = manager.getOWLDataFactory();
+  const ontology = manager.createOntology();
+  const property = factory.getRDFSLabel();
+  const value = factory.getOWLLiteral("Catalog");
+  const annotations = [
+    factory.getOWLAnnotation(property, factory.getOWLLiteral("Label", "en_US")),
+  ];
+  Object.defineProperty(annotations, 0, { enumerable: false });
+  Object.freeze(annotations);
+  const annotation = new OWLStructuralObject(
+    "OWLAnnotation",
+    { property, value, annotations },
+    [property, value, annotations],
+  );
+  manager.applyChange(new AddOntologyAnnotation(ontology, annotation));
+  const written = [];
+  const target = new StreamDocumentTarget(async (parts) => {
+    for await (const part of parts) written.push(part);
+  });
+  await expect(
+    manager.saveOntology(ontology, OWLDocumentFormats.OWL_XML, target),
+  ).rejects.toMatchObject({ reason: "ONTOLOGY_NOT_REPRESENTABLE" });
+  expect(written).toEqual([]);
+});
+
+test("OWL/XML reports annotation depth before inspecting an over-depth language", async () => {
+  const manager = new OWLOntologyManager();
+  const factory = manager.getOWLDataFactory();
+  const ontology = manager.createOntology();
+  const property = factory.getRDFSLabel();
+  let annotation = factory.getOWLAnnotation(
+    property,
+    factory.getOWLLiteral("Label", "en_US"),
+  );
+  for (let depth = 1; depth <= 64; depth++)
+    annotation = factory.getOWLAnnotation(
+      property,
+      factory.getOWLLiteral("Outer"),
+      [annotation],
+    );
+  manager.applyChange(new AddOntologyAnnotation(ontology, annotation));
+  const target = new StringDocumentTarget();
+  await expect(
+    manager.saveOntology(ontology, OWLDocumentFormats.OWL_XML, target),
+  ).rejects.toMatchObject({
+    cause: {
+      code: "RESOURCE_LIMIT_EXCEEDED",
+      resource: "annotationDepth",
+      limit: 64,
+    },
+  });
+  expect(target.toString()).toBe("");
 });
 
 test("OWL/XML rejects XML 1.0 control characters with its representability reason before publication", async () => {
