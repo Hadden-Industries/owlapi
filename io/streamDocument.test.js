@@ -687,43 +687,46 @@ test("retains a Java-profile import before invalid UTF-8 independently of chunki
   }
 });
 
-test("publishes a Java import expanded from an entity before a later undeclared reference", async () => {
-  const owl = "http://www.w3.org/2002/07/owl#";
-  const childIRI = "https://example.test/child.owx";
-  const format = OWLDocumentFormats.OWL_XML;
-  const text = `<!DOCTYPE Ontology [<!ENTITY load "<Import>${childIRI}</Import>">]>
-<Ontology xmlns="${owl}">&load;&missing;</Ontology>`;
-  for (const source of [
-    new StringDocumentSource(text, { format }),
-    byteSource(text, format, 1),
-    byteSource(text, format, text.length),
-  ]) {
-    const manager = OWLManager.createOWLOntologyManager({
-      behaviorProfileId: "java-owlapi-5.5.1",
-      documentLoader: {
-        load: () =>
-          new StringDocumentSource(
-            `<Ontology xmlns="${owl}" ontologyIRI="${childIRI}"/>`,
-            { format, documentIRI: childIRI },
-          ),
-      },
-    });
-    const failure = await manager
-      .loadOntologyFromOntologyDocument(source, { remoteImports: true })
-      .catch((cause) => cause);
-    expect(failure.errors ?? [failure]).toContainEqual(
-      expect.objectContaining({
-        code: "XML_PARSE_ERROR",
-        message: "The XML entity missing is not declared",
-        entityName: "missing",
-      }),
-    );
-    const childID = manager
-      .getOWLDataFactory()
-      .getOWLOntologyID(IRI.create(childIRI));
-    expect(manager.getOntology(childID)).toBeDefined();
-  }
-});
+test.each([false, true])(
+  "publishes a Java import expanded from an entity before a later undeclared reference (same entity=%s)",
+  async (sameEntity) => {
+    const owl = "http://www.w3.org/2002/07/owl#";
+    const childIRI = "https://example.test/child.owx";
+    const format = OWLDocumentFormats.OWL_XML;
+    const text = `<!DOCTYPE Ontology [<!ENTITY load "<Import>${childIRI}</Import>${sameEntity ? "&missing;" : ""}">]>
+<Ontology xmlns="${owl}">&load;${sameEntity ? "" : "&missing;"}</Ontology>`;
+    for (const source of [
+      new StringDocumentSource(text, { format }),
+      byteSource(text, format, 1),
+      byteSource(text, format, text.length),
+    ]) {
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId: "java-owlapi-5.5.1",
+        documentLoader: {
+          load: () =>
+            new StringDocumentSource(
+              `<Ontology xmlns="${owl}" ontologyIRI="${childIRI}"/>`,
+              { format, documentIRI: childIRI },
+            ),
+        },
+      });
+      const failure = await manager
+        .loadOntologyFromOntologyDocument(source, { remoteImports: true })
+        .catch((cause) => cause);
+      expect(failure.errors ?? [failure]).toContainEqual(
+        expect.objectContaining({
+          code: "XML_PARSE_ERROR",
+          message: "The XML entity missing is not declared",
+          entityName: "missing",
+        }),
+      );
+      const childID = manager
+        .getOWLDataFactory()
+        .getOWLOntologyID(IRI.create(childIRI));
+      expect(manager.getOntology(childID)).toBeDefined();
+    }
+  },
+);
 
 test("keeps undeclared OWL/XML entity diagnostics across the string chunk boundary", async () => {
   const format = OWLDocumentFormats.OWL_XML;

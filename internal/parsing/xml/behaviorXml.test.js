@@ -1,3 +1,5 @@
+import { jest } from "@jest/globals";
+import { setImmediate } from "node:timers";
 import { OWLManager } from "../../../apibinding/index.js";
 import { OWLDocumentFormats } from "../../../formats/index.js";
 import {
@@ -20,6 +22,157 @@ const readXmlStream = (format, source, configuration) =>
         }),
       );
 
+test.each([
+  [
+    "OWL/XML",
+    '<!DOCTYPE Ontology [<!-- ]> stays in the catalog comment --><!ENTITY ns "http://www.w3.org/2002/07/owl#">]><Ontology xmlns="&ns;"><Declaration><Class IRI="urn:catalog:A&amp;B"/></Declaration></Ontology>',
+  ],
+  [
+    "RDF/XML",
+    '<!DOCTYPE rdf:RDF [<!-- ]> stays in the catalog comment --><!ENTITY ns "http://www.w3.org/1999/02/22-rdf-syntax-ns#">]><rdf:RDF xmlns:rdf="&ns;" xmlns:owl="http://www.w3.org/2002/07/owl#"><owl:Class rdf:about="urn:catalog:A&amp;B"/></rdf:RDF>',
+  ],
+])(
+  "automatically detects %s without examining past its complete root tag",
+  async (_format, text) => {
+    const maxSniffBytes = text.indexOf("&amp;") + 3;
+    const bytes = new TextEncoder().encode(text);
+    const chunked = new StreamDocumentSource(function* () {
+      for (let offset = 0; offset < bytes.length; offset += 7)
+        yield bytes.subarray(offset, offset + 7);
+    });
+    for (const input of [new StringDocumentSource(text), chunked]) {
+      const manager = OWLManager.createOWLOntologyManager();
+      const ontology = await manager.loadOntologyFromOntologyDocument(input, {
+        maxSniffBytes,
+      });
+      expect(
+        [...ontology.getClassesInSignature()].map(({ iri }) => iri.value),
+      ).toEqual(["urn:catalog:A&B"]);
+    }
+  },
+);
+
+test("pending DTD accounting charges only the line endings that survive stripping", () => {
+  const config = new OWLOntologyLoaderConfiguration({ maxExpandedXmlBytes: 2 });
+  const read = createXmlPreparation(config);
+  expect([...read("<!DOCTYPE r [<!-- ordinary catalog comment")]).toEqual([]);
+  expect([...read("\r\n")]).toEqual([]);
+  expect(() => [...read("\n")]).toThrow(
+    expect.objectContaining({
+      resource: "maxExpandedXmlBytes",
+      limit: 2,
+      observed: 3,
+    }),
+  );
+  const complete = createXmlPreparation(
+    new OWLOntologyLoaderConfiguration({ maxExpandedXmlBytes: 5 }),
+  );
+  expect(
+    [
+      ...complete(
+        "<!DOCTYPE r [<!-- ordinary catalog comment\n -->]><r/>",
+        true,
+      ),
+    ]
+      .map(({ text }) => text)
+      .join(""),
+  ).toBe("\n<r/>");
+});
+
+test("pending DTD-open accounting excludes replaceable references and XML S", () => {
+  const dtd = `<!DOCTYPE r [<!ATTLIST r keywords NMTOKENS #IMPLIED><!ENTITY gap '   '>]>`;
+  const config = new OWLOntologyLoaderConfiguration({
+    behaviorProfileId: "java-owlapi-5.5.1",
+    maxExpandedXmlBytes: 6,
+  });
+  const read = createXmlPreparation(config);
+  expect([...read(dtd + '<r keywords="     &gap;é')]).toEqual([]);
+  expect(() => [...read("ééé")]).toThrow(
+    expect.objectContaining({
+      resource: "maxExpandedXmlBytes",
+      limit: 6,
+      observed: 8,
+    }),
+  );
+  const output = '<r keywords="é"/>';
+  const complete = createXmlPreparation(
+    new OWLOntologyLoaderConfiguration({
+      behaviorProfileId: "java-owlapi-5.5.1",
+      maxExpandedXmlBytes: new TextEncoder().encode(output).length,
+    }),
+  );
+  expect(
+    [...complete(dtd + '<r keywords="        &gap;é       "/>', true)]
+      .map(({ text }) => text)
+      .join(""),
+  ).toBe(output);
+});
+
+test("checks execution while scanning an unfinished comment within a DTD", () => {
+  const stop = new Error("Stop DTD scan");
+  const check = jest.fn(() => {
+    throw stop;
+  });
+  const read = createXmlPreparation(new OWLOntologyLoaderConfiguration(), {
+    check,
+  });
+  expect(() => [...read("<!DOCTYPE r [<!--" + " ".repeat(4097))]).toThrow(stop);
+  expect(check).toHaveBeenCalledTimes(1);
+});
+
+test.each([false, true])(
+  "delivers scheduled cancellation at a pending DTD slice before another byte pull (provider=%s)",
+  async (foreign) => {
+    const controller = new AbortController();
+    const stop = new Error("Stop catalogue");
+    let time = 0;
+    const clock = jest.spyOn(performance, "now").mockImplementation(() => time);
+    let pulledAgain = false;
+    try {
+      const source = new StreamDocumentSource(function* () {
+        time = 60;
+        setImmediate(() => controller.abort(stop));
+        yield new TextEncoder().encode("<!DOCTYPE r [<!-- catalogue");
+        pulledAgain = true;
+        yield new TextEncoder().encode(" -->]><r/>");
+      });
+      await expect(
+        new RdfXmlSyntaxAdapter(
+          foreign
+            ? { loadImplementation: () => import("rdfxml-streaming-parser") }
+            : undefined,
+        ).parse(source, {
+          signal: controller.signal,
+          timeoutMs: 10_000,
+        }),
+      ).rejects.toBe(stop);
+      expect(pulledAgain).toBe(false);
+    } finally {
+      clock.mockRestore();
+    }
+  },
+);
+
+test("the raw input budget still owns stripped DTD text other than its line endings", async () => {
+  const first = "<!DOCTYPE r [<!-- catalogue";
+  const second = " textiles -->]><r/>";
+  const encoder = new TextEncoder();
+  const source = new StreamDocumentSource(() => [
+    encoder.encode(first),
+    encoder.encode(second),
+  ]);
+  await expect(
+    new RdfXmlSyntaxAdapter().parse(source, {
+      maxInputBytes: first.length,
+      maxExpandedXmlBytes: "<r/>".length,
+    }),
+  ).rejects.toMatchObject({
+    resource: "maxInputBytes",
+    limit: first.length,
+    observed: first.length + second.length,
+  });
+});
+
 test("the shared driver reports the authored entity and its prepared opening before a later decoder fault", () => {
   const config = new OWLOntologyLoaderConfiguration({ sourceLocations: true });
   const read = createXmlPreparation(config, { trackOrigins: true });
@@ -33,14 +186,73 @@ test("the shared driver reports the authored entity and its prepared opening bef
   });
   const cause = new Error("later terminal decoder fault");
   const terminal = read({ text: "em;", failure: { cause } });
+  expect(terminal.next().value).toEqual({ kind: "textBoundary" });
   expect(terminal.next().value).toMatchObject({
     kind: "open",
     text: "<b/>",
     authoredPosition: { line: 2, column: 4, offset: dtd.length + 5 },
     preparedPosition: { line: 2, column: 4, offset: 5 },
   });
+  expect(terminal.next().value).toEqual({ kind: "textBoundary" });
   expect(() => terminal.next()).toThrow(cause);
 });
+
+test.each([OWLDocumentFormats.RDF_XML, OWLDocumentFormats.OWL_XML])(
+  "preserves referenced CR and character data separated by XML entity boundaries (%s)",
+  async (format) => {
+    const owl = "http://www.w3.org/2002/07/owl#";
+    const rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+    const label = "http://www.w3.org/2000/01/rdf-schema#label";
+    const rdfXml = format === OWLDocumentFormats.RDF_XML;
+    const root = rdfXml ? "r:RDF" : "Ontology";
+    const text = `<!DOCTYPE ${root} [
+      <!ENTITY note 'a\r\nb&#13;c'>
+      <!ENTITY blank ''><!ENTITY end '>'><!ENTITY nested ']]&end;'>
+    ]>`;
+    const document = (value) =>
+      text +
+      (rdfXml
+        ? `<r:RDF xmlns:r="${rdf}" xmlns:o="${owl}" xmlns:s="http://www.w3.org/2000/01/rdf-schema#"><o:Ontology r:about="urn:catalog"><s:label>${value}</s:label></o:Ontology></r:RDF>`
+        : `<Ontology xmlns="${owl}" ontologyIRI="urn:catalog"><Annotation><AnnotationProperty IRI="${label}"/><Literal>${value}</Literal></Annotation></Ontology>`);
+    const bytes = new TextEncoder().encode(
+      document("&note;]]&blank;>&nested;"),
+    );
+    for (const source of [
+      new StringDocumentSource(document("&note;]]&blank;>&nested;"), {
+        format,
+      }),
+      new StreamDocumentSource(
+        function* () {
+          for (const byte of bytes) yield Uint8Array.of(byte);
+        },
+        { format },
+      ),
+    ]) {
+      const loaded =
+        await OWLManager.createOWLOntologyManager().loadOntologyFromOntologyDocument(
+          source,
+        );
+      expect([...loaded.getAnnotations()][0].value.lexicalForm).toBe(
+        "a\nb\rc]]>]]>",
+      );
+    }
+    const invalid =
+      "<!DOCTYPE " +
+      root +
+      " [<!ENTITY ampStart '&#38;'><!ENTITY ampEnd 'amp;'>]>";
+    await expect(
+      OWLManager.createOWLOntologyManager().loadOntologyFromOntologyDocument(
+        new StringDocumentSource(
+          invalid + document("&ampStart;&ampEnd;").slice(text.length),
+          { format },
+        ),
+      ),
+    ).rejects.toMatchObject({
+      code: "XML_PARSE_ERROR",
+      parserMessage: "Malformed reference",
+    });
+  },
+);
 
 test("the shared driver yields a real normalized attribute prefix and its terminal fault", () => {
   const config = new OWLOntologyLoaderConfiguration({
@@ -64,6 +276,29 @@ test("the shared driver yields a real normalized attribute prefix and its termin
   });
   expect(() => terminal.next()).toThrow("The XML document is not well formed");
 });
+
+test.each(["RDF/XML", "OWL/XML"])(
+  "cannot join an incomplete attribute reference across %s entities",
+  async (format) => {
+    const rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+    const root = format === "RDF/XML" ? "r:RDF" : "Ontology";
+    const body =
+      format === "RDF/XML"
+        ? `<r:RDF xmlns:r="${rdf}" xml:lang="&start;&end;"/>`
+        : '<Ontology xmlns="http://www.w3.org/2002/07/owl#" xml:lang="&start;&end;"/>';
+    const text = `<!DOCTYPE ${root} [<!ENTITY start '&#38;'><!ENTITY end 'amp;'>]>${body}`;
+    await expect(
+      readXmlStream(
+        format,
+        new StringDocumentSource(text),
+        new OWLOntologyLoaderConfiguration(),
+      ),
+    ).rejects.toMatchObject({
+      code: "XML_PARSE_ERROR",
+      parserMessage: "Malformed reference",
+    });
+  },
+);
 
 test.each(["RDF/XML", "OWL/XML"])(
   "locates a %s PI target overrun in prepared coordinates after an entity",

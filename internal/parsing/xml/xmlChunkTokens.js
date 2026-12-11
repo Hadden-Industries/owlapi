@@ -27,6 +27,7 @@ const markupPrefixes = [
 ];
 const textBoundary = Object.freeze({ kind: "textBoundary", text: "" });
 const valueMarker = /[<&]/gu;
+const retainedLineUnit = /[\r\n]/gu;
 const isDecimal = (unit) => unit >= 0x30 && unit <= 0x39;
 const isHex = (unit) =>
   isDecimal(unit) ||
@@ -51,6 +52,31 @@ function appendEntityName(state, codePoint) {
   if (state.entityName.length + character.length <= 64)
     state.entityName += character;
   else state.entityNameTruncated = true;
+}
+
+/** Literal non-S characters in an attribute survive DTD normalization.
+ * References, whitespace, and tag syntax are deliberately excluded.
+ */
+function countDtdLiteralFloor(text, start, end, state) {
+  let bytes = state.retainedValueFloor;
+  for (let cursor = start; cursor < end; cursor++) {
+    const unit = text.charCodeAt(cursor);
+    if (isXmlSpace(unit)) continue;
+    const previous = state.floorLastUnit;
+    bytes +=
+      unit < 0x80
+        ? 1
+        : unit < 0x800
+          ? 2
+          : previous >= 0xd800 &&
+              previous <= 0xdbff &&
+              unit >= 0xdc00 &&
+              unit <= 0xdfff
+            ? 1
+            : 3;
+    state.floorLastUnit = unit;
+  }
+  state.retainedValueFloor = bytes;
 }
 
 /** Find the end of one quoted value. Keep only the reference grammar state
@@ -96,8 +122,14 @@ function scanQuotedValue(text, start, state, shift = 0) {
   while (index < value.length) {
     if (state.reference === undefined) {
       valueMarker.lastIndex = index;
-      if (!valueMarker.test(value)) break;
+      if (!valueMarker.test(value)) {
+        if (state.countDtdValueFloor)
+          countDtdLiteralFloor(value, index, value.length, state);
+        break;
+      }
       const marker = valueMarker.lastIndex - 1;
+      if (state.countDtdValueFloor)
+        countDtdLiteralFloor(value, index, marker, state);
       if (value[marker] === "<") {
         fault(marker, { lessThan: true });
         return end;
@@ -454,6 +486,8 @@ export class XmlChunkTokens {
   #sourceLocations;
   #markupPosition;
   #sourceOrigins;
+  #trackDtdOutputFloor;
+  #check;
   #reportMarkupBoundaries;
   #reportMalformedOpen;
   #expandedByteBudget;
@@ -465,6 +499,8 @@ export class XmlChunkTokens {
     position,
     markupPosition,
     sourceOrigins = false,
+    trackDtdOutputFloor,
+    check,
     reportMarkupBoundaries,
     reportMalformedOpen,
     expandedByteBudget,
@@ -475,6 +511,8 @@ export class XmlChunkTokens {
     this.#position = position?.copy() ?? new XmlPosition();
     this.#markupPosition = markupPosition;
     this.#sourceOrigins = sourceOrigins;
+    this.#trackDtdOutputFloor = trackDtdOutputFloor;
+    this.#check = check;
     this.#reportMarkupBoundaries = reportMarkupBoundaries;
     this.#reportMalformedOpen = reportMalformedOpen;
     this.#expandedByteBudget = expandedByteBudget;
@@ -487,8 +525,9 @@ export class XmlChunkTokens {
 
   pendingExpandedBytes(hasDtd) {
     const state = this.#markup;
-    if (!state || state.kind === "doctype" || (hasDtd && state.kind === "open"))
-      return 0;
+    if (!state) return 0;
+    if (state.kind === "doctype") return state.retainedDoctypeLines;
+    if (hasDtd && state.kind === "open") return state.retainedValueFloor;
     return state.reportMalformedOpen && state.reference !== undefined
       ? state.referencePrecedingBytes
       : state.bytes;
@@ -559,6 +598,10 @@ export class XmlChunkTokens {
         state = {
           kind,
           position,
+          check: this.#check,
+          countDtdValueFloor: kind === "open" && this.#trackDtdOutputFloor?.(),
+          retainedValueFloor: 0,
+          retainedDoctypeLines: 0,
           authoredPosition: this.#sourceOrigins
             ? this.#position.copy()
             : undefined,
@@ -668,6 +711,10 @@ export class XmlChunkTokens {
         state.malformedOpen = undefined;
         this.#markup = state;
         const markup = text.slice(start);
+        if (state.kind === "doctype" && this.#trackDtdOutputFloor) {
+          retainedLineUnit.lastIndex = 0;
+          while (retainedLineUnit.test(markup)) state.retainedDoctypeLines++;
+        }
         const parts = (state.parts ??= []);
         if (state.reportMalformedOpen && state.referenceStart !== undefined) {
           state.referencePart = parts.length;

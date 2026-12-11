@@ -113,6 +113,61 @@ describe("XML entity preparation boundaries", () => {
       behaviorProfileId: "java-owlapi-5.5.1",
     });
 
+  it("reports an earlier declaration fault before an invalid character in a later comment", () => {
+    const text = '<!DOCTYPE r [<!ENTITY * "catalog"><!--\u000B-->]><r/>';
+    expect(() => prepareXml(text, javaDtd())).toThrow(
+      "The internal XML entity declaration is malformed",
+    );
+  });
+
+  it.each([true, false])(
+    "uses authored positions for invalid DTD characters with sourceLocations=%s",
+    (sourceLocations) => {
+      const text = "<?reader catalog?>\r\n<!DOCTYPE r [<!--\u000B-->]><r/>";
+      const failure = captureFailure(() =>
+        prepareXml(
+          text,
+          new OWLOntologyLoaderConfiguration({
+            behaviorProfileId: "java-owlapi-5.5.1",
+            sourceLocations,
+          }),
+        ),
+      );
+      expect(failure).toMatchObject({ code: "XML_PARSE_ERROR" });
+      if (sourceLocations) {
+        expect(failure).toMatchObject({
+          offset: text.indexOf("\u000B"),
+          line: 2,
+          column: "<!DOCTYPE r [<!--".length + 1,
+        });
+      } else {
+        for (const field of ["offset", "line", "column"])
+          expect(failure).not.toHaveProperty(field);
+      }
+    },
+  );
+
+  it("admits declaration size limits before considering later reference syntax", () => {
+    const name = "e".repeat(1001);
+    const named = `<!DOCTYPE r [<!ENTITY ${name} "&unfinished">]><r/>`;
+    expect(() => prepareXml(named, javaDtd())).toThrow(
+      expect.objectContaining({
+        resource: "maxXmlNameCodeUnits",
+        limit: 1000,
+        observed: 1001,
+      }),
+    );
+    const content = "catalog &unfinished";
+    const sized = `<!DOCTYPE r [<!ENTITY e "${content}">]><r/>`;
+    expect(() => prepareXml(sized, { maxEntityReplacementLength: 8 })).toThrow(
+      expect.objectContaining({
+        resource: "maxEntityReplacementLength",
+        limit: 8,
+        observed: content.length,
+      }),
+    );
+  });
+
   it("ignores real comment and PI delimiters while locating the internal subset", () => {
     const text = `<!DOCTYPE r [<!-- ]> [ ' " --><?probe ]> [ ' "?><!ENTITY label "catalog">]><r>&label;</r>`;
     expect(prepareXml(text, javaDtd())).toBe("<r>catalog</r>");

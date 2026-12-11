@@ -43,6 +43,7 @@ const cachedNameCodeUnits = 512;
 
 const normalizeText = (value) =>
   value.includes("\r") ? value.replace(/\r\n?/gu, "\n") : value;
+const unchangedText = (value) => value;
 const normalizeAttribute = (value) => value.replace(/\r\n|[\t\n\r]/gu, " ");
 
 /**
@@ -152,13 +153,14 @@ export class XmlEventReader {
   }
 
   /** Advance through one prepared token and synchronously deliver its events. */
-  writeToken({ kind, text, error }) {
+  writeToken({ kind, text, error, eolNormalized }) {
     if (kind === "textBoundary") {
       this.#flushPending();
       this.#textTail = "";
       return;
     }
     this.#check?.(Math.max(1, Math.ceil(text.length / 256)));
+    const normalize = eolNormalized ? unchangedText : normalizeText;
     if (kind !== "text") {
       this.#flushPending();
       this.#textTail = "";
@@ -174,16 +176,16 @@ export class XmlEventReader {
         this.#close(text);
         break;
       case "text":
-        this.#text(text);
+        this.#text(text, normalize);
         break;
       case "cdata":
-        this.#cdata(text);
+        this.#cdata(text, normalize);
         break;
       case "comment":
-        this.#comment(text);
+        this.#comment(text, normalize);
         break;
       case "instruction":
-        this.#instruction(text);
+        this.#instruction(text, normalize);
         break;
       default:
         this.#fail(
@@ -452,7 +454,7 @@ export class XmlEventReader {
       : normalizeAttribute(raw);
   }
 
-  #text(text) {
+  #text(text, normalize) {
     let position = this.#position;
     const pending = this.#pending;
     this.#pending = undefined;
@@ -468,7 +470,11 @@ export class XmlEventReader {
       if (text[end] !== ";")
         this.#fail("Malformed reference", pending.position);
       pending.reference.append(text.slice(0, end + 1));
-      this.#characterData(pending.reference.take(), pending.position);
+      this.#characterData(
+        pending.reference.take(),
+        pending.position,
+        pending.normalize,
+      );
       position = position.at(text, end + 1);
       text = text.slice(end + 1);
     } else if (pending) {
@@ -494,22 +500,27 @@ export class XmlEventReader {
       reference.append(text.slice(ampersand));
       this.#pending = {
         reference,
+        normalize,
         position: position.at(text, ampersand).copy(),
       };
       text = text.slice(0, ampersand);
     } else {
       const last = text.charCodeAt(text.length - 1);
       // Do not validate half a scalar or normalize half a CRLF.
-      if (last === 13 || (last >= 0xd800 && last <= 0xdbff)) {
+      if (
+        (last === 13 && normalize === normalizeText) ||
+        (last >= 0xd800 && last <= 0xdbff)
+      ) {
         const split = text.length - 1;
         this.#pending = {
           text: text.slice(split),
+          normalize,
           position: position.at(text, split).copy(),
         };
         text = text.slice(0, split);
       }
     }
-    if (text.length) this.#characterData(text, position);
+    if (text.length) this.#characterData(text, position, normalize);
   }
 
   #flushPending() {
@@ -517,10 +528,10 @@ export class XmlEventReader {
     if (!pending) return;
     this.#pending = undefined;
     if (pending.reference) this.#fail("Malformed reference", pending.position);
-    this.#characterData(pending.text, pending.position);
+    this.#characterData(pending.text, pending.position, pending.normalize);
   }
 
-  #characterData(text, position) {
+  #characterData(text, position, normalize) {
     const probe = this.#textTail + text;
     const terminator = probe.indexOf("]]>");
     if (terminator >= 0) {
@@ -539,32 +550,30 @@ export class XmlEventReader {
     this.#textTail = probe.slice(-2);
     this.#characters(text, position);
     const value = text.includes("&")
-      ? this.#references(text, normalizeText, (index) =>
-          position.at(text, index),
-        )
-      : normalizeText(text);
+      ? this.#references(text, normalize, (index) => position.at(text, index))
+      : normalize(text);
     this.#handler.text?.(value, text);
   }
 
-  #cdata(text) {
+  #cdata(text, normalize) {
     if (!this.#fragment && !this.#stack.length)
       this.#fail("XML character data is not allowed outside the root element");
     const content = text.slice(9, -3);
     if (invalidCharacter.test(content))
       this.#characters(content, this.#position.at(text, 9));
-    this.#handler.text?.(normalizeText(content), text);
+    this.#handler.text?.(normalize(content), text);
   }
 
-  #comment(text) {
+  #comment(text, normalize) {
     const content = text.slice(4, -3);
     if (content.includes("--") || content.endsWith("-"))
       this.#fail("An XML comment cannot contain --");
     if (invalidCharacter.test(content))
       this.#characters(content, this.#position.at(text, 4));
-    this.#handler.comment?.(normalizeText(content), text);
+    this.#handler.comment?.(normalize(content), text);
   }
 
-  #instruction(text) {
+  #instruction(text, normalize) {
     const target = instructionTarget.exec(text)?.[1];
     if (target?.toLowerCase() === "xml") {
       if (target !== "xml") this.#fail("Invalid processing instruction target");
@@ -589,7 +598,7 @@ export class XmlEventReader {
       this.#characters(tail, this.#position.at(text, target.length + 2));
     this.#handler.instruction?.(
       target,
-      normalizeText(tail.replace(xmlSpaceStart, "")),
+      normalize(tail.replace(xmlSpaceStart, "")),
       text,
     );
   }

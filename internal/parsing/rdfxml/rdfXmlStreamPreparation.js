@@ -68,9 +68,16 @@ function rdfInputChunks(
   );
 }
 
-async function* preparedRdfTokens(input, configuration, signal, execution) {
+async function* preparedRdfTokens(
+  input,
+  configuration,
+  signal,
+  execution,
+  foreign,
+) {
   const read = createXmlPreparation(configuration, {
     check: () => execution?.check(),
+    structuredEntities: !foreign,
     expandedByteMessage: "The RDF/XML byte limit was exceeded",
   });
   for await (const chunk of input) {
@@ -289,7 +296,13 @@ export async function* prepareRdfXmlInput({
     signal,
     foreign,
   );
-  const tokens = preparedRdfTokens(chunks, configuration, signal, execution);
+  const tokens = preparedRdfTokens(
+    chunks,
+    configuration,
+    signal,
+    execution,
+    foreign,
+  );
   if (foreign)
     yield* prepareForeignInput(
       tokens,

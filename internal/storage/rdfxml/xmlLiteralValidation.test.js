@@ -164,72 +164,75 @@ test.each([
       "<!DOCTYPE r [<!ATTLIST r t CDATA #IMPLIED>]>" +
       markup +
       ' t="&unfinished"/>';
-    const defaulted =
-      '<!DOCTYPE r [<!ATTLIST r t CDATA "&unfinished">]>' + markup + "/>";
-    for (const lexical of [authored, defaulted]) {
-      expect(() => writeEmbeddedLiteral(lexical)).toThrow(
-        expect.objectContaining({
-          code: "ONTOLOGY_STORAGE_FAILED",
-          message: "XML literal is not self contained",
-          cause: expect.objectContaining({
-            code: "RESOURCE_LIMIT_EXCEEDED",
-            resource,
-            limit,
-            observed: limit + 1,
-            offset,
-            line: 1,
-            column: offset + 1,
-          }),
-        }),
-      );
-    }
-  },
-);
-
-test.each([
-  ["<!-- early -- comment -->", "<r/>", "An XML comment cannot contain --"],
-  ["", '<r x="1" x="2"/>', "Duplicate attribute: x"],
-])(
-  "reports earlier XML faults before a malformed DTD default in %s%s",
-  (prolog, markup, parserMessage) => {
-    const lexical =
-      prolog + '<!DOCTYPE r [<!ATTLIST r t CDATA "&unfinished">]>' + markup;
-    expect(() => writeEmbeddedLiteral(lexical)).toThrow(
+    expect(() => writeEmbeddedLiteral(authored)).toThrow(
       expect.objectContaining({
         code: "ONTOLOGY_STORAGE_FAILED",
         message: "XML literal is not self contained",
         cause: expect.objectContaining({
-          code: "XML_PARSE_ERROR",
-          parserMessage,
+          code: "RESOURCE_LIMIT_EXCEEDED",
+          resource,
+          limit,
+          observed: limit + 1,
+          offset,
           line: 1,
-          column: 1,
-          offset: 0,
+          column: offset + 1,
+        }),
+      }),
+    );
+    const defaulted =
+      '<!DOCTYPE r [<!ATTLIST r t CDATA "&unfinished">]>' + markup + "/>";
+    expect(() => writeEmbeddedLiteral(defaulted)).toThrow(
+      expect.objectContaining({
+        cause: expect.objectContaining({
+          code: "XML_PARSE_ERROR",
+          parserMessage: "Malformed reference",
         }),
       }),
     );
   },
 );
 
-test("keeps the first malformed default diagnostic locationless", () => {
+test("reports the malformed comment authored before a malformed DTD default", () => {
   const lexical =
-    '<!DOCTYPE r [<!ATTLIST r t CDATA "before &unfinished">]><r/>';
-  let failure;
-  try {
-    writeEmbeddedLiteral(lexical);
-  } catch (error) {
-    failure = error;
-  }
-  expect(failure).toMatchObject({
-    code: "ONTOLOGY_STORAGE_FAILED",
-    message: "XML literal is not self contained",
-    cause: {
-      code: "XML_PARSE_ERROR",
-      parserMessage: "Malformed reference",
-    },
-  });
-  for (const field of ["line", "column", "offset"])
-    expect(failure.cause).not.toHaveProperty(field);
+    '<!-- early -- comment --><!DOCTYPE r [<!ATTLIST r t CDATA "&unfinished">]><r/>';
+  expect(() => writeEmbeddedLiteral(lexical)).toThrow(
+    expect.objectContaining({
+      code: "ONTOLOGY_STORAGE_FAILED",
+      message: "XML literal is not self contained",
+      cause: expect.objectContaining({
+        code: "XML_PARSE_ERROR",
+        parserMessage: "An XML comment cannot contain --",
+        line: 1,
+        column: 1,
+        offset: 0,
+      }),
+    }),
+  );
 });
+
+test.each(["<r/>", '<r x="1" x="2"/>'])(
+  "reports a malformed default before the authored root %s",
+  (root) => {
+    const lexical =
+      '<!DOCTYPE r [<!ATTLIST r t CDATA "before &unfinished">]>' + root;
+    let failure;
+    try {
+      writeEmbeddedLiteral(lexical);
+    } catch (error) {
+      failure = error;
+    }
+    expect(failure).toMatchObject({
+      code: "ONTOLOGY_STORAGE_FAILED",
+      message: "XML literal is not self contained",
+      cause: {
+        code: "XML_PARSE_ERROR",
+        parserMessage: "Malformed reference",
+      },
+    });
+    for (const field of ["line", "column", "offset"])
+      expect(failure.cause).not.toHaveProperty(field);
+  },
+);
 
 test("preserves Java's scoped XML literal rendering in the surrounding default namespace", () => {
   const lexical = '<p:r xmlns:p="urn:p">a&amp;b</p:r>';

@@ -7,7 +7,12 @@ const markers = /[<[\]>"']/gu;
 
 /** Continue a DOCTYPE across chunks, returning the index after its closing >. */
 export function scanDoctypeMarkup(text, offset, state, onBracket) {
+  let nextCheck = offset + 4096;
   while (offset < text.length) {
+    if (state.check && offset >= nextCheck) {
+      state.check();
+      nextCheck = offset + 4096;
+    }
     if (state.dtdCloser) {
       const character = text[offset++];
       const closer = state.dtdCloser;

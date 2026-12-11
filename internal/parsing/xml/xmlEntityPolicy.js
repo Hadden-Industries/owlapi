@@ -18,7 +18,9 @@ import {
   isXmlSpace,
   XmlPosition,
   XmlReadError,
+  xmlParseErrorFromReader,
 } from "./xmlDiagnostics.js";
+import { XmlEventReader } from "./xmlEventReader.js";
 import {
   validateElementDeclaration,
   validateNotationDeclaration,
@@ -143,7 +145,7 @@ const readDoctypeEnd = (text, start) => {
   xmlError("The XML DOCTYPE declaration is not terminated", { offset: start });
 };
 
-const findDoctype = (text) => {
+const findDoctype = (text, validateProlog) => {
   let doctype;
   let seenRootElement = false;
   for (let offset = 0; offset < text.length;) {
@@ -167,6 +169,7 @@ const findDoctype = (text) => {
       if (seenRootElement) {
         xmlError("XML DOCTYPE must precede the document element", { offset });
       }
+      if (offset > 0) validateProlog?.(text.slice(0, offset));
       const end = readDoctypeEnd(text, offset);
       doctype = { end, start: offset, text: text.slice(offset, end) };
       offset = end;
@@ -215,25 +218,12 @@ function countEntityDeclaration(counters, limits) {
 const internalSubsetBounds = (doctype, check) => {
   if (!isXmlSpace(doctype.charCodeAt(9)))
     xmlError("The XML DOCTYPE keyword must be followed by whitespace");
-  let scanned = 0;
-  let nextCheck = 0;
-  for (const character of doctype) {
-    if (scanned >= nextCheck) {
-      check?.();
-      nextCheck = scanned + 4096;
-    }
-    if (!isXmlCharacterCodePoint(character.codePointAt(0)))
-      xmlError("The XML DOCTYPE contains an invalid XML character", {
-        offset: scanned,
-      });
-    scanned += character.length;
-  }
   let opening = -1;
   let closing = -1;
   const end = scanDoctypeMarkup(
     doctype,
     9,
-    { subsetDepth: 0 },
+    { subsetDepth: 0, check },
     (marker, offset) => {
       if (marker === "[") {
         if (opening >= 0)
@@ -253,8 +243,9 @@ const internalSubsetBounds = (doctype, check) => {
     xmlError("Unexpected content follows the XML DOCTYPE internal subset");
   }
   return {
-    head: trimDtdSpace(doctype.slice(9, opening < 0 ? -1 : opening)),
-    subset: opening < 0 ? "" : doctype.slice(opening + 1, closing),
+    headEnd: opening < 0 ? doctype.length - 1 : opening,
+    opening,
+    closing,
   };
 };
 
@@ -307,20 +298,28 @@ const readMarkupDeclarationEnd = (subset, start, check) => {
  * provider disables external parameter retrieval, including external subsets.
  * References inside an internal entity declaration remain XML errors.
  */
-function* parameterDeclarationSpans(subset, limits, policy, counters, check) {
+function* parameterDeclarationSpans(
+  subset,
+  limits,
+  policy,
+  counters,
+  check,
+  checkCharacters,
+) {
   const parameters = new Map();
   const active = new Set();
   const whitespace = /[\t\r\n ]+/uy;
   const referenceAt = /%([^;\t\r\n ]+);/uy;
   let expandedOffset = 0;
-  const span = (text) => {
+  const span = (text, authoredOffset) => {
     const offset = expandedOffset;
     expandedOffset += text.length;
-    return { text, offset };
+    return { text, offset, authoredOffset };
   };
   function* visit(input) {
     for (let offset = 0; offset < input.length;) {
       check?.();
+      const authoredOffset = input === subset ? offset : undefined;
       whitespace.lastIndex = offset;
       if (whitespace.test(input)) {
         expandedOffset += whitespace.lastIndex - offset;
@@ -334,7 +333,7 @@ function* parameterDeclarationSpans(subset, limits, policy, counters, check) {
           offset + (comment ? 4 : 2),
           comment ? "-->" : "?>",
         );
-        yield span(input.slice(offset, end));
+        yield span(input.slice(offset, end), authoredOffset);
         offset = end;
         continue;
       }
@@ -368,13 +367,15 @@ function* parameterDeclarationSpans(subset, limits, policy, counters, check) {
         continue;
       }
       if (!input.startsWith("<!", offset)) {
-        yield span(input[offset++]);
+        yield span(input[offset++], authoredOffset);
         continue;
       }
       const end = readMarkupDeclarationEnd(input, offset, check);
       const declaration = input.slice(offset, end);
-      if (!/^<!ENTITY[\t\r\n ]+%/u.test(declaration)) yield span(declaration);
+      if (!/^<!ENTITY[\t\r\n ]+%/u.test(declaration))
+        yield span(declaration, authoredOffset);
       else {
+        checkCharacters(input, offset, end, authoredOffset);
         const match = declaration.match(
           /^<!ENTITY[\t\r\n ]+%[\t\r\n ]+([^\t\r\n ]+)[\t\r\n ]+(["'])([\s\S]*)\2[\t\r\n ]*>$/u,
         );
@@ -392,18 +393,13 @@ function* parameterDeclarationSpans(subset, limits, policy, counters, check) {
             dtdExternalIdentifierLength(identifier) !== identifier.length)
         )
           xmlError("An XML parameter entity declaration is malformed");
+        checkNameLength(name, policy);
         if (!parameters.has(name)) countEntityDeclaration(counters, limits);
         if (match)
           validateDtdValueReferences(match[3], (name) =>
             isEntityName(name, policy),
           );
         const replacement = decodeCharacterReferences(match?.[3] ?? "");
-        if (name.length > policy.maxXmlNameCodeUnits)
-          resourceLimit(
-            "maxXmlNameCodeUnits",
-            policy.maxXmlNameCodeUnits,
-            name.length,
-          );
         if (/%[^;\s]+;/u.test(replacement))
           xmlError(
             "Parameter references cannot occur inside declarations in an internal subset",
@@ -430,14 +426,27 @@ function* parameterDeclarationSpans(subset, limits, policy, counters, check) {
 }
 
 const parseEntityDeclarations = (
-  { text: subset, offset: baseOffset },
+  { text: subset, offset: baseOffset, authoredOffset },
   limits,
   policy,
   counters,
   declarations,
   check,
+  checkCharacters,
 ) => {
   const whitespace = /[\t\r\n ]+/uy;
+  const checkSpan = (start, end) =>
+    checkCharacters(
+      subset,
+      start,
+      end,
+      authoredOffset === undefined ? undefined : authoredOffset + start,
+    );
+  const readDeclaration = (start) => {
+    const end = readMarkupDeclarationEnd(subset, start, check);
+    checkSpan(start, end);
+    return end;
+  };
   for (let offset = 0; offset < subset.length;) {
     check?.();
     whitespace.lastIndex = offset;
@@ -445,6 +454,8 @@ const parseEntityDeclarations = (
       offset = whitespace.lastIndex;
       continue;
     }
+    if (!isXmlCharacterCodePoint(subset.codePointAt(offset)))
+      checkSpan(offset, offset + 1);
     if (subset.startsWith("<!--", offset)) {
       const end = subset.indexOf("-->", offset + 4);
       if (end < 0) {
@@ -453,6 +464,7 @@ const parseEntityDeclarations = (
         });
       }
       const comment = subset.slice(offset + 4, end);
+      checkSpan(offset, end + 3);
       if (comment.includes("--") || comment.endsWith("-"))
         xmlError(
           "A comment in the XML DOCTYPE contains a forbidden double hyphen",
@@ -472,6 +484,7 @@ const parseEntityDeclarations = (
         );
       }
       const target = /^[^\t\r\n ]+/u.exec(subset.slice(offset + 2, end))?.[0];
+      checkSpan(offset, end + 2);
       if (!target || !isNcName(target) || target.toLowerCase() === "xml")
         xmlError(
           "A processing instruction target in the XML DOCTYPE is invalid",
@@ -493,7 +506,7 @@ const parseEntityDeclarations = (
         policy.admitsDtdMetadataDeclarations &&
         subset.startsWith("<!ATTLIST", offset)
       ) {
-        const end = readMarkupDeclarationEnd(subset, offset, check);
+        const end = readDeclaration(offset);
         readAttributeListDeclaration(
           subset.slice(offset, end),
           counters.attributeDeclarations,
@@ -511,7 +524,7 @@ const parseEntityDeclarations = (
         policy.admitsDtdMetadataDeclarations &&
         subset.startsWith("<!ELEMENT", offset)
       ) {
-        const end = readMarkupDeclarationEnd(subset, offset, check);
+        const end = readDeclaration(offset);
         validateElementDeclaration(
           subset.slice(offset, end),
           (name) => checkNameLength(name, policy),
@@ -524,7 +537,7 @@ const parseEntityDeclarations = (
         policy.admitsDtdMetadataDeclarations &&
         subset.startsWith("<!NOTATION", offset)
       ) {
-        const end = readMarkupDeclarationEnd(subset, offset, check);
+        const end = readDeclaration(offset);
         validateNotationDeclaration(subset.slice(offset, end), (name) =>
           checkNameLength(name, policy),
         );
@@ -536,7 +549,7 @@ const parseEntityDeclarations = (
         { policy: "xmlDtdMarkup" },
       );
     }
-    const end = readMarkupDeclarationEnd(subset, offset, check);
+    const end = readDeclaration(offset);
     const declaration = subset.slice(offset, end);
     if (/^<!ENTITY[\t\r\n ]+%/u.test(declaration)) {
       throw new SecurityPolicyError("XML parameter entities are disabled", {
@@ -594,15 +607,7 @@ const parseEntityDeclarations = (
       });
     }
     const [, name, , replacement] = match;
-    validateDtdValueReferences(replacement, (name) =>
-      isEntityName(name, policy),
-    );
-    if (name.length > policy.maxXmlNameCodeUnits)
-      resourceLimit(
-        "maxXmlNameCodeUnits",
-        policy.maxXmlNameCodeUnits,
-        name.length,
-      );
+    checkNameLength(name, policy);
     if (replacement.length > policy.maxGeneralEntityCodeUnits)
       resourceLimit(
         "maxGeneralEntityCodeUnits",
@@ -616,13 +621,28 @@ const parseEntityDeclarations = (
         policy.maxTotalEntityCodeUnits,
         counters.declaredCodeUnits,
       );
+    const alreadyDeclared = declarations.has(name);
+    if (!alreadyDeclared) {
+      countEntityDeclaration(counters, limits);
+      const replacementBytes = byteLength(replacement);
+      if (replacementBytes > limits.maxEntityReplacementLength)
+        resourceLimit(
+          "maxEntityReplacementLength",
+          limits.maxEntityReplacementLength,
+          replacementBytes,
+          { entityName: name },
+        );
+    }
+    validateDtdValueReferences(replacement, (name) =>
+      isEntityName(name, policy),
+    );
     if (/%[^;\s]+;/u.test(replacement)) {
       throw new SecurityPolicyError("XML parameter entities are disabled", {
         entityName: name,
         policy: "xmlParameterEntity",
       });
     }
-    if (declarations.has(name)) {
+    if (alreadyDeclared) {
       if (policy.keepsFirstEntityDeclaration) {
         offset = end;
         continue;
@@ -631,17 +651,12 @@ const parseEntityDeclarations = (
         entityName: name,
       });
     }
-    countEntityDeclaration(counters, limits);
-    const replacementBytes = byteLength(replacement);
-    if (replacementBytes > limits.maxEntityReplacementLength) {
-      resourceLimit(
-        "maxEntityReplacementLength",
-        limits.maxEntityReplacementLength,
-        replacementBytes,
-        { entityName: name },
-      );
-    }
-    declarations.set(name, decodeCharacterReferences(replacement));
+    // XML §2.11 normalizes physical line endings before §4.5 constructs
+    // replacement text. A subsequently decoded CR is a different character.
+    declarations.set(
+      name,
+      decodeCharacterReferences(replacement.replace(/\r\n?/gu, "\n")),
+    );
     offset = end;
   }
 };
@@ -678,6 +693,22 @@ function appendEntityFragment(frame, text, bytes, limits, policy) {
   frame.last = text.charCodeAt(text.length - 1);
 }
 
+function attributeReferencesAreIndependent({ text, breaks }) {
+  if (!text.includes("&")) return true;
+  try {
+    let start = 0;
+    for (let index = 0; index <= breaks.length; index++) {
+      const end = breaks[index] ?? text.length;
+      if (end > start) validateDtdValueReferences(text.slice(start, end));
+      start = end;
+    }
+    return true;
+  } catch (error) {
+    if (!(error instanceof XmlParseError)) throw error;
+    return false;
+  }
+}
+
 const createEntityResolver = (
   declarations,
   limits,
@@ -686,9 +717,13 @@ const createEntityResolver = (
   unparsedEntities,
 ) => {
   const resolved = new Map();
-  const resolve = (name, referenceOffset) => {
+  const resolve = (name, referenceOffset, allowPrefix = false) => {
+    const admit = (value) => {
+      if (value.failure && !allowPrefix) throw value.failure;
+      return value;
+    };
     const previous = resolved.get(name);
-    if (previous) return previous;
+    if (previous) return admit(previous);
     const stack = [];
     const active = new Set();
     const open = (key, offset) => {
@@ -724,6 +759,7 @@ const createEntityResolver = (
         references: replacementReferences(replacement),
         offset: 0,
         parts: [],
+        breaks: [],
         bytes: 0,
         units: 0,
         last: 0,
@@ -747,10 +783,25 @@ const createEntityResolver = (
       const { insideTag, quote } = frame.reference;
       let text = child.text;
       if (insideTag) {
-        if (!quote || text.includes("<") || child.usesExternalEntity)
+        if (
+          !quote ||
+          text.includes("<") ||
+          child.usesExternalEntity ||
+          !attributeReferencesAreIndependent(child)
+        )
           frame.balancedChildren = false;
         else text = text.replaceAll(quote, quote === '"' ? "&quot;" : "&apos;");
-      } else frame.balancedChildren &&= child.balancedContent;
+      } else {
+        frame.balancedChildren &&= child.balancedContent;
+        const start = frame.units;
+        const boundary = (offset) => {
+          if (frame.breaks.at(-1) !== offset) frame.breaks.push(offset);
+        };
+        boundary(start);
+        for (const offset of child.breaks) boundary(start + offset);
+        boundary(start + text.length);
+      }
+      frame.failure ??= child.failure;
       appendEntityFragment(
         frame,
         text,
@@ -765,18 +816,32 @@ const createEntityResolver = (
     // then cache a child only after every replacement in it has been admitted.
     for (;;) {
       const frame = stack.at(-1);
-      const { value: match } = frame.references.next();
-      const literal = frame.replacement.slice(frame.offset, match?.index);
+      const { value: match } = frame.failure ? {} : frame.references.next();
+      const literal = frame.failure
+        ? ""
+        : frame.replacement.slice(frame.offset, match?.index);
       appendEntityFragment(frame, literal, byteLength(literal), limits, policy);
       if (match) {
         frame.offset = match.end;
         frame.reference = match;
-        const child = open(match.name);
-        if (child) appendChild(frame, child);
+        if (allowPrefix && !match.insideTag && !declarations.has(match.name))
+          frame.failure = new XmlParseError(
+            "The XML entity " + match.name + " is not declared",
+            {
+              entityName: match.name,
+              offset: referenceOffset,
+            },
+          );
+        else {
+          const child = open(match.name);
+          if (child) appendChild(frame, child);
+        }
       } else {
         const text = frame.parts.join("");
         const value = {
           text,
+          breaks: frame.breaks,
+          failure: frame.failure,
           bytes: frame.bytes,
           depth: frame.depth,
           expansionCount: frame.expansionCount,
@@ -787,7 +852,7 @@ const createEntityResolver = (
         resolved.set(frame.name, value);
         stack.pop();
         active.delete(frame.name);
-        if (!stack.length) return value;
+        if (!stack.length) return admit(value);
         appendChild(stack.at(-1), value);
       }
     }
@@ -799,6 +864,23 @@ const createEntityResolver = (
     }
   return resolve;
 };
+
+function chargeEntityUse(entity, policy, counters) {
+  counters.expansions += entity.expansionCount;
+  counters.expandedEntityCodeUnits += entity.text.length;
+  if (counters.expansions > policy.maxEntityExpansions)
+    resourceLimit(
+      "entityExpansionLimit",
+      policy.maxEntityExpansions,
+      counters.expansions,
+    );
+  if (counters.expandedEntityCodeUnits > policy.maxTotalEntityCodeUnits)
+    resourceLimit(
+      "maxTotalEntityCodeUnits",
+      policy.maxTotalEntityCodeUnits,
+      counters.expandedEntityCodeUnits,
+    );
+}
 
 const textReferenceDelimiter = /[;&<> \t\r\n]/gu;
 const quotedReferenceDelimiter = /[;&<>"' \t\r\n]/gu;
@@ -1098,20 +1180,7 @@ const expandDocumentEntities = (
       );
     const entity = resolveEntity(name, authoredReferenceOffset);
     let replacement = entity.text;
-    counters.expansions += entity.expansionCount;
-    counters.expandedEntityCodeUnits += replacement.length;
-    if (counters.expansions > policy.maxEntityExpansions)
-      resourceLimit(
-        "entityExpansionLimit",
-        policy.maxEntityExpansions,
-        counters.expansions,
-      );
-    if (counters.expandedEntityCodeUnits > policy.maxTotalEntityCodeUnits)
-      resourceLimit(
-        "maxTotalEntityCodeUnits",
-        policy.maxTotalEntityCodeUnits,
-        counters.expandedEntityCodeUnits,
-      );
+    chargeEntityUse(entity, policy, counters);
     if (insideTag) {
       if (entity.usesExternalEntity)
         xmlError("An external XML entity cannot occur in an attribute", {
@@ -1123,6 +1192,12 @@ const expandDocumentEntities = (
           offset: authoredReferenceOffset,
         });
       }
+      if (!attributeReferencesAreIndependent(entity))
+        xmlError("The XML entity replacement contains a malformed reference", {
+          parserMessage: "Malformed reference",
+          entityName: name,
+          offset: authoredReferenceOffset,
+        });
       replacement = replacement.replaceAll(
         quote,
         quote === '"' ? "&quot;" : "&apos;",
@@ -1156,7 +1231,7 @@ const expandDocumentEntities = (
 export const createXmlEntityPreparation = (
   doctype,
   configuration = {},
-  { precedingBytes = 0, check } = {},
+  { precedingBytes = 0, check, doctypePosition = new XmlPosition() } = {},
 ) => {
   const limits = { ...DEFAULT_LIMITS, ...configuration };
   const policy = xmlProcessingPolicy(configuration);
@@ -1171,14 +1246,52 @@ export const createXmlEntityPreparation = (
   };
   const declarations = new Map();
   if (doctype) {
-    const { head, subset } = internalSubsetBounds(doctype, check);
-    validateDoctypeHead(head, policy);
+    const { headEnd, opening, closing } = internalSubsetBounds(doctype, check);
+    const checkCharacters = (text, start, end, authoredOffset) => {
+      if (authoredOffset === undefined) return;
+      let nextCheck = start;
+      for (let offset = start; offset < end;) {
+        if (offset >= nextCheck) {
+          check?.();
+          nextCheck = offset + 4096;
+        }
+        const code = text.codePointAt(offset);
+        if (!isXmlCharacterCodePoint(code)) {
+          const position =
+            configuration.sourceLocations === false
+              ? undefined
+              : doctypePosition.at(doctype, authoredOffset + offset - start);
+          xmlError(
+            "The XML DOCTYPE contains an invalid XML character",
+            position,
+          );
+        }
+        offset += code > 0xffff ? 2 : 1;
+      }
+    };
+    checkCharacters(doctype, 9, headEnd, 9);
+    validateDoctypeHead(trimDtdSpace(doctype.slice(9, headEnd)), policy);
+    const subset = opening < 0 ? "" : doctype.slice(opening + 1, closing);
+    const checkSubset = (text, start, end, offset) =>
+      checkCharacters(
+        text,
+        start,
+        end,
+        offset === undefined ? undefined : opening + 1 + offset,
+      );
     // Expanded parameter text contains complete declarations, not fragments
     // that may form markup across entity boundaries. Consume each span as it
     // arrives so repeated parameter use never builds an expanded subset.
     const spans = policy.admitsParameterEntities
-      ? parameterDeclarationSpans(subset, limits, policy, counters, check)
-      : [{ text: subset, offset: 0 }];
+      ? parameterDeclarationSpans(
+          subset,
+          limits,
+          policy,
+          counters,
+          check,
+          checkSubset,
+        )
+      : [{ text: subset, offset: 0, authoredOffset: 0 }];
     for (const span of spans)
       parseEntityDeclarations(
         span,
@@ -1187,6 +1300,7 @@ export const createXmlEntityPreparation = (
         counters,
         declarations,
         check,
+        checkSubset,
       );
   }
   const resolveEntity = createEntityResolver(
@@ -1198,6 +1312,27 @@ export const createXmlEntityPreparation = (
   );
   let preparedBytes = precedingBytes;
   const documentPlacement = doctype ? { depth: 0 } : undefined;
+  const prepareContentReference = (name, position) => {
+    const location =
+      configuration.sourceLocations === false ? undefined : position;
+    if (documentPlacement?.depth === 0)
+      xmlError(
+        "An XML entity reference must occur inside the document element",
+        location,
+      );
+    const entity = resolveEntity(
+      name,
+      location?.offset,
+      !policy.resolvesUnusedEntities,
+    );
+    chargeEntityUse(entity, policy, counters);
+    if (!entity.failure && !entity.balancedContent)
+      xmlError("A parsed XML entity must contain balanced content", {
+        ...location,
+        entityName: name,
+      });
+    return entity;
+  };
   // Reader callers may defer a malformed attribute, preserving the prepared
   // document prefix and the bounded start tag for the reader's earlier checks.
   const prepare = (
@@ -1251,7 +1386,7 @@ export const createXmlEntityPreparation = (
   let longestEntityName = 4;
   for (const name of declarations.keys())
     longestEntityName = Math.max(longestEntityName, name.length);
-  return { prepare, longestEntityName };
+  return { prepare, prepareContentReference, longestEntityName };
 };
 
 /** Prepare the authored prefix for reader validation before a known quoted value fault. */
@@ -1289,8 +1424,23 @@ export function prepareMalformedXmlOpen(
 }
 
 export const prepareXml = (text, configuration = {}, options) => {
-  const doctype = findDoctype(text);
-  const { prepare } = createXmlEntityPreparation(doctype?.text, configuration);
+  const doctype = findDoctype(text, (prolog) => {
+    try {
+      // Check the completed prolog before inspecting declaration values.
+      // There is no root to finish until the prepared document is consumed.
+      new XmlEventReader(
+        {},
+        { sourceLocations: configuration.sourceLocations },
+      ).write(prolog);
+    } catch (cause) {
+      if (cause instanceof XmlReadError)
+        throw xmlParseErrorFromReader(cause, configuration.sourceLocations);
+      throw cause;
+    }
+  });
+  const { prepare } = createXmlEntityPreparation(doctype?.text, configuration, {
+    doctypePosition: doctype && new XmlPosition().at(text, doctype.start),
+  });
   if (!doctype) return prepare(text, undefined, options);
   const preservedLines = doctype.text.replace(/[^\r\n]/gu, "");
   return prepare(

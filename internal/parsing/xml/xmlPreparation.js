@@ -11,6 +11,8 @@ import { XmlGeneralEntityTokens } from "./xmlGeneralEntityTokens.js";
 import { xmlProcessingPolicy } from "./xmlProcessingPolicy.js";
 
 const xmlDeclarationStart = /^<\?xml(?:[ \t\r\n]|\?)/u;
+const generalEntity = /^&([^;&<> \t\r\n]+);$/u;
+const entityBoundary = Object.freeze({ kind: "textBoundary" });
 
 /** Incremental XML preparation shared by both syntax drivers. Each iterator
  * yields the verified prefix before reporting a pending XML or decoder error.
@@ -22,6 +24,7 @@ export function createXmlPreparation(
     check,
     resolveUndeclaredReferences = false,
     trackOrigins = false,
+    structuredEntities = true,
     expandedByteMessage = "The expanded XML byte limit was exceeded",
     invalidDoctype = (position) =>
       new XmlReadError(
@@ -45,6 +48,8 @@ export function createXmlPreparation(
   const authored = new XmlChunkTokens({
     ...limits,
     sourceOrigins: trackOrigins,
+    trackDtdOutputFloor: () => hasDoctype,
+    check,
     markupPosition: () => position,
     reportMarkupBoundaries: () => entityText.hasPendingReference(),
     reportMalformedOpen: () => !replacement?.hasPendingMarkup(),
@@ -86,6 +91,29 @@ export function createXmlPreparation(
       yield publish(token, authoredPosition);
   }
 
+  function* readEntity(entity, authoredPosition) {
+    const lexical = new XmlChunkTokens({ ...limits, position });
+    let start = 0;
+    yield entityBoundary;
+    for (let index = 0; index <= entity.breaks.length; index++) {
+      const end = entity.breaks[index] ?? entity.text.length;
+      if (end === start) continue;
+      const text = entity.text.slice(start, end);
+      expandedBytes += utf8LengthAfter(text, lastUnit);
+      checkBytes(expandedBytes);
+      lastUnit = text.charCodeAt(text.length - 1);
+      for (const token of lexical.read(text)) {
+        check?.();
+        yield publish({ ...token, eolNormalized: true }, authoredPosition);
+      }
+      yield entityBoundary;
+      start = end;
+    }
+    if (entity.failure) throw entity.failure;
+    for (const token of lexical.read("", true))
+      yield publish({ ...token, eolNormalized: true }, authoredPosition);
+  }
+
   return function* read(chunk, final = false) {
     const textChunk = typeof chunk === "string" ? chunk : (chunk?.text ?? "");
     for (const token of entityText.read(
@@ -116,6 +144,7 @@ export function createXmlPreparation(
         entities = createXmlEntityPreparation(doctype, configuration, {
           precedingBytes: expandedBytes + text.length,
           check,
+          doctypePosition: position,
         });
         preparedKind = "text";
       } else {
@@ -129,6 +158,16 @@ export function createXmlPreparation(
             position,
           );
         if (kind === "open") beforeRoot = false;
+        if (hasDoctype && structuredEntities && kind === "text") {
+          const name = generalEntity.exec(text)?.[1];
+          if (name && !isBuiltInXmlReference(name)) {
+            yield* readEntity(
+              entities.prepareContentReference(name, position),
+              authoredPosition,
+            );
+            continue;
+          }
+        }
         if (hasDoctype || (resolveUndeclaredReferences && text.includes("&"))) {
           text = entities.prepare(text, position, {
             precedingBytes: expandedBytes,

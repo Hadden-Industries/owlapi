@@ -2,12 +2,14 @@ import { OWL_NAMESPACE, RDF_NAMESPACE } from "../../rdfjs/vocabulary.js";
 import { OWLDocumentFormats } from "../../../formats/owlDocumentFormats.js";
 import { ParserDescriptor } from "../parserRegistry.js";
 import { prepareXml } from "../xml/xmlEntityPolicy.js";
+import { isXmlSpace } from "../xml/xmlDiagnostics.js";
+import { scanDoctypeMarkup } from "../xml/xmlDtdLexical.js";
 
 import { OWLXMLParser } from "./parser.js";
 
 const skipSpace = (text, start) => {
   let offset = start;
-  while (/\s/u.test(text[offset] || "")) {
+  while (isXmlSpace(text.charCodeAt(offset))) {
     offset += 1;
   }
   return offset;
@@ -21,30 +23,6 @@ const skipDelimited = (text, start, open, close) => {
   return end < 0 ? -1 : end + close.length;
 };
 
-const skipDoctype = (text, start) => {
-  let quote;
-  let subsetDepth = 0;
-  for (let offset = start + 9; offset < text.length; offset += 1) {
-    const character = text[offset];
-    if (quote) {
-      if (character === quote) {
-        quote = undefined;
-      }
-      continue;
-    }
-    if (character === '"' || character === "'") {
-      quote = character;
-    } else if (character === "[") {
-      subsetDepth += 1;
-    } else if (character === "]") {
-      subsetDepth = Math.max(0, subsetDepth - 1);
-    } else if (character === ">" && subsetDepth === 0) {
-      return offset + 1;
-    }
-  }
-  return -1;
-};
-
 const findRootStart = (text) => {
   let offset = text.charCodeAt(0) === 0xfeff ? 1 : 0;
   while (offset < text.length) {
@@ -54,7 +32,7 @@ const findRootStart = (text) => {
     } else if (text.startsWith("<!--", offset)) {
       offset = skipDelimited(text, offset, "<!--", "-->");
     } else if (/^<!DOCTYPE\b/iu.test(text.slice(offset))) {
-      offset = skipDoctype(text, offset);
+      offset = scanDoctypeMarkup(text, offset + 9, { subsetDepth: 0 });
     } else {
       return offset;
     }
@@ -131,10 +109,13 @@ export const detectOwlXml = (source, configuration = {}) => {
   }
   let identity = rootIdentity(startTag);
   if (
-    identity?.localName === "Ontology" &&
+    (identity?.localName === "Ontology" || identity?.localName === "RDF") &&
     identity.namespaceURI?.includes("&")
   ) {
-    const preparedText = prepareXml(text, configuration);
+    // Detection needs only this complete start tag. A partially sampled
+    // reference later in the document is not a terminal input error.
+    const rootEnd = offset + startTag.length + 2;
+    const preparedText = prepareXml(text.slice(0, rootEnd), configuration);
     const preparedOffset = findRootStart(preparedText);
     const preparedStartTag = readStartTag(preparedText, preparedOffset);
     identity = preparedStartTag ? rootIdentity(preparedStartTag) : identity;
