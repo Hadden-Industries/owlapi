@@ -78,6 +78,97 @@ test("forwards the maintained subclass's transform callback data", async () => {
   expect(quad?.object?.value).toBe("Catalog");
 });
 
+test("allows a subclass to resolve its defaults before the wrapper is initialized", async () => {
+  const { RdfXmlParser: Stock } = await import("rdfxml-streaming-parser");
+  const defaults = [];
+  class Defaults extends Stock {
+    defaultType = this.valueToUri("book", {
+      baseIRI: "https://default.example/",
+    });
+    constructor(options) {
+      super(options);
+      defaults.push(
+        this.defaultType.value,
+        this.valueToUri("label", { baseIRI: "https://default.example/" }).value,
+      );
+    }
+  }
+  const adapter = new RdfXmlSyntaxAdapter({
+    loadImplementation: () => ({ RdfXmlParser: Defaults }),
+  });
+  await adapter.parse(streamSource(`<r:RDF xmlns:r="${rdf}"/>`, 3));
+  expect(defaults).toEqual([
+    "https://default.example/book",
+    "https://default.example/label",
+  ]);
+});
+
+test("respects a decorator's changed base when calling the bound inherited resolver", async () => {
+  const { RdfXmlParser: Stock } = await import("rdfxml-streaming-parser");
+  class Decorated extends Stock {
+    constructor(options) {
+      super(options);
+      const resolve = this.valueToUri.bind(this);
+      this.valueToUri = (value, frame) => {
+        if (value === "book") frame.baseIRI = "https://subclass.example/";
+        return resolve(value, frame);
+      };
+    }
+  }
+  const text = `<r:RDF xmlns:r="${rdf}" xmlns:ex="urn:example:"><r:Description r:about="urn:catalog"><ex:label xml:base="https://books.example/types/" r:datatype="book">Catalog</ex:label><ex:title xml:base="https://books.example/types/" r:datatype="title">Title</ex:title></r:Description></r:RDF>`;
+  for (const Parser of [Stock, Decorated]) {
+    const adapter = new RdfXmlSyntaxAdapter({
+      loadImplementation: () => ({ RdfXmlParser: Parser }),
+    });
+    for (const source of [
+      new StringDocumentSource(text),
+      streamSource(text, 3),
+    ]) {
+      const quads = [...(await adapter.parse(source))];
+      expect(quads.map((q) => q.object.datatype.value)).toEqual([
+        Parser === Stock
+          ? "https://books.example/types/book"
+          : "https://subclass.example/book",
+        "https://books.example/types/title",
+      ]);
+    }
+  }
+});
+
+test("pairs validated expanded names on regular and self-closing SAX callbacks", async () => {
+  const { RdfXmlParser: Stock } = await import("rdfxml-streaming-parser");
+  const names = [];
+  class Observer extends Stock {
+    opened = [];
+    onTag(tag) {
+      this.opened.push(tag);
+      return super.onTag(tag);
+    }
+    onCloseTag(tag) {
+      const opening = this.opened.pop();
+      if (tag.name.startsWith("ex:"))
+        names.push([opening.uri, tag.uri, tag === opening]);
+      return super.onCloseTag(tag);
+    }
+  }
+  const namespace = "urn:example:\u00a0";
+  const text = `<r:RDF xmlns:r="${rdf}" xmlns:ex="${namespace}"><r:Description r:about="urn:catalog"><ex:label>Catalog</ex:label><ex:title/></r:Description></r:RDF>`;
+  const adapter = new RdfXmlSyntaxAdapter({
+    loadImplementation: () => ({ RdfXmlParser: Observer }),
+  });
+  for (const source of [
+    new StringDocumentSource(text),
+    streamSource(text, 1),
+  ]) {
+    names.length = 0;
+    await adapter.parse(source);
+    expect(names).toEqual([
+      [namespace, namespace, true],
+      [namespace, namespace, true],
+    ]);
+  }
+});
+
 test("resolves once through an inherited bound RDF/XML resolver and preserves a custom resolver", async () => {
   const { RdfXmlParser: Stock } = await import("rdfxml-streaming-parser");
   class BoundResolution extends Stock {
@@ -87,6 +178,7 @@ test("resolves once through an inherited bound RDF/XML resolver and preserves a 
     }
   }
   class CustomResolution extends BoundResolution {
+    static RDF = Stock.RDF;
     valueToUri(value, frame) {
       return value === "..//books"
         ? this.uriToNamedNode("urn:types:books")

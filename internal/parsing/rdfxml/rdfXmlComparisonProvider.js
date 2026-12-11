@@ -36,9 +36,12 @@ export function stockComparisonParser(Parser) {
     !callbacks.every((name) => typeof Parser.prototype[name] === "function")
   )
     return undefined;
-  let stock = Parser;
-  while (!Object.hasOwn(stock, "RDF")) stock = Object.getPrototypeOf(stock);
-  const originalResolution = stock.prototype.valueToUri;
+  // The maintained parser introduces valueToUri above Transform. A subclass
+  // can re-export the same RDF namespace while providing its own resolver.
+  let stock = Parser.prototype;
+  while (typeof Object.getPrototypeOf(stock)?.valueToUri === "function")
+    stock = Object.getPrototypeOf(stock);
+  const originalResolution = stock.valueToUri;
 
   let first;
   let last;
@@ -46,6 +49,7 @@ export function stockComparisonParser(Parser) {
     #events;
     #index;
     #open;
+    #validatedTags;
     #canonical;
     #datatype;
 
@@ -114,6 +118,8 @@ export function stockComparisonParser(Parser) {
 
     valueToUri(value, frame) {
       const resolve = super.valueToUri;
+      // The provider can dispatch here from a field initializer in super().
+      if (!(#datatype in this)) return resolve.call(this, value, frame);
       const datatype = this.#datatype;
       // A constructor may bind the inherited method. This prototype hook is
       // still inside that binding and identifies the stock resolver by identity.
@@ -122,6 +128,7 @@ export function stockComparisonParser(Parser) {
         datatype?.resolving &&
         datatype.frame === frame &&
         datatype.value === value &&
+        frame.baseIRI === (datatype.base ?? "") &&
         datatype.iri !== undefined
       )
         return this.uriToNamedNode(datatype.iri);
@@ -161,9 +168,14 @@ export function stockComparisonParser(Parser) {
       try {
         if (event.frame && event.frame.name !== tag.name)
           throw new TypeError("RDF/XML comparison opening element changed");
-        return super.onTag(
-          event.frame ? withValidatedNames(tag, event.frame) : tag,
-        );
+        const opening = event.frame
+          ? withValidatedNames(tag, event.frame)
+          : tag;
+        // Saxes returns the same tag on close, including self-closing tags.
+        // Keep only corrected openings for the lifetime of those elements.
+        if (opening !== tag)
+          (this.#validatedTags ??= new WeakMap()).set(tag, opening);
+        return super.onTag(opening);
       } finally {
         this.#open = undefined;
       }
@@ -211,8 +223,9 @@ export function stockComparisonParser(Parser) {
     onCloseTag(tag) {
       this.#canonical = this.#take("close").canonical;
       try {
-        return super.onCloseTag(tag);
+        return super.onCloseTag(this.#validatedTags?.get(tag) ?? tag);
       } finally {
+        this.#validatedTags?.delete(tag);
         this.#canonical = undefined;
       }
     }
