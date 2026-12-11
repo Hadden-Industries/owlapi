@@ -10,7 +10,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { installResolutionFixture } from "../scripts/fixtures/npm-consumer-resolution.mjs";
-import { captureResolutionEvidence } from "../scripts/release-consumer-evidence.mjs";
+import {
+  captureResolutionEvidence,
+  verifyTestedConsumerResolution,
+} from "../scripts/release-consumer-evidence.mjs";
 import { PACKAGE_NAME, PACKAGE_VERSION } from "../scripts/package-identity.mjs";
 import {
   BROWSER_PREPARATION_NAME,
@@ -107,6 +110,18 @@ it("reports scoped browser resolutions and rejects a replaced sibling without a 
       npmCli,
       dependencyName: "owlapi",
     });
+    const recordedNode =
+      process.versions.node === "26.14.0" ? "26.15.0" : "26.14.0";
+    evidence.resolution.platform.node = recordedNode;
+    // The production gate still binds the exact runtime. Only a separate
+    // measurement may compare the same graph across Node releases.
+    await expect(
+      verifyTestedConsumerResolution(
+        bundler,
+        { tarball, npmCli, dependencyName: "owlapi" },
+        evidence.resolution,
+      ),
+    ).rejects.toThrow("Installed consumer changed");
     const generated = {
       imports: { owlapi: "./package/owlapi/index.js" },
       scopes: {
@@ -166,6 +181,22 @@ it("reports scoped browser resolutions and rejects a replaced sibling without a 
         ),
       );
     const result = measure().baseline;
+    expect(result.preparationRuntime).toEqual({
+      node: recordedNode,
+      npm: evidence.resolution.npm,
+    });
+    expect(result.measurementRuntime).toEqual({
+      node: process.versions.node,
+      npm: evidence.resolution.npm,
+    });
+    const manifest = join(root, BROWSER_PREPARATION_NAME);
+    const retained = readFileSync(manifest, "utf8");
+    const otherHost = JSON.parse(retained);
+    otherHost.npmAttributions.observations.fixture.resolution.platform.cpu =
+      process.arch === "x64" ? "arm64" : "x64";
+    writeFileSync(manifest, JSON.stringify(otherHost));
+    expect(measure).toThrow("Installed consumer changed");
+    writeFileSync(manifest, retained);
     const sibling = join(bundler, "node_modules/reader/package.json");
     const original = JSON.parse(readFileSync(sibling, "utf8"));
     writeFileSync(
@@ -180,4 +211,4 @@ it("reports scoped browser resolutions and rejects a replaced sibling without a 
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-}, 30000);
+}, 60000);
