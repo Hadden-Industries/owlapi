@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { reviewFactsDigest } from "../scripts/review-facts.mjs";
 import { refreshReviewFacts } from "./refresh-review-facts.mjs";
 
 const records = [
@@ -57,4 +58,43 @@ test("check mode rejects a stale stored inventory binding without silently repai
   expect(document.externalDependencies.inventoryFactsSha256).toBe(
     thirdPartyDigest,
   );
+});
+
+test("a changed package scope invalidates the review even when the material inventory is unchanged", () => {
+  const document = read("./provenance/rights-inventory.json");
+  Object.assign(document.review, {
+    status: "REVIEWED",
+    reviewer: "Synthetic reviewer",
+    reviewedOn: "2026-10-12",
+  });
+  const previous = structuredClone(document);
+  const scopeAuthority = {
+    ...document.package.scopeAuthority,
+    sourceManifestSha256: "1".repeat(64),
+  };
+  expect(() =>
+    refreshReviewFacts("rights", document, {
+      thirdPartyDigest,
+      scopeAuthority,
+    }),
+  ).toThrow("package source scope is stale");
+  expect(document).toEqual(previous);
+
+  refreshReviewFacts("rights", document, {
+    write: true,
+    thirdPartyDigest,
+    scopeAuthority,
+  });
+  expect(document.package.scopeAuthority).toEqual(scopeAuthority);
+  expect(document.review).toMatchObject({
+    status: "PENDING_HUMAN_REVIEW",
+    reviewer: null,
+    reviewedOn: null,
+    factsSha256: reviewFactsDigest("rights", document),
+  });
+  expect(document.review.factsSha256).not.toBe(previous.review.factsSha256);
+
+  const refreshed = structuredClone(document);
+  refreshReviewFacts("rights", document, { thirdPartyDigest, scopeAuthority });
+  expect(document).toEqual(refreshed);
 });
