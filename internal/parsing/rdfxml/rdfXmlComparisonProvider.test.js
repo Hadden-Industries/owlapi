@@ -189,6 +189,62 @@ test("keeps a getter-bound comparison resolver on validated datatype input", asy
   }
 });
 
+test("keeps validated SAX events and lexical arguments for accessor-backed comparison methods", async () => {
+  const { RdfXmlParser: Stock } = await import("rdfxml-streaming-parser");
+  class GetterBound extends Stock {
+    bound = super.valueToUri.bind(this);
+    get valueToUri() {
+      return this.bound;
+    }
+  }
+  class Getter extends Stock {
+    get valueToUri() {
+      return super.valueToUri;
+    }
+  }
+  class Custom extends Stock {
+    get valueToUri() {
+      return (value, frame) =>
+        value === "book" && frame.baseIRI === "https://example.org/types/"
+          ? this.uriToNamedNode("urn:types:custom")
+          : super.valueToUri(value, frame);
+    }
+  }
+  const doc = (body) =>
+    `<r:RDF xmlns:r="${rdf}" xmlns:ex="urn:example:\u00a0"><r:Description r:about="urn:catalog">${body}</r:Description></r:RDF>`;
+  const text = doc(
+    '<ex:label>A<![CDATA[B]]>C</ex:label><ex:title xml:base="example:/catalog/index" r:datatype="..//books">Book</ex:title><ex:value xml:base="https://example.org/types/" r:datatype="book">Entry</ex:value><ex:xml r:parseType="Literal"><b z="two" a="one"/></ex:xml>',
+  );
+  const bad = doc(
+    '<ex:label xml:base="https://example.org/types/" ex:other="value" r:datatype="entry">Catalog</ex:label>',
+  );
+  for (const Parser of [GetterBound, Getter, Custom]) {
+    const adapter = new RdfXmlSyntaxAdapter({
+      loadImplementation: () => ({ RdfXmlParser: Parser }),
+    });
+    for (const input of [
+      new StringDocumentSource(text),
+      streamSource(text, 3),
+    ]) {
+      const [a, b, c, d] = await adapter.parse(input);
+      expect(a.predicate.value).toBe("urn:example:\u00a0label");
+      expect(a.object.value).toBe("ABC");
+      expect(b.object.datatype.value).toBe("example:/.//books");
+      expect(c.object.datatype.value).toBe(
+        Parser === Custom
+          ? "urn:types:custom"
+          : "https://example.org/types/book",
+      );
+      expect(d.object.value).toBe('<b a="one" z="two"></b>');
+    }
+    await expect(
+      adapter.parse(streamSource(bad, 3), { sourceLocations: true }),
+    ).rejects.toMatchObject({
+      parserMessage: expect.stringContaining("rdf:datatype (entry)"),
+    });
+  }
+});
+
 test("resolves once through an inherited bound RDF/XML resolver and preserves a custom resolver", async () => {
   const { RdfXmlParser: Stock } = await import("rdfxml-streaming-parser");
   class BoundResolution extends Stock {

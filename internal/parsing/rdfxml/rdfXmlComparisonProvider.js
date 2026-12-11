@@ -74,16 +74,16 @@ export function stockComparisonParser(Parser) {
   // Inspect the method definitions without invoking a lazy accessor on
   // a prototype that does not own the instance's private state.
   let originalResolution;
+  let accessor = false;
   for (
     let prototype = Parser.prototype;
     prototype;
     prototype = Object.getPrototypeOf(prototype)
   ) {
     const method = Object.getOwnPropertyDescriptor(prototype, "valueToUri");
-    // A visible accessor can bind directly to the provider and bypass the
-    // hook. Keep its input on the generic, already-resolved datatype path.
-    if (!originalResolution && method && typeof method.value !== "function")
-      return undefined;
+    // A visible getter can bind directly to the provider. Keep all SAX
+    // callbacks installed even when that binding hides the method identity.
+    if (!originalResolution && method?.get) accessor = true;
     if (typeof method?.value === "function") originalResolution = method.value;
   }
   if (!originalResolution) return undefined;
@@ -169,7 +169,7 @@ export function stockComparisonParser(Parser) {
       // A constructor may bind the inherited method. This prototype hook is
       // still inside that binding and identifies the stock resolver by identity.
       if (
-        resolve === originalResolution &&
+        (resolve === originalResolution || accessor) &&
         datatype?.resolving &&
         datatype.frame === frame &&
         datatype.value === value
@@ -178,7 +178,22 @@ export function stockComparisonParser(Parser) {
           frame.baseIRI === (datatype.base ?? "")
             ? datatype.iri
             : resolveIriReference(value, frame.baseIRI);
-        if (iri !== undefined) return this.uriToNamedNode(iri);
+        if (iri !== undefined) {
+          if (resolve === originalResolution) return this.uriToNamedNode(iri);
+          // The getter may implement a custom mapping. Invoke it once with
+          // the authored value and the property base. Correct only the
+          // provider's own legacy spelling, without constructing another term.
+          const selected = resolve.call(this, value, frame);
+          if (selected?.value === iri) return selected;
+          const legacy = originalResolution.call(
+            { uriToNamedNode: (spelling) => spelling },
+            value,
+            frame,
+          );
+          return selected?.value === legacy
+            ? this.uriToNamedNode(iri)
+            : selected;
+        }
       }
       return resolve.call(this, value, frame);
     }
