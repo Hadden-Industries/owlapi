@@ -2029,7 +2029,7 @@ class RdfGraphInterpreter {
     if (genericProperties?.size) {
       const evidence = this.#propertyEvidenceIndex();
       for (const iri of genericProperties) {
-        const role = evidence.get(iri);
+        const role = evidence.NamedNode.get(iri);
         if (
           this.#objectPropertyIris.has(iri) ||
           this.#dataPropertyIris.has(iri) ||
@@ -2319,7 +2319,7 @@ class RdfGraphInterpreter {
       }
       const category = this.#categoryFromRanges(iri, index);
       if (!category) {
-        const evidence = index.get(iri);
+        const evidence = index.NamedNode.get(iri);
         if (
           recoversRdfPropertyRolesWithoutDeclarations &&
           !malformedPropertyType &&
@@ -6251,11 +6251,11 @@ class RdfGraphInterpreter {
   #categoryFromEvidence(iri, categories, declaredCategories) {
     const permitted = new Set(categories);
     const index = this.#propertyEvidenceIndex();
-    const evidence = index.get(iri);
+    const evidence = index.NamedNode.get(iri);
 
     // 1. `rdfs:range` decides, and outranks a characteristic that disagrees.
-    for (const rangeIri of evidence?.ranges ?? []) {
-      const category = this.#categoryForRange(rangeIri, index);
+    for (const range of evidence?.ranges ?? []) {
+      const category = this.#categoryForRange(range, index);
       if (category && permitted.has(category)) {
         return { category, evidence: "range" };
       }
@@ -6269,19 +6269,27 @@ class RdfGraphInterpreter {
     // 3. Bounded propagation to a property declared in exactly one category.
     //    Breadth-first over two relations with a visited set, so a cyclic
     //    hierarchy terminates and no entailment closure is attempted.
-    const visited = new Set([iri]);
-    const pending = [...(evidence?.related ?? [])];
-    while (pending.length > 0) {
-      const candidate = pending.shift();
-      if (visited.has(candidate)) {
-        continue;
+    const visited = { NamedNode: new Set([iri]), BlankNode: new Set() };
+    const pending = [];
+    const enqueue = (related) => {
+      for (const term of related ?? []) {
+        const seen = visited[term.termType];
+        if (seen.has(term.value)) continue;
+        seen.add(term.value);
+        pending.push(term);
       }
-      visited.add(candidate);
-      const declared = declaredCategories.get(candidate);
+    };
+    enqueue(evidence?.related);
+    for (let cursor = 0; cursor < pending.length; cursor++) {
+      const { termType, value } = pending[cursor];
+      // Only a named property can supply a declaration. Blank expressions
+      // connect two relations without aliasing a named IRI of the same value.
+      const declared =
+        termType === "NamedNode" ? declaredCategories.get(value) : undefined;
       if (declared?.length === 1 && permitted.has(declared[0])) {
         return { category: declared[0], evidence: "inferred" };
       }
-      pending.push(...(index.get(candidate)?.related ?? []));
+      enqueue(index[termType].get(value)?.related);
     }
 
     return undefined;
@@ -6293,11 +6301,18 @@ class RdfGraphInterpreter {
   // local class declaration. `doap:blog` ranges over `rdfs:Resource` and
   // `sioct:Weblog`, neither declared in that document, and is an object property
   // all the same.
-  #categoryForRange(rangeIri, index) {
+  #categoryForRange(range, index) {
+    if (range.termType === "BlankNode") {
+      const data = this.#isDataRangeTerm(range);
+      const object = this.#isKnownClassExpressionTerm(range);
+      if (data === object) return undefined;
+      return data ? "data" : "object";
+    }
+    const rangeIri = range.value;
     if (
       rangeIri === RDFS_VOCABULARY.Literal ||
       rangeIri.startsWith(XSD_NAMESPACE) ||
-      index.get(rangeIri)?.isDatatype
+      index.NamedNode.get(rangeIri)?.isDatatype
     ) {
       return "data";
     }
@@ -6310,8 +6325,8 @@ class RdfGraphInterpreter {
   // belong to a data property, so its presence decides; otherwise any range at
   // all implies an object property. No range means no evidence.
   #categoryFromRanges(iri, index) {
-    const categories = (index.get(iri)?.ranges ?? []).map((rangeIri) =>
-      this.#categoryForRange(rangeIri, index),
+    const categories = (index.NamedNode.get(iri)?.ranges ?? []).map((range) =>
+      this.#categoryForRange(range, index),
     );
     if (categories.includes("data")) {
       return "data";
@@ -6323,9 +6338,10 @@ class RdfGraphInterpreter {
     if (this.#propertyEvidence.index) {
       return this.#propertyEvidence.index;
     }
-    const index = new Map();
-    const entryFor = (key) => {
-      let entry = index.get(key);
+    const index = { NamedNode: new Map(), BlankNode: new Map() };
+    const entryFor = ({ termType, value }) => {
+      const entries = index[termType];
+      let entry = entries.get(value);
       if (!entry) {
         entry = {
           isClass: false,
@@ -6334,7 +6350,7 @@ class RdfGraphInterpreter {
           ranges: [],
           related: [],
         };
-        index.set(key, entry);
+        entries.set(value, entry);
       }
       return entry;
     };
@@ -6353,31 +6369,40 @@ class RdfGraphInterpreter {
       typeValues: RANGE_AND_CHARACTERISTIC_TYPE_VALUES,
       replay: true,
     })) {
-      if (object.termType !== "NamedNode") continue;
-      if (predicate.value === OWL_VOCABULARY.onProperty) {
-        entryFor(object.value).usedAsRestrictionProperty = true;
-        continue;
-      }
-      if (subject.termType !== "NamedNode") continue;
       switch (predicate.value) {
+        case OWL_VOCABULARY.onProperty:
+          if (object.termType === "NamedNode")
+            entryFor(object).usedAsRestrictionProperty = true;
+          break;
         case RDFS_VOCABULARY.range:
-          entryFor(subject.value).ranges.push(object.value);
+          if (
+            subject.termType === "NamedNode" &&
+            SUBJECT_TERM_TYPES.has(object.termType)
+          )
+            entryFor(subject).ranges.push(object);
           break;
         case RDFS_VOCABULARY.subPropertyOf:
         case OWL_VOCABULARY.equivalentProperty:
-          entryFor(subject.value).related.push(object.value);
-          entryFor(object.value).related.push(subject.value);
+          if (SUBJECT_TERM_TYPES.has(object.termType)) {
+            entryFor(subject).related.push(object);
+            entryFor(object).related.push(subject);
+          }
           break;
         case RDF_VOCABULARY.type:
+          if (
+            subject.termType !== "NamedNode" ||
+            object.termType !== "NamedNode"
+          )
+            break;
           if (OBJECT_ONLY_CHARACTERISTICS.has(object.value))
-            entryFor(subject.value).objectOnlyCharacteristic = true;
+            entryFor(subject).objectOnlyCharacteristic = true;
           else if (
             object.value === OWL_VOCABULARY.Class ||
             object.value === RDFS_VOCABULARY.Class
           )
-            entryFor(subject.value).isClass = true;
+            entryFor(subject).isClass = true;
           else if (object.value === RDFS_VOCABULARY.Datatype)
-            entryFor(subject.value).isDatatype = true;
+            entryFor(subject).isDatatype = true;
           break;
         default:
           break;
@@ -6393,12 +6418,12 @@ class RdfGraphInterpreter {
         subject.termType === "NamedNode" &&
         SUBJECT_TERM_TYPES.has(object.termType)
       )
-        entryFor(subject.value).objectOnlyCharacteristic = true;
+        entryFor(subject).objectOnlyCharacteristic = true;
       if (
         object.termType === "NamedNode" &&
         SUBJECT_TERM_TYPES.has(subject.termType)
       )
-        entryFor(object.value).objectOnlyCharacteristic = true;
+        entryFor(object).objectOnlyCharacteristic = true;
     }
 
     this.#propertyEvidence.index = index;

@@ -2,6 +2,7 @@ import { OWLManager } from "../../apibinding/index.js";
 import { OWLDocumentFormats } from "../../formats/index.js";
 import { StringDocumentSource, StringDocumentTarget } from "../../io/index.js";
 import {
+  IRI,
   OWLDataFactory,
   OWLObjectKind,
   OWLOntologyLoaderConfiguration,
@@ -38,6 +39,72 @@ const expectAxiomCount = (ontology, kind, size = 1) =>
   expect(ontology.getAxiomsByType(kind)).toHaveProperty("size", size);
 
 describe("RdfToOwlTranslator axiom reconstruction", () => {
+  it("uses an anonymous class range to type a generic RDF property", async () => {
+    const manager = OWLManager.createOWLOntologyManager();
+    const ontology = await manager.loadOntologyFromOntologyDocument(
+      new StringDocumentSource(
+        `
+        @prefix : <${EX}> .
+        @prefix rdf: <${RDF}> .
+        @prefix rdfs: <${RDFS}> .
+        @prefix owl: <${OWL}> .
+        :p a rdf:Property; rdfs:range [ a owl:Class; owl:oneOf (:a :b) ] .
+      `,
+        { format: "turtle" },
+      ),
+      { parsingMode: "compatible" },
+    );
+    const factory = manager.getOWLDataFactory();
+    const property = factory.getOWLObjectProperty(IRI.create(`${EX}p`));
+    const individuals = ["a", "b"].map((name) =>
+      factory.getOWLNamedIndividual(IRI.create(`${EX}${name}`)),
+    );
+    expect(
+      ontology.containsAxiom(factory.getOWLDeclarationAxiom(property)),
+    ).toBe(true);
+    expect(
+      ontology.containsAxiom(
+        factory.getOWLObjectPropertyRangeAxiom(
+          property,
+          factory.getOWLObjectOneOf(individuals),
+        ),
+      ),
+    ).toBe(true);
+  });
+
+  it.each(["normative-v1", "java-owlapi-5.5.1"])(
+    "%s follows a blank inverse when recovering punned subproperty evidence",
+    async (behaviorProfileId) => {
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId,
+      });
+      const ontology = await manager.loadOntologyFromOntologyDocument(
+        new StringDocumentSource(
+          `
+          @prefix : <${EX}> .
+          @prefix rdfs: <${RDFS}> .
+          @prefix owl: <${OWL}> .
+          :p a owl:DatatypeProperty, owl:ObjectProperty; rdfs:subPropertyOf _:inv .
+          _:inv owl:inverseOf :other; rdfs:subPropertyOf :o .
+          :o a owl:ObjectProperty .
+        `,
+          { format: "turtle" },
+        ),
+        { parsingMode: "compatible" },
+      );
+      const factory = manager.getOWLDataFactory();
+      const property = (name) =>
+        factory.getOWLObjectProperty(IRI.create(`${EX}${name}`));
+      const inverse = factory.getOWLObjectInverseOf(property("other"));
+      for (const expected of [
+        factory.getOWLSubObjectPropertyOfAxiom(property("p"), inverse),
+        factory.getOWLSubObjectPropertyOfAxiom(inverse, property("o")),
+      ])
+        expect(ontology.containsAxiom(expected)).toBe(true);
+      expectAxiomCount(ontology, OWLObjectKind.SUB_OBJECT_PROPERTY_AXIOM, 2);
+    },
+  );
+
   it.each([undefined, "urn:catalog"])(
     "prefers the named ontology header over the same blank label with document IRI %s",
     async (documentIRI) => {
