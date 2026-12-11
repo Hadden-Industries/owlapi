@@ -192,6 +192,75 @@ async function* javaRdfXmlGraphs(text) {
     yield [...(await new RdfXmlSyntaxAdapter().parse(source, javaRdfXml))];
 }
 
+test.each(["strict", "compatible", "preserve"])(
+  "refuses an unrelated reserved XML document root in %s mode",
+  async (parsingMode) => {
+    const text = "<XMLCatalog><item/></XMLCatalog>";
+    for (const input of [
+      new StringDocumentSource(text),
+      streamSource(text, 7),
+    ]) {
+      await expect(
+        OWLManager.createOWLOntologyManager().loadOntologyFromOntologyDocument(
+          input,
+          { parsingMode },
+        ),
+      ).rejects.toMatchObject({ code: "OWL_SYNTAX_ERROR" });
+    }
+  },
+);
+
+test.each(["Collection", "Resource"])(
+  "rejects Java property text when parseType %s overrides a target",
+  async (parseType) => {
+    const text = xmlWithCatalog(
+      catalogBook(
+        `<ex:p rdf:parseType="${parseType}" rdf:nodeID="entry">Title</ex:p>`,
+      ),
+    );
+    for (const input of [new StringDocumentSource(text), streamSource(text, 7)])
+      await expect(
+        new RdfXmlSyntaxAdapter().parse(input, javaRdfXml),
+      ).rejects.toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+      });
+  },
+);
+
+test("keeps typed Java XMLLiteral markup and the text-only lexical form", async () => {
+  const attr = `rdf:datatype="${rdf}XMLLiteral"`;
+  const text = xmlWithCatalog(
+    catalogBook(
+      `<ex:p ${attr}>A &amp; B<ex:b/>C</ex:p><ex:q ${attr}>&lt;ex:b/&gt;</ex:q>`,
+    ),
+  );
+  for await (const graph of javaRdfXmlGraphs(text)) {
+    expect(
+      graph.map(({ object }) => [object.datatype.value, object.value]),
+    ).toEqual([
+      [rdf + "XMLLiteral", 'A &amp; B<ex:b xmlns:ex="urn:catalog:"></ex:b>C'],
+      [rdf + "XMLLiteral", "<ex:b/>"],
+    ]);
+  }
+});
+
+test("automatic RDF/XML detection defers a root entity fault to the full input position", async () => {
+  const text = `\n\n<!DOCTYPE rdf:RDF []>\n<rdf:RDF xmlns:rdf="${rdf}" xml:base="urn:x&"/>`;
+  for (const input of [new StringDocumentSource(text), streamSource(text, 5)]) {
+    for (const format of [undefined, "rdfxml"]) {
+      await expect(
+        OWLManager.createOWLOntologyManager().loadOntologyFromOntologyDocument(
+          input,
+          { format },
+        ),
+      ).rejects.toMatchObject({
+        line: 4,
+        offset: text.indexOf("&") - "<!DOCTYPE rdf:RDF []>".length,
+      });
+    }
+  }
+});
+
 test("Java RDF/XML keeps ordinary unqualified node attributes and ignores qualified resource", async () => {
   const text = xmlWithCatalog(
     catalogBook(

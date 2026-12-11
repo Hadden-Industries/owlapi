@@ -598,7 +598,19 @@ export class RdfXmlParser {
       return;
     }
     let parent = this.#stack.at(-1);
+    // Text-only explicit XMLLiteral values retain their decoded spelling.
+    // A real child element selects Java's markup production.
+    if (parent?.javaXmlLiteral) {
+      const tree = new XmlTreeBuilder();
+      if (parent.text) tree.text(parent.text);
+      parent.text = undefined;
+      tree.open(element);
+      this.#literal = { depth: 1, tree };
+      return;
+    }
     if (!parent) {
+      if (!this.#usesJavaBehavior && reservedXmlName(element))
+        throw this.#error(`Illegal RDF/XML document element: ${element.name}`);
       this.#onRoot?.(element);
       if (this.destroyed) throw new Stop();
       if (element.uri !== RDF || element.local !== "RDF") {
@@ -975,6 +987,7 @@ export class RdfXmlParser {
       frame.subject = nested;
       frame.predicate = undefined;
       frame.nodeChildren = false;
+      frame.javaNode = this.#usesJavaBehavior;
       return;
     }
     if (parseType === "Collection") {
@@ -985,6 +998,7 @@ export class RdfXmlParser {
       this.#literal = { depth: 0, tree: new XmlTreeBuilder() };
       return;
     }
+    if (javaXmlLiteral) frame.javaXmlLiteral = true;
     frame.emptyProperty = attributed || objectValue !== null;
     if (objectValue !== null) {
       const parentSubject = frame.subject;
@@ -1022,6 +1036,7 @@ export class RdfXmlParser {
       if (
         (!this.#usesJavaBehavior ||
           frame.javaNode ||
+          frame.collection ||
           frame.lastResourceChild) &&
         NON_XML_WHITESPACE.test(value)
       )

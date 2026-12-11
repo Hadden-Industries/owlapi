@@ -1,5 +1,6 @@
 import { OWL_NAMESPACE, RDF_NAMESPACE } from "../../rdfjs/vocabulary.js";
 import { OWLDocumentFormats } from "../../../formats/owlDocumentFormats.js";
+import { XmlParseError } from "../../../io/errors.js";
 import { ParserDescriptor } from "../parserRegistry.js";
 import { prepareXml } from "../xml/xmlEntityPolicy.js";
 import { isXmlSpace, XmlReadError } from "../xml/xmlDiagnostics.js";
@@ -73,15 +74,16 @@ const rootIdentity = (text, offset, startTag, configuration) => {
       root = frame;
     },
   });
-  const input =
-    startTag.includes("&") && text.slice(0, offset).includes("<!DOCTYPE")
-      ? prepareXml(text.slice(0, offset + startTag.length), configuration)
-      : startTag;
   try {
+    const input =
+      startTag.includes("&") && text.slice(0, offset).includes("<!DOCTYPE")
+        ? prepareXml(text.slice(0, offset + startTag.length), configuration)
+        : startTag;
     reader.write(input);
   } catch (error) {
     // Other syntaxes can start with '<'. Leave errors to the selected parser.
-    if (!(error instanceof XmlReadError)) throw error;
+    if (!(error instanceof XmlReadError || error instanceof XmlParseError))
+      throw error;
     return undefined;
   }
   return root;
