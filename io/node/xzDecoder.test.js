@@ -113,15 +113,25 @@ test("classifies contradictory XZ sizes before applying an overlapping decoded-b
   const uncompressed = jest.spyOn(Lzma2Decoder.prototype, "uncompressed");
   const compressed = jest.spyOn(Lzma2Decoder.prototype, "lzma");
   try {
-    const decoder = new XzDecoder({ maxOutputBytes: 16 });
-    const headerAndUnitSizes = bytes.subarray(0, crcOffset + 4 + 3);
-    expect(() => [...decoder.write(headerAndUnitSizes)]).toThrow(
+    const firstUnitHeaderEnd = crcOffset + 4 + 3;
+    const firstUnitEnd = firstUnitHeaderEnd + fixture(name).length;
+    for (const end of [firstUnitHeaderEnd, firstUnitEnd]) {
+      const decoder = new XzDecoder({ maxOutputBytes: 16 });
+      expect(() => [...decoder.write(bytes.subarray(0, end))]).toThrow(
+        expect.objectContaining({
+          code: "DOCUMENT_LOAD_FAILED",
+          phase: "content-decoding",
+          message: expect.stringMatching(
+            /a block is longer than its header says/u,
+          ),
+        }),
+      );
+    }
+    const valid = new XzDecoder({ maxOutputBytes: 16 });
+    expect(() => [...valid.write(xz(name).subarray(0, firstUnitEnd))]).toThrow(
       expect.objectContaining({
-        code: "DOCUMENT_LOAD_FAILED",
-        phase: "content-decoding",
-        message: expect.stringMatching(
-          /a block is longer than its header says/u,
-        ),
+        code: "RESOURCE_LIMIT_EXCEEDED",
+        observed: fixture(name).length,
       }),
     );
     expect(uncompressed).not.toHaveBeenCalled();

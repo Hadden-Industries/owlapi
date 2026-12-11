@@ -127,6 +127,17 @@ beforeAll(async () => {
       response.end(
         (path === "/gzip" ? gzipSync : deflateRawSync)(Buffer.from("ok")),
       );
+    } else if (
+      path === "/layered/ordered.gz" ||
+      path === "/layered/reversed.gz"
+    ) {
+      response.setHeader("Content-Encoding", "deflate");
+      const text = Buffer.from("Ontology()");
+      response.end(
+        path === "/layered/ordered.gz"
+          ? deflateRawSync(gzipSync(text))
+          : gzipSync(deflateRawSync(text)),
+      );
     } else if (path.startsWith("/case-coding/")) {
       response.setHeader(
         "Content-Encoding",
@@ -684,6 +695,22 @@ test.each(["normative-v1", "java-owlapi-5.5.1"])(
           : "Ontology()";
       expect(source.getText()).toBe(expected);
     }
+  },
+);
+
+test.each(["normative-v1", "java-owlapi-5.5.1"])(
+  "%s decodes raw HTTP DEFLATE before the gzip filename layer",
+  async (behaviorProfileId) => {
+    const loader = new NodeDocumentLoader({ authorize: () => true });
+    const config = new OWLOntologyLoaderConfiguration({ behaviorProfileId });
+    const ordered = await loader.load(
+      IRI.create(base + "/layered/ordered.gz"),
+      { config },
+    );
+    expect(ordered.getText()).toBe("Ontology()");
+    await expect(
+      loader.load(IRI.create(base + "/layered/reversed.gz"), { config }),
+    ).rejects.toMatchObject({ code: "Z_DATA_ERROR" });
   },
 );
 

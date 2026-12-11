@@ -6,6 +6,10 @@ import { readDecodedDocumentBytes } from "./documentBytes.js";
 import { Lzma2Decoder } from "./lzma2Decoder.js";
 
 const document = Buffer.from("Ontology()");
+const wideZip =
+  "UEsDBC0ACAAIAAAAIVAAAAAA//////////8MABQAb250b2xvZ3kub2ZuAQAQAAAAAAAAAAAAAAAAAAAAAADzzyvJz8lPr9TQBABQSwcIFUgUywwAAAAAAAAACgAAAAAAAABQSwECLQAtAAgACAAAACFQFUgUywwAAAAKAAAADAAAAAAAAAAAAAAAgAEAAAAAb250b2xvZ3kub2ZuUEsFBgAAAAABAAEAOgAAAGIAAAAAAA==";
+const ordinaryZip =
+  "UEsDBBQACAAIAAAAIVAAAAAA//////////8MAAAAb250b2xvZ3kub2Zu888ryc/JT6/U0AQAUEsHCBVIFMsMAAAACgAAAFBLAQIUABQACAAIAAAAIVAVSBTLDAAAAAoAAAAMAAAAAAAAAAAAAACAAQAAAABvbnRvbG9neS5vZm5QSwUGAAAAAAEAAQA6AAAARgAAAAAA";
 const decodeLayers = (response, encoding, maxInputBytes) =>
   readDecodedDocumentBytes(Readable.from([response]), {
     encoding,
@@ -35,10 +39,7 @@ test("matches a mixed-case HTTP content coding before the filename layer", async
 test("reads a small ZIP64 member with a declared ZIP64 data descriptor", async () => {
   // CPython 3.15.2 zipfile, force_zip64=True, writing DEFLATE to an
   // unseekable destination. The standard zipfile reader verifies the member.
-  const zip = Buffer.from(
-    "UEsDBC0ACAAIAAAAIVAAAAAA//////////8MABQAb250b2xvZ3kub2ZuAQAQAAAAAAAAAAAAAAAAAAAAAADzzyvJz8lPr9TQBABQSwcIFUgUywwAAAAAAAAACgAAAAAAAABQSwECLQAtAAgACAAAACFQFUgUywwAAAAKAAAADAAAAAAAAAAAAAAAgAEAAAAAb250b2xvZ3kub2ZuUEsFBgAAAAABAAEAOgAAAGIAAAAAAA==",
-    "base64",
-  );
+  const zip = Buffer.from(wideZip, "base64");
   const chunks = [];
   for (let offset = 0; offset < zip.length; offset += 7) {
     chunks.push(zip.subarray(offset, offset + 7));
@@ -59,10 +60,7 @@ test.each(["normative-v1", "java-owlapi-5.5.1"])(
     // CPython zipfile writes an ordinary descriptor to an unseekable stream.
     // Both local sizes use all-ones placeholders, with no ZIP64 extra field.
     // JDK ZipInputStream reads the member as Ontology().
-    const zip = Buffer.from(
-      "UEsDBBQACAAIAAAAIVAAAAAA//////////8MAAAAb250b2xvZ3kub2Zu888ryc/JT6/U0AQAUEsHCBVIFMsMAAAACgAAAFBLAQIUABQACAAIAAAAIVAVSBTLDAAAAAoAAAAMAAAAAAAAAAAAAACAAQAAAABvbnRvbG9neS5vZm5QSwUGAAAAAAEAAQA6AAAARgAAAAAA",
-      "base64",
-    );
+    const zip = Buffer.from(ordinaryZip, "base64");
     const loaded = readDecodedDocumentBytes(Readable.from([zip]), {
       documentIRI: { value: "https://example.test/ontology.zip" },
       config: new OWLOntologyLoaderConfiguration({
@@ -78,6 +76,42 @@ test.each(["normative-v1", "java-owlapi-5.5.1"])(
         code: "DOCUMENT_LOAD_FAILED",
         phase: "content-decoding",
       });
+  },
+);
+
+test.each([
+  ["ordinary", ordinaryZip, 12],
+  ["wide", wideZip, 20],
+])(
+  "requires four Java lookahead bytes only for an unsigned %s ZIP descriptor",
+  async (_label, payload, width) => {
+    const zip = Buffer.from(payload, "base64");
+    if (width === 12) zip.fill(0, 18, 26);
+    const offset = zip.indexOf(Buffer.from([0x50, 0x4b, 0x07, 0x08]));
+    const end = offset + 4 + width;
+    const read = (bytes, behaviorProfileId) =>
+      readDecodedDocumentBytes(
+        Readable.from(Array.from(bytes, (byte) => Buffer.of(byte))),
+        {
+          documentIRI: { value: "https://example.test/ontology.zip" },
+          config: new OWLOntologyLoaderConfiguration({ behaviorProfileId }),
+        },
+      );
+    const java = "java-owlapi-5.5.1";
+    await expect(read(zip.subarray(0, end), java)).resolves.toEqual(document);
+    const unsigned = (lookahead) =>
+      Buffer.concat([
+        zip.subarray(0, offset),
+        zip.subarray(offset + 4, end + lookahead),
+      ]);
+    for (let lookahead = 0; lookahead < 4; lookahead++) {
+      await expect(read(unsigned(lookahead), java)).rejects.toMatchObject({
+        code: "DOCUMENT_LOAD_FAILED",
+        phase: "content-decoding",
+      });
+    }
+    await expect(read(unsigned(4), java)).resolves.toEqual(document);
+    await expect(read(unsigned(0), "normative-v1")).resolves.toEqual(document);
   },
 );
 

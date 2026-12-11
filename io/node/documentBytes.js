@@ -209,9 +209,13 @@ async function readFirstZipEntry(stream, config) {
     const zip64 =
       declaredZip64 || consumed > 0xffffffff || output.length > 0xffffffff;
     let descriptor = await cursor.read(4);
-    if (descriptor.readUInt32LE(0) === 0x08074b50)
-      descriptor = await cursor.read(4);
+    const signed = descriptor.readUInt32LE(0) === 0x08074b50;
+    if (signed) descriptor = await cursor.read(4);
     descriptor = Buffer.concat([descriptor, await cursor.read(zip64 ? 16 : 8)]);
+    // ZipInputStream reads the full maximum-width descriptor first, then
+    // pushes back four bytes when the optional signature was absent.
+    if (!signed && requiresJavaEnvelopeCompatibility(config))
+      cursor.prepend(await cursor.read(4));
     expectedCrc = descriptor.readUInt32LE(0);
     compressedSize = zip64
       ? descriptor.readBigUInt64LE(4)
