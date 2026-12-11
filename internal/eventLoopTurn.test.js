@@ -48,16 +48,22 @@ test("a turn after an immediate callback still passes through due timers", async
   expect(fired).toBe(true);
 });
 
-test("hosts with setImmediate take the turn without a zero-delay timer", async () => {
+test("uses the native Node module when available or a timer at the package floor", async () => {
   const immediate = jest.spyOn(timers, "setImmediate");
   const timer = jest.spyOn(globalThis, "setTimeout");
   await eventLoopTurn();
-  expect(immediate).toHaveBeenCalledTimes(2);
-  expect(timer).not.toHaveBeenCalled();
+  if (typeof process.getBuiltinModule === "function") {
+    expect(immediate).toHaveBeenCalledTimes(2);
+    expect(timer).not.toHaveBeenCalled();
+  } else {
+    expect(immediate).not.toHaveBeenCalled();
+    expect(timer).toHaveBeenCalledWith(expect.any(Function), 0);
+  }
 });
 
 test("hosts without setImmediate take the turn through a zero-delay timer", async () => {
-  jest.spyOn(process, "getBuiltinModule").mockReturnValue(undefined);
+  if (typeof process.getBuiltinModule === "function")
+    jest.spyOn(process, "getBuiltinModule").mockReturnValue(undefined);
   Object.defineProperty(globalThis, "setImmediate", {
     configurable: true,
     writable: true,
@@ -121,7 +127,8 @@ test("a browser shim cannot make cooperative work skip due host timers", async (
 
 test("a browser turn lets an already queued cancellation run despite scheduler priority", async () => {
   jest.useFakeTimers();
-  jest.spyOn(process, "getBuiltinModule").mockReturnValue(undefined);
+  if (typeof process.getBuiltinModule === "function")
+    jest.spyOn(process, "getBuiltinModule").mockReturnValue(undefined);
   Object.defineProperty(globalThis, "setImmediate", {
     configurable: true,
     value: undefined,

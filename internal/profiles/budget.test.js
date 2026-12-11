@@ -56,7 +56,8 @@ test.each([true, false])(
       configurable: true,
       value: undefined,
     });
-    jest.spyOn(process, "getBuiltinModule").mockReturnValue(undefined);
+    if (typeof process.getBuiltinModule === "function")
+      jest.spyOn(process, "getBuiltinModule").mockReturnValue(undefined);
     const timer = jest.spyOn(globalThis, "setTimeout");
     const budget = createProfileBudget();
     now = 50;

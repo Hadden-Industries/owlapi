@@ -480,6 +480,25 @@ describe("OWLOntologyManager", () => {
     ).rejects.toBeNull();
   });
 
+  it("preserves the forwarded reason when an event-only signal inherits native state", async () => {
+    const activeSignal = AbortSignal.abort(null);
+    const signal = Object.create(new AbortController().signal, {
+      aborted: { get: () => activeSignal.aborted },
+      reason: { get: () => activeSignal.reason },
+      addEventListener: {
+        value: activeSignal.addEventListener.bind(activeSignal),
+      },
+      removeEventListener: {
+        value: activeSignal.removeEventListener.bind(activeSignal),
+      },
+    });
+    await expect(
+      new OWLOntologyManager().loadOntologyFromOntologyDocument("Ontology()", {
+        signal,
+      }),
+    ).rejects.toBeNull();
+  });
+
   it("uses the default cancellation error when an event-only signal has no reason", async () => {
     const signal = Object.assign(new EventTarget(), { aborted: true });
     const manager = new OWLOntologyManager();

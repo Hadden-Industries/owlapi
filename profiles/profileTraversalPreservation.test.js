@@ -201,7 +201,8 @@ test.each(["java-owlapi-5.5.1", "normative-v1"])(
     jest
       .spyOn(performance, "now")
       .mockImplementation(() => (++reads <= 2 ? 0 : 60));
-    jest.spyOn(process, "getBuiltinModule").mockReturnValue(undefined);
+    if (typeof process.getBuiltinModule === "function")
+      jest.spyOn(process, "getBuiltinModule").mockReturnValue(undefined);
     const timer = jest
       .spyOn(globalThis, "setTimeout")
       .mockImplementation((callback) => {

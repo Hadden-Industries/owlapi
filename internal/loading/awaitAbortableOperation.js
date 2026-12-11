@@ -36,13 +36,11 @@ const nativeAbortReason = Object.getOwnPropertyDescriptor(
 export function abortReason(signal, message) {
   let reason;
   try {
-    reason = nativeAbortReason
-      ? nativeAbortReason.call(signal)
-      : signal?.reason;
+    reason = nativeAbortReason?.call(signal);
   } catch {
-    // Event-only signals expose their cancellation state through properties.
-    reason = signal?.reason;
+    // Event-only wrappers may have no native AbortSignal state.
   }
+  if (reason === undefined) reason = signal?.reason;
   if (reason !== undefined) return reason;
   if (typeof signal?.throwIfAborted === "function") {
     try {
