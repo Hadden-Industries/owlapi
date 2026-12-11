@@ -239,6 +239,40 @@ describe("N3SyntaxAdapter security and finite resources", () => {
     }
   });
 
+  it.each([createNTriplesSyntaxAdapter, createNQuadsSyntaxAdapter])(
+    "rejects a line-mode reifier as soon as the third character rules out a quoted term (%#)",
+    async (create) => {
+      const encoder = new TextEncoder();
+      for (const third of [" ", "\r", "\n", "x"]) {
+        for (const parts of [
+          ["<", "<", third],
+          ["<", "<" + third + "x".repeat(1022)],
+          ["<<" + third],
+        ]) {
+          const tail = jest.fn(() => encoder.encode("\na"));
+          const input = new StreamDocumentSource(function* () {
+            for (const part of parts) yield encoder.encode(part);
+            yield tail();
+          });
+          await expect(
+            create().parse(
+              input,
+              configuration({ maxInputBytes: parts.join("").length + 1 }),
+            ),
+          ).rejects.toMatchObject({ code: "OWL_SYNTAX_ERROR" });
+          expect(tail).not.toHaveBeenCalled();
+        }
+      }
+      const valid = "<urn:s> <urn:p> <<( <urn:s> <urn:p> <urn:o> )>> .";
+      const input = new StreamDocumentSource(() =>
+        Array.from(encoder.encode(valid), (byte) => Uint8Array.of(byte)),
+      );
+      const { dataset } = await create().parse(input, configuration({}));
+      expect(dataset.size).toBe(1);
+      expect([...dataset][0].object.termType).toBe("Quad");
+    },
+  );
+
   it("refuses a line-mode apostrophe opener before another byte pull", async () => {
     const encoder = new TextEncoder();
     const readTail = jest.fn(() => encoder.encode("Catalogue' ."));

@@ -1091,6 +1091,14 @@ export class TurtleLexer {
       // A split opener is now a quoted-term marker. Its first '<' can no
       // longer leave a pending IRI cursor in a suspended line-mode token.
       state.iri = undefined;
+      // Line grammars only admit the '<<(' production. Once the next
+      // character rules it out no later line break or input can repair it.
+      if (
+        this.#lineMode &&
+        input.length > position + 2 &&
+        input[position + 2] !== "("
+      )
+        return { type: null, invalid: position + 3 };
     } else {
       const charge =
         (input.length - position) * 3 > this.#maxTokenLength

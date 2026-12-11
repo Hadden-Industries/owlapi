@@ -139,8 +139,8 @@ test.each([2048, 4096])(
       includes.mockRestore();
     }
     expect(tokens[0].error).toMatch(/Unexpected/u);
-    // Whole-token retries above 1024 units double the amount of input.
-    expect(scans).toBeLessThanOrEqual(4);
+    // Line mode rules out the marker before a large buffer can form.
+    expect(scans).toBe(0);
   },
 );
 
