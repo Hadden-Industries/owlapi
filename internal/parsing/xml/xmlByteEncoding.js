@@ -5,13 +5,30 @@ const xmlSpace = /[ \t\r\n]/u;
 const alphabetic = /[A-Za-z]/u;
 const encodingCharacter = /[A-Za-z0-9._-]/u;
 const nonAscii = /[\u0080-\u{10ffff}]/u;
-const asciiCompatible = new Set([
-  "ascii",
-  "us-ascii",
-  "iso-8859-1",
-  "latin1",
-  "latin-1",
+// WHATWG maps ASCII and Latin-1 labels to windows-1252 and Latin-5 to
+// windows-1254. Only the common ASCII subset is accepted on this byte path.
+const latinEncodings = new Set([
+  "windows-1252",
+  "windows-1254",
+  "iso-8859-2",
+  "iso-8859-3",
+  "iso-8859-4",
+  "iso-8859-10",
+  "iso-8859-13",
+  "iso-8859-14",
+  "iso-8859-15",
+  "iso-8859-16",
 ]);
+
+function permitsAsciiSubset(label) {
+  if (label === "latin-1" || label === "iso-8859-16") return true;
+  try {
+    return latinEncodings.has(new TextDecoder(label).encoding);
+  } catch (error) {
+    if (error instanceof RangeError) return false;
+    throw error;
+  }
+}
 
 /** Recognize the declaration's metadata without retaining an arbitrary
  * declaration or consuming document text on the native parser's behalf. */
@@ -154,13 +171,18 @@ export async function* admitXmlByteEncoding(chunks, bom, failed) {
         body = metadata.end ?? 0;
         const encoding = metadata.encoding;
         if (encoding && encoding !== "utf-8" && encoding !== "utf8") {
-          asciiOnly = asciiCompatible.has(encoding);
-          if (!asciiOnly || bom.utf8)
-            throw failed(
+          asciiOnly = permitsAsciiSubset(encoding);
+          if (!asciiOnly || bom.utf8) {
+            const failure = failed(
               new XmlParseError(
                 "The XML encoding declaration is incompatible with the UTF-8 byte stream",
               ),
             );
+            // A declaration is conclusive at '>'. Earlier bytes must reach
+            // the normal XML limits even when the whole header arrived at once.
+            if (body > 1) yield text.slice(0, body - 1);
+            throw failure;
+          }
         }
       }
     }

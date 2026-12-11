@@ -269,24 +269,21 @@ export async function* decodeUtf8Chunks(
     try {
       text = decoder.decode(bytes, streaming);
     } catch (cause) {
+      // The failure callback may signal the producer, which owns this byte
+      // view and may clear or transfer it as soon as cancellation arrives.
+      const validPrefix = previous
+        ? recoverUtf8Prefix(
+            previous.subarray(0, previousLength),
+            consumed,
+            bytes,
+          )
+        : "";
       const failure = invalidEncoding(cause);
-      if (previous) {
-        const validPrefix = recoverUtf8Prefix(
-          previous.subarray(0, previousLength),
-          consumed,
-          bytes,
-        );
-        if (yieldTerminalError) {
-          yield {
-            text: validPrefix,
-            failure: {
-              cause: failure,
-            },
-          };
-          return;
-        }
-        if (validPrefix) yield validPrefix;
+      if (yieldTerminalError) {
+        yield { text: validPrefix, failure: { cause: failure } };
+        return;
       }
+      if (validPrefix) yield validPrefix;
       throw failure;
     }
     if (previous) {

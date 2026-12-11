@@ -81,6 +81,30 @@ test("keeps a synchronous writer error when the write also signals backpressure"
   });
 });
 
+test("normalizes a writer error already stored before Node emits its event", async () => {
+  class RefusingParser extends Transform {
+    _transform() {
+      this.destroy(new Error("Bad term on line 4."));
+    }
+  }
+  const adapter = createTurtleSyntaxAdapter({
+    loadImplementation: () => ({
+      Lexer: TestLexer,
+      StreamParser: RefusingParser,
+    }),
+  });
+  await expect(
+    adapter.parse(
+      new StringDocumentSource("<urn:s> <urn:p> <urn:o> ."),
+      configuration({ sourceLocations: false }),
+    ),
+  ).rejects.toMatchObject({
+    code: "OWL_SYNTAX_ERROR",
+    parserMessage: "Bad term",
+    cause: expect.objectContaining({ message: "Bad term" }),
+  });
+});
+
 test("rejects a writer that closes before finishing the input", async () => {
   class ClosingParser extends Transform {
     write() {

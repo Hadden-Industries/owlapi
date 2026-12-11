@@ -277,6 +277,10 @@ test.each([
       ["\uFEFF" + declared("utf-8", "urn:café"), true],
       [declared("US-ASCII", "urn:catalogue"), true],
       [declared("ISO-8859-1", "urn:catalogue"), true],
+      [declared("ISO_8859-1", "urn:catalogue"), true],
+      [declared("csISOLatin1", "urn:catalogue"), true],
+      [declared("ISO-8859-2", "urn:catalogue"), true],
+      [declared("ISO-8859-2", "urn:café"), false],
       [declared("UTF-16", "urn:catalogue"), false],
       [declared("ISO-8859-1", "urn:café"), false],
       ["\uFEFF" + declared("US-ASCII", "urn:catalogue"), false],
@@ -313,6 +317,23 @@ test.each([
         ),
       ),
     ).rejects.toMatchObject({ code: "XML_PARSE_ERROR" });
+  },
+);
+
+test.each([OWLDocumentFormats.RDF_XML, OWLDocumentFormats.OWL_XML])(
+  "enforces earlier prepared byte limits before conflicting $key declarations",
+  async (format) => {
+    const text = '<?xml version="1.0" encoding="UTF-16"?><root/>';
+    for (const size of [1, 128])
+      await expect(
+        publicLoad(byteSource(text, format, size), {
+          maxExpandedXmlBytes: 9,
+        }),
+      ).rejects.toMatchObject({
+        code: "RESOURCE_LIMIT_EXCEEDED",
+        resource: "maxExpandedXmlBytes",
+        limit: 9,
+      });
   },
 );
 
@@ -1050,7 +1071,20 @@ test("retains a Java-profile import before invalid UTF-8 independently of chunki
           ),
       },
     });
-    const source = new StreamDocumentSource(() => chunks, { format });
+    const source = new StreamDocumentSource(
+      (signal) => {
+        const activeChunks = chunks.map((chunk) => chunk.slice());
+        signal.addEventListener(
+          "abort",
+          () => {
+            for (const chunk of activeChunks) chunk.fill(0);
+          },
+          { once: true },
+        );
+        return activeChunks;
+      },
+      { format },
+    );
     const error = await manager
       .loadOntologyFromOntologyDocument(source, { remoteImports: true })
       .catch((cause) => cause);

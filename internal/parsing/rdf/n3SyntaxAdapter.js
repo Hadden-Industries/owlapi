@@ -572,7 +572,10 @@ export class N3SyntaxAdapter {
           ));
     const checkWriter = () => {
       if (adapterFailure !== undefined) throw adapterFailure;
-      if (parser.destroyed || parserEnded) throw closeError();
+      if (parser.destroyed || parserEnded) {
+        adapterFailure = closeError();
+        throw adapterFailure;
+      }
     };
     const forceDefaultGraph = this.#mediaType === N_TRIPLES_MEDIA_TYPE;
     const completion = new Promise((resolve, reject) => {
