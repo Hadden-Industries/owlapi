@@ -3,8 +3,8 @@ import {
   MAX_TIMER_DELAY_MS,
   blankNodeKeys,
 } from "../rdf/streamPrimitives.js";
-import { RDF_NAMESPACE, XML_NAMESPACE } from "../../rdfjs/vocabulary.js";
-import { resolveIriReference } from "../iriResolution.js";
+import { RDF_NAMESPACE } from "../../rdfjs/vocabulary.js";
+import { stockComparisonParser } from "./rdfXmlComparisonProvider.js";
 import {
   OWLAPIError,
   OWLSyntaxError,
@@ -127,7 +127,7 @@ class ExecutionController {
 }
 
 /** Keep the native quad fast path and normalize terms from an injected provider. */
-function rdfXmlQuadNormalizer(nextLiteral, generatedLiterals) {
+function rdfXmlQuadNormalizer(nextLiteral) {
   const seenTerms = nextLiteral ? new WeakMap() : undefined;
   return (quad) => {
     const object = quad?.object;
@@ -150,8 +150,7 @@ function rdfXmlQuadNormalizer(nextLiteral, generatedLiterals) {
     if (
       !nextLiteral ||
       object?.termType !== "Literal" ||
-      object.datatype?.value !== RDF_XML_LITERAL ||
-      (generatedLiterals && !generatedLiterals.has(object))
+      object.datatype?.value !== RDF_XML_LITERAL
     )
       return normalized;
     let canonicalValue;
@@ -171,95 +170,6 @@ function rdfXmlQuadNormalizer(nextLiteral, generatedLiterals) {
           ),
           normalized.graph,
         );
-  };
-}
-
-// The maintained comparison parser exposes these callbacks on its RDF/XML
-// parser. The writable-stream contract alone does not require these hooks.
-function stockComparisonParser(Parser, generatedLiterals) {
-  const prototype = Parser.prototype;
-  if (
-    Parser.RDF !== RDF_NAMESPACE ||
-    ![
-      "onTagResource",
-      "onTagProperty",
-      "valueToUri",
-      "uriToNamedNode",
-      "createLiteral",
-    ].every((name) => typeof prototype[name] === "function")
-  )
-    return undefined;
-
-  const bases = new WeakMap();
-  const scopedAttribute = (tag, uri, local) =>
-    Object.values(tag.attributes).find(
-      (attribute) => attribute.uri === uri && attribute.local === local,
-    );
-  const recordBase = (parser, tag, frame, parent) => {
-    const inherited = parent ? bases.get(parent) : parser.baseIRI;
-    const authored = scopedAttribute(tag, XML_NAMESPACE, "base");
-    const base = authored
-      ? resolveIriReference(authored.value, inherited ?? "")
-      : inherited;
-    bases.set(frame, base);
-    return base;
-  };
-
-  return class extends Parser {
-    #datatype;
-
-    onTagResource(tag, frame, parent, root) {
-      recordBase(this, tag, frame, parent);
-      return super.onTagResource(tag, frame, parent, root);
-    }
-
-    onTagProperty(tag, frame, parent) {
-      const base = recordBase(this, tag, frame, parent);
-      const datatype = scopedAttribute(tag, RDF_NAMESPACE, "datatype");
-      const parseType = scopedAttribute(tag, RDF_NAMESPACE, "parseType");
-      let attributes = tag.attributes;
-      if (
-        parseType &&
-        !["Literal", "Collection", "Resource"].includes(parseType.value)
-      )
-        attributes = {
-          ...attributes,
-          [parseType.name]: { ...parseType, value: "Literal" },
-        };
-      if (datatype) {
-        const iri = resolveIriReference(datatype.value, base ?? "");
-        if (iri !== undefined) {
-          // Use the effective authored base only for this datatype. Other
-          // stock property references still pass through the original resolver.
-          attributes = {
-            ...attributes,
-            [datatype.name]: { ...datatype, value: iri },
-          };
-          this.#datatype = { frame, iri };
-        }
-      }
-      try {
-        return super.onTagProperty({ ...tag, attributes }, frame, parent);
-      } finally {
-        this.#datatype = undefined;
-      }
-    }
-
-    valueToUri(value, frame) {
-      if (this.#datatype?.frame === frame && this.#datatype.iri === value) {
-        // Stock's only earlier call in this property hook is for an rdf:ID
-        // fragment. Resource references are resolved after the attribute loop.
-        this.#datatype = undefined;
-        return this.uriToNamedNode(value);
-      }
-      return super.valueToUri(value, frame);
-    }
-
-    createLiteral(value, frame) {
-      const literal = super.createLiteral(value, frame);
-      if (frame.childrenTagsToString) generatedLiterals.add(literal);
-      return literal;
-    }
   };
 }
 
@@ -418,16 +328,13 @@ export class RdfXmlSyntaxAdapter {
         : (await defaultImplementationLoader()).RdfXmlParser;
     execution.check();
     const foreign = Parser !== Bundled;
-    const generatedLiterals = foreign ? new WeakSet() : undefined;
-    const Stock = foreign
-      ? stockComparisonParser(Parser, generatedLiterals)
-      : undefined;
+    const Stock = foreign ? stockComparisonParser(Parser) : undefined;
     const metadata = { namespaces: new Map() };
     const streamAbort = new AbortController();
     const classifications = [];
     let classificationIndex = 0;
     const normalizeQuad = rdfXmlQuadNormalizer(
-      foreign
+      foreign && !Stock
         ? () => {
             const value = classifications[classificationIndex++];
             if (classificationIndex >= classifications.length) {
@@ -437,7 +344,6 @@ export class RdfXmlSyntaxAdapter {
             return value;
           }
         : undefined,
-      Stock && generatedLiterals,
     );
 
     const Provider = Stock ?? Parser;
@@ -755,11 +661,15 @@ export class RdfXmlSyntaxAdapter {
             terminalInputFailure = inputFailure;
             try {
               const previousDrain = drainGeneration;
-              const acceptsMore =
-                chunk.text === undefined ||
-                writerClosed ||
-                parser.destroyed ||
-                writeValidatedText(chunk.text);
+              let acceptsMore = true;
+              if (
+                chunk.text !== undefined &&
+                !writerClosed &&
+                !parser.destroyed
+              ) {
+                Stock?.enqueue(chunk.events);
+                acceptsMore = writeValidatedText(chunk.text);
+              }
               // Start the write first. Signal before awaiting a writer that
               // may depend on the producer's cancellation to acknowledge it.
               if (inputFailure && sourceText === undefined) {

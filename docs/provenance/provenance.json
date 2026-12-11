@@ -6207,6 +6207,32 @@
       "recordedOn": "2026-10-14"
     },
     {
+      "id": "REMEDIATION-2026-12-11-RDFXML-COMPARISON-PROVIDER",
+      "path": "internal/parsing/rdfxml/rdfXmlComparisonProvider.js",
+      "phase": 25,
+      "scope": "Supply validated RDF/XML frame facts to the maintained development comparison provider while preserving its public subclass hooks.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "A_PROJECT_ORIGINAL",
+      "normativePublicSources": [
+        "https://www.w3.org/TR/rdf-syntax-grammar/",
+        "https://www.rfc-editor.org/rfc/rfc3986",
+        "docs/plans/2026-12-11-post-0.1.0-runtime-and-release-remediation.md"
+      ],
+      "compatibilityReferences": [
+        "docs/compatibility/behavior-profiles.md",
+        "docs/compatibility/java-api-parity-decisions.json"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/parsing/rdfxml/rdfXmlStream.test.js",
+        "internal/parsing/rdfxml/rdfXmlSyntaxAdapter.resource.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "OWLAPI-020-REMEDIATION-2026-12-11",
+      "recordedOn": "2026-12-11"
+    },
+    {
       "id": "REMEDIATION-2026-12-11-XML-DTD-LEXICAL",
       "path": "internal/parsing/xml/xmlDtdLexical.js",
       "phase": 25,

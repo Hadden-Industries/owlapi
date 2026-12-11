@@ -247,6 +247,8 @@ async function* prepareForeignInput(
   stock,
 ) {
   const bases = [];
+  const childRoles = [];
+  let events = [];
   let literal;
   let wrapper;
   let output = [];
@@ -255,8 +257,10 @@ async function* prepareForeignInput(
   };
   const takeOutput = () => {
     const text = output.length ? output.join("") : undefined;
+    const chunk = { text, events };
     output = [];
-    return text;
+    events = [];
+    return chunk;
   };
   const invalidBase = (frame, value, inherited) => {
     const { line, column, offset } = frame;
@@ -277,10 +281,15 @@ async function* prepareForeignInput(
             metadata.rootWrapper = { line, column, length: rdfWrapper.length };
             wrapper = true;
             output.push(rdfWrapper);
+            if (stock) events.push({ kind: "open" });
           }
         }
         if (literal) {
           bases.push(bases.at(-1));
+          if (stock) {
+            childRoles.push(undefined);
+            events.push({ kind: "open", frame });
+          }
           literal.tree?.open(frame);
           forward(text);
           return;
@@ -290,9 +299,25 @@ async function* prepareForeignInput(
             ? metadata.baseIRI
             : baseAt(frame, bases.at(-1), invalidBase);
         bases.push(base);
-        const parseType = frame.attributes.find(
-          ({ uri, local }) => uri === RDF_NAMESPACE && local === "parseType",
-        );
+        const property = !stock || childRoles.at(-1) === "property";
+        const parseType = property
+          ? frame.attributes.find(
+              ({ uri, local }) =>
+                uri === RDF_NAMESPACE && local === "parseType",
+            )
+          : undefined;
+        if (stock) {
+          childRoles.push(
+            property
+              ? parseType?.value === "Resource"
+                ? "property"
+                : "node"
+              : depth === 0 && metadata.hasRdfRoot
+                ? "node"
+                : "property",
+          );
+          events.push({ kind: "open", frame, base, property, parseType });
+        }
         let opening = text;
         if (
           parseType &&
@@ -329,19 +354,21 @@ async function* prepareForeignInput(
       },
       close(_frame, raw) {
         bases.pop();
+        if (stock) childRoles.pop();
+        let canonical;
         if (literal?.depth === bases.length) {
           // Verify the value before the provider receives its closing tag.
           if (literal.tree)
-            noteLiteral(
-              canonicalizeRdfXmlLiteral(
-                literal.tree.finish(),
-                configuration.maxTokenLength,
-              ),
+            canonical = canonicalizeRdfXmlLiteral(
+              literal.tree.finish(),
+              configuration.maxTokenLength,
             );
+          if (!stock && canonical !== undefined) noteLiteral(canonical);
           literal = undefined;
         } else {
           literal?.tree?.close();
         }
+        if (stock) events.push({ kind: "close", canonical });
         forward(raw);
       },
       text(value, raw) {
@@ -373,22 +400,25 @@ async function* prepareForeignInput(
       }
     } catch (cause) {
       // Hand off the verified prefix and its terminal read fault together.
-      yield { text: takeOutput(), failure: { cause } };
+      yield { ...takeOutput(), failure: { cause } };
       throw cause;
     }
-    const text = takeOutput();
-    yield text === undefined ? undefined : { text };
+    const chunk = takeOutput();
+    yield chunk.text === undefined ? undefined : chunk;
   }
   try {
     reader.end();
-    if (wrapper) forward(rdfWrapperEnd);
+    if (wrapper) {
+      forward(rdfWrapperEnd);
+      if (stock) events.push({ kind: "close" });
+    }
   } catch (cause) {
     // Only the reader can release a lexical span. An unfinished reference
     // cannot reach the comparison parser before validation.
-    yield { text: takeOutput(), failure: { cause } };
+    yield { ...takeOutput(), failure: { cause } };
     throw cause;
   }
-  if (output.length) yield { text: takeOutput() };
+  if (output.length) yield takeOutput();
 }
 
 /** Produce validated provider text or prepared tokens for the native parser. */

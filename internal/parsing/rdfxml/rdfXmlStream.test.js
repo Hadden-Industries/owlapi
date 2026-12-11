@@ -20,6 +20,123 @@ const rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const owl = "http://www.w3.org/2002/07/owl#";
 const documentIRI = "https://retrieval.example.org/pinned.owl";
 
+test("keeps the authored namespace classification and the next generated XML literal aligned", async () => {
+  const text = `<r:RDF xmlns:r="${rdf}" xmlns:other="${rdf}\u00a0" xmlns:ex="urn:example:">
+    <r:Description r:about="urn:catalog">
+      <ex:label other:parseType="Literal"/>
+      <ex:markup r:parseType="Literal"><b xmlns="urn:markup">Catalog</b></ex:markup>
+    </r:Description>
+  </r:RDF>`;
+  const adapter = new RdfXmlSyntaxAdapter({
+    loadImplementation: () => import("rdfxml-streaming-parser"),
+  });
+  for (const source of [
+    new StringDocumentSource(text, { documentIRI }),
+    streamSource(text, 7),
+  ]) {
+    const dataset = [...(await adapter.parse(source))];
+    expect(
+      dataset.find(({ predicate }) => predicate.value === "urn:example:markup")
+        ?.object.value,
+    ).toBe('<b xmlns="urn:markup">Catalog</b>');
+    expect(
+      dataset.find(
+        ({ predicate }) => predicate.value === rdf + "\u00a0parseType",
+      )?.object.value,
+    ).toBe("Literal");
+  }
+});
+
+test.each([
+  ["", "example:/catalog/index", "..//books", "example:/.//books"],
+  [
+    '<?xml version="1.1"?>',
+    "https://example.org/cat\u2028alog/types/",
+    "entry",
+    "https://example.org/cat\u2028alog/types/entry",
+  ],
+])(
+  "resolves the datatype once against the validated property base (%j, %j)",
+  async (header, base, lexical, datatype) => {
+    const text = `${header}<r:RDF xmlns:r="${rdf}" xmlns:ex="urn:example:"><r:Description r:about="urn:catalog">
+    <ex:label xml:base="${base}" r:datatype="${lexical}">Catalog</ex:label>
+  </r:Description></r:RDF>`;
+    const adapter = new RdfXmlSyntaxAdapter({
+      loadImplementation: () => import("rdfxml-streaming-parser"),
+    });
+    for (const source of [
+      new StringDocumentSource(text, { documentIRI }),
+      streamSource(text, 7),
+    ]) {
+      const [quad] = await adapter.parse(source);
+      expect(quad.object.datatype.value).toBe(datatype);
+    }
+  },
+);
+
+test("passes canonical literals to bound comparison subclass callbacks before copies", async () => {
+  const { RdfXmlParser: Stock } = await import("rdfxml-streaming-parser");
+  const resolved = [];
+  const created = [];
+  class CopyingParser extends Stock {
+    constructor(options) {
+      super(options);
+      this.createLiteral = this.createLiteral.bind(this);
+      this.valueToUri = this.valueToUri.bind(this);
+    }
+
+    valueToUri(value, frame) {
+      resolved.push([value, frame.baseIRI]);
+      return super.valueToUri(value, frame);
+    }
+
+    createLiteral(value, frame) {
+      created.push(value);
+      return super.createLiteral(value, frame);
+    }
+
+    emitTriple(subject, predicate, object, ...tail) {
+      const copy =
+        object.termType === "Literal"
+          ? this.dataFactory.literal(object.value, object.datatype)
+          : object;
+      return super.emitTriple(subject, predicate, copy, ...tail);
+    }
+  }
+  const text = `<r:RDF xmlns:r="${rdf}" xmlns:ex="urn:example:"><r:Description r:about="urn:catalog">
+    <ex:markup r:parseType="Literal"><item xmlns="urn:markup" z="last" a="first"/></ex:markup>
+    <ex:label xml:base="https://example.org/types/" r:datatype="entry">Catalog</ex:label>
+  </r:Description></r:RDF>`;
+  const adapter = new RdfXmlSyntaxAdapter({
+    loadImplementation: () => ({ RdfXmlParser: CopyingParser }),
+  });
+  const [markup, label] = await adapter.parse(streamSource(text, 7));
+  expect(markup.object.value).toBe(
+    '<item xmlns="urn:markup" a="first" z="last"></item>',
+  );
+  expect(created).toContain(markup.object.value);
+  expect(label.object.datatype.value).toBe("https://example.org/types/entry");
+  expect(resolved).toContainEqual(["entry", "https://example.org/types/"]);
+});
+
+test.each([
+  'ex:other="value" r:datatype="entry"',
+  'r:datatype="entry" r:parseType="Literal"',
+])(
+  "preserves the authored datatype in the comparison grammar diagnostic (%s)",
+  async (attributes) => {
+    const text = `<r:RDF xmlns:r="${rdf}" xmlns:ex="urn:example:"><r:Description r:about="urn:catalog">
+    <ex:label xml:base="https://example.org/types/" ${attributes}>Catalog</ex:label>
+  </r:Description></r:RDF>`;
+    const adapter = new RdfXmlSyntaxAdapter({
+      loadImplementation: () => import("rdfxml-streaming-parser"),
+    });
+    await expect(adapter.parse(streamSource(text, 7))).rejects.toMatchObject({
+      parserMessage: expect.stringContaining("rdf:datatype (entry)"),
+    });
+  },
+);
+
 test("preserves the stock diagnostic column after a relative datatype", async () => {
   const { RdfXmlParser: Stock } = await import("rdfxml-streaming-parser");
   const text = `<rdf:RDF xmlns:rdf="${rdf}" xmlns:ex="urn:example:" xml:base="https://example.org/catalog/"><rdf:Description rdf:about="book"><ex:value xml:base="types/" rdf:datatype="kind">Title</ex:value><rdf:Description/></rdf:Description></rdf:RDF>`;
