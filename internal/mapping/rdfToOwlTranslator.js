@@ -775,6 +775,7 @@ class RdfGraphInterpreter {
   #ontologyID;
   #selectedGraph;
   #ontologyHeaderIRI;
+  #retrievalIRI;
   #sourceLocationsByTriple;
   #rdfsRoles = new Map();
   #rdfsClassTerms = new Map();
@@ -800,6 +801,7 @@ class RdfGraphInterpreter {
     sourceRoles = [],
     diagnostics,
     documentIRI,
+    retrievalIRI,
     documentScope,
     execution,
     ontologyID,
@@ -834,6 +836,7 @@ class RdfGraphInterpreter {
     this.#propertyEvidence = propertyEvidence;
     this.#diagnostics = diagnostics;
     this.#ontologyHeaderIRI = documentIRI?.value;
+    this.#retrievalIRI = retrievalIRI?.value;
     this.#documentScope = documentScope;
     this.#execution = execution;
     this.#selectedGraph = selectedGraph;
@@ -2510,12 +2513,17 @@ class RdfGraphInterpreter {
         // matches a blank-node label.
         return left.termType === "NamedNode" ? -1 : 1;
       };
+      const matchingHeader = (iri) =>
+        iri === undefined
+          ? undefined
+          : ontologyTypeQuads.find(
+              ({ subject }) =>
+                subject.termType === "NamedNode" && subject.value === iri,
+            );
       const selected =
-        ontologyTypeQuads.find(
-          ({ subject }) =>
-            subject.termType === "NamedNode" &&
-            subject.value === this.#ontologyHeaderIRI,
-        ) || [...ontologyTypeQuads].sort(shortestThenCodePoint)[0];
+        matchingHeader(this.#ontologyHeaderIRI) ??
+        matchingHeader(this.#retrievalIRI) ??
+        [...ontologyTypeQuads].sort(shortestThenCodePoint)[0];
       if (this.#configuration.collectWarnings) {
         this.#diagnostics.push({
           // Every candidate is named so the discarded ones stay visible rather
@@ -6957,9 +6965,9 @@ export class RdfToOwlTranslator {
     { baseIRI, configuration, documentIRI } = {},
   ) {
     const normalizedConfiguration = normalizeConfiguration(configuration);
-    // RFC 3986 section 5.1: a base embedded in the content outranks the URI the
-    // document was retrieved from. `baseIRI` is therefore what the document
-    // calls itself, and is what decides which ontology header the document *is*.
+    // Resolve against the embedded base first (RFC 3986 section 5.1).
+    // For header selection the retrieval IRI remains a candidate when
+    // the base only names a vocabulary namespace.
     const effectiveIRI = baseIRI ?? documentIRI;
     const normalizedDocumentIRI =
       effectiveIRI === undefined ? undefined : IRI.create(effectiveIRI);
@@ -7007,6 +7015,10 @@ export class RdfToOwlTranslator {
       propertyEvidence: { index: undefined },
       diagnostics,
       documentIRI: normalizedDocumentIRI,
+      retrievalIRI:
+        documentIRI === undefined || documentIRI === effectiveIRI
+          ? undefined
+          : IRI.create(documentIRI),
       documentScope: newDocumentScope(),
       // Source base IRIs and blank labels can repeat in different documents.
       // This private scope remains stable across every pass of one preparation.

@@ -14,6 +14,47 @@ const RDFS = "http://www.w3.org/2000/01/rdf-schema#";
 describe.each(["normative-v1", "java-owlapi-5.5.1"])(
   "%s Turtle header identity",
   (behaviorProfileId) => {
+    test.each(["turtle", "trig"])(
+      "prefers an embedded match, then the retrieval IRI, in %s",
+      async (format) => {
+        const documentIRI = "https://example.org/catalog.ttl";
+        const base = "https://example.org/terms/";
+        for (const matchBase of [false, true]) {
+          const label = matchBase ? "base" : "catalog";
+          const text = `@base <${base}> .
+            @prefix owl: <${OWL}> . @prefix rdfs: <${RDFS}> .
+            <urn:x> a owl:Ontology .
+            <${documentIRI}> a owl:Ontology; owl:versionIRI <urn:catalog:v1>; rdfs:label "catalog" .
+            ${matchBase ? '<> a owl:Ontology; owl:versionIRI <urn:base:v1>; rdfs:label "base" .' : ""}`;
+          const metadata = { documentIRI, format };
+          for (const source of [
+            new StringDocumentSource(text, metadata),
+            new StreamDocumentSource(function* () {
+              const bytes = new TextEncoder().encode(text);
+              for (let offset = 0; offset < bytes.length; offset += 7)
+                yield bytes.subarray(offset, offset + 7);
+            }, metadata),
+          ]) {
+            const ontology = await OWLManager.createOWLOntologyManager({
+              behaviorProfileId,
+            }).loadOntologyFromOntologyDocument(source, {
+              parsingMode: "compatible",
+            });
+            expect(ontology.getOntologyID().ontologyIRI?.value).toBe(
+              matchBase ? base : documentIRI,
+            );
+            expect(ontology.getOntologyID().versionIRI?.value).toBe(
+              `urn:${label}:v1`,
+            );
+            expect(
+              [...ontology.getAnnotations()].map(
+                ({ value }) => value.lexicalForm,
+              ),
+            ).toEqual([label]);
+          }
+        }
+      },
+    );
     test.each([
       [
         "matches the embedded base ahead of the shortest label",
