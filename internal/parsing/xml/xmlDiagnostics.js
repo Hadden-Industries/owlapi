@@ -1,6 +1,15 @@
 import { XmlParseError } from "../../../io/errors.js";
 
 const lineBreak = /\r\n|[\r\n]/gu;
+const xmlSpace = /[\t\r\n ]/u;
+
+export function trimXmlSpace(text) {
+  let start = 0;
+  let end = text.length;
+  while (start < end && xmlSpace.test(text[start])) start += 1;
+  while (end > start && xmlSpace.test(text[end - 1])) end -= 1;
+  return text.slice(start, end);
+}
 
 /** XML 1.0 §2.2 Char production. */
 export const isXmlCharacterCodePoint = (value) =>

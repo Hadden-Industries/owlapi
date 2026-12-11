@@ -256,6 +256,8 @@ const definitions = new Map([
         admitsExternalDeclarations: true,
         admitsParameterEntities: true,
         admitsDtdMetadataDeclarations: true,
+        allowsAdjacentDtdAttributeDefinitions: true,
+        allowsColonEntityNames: true,
         keepsFirstEntityDeclaration: true,
         resolvesUnusedEntities: false,
         maxGeneralEntityCodeUnits: 100000,
@@ -282,6 +284,7 @@ const definitions = new Map([
       }),
       owlSyntaxPolicy: Object.freeze({
         rejectsUndeclaredOwlXmlAttributes: false,
+        trimsUnicodeOwlXmlWhitespace: true,
         supportsScopedSwrl: true,
         requiresUnaryFunctionalDataRestrictions: true,
       }),

@@ -1,5 +1,6 @@
 import { hasForbiddenIriCharacter, isAbsoluteIri } from "../iriCharacters.js";
 import { resolveIriReference } from "../iriResolution.js";
+import { trimXmlSpace } from "../xml/xmlDiagnostics.js";
 import {
   OWL_NAMESPACE,
   XML_NAMESPACE,
@@ -248,7 +249,7 @@ export class OWLXMLParser {
 
   #parseImport(element) {
     this.#validateAttributes(element, []);
-    const value = this.#simpleText(element).trim();
+    const value = this.#trimSyntaxWhitespace(this.#simpleText(element));
     if (value.length === 0) {
       this.#syntax("Import requires an IRI", element, {
         construct: "Import",
@@ -683,13 +684,16 @@ export class OWLXMLParser {
   #parseAnnotationIri(element) {
     if (element.local === "IRI") {
       this.#validateAttributes(element, []);
-      return this.#resolveAnyUri(element, this.#simpleText(element).trim());
+      return this.#resolveAnyUri(
+        element,
+        this.#trimSyntaxWhitespace(this.#simpleText(element)),
+      );
     }
     if (element.local === "AbbreviatedIRI") {
       this.#validateAttributes(element, []);
       return this.#expandAbbreviatedIri(
         element,
-        this.#simpleText(element).trim(),
+        this.#trimSyntaxWhitespace(this.#simpleText(element)),
       );
     }
     this.#syntax(
@@ -939,7 +943,7 @@ export class OWLXMLParser {
         attribute: "cardinality",
       });
     }
-    const lexical = value.trim();
+    const lexical = this.#trimSyntaxWhitespace(value);
     if (!/^\+?\d+$/u.test(lexical)) {
       this.#syntax("Cardinality must be a non-negative integer", element, {
         cardinality: lexical,
@@ -1192,12 +1196,15 @@ export class OWLXMLParser {
     switch (element.local) {
       case "IRI":
         this.#validateAttributes(element, []);
-        return this.#resolveAnyUri(element, this.#simpleText(element).trim());
+        return this.#resolveAnyUri(
+          element,
+          this.#trimSyntaxWhitespace(this.#simpleText(element)),
+        );
       case "AbbreviatedIRI":
         this.#validateAttributes(element, []);
         return this.#expandAbbreviatedIri(
           element,
-          this.#simpleText(element).trim(),
+          this.#trimSyntaxWhitespace(this.#simpleText(element)),
         );
       case "AnonymousIndividual":
         return this.#parseAnonymousIndividual(element);
@@ -1315,8 +1322,14 @@ export class OWLXMLParser {
     }
   }
 
+  #trimSyntaxWhitespace(value) {
+    return this.#owlSyntaxPolicy.trimsUnicodeOwlXmlWhitespace
+      ? value.trim()
+      : trimXmlSpace(value);
+  }
+
   #rejectCharacterData(element, text) {
-    if (text.data.trim().length > 0) {
+    if (this.#trimSyntaxWhitespace(text.data).length > 0) {
       this.#syntax(
         `Unexpected character data inside ${element.local}`,
         element,

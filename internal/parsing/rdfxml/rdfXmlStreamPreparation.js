@@ -151,6 +151,7 @@ async function* preparedRdfTokens(input, configuration, signal, execution) {
           text = doctype.replace(/[^\r\n]/gu, "");
           entities = createXmlEntityPreparation(doctype, configuration, {
             precedingBytes: expandedBytes + text.length,
+            check: () => execution?.check(),
           });
           preparedKind = "text";
         } else {

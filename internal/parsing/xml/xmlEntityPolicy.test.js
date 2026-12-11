@@ -8,8 +8,225 @@ import { ResourceLimitError } from "../../../io/errors.js";
 import { OWLOntologyLoaderConfiguration } from "../../../model/owlOntologyLoaderConfiguration.js";
 import { XmlPosition } from "./xmlDiagnostics.js";
 import { readPreparedXml, XmlEventReader } from "./xmlEventReader.js";
+import {
+  dtdAttributeOutput,
+  readAttributeListDeclaration,
+} from "./xmlDtdAttributes.js";
 
 describe("XML entity preparation boundaries", () => {
+  it("applies declaration character references before parsing replacement text", () => {
+    const text = `<!DOCTYPE r [
+      <!ENTITY label 'catalog'>
+      <!ENTITY lookup '&#38;label;'>
+      <!ENTITY fragment "&#60;b>&lookup;</b>">
+    ]><r>&fragment;</r>`;
+    expect(prepareXml(text)).toBe("\n\n\n\n<r><b>catalog</b></r>");
+  });
+
+  it("ignores replacement references in comments, CDATA and processing instructions", () => {
+    const content = "<!-- &unused; --><![CDATA[&unused;]]><?note &unused;?>";
+    expect(
+      prepareXml(`<!DOCTYPE r [<!ENTITY note "${content}">]><r>&note;</r>`),
+    ).toBe(`<r>${content}</r>`);
+  });
+
+  it("preserves attribute quote and whitespace semantics inside entity replacement markup", () => {
+    const text = `<!DOCTYPE r [<!ENTITY label 'a"&#x9;b'><!ENTITY element '<child title="&label;"/>'>]><r>&element;</r>`;
+    const seen = [];
+    readPreparedXml(prepareXml(text), {
+      open(element) {
+        if (element.local === "child") seen.push(element.attributes[0].value);
+      },
+    });
+    expect(seen).toEqual(['a" b']);
+  });
+
+  it.each([
+    ["<r>&start;&end;</r>", "balanced content"],
+    ["<r>&joined;</r>", "balanced content"],
+    ["<r title='&start;'/>", "contains markup"],
+    ["&space;<r/>", "inside the document element"],
+    ["<r/>&space;", "inside the document element"],
+  ])("rejects entity boundaries in %s", (document, message) => {
+    const doctype = `<!DOCTYPE r [<!ENTITY start '<part>'><!ENTITY end '</part>'><!ENTITY joined '&start;&end;'><!ENTITY space ' '>]>`;
+    expect(() => prepareXml(doctype + document)).toThrow(message);
+  });
+
+  it("does not allow a declaration to move across a removed DOCTYPE", () => {
+    expect(() =>
+      prepareXml('<!DOCTYPE r []><?xml version="1.0"?><r/>'),
+    ).toThrow("The XML declaration must start the document");
+    const text = `<!DOCTYPE r [<!ENTITY header '<?xml version="1.0"?>'>]><r>&header;</r>`;
+    expect(() => prepareXml(text)).toThrow("balanced content");
+  });
+
+  it("normalizes one CRLF across the CDATA normalization window", () => {
+    const prefix = "a".repeat(4095);
+    const output = [];
+    dtdAttributeOutput({ isTokenized: false }, (part) =>
+      output.push(part),
+    ).write(prefix + "\r\n" + "b");
+    expect(output.join("")).toBe(prefix + " b");
+  });
+
+  it("collapses decimal and hex numeric space but preserves direct control references", () => {
+    const text = `<!DOCTYPE r [<!ATTLIST r words NMTOKENS #IMPLIED>]><r words="a&#00032;&#x00020;b&#x9;&#10;&#13;c"/>`;
+    const config = new OWLOntologyLoaderConfiguration({
+      behaviorProfileId: "java-owlapi-5.5.1",
+    });
+    expect(prepareXml(text, config)).toBe('<r words="a b&#x9;&#10;&#13;c"/>');
+    const error = captureFailure(() =>
+      readPreparedXml(
+        prepareXml(text.replace("&#x00020;", "&#X00020;"), config),
+      ),
+    );
+    expect(error).toMatchObject({
+      code: "XML_PARSE_ERROR",
+      parserMessage: expect.stringMatching(/reference/iu),
+    });
+  });
+
+  it("admits 256 configured declarations and refuses the 257th external declaration", () => {
+    const make = (size) =>
+      "<!DOCTYPE r [" +
+      Array.from(
+        { length: size - 1 },
+        (_, index) => `<!ENTITY label${index} 'catalog'>`,
+      ).join("") +
+      "<!ENTITY media SYSTEM 'urn:sample:asset'>]><r/>";
+    const config = new OWLOntologyLoaderConfiguration({
+      behaviorProfileId: "java-owlapi-5.5.1",
+      maxEntityDeclarations: 256,
+    });
+    expect(prepareXml(make(256), config)).toBe("<r/>");
+    expect(() => prepareXml(make(257), config)).toThrow(
+      expect.objectContaining({
+        resource: "maxEntityDeclarations",
+        limit: 256,
+        observed: 257,
+      }),
+    );
+  });
+
+  const javaDtd = () =>
+    new OWLOntologyLoaderConfiguration({
+      behaviorProfileId: "java-owlapi-5.5.1",
+    });
+
+  it("ignores real comment and PI delimiters while locating the internal subset", () => {
+    const text = `<!DOCTYPE r [<!-- ]> [ ' " --><?probe ]> [ ' "?><!ENTITY label "catalog">]><r>&label;</r>`;
+    expect(prepareXml(text, javaDtd())).toBe("<r>catalog</r>");
+  });
+
+  it.each([
+    ["<!DOCTYPEr>", /DOCTYPE keyword.*whitespace/u],
+    ["<!DOCTYPE\u00A0r>", /DOCTYPE keyword.*whitespace/u],
+    ["<!DOCTYPE r [<?XmL?>]>", /instruction target/u],
+    ["<!DOCTYPE r [<?probe:part data?>]>", /instruction target/u],
+    ["<!DOCTYPE r [<?probe'body'?>]>", /instruction target/u],
+    ["<!DOCTYPE r [<!-- \u000B -->]>", /invalid XML character/u],
+    [
+      "<!DOCTYPE r [<!ENTITY label '&#xB;'>]>",
+      /character reference is invalid/u,
+    ],
+    [
+      "<!DOCTYPE r [<!ATTLIST r label CDATA '&#xB;'>]>",
+      /character reference is invalid/u,
+    ],
+    [
+      "<!DOCTYPE r [<!NOTATION image SYSTEM 'urn:sample:media'><!ENTITY art SYSTEM 'urn:sample:asset'NDATA image>]>",
+      /external XML entity declaration is malformed/u,
+    ],
+  ])("rejects malformed declaration syntax in %j", (doctype, error) => {
+    expect(() => prepareXml(doctype + "<r/>", javaDtd())).toThrow(error);
+  });
+
+  it("keeps the documented Java entity name and adjacent attribute behavior", () => {
+    const attributes = "<!ATTLIST r a CDATA 'a'b CDATA 'b'>";
+    expect(() => readAttributeListDeclaration(attributes, new Map())).toThrow(
+      "XML attribute definitions must be separated by whitespace",
+    );
+    const dtd = `<!DOCTYPE r [<!ENTITY catalog:label 'ok'>${attributes}]>`;
+    expect(prepareXml(dtd + "<r>&catalog:label;</r>", javaDtd())).toBe(
+      '<r a="a" b="b">ok</r>',
+    );
+    expect(() =>
+      prepareXml("<!DOCTYPE r [<!ENTITY catalog:label 'ok'>]><r/>"),
+    ).toThrow("The internal XML entity declaration is malformed");
+  });
+
+  it("counts admitted external entities in the configured declaration budget", () => {
+    const text =
+      "<!DOCTYPE r [<!ENTITY label 'catalog'><!NOTATION image SYSTEM 'urn:sample:media'><!ENTITY asset SYSTEM 'urn:sample:asset' NDATA image>]><r/>";
+    const configuration = (maxEntityDeclarations) =>
+      new OWLOntologyLoaderConfiguration({
+        behaviorProfileId: "java-owlapi-5.5.1",
+        maxEntityDeclarations,
+      });
+    expect(prepareXml(text, configuration(2))).toBe("<r/>");
+    expect(() => prepareXml(text, configuration(1))).toThrow(
+      expect.objectContaining({
+        resource: "maxEntityDeclarations",
+        limit: 1,
+        observed: 2,
+      }),
+    );
+  });
+
+  it("admits XML public identifiers and public-only notation identifiers without using them", () => {
+    const text = `<!DOCTYPE r PUBLIC "-//Example//Catalog 1.0//EN" "urn:example:dtd" [
+      <!NOTATION catalog PUBLIC '-//Example//Catalog 1.0//EN'>
+      <!ENTITY manual PUBLIC '-//Example//Manual//EN' 'urn:example:manual' NDATA catalog>
+    ]><r/>`;
+    expect(prepareXml(text, javaDtd()).trim()).toBe("<r/>");
+  });
+
+  it.each([
+    '<!DOCTYPE r PUBLIC "Catalog & list" "urn:example:dtd">',
+    '<!DOCTYPE r [<!NOTATION catalog PUBLIC "Catalog\tlist">]>',
+    '<!DOCTYPE r [<!ENTITY manual PUBLIC "Catalog é" "urn:example:manual">]>',
+    '<!DOCTYPE r [<!ENTITY % definitions PUBLIC "Catalog [list]" "urn:example:dtd">]>',
+  ])(
+    "rejects characters excluded from XML public identifiers in %j",
+    (doctype) => {
+      expect(() => prepareXml(doctype + "<r/>", javaDtd())).toThrow(
+        expect.objectContaining({ code: "XML_PARSE_ERROR" }),
+      );
+    },
+  );
+
+  it("checks a declaration before scanning later parameter references", () => {
+    const config = new OWLOntologyLoaderConfiguration({
+      behaviorProfileId: "java-owlapi-5.5.1",
+    });
+    expect(() =>
+      prepareXml("<!DOCTYPE r [<!ENTITY item invalid>%later;]><r/>", config),
+    ).toThrow("The internal XML entity declaration is malformed");
+  });
+
+  it("checks execution while consuming a parameter replacement with no emitted XML", () => {
+    const config = new OWLOntologyLoaderConfiguration({
+      behaviorProfileId: "java-owlapi-5.5.1",
+    });
+    const reason = new Error("cancel declaration preparation");
+    const check = jest
+      .fn()
+      .mockImplementationOnce(() => {})
+      .mockImplementationOnce(() => {})
+      .mockImplementationOnce(() => {})
+      .mockImplementationOnce(() => {
+        throw reason;
+      });
+    expect(() =>
+      createXmlEntityPreparation(
+        "<!DOCTYPE r [<!ENTITY % note '    '>%note;]>",
+        config,
+        { check },
+      ),
+    ).toThrow(reason);
+    expect(check).toHaveBeenCalledTimes(4);
+  });
+
   it.each([
     '<r attribute="markers &lt; > \' &amp;">plain text Ω😀</r>',
     "<r attribute='markers &lt; > \" &amp;'>plain text Ω😀</r>",

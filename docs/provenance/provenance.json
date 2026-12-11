@@ -6207,6 +6207,33 @@
       "recordedOn": "2026-10-14"
     },
     {
+      "id": "REMEDIATION-2026-12-11-XML-DTD-LEXICAL",
+      "path": "internal/parsing/xml/xmlDtdLexical.js",
+      "phase": 25,
+      "scope": "Incremental DOCTYPE delimiter recognition and lexical validation of inert DTD identifiers and references.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "A_PROJECT_ORIGINAL",
+      "normativePublicSources": [
+        "https://www.w3.org/TR/REC-xml/",
+        "https://www.w3.org/TR/xml-names/",
+        "docs/plans/2026-12-11-post-0.1.0-runtime-and-release-remediation.md"
+      ],
+      "compatibilityReferences": [
+        "docs/compatibility/profiles/java-owlapi-5.5.1/provenance.json",
+        "docs/compatibility/java-api-parity-decisions.json"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/parsing/xml/xmlEntityPolicy.test.js",
+        "internal/parsing/xml/behaviorXml.test.js",
+        "internal/parsing/xml/xmlChunkTokens.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "OWLAPI-020-REMEDIATION-2026-12-11",
+      "recordedOn": "2026-12-11"
+    },
+    {
       "id": "JAVA-BEHAVIOR-INTERNAL-PARSING-XML-XML-PROCESSING-POLICY",
       "path": "internal/parsing/xml/xmlProcessingPolicy.js",
       "phase": 25,

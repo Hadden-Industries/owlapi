@@ -19,6 +19,144 @@ const readXmlStream = (format, source, configuration) =>
         }),
       );
 
+test.each([
+  [
+    "rdf:RDF",
+    '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"/>',
+    "RDF/XML",
+  ],
+  ["Ontology", '<Ontology xmlns="http://www.w3.org/2002/07/owl#"/>', "OWL/XML"],
+])(
+  "restricts %s parameter-prepared document references to element content",
+  async (root, document, format) => {
+    const doctype = `<!DOCTYPE ${root} [<!ENTITY whitespace ' '>]>\n`;
+    const valid = doctype + document.replace("/>", `>&whitespace;</${root}>`);
+    const invalid = doctype + "&whitespace;" + document;
+    const source = (text, split) =>
+      split
+        ? new StreamDocumentSource(function* () {
+            for (const byte of new TextEncoder().encode(text))
+              yield Uint8Array.of(byte);
+          })
+        : new StringDocumentSource(text);
+    const config = new OWLOntologyLoaderConfiguration({
+      sourceLocations: true,
+    });
+    for (const split of [false, true]) {
+      await expect(
+        readXmlStream(format, source(valid, split), config),
+      ).resolves.toBeDefined();
+      await expect(
+        readXmlStream(format, source(invalid, split), config),
+      ).rejects.toMatchObject({
+        code: "XML_PARSE_ERROR",
+        message:
+          "An XML entity reference must occur inside the document element",
+        line: 2,
+        column: 1,
+      });
+    }
+  },
+);
+
+test.each(["\u00A0", "\uFEFF"])(
+  "limits OWL/XML inter-element whitespace by profile (%j)",
+  async (space) => {
+    const format = OWLDocumentFormats.OWL_XML;
+    const text = `<Ontology xmlns="http://www.w3.org/2002/07/owl#">${space}<Declaration><Class IRI="urn:example:Class"/></Declaration></Ontology>`;
+    const source = () => new StringDocumentSource(text, { format });
+    await expect(
+      OWLManager.createOWLOntologyManager().loadOntologyFromOntologyDocument(
+        source(),
+      ),
+    ).rejects.toMatchObject({
+      message: expect.stringMatching(/Unexpected character data/u),
+    });
+    const java = OWLManager.createOWLOntologyManager({
+      behaviorProfileId: "java-owlapi-5.5.1",
+    });
+    await expect(
+      java.loadOntologyFromOntologyDocument(source()),
+    ).resolves.toBeDefined();
+  },
+);
+
+test.each([
+  [
+    "rdf:RDF",
+    '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"/>',
+    "RDF/XML",
+  ],
+  ["Ontology", '<Ontology xmlns="http://www.w3.org/2002/07/owl#"/>', "OWL/XML"],
+])(
+  "loads %s with internal-subset delimiters inside comments and PIs",
+  async (root, document, format) => {
+    const text = `<!DOCTYPE ${root} [<!-- ]> [ ' " café --><?probe ]> [ ' "?>]>${document}`;
+    const bytes = new TextEncoder().encode(text);
+    const limit = new OWLOntologyLoaderConfiguration({
+      maxExpandedXmlBytes: document.length,
+    });
+    const split = new StreamDocumentSource(function* () {
+      for (const byte of bytes) yield Uint8Array.of(byte);
+    });
+    await expect(
+      readXmlStream(format, new StringDocumentSource(text), limit),
+    ).resolves.toBeDefined();
+    await expect(readXmlStream(format, split, limit)).resolves.toBeDefined();
+  },
+);
+
+test.each([
+  [
+    "rdf:RDF",
+    '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"/>',
+    OWLDocumentFormats.RDF_XML,
+  ],
+  [
+    "Ontology",
+    '<Ontology xmlns="http://www.w3.org/2002/07/owl#"/>',
+    OWLDocumentFormats.OWL_XML,
+  ],
+])(
+  "loads %s at the exact parameter expansion count from strings and split streams",
+  async (root, document, format) => {
+    const text = `<!DOCTYPE ${root} [<!ENTITY % note '<!-- café -->'>%note;%note;]>${document}`;
+    const bytes = new TextEncoder().encode(text);
+    const configuration = new OWLOntologyLoaderConfiguration({
+      behaviorProfileId: "java-owlapi-5.5.1",
+      maxExpandedXmlBytes: document.length,
+    });
+    for (const source of [
+      () => new StringDocumentSource(text, { format }),
+      () =>
+        new StreamDocumentSource(
+          function* () {
+            for (const byte of bytes) yield Uint8Array.of(byte);
+          },
+          { format },
+        ),
+    ]) {
+      // Choose the XML parser explicitly so Java's parser fallback cannot consume
+      // the same document after the selected parser refuses the configured limit.
+      const read =
+        format === OWLDocumentFormats.RDF_XML
+          ? (limits) => readXmlStream("RDF/XML", source(), limits)
+          : (limits) => readXmlStream("OWL/XML", source(), limits);
+      await expect(
+        read(configuration.setEntityExpansionLimit("2")),
+      ).resolves.toBeDefined();
+      await expect(
+        read(configuration.setEntityExpansionLimit("1")),
+      ).rejects.toMatchObject({
+        code: "RESOURCE_LIMIT_EXCEEDED",
+        resource: "entityExpansionLimit",
+        limit: 1,
+        observed: 2,
+      });
+    }
+  },
+);
+
 test.each(
   ["RDF/XML", "OWL/XML"].flatMap((format) =>
     [undefined, "java-owlapi-5.5.1"].flatMap((profile) =>

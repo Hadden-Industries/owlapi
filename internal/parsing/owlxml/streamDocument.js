@@ -1,10 +1,12 @@
 import { ResourceLimitError, XmlParseError } from "../../../io/errors.js";
 import { StreamDocumentSource } from "../../../io/streamDocumentSource.js";
+import { OntologyBehaviorContext } from "../../behavior/ontologyBehaviorContext.js";
 import { decodeStreamText } from "../streamByteReader.js";
 import { utf8Length } from "../../utf8Length.js";
 import { XmlChunkTokens } from "../xml/xmlChunkTokens.js";
 import {
   XmlReadError,
+  trimXmlSpace,
   xmlParseErrorFromReader,
 } from "../xml/xmlDiagnostics.js";
 import {
@@ -122,6 +124,7 @@ function owlXmlPreparation(configuration, check, position) {
         text = doctype.replace(/[^\r\n]/gu, "");
         entities = createXmlEntityPreparation(doctype, configuration, {
           precedingBytes: expandedBytes + text.length,
+          check,
         });
         kind = "text";
       } else {
@@ -217,6 +220,9 @@ export async function* owlXmlDocuments(
 ) {
   let depth = 0;
   let root;
+  const { trimsUnicodeOwlXmlWhitespace } = new OntologyBehaviorContext(
+    configuration.getBehaviorProfileId?.(),
+  ).behaviorProfileDefinition.owlSyntaxPolicy;
   let subtree;
   let ready;
   let steps = 0;
@@ -244,7 +250,10 @@ export async function* owlXmlDocuments(
       },
       text(data) {
         if (depth > 1) subtree.text(data);
-        else if (depth === 1 && data.trim())
+        else if (
+          depth === 1 &&
+          (trimsUnicodeOwlXmlWhitespace ? data.trim() : trimXmlSpace(data))
+        )
           ready = { text: { kind: "text", data, ...reader.position() } };
       },
     },

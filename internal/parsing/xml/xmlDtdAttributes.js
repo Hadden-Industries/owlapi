@@ -1,14 +1,10 @@
 import { XmlParseError } from "../../../io/errors.js";
-import { isXmlName, isXmlNmToken } from "./xmlNames.js";
-
-/** Trim only XML S, without checking any code unit from both ends. */
-function trimXmlSpace(value) {
-  let start = 0;
-  let end = value.length;
-  while (start < end && " \t\r\n".includes(value[start])) start += 1;
-  while (end - start > 1 && " \t\r\n".includes(value[end - 1])) end -= 1;
-  return value.slice(start, end);
-}
+import { isNcName, isXmlNmToken } from "./xmlNames.js";
+import {
+  isDtdQualifiedName,
+  trimDtdSpace,
+  validateDtdValueReferences,
+} from "./xmlDtdLexical.js";
 
 /** Retain nonvalidating DTD defaults and attribute types. Entity expansion stays
  * with the existing entity policy, including declarations supplied by a PE.
@@ -16,46 +12,62 @@ function trimXmlSpace(value) {
 export function readAttributeListDeclaration(
   declaration,
   attributeDeclarations,
+  { allowsAdjacentDefinitions = false, checkName = () => {}, check } = {},
 ) {
   const head = /^<!ATTLIST[ \t\r\n]+([^ \t\r\n>]+)[ \t\r\n]*/u.exec(
     declaration,
   );
-  if (!head || !isXmlName(head[1]))
+  if (!head || !isDtdQualifiedName(head[1]))
     throw new XmlParseError("An XML attribute list declaration is malformed");
+  checkName(head[1]);
   let attributes = attributeDeclarations.get(head[1]);
   if (!attributes) {
     attributes = new Map();
     attributeDeclarations.set(head[1], attributes);
   }
   let offset = head[0].length;
+  const definitionAt =
+    /([^ \t\r\n]+)[ \t\r\n]+(CDATA|IDREFS?|ID|ENTITIES|ENTITY|NMTOKENS?|(?:NOTATION[ \t\r\n]+)?\([^)]*\))[ \t\r\n]+(#REQUIRED|#IMPLIED|(?:#FIXED[ \t\r\n]+)?(?:"[^"]*"|'[^']*'))([ \t\r\n]*)/uy;
   while (offset < declaration.length - 1) {
-    const match =
-      /^([^ \t\r\n]+)[ \t\r\n]+(CDATA|IDREFS?|ID|ENTITIES|ENTITY|NMTOKENS?|(?:NOTATION[ \t\r\n]+)?\([^)]*\))[ \t\r\n]+(#REQUIRED|#IMPLIED|(?:#FIXED[ \t\r\n]+)?(?:"[^"]*"|'[^']*'))[ \t\r\n]*/u.exec(
-        declaration.slice(offset),
-      );
-    if (!match || !isXmlName(match[1]))
+    check?.();
+    definitionAt.lastIndex = offset;
+    const match = definitionAt.exec(declaration);
+    if (!match || !isDtdQualifiedName(match[1]))
       throw new XmlParseError("An XML attribute definition is malformed");
-    const [, name, type, definition] = match;
+    const [, name, type, definition, separator] = match;
+    checkName(name);
+    if (
+      !separator &&
+      definitionAt.lastIndex < declaration.length - 1 &&
+      !allowsAdjacentDefinitions
+    )
+      throw new XmlParseError(
+        "XML attribute definitions must be separated by whitespace",
+      );
     const enumeration = /\(([^)]*)\)/u.exec(type);
     if (
       enumeration &&
       enumeration[1].split("|").some((value) => {
-        const token = trimXmlSpace(value);
-        return !(type.startsWith("NOTATION")
-          ? isXmlName(token)
-          : isXmlNmToken(token));
+        const token = trimDtdSpace(value);
+        if (type.startsWith("NOTATION")) {
+          if (!isNcName(token)) return true;
+          checkName(token);
+          return false;
+        }
+        return !isXmlNmToken(token);
       })
     )
       throw new XmlParseError("An XML attribute enumeration is malformed");
     const value = /["'](.*)["']$/su.exec(definition)?.[1];
     if (value?.includes("<"))
       throw new XmlParseError("An XML attribute default contains markup");
+    if (value !== undefined) validateDtdValueReferences(value);
     if (!attributes.has(name))
       attributes.set(
         name,
         Object.freeze({ value, isTokenized: type !== "CDATA" }),
       );
-    offset += match[0].length;
+    offset = definitionAt.lastIndex;
   }
 }
 
@@ -122,8 +134,8 @@ export function* dtdAttributeParts({ name, body, definitions }) {
 }
 
 const normalizationSpanLength = 4096;
-const numericSpace = /&#(?:32|x0*20);/giu;
-const numericSpaceAt = new RegExp(numericSpace.source, "iuy");
+const numericSpace = /&#(?:0*32|x0*20);/gu;
+const numericSpaceAt = new RegExp(numericSpace.source, "uy");
 
 /** Only a numeric space crossing the cut needs to remain in one span. */
 function crossingNumericSpace(value, start, end) {
@@ -135,7 +147,7 @@ function crossingNumericSpace(value, start, end) {
         return { start: candidate, end: numericSpaceAt.lastIndex };
       return undefined;
     }
-    if (!"#xX230".includes(character)) return undefined;
+    if (!"#x230".includes(character)) return undefined;
   }
 }
 
@@ -174,10 +186,15 @@ export function dtdAttributeOutput(definition, append) {
   if (!definition?.isTokenized) {
     return {
       write: definition
-        ? (value) =>
-            writeNormalizationSpans(value, (span) =>
-              append(span.replace(/[\t\n\r]/gu, " ")),
-            )
+        ? (value) => {
+            let afterCarriageReturn = false;
+            writeNormalizationSpans(value, (span) => {
+              const start =
+                afterCarriageReturn && span.startsWith("\n") ? 1 : 0;
+              afterCarriageReturn = span.endsWith("\r");
+              append(span.slice(start).replace(/\r\n|[\t\n\r]/gu, " "));
+            });
+          }
         : append,
       pendingSeparator: () => "",
     };

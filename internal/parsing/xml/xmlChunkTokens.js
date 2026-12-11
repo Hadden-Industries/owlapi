@@ -1,5 +1,6 @@
 import { ResourceLimitError } from "../../../io/errors.js";
 import { utf8Length } from "../../utf8Length.js";
+import { scanDoctypeMarkup } from "./xmlDtdLexical.js";
 import {
   isXmlCharacterCodePoint,
   XmlPosition,
@@ -13,7 +14,6 @@ import {
 } from "./xmlNames.js";
 
 const tagMarkers = /[>"']/gu;
-const doctypeMarkers = /[[\]>"']/gu;
 const delimited = [
   ["<!--", "-->", "comment"],
   ["<![CDATA[", "]]>", "cdata"],
@@ -216,8 +216,8 @@ function scanQuotedValue(text, start, state, shift = 0) {
 }
 
 function scanTag(text, offset, state) {
-  const { kind } = state;
-  const markers = kind === "doctype" ? doctypeMarkers : tagMarkers;
+  if (state.kind === "doctype") return scanDoctypeMarkup(text, offset, state);
+  const markers = tagMarkers;
   markers.lastIndex = offset;
   for (;;) {
     if (state.quote) {
@@ -233,9 +233,7 @@ function scanTag(text, offset, state) {
     if (!markers.test(text)) return -1;
     const marker = text[markers.lastIndex - 1];
     if (marker === '"' || marker === "'") state.quote = marker;
-    else if (marker === "[") state.subsetDepth += 1;
-    else if (marker === "]") state.subsetDepth -= 1;
-    else if (state.subsetDepth <= 0) return markers.lastIndex;
+    else return markers.lastIndex;
   }
 }
 
