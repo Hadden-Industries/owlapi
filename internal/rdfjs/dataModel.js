@@ -2,8 +2,8 @@
 // writers.
 //
 // Adapted from @rdfjs/data-model 2.1.2 (https://github.com/rdfjs-base/data-model):
-// it keeps that factory's term shapes, equality, default datatypes and
-// blank-node labels, so parsed graphs and saved documents do not change.
+// it keeps that factory's term shapes and blank-node labels. Empty language,
+// null direction, graph defaults and legacy quad copies follow RDF identity.
 // @rdfjs/data-model is available under the MIT licence; its copyright and
 // permission notice is retained in licenses/rdfjs-data-model-2.1.2-LICENSE
 // beside this module.
@@ -53,7 +53,7 @@ export class Literal {
     this.value = value;
     this.language = language;
     this.datatype = datatype;
-    this.direction = direction;
+    this.direction = direction ?? "";
   }
 
   equals(other) {
@@ -61,9 +61,10 @@ export class Literal {
       !!other &&
       other.termType === this.termType &&
       other.value === this.value &&
-      other.language === this.language &&
-      other.datatype.equals(this.datatype) &&
-      (other.direction || "") === this.direction
+      (other.language ?? "") === (this.language ?? "") &&
+      other.datatype?.termType === "NamedNode" &&
+      other.datatype.value === this.datatype.value &&
+      (other.direction ?? "") === (this.direction ?? "")
     );
   }
 }
@@ -84,7 +85,7 @@ Variable.prototype.termType = "Variable";
 
 export class DefaultGraph {
   equals(other) {
-    return !!other && other.termType === this.termType;
+    return !!other && other.termType === this.termType && other.value === "";
   }
 }
 DefaultGraph.prototype.termType = "DefaultGraph";
@@ -103,20 +104,68 @@ export class Quad {
     // triple terms; RDF/JS still compares its components.
     return (
       !!other &&
-      (other.termType === "Quad" || !other.termType) &&
-      other.subject.equals(this.subject) &&
-      other.predicate.equals(this.predicate) &&
-      other.object.equals(this.object) &&
-      other.graph.equals(this.graph)
+      (other.termType === "Quad" || other.termType === undefined) &&
+      sameComponent(this.subject, other.subject) &&
+      sameComponent(this.predicate, other.predicate) &&
+      sameComponent(this.object, other.object) &&
+      sameComponent(this.graph, other.graph)
     );
   }
 }
 Quad.prototype.termType = "Quad";
 Quad.prototype.value = "";
 
+// A local quad can contain terms from another factory. Compare their RDF
+// coordinates here so a foreign equals() cannot dereference a missing field.
+function sameComponent(term, other) {
+  switch (term.termType) {
+    case "Literal":
+      return Literal.prototype.equals.call(term, other);
+    case "Quad":
+      return Quad.prototype.equals.call(term, other);
+    default:
+      return other?.termType === term.termType && other.value === term.value;
+  }
+}
+
 const dirLangStringDatatype = new NamedNode(`${RDF}dirLangString`);
 const langStringDatatype = new NamedNode(`${RDF}langString`);
 const stringDatatype = new NamedNode(`${XSD}string`);
+
+// Only copies of foreign quads require role checks. Parser-owned quad()
+// construction can use the terms its grammar has already admitted.
+function copyQuad(factory, original) {
+  if (
+    !original ||
+    (original.termType !== "Quad" && original.termType !== undefined)
+  )
+    throw new TypeError("Expected an RDF/JS quad");
+  const { subject, predicate, object, graph } = original;
+  const resource = (term) =>
+    term?.termType === "NamedNode" ||
+    term?.termType === "Variable" ||
+    term?.termType === "BlankNode";
+  if (
+    (!resource(subject) && subject?.termType !== "Quad") ||
+    (predicate?.termType !== "NamedNode" &&
+      predicate?.termType !== "Variable") ||
+    (!resource(object) &&
+      object?.termType !== "Literal" &&
+      object?.termType !== "Quad") ||
+    (!resource(graph) &&
+      (graph?.termType !== "DefaultGraph" || graph.value !== ""))
+  )
+    throw new TypeError("Invalid RDF/JS quad components");
+  for (const term of [subject, predicate, object, graph])
+    if (term.termType !== "Quad" && typeof term.value !== "string")
+      throw new TypeError("Expected an RDF/JS term value");
+  return factory.quad(
+    factory.fromTerm(subject),
+    factory.fromTerm(predicate),
+    factory.fromTerm(object),
+    factory.fromTerm(graph),
+  );
+}
 
 function fromTerm(factory, original) {
   if (!original) return null;
@@ -130,6 +179,14 @@ function fromTerm(factory, original) {
     case "DefaultGraph":
       return factory.defaultGraph();
     case "Literal":
+      if (original.direction && !original.language)
+        throw new TypeError("Literal direction requires a language");
+      if (
+        (!original.language || original.datatype !== undefined) &&
+        (original.datatype?.termType !== "NamedNode" ||
+          typeof original.datatype.value !== "string")
+      )
+        throw new TypeError("Expected a literal datatype IRI");
       return factory.literal(
         original.value,
         original.language
@@ -139,12 +196,7 @@ function fromTerm(factory, original) {
     case "NamedNode":
       return factory.namedNode(original.value);
     case "Quad":
-      return factory.quad(
-        factory.fromTerm(original.subject),
-        factory.fromTerm(original.predicate),
-        factory.fromTerm(original.object),
-        factory.fromTerm(original.graph),
-      );
+      return copyQuad(factory, original);
     case "Variable":
       return factory.variable(original.value);
     default:
@@ -169,17 +221,37 @@ export class DataFactory {
 
   literal(value, languageOrDatatype) {
     if (typeof languageOrDatatype === "string")
-      return new Literal(value, languageOrDatatype, langStringDatatype);
-    if (typeof languageOrDatatype?.language === "string")
       return new Literal(
         value,
-        languageOrDatatype.language,
-        languageOrDatatype.direction
-          ? dirLangStringDatatype
-          : langStringDatatype,
-        languageOrDatatype.direction,
+        languageOrDatatype,
+        languageOrDatatype ? langStringDatatype : stringDatatype,
       );
-    return new Literal(value, "", languageOrDatatype || stringDatatype);
+    if (
+      languageOrDatatype === undefined ||
+      languageOrDatatype === null ||
+      languageOrDatatype.termType === "NamedNode"
+    )
+      return new Literal(value, "", languageOrDatatype ?? stringDatatype);
+    const language = languageOrDatatype.language ?? "";
+    const direction = languageOrDatatype.direction ?? "";
+    if (
+      typeof language !== "string" ||
+      (direction !== "" &&
+        (!language || (direction !== "ltr" && direction !== "rtl")))
+    )
+      throw new TypeError(
+        "Expected a language and optional ltr or rtl direction",
+      );
+    return new Literal(
+      value,
+      language,
+      direction
+        ? dirLangStringDatatype
+        : language
+          ? langStringDatatype
+          : stringDatatype,
+      direction,
+    );
   }
 
   variable(value) {
@@ -190,8 +262,8 @@ export class DataFactory {
     return this.#defaultGraph;
   }
 
-  quad(subject, predicate, object, graph = this.defaultGraph()) {
-    return new Quad(subject, predicate, object, graph);
+  quad(subject, predicate, object, graph) {
+    return new Quad(subject, predicate, object, graph ?? this.defaultGraph());
   }
 
   fromTerm(original) {
@@ -199,6 +271,6 @@ export class DataFactory {
   }
 
   fromQuad(original) {
-    return fromTerm(this, original);
+    return copyQuad(this, original);
   }
 }

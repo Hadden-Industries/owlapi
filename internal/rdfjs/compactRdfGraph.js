@@ -1,4 +1,5 @@
 import { rdfDataFactory } from "./environment.js";
+import { termToId } from "./datasetCore.js";
 
 const rowsPerBlock = 65_536;
 const width = 3;
@@ -34,28 +35,6 @@ const rowHash = (s, p, o, g) => {
 
 /** Only package-allocated graphs can take the integer cursor path. */
 export const isCompactRdfGraph = (value) => graphs.has(value);
-
-function termCoordinates(term) {
-  if (term.termType === "Literal") {
-    const profile = JSON.stringify([
-      term.datatype.value,
-      term.language,
-      term.direction,
-    ]);
-    return ["Literal" + profile, term.value];
-  }
-  if (term.termType === "Quad") {
-    return [
-      "Quad",
-      JSON.stringify(
-        [term.subject, term.predicate, term.object, term.graph].map(
-          termCoordinates,
-        ),
-      ),
-    ];
-  }
-  return [term.termType, term.value];
-}
 
 /** This private handle lets a reconstruction pass mark a row without a WeakMap insertion per visit. */
 class StatementRow {
@@ -146,11 +125,11 @@ export class CompactRdfGraph {
       if (!byTag) tagged.set(tagKey, (byTag = new Map()));
       return this.#insertTerm(byTag, term.value, term);
     }
-    const [type, value] = termCoordinates(term);
-    let index = this.#termIds.get(type);
+    const value = termType === "Quad" ? termToId(term) : term.value;
+    let index = this.#termIds.get(termType);
     const known = index?.get(value);
     if (known !== undefined || !insert) return known;
-    if (!index) this.#termIds.set(type, (index = new Map()));
+    if (!index) this.#termIds.set(termType, (index = new Map()));
     return this.#insertTerm(index, value, term);
   }
 
@@ -485,6 +464,11 @@ export class CompactRdfGraph {
         );
       return result.seal();
     }
+    if (
+      selectedGraph !== undefined &&
+      selectedGraph.termType !== "DefaultGraph"
+    )
+      return result.seal();
     // A default projection shares immutable packed rows and terms. Its ranks
     // belong to this view, so other projections can still read the source.
     result.#terms = this.#terms;

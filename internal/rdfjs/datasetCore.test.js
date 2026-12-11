@@ -1,4 +1,5 @@
-import { describe, expect, test } from "@jest/globals";
+import { describe, expect, test, jest } from "@jest/globals";
+import UpstreamFactory from "@rdfjs/data-model/Factory.js";
 import upstreamFactory from "@rdfjs/dataset";
 import { DataFactory } from "./dataModel.js";
 import { DatasetCore, DatasetFactory } from "./datasetCore.js";
@@ -24,10 +25,9 @@ const nodes = [
   named("a"),
   data.blankNode("a"),
   data.blankNode("b"),
-  // The upstream identifiers make this IRI collide with the blank node _:x.
-  data.namedNode("_:x"),
+  named("x"),
   data.blankNode("x"),
-  withId(named("d"), "urn:a"),
+  withId(named("d"), "urn:d"),
 ];
 const predicates = [named("p"), named("q"), named("a"), data.variable("v")];
 const literals = [
@@ -66,6 +66,115 @@ function expectSame(ours, upstream) {
 }
 
 describe("DatasetCore", () => {
+  test("structural identity supersedes provider identifiers and separates multiline and nested terms", () => {
+    const other = new UpstreamFactory();
+    const s = named("s"),
+      p = named("p");
+    const title = 'A "quoted"\\title\nvolume ';
+    const objects = [
+      data.namedNode("_:x"),
+      data.blankNode("x"),
+      data.variable("x"),
+      data.namedNode("x"),
+      data.literal("x"),
+      data.literal("x", "en"),
+      data.literal("x", { language: "en", direction: "rtl" }),
+      data.literal("x", { language: "en", direction: "ltr" }),
+      data.literal("x", named("type")),
+      data.literal(title + "one"),
+      data.literal(title + "two"),
+      data.quad(s, p, data.literal(title + "one", "en")),
+      data.quad(s, p, data.literal(title + "two", "en")),
+      data.quad(s, p, data.literal(title + "one", "en"), named("graph")),
+    ];
+    const rows = objects.map((object) => data.quad(s, p, object));
+    const graph = new DatasetCore();
+    for (const [index, row] of rows.entries()) {
+      graph.add(row);
+      expect(graph.size).toBe(index + 1);
+      expect(graph.has(other.fromQuad(row))).toBe(true);
+    }
+    expect([...graph]).toEqual(rows);
+    expect([...graph.match(s, p)]).toEqual(rows);
+    for (const row of rows) {
+      const copy = other.fromQuad(row);
+      graph.add(copy);
+      expect(graph.size).toBe(rows.length);
+      expect([...graph.match(null, null, row.object)]).toEqual([copy]);
+    }
+    expect(upstreamFactory.dataset(rows.slice(0, 2)).size).toBe(1);
+    for (const id of [1, {}, null, "urn:s"]) {
+      const foreign = withId(other.namedNode("urn:other"), id);
+      const one = new DatasetCore([rows[0]]);
+      expect(one.has(other.quad(foreign, p, objects[0]))).toBe(false);
+      expect(one.match(foreign).size).toBe(0);
+      expect(
+        one.has(
+          other.quad(withId(other.namedNode("urn:s"), id), p, objects[0]),
+        ),
+      ).toBe(true);
+      one.delete(other.fromQuad(rows[0]));
+      expect(one.size).toBe(0);
+    }
+  });
+
+  test.each([8, 16])(
+    "frames each lexical character once at nested size %i",
+    (size) => {
+      const text = 'line "one"\\\n'.repeat(size);
+      let term = data.literal(text, "en");
+      const s = named("s"),
+        p = named("p");
+      for (let i = 0; i < size; i++) term = data.quad(s, p, term);
+      const row = data.quad(s, p, term);
+      const stringify = JSON.stringify;
+      let visits = 0,
+        frames = 0,
+        coordinates = 0;
+      const observer = jest
+        .spyOn(JSON, "stringify")
+        .mockImplementation((parts, ...options) => {
+          if (Array.isArray(parts) && parts[0] === "Quad") {
+            for (const value of parts) {
+              coordinates += value.length;
+              if (value === text) visits += value.length;
+              if (value === "Quad") frames++;
+            }
+          }
+          return stringify(parts, ...options);
+        });
+      const graph = new DatasetCore();
+      try {
+        graph.add(row);
+      } finally {
+        observer.mockRestore();
+      }
+      expect({ visits, frames }).toEqual({ visits: text.length, frames: size });
+      // UTF-16 units passed to native framing, including structural tags.
+      const frame = "QuadNamedNodeurn:sNamedNodeurn:pDefaultGraph".length;
+      const leaf =
+        "Literal".length +
+        text.length +
+        2 +
+        "http://www.w3.org/1999/02/22-rdf-syntax-ns#langString".length;
+      expect(coordinates).toBe(size * frame + leaf);
+      expect(graph.has(row)).toBe(true);
+    },
+  );
+
+  test("reuses completed triple terms but rejects a cyclic component", () => {
+    const s = named("s"),
+      p = named("p");
+    const shared = data.quad(s, p, data.literal("title"));
+    const graph = new DatasetCore([
+      data.quad(s, p, data.quad(shared, p, shared)),
+    ]);
+    expect(graph.size).toBe(1);
+    const cyclic = data.quad(s, p, s);
+    cyclic.object = cyclic;
+    expect(() => graph.add(data.quad(s, p, cyclic))).toThrow(/Cyclic RDF quad/);
+    expect(graph.size).toBe(1);
+  });
   test.each([1, 2, 3, 4, 5, 6])(
     "iterates, matches and counts as @rdfjs/dataset does (seed %i)",
     (seed) => {

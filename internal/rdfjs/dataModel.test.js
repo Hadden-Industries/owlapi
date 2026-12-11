@@ -1,6 +1,10 @@
 import { describe, expect, test } from "@jest/globals";
 import UpstreamFactory from "@rdfjs/data-model/Factory.js";
-import { DataFactory } from "./dataModel.js";
+import {
+  DataFactory,
+  documentBlankNodeName,
+  withDocumentBlankNodeName,
+} from "./dataModel.js";
 
 const XSD = "http://www.w3.org/2001/XMLSchema#";
 
@@ -35,12 +39,9 @@ const datatypes = (factory) => [
   undefined,
   null,
   "en",
-  "",
   { language: "en" },
   { language: "ar", direction: "rtl" },
   { language: "en", direction: "" },
-  { language: "", direction: "ltr" },
-  { language: "en", direction: null },
   factory.namedNode(`${XSD}integer`),
   factory.namedNode(`${XSD}string`),
 ];
@@ -70,6 +71,131 @@ const termSets = (factory) => {
 };
 
 describe("DataFactory", () => {
+  test("normalizes language, direction and graph across three factories including nested terms", () => {
+    const first = new DataFactory(),
+      second = new UpstreamFactory(),
+      third = new DataFactory();
+    for (const language of [
+      "",
+      {},
+      { language: "" },
+      { language: null, direction: null },
+    ])
+      expect(
+        first.literal("title", language).equals(second.literal("title")),
+      ).toBe(true);
+    // The pinned implementation treats an empty string as a language.
+    expect(second.literal("title", "").datatype.value).not.toBe(XSD + "string");
+    for (const options of [
+      { direction: "rtl" },
+      { language: "", direction: "ltr" },
+      { language: "en", direction: "unknown" },
+    ])
+      expect(() => first.literal("title", options)).toThrow(TypeError);
+    const make = (factory, options, graph) => {
+      const s = factory.namedNode("urn:book"),
+        p = factory.namedNode("urn:title");
+      return factory.quad(
+        s,
+        p,
+        factory.quad(s, p, factory.literal("title", options), graph),
+        graph,
+      );
+    };
+    for (const direction of [undefined, null, "", "rtl", "ltr"]) {
+      const a = make(first, { language: "en", direction }, null);
+      const b = make(second, { language: "en", direction: direction ?? "" });
+      const c = third.fromQuad(b);
+      expect(a.graph).toBe(first.defaultGraph());
+      expect(a.object.object.direction).toBe(direction ?? "");
+      for (const terms of [
+        [a, b, c],
+        [a.object.object, b.object.object, c.object.object],
+      ])
+        for (const left of terms)
+          for (const right of terms) expect(left.equals(right)).toBe(true);
+    }
+    const raw = make(second, { language: "en", direction: null });
+    expect(first.fromQuad(raw).object.object.direction).toBe("");
+    expect(
+      first
+        .literal("x", { language: "en" })
+        .equals(first.literal("x", { language: "en", direction: undefined })),
+    ).toBe(true);
+  });
+
+  test("accepts only complete legacy quads, preserving weak blank-node provenance", () => {
+    const factory = new DataFactory();
+    const subject = withDocumentBlankNodeName(
+      factory.blankNode("ranked"),
+      "local",
+    );
+    const predicate = factory.namedNode("urn:p"),
+      object = factory.literal("text");
+    const legacy = {
+      subject,
+      predicate,
+      object,
+      graph: factory.defaultGraph(),
+    };
+    const quad = factory.fromQuad(legacy);
+    expect(quad.equals(legacy)).toBe(true);
+    expect(documentBlankNodeName(quad.subject)).toEqual({
+      name: "local",
+      generated: false,
+    });
+    const generated = withDocumentBlankNodeName(
+      factory.blankNode("ranked"),
+      "local",
+      true,
+    );
+    const copy = factory.fromQuad({ ...legacy, subject: generated });
+    expect(documentBlankNodeName(copy.subject)).toEqual({
+      name: "local",
+      generated: true,
+    });
+    expect(copy.equals(quad)).toBe(true);
+    expect(
+      documentBlankNodeName(factory.fromTerm(factory.blankNode("ranked"))),
+    ).toBeUndefined();
+    expect(
+      outcome(() => new UpstreamFactory().fromQuad(legacy)),
+    ).toHaveProperty("error");
+    for (const invalid of [
+      null,
+      undefined,
+      {},
+      { ...legacy, termType: "NamedNode" },
+      { ...legacy, termType: "" },
+      { ...legacy, predicate: object },
+      { ...legacy, graph: object },
+      { ...legacy, graph: { termType: "DefaultGraph", value: "urn:wrong" } },
+      { ...legacy, subject: { termType: "NamedNode" } },
+      ...Object.keys(legacy).map((key) => ({ ...legacy, [key]: null })),
+    ]) {
+      expect(quad.equals(invalid)).toBe(false);
+      expect(() => factory.fromQuad(invalid)).toThrow(TypeError);
+    }
+    for (const datatype of [
+      null,
+      undefined,
+      {},
+      { termType: "BlankNode", value: object.datatype.value },
+    ]) {
+      const invalid = { ...object, termType: "Literal", datatype };
+      expect(object.equals(invalid)).toBe(false);
+      expect(quad.equals({ ...legacy, object: invalid })).toBe(false);
+      const mixed = factory.quad(
+        subject,
+        predicate,
+        new UpstreamFactory().literal("text"),
+      );
+      expect(mixed.equals({ ...legacy, object: invalid })).toBe(false);
+      expect(() => factory.fromQuad({ ...legacy, object: invalid })).toThrow(
+        TypeError,
+      );
+    }
+  });
   test("creates terms of the same shape as @rdfjs/data-model", () => {
     const [ours, upstream] = build(termSets);
     expect(ours.map(shape)).toEqual(upstream.map(shape));
@@ -87,12 +213,7 @@ describe("DataFactory", () => {
         expect(ours[left].equals(upstream[right])).toBe(expected);
         expect(upstream[left].equals(ours[right])).toBe(expected);
       }
-      // A quad treats an object without a term type as a quad, and both
-      // implementations then fail on its missing components.
-      for (const other of others)
-        expect(outcome(() => ours[left].equals(other))).toEqual(
-          outcome(() => upstream[left].equals(other)),
-        );
+      for (const other of others) expect(ours[left].equals(other)).toBe(false);
     }
   });
 
@@ -149,12 +270,12 @@ describe("DataFactory", () => {
         graph: { termType: "DefaultGraph", value: "" },
       },
     ];
-    for (const method of ["fromTerm", "fromQuad"]) {
-      const [ours, upstream] = build((factory) =>
-        foreign.map((term) => factory[method](term)),
-      );
-      expect(ours.map(shape)).toEqual(upstream.map(shape));
-    }
+    const copies = build((factory) =>
+      foreign.map((term) => factory.fromTerm(term)),
+    );
+    expect(copies[0].map(shape)).toEqual(copies[1].map(shape));
+    const quads = build((factory) => factory.fromQuad(foreign.at(-1)));
+    expect(shape(quads[0])).toEqual(shape(quads[1]));
     for (const term of [{ termType: "Unknown", value: "x" }, { value: "x" }]) {
       const [ours, upstream] = build((factory) => {
         try {

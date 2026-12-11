@@ -2,65 +2,76 @@
 // package's parsers.
 //
 // Adapted from @rdfjs/dataset 2.0.3 (https://github.com/rdfjs-base/dataset),
-// whose indexes follow the store of N3.js: it keeps that dataset's term
-// identifiers, entity numbering, three indexes per graph and index choice, so
+// whose indexes follow the store of N3.js. It keeps entity numbering,
+// three indexes per graph and index choice for distinct RDF identities, so
 // iteration and match order do not change. Its construction and lookup methods
 // keep their names, because the RDF read view replays a match through them.
 // @rdfjs/dataset is available under the MIT licence; its copyright and
 // permission notice is retained in licenses/rdfjs-dataset-2.0.3-LICENSE
 // beside this module.
 
-const xsdString = "http://www.w3.org/2001/XMLSchema#string";
+const endQuad = Symbol("endQuad");
+const isString = (value) => typeof value === "string";
 
-const isString = (value) =>
-  typeof value === "string" || value instanceof String;
-
-// A quoted literal inside a triple term doubles its inner quotes, so the
-// identifier of the triple term stays unambiguous.
-const escapedLiteral = /^"(.*".*)(?="[^"]*$)/;
-const escapeQuotes = (id) =>
-  id.replace(escapedLiteral, (_, quoted) => `"${quoted.replace(/"/g, '""')}`);
-
-/** The key of a term in the indexes. A term from another library that carries
- * its own identifier keeps it.
+/** Encode a prefix traversal with fixed arity per kind. One JSON pass frames
+ * each lexical coordinate once, without re-escaping completed child keys.
+ * Provider-local identifiers are neither RDF identity nor wildcard markers.
  */
-function termToId(term) {
+export function termToId(term) {
   if (typeof term === "string") return term;
   if (!term) return "";
-  if (typeof term.id !== "undefined" && term.termType !== "Quad")
-    return term.id;
-  switch (term.termType) {
-    case "NamedNode":
-      return term.value;
-    case "BlankNode":
-      return `_:${term.value}`;
-    case "Variable":
-      return `?${term.value}`;
-    case "DefaultGraph":
-      return "";
-    case "Literal":
-      if (term.language)
-        return `"${term.value}"@${term.language}${
-          term.direction ? `--${term.direction}` : ""
-        }`;
-      return `"${term.value}"${
-        term.datatype && term.datatype.value !== xsdString
-          ? `^^${term.datatype.value}`
-          : ""
-      }`;
-    case "Quad": {
-      const subject = escapeQuotes(termToId(term.subject));
-      const predicate = escapeQuotes(termToId(term.predicate));
-      const object = escapeQuotes(termToId(term.object));
-      const graph =
-        term.graph.termType === "DefaultGraph"
-          ? ""
-          : ` ${termToId(term.graph)}`;
-      return `<<${subject} ${predicate} ${object}${graph}>>`;
+  // Numeric graph names retain JavaScript property enumeration order.
+  if (
+    term.termType === "NamedNode" &&
+    /^(?:0|[1-9][0-9]{0,9})$/u.test(term.value)
+  )
+    return term.value;
+  const parts = [];
+  const pending = [term];
+  const active = term.termType === "Quad" ? new Set() : undefined;
+  while (pending.length) {
+    const current = pending.pop();
+    if (current === endQuad) {
+      active.delete(pending.pop());
+      continue;
     }
-    default:
-      throw new Error(`Unexpected termType: ${term.termType}`);
+    const kind = current.termType;
+    parts.push(kind);
+    switch (kind) {
+      case "NamedNode":
+      case "BlankNode":
+      case "Variable":
+        parts.push(current.value);
+        break;
+      case "DefaultGraph":
+        break;
+      case "Literal":
+        parts.push(
+          current.value,
+          current.language ?? "",
+          current.direction ?? "",
+          current.datatype.value,
+        );
+        break;
+      case "Quad":
+        // A shared child may recur after it completes. Back edges have no
+        // finite RDF identity.
+        if (active.has(current)) throw new TypeError("Cyclic RDF quad");
+        active.add(current);
+        pending.push(
+          current,
+          endQuad,
+          current.graph,
+          current.object,
+          current.predicate,
+          current.subject,
+        );
+        break;
+      default:
+        throw new Error(`Unexpected termType: ${kind}`);
+    }
   }
+  return JSON.stringify(parts);
 }
 
 /** Whether an index level still holds an entry. */
@@ -169,28 +180,13 @@ export class DatasetCore {
   }
 
   has(quad) {
-    const subject = termToId(quad.subject);
-    const predicate = termToId(quad.predicate);
-    const object = termToId(quad.object);
-    const graph = termToId(quad.graph);
-    const graphItem = this._graphs[graph];
-    if (!graphItem) return false;
+    // All four coordinates are required. No missing key means "any".
     const ids = this._ids;
-    let subjectId, predicateId, objectId;
-    if (
-      (isString(subject) && !(subjectId = ids[subject])) ||
-      (isString(predicate) && !(predicateId = ids[predicate])) ||
-      (isString(object) && !(objectId = ids[object]))
-    )
-      return false;
-    return (
-      this._countInIndex(
-        graphItem.objects,
-        objectId,
-        subjectId,
-        predicateId,
-      ) === 1
-    );
+    const subject = ids[termToId(quad.subject)];
+    const predicate = ids[termToId(quad.predicate)];
+    const object = ids[termToId(quad.object)];
+    const graph = this._graphs[termToId(quad.graph)];
+    return graph?.subjects[subject]?.[predicate]?.[object] === null;
   }
 
   match(subject, predicate, object, graph) {
@@ -263,25 +259,6 @@ export class DatasetCore {
       }
     }
     return array;
-  }
-
-  // Counts the key paths of a three-level index under the given keys.
-  _countInIndex(index0, key0, key1, key2) {
-    let count = 0;
-    const level0 = narrowed(index0, key0);
-    for (const value0 of Object.keys(level0)) {
-      const index1 = level0[value0];
-      if (!index1) continue;
-      const level1 = narrowed(index1, key1);
-      for (const value1 of Object.keys(level1)) {
-        const index2 = level1[value1];
-        if (!index2) continue;
-        if (key2) {
-          if (key2 in index2) count++;
-        } else count += Object.keys(index2).length;
-      }
-    }
-    return count;
   }
 
   // The graph with the given key, or every graph when none is given.

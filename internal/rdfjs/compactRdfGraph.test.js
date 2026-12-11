@@ -22,7 +22,11 @@ test("keeps the first source ordinal for merged triples without changing provide
   const merged = graph.project();
   const one = graph.project(named);
   graph.release();
-  for (const projected of [merged, merged.project()]) {
+  for (const projected of [
+    merged,
+    merged.project(),
+    merged.project(data.defaultGraph()),
+  ]) {
     const read = createRdfReadView(projected, { check() {} }, false, new Set());
     expect(read.sourceOrdinalOf(triple("urn:b"))).toBe(1);
     expect(read.sourceOrdinalOf(triple("urn:c"))).toBe(2);
@@ -38,6 +42,122 @@ test("keeps the first source ordinal for merged triples without changing provide
     expect(names(read.indexedQuads(selection))).toEqual(before);
   }
   expect(one.sourceOrdinalAt(one.rowOf(triple("urn:b")))).toBe(1);
+  expect(one.project(named).size).toBe(0);
+  expect(merged.project(named).size).toBe(0);
+});
+
+test("deduplicates equivalent quoted terms using the earliest selected source ordinal", () => {
+  const graph = new CompactRdfGraph();
+  const name = data.namedNode("urn:catalog");
+  const subject = data.namedNode("urn:book");
+  const predicate = data.namedNode("urn:title");
+  const make = (text, direction, graphName) => {
+    const literal = data.literal(text, "en");
+    literal.direction = direction;
+    return data.quad(
+      subject,
+      predicate,
+      data.quad(subject, predicate, literal),
+      graphName,
+    );
+  };
+  graph.add(make("First", ""));
+  graph.add(make("Title", null, name));
+  graph.add(make("Title", ""));
+  graph.seal();
+  const title = make("Title", "");
+  for (const [view, count, ordinal] of [
+    [graph.project(), 2, 1],
+    [graph.project(name), 1, 1],
+    [graph.project(data.defaultGraph()), 2, 2],
+  ]) {
+    expect(view.size).toBe(count);
+    expect(view.has(title)).toBe(true);
+    expect(view.sourceOrdinalAt(view.rowOf(title))).toBe(ordinal);
+    expect([...view.match(null, null, title.object)]).toHaveLength(1);
+  }
+});
+
+test("indexed and sealed graphs preserve distinct direct and matched row orders", () => {
+  const [a, b, c, d, e, f, p] = "abcdefp"
+    .split("")
+    .map((x) => data.namedNode("urn:" + x));
+  const rows = [
+    [a, c],
+    [b, d],
+    [c, e],
+    [d, f],
+    [a, d],
+  ].map(([s, o]) => data.quad(s, p, o));
+  const indexed = rdfDatasetFactory.dataset();
+  const compact = new CompactRdfGraph();
+  for (const [index, row] of rows.entries()) {
+    indexed.add(row);
+    compact.add(row);
+    expect(indexed.size).toBe(index + 1);
+    expect(indexed.has(row)).toBe(true);
+    expect(compact.createRowMarks()).toHaveLength(index + 1);
+  }
+  const direct = [0, 4, 2, 1, 3].map((i) => rows[i]);
+  const matched = [0, 4, 2, 3, 1].map((i) => rows[i]);
+  for (const dataset of [indexed, compact.seal()]) {
+    expect(dataset.size).toBe(5);
+    for (const row of rows) expect(dataset.has(row)).toBe(true);
+    expect([...dataset]).toEqual(direct);
+    expect([...dataset.match()]).toEqual(matched);
+  }
+});
+
+test("projects a sealed empty graph for a missing name even when every row is default", () => {
+  const graph = new CompactRdfGraph();
+  const s = data.namedNode("urn:catalog"),
+    p = data.namedNode("urn:title");
+  const row = data.quad(s, p, data.literal("title"));
+  graph.add(row).seal();
+  for (const name of [
+    s,
+    data.namedNode("urn:absent"),
+    data.namedNode(""),
+    data.blankNode("catalog"),
+  ]) {
+    const empty = graph.project(name);
+    expect(empty.size).toBe(0);
+    expect([...empty]).toEqual([]);
+    expect([...empty.match()]).toEqual([]);
+    expect(empty.has(row)).toBe(false);
+    expect(() => empty.add(row)).toThrow(/sealed/);
+  }
+  for (const projected of [graph.project(), graph.project(data.defaultGraph())])
+    expect([...projected]).toEqual([row]);
+});
+
+test("nested direction variants retain one row in direct and matched order", () => {
+  const graph = new CompactRdfGraph();
+  const s = data.namedNode("urn:book"),
+    p = data.namedNode("urn:title");
+  const make = (text, direction) => {
+    const literal = data.literal(text, "en");
+    if (direction === undefined) delete literal.direction;
+    else literal.direction = direction;
+    return data.quad(s, p, data.quad(s, p, literal));
+  };
+  const titles = ['"one"\\\nfirst', '"one"\\\nsecond'];
+  const rows = titles.map((title) => make(title, ""));
+  for (const row of rows) graph.add(row);
+  for (const title of titles)
+    for (const direction of [undefined, null])
+      graph.add(make(title, direction));
+  graph.seal();
+  expect(graph.size).toBe(2);
+  expect([...graph]).toEqual(rows);
+  expect([...graph.match(s, p)]).toEqual(rows);
+  for (const [index, title] of titles.entries()) {
+    const equivalent = make(title, null);
+    expect(graph.has(equivalent)).toBe(true);
+    expect([...graph.match(null, null, equivalent.object)]).toEqual([
+      rows[index],
+    ]);
+  }
 });
 
 test("ranks distinct graph terms once and preserves numeric graph ordering", () => {
@@ -70,10 +190,21 @@ test("ranks distinct graph terms once and preserves numeric graph ordering", () 
       graph.value,
     ]);
   const expected = coordinates(order.map((index) => statements[index]));
+  const indexed = rdfDatasetFactory.dataset(statements);
+  expect(indexed.size).toBe(6);
+  expect(coordinates(indexed)).toEqual(expected);
+  expect(coordinates(indexed.match())).toEqual(expected);
+  expect(packed.project().size).toBe(6);
+  expect([...packed.project(data.defaultGraph())]).toEqual([statements[0]]);
+  expect(packed.project(data.namedNode("urn:missing")).size).toBe(0);
   expect(coordinates(packed)).toEqual(expected);
   expect(coordinates(packed.match())).toEqual(expected);
   expect(coordinates(packed.statements(true))).toEqual(expected);
   for (const [index, graph] of graphs.entries()) {
+    expect(indexed.has(statements[index])).toBe(true);
+    expect(coordinates(indexed.match(null, null, null, graph))).toEqual(
+      coordinates([statements[index]]),
+    );
     expect(coordinates(packed.match(null, null, null, graph))).toEqual(
       coordinates([statements[index]]),
     );
