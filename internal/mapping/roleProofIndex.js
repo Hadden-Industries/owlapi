@@ -1,134 +1,333 @@
-function compareProofs(left, right, check) {
-  for (let index = 0; index < Math.min(left.length, right.length); index++) {
+function sameSet(left, right, check) {
+  if (left.size !== right.size) return false;
+  for (const value of left) {
     check();
-    if (left[index] !== right[index])
-      return left[index] < right[index] ? -1 : 1;
+    if (!right.has(value)) return false;
   }
-  return left.length - right.length;
+  return true;
 }
 
-function equalProofSets(left, right, check) {
-  if (left === right) return true;
-  if (!left || !right || left.length !== right.length) return false;
-  const compare = (a, b) => compareProofs(a, b, check);
-  if (left.every((proof, index) => compare(proof, right[index]) === 0))
-    return true;
-  const sortedRight = [...right].sort(compare);
-  return [...left]
-    .sort(compare)
-    .every((proof, index) => compare(proof, sortedRight[index]) === 0);
+function sameRule(left, right, check) {
+  return (
+    left === right ||
+    (left &&
+      right &&
+      sameSet(left.inputs, right.inputs, check) &&
+      sameSet(left.outputs, right.outputs, check))
+  );
+}
+
+/** Compare each document's direct dependencies once, regardless of how
+ * many named roles share its graph. No transitive proof is serialized. */
+export function equalRoleEvidence(left, right, check) {
+  const index = (roles) => {
+    const keys = new Set();
+    let graph;
+    for (const { iri, type, evidence } of roles ?? []) {
+      check();
+      if (iri === undefined) continue;
+      keys.add(type + "\u0000" + iri + "\u0000" + (evidence?.scope ?? ""));
+      if (evidence) graph = evidence;
+    }
+    return { keys, graph };
+  };
+  const a = index(left),
+    b = index(right);
+  if (!sameSet(a.keys, b.keys, check)) return false;
+  if (a.graph === b.graph) return true;
+  if (
+    !a.graph ||
+    !b.graph ||
+    a.graph.rules.size !== b.graph.rules.size ||
+    !sameSet(a.graph.anchors, b.graph.anchors, check)
+  )
+    return false;
+  for (const [rule, edge] of a.graph.rules) {
+    check();
+    if (!sameRule(edge, b.graph.rules.get(rule), check)) return false;
+  }
+  return true;
+}
+
+function link(index, key, value) {
+  let values = index.get(key);
+  if (!values) index.set(key, (values = new Set()));
+  values.add(value);
+}
+
+function unlink(index, key, value) {
+  const values = index.get(key);
+  values.delete(value);
+  if (!values.size) index.delete(key);
 }
 
 /**
- * Index exact disjunctions of supporting rule sets. A retracted rule needs
- * only the facts whose justification includes it, even through imported proofs.
- * The pass journal compares final supports, so temporary removal/reinstatement
- * does not cause another reasoning pass.
+ * The translator decides which rules apply, including their negative tests.
+ * Each selected input independently grounds every selected output. Keeping
+ * the rule as a vertex avoids both path enumeration and the component cross
+ * product. Empty string denotes the built-in, always available premise.
  */
 export class RoleProofIndex {
-  #entries = new Map();
-  #rulesByKey = new Map();
-  #keysByRule = new Map();
-  #beforePass;
-  #supportsOf;
   #check;
-  #onChange;
+  #notify;
+  #prefix;
+  #grounded = new Set([""]);
+  #anchors = new Set([""]);
+  #rules = new Map();
+  #outgoing = new Map();
+  #incoming = new Map();
+  #imports = new Set();
+  #local;
+  #changed = false;
+  #revision = 0;
+  #statistics;
 
-  constructor(supportsOf, check, onChange) {
-    this.#supportsOf = supportsOf;
+  constructor(scope, check, notify, statistics) {
+    this.#prefix = scope + "|";
+    this.#local = { scope, anchors: new Set(), rules: new Map() };
     this.#check = check;
-    this.#onChange = onChange;
+    this.#notify = notify;
+    this.#statistics = statistics;
   }
 
-  get(key) {
-    return this.#entries.get(key);
+  fact(key) {
+    return this.#prefix + key;
   }
 
-  values() {
-    return this.#entries.values();
-  }
-
-  uses(rule) {
-    return this.#keysByRule.has(rule);
-  }
-
-  *entriesUsing(rule) {
-    for (const key of this.#keysByRule.get(rule) ?? []) {
-      this.#check();
-      yield [key, this.get(key)];
-    }
+  /** Returned after discovery. Only the local fragment travels, because
+   * the manager supplies every member of the transitive imports closure. */
+  evidence() {
+    return this.#local;
   }
 
   beginPass() {
-    this.#beforePass = new Map();
+    this.#changed = false;
+  }
+  changedAfterPass() {
+    return this.#changed;
+  }
+  uses(rule) {
+    return this.#rules.has(rule);
+  }
+  has(fact) {
+    return this.#grounded.has(fact);
   }
 
-  changedAfterPass() {
-    const before = this.#beforePass;
-    this.#beforePass = undefined;
-    for (const [key, supports] of before) {
+  anchor(fact) {
+    this.#check();
+    if (this.#anchors.has(fact)) return;
+    this.#local.anchors.add(fact);
+    this.#anchors.add(fact);
+    this.#changed = true;
+    this.#growAnchor(fact);
+  }
+
+  importFact(evidence, key) {
+    if (evidence.scope === this.#local.scope) return;
+    if (!this.#imports.has(evidence.scope)) {
+      this.#imports.add(evidence.scope);
+      for (const fact of evidence.anchors) {
+        this.#check();
+        this.#anchors.add(fact);
+        this.#growAnchor(fact);
+      }
+      for (const [rule, edge] of evidence.rules) {
+        this.#check();
+        this.#install(rule, edge);
+      }
+    }
+    const source = evidence.scope + "|" + key;
+    const rule = this.#prefix + "import|" + source;
+    if (this.#rules.has(rule)) return;
+    const edge = {
+      inputs: new Set([source]),
+      outputs: new Set([this.fact(key)]),
+      transfer: true,
+    };
+    this.#local.rules.set(rule, edge);
+    this.#install(rule, edge);
+  }
+
+  /** A transferred fact alone cannot be re-exported as local evidence. */
+  derivedHere(fact) {
+    if (!this.has(fact)) return false;
+    for (const rule of this.#incoming.get(fact) ?? []) {
       this.#check();
-      const current = this.#entries.get(key);
-      if (
-        !equalProofSets(
-          supports,
-          current && this.#supportsOf(current),
-          this.#check,
-        )
-      )
-        return true;
+      const edge = this.#local.rules.get(rule);
+      if (edge && !edge.transfer && this.#seeded(edge)) return true;
     }
     return false;
   }
 
-  set(key, value) {
-    const previous = this.#entries.get(key);
-    if (previous === value) return;
-    this.#remember(key, previous);
-    let rules;
-    for (const proof of this.#supportsOf(value))
-      for (const rule of proof) {
+  /** Search backwards through grounded premises without using the queried
+   * rule. A witness from the last evaluation remains valid across additions
+   * until a retraction invalidates it. */
+  independent(fact, excluded) {
+    this.#check();
+    if (!this.has(fact)) return false;
+    const prior = this.#rules.get(excluded);
+    if (
+      !prior ||
+      this.#anchors.has(fact) ||
+      (prior.revision === this.#revision && prior.inputs.has(fact))
+    )
+      return true;
+    const pending = new Set([fact]),
+      visited = new Set([excluded]);
+    for (const current of pending) {
+      for (const rule of this.#incoming.get(current) ?? []) {
         this.#check();
-        (rules ??= new Set()).add(rule);
+        if (visited.has(rule)) continue;
+        visited.add(rule);
+        for (const input of this.#rules.get(rule).inputs) {
+          this.#check();
+          if (this.#anchors.has(input)) return true;
+          if (this.has(input)) pending.add(input);
+        }
       }
-
-    const previousRules = this.#rulesByKey.get(key);
-    this.#removeKeys(key, previousRules, rules);
-    for (const rule of rules ?? []) {
-      this.#check();
-      if (previousRules?.has(rule)) continue;
-      let keys = this.#keysByRule.get(rule);
-      if (!keys) this.#keysByRule.set(rule, (keys = new Set()));
-      keys.add(key);
     }
-    if (rules) this.#rulesByKey.set(key, rules);
-    else if (previousRules) this.#rulesByKey.delete(key);
-    this.#entries.set(key, value);
-    this.#onChange?.(key);
+    return false;
   }
 
-  delete(key) {
-    const previous = this.#entries.get(key);
-    if (!previous) return;
-    this.#remember(key, previous);
-    this.#removeKeys(key, this.#rulesByKey.get(key));
-    this.#rulesByKey.delete(key);
-    this.#entries.delete(key);
-    this.#onChange?.(key);
+  /** Replace one complete selection after all its premises have been queried
+   * independently. Losses are recomputed from surviving boundary evidence. */
+  replace(rule, inputs, outputs) {
+    const prior = this.#local.rules.get(rule);
+    const next = outputs.size && inputs.size ? { inputs, outputs } : undefined;
+    if (sameRule(prior, next, this.#check)) return;
+    this.#changed = true;
+    if (prior) {
+      this.#revision++;
+      this.#local.rules.delete(rule);
+      this.#rules.delete(rule);
+      for (const fact of prior.inputs) {
+        this.#check();
+        unlink(this.#outgoing, fact, rule);
+      }
+      for (const fact of prior.outputs) {
+        this.#check();
+        unlink(this.#incoming, fact, rule);
+      }
+      this.#reground(prior.outputs);
+    }
+    if (next) {
+      // Only already grounded inputs can serve as independent witnesses.
+      // Installing the edge can itself ground a previously absent input.
+      next.revision = this.#revision;
+      for (const input of inputs) {
+        this.#check();
+        if (!this.has(input)) {
+          next.revision = undefined;
+          break;
+        }
+      }
+      this.#local.rules.set(rule, next);
+      this.#install(rule, next);
+    }
   }
 
-  #remember(key, previous) {
-    if (this.#beforePass && !this.#beforePass.has(key))
-      this.#beforePass.set(key, previous && this.#supportsOf(previous));
-  }
-
-  #removeKeys(key, previous, retained) {
-    for (const rule of previous ?? []) {
+  #install(rule, edge) {
+    this.#rules.set(rule, edge);
+    for (const input of edge.inputs) {
       this.#check();
-      if (retained?.has(rule)) continue;
-      const keys = this.#keysByRule.get(rule);
-      keys.delete(key);
-      if (!keys.size) this.#keysByRule.delete(rule);
+      link(this.#outgoing, input, rule);
+    }
+    for (const output of edge.outputs) {
+      this.#check();
+      link(this.#incoming, output, rule);
+    }
+    if (this.#seeded(edge)) this.#grow(edge.outputs);
+  }
+
+  #seeded(edge) {
+    for (const input of edge.inputs) {
+      this.#check();
+      if (this.has(input)) return true;
+    }
+    return false;
+  }
+
+  #changedFact(fact, live) {
+    if (fact.startsWith(this.#prefix))
+      this.#notify?.(fact.slice(this.#prefix.length), live);
+  }
+
+  // A Set iterates newly inserted entries in FIFO order. Each vertex is
+  // marked on insertion, so a shared suffix or cycle is scanned only once.
+  #walk(initial, admit) {
+    const facts = new Set(),
+      rules = new Set();
+    const enqueue = (fact) => {
+      this.#check();
+      if (!facts.has(fact) && admit(fact)) facts.add(fact);
+    };
+    for (const fact of initial) enqueue(fact);
+    for (const fact of facts) {
+      for (const rule of this.#outgoing.get(fact) ?? []) {
+        this.#check();
+        if (rules.has(rule)) continue;
+        rules.add(rule);
+        for (const target of this.#rules.get(rule).outputs) enqueue(target);
+      }
+    }
+    if (this.#statistics) {
+      this.#statistics.transitions += facts.size + rules.size;
+      this.#statistics.maxQueue = Math.max(
+        this.#statistics.maxQueue,
+        facts.size + rules.size,
+      );
+    }
+    return facts;
+  }
+
+  #growAnchor(fact) {
+    if (this.has(fact)) return;
+    if (this.#outgoing.has(fact)) this.#grow([fact]);
+    else {
+      this.#grounded.add(fact);
+      this.#changedFact(fact, true);
+    }
+  }
+
+  #grow(initial) {
+    this.#walk(initial, (fact) => {
+      if (this.has(fact)) return false;
+      this.#grounded.add(fact);
+      this.#changedFact(fact, true);
+      return true;
+    });
+  }
+
+  // Overdelete the reachable region, then take its least fixed point from
+  // anchors and live incoming edges. A cycle without a seed stays absent.
+  #reground(outputs) {
+    const affected = this.#walk(
+      outputs,
+      (fact) => !this.#anchors.has(fact) && this.#grounded.delete(fact),
+    );
+    const seeds = new Set(),
+      visited = new Set();
+    for (const fact of affected) {
+      for (const rule of this.#incoming.get(fact) ?? []) {
+        this.#check();
+        if (visited.has(rule)) continue;
+        visited.add(rule);
+        const edge = this.#rules.get(rule);
+        if (this.#seeded(edge))
+          for (const target of edge.outputs) {
+            this.#check();
+            seeds.add(target);
+          }
+      }
+    }
+    this.#walk(seeds, (fact) => {
+      if (this.has(fact)) return false;
+      this.#grounded.add(fact);
+      return true;
+    });
+    for (const fact of affected) {
+      this.#check();
+      if (!this.has(fact)) this.#changedFact(fact, false);
     }
   }
 }

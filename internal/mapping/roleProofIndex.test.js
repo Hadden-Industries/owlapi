@@ -1,166 +1,153 @@
-import { RoleProofIndex, RoleRuleWorklist } from "./roleProofIndex.js";
+import {
+  RoleProofIndex,
+  RoleRuleWorklist,
+  equalRoleEvidence,
+} from "./roleProofIndex.js";
+
+const noCheck = () => {};
+const derive = (index, rule, inputs, ...outputs) =>
+  index.replace(rule, new Set(inputs), new Set(outputs));
+const retract = (index, rule) => derive(index, rule, []);
 
 test.each([8, 32, 128])(
   "only wakes affected dormant rule evaluations across %s layers",
   (count) => {
-    const check = () => {};
-    const schedule = new RoleRuleWorklist(check);
-    const proofs = new RoleProofIndex(
-      (value) => value,
-      check,
-      (fact) => schedule.changed(fact),
+    const schedule = new RoleRuleWorklist(noCheck);
+    const index = new RoleProofIndex("doc", noCheck, (fact) =>
+      schedule.changed(fact),
     );
-    const rules = Array.from({ length: count }, (_, index) => {
-      const rule = `layer:${index}`;
-      return { rule, predecessors: [`data:${index}`, `class:${index}`] };
-    });
     const sweep = () => {
       const evaluated = [];
-      for (const { rule, predecessors } of rules) {
-        if (!schedule.begin(rule, proofs.uses(rule))) continue;
+      for (let i = 0; i < count; i++) {
+        const rule = "rule" + i;
+        if (!schedule.begin(rule, index.uses(rule))) continue;
         evaluated.push(rule);
-        for (const fact of predecessors) schedule.read(rule, fact);
-        schedule.finish(rule, proofs.uses(rule));
+        schedule.read(rule, "data" + i);
+        schedule.read(rule, "class" + i);
+        schedule.finish(rule, index.uses(rule));
       }
       return evaluated;
     };
     expect(sweep()).toHaveLength(count);
     expect(sweep()).toEqual([]);
-    proofs.set("data:4", [["left"], ["right"]]);
-    expect(sweep()).toEqual(["layer:4"]);
+    derive(index, "left", [""], index.fact("data4"));
+    expect(sweep()).toEqual(["rule4"]);
     expect(sweep()).toEqual([]);
-    proofs.set("data:4", [["right"]]);
-    expect(sweep()).toEqual(["layer:4"]);
-    proofs.set("unrelated", [["unrelated"]]);
+    retract(index, "left");
+    expect(sweep()).toEqual(["rule4"]);
+    index.anchor(index.fact("unrelated"));
     expect(sweep()).toEqual([]);
-    proofs.set("conclusion", [["layer:4", "right"]]);
-    expect(sweep()).toEqual(["layer:4"]);
-    expect(sweep()).toEqual(["layer:4"]);
+    derive(index, "rule4", [""], index.fact("conclusion"));
+    expect(sweep()).toEqual(["rule4"]);
+    expect(sweep()).toEqual(["rule4"]);
   },
 );
-
-test("retraction and exclusion do not give a dependent cycle an independent ground", () => {
-  const check = () => {};
-  const schedule = new RoleRuleWorklist(check);
-  const proofs = new RoleProofIndex(
-    (value) => value,
-    check,
-    (fact) => schedule.changed(fact),
-  );
-  const rules = [
-    { rule: "left-to-right", premise: "left", conclusion: "right" },
-    { rule: "right-to-left", premise: "right", conclusion: "left" },
-  ];
-  const sweep = () => {
-    for (const { rule, premise, conclusion } of rules) {
-      if (!schedule.begin(rule, proofs.uses(rule))) continue;
-      for (const [fact, value] of proofs.entriesUsing(rule)) {
-        const remaining = value.filter((support) => !support.includes(rule));
-        if (remaining.length) proofs.set(fact, remaining);
-        else proofs.delete(fact);
-      }
-      schedule.read(rule, premise);
-      const inputs = (proofs.get(premise) ?? []).filter(
-        (support) => !support.includes(rule),
-      );
-      if (inputs.length && !proofs.get(conclusion))
-        proofs.set(
-          conclusion,
-          inputs.map((support) => [...support, rule].sort()),
-        );
-      schedule.finish(rule, proofs.uses(rule));
-    }
-  };
-  sweep();
-  expect(proofs.get("left")).toBeUndefined();
-  expect(proofs.get("right")).toBeUndefined();
-  proofs.set("left", [["anchor"]]);
-  sweep();
-  expect(proofs.get("left")).toEqual([["anchor"]]);
-  expect(proofs.get("right")).toEqual([["anchor", "left-to-right"]]);
-  for (const [fact] of proofs.entriesUsing("anchor")) proofs.delete(fact);
-  sweep();
-  expect(proofs.get("left")).toBeUndefined();
-  expect(proofs.get("right")).toBeUndefined();
-});
 
 test.each([8, 32, 128])(
-  "retracts only affected alternative proofs with %s independent facts",
-  (independentFacts) => {
-    let checks = 0;
-    const index = new RoleProofIndex(
-      (supports) => supports,
-      () => {
-        checks += 1;
-      },
+  "grounds %i diamonds with one dependency per end of each direct edge",
+  (layers) => {
+    const stats = { transitions: 0, maxQueue: 0 };
+    const index = new RoleProofIndex("doc", noCheck, undefined, stats);
+    derive(index, "first", [""], "seed");
+    derive(index, "second", [""], "seed");
+    let head = "seed";
+    for (let i = 0; i < layers; i++) {
+      const join = "joined" + i;
+      for (const side of ["left", "right"]) {
+        const branch = side + i;
+        derive(index, "out-" + branch, [head], branch);
+        derive(index, "in-" + branch, [branch], join);
+      }
+      head = join;
+    }
+    derive(index, "cycle", [head], "seed");
+    expect(index.has(head)).toBe(true);
+    expect(index.independent(head, "first")).toBe(true);
+    const { rules } = index.evidence();
+    expect(rules.size).toBe(4 * layers + 3);
+    const retained = [...rules.values()].reduce(
+      (sum, { inputs, outputs }) => sum + inputs.size + outputs.size,
+      0,
     );
-    const rightProof = ["join", "right"];
-    index.set("left", [["left"]]);
-    index.set("right", [["right"]]);
-    index.set("joined", [["join", "left"], rightProof]);
-    const independentChain = [];
-    for (let layer = 0; layer < independentFacts; layer++) {
-      independentChain.push(`independent rule ${layer}`);
-      index.set(`independent:${layer}`, [[...independentChain].sort()]);
-    }
-
-    checks = 0;
-    const affected = [];
-    index.beginPass();
-    for (const [fact, proofs] of index.entriesUsing("left")) {
-      affected.push(fact);
-      const retained = proofs.filter((proof) => !proof.includes("left"));
-      if (retained.length) index.set(fact, retained);
-      else index.delete(fact);
-    }
-
-    expect(affected).toEqual(["left", "joined"]);
-    expect(index.get("joined")).toEqual([rightProof]);
-    expect(index.get("right")).toEqual([["right"]]);
-    expect(index.get(`independent:${independentFacts - 1}`)).toEqual([
-      [...independentChain].sort(),
-    ]);
-    expect(index.changedAfterPass()).toBe(true);
-    expect(checks).toBe(11);
-    expect([...index.entriesUsing("left")]).toEqual([]);
-    expect([...index.entriesUsing("right")].map(([fact]) => fact)).toEqual([
-      "right",
-      "joined",
-    ]);
+    expect(retained).toBe(8 * layers + 6);
+    retract(index, "first");
+    expect(index.has(head)).toBe(true);
+    expect(index.independent(head, "second")).toBe(false);
+    retract(index, "second");
+    expect(index.has(head)).toBe(false);
+    expect(index.has("seed")).toBe(false);
+    expect(stats.maxQueue).toBeLessThanOrEqual(7 * layers + 3);
+    expect(stats.transitions).toBeLessThanOrEqual(25 * layers + 10);
+    derive(index, "second", [""], "seed");
+    expect(index.has(head)).toBe(true);
   },
 );
 
-test("compares changed proof sets exactly even after temporary removal or reordering", () => {
-  const index = new RoleProofIndex(
-    (record) => record.supports,
-    () => {},
-  );
-  const set = (key, supports) => index.set(key, { supports });
-  set("joined", [
-    ["join", "left"],
-    ["join", "right"],
-  ]);
-  index.beginPass();
-  index.delete("joined");
-  set("joined", [
-    ["join", "right"],
-    ["join", "left"],
-  ]);
-  set("temporary", [["temporary rule"]]);
-  index.delete("temporary");
-  expect(index.changedAfterPass()).toBe(false);
-  expect([...index.entriesUsing("join")].map(([key]) => key)).toEqual([
-    "joined",
-  ]);
+test.each([8, 32, 128])(
+  "a retraction skips %i unrelated facts and retains the other branch",
+  (count) => {
+    let checks = 0;
+    const index = new RoleProofIndex("doc", () => checks++);
+    derive(index, "left", [""], "a");
+    derive(index, "right", [""], "b");
+    derive(index, "join", ["a", "b"], "joined");
+    for (let i = 0; i < count; i++)
+      derive(index, "other" + i, [i ? "extra" + (i - 1) : ""], "extra" + i);
+    index.beginPass();
+    checks = 0;
+    retract(index, "left");
+    expect(checks).toBeLessThan(30);
+    expect(index.changedAfterPass()).toBe(true);
+    expect(index.has("a")).toBe(false);
+    expect(index.has("joined")).toBe(true);
+    expect(index.has("extra" + (count - 1))).toBe(true);
+    expect(index.independent("joined", "right")).toBe(false);
+    index.beginPass();
+    derive(index, "join", ["b", "a"], "joined");
+    expect(index.changedAfterPass()).toBe(false);
+  },
+);
 
-  index.beginPass();
-  set("joined", [
-    ["join", "right"],
-    ["join", "third"],
-  ]);
-  expect(index.changedAfterPass()).toBe(true);
-  expect([...index.entriesUsing("left")]).toEqual([]);
-  expect([...index.entriesUsing("third")].map(([key]) => key)).toEqual([
-    "joined",
-  ]);
+test("cross-document exclusion ignores a cyclic echo but retains an alternate imported source", () => {
+  const make = (alternative) => {
+    const a = new RoleProofIndex("a", noCheck);
+    derive(a, "a|seed", [""], a.fact("left"));
+    const b = new RoleProofIndex("b", noCheck);
+    b.importFact(a.evidence(), "left");
+    derive(b, "b|to-right", [b.fact("left")], b.fact("right"));
+    if (alternative) derive(b, "b|seed", [""], b.fact("right"));
+    const next = new RoleProofIndex("a", noCheck);
+    next.importFact(b.evidence(), "right");
+    derive(next, "a|seed", [""], next.fact("left"));
+    derive(next, "a|to-left", [next.fact("right")], next.fact("left"));
+    expect(next.has(next.fact("right"))).toBe(true);
+    expect(next.independent(next.fact("right"), "a|seed")).toBe(alternative);
+    retract(next, "a|seed");
+    expect(next.has(next.fact("left"))).toBe(alternative);
+    expect(next.has(next.fact("right"))).toBe(alternative);
+    return [{ type: "datatype", iri: "right", evidence: b.evidence() }];
+  };
+  expect(equalRoleEvidence(make(false), make(false), noCheck)).toBe(true);
+  expect(equalRoleEvidence(make(false), make(true), noCheck)).toBe(false);
+});
+
+test("a rule cannot use a newly grounded output as a cached independent input", () => {
+  const graph = new RoleProofIndex("doc", noCheck);
+  derive(graph, "joined", ["fact", ""], "fact", "other");
+  expect(graph.has("fact")).toBe(true);
+  expect(graph.independent("fact", "joined")).toBe(false);
+});
+
+test("an active cycle loses its only ground even when another edge is installed first", () => {
+  const graph = new RoleProofIndex("doc", noCheck);
+  derive(graph, "ab", ["a"], "b");
+  derive(graph, "ba", ["b"], "a");
+  expect(graph.has("a")).toBe(false);
+  derive(graph, "start", [""], "a");
+  expect(graph.has("b")).toBe(true);
+  expect(graph.independent("b", "ba")).toBe(true);
+  expect(graph.independent("b", "ab")).toBe(false);
+  retract(graph, "start");
+  expect(graph.has("a")).toBe(false);
+  expect(graph.has("b")).toBe(false);
 });

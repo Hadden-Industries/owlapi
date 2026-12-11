@@ -69,8 +69,10 @@ export function repeatedClassExpression(
   const quads = [];
   while (pending.length) {
     const [term, role, depth, precedingCells] = pending.pop();
+    const repeated = term.termType === "BlankNode" && visited.has(term.value);
+    // Still charge execution for the edge, never a second list member.
     const listLength =
-      role === "list" && term.termType === "BlankNode"
+      role === "list" && term.termType === "BlankNode" && !repeated
         ? precedingCells + 1
         : undefined;
     check?.(term, role === "class" ? depth : undefined, listLength);
@@ -81,7 +83,7 @@ export function repeatedClassExpression(
     }
     if (
       (role !== "class" && role !== "list") ||
-      visited.has(term.value) ||
+      repeated ||
       (isExclusive && !isExclusive(term))
     )
       return undefined;

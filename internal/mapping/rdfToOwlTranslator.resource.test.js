@@ -21,6 +21,148 @@ const datasetOf = (...quads) => rdfDatasetFactory.dataset(quads.flat());
 const declaration = (subject, type) => q(subject, nn(`${RDF}type`), nn(type));
 const configuration = (values) => new OWLOntologyLoaderConfiguration(values);
 
+test.each([2, 4, 8])(
+  "transfers a %i-layer datatype diamond with direct evidence only",
+  async (layers) => {
+    const seed = nn(EX + "Seed");
+    let head = seed;
+    const rows = [declaration(seed, RDFS + "Datatype")];
+    for (let depth = 0; depth < layers; depth++) {
+      const join = nn(EX + "Join" + depth);
+      for (const side of ["Left", "Right"]) {
+        const branch = nn(EX + side + depth);
+        rows.push(
+          q(head, nn(OWL + "equivalentClass"), branch),
+          q(branch, nn(OWL + "equivalentClass"), join),
+        );
+      }
+      head = join;
+    }
+    const input = await new RdfToOwlTranslator().prepare(datasetOf(rows), {
+      configuration: configuration({ parsingMode: "preserve" }),
+    });
+    const { roles } = await input.discoverSourceRoles([], [], "owl");
+    const inferred = roles.filter(
+      (role) => role.type === RDFS + "Datatype" && role.iri !== seed.value,
+    );
+    expect(inferred).toHaveLength(3 * layers);
+    expect(inferred.find((role) => role.iri === head.value)).toBeDefined();
+    // Four authored edges per layer. Transfer cannot enumerate the 2^layers
+    // paths to the final fact or keep a different graph for each conclusion.
+    const graphs = new Set(inferred.map((role) => role.evidence));
+    expect(graphs.size).toBe(1);
+    const [evidence] = graphs;
+    expect(evidence.rules.size).toBe(4 * layers);
+    const incoming = new Map();
+    for (const { inputs, outputs } of evidence.rules.values()) {
+      expect(inputs.size).toBe(1);
+      expect(outputs.size).toBe(1);
+      const [target] = outputs;
+      incoming.set(target, (incoming.get(target) ?? 0) + 1);
+    }
+    expect(incoming.size).toBe(3 * layers);
+    expect([...incoming.values()].filter((count) => count === 2)).toHaveLength(
+      layers,
+    );
+  },
+);
+
+test("replays selected compact role rows without keeping decoded statements", async () => {
+  const graph = new CompactRdfGraph();
+  graph.add(declaration(nn(EX + "Seed"), RDFS + "Datatype"));
+  graph.add(q(nn(EX + "Seed"), nn(OWL + "equivalentClass"), nn(EX + "Join")));
+  graph.add(q(nn(EX + "s"), nn(EX + "unrelated"), nn(EX + "o")));
+  graph.seal();
+  const input = await new RdfToOwlTranslator().prepare(graph, {
+    configuration: configuration({ parsingMode: "preserve" }),
+  });
+  const statement = jest.spyOn(CompactRdfGraph.prototype, "statementAt");
+  try {
+    const { roles } = await input.discoverSourceRoles([], [], "owl");
+    expect(roles).toContainEqual(
+      expect.objectContaining({ iri: EX + "Join", type: RDFS + "Datatype" }),
+    );
+    const decoded = (predicate) =>
+      statement.mock.results.filter(
+        ({ value }) => value.predicate.value === predicate,
+      );
+    expect(decoded(OWL + "equivalentClass").length).toBeGreaterThan(1);
+    expect(decoded(EX + "unrelated")).toHaveLength(1);
+  } finally {
+    statement.mockRestore();
+  }
+});
+
+test.each(["cyclic", "malformed"])(
+  "charges every cell of a %s discovery suffix with a warm or cold cache",
+  async (kind) => {
+    const [head, middle, tail] = ["h", "m", "t"].map(bn);
+    const graph = datasetOf([
+      q(head, nn(RDF + "first"), nn(EX + "A")),
+      q(head, nn(RDF + "rest"), middle),
+      q(middle, nn(RDF + "first"), nn(EX + "B")),
+      q(middle, nn(RDF + "rest"), tail),
+      q(tail, nn(RDF + "first"), nn(EX + "C")),
+      q(tail, nn(RDF + "rest"), kind === "cyclic" ? middle : bn("missing")),
+    ]);
+    for (const warm of [false, true]) {
+      const read = createPreserveRoleListReader(
+        (term, predicate) => [...graph.match(term, nn(predicate))],
+        (term) => term.value,
+        (length) => {
+          if (length > 2) throw new RangeError("RDF list too long");
+        },
+        () => {},
+      );
+      if (warm) expect([...(await read(middle))]).toEqual([]);
+      await expect(read(head)).rejects.toThrow("RDF list too long");
+    }
+  },
+);
+
+test.each([false, true])(
+  "keeps a one-cell list cycle a syntax error with detached expression matching set to %s",
+  async (detached) => {
+    const owner = nn(EX + "A"),
+      expr = bn("expr"),
+      cell = bn("cell"),
+      axiom = bn("axiom"),
+      copy = bn("copy"),
+      predicate = nn(RDFS + "subClassOf");
+    const graph = datasetOf([
+      declaration(owner, OWL + "Class"),
+      q(owner, predicate, expr),
+      declaration(expr, OWL + "Class"),
+      q(expr, nn(OWL + "intersectionOf"), cell),
+      q(cell, nn(RDF + "first"), owner),
+      q(cell, nn(RDF + "rest"), cell),
+      ...(detached
+        ? [
+            declaration(axiom, OWL + "Axiom"),
+            q(axiom, nn(OWL + "annotatedSource"), owner),
+            q(axiom, nn(OWL + "annotatedProperty"), predicate),
+            q(axiom, nn(OWL + "annotatedTarget"), copy),
+            q(axiom, nn(RDFS + "label"), literal("copy")),
+            declaration(copy, OWL + "Class"),
+            q(copy, nn(OWL + "complementOf"), owner),
+          ]
+        : []),
+    ]);
+    await expect(
+      new RdfToOwlTranslator().translate(graph, {
+        configuration: configuration({
+          behaviorProfileId: "java-owlapi-5.5.1",
+          parsingMode: "compatible",
+          maxRdfListLength: 1,
+        }),
+      }),
+    ).rejects.toMatchObject({
+      code: "OWL_SYNTAX_ERROR",
+      message: "Cyclic RDF list",
+    });
+  },
+);
+
 test("memoizes a shared discovery tail and charges the full head on a warm cache", async () => {
   const head = bn("head");
   const middle = bn("middle");

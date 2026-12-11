@@ -26,6 +26,7 @@ const configuration = (values) => new OWLOntologyLoaderConfiguration(values);
 test("delivers a queued timer during a shallow wide OWL/XML operand list", async () => {
   const controller = new AbortController();
   const reason = new Error("cancel wide OWL/XML input");
+  const realNow = performance.now.bind(performance);
   let elapsed = 0;
   const clock = jest
     .spyOn(performance, "now")
@@ -40,6 +41,10 @@ test("delivers a queued timer during a shallow wide OWL/XML operand list", async
         `<Ontology xmlns="${OWL_NAMESPACE}"><SubClassOf><Class IRI="urn:A"/><ObjectOneOf>`,
       );
       timer = setTimeout(() => controller.abort(reason), 0);
+      const dueAt = realNow() + 3;
+      while (realNow() < dueAt) {
+        // Make the real host timer due before crossing the mocked work budget.
+      }
       elapsed = 60;
       yield bytes.encode(
         Array.from(

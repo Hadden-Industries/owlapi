@@ -24,6 +24,7 @@ import {
 } from "../io/streamDocumentSource.js";
 import { readDocumentSourceMetadata } from "../io/documentSourceMetadata.js";
 import { ManagedOntologyIndex } from "../internal/loading/managedOntologyIndex.js";
+import { equalRoleEvidence } from "../internal/mapping/roleProofIndex.js";
 import {
   materializeAxiomIterable,
   requireAxiom,
@@ -1152,22 +1153,10 @@ export class OWLOntologyManager {
         // Every pass spends the document's original timeout/cancellation budget.
         const authoredSeeds = new Map(sourceRolesByOntology);
         const defaults = new Map();
-        const namedKeys = (values = []) =>
-          new Set(
-            values
-              .filter(({ iri }) => iri !== undefined)
-              .map(({ iri, type, supports }) => {
-                const proofs = (supports ?? [[]])
-                  .map((proof) => JSON.stringify([...proof].sort()))
-                  .sort();
-                return `${type}\u0000${iri}\u0000${JSON.stringify(proofs)}`;
-              }),
+        const equalRoles = (left, right) =>
+          equalRoleEvidence(left, right, () =>
+            this.#throwIfAborted(normalizedConfiguration),
           );
-        const equalRoles = (left, right) => {
-          const a = namedKeys(left),
-            b = namedKeys(right);
-          return a.size === b.size && [...a].every((key) => b.has(key));
-        };
         let previousPass;
         for (;;) {
           sourceRolesByOntology.clear();

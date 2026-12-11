@@ -64,7 +64,7 @@ import {
 // to a few microseconds, so the reads stay sub-millisecond apart.
 const COOPERATIVE_CLOCK_STRIDE = 128;
 const CHECK_INTERVAL = 512;
-const UNCONDITIONAL_ROLE_SUPPORT = Object.freeze([Object.freeze([])]);
+const UNCONDITIONAL_ROLE_SUPPORT = Object.freeze([""]);
 const DECLARATION_CONSTRUCTORS = new Map([
   [OWL_VOCABULARY.AnnotationProperty, "getOWLAnnotationProperty"],
   [OWL_VOCABULARY.Class, "getOWLClass"],
@@ -750,7 +750,8 @@ class RdfGraphInterpreter {
   #rdfsRoles = new Map();
   #rdfsClassTerms = new Map();
   #rdfsPropertyIris = new Set();
-  #discoveredRoleUses;
+  #discoveredRoleUses = new Map();
+  #selection;
   #discoveredDefaultRoles = new Map();
   #roleProofs;
   #roleRules;
@@ -814,21 +815,33 @@ class RdfGraphInterpreter {
     const check = () => this.#execution.checkEach();
     this.#roleRules = new RoleRuleWorklist(check);
     this.#roleProofs = new RoleProofIndex(
-      (supports) => supports,
+      roleProofScope,
       check,
-      (fact) => this.#roleRules.changed(fact),
-    );
-    this.#discoveredRoleUses = new RoleProofIndex(
-      ({ supports }) => supports,
-      check,
+      (key, live) => {
+        // Other modes already resolved property-category precedence before
+        // recording the original declarations. Do not revive a discarded role.
+        if (this.#configuration.parsingMode !== "preserve") return;
+        this.#roleRules.changed(this.#roleProofs.fact(key));
+        const separator = key.indexOf("\u0000");
+        const type = key.slice(0, separator),
+          term = key.slice(separator + 1);
+        const [termType, value] = JSON.parse(term);
+        const named = termType === "NamedNode";
+        const values = named
+          ? this.#namedRoleSets().get(type)
+          : type === OWL_VOCABULARY.Class
+            ? this.#anonymousClassNodes
+            : type === RDFS_VOCABULARY.Datatype
+              ? this.#anonymousDataRangeNodes
+              : undefined;
+        if (live) values?.add(named ? value : term);
+        else values?.delete(named ? value : term);
+      },
     );
     for (const [type, values] of this.#namedRoleSets())
       for (const value of values)
-        this.#mergeRoleProofs(
-          this.#roleProofs,
-          { termType: "NamedNode", value },
-          type,
-          UNCONDITIONAL_ROLE_SUPPORT,
+        this.#roleProofs.anchor(
+          this.#fact({ termType: "NamedNode", value }, type),
         );
     for (const entity of declarationEntities) {
       this.#recordDeclarationEntity(entity);
@@ -841,13 +854,14 @@ class RdfGraphInterpreter {
       this.#knownRoles.get(RDFS_VOCABULARY.Datatype).add(iri);
     for (const role of sourceRoles) {
       if (role.iri === undefined) continue; // Anonymous identity is document local.
-      this.#namedRoleSets().get(role.type)?.add(role.iri);
-      this.#mergeRoleProofs(
-        this.#roleProofs,
-        { termType: "NamedNode", value: role.iri },
-        role.type,
-        role.supports ?? UNCONDITIONAL_ROLE_SUPPORT,
-      );
+      if (this.#configuration.parsingMode !== "preserve")
+        this.#namedRoleSets().get(role.type)?.add(role.iri);
+      const key =
+        role.type +
+        "\u0000" +
+        termKey({ termType: "NamedNode", value: role.iri });
+      if (role.evidence) this.#roleProofs.importFact(role.evidence, key);
+      else this.#roleProofs.anchor(this.#roleProofs.fact(key));
       if (role.type === RDFS_VOCABULARY.Class)
         this.#rdfsClassTerms.set(
           termKey({ termType: "NamedNode", value: role.iri }),
@@ -862,11 +876,8 @@ class RdfGraphInterpreter {
     const type = RDF_ROLE_BY_ENTITY_KIND.get(entity.kind);
     this.#namedRoleSets().get(type)?.add(entity.iri.value);
     if (type)
-      this.#mergeRoleProofs(
-        this.#roleProofs,
-        { termType: "NamedNode", value: entity.iri.value },
-        type,
-        UNCONDITIONAL_ROLE_SUPPORT,
+      this.#roleProofs.anchor(
+        this.#fact({ termType: "NamedNode", value: entity.iri.value }, type),
       );
   }
 
@@ -961,145 +972,74 @@ class RdfGraphInterpreter {
   // of Declaration axioms. Merely mentioning a name must not echo an imported
   // provisional role back through an import cycle.
   discoveredNamedRoles() {
-    return [...this.#rdfsRoles.values(), ...this.#discoveredRoleUses.values()];
+    const roles = [...this.#rdfsRoles.values()];
+    for (const [fact, role] of this.#discoveredRoleUses) {
+      this.#execution.checkEach();
+      if (!role.evidence || this.#roleProofs.derivedHere(fact))
+        roles.push(role);
+    }
+    return roles;
   }
 
   discoveredDefaultRoles() {
     return [...this.#discoveredDefaultRoles.values()];
   }
 
-  // Minimal supporting rule sets retain alternative independent evidence.
-  // A rule cannot use a proof containing itself, even after that proof has
-  // travelled through several imported documents and other restrictions.
-  #mergeRoleProofs(target, term, type, supports) {
-    const key = `${type}\u0000${termKey(term)}`;
-    const previous = target.get(key) ?? [];
-    const proofs = this.#mergeRoleSupports(previous, supports);
-    if (proofs === previous) return false;
-    target.set(key, proofs);
-    return true;
+  #fact(term, type) {
+    return this.#roleProofs.fact(type + "\u0000" + termKey(term));
   }
 
-  // The same minimal supporting-rule antichain is used by the internal role
-  // index and emitted role records. A new array also signals changed evidence.
-  #mergeRoleSupports(proofs, supports) {
-    // Native unconditional evidence has one empty rule set. It subsumes every
-    // conditional proof, but is already present if an empty proof exists.
-    // Preserve the original support/some/filter deadline checks in that order.
-    // Arbitrary supplied iterables retain their full normalization below.
-    if (supports === UNCONDITIONAL_ROLE_SUPPORT) {
-      this.#execution.checkEach();
-      for (const proof of proofs) {
-        this.#execution.checkEach();
-        if (proof.length === 0) return proofs;
-      }
-      for (let index = 0; index < proofs.length; index += 1)
-        this.#execution.checkEach();
-      return UNCONDITIONAL_ROLE_SUPPORT;
-    }
-    for (const support of supports) {
-      this.#execution.checkEach();
-      const candidate = [...new Set(support)].sort();
-      if (
-        proofs.some((proof) => {
-          this.#execution.checkEach();
-          return proof.every((step) => candidate.includes(step));
-        })
-      )
-        continue;
-      proofs = proofs.filter((proof) => {
-        this.#execution.checkEach();
-        return !candidate.every((step) => proof.includes(step));
-      });
-      proofs.push(candidate);
-    }
-    return proofs;
-  }
-
-  #proofsFor(term, type, excluded) {
+  // Every listed premise independently suffices. The negative tests in the
+  // rule body still run in authored order, without the rule's own support.
+  #premisesFor(term, type, excluded) {
     if (
       type === RDFS_VOCABULARY.Datatype &&
       term.termType === "NamedNode" &&
       term.value.startsWith(XSD_NAMESPACE)
     )
-      return [[]];
-    const fact = `${type}\u0000${termKey(term)}`;
+      return UNCONDITIONAL_ROLE_SUPPORT;
+    const fact = this.#fact(term, type);
     this.#roleRules.read(excluded, fact);
-    return (this.#roleProofs.get(fact) ?? []).filter(
-      (proof) => !proof.includes(excluded),
-    );
-  }
-
-  #ruleHasProofs(rule) {
-    return this.#roleProofs.uses(rule) || this.#discoveredRoleUses.uses(rule);
+    return this.#roleProofs.independent(fact, excluded) ? [fact] : [];
   }
 
   #beginRoleRule(rule) {
-    if (!this.#roleRules.begin(rule, this.#ruleHasProofs(rule))) return false;
-    this.#retractRoleRule(rule);
+    if (!this.#roleRules.begin(rule, this.#roleProofs.uses(rule))) return false;
+    this.#selection = { outputs: new Set() };
     return true;
   }
 
   #finishRoleRule(rule) {
-    this.#roleRules.finish(rule, this.#ruleHasProofs(rule));
+    const { inputs, outputs } = this.#selection;
+    this.#selection = undefined;
+    this.#roleProofs.replace(rule, inputs ?? new Set(), outputs);
+    this.#roleRules.finish(rule, this.#roleProofs.uses(rule));
   }
 
-  #retractRoleRule(rule) {
-    for (const [key, proofs] of this.#roleProofs.entriesUsing(rule)) {
-      const retained = proofs.filter((proof) => !proof.includes(rule));
-      if (retained.length === proofs.length) continue;
-      if (retained.length) this.#roleProofs.set(key, retained);
-      else {
-        this.#roleProofs.delete(key);
-        const separator = key.indexOf("\u0000"),
-          type = key.slice(0, separator);
-        const term = key.slice(separator + 1),
-          [termType, value] = JSON.parse(term);
-        if (termType === "NamedNode")
-          this.#namedRoleSets().get(type)?.delete(value);
-        else if (type === OWL_VOCABULARY.Class)
-          this.#anonymousClassNodes.delete(term);
-        else if (type === RDFS_VOCABULARY.Datatype)
-          this.#anonymousDataRangeNodes.delete(term);
+  #recordDiscoveredRole(term, type, premises) {
+    const fact = this.#fact(term, type);
+    const changed = !this.#roleProofs.has(fact);
+    if (this.#selection) {
+      // A component or list applies one selection to all of its members.
+      // Keep that fan-in once, rather than copying it to every conclusion.
+      if (!this.#selection.inputs) {
+        this.#selection.inputs = new Set();
+        for (const premise of premises) {
+          this.#execution.checkEach();
+          this.#selection.inputs.add(premise);
+        }
       }
-    }
-    for (const [key, role] of this.#discoveredRoleUses.entriesUsing(rule)) {
-      const supports = role.supports.filter((proof) => !proof.includes(rule));
-      if (supports.length)
-        this.#discoveredRoleUses.set(key, { ...role, supports });
-      else this.#discoveredRoleUses.delete(key);
-    }
-  }
-
-  #recordDiscoveredRole(term, type, supports = UNCONDITIONAL_ROLE_SUPPORT) {
-    const changed = this.#mergeRoleProofs(
-      this.#roleProofs,
-      term,
-      type,
-      supports,
-    );
-    if (term.termType === "NamedNode") {
-      const key = `${type}\u0000${term.value}`;
-      const existing = this.#discoveredRoleUses.get(key);
-      if (
-        existing?.supports.length === 1 &&
-        existing.supports[0].length === 0
-      ) {
-        // A private normalized unconditional record already subsumes every
-        // further rule set. Replay its original one-support admission check,
-        // then fully consume/check incoming supports before reusing it.
-        this.#execution.checkEach();
-        this.#mergeRoleSupports(existing.supports, supports);
-        return changed;
-      }
-      const previous = existing?.supports ?? [];
-      const proofs = this.#mergeRoleSupports(previous, supports);
-      if (existing && proofs === previous) return changed;
-      this.#discoveredRoleUses.set(key, {
+      this.#selection.outputs.add(fact);
+    } else this.#roleProofs.anchor(fact);
+    if (
+      term.termType === "NamedNode" &&
+      (!this.#selection || !this.#discoveredRoleUses.has(fact))
+    ) {
+      this.#discoveredRoleUses.set(fact, {
         iri: term.value,
         type,
         origin: "use",
-        supports: proofs,
+        ...(this.#selection && { evidence: this.#roleProofs.evidence() }),
       });
     }
     return changed;
@@ -1202,32 +1142,40 @@ class RdfGraphInterpreter {
         mark(member, type, supports);
       }
     };
-    const remaining = [];
-    let rows = this.#read.quads;
-    do {
+    // Revisit only predicates whose use can vary with grounding. The read
+    // index retains positions, so no compact StatementRow escapes its pass.
+    const predicates = [
+      RDF_VOCABULARY.type,
+      OWL_VOCABULARY.intersectionOf,
+      OWL_VOCABULARY.unionOf,
+      OWL_VOCABULARY.equivalentClass,
+    ];
+    if (resolveConditional)
+      predicates.push(
+        OWL_VOCABULARY.onProperty,
+        RDFS_VOCABULARY.domain,
+        RDFS_VOCABULARY.range,
+      );
+    for (let first = true; ; first = false) {
       this.#roleProofs.beginPass();
       if (resolveConditional) await this.#inferImplicitPropertyCategories();
+      const rows = first
+        ? this.#read.quads
+        : this.#read.indexedQuads({
+            predicates,
+            interval: CHECK_INTERVAL,
+            checkBefore: true,
+          });
       for (const sourceQuad of rows) {
+        if (!sourceQuad) {
+          const yielded = this.#execution.cooperateBatch();
+          if (yielded) await yielded;
+          continue;
+        }
         const yielded = this.#execution.cooperate();
         if (yielded) await yielded;
         const { subject, predicate, object } = sourceQuad;
         const p = predicate.value;
-        // All other branches supply only syntax-grounded unconditional
-        // evidence. An empty support cannot be removed by a rule retraction.
-        if (
-          rows !== remaining &&
-          (p === RDF_VOCABULARY.type ||
-            p === OWL_VOCABULARY.intersectionOf ||
-            p === OWL_VOCABULARY.unionOf ||
-            p === OWL_VOCABULARY.equivalentClass ||
-            (resolveConditional &&
-              [
-                OWL_VOCABULARY.onProperty,
-                RDFS_VOCABULARY.domain,
-                RDFS_VOCABULARY.range,
-              ].includes(p)))
-        )
-          remaining.push(sourceQuad);
         if (object.termType === "Literal") mark(object.datatype, D);
         if (p === RDF_VOCABULARY.type) {
           if (object.termType === "NamedNode") {
@@ -1299,34 +1247,38 @@ class RdfGraphInterpreter {
                 OWL_VOCABULARY.allValuesFrom,
               ].includes(quad.predicate.value)
             ) {
-              const rule = `${this.#roleProofScope}|restriction|${quadKey(quad)}`;
+              const rule = `${this.#roleProofScope}|restriction|${termKey(object)}|${quadKey(quad)}`;
               if (!this.#beginRoleRule(rule)) continue;
-              const propertyProofs = [DP, OP].map((type) =>
+              const propertyPremises = [DP, OP].map((type) =>
                 type === OP && object.termType === "BlankNode"
-                  ? [[]]
-                  : this.#proofsFor(object, type, rule),
+                  ? UNCONDITIONAL_ROLE_SUPPORT
+                  : this.#premisesFor(object, type, rule),
               );
-              const fillerProofs = [D, C].map((type) =>
-                this.#proofsFor(quad.object, type, rule),
+              const fillerPremises = [D, C].map((type) =>
+                this.#premisesFor(quad.object, type, rule),
               );
-              const propertyKnown = propertyProofs.some(
-                (proofs) => proofs.length,
+              const propertyKnown = propertyPremises.some(
+                (premises) => premises.length,
               );
-              const fillerKnown = fillerProofs.some((proofs) => proofs.length);
+              const fillerKnown = fillerPremises.some(
+                (premises) => premises.length,
+              );
               const candidates = [0, 1].filter(
                 (index) =>
-                  (!propertyKnown || propertyProofs[index].length) &&
-                  (!fillerKnown || fillerProofs[index].length),
+                  (!propertyKnown || propertyPremises[index].length) &&
+                  (!fillerKnown || fillerPremises[index].length),
               );
               if (candidates.length === 1) {
                 const index = candidates[0],
                   other = 1 - index;
                 const supports = [
-                  ...(!propertyProofs[other].length
-                    ? propertyProofs[index]
+                  ...(!propertyPremises[other].length
+                    ? propertyPremises[index]
                     : []),
-                  ...(!fillerProofs[other].length ? fillerProofs[index] : []),
-                ].map((proof) => [...proof, rule]);
+                  ...(!fillerPremises[other].length
+                    ? fillerPremises[index]
+                    : []),
+                ];
                 mark(object, index === 0 ? DP : OP, supports);
                 mark(quad.object, index === 0 ? D : C, supports);
               }
@@ -1338,36 +1290,26 @@ class RdfGraphInterpreter {
         ) {
           const rule = `${this.#roleProofScope}|boolean|${quadKey(sourceQuad)}`;
           if (!this.#beginRoleRule(rule)) continue;
-          const dataProofs = this.#proofsFor(subject, D, rule),
-            objectProofs = this.#proofsFor(subject, C, rule);
-          const data = dataProofs.length > 0,
-            objectRole = objectProofs.length > 0;
+          const dataPremises = this.#premisesFor(subject, D, rule),
+            objectPremises = this.#premisesFor(subject, C, rule);
+          const data = dataPremises.length > 0,
+            objectRole = objectPremises.length > 0;
           if (data !== objectRole)
             await markList(
               object,
               data ? D : C,
-              (data ? dataProofs : objectProofs).map((proof) => [
-                ...proof,
-                rule,
-              ]),
+              data ? dataPremises : objectPremises,
             );
           this.#finishRoleRule(rule);
         } else if (p === OWL_VOCABULARY.equivalentClass) {
           const rule = `${this.#roleProofScope}|equivalent|${quadKey(sourceQuad)}`;
           if (!this.#beginRoleRule(rule)) continue;
-          const dataProofs = this.#proofsFor(subject, D, rule),
-            objectProofs = this.#proofsFor(subject, C, rule);
-          const data = dataProofs.length > 0,
-            objectRole = objectProofs.length > 0;
+          const dataPremises = this.#premisesFor(subject, D, rule),
+            objectPremises = this.#premisesFor(subject, C, rule);
+          const data = dataPremises.length > 0,
+            objectRole = objectPremises.length > 0;
           if (data !== objectRole)
-            mark(
-              object,
-              data ? D : C,
-              (data ? dataProofs : objectProofs).map((proof) => [
-                ...proof,
-                rule,
-              ]),
-            );
+            mark(object, data ? D : C, data ? dataPremises : objectPremises);
           this.#finishRoleRule(rule);
         } else if (
           resolveConditional &&
@@ -1378,12 +1320,12 @@ class RdfGraphInterpreter {
           const roles = [OWL_VOCABULARY.AnnotationProperty, DP, OP]
             .map((type) => ({
               type,
-              proofs:
+              premises:
                 type === OP && subject.termType === "BlankNode"
-                  ? [[]]
-                  : this.#proofsFor(subject, type, rule),
+                  ? UNCONDITIONAL_ROLE_SUPPORT
+                  : this.#premisesFor(subject, type, rule),
             }))
-            .filter(({ proofs }) => proofs.length);
+            .filter(({ premises }) => premises.length);
           if (
             roles.length === 1 &&
             roles[0].type !== OWL_VOCABULARY.AnnotationProperty
@@ -1391,13 +1333,13 @@ class RdfGraphInterpreter {
             mark(
               object,
               p === RDFS_VOCABULARY.domain || roles[0].type === OP ? C : D,
-              roles[0].proofs.map((proof) => [...proof, rule]),
+              roles[0].premises,
             );
           this.#finishRoleRule(rule);
         }
       }
-      rows = remaining;
-    } while (this.#roleProofs.changedAfterPass());
+      if (!this.#roleProofs.changedAfterPass()) break;
+    }
   }
 
   /** CP 2: use the same declaration normalization, without reading annotations. */
@@ -4609,20 +4551,20 @@ class RdfGraphInterpreter {
           .map((type, index) => ({
             type,
             values: categories[index],
-            proofs: component.flatMap((value) =>
-              this.#proofsFor({ termType: "NamedNode", value }, type, rule),
+            premises: component.flatMap((value) =>
+              this.#premisesFor({ termType: "NamedNode", value }, type, rule),
             ),
           }))
-          .filter(({ proofs }) => proofs.length);
+          .filter(({ premises }) => premises.length);
         if (seeded.length === 1) {
-          const { type, values, proofs } = seeded[0];
+          const { type, values, premises } = seeded[0];
           for (const value of component) {
             values.add(value);
             if (
               this.#recordDiscoveredRole(
                 { termType: "NamedNode", value },
                 type,
-                proofs.map((proof) => [...proof, rule]),
+                premises,
               )
             )
               changed = true;

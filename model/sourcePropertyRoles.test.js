@@ -13,13 +13,26 @@ const load = (body, mode = "preserve") =>
 const punned =
   ":p a owl:ObjectProperty, owl:DatatypeProperty . :A a owl:Class .";
 
+test.each([":q, :p", ":p, :q"])(
+  "distinguishes each property premise of a named restriction (%s)",
+  async (properties) => {
+    const ontology = await load(`
+    owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
+    :p a owl:DatatypeProperty .
+    :subject owl:onProperty ${properties}; owl:someValuesFrom :f .
+    :f owl:equivalentClass xsd:string .
+  `);
+    expect(ontology.getAxiomsByType("OWLDatatypeDefinitionAxiom").size).toBe(1);
+  },
+);
+
 test.each([false, true])(
   "grounds a preserve-mode datatype diamond through a distinct imported document (%s)",
   async (reverse) => {
     const seed = "urn:roles:seed";
     const imported = new StringDocumentSource(
       `${prefixes}
-    <${seed}> a owl:Ontology . :Seed a rdfs:Datatype . :label a owl:DatatypeProperty .`,
+    <${seed}> a owl:Ontology . :Seed a rdfs:Datatype .`,
       { documentIRI: seed, format: "turtle" },
     );
     const manager = OWLManager.createOWLOntologyManager({
@@ -58,17 +71,75 @@ test.each([false, true])(
   },
 );
 test.each([false, true])(
-  "retains independent datatype support across a diamond (reverse=%s)",
-  async (reverse) => {
+  "transfers conditional datatype evidence across three documents (cycle=%s)",
+  async (cycle) => {
+    const documents = new Map([
+      [
+        "urn:roles:leaf",
+        `:leaf a owl:Ontology ${cycle ? "; owl:imports :root" : ""} . :Seed a rdfs:Datatype; owl:equivalentClass :Left, :Right .`,
+      ],
+      [
+        "urn:roles:middle",
+        ":middle a owl:Ontology; owl:imports :leaf . :Left owl:equivalentClass :Join . :Right owl:equivalentClass :Join .",
+      ],
+    ]);
+    const manager = OWLManager.createOWLOntologyManager({
+      documentLoader: {
+        authorize: (iri) => documents.has(iri.value),
+        load: (iri) =>
+          new StringDocumentSource(prefixes + "\n" + documents.get(iri.value), {
+            documentIRI: iri.value,
+            format: "turtle",
+          }),
+      },
+    });
+    const root = await manager.loadOntologyFromOntologyDocument(
+      new StringDocumentSource(
+        `${prefixes}
+      :root a owl:Ontology; owl:imports :middle .
+      :Room a owl:Class; rdfs:subClassOf [ a owl:Restriction; owl:onProperty :label; owl:someValuesFrom :Join ] .`,
+        { documentIRI: "urn:roles:root", format: "turtle" },
+      ),
+      { parsingMode: "preserve" },
+    );
+    const closure = manager.getImportsClosure(root);
+    expect(closure.size).toBe(3);
+    const [subclass] = root.getAxiomsByType("OWLSubClassOfAxiom");
+    expect(subclass.superClass).toMatchObject({
+      kind: "OWLDataSomeValuesFrom",
+      properties: [{ iri: { value: "urn:roles:label" } }],
+      filler: { iri: { value: "urn:roles:Join" } },
+    });
+    expect(
+      [...closure].reduce(
+        (n, ontology) =>
+          n + ontology.getAxiomsByType("OWLDatatypeDefinitionAxiom").size,
+        0,
+      ),
+    ).toBe(4);
+  },
+);
+
+test.each(
+  [false, true].flatMap((reverse) =>
+    [true, false].map((propertyDeclared) => [reverse, propertyDeclared]),
+  ),
+)(
+  "retains independent datatype support across a diamond (reverse=%s, declared property=%s)",
+  async (reverse, propertyDeclared) => {
+    // The only ground for Join is a declared datatype, by either branch.
+    // The restriction therefore selects a data property even without an
+    // authored declaration. It may never manufacture that declaration.
     const statements = [
       ":Seed a rdfs:Datatype; owl:equivalentClass :Left, :Right .",
       ":Left owl:equivalentClass :Join .",
       ":Right owl:equivalentClass :Join .",
-      ":label a owl:DatatypeProperty .",
+      ...(propertyDeclared ? [":label a owl:DatatypeProperty ."] : []),
       ":Room a owl:Class; rdfs:subClassOf [ a owl:Restriction; owl:onProperty :label; owl:someValuesFrom :Join ] .",
     ];
     if (reverse) statements.reverse();
     const ontology = await load(statements.join("\n"));
+    expect(ontology.getAxioms().size).toBe(propertyDeclared ? 8 : 7);
     const [subclass] = ontology.getAxiomsByType("OWLSubClassOfAxiom");
     expect(subclass).toMatchObject({
       superClass: {

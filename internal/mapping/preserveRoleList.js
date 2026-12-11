@@ -17,7 +17,8 @@ export function createPreserveRoleListReader(
   const links = new Map();
   return async (head) => {
     const path = [];
-    const seen = new Set();
+    const seen = new Map();
+    let cycleStart;
     let tail = null;
     let current = head;
     while (!(current.termType === "NamedNode" && current.value === RDF.nil)) {
@@ -29,18 +30,19 @@ export function createPreserveRoleListReader(
         break;
       }
       if (seen.has(key)) {
-        tail = undefined;
+        cycleStart = seen.get(key);
+        tail = { invalid: true, length: 0 };
         break;
       }
       const first = outgoing(current, RDF.first);
       const rest = outgoing(current, RDF.rest);
       if (first.length !== 1 || rest.length !== 1) {
-        links.set(key, undefined);
-        tail = undefined;
+        tail = { invalid: true, length: 0 };
+        links.set(key, tail);
         break;
       }
       checkLength(path.length + 1);
-      seen.add(key);
+      seen.set(key, path.length);
       path.push({ key, value: first[0].object });
       current = rest[0].object;
     }
@@ -50,10 +52,19 @@ export function createPreserveRoleListReader(
       const yielded = cooperate();
       if (yielded) await yielded;
       const { key, value } = path[index];
-      if (tail !== undefined)
-        tail = { value, next: tail, length: (tail?.length ?? 0) + 1 };
+      // Entering a cycle at any member visits every member once. Invalid
+      // tails yield no members but still charge their distinct valid cells.
+      if (tail?.invalid)
+        tail = {
+          invalid: true,
+          length:
+            cycleStart !== undefined && index >= cycleStart
+              ? path.length - cycleStart
+              : tail.length + 1,
+        };
+      else tail = { value, next: tail, length: (tail?.length ?? 0) + 1 };
       links.set(key, tail);
     }
-    return members(tail);
+    return members(tail?.invalid ? undefined : tail);
   };
 }
