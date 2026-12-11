@@ -1,15 +1,20 @@
-import { withoutIteratorHelpers } from "./without-iterator-helpers.js";
+import {
+  isIteratorLimitedProbe,
+  withoutIteratorHelpers,
+} from "./without-iterator-helpers.js";
 
 try {
-  const { consumer, iteratorHelpers } = await withoutIteratorHelpers(
-    () => import("./exercise-package.js"),
-  );
-  globalThis.__OWLAPI_RESULT = {
-    ...(await consumer.exerciseInstalledPackage()),
-    iteratorHelpers,
-  };
-  globalThis.__OWLAPI_XML_LITERAL_CONTROLS =
-    consumer.exerciseXmlLiteralControls;
+  const load = () => import("./exercise-package.js");
+  if (isIteratorLimitedProbe()) {
+    globalThis.__OWLAPI_RESULT = {
+      iteratorHelpers: await withoutIteratorHelpers(load),
+    };
+  } else {
+    const consumer = await load();
+    globalThis.__OWLAPI_RESULT = await consumer.exerciseInstalledPackage();
+    globalThis.__OWLAPI_XML_LITERAL_CONTROLS =
+      consumer.exerciseXmlLiteralControls;
+  }
   globalThis.document.body.dataset.state = "passed";
 } catch (error) {
   globalThis.__OWLAPI_ERROR = {

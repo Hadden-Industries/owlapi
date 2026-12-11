@@ -125,7 +125,7 @@ try {
     assert.ok(Number.isSafeInteger(candidateArtifact.id));
     const record = assertBrowserQualification(
       {
-        schemaVersion: 2,
+        schemaVersion: 3,
         result: "PASS",
         identity,
         candidateArtifact,
@@ -146,9 +146,14 @@ try {
       { flag: "wx" },
     );
   } else {
-    for (const { project, mode, iteratorHelpers } of assertions)
+    for (const {
+      project,
+      mode,
+      iteratorHelpers,
+      nativeColdStart,
+    } of assertions)
       process.stdout.write(
-        `${project}/${mode} iterator helpers: ${iteratorHelpers}\n`,
+        `${project}/${mode} native cold start: ${nativeColdStart}, iterator helpers: ${iteratorHelpers}\n`,
       );
   }
 } finally {

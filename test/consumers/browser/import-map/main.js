@@ -1,13 +1,13 @@
-import { withoutIteratorHelpers } from "./without-iterator-helpers.js";
+import {
+  isIteratorLimitedProbe,
+  withoutIteratorHelpers,
+} from "./without-iterator-helpers.js";
 
 try {
-  const { consumer, iteratorHelpers } = await withoutIteratorHelpers(
-    () => import("./exercise-package.js"),
-  );
-  globalThis.__OWLAPI_RESULT = {
-    ...(await consumer.exerciseImportMapPackage()),
-    iteratorHelpers,
-  };
+  const load = () => import("./exercise-package.js");
+  globalThis.__OWLAPI_RESULT = isIteratorLimitedProbe()
+    ? { iteratorHelpers: await withoutIteratorHelpers(load) }
+    : await (await load()).exerciseImportMapPackage();
   globalThis.document.body.dataset.state = "passed";
 } catch (error) {
   globalThis.__OWLAPI_ERROR = {

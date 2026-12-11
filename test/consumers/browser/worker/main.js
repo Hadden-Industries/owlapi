@@ -1,3 +1,5 @@
+import { isIteratorLimitedProbe } from "./without-iterator-helpers.js";
+
 // Vite recognizes the lexical constructor when bundling the worker closure.
 // eslint-disable-next-line no-undef -- Keep the documented Vite transform form.
 const worker = new Worker(new URL("./ontology-worker.js", import.meta.url), {
@@ -23,3 +25,4 @@ worker.addEventListener("error", (event) => {
   globalThis.document.body.dataset.state = "failed";
   worker.terminate();
 });
+worker.postMessage({ iteratorLimited: isIteratorLimitedProbe() });

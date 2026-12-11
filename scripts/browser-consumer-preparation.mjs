@@ -370,9 +370,10 @@ export const prepareBrowserConsumers = async ({
     verifyConsumerEvidence,
   });
   const generatedMap = await generateReferenceImportMap({
-    // Trace the module that imports OwlAPI so JSPM records the public specifiers
-    // at the top level. The browser bootstrap loads that module after masking.
-    applicationPath: join(directory, "exercise-package.js"),
+    applicationPath: join(directory, "main.js"),
+    // Trace the dynamically loaded consumer as an entry too so its public
+    // specifiers stay top-level and the bootstrap remains in the verified graph.
+    additionalEntryPaths: [join(directory, "exercise-package.js")],
     packageRoot,
     fixtureModules,
     createGenerator,

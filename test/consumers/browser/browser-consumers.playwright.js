@@ -8,7 +8,7 @@ if (!BASE_URL) {
   );
 }
 
-const runConsumer = async (page, mode) => {
+const readConsumer = async (page, mode, iteratorLimited) => {
   const requests = [];
   const consoleErrors = [];
   const failedRequests = [];
@@ -28,7 +28,9 @@ const runConsumer = async (page, mode) => {
   page.on("console", collectConsoleError);
   page.on("pageerror", (error) => pageErrors.push(error.message));
 
-  await page.goto(`${BASE_URL}/${mode}/`);
+  const url = new URL(`${BASE_URL}/${mode}/`);
+  if (iteratorLimited) url.searchParams.set("without-iterator-helpers", "");
+  await page.goto(url.href);
   await page
     .waitForFunction(
       () =>
@@ -51,12 +53,14 @@ const runConsumer = async (page, mode) => {
   });
   page.off("console", collectConsoleError);
 
-  const result = await page.evaluate(() => globalThis.__OWLAPI_RESULT);
-  expect(["emulated", "native-absent"]).toContain(result.iteratorHelpers);
-  test.info().annotations.push({
-    type: "iterator-helpers",
-    description: result.iteratorHelpers,
-  });
+  expect(
+    requests.every((url) => new URL(url).origin === new URL(BASE_URL).origin),
+  ).toBe(true);
+  return page.evaluate(() => globalThis.__OWLAPI_RESULT);
+};
+
+const runConsumer = async (page, mode) => {
+  const result = await readConsumer(page, mode, false);
   expect(result.bindingIdentity).toEqual({
     apibinding: true,
     formats: true,
@@ -105,9 +109,19 @@ const runConsumer = async (page, mode) => {
     literals: [canonicalLiteral, canonicalLiteral],
     errors: [rdfXmlError, rdfXmlError],
   });
-  expect(
-    requests.every((url) => new URL(url).origin === new URL(BASE_URL).origin),
-  ).toBe(true);
+  const limitedPage = await page.context().newPage();
+  try {
+    const limited = await readConsumer(limitedPage, mode, true);
+    expect(["emulated", "native-absent"]).toContain(limited.iteratorHelpers);
+    test
+      .info()
+      .annotations.push(
+        { type: "iterator-helpers", description: limited.iteratorHelpers },
+        { type: "native-cold-start", description: "passed" },
+      );
+  } finally {
+    await limitedPage.close();
+  }
   return result;
 };
 

@@ -113,6 +113,7 @@ export const verifySubresourceIntegrity = (bytes, integrity) => {
 /** Trace the staged package and fixture and return their provider-only reference map. */
 export const generateReferenceImportMap = async ({
   applicationPath,
+  additionalEntryPaths = [],
   packageRoot,
   fixtureModules,
   createGenerator = (options) => new Generator(options),
@@ -151,7 +152,16 @@ export const generateReferenceImportMap = async ({
     resolutions: { owlapi: packageUrl },
   });
 
-  const trace = await generator.link(mapUrl.href);
+  const trace = await generator.link(
+    additionalEntryPaths.length === 0
+      ? mapUrl.href
+      : [
+          mapUrl.href,
+          ...additionalEntryPaths.map(
+            (path) => pathToFileURL(resolve(path)).href,
+          ),
+        ],
+  );
   const map = projectGeneratedReferenceMap(generator.getMap(), trace, classify);
   for (const specifier of BROWSER_CONSUMER_SPECIFIERS) {
     if (!map.imports?.[specifier]) {

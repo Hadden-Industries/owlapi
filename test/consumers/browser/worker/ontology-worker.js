@@ -1,21 +1,24 @@
 import { withoutIteratorHelpers } from "./without-iterator-helpers.js";
 
-try {
-  const { consumer, iteratorHelpers } = await withoutIteratorHelpers(
-    () => import("./exercise-package.js"),
-  );
-  const result = {
-    ...(await consumer.exerciseWorkerPackage()),
-    iteratorHelpers,
-  };
-  globalThis.postMessage({ ok: true, result });
-} catch (error) {
-  globalThis.postMessage({
-    error: {
-      message: String(error?.message ?? error),
-      name: String(error?.name ?? "Error"),
-      stack: String(error?.stack ?? ""),
-    },
-    ok: false,
-  });
-}
+globalThis.addEventListener(
+  "message",
+  async ({ data: { iteratorLimited } }) => {
+    try {
+      const load = () => import("./exercise-package.js");
+      const result = iteratorLimited
+        ? { iteratorHelpers: await withoutIteratorHelpers(load) }
+        : await (await load()).exerciseWorkerPackage();
+      globalThis.postMessage({ ok: true, result });
+    } catch (error) {
+      globalThis.postMessage({
+        error: {
+          message: String(error?.message ?? error),
+          name: String(error?.name ?? "Error"),
+          stack: String(error?.stack ?? ""),
+        },
+        ok: false,
+      });
+    }
+  },
+  { once: true },
+);

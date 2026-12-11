@@ -47,7 +47,7 @@ const mapFor = (existingPin, includeNew = false) => ({
   scopes: { "./package/owlapi/": { example: EXISTING } },
 });
 
-const nativeBrowserReport = (workerObservation) => ({
+const nativeBrowserReport = (workerObservation, coldStart = "passed") => ({
   errors: [],
   stats: { expected: 3, flaky: 0, skipped: 0, unexpected: 0 },
   suites: [
@@ -75,10 +75,14 @@ const nativeBrowserReport = (workerObservation) => ({
             expectedStatus: "passed",
             status: "expected",
             results: [{ status: "passed", retry: 0 }],
-            annotations:
-              description === undefined
+            annotations: [
+              ...(description === undefined
                 ? []
-                : [{ type: "iterator-helpers", description }],
+                : [{ type: "iterator-helpers", description }]),
+              ...(coldStart === null
+                ? []
+                : [{ type: "native-cold-start", description: coldStart }]),
+            ],
           },
         ],
       })),
@@ -92,11 +96,15 @@ test("retains pre-mask capability observations separately for each browser consu
     ["chromium"],
   );
   expect(
-    assertions.map(({ mode, iteratorHelpers }) => [mode, iteratorHelpers]),
+    assertions.map(({ mode, iteratorHelpers, nativeColdStart }) => [
+      mode,
+      iteratorHelpers,
+      nativeColdStart,
+    ]),
   ).toEqual([
-    ["bundler", "emulated"],
-    ["import-map", "emulated"],
-    ["worker", "native-absent"],
+    ["bundler", "emulated", "passed"],
+    ["import-map", "emulated", "passed"],
+    ["worker", "native-absent", "passed"],
   ]);
 });
 
@@ -106,6 +114,17 @@ test.each([undefined, "unknown"])(
     expect(() =>
       readBrowserAssertions(nativeBrowserReport(observation), ["chromium"]),
     ).toThrow(/browser iterator capability observation/u);
+  },
+);
+
+test.each([null, "failed"])(
+  "requires evidence of an unmasked cold start (%s)",
+  (coldStart) => {
+    expect(() =>
+      readBrowserAssertions(nativeBrowserReport("emulated", coldStart), [
+        "chromium",
+      ]),
+    ).toThrow(/native browser cold start/u);
   },
 );
 
@@ -210,7 +229,10 @@ async function withPreparation(run) {
         },
         createGenerator: ({ baseUrl }) => ({
           link: async (entry) => {
-            expect(entry).toBe(new URL("exercise-package.js", baseUrl).href);
+            expect(entry).toEqual([
+              new URL("main.js", baseUrl).href,
+              new URL("exercise-package.js", baseUrl).href,
+            ]);
             return {
               staticDeps: includeExisting ? [EXISTING] : [],
               dynamicDeps: includeNew ? [NEW] : [],

@@ -109,7 +109,9 @@ export default [
         {
           selector:
             iteratorHelperCall +
-            "[callee.object.callee.property.name=/^(entries|keys|values)$/]:not([callee.object.callee.object.name='Object'])",
+            "[callee.object.callee.property.name=/^(entries|keys|values)$/]" +
+            ":not([callee.object.callee.object.name='Object'])" +
+            ":not([callee.object.callee.object.object.name=/^(globalThis|self|window)$/][callee.object.callee.object.property.name='Object'])",
           message: iteratorHelperMessage,
         },
         {

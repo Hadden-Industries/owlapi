@@ -232,12 +232,27 @@ export function readBrowserAssertions(native, projects) {
         iteratorHelperCapabilities.includes(iteratorHelpers),
         "Invalid browser iterator capability observation",
       );
+      const coldStarts = (test.annotations ?? []).filter(
+        ({ type }) => type === "native-cold-start",
+      );
+      assert.equal(
+        coldStarts.length,
+        1,
+        "Missing or repeated native browser cold start",
+      );
+      const nativeColdStart = coldStarts[0].description;
+      assert.equal(
+        nativeColdStart,
+        "passed",
+        "Invalid native browser cold start",
+      );
       observed.push({
         project: test.projectName,
         mode: byTitle.get(title),
         title,
         status: test.results[0].status,
         iteratorHelpers,
+        nativeColdStart,
       });
     }
   }
@@ -249,7 +264,7 @@ export function readBrowserAssertions(native, projects) {
   );
   assert.ok(
     jsonEquals(
-      observed.map(({ iteratorHelpers, ...test }) => test),
+      observed.map(({ iteratorHelpers, nativeColdStart, ...test }) => test),
       expected,
     ),
     "Browser assertion inventory differs from the selected projects",
@@ -276,7 +291,7 @@ export function assertBrowserQualification(
       ].sort(),
     ),
   );
-  assert.ok([1, 2].includes(record.schemaVersion));
+  assert.ok([1, 2, 3].includes(record.schemaVersion));
   assert.equal(record.result, "PASS");
   assert.ok(
     jsonEquals(record.identity, identity),
@@ -298,8 +313,7 @@ export function assertBrowserQualification(
     for (const mode of modes)
       readQualificationDecision(preparation, mode, decisionDirectory);
   }
-  // Schema 1 receipts predate the iterator-limited cold imports. Keep their
-  // original roster admissible without attributing new coverage to them.
+  // Schema 1 had no iterator observation. Schema 2 covered the masked import.
   const inventory =
     record.schemaVersion === 1
       ? record.assertions
@@ -308,7 +322,14 @@ export function assertBrowserQualification(
             iteratorHelperCapabilities.includes(iteratorHelpers),
             "Invalid browser iterator capability observation",
           );
-          return test;
+          if (record.schemaVersion === 2) return test;
+          const { nativeColdStart, ...assertion } = test;
+          assert.equal(
+            nativeColdStart,
+            "passed",
+            "Invalid native browser cold start",
+          );
+          return assertion;
         });
   assert.ok(
     jsonEquals(inventory, expectedAssertions(projects)),
