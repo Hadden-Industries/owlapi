@@ -147,8 +147,8 @@ test("the refresh command binds the bytes of files selected by npm", async () =>
     const approved = JSON.parse(readFileSync(rights, "utf8"));
     approved.review.status = "REVIEWED";
     approved.review.reviewer = "Synthetic reviewer";
-    const original = JSON.stringify(approved);
-    writeFileSync(rights, original);
+    writeFileSync(rights, JSON.stringify(approved));
+    const original = readFileSync(rights, "utf8");
     await refreshRepositoryReviewFacts(root);
     writeFileSync(source, "export const version = 2;\n");
 

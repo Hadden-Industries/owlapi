@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { format } from "prettier";
+import semver from "semver";
 import {
   findNpmCliCandidates,
   observeNpmVersion,
@@ -14,10 +15,6 @@ import {
   REVIEW_DIGEST_ALGORITHM,
   reviewFactsDigest,
 } from "../scripts/review-facts.mjs";
-import {
-  projectRuntimeText,
-  runtimeSemver,
-} from "../scripts/runtime-policy.mjs";
 
 export function refreshReviewFacts(
   kind,
@@ -65,7 +62,10 @@ export function refreshReviewFacts(
 }
 
 function packlistNpmCli() {
-  const range = projectRuntimeText("{{runtime:npmRange}}");
+  const { devEngines } = JSON.parse(
+    readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+  );
+  const range = devEngines.packageManager.version;
   const candidates = new Set([
     process.env.npm_execpath,
     ...findNpmCliCandidates(),
@@ -73,7 +73,7 @@ function packlistNpmCli() {
   for (const candidate of candidates) {
     if (!candidate) continue;
     try {
-      if (runtimeSemver.satisfies(observeNpmVersion(candidate), range))
+      if (semver.satisfies(observeNpmVersion(candidate), range))
         return candidate;
     } catch {
       // An unusable candidate has no authority over the packaged source set.
