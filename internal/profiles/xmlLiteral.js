@@ -1,4 +1,9 @@
 import { parseUri } from "../iriSyntax.js";
+import {
+  compareCodePoints,
+  escapeCanonicalAttribute,
+  escapeCanonicalText,
+} from "../parsing/xml/xmlCanonicalSyntax.js";
 
 const validNamespaceName = (value) => {
   if (!value) return true;
@@ -12,32 +17,6 @@ const validNamespaceName = (value) => {
     return false;
   }
 };
-const escapeText = (text) =>
-  text
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll("\r", "&#xD;");
-const escapeAttribute = (text) =>
-  text
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("\t", "&#x9;")
-    .replaceAll("\n", "&#xA;")
-    .replaceAll("\r", "&#xD;");
-const compareUnicode = (left, right) => {
-  const a = left[Symbol.iterator]();
-  const b = right[Symbol.iterator]();
-  for (;;) {
-    const x = a.next(),
-      y = b.next();
-    if (x.done || y.done) return x.done === y.done ? 0 : x.done ? -1 : 1;
-    const difference = x.value.codePointAt(0) - y.value.codePointAt(0);
-    if (difference) return difference;
-  }
-};
-
 /** RDF Concepts 2004 section 5.1: exclusive C14N, comments, empty prefix list.
  * Compare chunks to the original lexical form; never normalize the literal.
  * The supplied nodes are the children of a namespace-free XML fragment.
@@ -86,7 +65,7 @@ export const isCanonicalXmlContent = async (nodes, lexical, budget) => {
       if (!append(`<${node.name}`)) return false;
       const previousNamespaces = [];
       for (const [prefix, iri] of [...visible].sort(([a], [b]) =>
-        compareUnicode(a, b),
+        compareCodePoints(a, b),
       )) {
         const old = rendered.get(prefix);
         if (old === iri) continue;
@@ -94,7 +73,7 @@ export const isCanonicalXmlContent = async (nodes, lexical, budget) => {
         if (!validNamespaceName(iri)) return false;
         if (
           !append(
-            ` xmlns${prefix ? `:${prefix}` : ""}="${escapeAttribute(iri)}"`,
+            ` xmlns${prefix ? `:${prefix}` : ""}="${escapeCanonicalAttribute(iri)}"`,
           )
         )
           return false;
@@ -103,10 +82,15 @@ export const isCanonicalXmlContent = async (nodes, lexical, budget) => {
       }
       const attributes = node.attributes.toSorted(
         (a, b) =>
-          compareUnicode(a.uri, b.uri) || compareUnicode(a.local, b.local),
+          compareCodePoints(a.uri, b.uri) ||
+          compareCodePoints(a.local, b.local),
       );
       for (const attribute of attributes)
-        if (!append(` ${attribute.name}="${escapeAttribute(attribute.value)}"`))
+        if (
+          !append(
+            ` ${attribute.name}="${escapeCanonicalAttribute(attribute.value)}"`,
+          )
+        )
           return false;
       if (!append(">")) return false;
       stack.push({
@@ -116,7 +100,7 @@ export const isCanonicalXmlContent = async (nodes, lexical, budget) => {
         previousNamespaces,
       });
     } else if (node.kind === "text") {
-      if (!append(escapeText(node.data))) return false;
+      if (!append(escapeCanonicalText(node.data))) return false;
     } else if (node.kind === "comment") {
       if (!append(`<!--${node.data.replaceAll("\r", "&#xD;")}-->`))
         return false;

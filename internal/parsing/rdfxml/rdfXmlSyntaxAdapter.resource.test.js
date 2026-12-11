@@ -319,6 +319,85 @@ describe("RdfXmlSyntaxAdapter security and finite resources", () => {
     expect(canonicalizeRdfXmlLiteral(children, 3)).toBe("\u1f82");
   });
 
+  describe.each(["shipped parser", "comparison provider"])(
+    "canonical XML literal text with the %s",
+    (provider) => {
+      const createAdapter = () =>
+        new RdfXmlSyntaxAdapter(
+          provider === "comparison provider"
+            ? { loadImplementation: () => import("rdfxml-streaming-parser") }
+            : {},
+        );
+      const literalSource = (fragment) => {
+        const bytes = new TextEncoder().encode(
+          document(
+            `<rdf:Description rdf:about="urn:s"><ex:p rdf:parseType="Literal">${fragment}</ex:p></rdf:Description>`,
+          ),
+        );
+        return new StreamDocumentSource(function* () {
+          for (let offset = 0; offset < bytes.length; offset += 7) {
+            yield bytes.subarray(offset, offset + 7);
+          }
+        });
+      };
+
+      it.each([
+        [
+          "NFC across text events",
+          "<b>Cafe<![CDATA[\u0301]]></b>",
+          "<b>Café</b>",
+        ],
+        [
+          "end tags, comments, and PI boundaries",
+          "<b>x</b>\u0338<!--one\rtwo &#xD;-->\u0338<?p one\rtwo &#xD;?>\u0338",
+          "<b>x</b>\u0338<!--one\ntwo &#xD;-->\u0338<?p one\ntwo &#xD;?>\u0338",
+        ],
+        [
+          "Unicode scalar order for namespace prefixes, attribute URIs and attribute local names",
+          '<b xmlns:\u{10000}="urn:\u{10000}" xmlns:\uFDF0="urn:\uFDF0" \u{10000}:x="a" \uFDF0:x="b" \u{10000}="c" \uFDF0="d"/>',
+          '<b xmlns:\uFDF0="urn:\uFDF0" xmlns:\u{10000}="urn:\u{10000}" \uFDF0="d" \u{10000}="c" \uFDF0:x="b" \u{10000}:x="a"></b>',
+        ],
+        [
+          "different escapes for text and attributes",
+          '<b title="Cafe\u0301 &amp;&lt;>&quot;&#x9;&#xA;&#xD;">&amp;&lt;]&#93;>&#xD;</b>',
+          '<b title="Café &amp;&lt;>&quot;&#x9;&#xA;&#xD;">&amp;&lt;]]&gt;&#xD;</b>',
+        ],
+      ])("preserves %s", async (_label, fragment, expected) => {
+        const dataset = await createAdapter().parse(
+          literalSource(fragment),
+          configuration({}),
+        );
+        expect(dataset.size).toBe(1);
+        const [{ object }] = [...dataset];
+        expect(object.datatype.value).toBe(`${RDF_NAMESPACE}XMLLiteral`);
+        expect(object.value).toBe(expected);
+      });
+
+      it("charges for escaped canonical text at its exact byte limit", async () => {
+        const fragment = `<b>${">".repeat(15)}</b>`;
+        const expected = `<b>${"&gt;".repeat(15)}</b>`;
+        const limit = new TextEncoder().encode(expected).byteLength;
+        const adapter = createAdapter();
+        const dataset = await adapter.parse(
+          literalSource(fragment),
+          configuration({ maxTokenLength: limit }),
+        );
+        await expect(
+          adapter.parse(
+            literalSource(fragment),
+            configuration({ maxTokenLength: limit - 1 }),
+          ),
+        ).rejects.toMatchObject({
+          code: "RESOURCE_LIMIT_EXCEEDED",
+          resource: "maxTokenLength",
+          limit: limit - 1,
+          termType: "Literal",
+        });
+        expect([...dataset][0].object.value).toBe(expected);
+      });
+    },
+  );
+
   it("stops canonical construction before reading the rest of the fragment", () => {
     const readLaterText = jest.fn(() => "Garden label");
     const children = [

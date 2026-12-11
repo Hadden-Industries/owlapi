@@ -1,8 +1,13 @@
 import { ResourceLimitError } from "../../../io/errors.js";
 import { utf8Length } from "../../utf8Length.js";
 import { chunksOf } from "../rdf/streamPrimitives.js";
+import {
+  compareCodePoints,
+  escapeCanonicalAttribute,
+  escapeCanonicalText,
+} from "../xml/xmlCanonicalSyntax.js";
 
-const normalizationWindow = 4096;
+const escapeChunkSize = 4096;
 // Full canonical decomposition in the supported Unicode data has at most four
 // scalars per scalar. Each non-ASCII NFC scalar takes at least two UTF-8 bytes.
 // The raw spelling can therefore use at most four UTF-16 units per output byte.
@@ -15,21 +20,6 @@ const literalLengthError = (limit, observed) =>
     observed,
     termType: "Literal",
   });
-
-const compareCodePoints = (left, right) =>
-  left < right ? -1 : left > right ? 1 : 0;
-
-const escapeCanonicalText = (value) =>
-  value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll("\r", "&#xD;");
-
-const escapeCanonicalAttribute = (value) =>
-  escapeCanonicalText(value)
-    .replaceAll('"', "&quot;")
-    .replaceAll("\t", "&#x9;")
-    .replaceAll("\n", "&#xA;");
 
 const visibleNamespaces = (element, renderedNamespaces) => {
   const visible = new Map();
@@ -62,51 +52,41 @@ const canonicalAttributes = (element) =>
 function rdfXmlLiteralWriter(maxTokenLength) {
   const renderedNamespaces = new Map();
   const limited = maxTokenLength !== Infinity;
-  const escapeWindow = Math.min(
-    normalizationWindow,
-    Math.max(1, maxTokenLength),
-  );
-  let pending = "";
+  const escapeWindow = Math.min(escapeChunkSize, Math.max(1, maxTokenLength));
+  let pendingText = "";
   let output = "";
   let outputBytes = 0;
-  const flush = () => {
-    if (!pending) return;
-    const text = pending.normalize("NFC");
-    const observed = outputBytes + utf8Length(text);
-    if (observed > maxTokenLength)
-      throw literalLengthError(maxTokenLength, observed);
-    output += text;
-    outputBytes = observed;
-    pending = "";
-  };
   const append = (value) => {
-    if (!value) return;
     if (limited) {
-      // ASCII has NFC_Quick_Check=Yes and combining class zero. A boundary
-      // before it cannot split a canonical composition or combining sequence.
-      if (
-        value.charCodeAt(0) <= 0x7f &&
-        (pending.length >= normalizationWindow ||
-          (pending.length + value.length) * 3 > maxTokenLength - outputBytes)
-      ) {
-        flush();
-      }
-      const units = pending.length + value.length;
-      if (units > (maxTokenLength - outputBytes) * rawUnitsPerNfcByte)
-        throw literalLengthError(
-          maxTokenLength,
-          outputBytes + Math.ceil(units / rawUnitsPerNfcByte),
-        );
+      const observed = outputBytes + utf8Length(value);
+      if (observed > maxTokenLength)
+        throw literalLengthError(maxTokenLength, observed);
+      outputBytes = observed;
     }
-    pending += value;
+    output += value;
+  };
+  const checkNormalizationSize = (units) => {
+    if (limited && units > (maxTokenLength - outputBytes) * rawUnitsPerNfcByte)
+      throw literalLengthError(
+        maxTokenLength,
+        outputBytes + Math.ceil(units / rawUnitsPerNfcByte),
+      );
   };
   const appendEscaped = (value, escape) => {
     if (!limited) append(escape(value));
     else
       for (const piece of chunksOf(value, escapeWindow)) append(escape(piece));
   };
+  const flushText = () => {
+    if (!pendingText) return;
+    // XML markup separates text runs. NFC can compose across consecutive
+    // text events but must never consume a serialized delimiter or name.
+    appendEscaped(pendingText.normalize("NFC"), escapeCanonicalText);
+    pendingText = "";
+  };
   return {
     open(element) {
+      flushText();
       const changed = [];
       append("<");
       append(element.name);
@@ -129,13 +109,15 @@ function rdfXmlLiteralWriter(maxTokenLength) {
         append(" ");
         append(name);
         append('="');
-        appendEscaped(value, escapeCanonicalAttribute);
+        checkNormalizationSize(value.length);
+        appendEscaped(value.normalize("NFC"), escapeCanonicalAttribute);
         append('"');
       }
       append(">");
       return changed;
     },
     close(name, changed) {
+      flushText();
       append("</");
       append(name);
       append(">");
@@ -146,14 +128,28 @@ function rdfXmlLiteralWriter(maxTokenLength) {
       }
     },
     text(data) {
-      appendEscaped(data, escapeCanonicalText);
+      if (!limited) {
+        pendingText += data;
+        return;
+      }
+      for (const piece of chunksOf(data, escapeWindow)) {
+        // An ASCII starter gives NFC a safe boundary before that character.
+        // Use it to admit completed text before visiting the next node.
+        if (pendingText.length >= escapeWindow && piece.charCodeAt(0) <= 0x7f) {
+          flushText();
+        }
+        checkNormalizationSize(pendingText.length + piece.length);
+        pendingText += piece;
+      }
     },
     comment(data) {
+      flushText();
       append("<!--");
       append(data);
       append("-->");
     },
     instruction(target, data) {
+      flushText();
       append("<?");
       append(target);
       if (data) {
@@ -163,8 +159,7 @@ function rdfXmlLiteralWriter(maxTokenLength) {
       append("?>");
     },
     finish() {
-      if (!limited) return pending.normalize("NFC");
-      flush();
+      flushText();
       return output;
     },
   };

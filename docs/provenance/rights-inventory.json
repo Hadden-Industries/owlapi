@@ -7,13 +7,13 @@
     "repository": "https://github.com/Hadden-Industries/owlapi",
     "scopeAuthority": {
       "method": "npm pack --dry-run --json plus local source-byte hashing",
-      "fileCount": 251,
-      "sourceManifestSha256": "2dc6587bff16b6db29da22315efb486dceeddbf743151330e530d40967ea48c3"
+      "fileCount": 252,
+      "sourceManifestSha256": "e75005eb7c5bfebb1723fbb8ef5ac5bf34d6cb93334a869f5a40025c8a2f4b30"
     }
   },
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
-    "factsSha256": "bc6126809d03421c7e8fc886cae7058a9fc632a94cbe5aeeb076d5f8e62a65cc",
+    "factsSha256": "98bc177183dad379d176f8c01aa2c17a12dca1cf121a09694dfb2d5dcbf86e64",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
