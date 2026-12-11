@@ -621,7 +621,8 @@ export class TurtleLexer {
               state.previousMarker === "langcode" &&
               state.previousToken.line === line &&
               state.previousToken.end === position - state.lineStart &&
-              canEndName(input, position + 5, finished)
+              (canEndName(input, position + 5, finished) ||
+                input.startsWith("_:", position + 5))
             ) {
               if (input.startsWith("--ltr", position)) {
                 type = "dircode";
@@ -676,9 +677,12 @@ export class TurtleLexer {
         case "f":
         case "t":
           match = lineMode ? null : execAt(PATTERNS.boolean, input, position);
+          // A prefix cannot end in a dot. An immediately following default
+          // prefix can begin the next statement without any whitespace.
           if (
             match &&
-            canEndName(input, position + match[0].length, finished)
+            (canEndName(input, position + match[0].length, finished) ||
+              input.startsWith(".:", position + match[0].length))
           ) {
             type = "literal";
             value = first === "t" ? "true" : "false";

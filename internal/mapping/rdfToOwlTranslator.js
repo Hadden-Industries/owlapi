@@ -31,7 +31,10 @@ import { OntologyBuildBuffer } from "../model/ontologyBuildBuffer.js";
 import { requireTwoDistinctBooleanOperands } from "../model/setConstructs.js";
 import { OntologyBehaviorContext } from "../behavior/ontologyBehaviorContext.js";
 import { readSourceStatementCount } from "../rdfjs/sourceStatementCount.js";
-import { rdfDataFactory } from "../rdfjs/environment.js";
+import {
+  createRdfDocumentIdentifier,
+  rdfDataFactory,
+} from "../rdfjs/environment.js";
 import { createRdfReadView } from "./rdfReadView.js";
 import { repeatedClassExpression } from "./repeatedClassExpression.js";
 import { selectOntologyGraph } from "../rdfjs/graphPolicy.js";
@@ -6540,14 +6543,8 @@ const validateDataset = async (dataset, configuration, execution) => {
   return Object.freeze(sourceLocatedStatements);
 };
 
-const newDocumentScope = () => {
-  // Neither authored base IRIs nor retrieval addresses identify one parse.
-  const words = globalThis.crypto.getRandomValues(new Uint32Array(4));
-  const identifier = Array.from(words, (word) =>
-    word.toString(16).padStart(8, "0"),
-  ).join("");
-  return `urn:owlapi-js:rdf-document:${identifier}`;
-};
+const newDocumentScope = () =>
+  `urn:owlapi-js:rdf-document:${createRdfDocumentIdentifier()}`;
 
 export class RdfToOwlTranslator {
   #dataFactory;

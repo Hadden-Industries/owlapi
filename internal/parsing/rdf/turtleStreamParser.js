@@ -12,6 +12,7 @@
 import { ResourceLimitError } from "../../../io/errors.js";
 import { isAbsoluteIri, TurtleBaseIri } from "./turtleBaseIri.js";
 import { TurtleLexer } from "./turtleLexer.js";
+import { createRdfDocumentIdentifier } from "../../rdfjs/environment.js";
 
 const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const RDF_LANG_STRING = `${RDF}langString`;
@@ -1228,7 +1229,7 @@ export class TurtleStreamParser {
   #scopedBlank(localName) {
     // The factory allocates one opaque scope. Local names cannot cross it or
     // collide with the separately numbered anonymous nodes in this document.
-    this.#blankPrefix ??= this.#factory.blankNode().value + "_";
+    this.#blankPrefix ??= "doc_" + createRdfDocumentIdentifier() + "_";
     return this.#factory.blankNode(this.#blankPrefix + localName);
   }
 

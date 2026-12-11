@@ -122,6 +122,27 @@ describe("N3SyntaxAdapter security and finite resources", () => {
     );
     expect([...dataset][0].object.value).toBe("urn:book:section..entry%41");
   });
+
+  it("counts an incomplete dotted directive prefix before requesting another chunk", async () => {
+    const encoder = new TextEncoder();
+    const tail = jest.fn(() => encoder.encode("books: <urn:b:>"));
+    const input = new StreamDocumentSource(function* () {
+      yield encoder.encode("PREFIX true.......");
+      yield tail();
+    });
+    await expect(
+      createTurtleSyntaxAdapter().parse(
+        input,
+        configuration({ maxTokenLength: 8 }),
+      ),
+    ).rejects.toMatchObject({
+      resource: "maxTokenLength",
+      limit: 8,
+      observed: 11,
+    });
+    expect(tail).not.toHaveBeenCalled();
+  });
+
   describe.each(["normative-v1", "java-owlapi-5.5.1"])(
     "grammar resource boundaries in %s",
     (behaviorProfileId) => {

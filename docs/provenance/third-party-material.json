@@ -25,7 +25,7 @@
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
     "digestAlgorithm": "sha256-sorted-json-v1",
-    "factsSha256": "b3bf8c84532de4602b280013b1e167d090bfd3217e7be865e0b613267e4d9551",
+    "factsSha256": "9df7c57abd87d0002f1c28adf5a3cd8c6348642639994170a108631793dce636",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
@@ -42601,7 +42601,7 @@
         },
         {
           "path": "internal/parsing/rdf/turtleLexer.js",
-          "sha256": "23dc2b1fc44ba2b5bf9c80c5c9df36e09f35f0ec29036164aa9184eeaff70db7"
+          "sha256": "349e05a0ad52c77c32d4486d080db4e1ce4804bf62c1579219e3c31c1d4f1969"
         },
         {
           "path": "internal/storage/turtle/turtleWriter.js",

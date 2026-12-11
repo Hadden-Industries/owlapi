@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { describe, expect, test } from "@jest/globals";
 import * as n3 from "n3";
+import { DataFactory } from "../../rdfjs/dataModel.js";
 import { rdfDataFactory } from "../../rdfjs/environment.js";
 import { chunksOf } from "./streamPrimitives.js";
 import * as turtleFamily from "./turtleFamily.js";
@@ -178,7 +179,7 @@ describe("TurtleStreamParser", () => {
   test("keeps authored labels and generated nodes distinct across document scopes", () => {
     const parseTerms = () => {
       const parser = new TurtleStreamParser({
-        factory: rdfDataFactory,
+        factory: new DataFactory(),
         format: TURTLE,
       });
       const terms = [];
@@ -196,16 +197,38 @@ describe("TurtleStreamParser", () => {
 
   const typed = "<urn:s> <urn:p>";
   const line = `${typed} <urn:o> .`;
-  const plainQuad = "<urn:s> <urn:p> <urn:o> DG";
+  const plainQuad = `${typed} <urn:o> DG`;
+  const objectQuad = (object) => `${typed} ${object} DG`;
+  const xsdLiteral = (lexical, type = "string") =>
+    `${JSON.stringify(lexical)}^^http://www.w3.org/2001/XMLSchema#${type}`;
+  const reification = (object, reifier = "<urn:r>") => [
+    objectQuad(object),
+    `${reifier} <rdf:reifies> <<(${objectQuad(object)})>> DG`,
+  ];
+  const annotation = (value) => [
+    ...reification("<urn:o>", "_:0"),
+    `_:0 <urn:q> ${value} DG`,
+  ];
   test.each([
-    ["named graph", NQUADS, `${typed} <urn:o> <urn:g> .`, 1],
+    [
+      "named graph",
+      NQUADS,
+      `${typed} <urn:o> <urn:g> .`,
+      [`${typed} <urn:o> <urn:g>`],
+    ],
     [
       "blank graph with internal dots",
       NQUADS,
       `${typed} <urn:o> _:g..local .`,
-      1,
+      [`${typed} <urn:o> _:0`],
     ],
-    ["default graph", NQUADS, line, 1],
+    ["default graph", NQUADS, line, [plainQuad]],
+    [
+      "direction immediately before a graph label",
+      NQUADS,
+      `${typed} "title"@en--ltr_:g .`,
+      [`${typed} "title"@en--ltr _:0`],
+    ],
     [
       "datatype marker in graph position",
       NQUADS,
@@ -216,7 +239,7 @@ describe("TurtleStreamParser", () => {
       "direction directly after the language",
       TURTLE,
       `${typed} "title"@en--ltr.`,
-      1,
+      [objectQuad('"title"@en--ltr')],
     ],
     [
       "direction separated by a space",
@@ -240,47 +263,79 @@ describe("TurtleStreamParser", () => {
       "boolean-shaped datatype prefix",
       TURTLE,
       `PREFIX true..type: <urn:type:> ${typed} "title"^^true..type:label.`,
-      1,
+      [objectQuad('"title"^^urn:type:label')],
     ],
     [
       "internal dots in a prefix and local name",
       TURTLE,
       `PREFIX false..ns: <urn:item:> ${typed} false..ns:a..b.`,
-      1,
+      [objectQuad("<urn:item:a..b>")],
     ],
-    ["boolean at a statement dot", TURTLE, `${typed} true.`, 1],
-    ["boolean before a reifier", TURTLE, `${typed} true~<urn:r>.`, 2],
-    ["number before a reifier", TURTLE, `${typed} 1~<urn:r>.`, 2],
-    ["blank label before a reifier", TURTLE, `${typed} _:label~<urn:r>.`, 2],
+    [
+      "boolean at a statement dot",
+      TURTLE,
+      `${typed} true.`,
+      [objectQuad(xsdLiteral("true", "boolean"))],
+    ],
+    [
+      "boolean before an unspaced statement",
+      TURTLE,
+      "PREFIX : <urn:> :s :p true.:s :p :o .",
+      [objectQuad(xsdLiteral("true", "boolean")), plainQuad],
+    ],
+    [
+      "boolean-shaped prefix still wins when legal",
+      TURTLE,
+      `PREFIX true.a: <urn:item:> ${typed} true.a:label.`,
+      [objectQuad("<urn:item:label>")],
+    ],
+    [
+      "boolean before a reifier",
+      TURTLE,
+      `${typed} true~<urn:r>.`,
+      reification(xsdLiteral("true", "boolean")),
+    ],
+    [
+      "number before a reifier",
+      TURTLE,
+      `${typed} 1~<urn:r>.`,
+      reification(xsdLiteral("1", "integer")),
+    ],
+    [
+      "blank label before a reifier",
+      TURTLE,
+      `${typed} _:label~<urn:r>.`,
+      reification("_:0"),
+    ],
     [
       "prefixed term before a reifier",
       TURTLE,
       `PREFIX ex: <urn:> ${typed} ex:o~<urn:r>.`,
-      2,
+      reification("<urn:o>"),
     ],
     [
       "boolean before an unspaced annotation close",
       TURTLE,
       `${typed} <urn:o>{|<urn:q>false|}.`,
-      3,
+      annotation(xsdLiteral("false", "boolean")),
     ],
     [
       "number before an unspaced annotation close",
       TURTLE,
       `${typed} <urn:o>{|<urn:q>1|}.`,
-      3,
+      annotation(xsdLiteral("1", "integer")),
     ],
     [
       "blank label before an unspaced annotation close",
       TURTLE,
       `${typed} <urn:o>{|<urn:q>_:note|}.`,
-      3,
+      annotation("_:1"),
     ],
     [
       "prefixed name before an unspaced annotation close",
       TURTLE,
       `PREFIX ex: <urn:> ${typed} <urn:o>{|<urn:q>ex:note|}.`,
-      3,
+      annotation("<urn:note>"),
     ],
     [
       "compound annotation reifier",
@@ -288,7 +343,12 @@ describe("TurtleStreamParser", () => {
       `${typed} <urn:o>~[<urn:q> <urn:r>].`,
       /annotation reifier/u,
     ],
-    ["unspaced anonymous graph", TRIG, `GRAPH[]{${line}}`, 1],
+    [
+      "unspaced anonymous graph",
+      TRIG,
+      `GRAPH[]{${line}}`,
+      [`${typed} <urn:o> _:0`],
+    ],
     [
       "compound graph",
       TRIG,
@@ -299,13 +359,13 @@ describe("TurtleStreamParser", () => {
       "long literal with internal quotes",
       TURTLE,
       `${typed} """one""two""".`,
-      1,
+      [objectQuad(xsdLiteral('one""two'))],
     ],
     [
       "long literal with an escaped quote at the end",
       TURTLE,
       `${typed} """one\\"""".`,
-      1,
+      [objectQuad(xsdLiteral('one"'))],
     ],
     [
       "four unescaped closing quotes",
@@ -313,21 +373,36 @@ describe("TurtleStreamParser", () => {
       `${typed} """one"""".`,
       /Unexpected/u,
     ],
-    ["empty literal and dot", TURTLE, `${typed} "".`, 1],
+    [
+      "empty literal and dot",
+      TURTLE,
+      `${typed} "".`,
+      [objectQuad(xsdLiteral(""))],
+    ],
     [
       "language matching the version word",
       TURTLE,
       `${typed} "title"@version.`,
-      1,
+      [objectQuad('"title"@version')],
     ],
-    ["language matching the base word", TURTLE, `${typed} "title"@base.`, 1],
+    [
+      "language matching the base word",
+      TURTLE,
+      `${typed} "title"@base.`,
+      [objectQuad('"title"@base')],
+    ],
     [
       "language matching the prefix word",
       TURTLE,
       `${typed} "title"@prefix.`,
-      1,
+      [objectQuad('"title"@prefix')],
     ],
-    ["ordinary RDF 1.1 statement", TURTLE, `VERSION "1.1" ${line}`, 1],
+    [
+      "ordinary RDF 1.1 statement",
+      TURTLE,
+      `VERSION "1.1" ${line}`,
+      [plainQuad],
+    ],
     [
       "explicit RDF 1.1 forbids direction",
       TURTLE,
@@ -338,14 +413,14 @@ describe("TurtleStreamParser", () => {
       "explicit RDF 1.2 permits direction",
       TURTLE,
       `VERSION "1.2" ${typed} "title"@en--ltr.`,
-      1,
+      [objectQuad('"title"@en--ltr')],
     ],
     ...[NTRIPLES, NQUADS].flatMap((format) => [
       [
         "split CRLF, comment, and final EOL omitted",
         format,
         `# A label\r\n${line}\r\n<urn:t> <urn:p> <urn:o> .`,
-        2,
+        [plainQuad, "<urn:t> <urn:p> <urn:o> DG"],
       ],
       [
         "two statements sharing a line",
@@ -369,7 +444,7 @@ describe("TurtleStreamParser", () => {
         "version directive on a separate line",
         format,
         `VERSION "1.2"\r\n${line}`,
-        1,
+        [plainQuad],
       ],
       [
         "version directive sharing a statement line",
@@ -382,9 +457,9 @@ describe("TurtleStreamParser", () => {
     "applies %s in %s at every delimiter split",
     async (_name, format, text, expected) => {
       const whole = await parse(turtleFamily, format, text);
-      if (typeof expected === "number") {
+      if (Array.isArray(expected)) {
         expect(whole.error).toBeUndefined();
-        expect(whole.quads).toHaveLength(expected);
+        expect(whole.quads).toEqual(expected);
       } else {
         expect(whole.error).toMatch(expected);
       }
