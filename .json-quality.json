@@ -59,10 +59,12 @@
     },
     {
       "paths": [
-        ".release/**"
+        ".release/ab-*/**",
+        ".release/*-evidence-*/ab/**",
+        ".release/browser-s[0-9]*/**"
       ],
-      "owner": "native release evidence producers and validators",
-      "reason": "Git-ignored release and comparison evidence is verified by its owning commands. Tracked repository-owned JSON remains in the full source check.",
+      "owner": "Local A/B and browser snapshot producers",
+      "reason": "Skip untracked A/B working copies and numbered browser installation snapshots. Keep tracked files, native Maven trees, comparison receipts and other release reports in the repository check.",
       "excludeUntrackedSources": true
     },
     {

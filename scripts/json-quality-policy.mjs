@@ -3,7 +3,9 @@ import { resolveJsonQualityPolicy } from "@hadden-industries/json-quality";
 const approvedExclusions = new Set([
   "node_modules/**",
   "tooling/artifact-transport/node_modules/**",
-  ".release/**",
+  ".release/ab-*/**",
+  ".release/*-evidence-*/ab/**",
+  ".release/browser-s[0-9]*/**",
 ]);
 
 /** Repository approval authority only; the package owns schema and checking.

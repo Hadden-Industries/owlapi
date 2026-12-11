@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import "./json-quality-jsonld.probes.mjs";
 import { mkdir, readFile, readdir, symlink, writeFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { ESLint } from "eslint";
@@ -123,9 +123,9 @@ test("Java and JavaScript comparison receipts require compact JSON and one final
     ]) {
       const rules = resolveJsonSourceContract(path, policy);
       assert.equal(rules.formatContract, "producer-json-compact", path);
-      assert.equal(rules.excludeUntrackedSources, true);
+      assert.equal(rules.excludeUntrackedSources, false, path);
       assert.equal(rules.allowSourceRewrites, false);
-      const contract = sourceFixtureContract(path, policy, { pruned: true });
+      const contract = sourceFixtureContract(path, policy);
       const accepted = await collectSourceEvents(
         session,
         Buffer.from(body),
@@ -311,7 +311,7 @@ test("ignored and hidden bad peers block an eligible guarded batch and unapprove
   );
 });
 
-test("only approved installations and release output are pruned and retained cargo provenance remains in scope", async () => {
+test("only approved installations and disposable snapshots are pruned", async () => {
   const policy = await readPolicyFixture(repository);
   await validateRepositoryJsonPolicy(policy);
   assert.deepEqual(
@@ -320,7 +320,9 @@ test("only approved installations and release output are pruned and retained car
       .flatMap((entry) => entry.paths)
       .sort(),
     [
-      ".release/**",
+      ".release/ab-*/**",
+      ".release/*-evidence-*/ab/**",
+      ".release/browser-s[0-9]*/**",
       "node_modules/**",
       "tooling/artifact-transport/node_modules/**",
     ].sort(),
@@ -338,6 +340,13 @@ test("only approved installations and release output are pruned and retained car
     path,
   );
   const altered = structuredClone(policy);
+  await assert.rejects(
+    validateRepositoryJsonPolicy({
+      ...policy,
+      exceptions: [exclusion([".release/**"])],
+    }),
+    /new owner decision/u,
+  );
   altered.exceptions.push(
     exclusion([
       "docs/provenance/markdown-quality-1.0.3-linux-cargo-notices.json",
@@ -453,30 +462,60 @@ test("the isolated installation boundary leaves tracked JSON and neighboring too
   );
 });
 
-test("release output pruning retains tracked evidence and neighboring sources", async (t) => {
-  const root = await repositoryFixture(t, [exclusion([".release/**"])]);
+test("release discovery checks native reports, tracked snapshots and neighbors", async (t) => {
+  const policy = await readPolicyFixture(repository);
+  const release = policy.exceptions.filter((e) =>
+    e.paths.some((p) => p.startsWith(".release/")),
+  );
+  const pins = release
+    .filter((e) => e.formatContract === "preserved-bytes")
+    .map((e) => e.paths[0]);
+  assert.equal(pins.length, 10);
+  const root = await repositoryFixture(t, release);
   await writeFile(join(root, ".gitignore"), ".release/\n");
-  for (const dir of [".release", ".release-neighbor"]) {
-    await mkdir(join(root, dir));
-    await writeFile(join(root, dir, "ignored.json"), '{"bad":}\n');
+  const tracked = ".release/ab-snapshot/tracked.json";
+  const checked = [
+    tracked,
+    ".release-neighbor/ignored.json",
+    ".release/neighbor/report.json",
+    ".release/report.json",
+    ".release/java-qualification/jest.json",
+    ".release/java-reference-reuse/native/build-attempt.json",
+    ".release/java-js-comparison/runs/example/workload/result.json",
+    ".release/ontology-comparison/attempt.json",
+    ".release/ontology-comparison-proof/report.json",
+    ".release/playwright-output/.last-run.json",
+    ".release/scancode-qualification/reports/result.json",
+    ...pins,
+  ];
+  const pruned = [
+    ".release/ab-snapshot/untracked.json",
+    ".release/parser-evidence-20261212/ab/report.json",
+    ".release/browser-s42/consumer/package.json",
+  ];
+  for (const path of [...checked, ...pruned]) {
+    await mkdir(dirname(join(root, path)), { recursive: true });
+    // Even valid JSON must fail if it replaces a pinned Maven tree.
+    await writeFile(
+      join(root, path),
+      pins.includes(path) ? "{}\n" : '{"bad":}\n',
+    );
   }
-  await writeFile(join(root, ".release", "tracked.json"), '{"bad":}\n');
-  execFileSync("git", ["-C", root, "add", "--force", ".release/tracked.json"], {
+  execFileSync("git", ["-C", root, "add", "--force", tracked], {
     windowsHide: true,
   });
   const events = await checkedFixture(root);
-  for (const path of [
-    ".release/tracked.json",
-    ".release-neighbor/ignored.json",
-  ])
+  for (const path of checked)
     assert.ok(
       events.some((e) => e.type === "finding" && e.path === path),
       path,
     );
-  assert.equal(
-    events.some((e) => e.path === ".release/ignored.json"),
-    false,
-  );
+  for (const path of pruned)
+    assert.equal(
+      events.some((e) => e.path === path),
+      false,
+      path,
+    );
 });
 
 test("captured policy approval rejects a changed exclusion before any guarded write", async (t) => {
