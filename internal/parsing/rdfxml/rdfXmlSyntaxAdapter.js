@@ -131,12 +131,12 @@ class ExecutionController {
 }
 
 /** Keep the native quad fast path and normalize terms from an injected provider. */
-function rdfXmlQuadNormalizer(nextLiteral) {
+function rdfXmlQuadNormalizer(allowNativeQuad, nextLiteral) {
   const seenTerms = nextLiteral ? new WeakMap() : undefined;
   return (quad) => {
     const object = quad?.object;
     if (
-      !nextLiteral &&
+      allowNativeQuad &&
       quad?.termType === "Quad" &&
       (quad.subject.termType === "NamedNode" ||
         quad.subject.termType === "BlankNode") &&
@@ -362,6 +362,7 @@ export class RdfXmlSyntaxAdapter {
     const classifications = [];
     let classificationIndex = 0;
     const normalizeQuad = rdfXmlQuadNormalizer(
+      !foreign,
       foreign && !Stock
         ? () => {
             const value = classifications[classificationIndex++];

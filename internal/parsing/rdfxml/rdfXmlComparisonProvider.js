@@ -87,9 +87,11 @@ export function stockComparisonParser(Parser) {
           return this.uriToNamedNode(datatype.iri);
         const originalBase = frame.baseIRI;
         frame.baseIRI = datatype.base ?? "";
+        datatype.resolving = true;
         try {
           return valueToUri.call(this, value, frame);
         } finally {
+          datatype.resolving = false;
           frame.baseIRI = originalBase;
         }
       };
@@ -110,12 +112,28 @@ export function stockComparisonParser(Parser) {
         this.#transformBatch(transform, chunk, encoding, callback);
     }
 
+    valueToUri(value, frame) {
+      const resolve = super.valueToUri;
+      const datatype = this.#datatype;
+      // A constructor may bind the inherited method. This prototype hook is
+      // still inside that binding and identifies the stock resolver by identity.
+      if (
+        resolve === originalResolution &&
+        datatype?.resolving &&
+        datatype.frame === frame &&
+        datatype.value === value &&
+        datatype.iri !== undefined
+      )
+        return this.uriToNamedNode(datatype.iri);
+      return resolve.call(this, value, frame);
+    }
+
     #transformBatch(transform, chunk, encoding, callback) {
       this.#events = first?.events;
       first = first?.next;
       if (!first) last = undefined;
       this.#index = 0;
-      return transform.call(this, chunk, encoding, (error) => {
+      return transform.call(this, chunk, encoding, (error, data) => {
         const aligned = this.#events?.length === this.#index;
         this.#events = undefined;
         callback(
@@ -125,6 +143,7 @@ export function stockComparisonParser(Parser) {
               : new TypeError(
                   "RDF/XML comparison write lost validated XML events",
                 )),
+          data,
         );
       });
     }
@@ -189,10 +208,10 @@ export function stockComparisonParser(Parser) {
       }
     }
 
-    onCloseTag() {
+    onCloseTag(tag) {
       this.#canonical = this.#take("close").canonical;
       try {
-        return super.onCloseTag();
+        return super.onCloseTag(tag);
       } finally {
         this.#canonical = undefined;
       }
