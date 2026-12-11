@@ -13,7 +13,7 @@
   },
   "review": {
     "status": "PENDING_HUMAN_REVIEW",
-    "factsSha256": "9233792da5c5088b47c2d2088fcdc1d7745e295a718f260b72433b1e119cdc36",
+    "factsSha256": "7aa5244681723841728cc061c5bb380aee80486da2fc89fb4b4865c8dcab49e8",
     "reviewer": null,
     "reviewedOn": null,
     "capacity": null,
@@ -152,7 +152,7 @@
   "externalDependencies": {
     "bundled": true,
     "authority": "docs/provenance/third-party-material.json",
-    "inventoryFactsSha256": "d29d04f47f14f8b089b2cca2beb72d1d1de81543c19ea89a3576508784d899ce",
+    "inventoryFactsSha256": "7d54d9fac2337f37b967321689737f8c1325b41f50c38d737c63565dd7781d4c",
     "noticeRule": "Ordinary npm dependencies are installed separately under their own licences. The generated JSON-LD provider embeds seven separately inventoried components and retains their complete original licences and notices under internal/parsing/jsonld/provider/licenses/. The provider manifest binds the incorporated source, approved modifications, generated runtime and output."
   },
   "unresolvedExternalContributions": [],
