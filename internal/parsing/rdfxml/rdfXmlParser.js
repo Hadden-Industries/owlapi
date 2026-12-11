@@ -5,6 +5,7 @@ import { XML_NAMESPACE, XmlEventReader } from "../xml/xmlEventReader.js";
 import { isNcName } from "../xml/xmlNames.js";
 import { XmlTreeBuilder } from "../xml/xmlTree.js";
 import { canonicalizeRdfXmlLiteral } from "./rdfXmlLiteral.js";
+import { withDocumentBlankNodeName } from "../../rdfjs/dataModel.js";
 import { rdfXmlBaseError } from "./rdfXmlBaseError.js";
 
 const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
@@ -389,14 +390,16 @@ export class RdfXmlParser {
   #anonymousNode() {
     // Authored NCNames cannot start with a digit. Keep generated IDs out of
     // that space without changing the labels of authored, valid node IDs.
-    return this.#factory.blankNode(`0${++this.#generatedBlankNodes}`);
+    const name = `0${++this.#generatedBlankNodes}`;
+    return withDocumentBlankNodeName(this.#factory.blankNode(name), name);
   }
 
   #authoredNode(value) {
     // Older readers admitted unchecked RDF 1.2 annotation labels. Preserve
     // their identity until grammar validation while keeping the spaces disjoint.
-    return this.#factory.blankNode(
-      value.startsWith("0") ? `0_${value}` : value,
+    return withDocumentBlankNodeName(
+      this.#factory.blankNode(value.startsWith("0") ? `0_${value}` : value),
+      value,
     );
   }
 

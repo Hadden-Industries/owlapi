@@ -13,6 +13,7 @@ import { ResourceLimitError } from "../../../io/errors.js";
 import { isAbsoluteIri, TurtleBaseIri } from "./turtleBaseIri.js";
 import { TurtleLexer } from "./turtleLexer.js";
 import { createRdfDocumentIdentifier } from "../../rdfjs/environment.js";
+import { withDocumentBlankNodeName } from "../../rdfjs/dataModel.js";
 
 const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const RDF_LANG_STRING = `${RDF}langString`;
@@ -1201,11 +1202,12 @@ export class TurtleStreamParser {
   }
 
   #authoredBlank(label) {
-    if (!this.#authoredBlankNodes) return this.#scopedBlank("a_" + label);
+    if (!this.#authoredBlankNodes)
+      return this.#scopedBlank("a_" + label, label);
     let node = this.#authoredBlankNodes.get(label);
     if (node !== undefined) return node;
     this.#admitBlank();
-    node = this.#scopedBlank("a_" + label);
+    node = this.#scopedBlank("a_" + label, label);
     this.#authoredBlankNodes.set(label, node);
     return node;
   }
@@ -1224,14 +1226,18 @@ export class TurtleStreamParser {
 
   #fresh() {
     this.#admitBlank();
-    return this.#scopedBlank("g_" + ++this.#generatedBlankNodes);
+    const ordinal = ++this.#generatedBlankNodes;
+    return this.#scopedBlank(`g_${ordinal}`, `0${ordinal}`);
   }
 
-  #scopedBlank(localName) {
-    // The factory allocates one opaque scope. Local names cannot cross it or
+  #scopedBlank(localName, documentName) {
+    // Each parser allocates one opaque scope. Local names cannot cross it or
     // collide with the separately numbered anonymous nodes in this document.
     this.#blankPrefix ??= "doc_" + createRdfDocumentIdentifier() + "_";
-    return this.#factory.blankNode(this.#blankPrefix + localName);
+    return withDocumentBlankNodeName(
+      this.#factory.blankNode(this.#blankPrefix + localName),
+      documentName,
+    );
   }
 
   #push(kind, role, token) {

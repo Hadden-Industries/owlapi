@@ -58,6 +58,9 @@ Metadata survives `collectWarnings: false`; optional explanatory diagnostics do 
 ## Interpretation and imports
 
 Compatible mode retains the existing deterministic header selection and its `RDF_MULTIPLE_ONTOLOGY_HEADERS` diagnostic: `candidateOntologyIRIs`, `selectedOntologyIRI`, `observed` and `severity`.
+When no named header matches the document IRI or its embedded base, compatible mode compares the lengths of the candidate names and then breaks ties by Unicode code point.
+For blank headers from the bundled Turtle-family and RDF/XML readers, the candidate name is the authored label or a local generated ordinal prefixed with zero.
+A named header wins a tie with a blank header.
 All IRI-valued `owl:imports` statements participate in ordinary manager discovery and recursive loading, including secondary headers and headerless import statements, as in Java's imports handler.
 
 The same resolver authorization, graph selection, import limits, cancellation and atomic publication apply.

@@ -31,6 +31,7 @@ import { OntologyBuildBuffer } from "../model/ontologyBuildBuffer.js";
 import { requireTwoDistinctBooleanOperands } from "../model/setConstructs.js";
 import { OntologyBehaviorContext } from "../behavior/ontologyBehaviorContext.js";
 import { readSourceStatementCount } from "../rdfjs/sourceStatementCount.js";
+import { documentBlankNodeName } from "../rdfjs/dataModel.js";
 import {
   createRdfDocumentIdentifier,
   rdfDataFactory,
@@ -2527,11 +2528,13 @@ class RdfGraphInterpreter {
         );
       }
       const shortestThenCodePoint = ({ subject: left }, { subject: right }) => {
-        const lengthOrder = left.value.length - right.value.length;
+        const leftName = documentBlankNodeName(left) ?? left.value;
+        const rightName = documentBlankNodeName(right) ?? right.value;
+        const lengthOrder = leftName.length - rightName.length;
         if (lengthOrder) return lengthOrder;
-        for (let offset = 0; offset < left.value.length;) {
-          const a = left.value.codePointAt(offset);
-          const b = right.value.codePointAt(offset);
+        for (let offset = 0; offset < leftName.length;) {
+          const a = leftName.codePointAt(offset);
+          const b = rightName.codePointAt(offset);
           if (a !== b) return a - b;
           offset += a > 0xffff ? 2 : 1;
         }

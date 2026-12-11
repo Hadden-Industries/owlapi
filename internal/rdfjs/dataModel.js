@@ -39,6 +39,15 @@ export class BlankNode {
 }
 BlankNode.prototype.termType = "BlankNode";
 
+// Keep the parser's local spelling apart from RDF/JS identity. Weak keys
+// ensure a foreign ID that resembles a package scope is never decoded as one.
+const documentBlankNodeNames = new WeakMap();
+export const documentBlankNodeName = (node) => documentBlankNodeNames.get(node);
+export function withDocumentBlankNodeName(node, name) {
+  documentBlankNodeNames.set(node, name);
+  return node;
+}
+
 export class Literal {
   constructor(value, language, datatype, direction = "") {
     this.value = value;
@@ -112,8 +121,11 @@ const stringDatatype = new NamedNode(`${XSD}string`);
 function fromTerm(factory, original) {
   if (!original) return null;
   switch (original.termType) {
-    case "BlankNode":
-      return factory.blankNode(original.value);
+    case "BlankNode": {
+      const copy = factory.blankNode(original.value);
+      const name = documentBlankNodeName(original);
+      return name === undefined ? copy : withDocumentBlankNodeName(copy, name);
+    }
     case "DefaultGraph":
       return factory.defaultGraph();
     case "Literal":

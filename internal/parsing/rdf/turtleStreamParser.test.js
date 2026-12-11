@@ -176,24 +176,31 @@ describe("TurtleStreamParser", () => {
     },
   );
 
-  test("keeps authored labels and generated nodes distinct across document scopes", () => {
-    const parseTerms = () => {
-      const parser = new TurtleStreamParser({
-        factory: new DataFactory(),
-        format: TURTLE,
-      });
-      const terms = [];
-      parser.on("data", ({ subject, object }) => terms.push(subject, object));
-      parser.write("_:g_1 <urn:p> _:g_1, [] .");
-      parser.end();
-      return terms;
-    };
-    const [authored, repeated, , generated] = parseTerms();
-    const [other] = parseTerms();
-    expect(authored.equals(repeated)).toBe(true);
-    expect(authored.equals(generated)).toBe(false);
-    expect(authored.equals(other)).toBe(false);
-  });
+  test.each(["shared", "independent"])(
+    "keeps authored and generated nodes distinct across scopes with %s RDF factories",
+    (mode) => {
+      const shared = new DataFactory();
+      const parseTerms = () => {
+        const parser = new TurtleStreamParser({
+          factory: mode === "shared" ? shared : new DataFactory(),
+          format: TURTLE,
+        });
+        const terms = [];
+        parser.on("data", ({ subject, object }) => terms.push(subject, object));
+        parser.write("_:g_1 <urn:p> _:g_1, [] .");
+        parser.end();
+        return terms;
+      };
+      const [authored, repeated, , generated] = parseTerms();
+      const [other, otherRepeated, , otherGenerated] = parseTerms();
+      expect(authored.equals(repeated)).toBe(true);
+      expect(authored.equals(generated)).toBe(false);
+      expect(authored.equals(other)).toBe(false);
+      expect(other.equals(otherRepeated)).toBe(true);
+      expect(generated.equals(otherGenerated)).toBe(false);
+      expect(other.equals(generated)).toBe(false);
+    },
+  );
 
   const typed = "<urn:s> <urn:p>";
   const line = `${typed} <urn:o> .`;

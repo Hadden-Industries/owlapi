@@ -1,11 +1,92 @@
 import {
   OWLOntologyLoaderConfiguration,
+  StreamDocumentSource,
   StringDocumentSource,
 } from "../../index.js";
 import { OWLManager } from "../../index.js";
+import { rdfDataFactory, rdfDatasetFactory } from "../rdfjs/environment.js";
+import { RdfToOwlTranslator } from "./rdfToOwlTranslator.js";
 
 const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const OWL = "http://www.w3.org/2002/07/owl#";
+const RDFS = "http://www.w3.org/2000/01/rdf-schema#";
+
+test.each([
+  ["x", "https://library.example/source", "anonymous header", undefined],
+  [
+    "catalog-edition-with-an-authored-label",
+    "https://library.example/source",
+    "named header",
+    "urn:catalog",
+  ],
+  ["x", "urn:catalog", "named header", "urn:catalog"],
+  [null, "https://library.example/source", "anonymous header", undefined],
+])(
+  "selects compatible RDF headers from document-local spellings in both formats (%#)",
+  async (label, documentIRI, annotation, ontologyIRI) => {
+    const turtleNode = label === null ? "[]" : `_:${label}`;
+    const xmlIdentity = label === null ? "" : `rdf:nodeID="${label}"`;
+    const turtle = `
+      @prefix owl: <${OWL}> . @prefix rdfs: <${RDFS}> .
+      ${turtleNode} rdfs:label "anonymous header"@en; a owl:Ontology .
+      <urn:catalog> a owl:Ontology; rdfs:label "named header"@en .
+    `;
+    const xml = `<rdf:RDF xmlns:rdf="${RDF}" xmlns:owl="${OWL}" xmlns:rdfs="${RDFS}">
+      <rdf:Description ${xmlIdentity}>
+        <rdfs:label xml:lang="en">anonymous header</rdfs:label>
+        <rdf:type rdf:resource="${OWL}Ontology"/>
+      </rdf:Description>
+      <owl:Ontology rdf:about="urn:catalog"><rdfs:label xml:lang="en">named header</rdfs:label></owl:Ontology>
+    </rdf:RDF>`;
+    for (const [format, text] of [
+      ["turtle", turtle],
+      ["rdfxml", xml],
+    ]) {
+      const metadata = { format, documentIRI };
+      for (const source of [
+        new StringDocumentSource(text, metadata),
+        new StreamDocumentSource(function* () {
+          const bytes = new TextEncoder().encode(text);
+          for (let offset = 0; offset < bytes.length; offset += 7)
+            yield bytes.subarray(offset, offset + 7);
+        }, metadata),
+      ]) {
+        const ontology =
+          await OWLManager.createOWLOntologyManager().loadOntologyFromOntologyDocument(
+            source,
+            { parsingMode: "compatible" },
+          );
+        expect(ontology.getOntologyID().ontologyIRI?.value).toBe(ontologyIRI);
+        expect([...ontology.getAnnotations()]).toMatchObject([
+          {
+            property: { iri: { value: RDFS + "label" } },
+            value: { lexicalForm: annotation, language: "en" },
+          },
+        ]);
+      }
+    }
+  },
+);
+
+test("keeps a foreign blank ID that looks scoped as its full authored value", async () => {
+  const factory = rdfDataFactory;
+  const foreign = factory.blankNode(`doc_${"0".repeat(32)}_a_x`);
+  const named = factory.namedNode("urn:catalog");
+  const type = factory.namedNode(RDF + "type");
+  const ontology = factory.namedNode(OWL + "Ontology");
+  const graph = rdfDatasetFactory.dataset([
+    factory.quad(foreign, type, ontology),
+    factory.quad(named, type, ontology),
+  ]);
+  const translated = await new RdfToOwlTranslator().translate(graph, {
+    configuration: new OWLOntologyLoaderConfiguration({
+      parsingMode: "compatible",
+    }),
+  });
+  expect(translated.ontology.getOntologyID().ontologyIRI?.value).toBe(
+    named.value,
+  );
+});
 
 // OWL 2 expects one ontology header per document, so strict mode rejects a
 // graph carrying several. Real vocabularies violate this: protege-dc.owl
