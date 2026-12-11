@@ -8,6 +8,7 @@ import { OWLOntologyLoaderConfiguration } from "../../../model/index.js";
 import { xmlProviderDocument } from "../../../util/owlapi-reference/comparison-xml-provider.mjs";
 import { owlXmlDocuments } from "../owlxml/streamDocument.js";
 import { RdfXmlSyntaxAdapter } from "../rdfxml/rdfXmlSyntaxAdapter.js";
+import { createXmlPreparation } from "./xmlPreparation.js";
 
 const readXmlStream = (format, source, configuration) =>
   format === "RDF/XML"
@@ -18,6 +19,123 @@ const readXmlStream = (format, source, configuration) =>
           async cooperate() {},
         }),
       );
+
+test("the shared driver reports the authored entity and its prepared opening before a later decoder fault", () => {
+  const config = new OWLOntologyLoaderConfiguration({ sourceLocations: true });
+  const read = createXmlPreparation(config, { trackOrigins: true });
+  const dtd = `<!DOCTYPE r [<!ENTITY item '<b/>'>]>`;
+  const previous = [...read(dtd + "\r\n<r>&it")];
+  expect(previous.at(-1)).toMatchObject({
+    kind: "open",
+    text: "<r>",
+    authoredPosition: { line: 2, column: 1, offset: dtd.length + 2 },
+    preparedPosition: { line: 2, column: 1, offset: 2 },
+  });
+  const cause = new Error("later terminal decoder fault");
+  const terminal = read({ text: "em;", failure: { cause } });
+  expect(terminal.next().value).toMatchObject({
+    kind: "open",
+    text: "<b/>",
+    authoredPosition: { line: 2, column: 4, offset: dtd.length + 5 },
+    preparedPosition: { line: 2, column: 4, offset: 5 },
+  });
+  expect(() => terminal.next()).toThrow(cause);
+});
+
+test("the shared driver yields a real normalized attribute prefix and its terminal fault", () => {
+  const config = new OWLOntologyLoaderConfiguration({
+    behaviorProfileId: "java-owlapi-5.5.1",
+    sourceLocations: true,
+  });
+  const read = createXmlPreparation(config, { trackOrigins: true });
+  const doctype = "<!DOCTYPE r [<!ATTLIST r label CDATA #IMPLIED>]>";
+  expect([...read(doctype)]).toEqual([]);
+  const terminal = read('<r label="a\t&bad ');
+  expect(terminal.next().value).toMatchObject({
+    kind: "openPrefix",
+    text: '<r label="a ',
+    error: { code: "XML_PARSE_ERROR", parserMessage: "Malformed reference" },
+    authoredPosition: {
+      offset: doctype.length,
+      line: 1,
+      column: doctype.length + 1,
+    },
+    preparedPosition: { offset: 0, line: 1, column: 1 },
+  });
+  expect(() => terminal.next()).toThrow("The XML document is not well formed");
+});
+
+test.each(["RDF/XML", "OWL/XML"])(
+  "locates a %s PI target overrun in prepared coordinates after an entity",
+  async (format) => {
+    const root =
+      format === "RDF/XML"
+        ? '<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'
+        : '<Ontology xmlns="http://www.w3.org/2002/07/owl#">';
+    const rootName = format === "RDF/XML" ? "r:RDF" : "Ontology";
+    const note = "<!-- café 𐐀 -->";
+    const doctype = `<!DOCTYPE ${rootName} [<!ENTITY note "${note}">]>`;
+    const mark = "<?" + "p".repeat(1001) + "?>";
+    const text = doctype + "\r\n" + root + "&note;" + mark + `</${rootName}>`;
+    const bytes = new TextEncoder().encode(text);
+    for (const sourceLocations of [true, false]) {
+      for (const source of [
+        new StringDocumentSource(text),
+        new StreamDocumentSource(function* () {
+          for (let cursor = 0; cursor < bytes.length; cursor += 7)
+            yield bytes.subarray(cursor, cursor + 7);
+        }),
+      ]) {
+        const config = new OWLOntologyLoaderConfiguration({
+          behaviorProfileId: "java-owlapi-5.5.1",
+          sourceLocations,
+        });
+        const error = await readXmlStream(format, source, config).catch(
+          (cause) => cause,
+        );
+        expect(error).toMatchObject({
+          code: "RESOURCE_LIMIT_EXCEEDED",
+          resource: "maxXmlNameCodeUnits",
+          limit: 1000,
+          observed: 1001,
+          ...(sourceLocations && {
+            line: 2,
+            column: root.length + note.length + 1003,
+            offset: root.length + note.length + 1004,
+          }),
+        });
+        if (!sourceLocations) expect(error).not.toHaveProperty("offset");
+      }
+    }
+  },
+);
+
+test.each(["RDF/XML", "OWL/XML"])(
+  "locates %s unfinished markup after stripping a one-line DTD",
+  async (format) => {
+    const root = format === "RDF/XML" ? "r:RDF" : "Ontology";
+    const text = `<!DOCTYPE ${root} [<!ENTITY token 'catalog'>]><${root}`;
+    const pieces = new TextEncoder().encode(text);
+    for (const source of [
+      new StringDocumentSource(text),
+      new StreamDocumentSource(function* () {
+        for (const byte of pieces) yield Uint8Array.of(byte);
+      }),
+    ]) {
+      const config = new OWLOntologyLoaderConfiguration({
+        sourceLocations: true,
+      });
+      await expect(readXmlStream(format, source, config)).rejects.toMatchObject(
+        {
+          code: "XML_PARSE_ERROR",
+          offset: 0,
+          line: 1,
+          column: 1,
+        },
+      );
+    }
+  },
+);
 
 test.each([
   [

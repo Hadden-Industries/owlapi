@@ -1,8 +1,9 @@
 import { ResourceLimitError } from "../../../io/errors.js";
-import { utf8Length } from "../../utf8Length.js";
+import { utf8LengthAfter } from "../../utf8Length.js";
 import { scanDoctypeMarkup } from "./xmlDtdLexical.js";
 import {
   isXmlCharacterCodePoint,
+  isXmlSpace,
   XmlPosition,
   XmlReadError,
 } from "./xmlDiagnostics.js";
@@ -215,14 +216,14 @@ function scanQuotedValue(text, start, state, shift = 0) {
   return end;
 }
 
-function scanTag(text, offset, state) {
+function scanTag(text, offset, state, shift = 0) {
   if (state.kind === "doctype") return scanDoctypeMarkup(text, offset, state);
   const markers = tagMarkers;
   markers.lastIndex = offset;
   for (;;) {
     if (state.quote) {
       const end = state.reportMalformedOpen
-        ? scanQuotedValue(text, markers.lastIndex, state)
+        ? scanQuotedValue(text, markers.lastIndex, state, shift)
         : text.indexOf(state.quote, markers.lastIndex);
       if (end < 0 || (state.reportMalformedOpen && state.malformedOpen))
         return -1;
@@ -236,9 +237,6 @@ function scanTag(text, offset, state) {
     else return markers.lastIndex;
   }
 }
-
-const isXmlSpace = (unit) =>
-  unit === 0x20 || unit === 0x9 || unit === 0xa || unit === 0xd;
 
 /** Enforce finite resource limits on start-tag prefixes before buffering them. */
 class XmlStartTagLimits {
@@ -380,7 +378,7 @@ class XmlStartTagLimits {
     // The regular tokenizer owns closing markup and the rest of a malformed
     // tag. It retains quote context if a value interrupted the limit scan.
     state.limits = undefined;
-    const end = scanTag(text, index, state);
+    const end = scanTag(text, index, state, shift);
     return end < 0 ? end : end + shift;
   }
 }
@@ -400,6 +398,47 @@ function scanDelimited(text, offset, state) {
   return -1;
 }
 
+function scanInstructionTarget(text, offset, { target, position }) {
+  if (!target || target.done) return;
+  if (target.high !== undefined) {
+    if (offset >= text.length) return;
+    const low = text.charCodeAt(offset++);
+    const code = 0x10000 + (target.high - 0xd800) * 1024 + low - 0xdc00;
+    target.high = undefined;
+    if (low < 0xdc00 || low > 0xdfff || !count(code, 2)) return;
+  }
+  while (offset < text.length) {
+    const code = text.codePointAt(offset);
+    if (code >= 0xd800 && code <= 0xdbff && offset === text.length - 1) {
+      target.high = code;
+      return;
+    }
+    const width = code > 0xffff ? 2 : 1;
+    if (!count(code, width)) return;
+    offset += width;
+  }
+  function count(code, width) {
+    if (!(target.length ? isNcNameCodePoint : isNcNameStartCodePoint)(code)) {
+      target.done = true;
+      return false;
+    }
+    const before = target.length;
+    target.length += width;
+    if (target.length > target.limit)
+      throw new ResourceLimitError("The XML name length limit was exceeded", {
+        resource: "maxXmlNameCodeUnits",
+        limit: target.limit,
+        observed: target.length,
+        ...(target.sourceLocations && {
+          line: position.line,
+          column: position.column + 2 + before,
+          offset: position.offset + 2 + before,
+        }),
+      });
+    return true;
+  }
+}
+
 /**
  * Split XML markup and character data without accumulating the document.
  * The optional boundary predicate runs before scanning each fresh markup token.
@@ -413,6 +452,8 @@ export class XmlChunkTokens {
   #maxAttributesPerElement;
   #maxXmlNameCodeUnits;
   #sourceLocations;
+  #markupPosition;
+  #sourceOrigins;
   #reportMarkupBoundaries;
   #reportMalformedOpen;
   #expandedByteBudget;
@@ -422,6 +463,8 @@ export class XmlChunkTokens {
     maxXmlNameCodeUnits = Infinity,
     sourceLocations = true,
     position,
+    markupPosition,
+    sourceOrigins = false,
     reportMarkupBoundaries,
     reportMalformedOpen,
     expandedByteBudget,
@@ -430,6 +473,8 @@ export class XmlChunkTokens {
     this.#maxXmlNameCodeUnits = maxXmlNameCodeUnits;
     this.#sourceLocations = sourceLocations;
     this.#position = position?.copy() ?? new XmlPosition();
+    this.#markupPosition = markupPosition;
+    this.#sourceOrigins = sourceOrigins;
     this.#reportMarkupBoundaries = reportMarkupBoundaries;
     this.#reportMalformedOpen = reportMalformedOpen;
     this.#expandedByteBudget = expandedByteBudget;
@@ -460,8 +505,15 @@ export class XmlChunkTokens {
         const end = markup < 0 ? text.length : markup;
         if (end > offset) {
           const value = text.slice(offset, end);
+          const authoredPosition = this.#sourceOrigins
+            ? this.#position.copy()
+            : undefined;
           this.#position.advance(value);
-          yield { kind: "text", text: value };
+          yield {
+            kind: "text",
+            text: value,
+            ...(authoredPosition && { authoredPosition }),
+          };
         }
         offset = end;
         if (markup < 0) break;
@@ -503,8 +555,21 @@ export class XmlChunkTokens {
               : text.startsWith("<!DOCTYPE", offset)
                 ? "doctype"
                 : "declaration");
+        const position = this.#markupPosition?.() ?? this.#position;
         state = {
           kind,
+          position,
+          authoredPosition: this.#sourceOrigins
+            ? this.#position.copy()
+            : undefined,
+          target:
+            kind === "instruction" && this.#maxXmlNameCodeUnits !== Infinity
+              ? {
+                  length: 0,
+                  limit: this.#maxXmlNameCodeUnits,
+                  sourceLocations: this.#sourceLocations,
+                }
+              : undefined,
           delimiter: lexical?.[1],
           suffix: "",
           subsetDepth: 0,
@@ -519,7 +584,7 @@ export class XmlChunkTokens {
               ? new XmlStartTagLimits(
                   this.#maxAttributesPerElement,
                   this.#maxXmlNameCodeUnits,
-                  this.#sourceLocations ? this.#position : undefined,
+                  this.#sourceLocations ? position : undefined,
                 )
               : undefined,
         };
@@ -538,15 +603,21 @@ export class XmlChunkTokens {
       ) {
         let scanStart = start;
         let observed = budget.precedingBytes + state.bytes;
+        let lastUnit = state.lastUnit;
         // Measure disjoint authored spans as reference boundaries are reached.
         state.countReferenceBytes = (boundary) => {
-          observed += utf8Length(text.slice(scanStart, boundary));
+          observed += utf8LengthAfter(
+            text.slice(scanStart, boundary),
+            lastUnit,
+          );
+          if (boundary > scanStart) lastUnit = text.charCodeAt(boundary - 1);
           scanStart = boundary;
           return observed;
         };
       }
       let end;
       try {
+        if (state.target) scanInstructionTarget(text, offset, state);
         end = state.delimiter
           ? scanDelimited(text, offset, state)
           : state.limits
@@ -566,6 +637,9 @@ export class XmlChunkTokens {
           quote: malformed.quote,
           lessThan: malformed.lessThan,
           parserMessage: malformed.parserMessage,
+          ...(state.authoredPosition && {
+            authoredPosition: state.authoredPosition,
+          }),
         };
         if (malformed.undeclared) {
           const { name, excerpt, readRetainedName } = malformed.undeclared;
@@ -599,9 +673,15 @@ export class XmlChunkTokens {
           state.referencePart = parts.length;
           state.referenceInPart = state.referenceStart - start;
           state.referencePrecedingBytes =
-            state.bytes + utf8Length(markup.slice(0, state.referenceInPart));
+            state.bytes +
+            utf8LengthAfter(
+              markup.slice(0, state.referenceInPart),
+              state.lastUnit,
+            );
         }
-        state.bytes += utf8Length(markup);
+        state.bytes += utf8LengthAfter(markup, state.lastUnit);
+        if (markup.length)
+          state.lastUnit = markup.charCodeAt(markup.length - 1);
         if (!state.compactedBudget) {
           if (
             budget &&
@@ -627,13 +707,19 @@ export class XmlChunkTokens {
       }
       this.#markup = undefined;
       this.#position.advance(markup);
-      yield { kind: state.kind, text: markup };
+      yield {
+        kind: state.kind,
+        text: markup,
+        ...(state.authoredPosition && {
+          authoredPosition: state.authoredPosition,
+        }),
+      };
       offset = end;
     }
     if (final && this.#markup)
       throw new XmlReadError(
         "The XML markup is not terminated",
-        this.#position,
+        this.#markup.position,
       );
   }
 }

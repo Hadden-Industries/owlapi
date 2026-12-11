@@ -75,14 +75,27 @@ export function readAttributeListDeclaration(
 const openName = /<([^ \t\r\n/!?<>]+)/uy;
 const openBody = /((?:"[^"]*"|'[^']*'|[^'"<>])*)>/uy;
 
-/** Describe only a complete start tag covered by an ATTLIST. Other markup,
- * including an incomplete suffix, stays with the ordinary lexical scanner.
+/** Describe a start tag covered by an ATTLIST, including a validated prefix
+ * whose final attribute has a known terminal fault.
  */
-export function readDtdAttributeTag(text, offset, declarations) {
+export function readDtdAttributeTag(
+  text,
+  offset,
+  declarations,
+  terminal = false,
+) {
   openName.lastIndex = offset;
   const name = openName.exec(text)?.[1];
   const definitions = declarations.get(name);
   if (!definitions) return undefined;
+  if (terminal)
+    return {
+      name,
+      body: text.slice(openName.lastIndex),
+      definitions,
+      end: text.length,
+      terminal,
+    };
   openBody.lastIndex = openName.lastIndex;
   const body = openBody.exec(text)?.[1];
   if (body === undefined) return undefined;
@@ -93,30 +106,38 @@ export function readDtdAttributeTag(text, offset, declarations) {
  * Defaults appear just before the tag closes. Nondeclared attributes keep
  * their original opening syntax. The entity policy owns all expansion.
  */
-export function* dtdAttributeParts({ name, body, definitions }) {
+export function* dtdAttributeParts({ name, body, definitions, terminal }) {
   yield "<" + name;
   const names = new Set();
+  const attributeAt =
+    /([ \t\r\n]*)([^ \t\r\n=/'"<>]+)[ \t\r\n]*=[ \t\r\n]*(["'])/uy;
   let end = 0;
-  for (const match of body.matchAll(
-    /([^ \t\r\n=]+)[ \t\r\n]*=[ \t\r\n]*(["'])(.*?)\2/gsu,
-  )) {
-    const [attribute, name, quote, value] = match;
+  while (end < body.length) {
+    attributeAt.lastIndex = end;
+    const match = attributeAt.exec(body);
+    if (!match) break;
+    const [attribute, separator, name, quote] = match;
+    const close = body.indexOf(quote, attributeAt.lastIndex);
+    if (close < 0 && !terminal) break;
     const definition = definitions.get(name);
     names.add(name);
-    yield body.slice(end, match.index);
-    const authoredOpening = attribute.slice(
-      0,
-      attribute.length - value.length - 1,
-    );
+    yield separator;
+    const authoredOpening = attribute.slice(separator.length);
     yield {
-      value,
+      value: body.slice(attributeAt.lastIndex, close < 0 ? undefined : close),
       quote,
       definition,
       authoredOpening,
       opening: definition ? name + "=" + quote : authoredOpening,
+      terminal: close < 0,
     };
+    if (close < 0) return;
     yield quote;
-    end = match.index + attribute.length;
+    end = close + 1;
+  }
+  if (terminal) {
+    yield body.slice(end);
+    return;
   }
   const close = body.endsWith("/") ? "/>" : ">";
   yield body.slice(end, close.length === 2 ? -1 : undefined);

@@ -15,6 +15,7 @@ import {
 } from "./xmlDtdAttributes.js";
 import {
   isXmlCharacterCodePoint,
+  isXmlSpace,
   XmlPosition,
   XmlReadError,
 } from "./xmlDiagnostics.js";
@@ -189,8 +190,6 @@ const findDoctype = (text) => {
   return doctype;
 };
 
-const xmlSpace = /[\t\r\n ]/u;
-
 const checkNameLength = (name, policy) => {
   if (name.length > policy.maxXmlNameCodeUnits)
     resourceLimit(
@@ -214,7 +213,7 @@ function countEntityDeclaration(counters, limits) {
 }
 
 const internalSubsetBounds = (doctype, check) => {
-  if (!xmlSpace.test(doctype[9] ?? ""))
+  if (!isXmlSpace(doctype.charCodeAt(9)))
     xmlError("The XML DOCTYPE keyword must be followed by whitespace");
   let scanned = 0;
   let nextCheck = 0;
@@ -817,7 +816,6 @@ const expandDocumentEntities = (
     attributeDefinition,
     authoredOpeningDelta = 0,
     deferMalformedAttribute = false,
-    defaultedAttribute = false,
     checkQuotedReferences = false,
     terminalAttributeFault,
     documentPlacement,
@@ -889,12 +887,10 @@ const expandDocumentEntities = (
         append(part);
         continue;
       }
-      const { value, quote, definition, opening, authoredOpening } = part;
+      const { value, quote, definition, opening, authoredOpening, terminal } =
+        part;
       append(opening);
-      if (
-        !value.includes("&") &&
-        !(terminalAttributeFault && value.includes("<"))
-      ) {
+      if (!terminal && !value.includes("&")) {
         if (definition) dtdAttributeOutput(definition, append).write(value);
         else append(value);
         continue;
@@ -917,8 +913,7 @@ const expandDocumentEntities = (
               ? 0
               : authoredOpening.length - opening.length,
           deferMalformedAttribute,
-          defaultedAttribute: authoredOpening === undefined,
-          terminalAttributeFault,
+          terminalAttributeFault: terminal ? terminalAttributeFault : undefined,
         },
       );
       if (expanded.malformedOpen) {
@@ -936,23 +931,20 @@ const expandDocumentEntities = (
   let authoredTagStart = 0;
   let insideTag = attributeQuote !== undefined;
   let quote = attributeQuote;
-  function malformedAttribute(
-    offset,
-    marker,
-    parserMessage,
-    savedError,
-    undeclared,
-  ) {
+  function malformedAttribute(offset, parserMessage, savedError, undeclared) {
     append(text.slice(chunkStart, offset));
     retain(attributeOutput?.pendingSeparator() ?? "");
+    const prefix = output.join("");
+    const terminalPosition =
+      position ?? documentPosition?.at(prefix, prefix.length);
     const error =
       savedError ??
       (undeclared === undefined
         ? new XmlParseError("The XML document is not well formed", {
             parserMessage,
             offset: offsetOf(outputLength),
-            line: position?.line,
-            column: position?.column,
+            line: terminalPosition?.line,
+            column: terminalPosition?.column,
           })
         : new XmlParseError(
             "The XML entity " +
@@ -973,8 +965,7 @@ const expandDocumentEntities = (
       tagStart,
       malformedOpen: {
         kind: "openPrefix",
-        // Synthesized defaults have no authored reference position.
-        text: output.join("") + (defaultedAttribute ? "" : marker) + quote,
+        text: prefix,
         error,
       },
     };
@@ -1017,24 +1008,25 @@ const expandDocumentEntities = (
       continue;
     }
     const character = text[offset];
-    if (terminalAttributeFault && quote !== undefined && character === "<")
-      return malformedAttribute(
-        offset,
-        "",
-        terminalAttributeFault.parserMessage,
-        terminalAttributeFault.limitFailure,
-        terminalAttributeFault.undeclared,
-      );
     if (!insideTag && character === "<") {
       authoredTagStart = offset;
       if (deferMalformedAttribute)
         tagStart = outputLength + offset - chunkStart;
       if (hasDtdAttributes) {
-        const tag = readDtdAttributeTag(text, offset, declarations);
+        const tag = readDtdAttributeTag(
+          text,
+          offset,
+          declarations,
+          Boolean(terminalAttributeFault),
+        );
         if (tag) {
           append(text.slice(chunkStart, offset));
           const fault = appendDtdTag(tag);
           if (fault) return { ...fault, tagStart };
+          if (tag.terminal) {
+            chunkStart = tag.end;
+            return terminalFault();
+          }
           finishTag(offset, tag.end);
           offset = tag.end;
           chunkStart = offset;
@@ -1068,7 +1060,7 @@ const expandDocumentEntities = (
       const boundary = delimiter.exec(text);
       if (boundary?.[0] === ";") end = boundary.index;
       else if (quote !== undefined)
-        return malformedAttribute(offset, "&", "Malformed reference");
+        return malformedAttribute(offset, "Malformed reference");
       else break; // Let the reader validate the authored text and its prefix.
     } else {
       end = text.indexOf(";", offset + 1);
@@ -1144,8 +1136,18 @@ const expandDocumentEntities = (
     offset = end + 1;
     chunkStart = offset;
   }
+  if (terminalAttributeFault) return terminalFault();
   append(text.slice(chunkStart));
   return { text: output.join(""), outputBytes };
+
+  function terminalFault() {
+    return malformedAttribute(
+      text.length,
+      terminalAttributeFault.parserMessage,
+      terminalAttributeFault.limitFailure,
+      terminalAttributeFault.undeclared,
+    );
+  }
 };
 
 /** Reuse one DTD environment and cumulative entity budgets for a document.
@@ -1254,7 +1256,7 @@ export const createXmlEntityPreparation = (
 
 /** Prepare the authored prefix for reader validation before a known quoted value fault. */
 export function prepareMalformedXmlOpen(
-  { text, quote, lessThan, parserMessage, limitFailure, undeclared },
+  { text, lessThan, parserMessage, limitFailure, undeclared },
   { position, precedingBytes, maxExpandedXmlBytes, entities },
 ) {
   const offset = lessThan ? text.length : text.lastIndexOf("&");
@@ -1262,30 +1264,18 @@ export function prepareMalformedXmlOpen(
   const message =
     parserMessage ??
     (lessThan ? "An attribute value cannot contain <" : "Malformed reference");
-  const terminalAttributeFault =
-    lessThan ||
-    parserMessage !== undefined ||
-    limitFailure !== undefined ||
-    undeclared !== undefined
-      ? {
-          parserMessage: message,
-          limitFailure,
-          undeclared,
-        }
-      : undefined;
+  const terminalAttributeFault = {
+    parserMessage: message,
+    limitFailure,
+    undeclared,
+  };
   if (entities) {
-    // Complete the tag for the DTD scanner. A synthetic '<' marks the
-    // cutoff before defaults or closing syntax are added or charged.
-    const prepared = entities.prepare(
-      (terminalAttributeFault ? prefix + "<" : text) + quote + ">",
-      position,
-      {
-        precedingBytes,
-        deferMalformedAttribute: true,
-        checkQuotedReferences: true,
-        terminalAttributeFault,
-      },
-    );
+    const prepared = entities.prepare(prefix, position, {
+      precedingBytes,
+      deferMalformedAttribute: true,
+      checkQuotedReferences: true,
+      terminalAttributeFault,
+    });
     if (typeof prepared !== "string") return prepared;
   }
   const observed = precedingBytes + byteLength(prefix);
@@ -1293,8 +1283,7 @@ export function prepareMalformedXmlOpen(
     resourceLimit("maxExpandedXmlBytes", maxExpandedXmlBytes, observed);
   return {
     kind: "openPrefix",
-    // A replayed '<' would mask bad characters or references in the prefix.
-    text: prefix + (terminalAttributeFault ? "" : "&") + quote,
+    text: prefix,
     error: limitFailure ?? new XmlReadError(message, position.at(text, offset)),
   };
 }

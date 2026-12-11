@@ -1,16 +1,12 @@
-import {
-  defaultBehaviorProfileDefinition,
-  OntologyBehaviorContext,
-} from "../../behavior/ontologyBehaviorContext.js";
+import { resolveOntologyBehaviorDefinition } from "../../behavior/ontologyBehaviorContext.js";
 
 /** XML entity and name rules are independent of external-resource authorization.
  * Both behavior profiles disable external retrieval.
  */
 export const xmlProcessingPolicy = (configuration) => {
-  const definition = configuration?.getBehaviorProfileId
-    ? new OntologyBehaviorContext(configuration.getBehaviorProfileId())
-        .behaviorProfileDefinition
-    : defaultBehaviorProfileDefinition;
+  const definition = resolveOntologyBehaviorDefinition(
+    configuration?.getBehaviorProfileId?.(),
+  );
   const policy = definition.xmlProcessingPolicy;
   let maxEntityExpansions = Infinity;
   if (definition.computationResourcePolicy.usesJavaProviderDefaults) {

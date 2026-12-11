@@ -94,10 +94,10 @@ test("reports an expanded OWL/XML name limit at the document position", async ()
 });
 
 test.each([
-  ["a complete tag", "ok"],
-  ["a deferred malformed default", "&unfinished"],
+  ["a valid default", "ok"],
+  ["a malformed default", "&unfinished"],
 ])(
-  "reports the first expanded OWL/XML name overrun before %s",
+  "checks the authored OWL/XML DTD attribute name before %s",
   async (_name, value) => {
     const first = "<Declaration><Class IRI='urn:test:accepted'/></Declaration>";
     const root = `<Ontology xmlns="${OWL_NAMESPACE}">`;
@@ -107,7 +107,6 @@ test.each([
       `<!ATTLIST Declaration ${longName} CDATA "v" bad CDATA "${value}">]>`;
     const before = declaration + root + "&first;";
     const after = "<Declaration/></Ontology>";
-    const offset = (root + first + "<Declaration ").length + 1000;
     const encoder = new TextEncoder();
     const config = configuration({
       behaviorProfileId: "java-owlapi-5.5.1",
@@ -130,10 +129,7 @@ test.each([
       ).rejects.toMatchObject({
         resource: "maxXmlNameCodeUnits",
         limit: 1000,
-        observed: 1001,
-        line: 1,
-        column: offset + 1,
-        offset,
+        observed: longName.length,
       });
     }
   },

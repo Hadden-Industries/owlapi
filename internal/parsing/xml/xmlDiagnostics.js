@@ -1,13 +1,14 @@
 import { XmlParseError } from "../../../io/errors.js";
 
 const lineBreak = /\r\n|[\r\n]/gu;
-const xmlSpace = /[\t\r\n ]/u;
+export const isXmlSpace = (unit) =>
+  unit === 0x20 || unit === 0x9 || unit === 0xa || unit === 0xd;
 
 export function trimXmlSpace(text) {
   let start = 0;
   let end = text.length;
-  while (start < end && xmlSpace.test(text[start])) start += 1;
-  while (end > start && xmlSpace.test(text[end - 1])) end -= 1;
+  while (start < end && isXmlSpace(text.charCodeAt(start))) start += 1;
+  while (end > start && isXmlSpace(text.charCodeAt(end - 1))) end -= 1;
   return text.slice(start, end);
 }
 

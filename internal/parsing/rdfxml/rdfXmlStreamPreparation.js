@@ -1,22 +1,11 @@
-import {
-  OWLSyntaxError,
-  ResourceLimitError,
-  XmlParseError,
-} from "../../../io/errors.js";
+import { OWLSyntaxError, XmlParseError } from "../../../io/errors.js";
 import { RDF_NAMESPACE, XML_NAMESPACE } from "../../rdfjs/vocabulary.js";
-import { utf8Length } from "../../utf8Length.js";
 import { resolveIriReference } from "../iriResolution.js";
 import { chunksOf, DEFAULT_CHUNK_SIZE } from "../rdf/streamPrimitives.js";
 import { decodeStreamText } from "../streamByteReader.js";
 import { escapeCanonicalAttribute } from "../xml/xmlCanonicalSyntax.js";
-import {
-  createXmlEntityPreparation,
-  prepareMalformedXmlOpen,
-} from "../xml/xmlEntityPolicy.js";
-import { XmlChunkTokens } from "../xml/xmlChunkTokens.js";
-import { XmlPosition, XmlReadError } from "../xml/xmlDiagnostics.js";
+import { createXmlPreparation } from "../xml/xmlPreparation.js";
 import { XmlEventReader } from "../xml/xmlEventReader.js";
-import { XmlGeneralEntityTokens } from "../xml/xmlGeneralEntityTokens.js";
 import { xmlProcessingPolicy } from "../xml/xmlProcessingPolicy.js";
 import { XmlTreeBuilder } from "../xml/xmlTree.js";
 import { canonicalizeRdfXmlLiteral } from "./rdfXmlLiteral.js";
@@ -25,17 +14,6 @@ import { rdfXmlBaseError } from "./rdfXmlBaseError.js";
 const literalDatatype = RDF_NAMESPACE + "XMLLiteral";
 const rdfWrapper = '<owlapiRdf:RDF xmlns:owlapiRdf="' + RDF_NAMESPACE + '">';
 
-function checkBytes(resource, limit, observed) {
-  if (observed > limit) {
-    throw new ResourceLimitError("The RDF/XML byte limit was exceeded", {
-      resource,
-      limit,
-      observed,
-    });
-  }
-}
-
-const xmlDeclarationStart = /^<\?xml(?:[ \t\r\n]|\?)/u;
 const rdfWrapperEnd = "</owlapiRdf:RDF>";
 
 const attributeNSValue = ({ attributes }, uri, local) =>
@@ -90,147 +68,14 @@ function rdfInputChunks(
   );
 }
 
-/** Prepare entities once per source and keep positions on the prepared XML. */
 async function* preparedRdfTokens(input, configuration, signal, execution) {
-  const limits = {
-    ...xmlProcessingPolicy(configuration),
-    sourceLocations: configuration.sourceLocations,
-  };
-  const entityText = new XmlGeneralEntityTokens();
-  let replacement;
-  let entities;
-  let expandedBytes = 0;
-  const authored = new XmlChunkTokens({
-    ...limits,
-    reportMarkupBoundaries: () => entityText.hasPendingReference(),
-    reportMalformedOpen: () => !replacement?.hasPendingMarkup(),
-    expandedByteBudget: () =>
-      entities
-        ? undefined
-        : {
-            limit: configuration.maxExpandedXmlBytes,
-            precedingBytes: expandedBytes,
-          },
+  const read = createXmlPreparation(configuration, {
+    check: () => execution?.check(),
+    expandedByteMessage: "The RDF/XML byte limit was exceeded",
   });
-  const position = new XmlPosition();
-  let beforeRoot = true;
-
-  function* readReplacement(text, final = false) {
-    for (const token of replacement.read(text, final)) {
-      position.advance(token.text);
-      yield token;
-    }
-  }
-
-  function* read(chunk, final = false) {
-    try {
-      for (const token of entityText.read(authored.read(chunk, final), final)) {
-        execution?.check();
-        const { kind } = token;
-        let { text } = token;
-        let preparedKind = kind;
-        if (kind === "textBoundary") {
-          if (!replacement?.hasPendingMarkup()) yield token;
-          continue;
-        }
-        if (kind === "malformedOpen") {
-          text = prepareMalformedXmlOpen(token, {
-            position,
-            precedingBytes: expandedBytes,
-            maxExpandedXmlBytes: configuration.maxExpandedXmlBytes,
-            entities,
-          });
-        } else if (kind === "doctype") {
-          if (!beforeRoot || entities)
-            throw new XmlReadError(
-              "One XML DOCTYPE is permitted before the document element",
-              position,
-            );
-          // Retain every original line boundary while stripping the DTD.
-          const doctype = text;
-          text = doctype.replace(/[^\r\n]/gu, "");
-          entities = createXmlEntityPreparation(doctype, configuration, {
-            precedingBytes: expandedBytes + text.length,
-            check: () => execution?.check(),
-          });
-          preparedKind = "text";
-        } else {
-          if (
-            entities &&
-            kind === "instruction" &&
-            xmlDeclarationStart.test(text)
-          )
-            throw new XmlReadError(
-              "The XML declaration must start the document",
-              position,
-            );
-          if (kind === "open") beforeRoot = false;
-          if (entities) {
-            text = entities.prepare(text, position, {
-              deferMalformedAttribute:
-                kind === "open" && !replacement?.hasPendingMarkup(),
-            });
-          }
-        }
-
-        if (typeof text !== "string") {
-          // A bounded terminal tag cannot emit a token, but the active
-          // replacement scanner can report an earlier lexical limit.
-          if (replacement) yield* readReplacement(text.text);
-          yield text;
-          throw text.error;
-        }
-        expandedBytes += utf8Length(text);
-        checkBytes(
-          "maxExpandedXmlBytes",
-          configuration.maxExpandedXmlBytes,
-          expandedBytes,
-        );
-        if (!text) continue;
-        if (!replacement && preparedKind === "text" && text.includes("<"))
-          replacement = new XmlChunkTokens({ ...limits, position });
-        if (replacement) {
-          // Replacement markup may end in a later authored token.
-          yield* readReplacement(text);
-        } else {
-          position.advance(text);
-          yield text === token.text && preparedKind === kind
-            ? token
-            : { kind: preparedKind, text };
-        }
-      }
-      if (final && replacement) {
-        yield* readReplacement("", true);
-      }
-    } catch (cause) {
-      if (
-        cause instanceof XmlReadError &&
-        cause.parserMessage === "The XML markup is not terminated"
-      )
-        throw new XmlReadError(cause.parserMessage, position);
-      throw cause;
-    }
-    checkBytes(
-      "maxExpandedXmlBytes",
-      configuration.maxExpandedXmlBytes,
-      expandedBytes +
-        authored.pendingExpandedBytes(Boolean(entities)) +
-        entityText.pendingExpandedBytes(entities?.longestEntityName ?? 0),
-    );
-  }
-
-  function* readTerminal({ text, failure }) {
-    // Keep a recovered byte prefix and its decoder fault in the same batch so
-    // the reader can report an earlier XML fault before writing to a provider.
-    if (text) yield* read(text);
-    throw failure.cause;
-  }
-
   for await (const chunk of input) {
     signal?.throwIfAborted();
-    // Let the reader validate each prepared token before preparation can
-    // refuse a later token from the same producer chunk.
-    yield typeof chunk === "string" ? read(chunk) : readTerminal(chunk);
+    yield read(chunk);
   }
   signal?.throwIfAborted();
   yield read("", true);

@@ -1,4 +1,4 @@
-import { utf8Length } from "../../utf8Length.js";
+import { utf8LengthAfter } from "../../utf8Length.js";
 import { isBuiltInXmlReference } from "./xmlEntityPolicy.js";
 import { XmlTextBuffer } from "./xmlTextBuffer.js";
 
@@ -21,14 +21,19 @@ export class XmlGeneralEntityTokens {
   #append(text) {
     const pending = this.#pending;
     pending.nameCodeUnits += text.length;
-    pending.bytes += utf8Length(text);
+    pending.bytes += utf8LengthAfter(text, pending.lastUnit);
+    if (text.length) pending.lastUnit = text.charCodeAt(text.length - 1);
     pending.text.append(text);
   }
 
   #finishReference() {
-    const { text } = this.#pending;
+    const { text, authoredPosition } = this.#pending;
     this.#pending = undefined;
-    return { kind: "text", text: text.take() };
+    return {
+      kind: "text",
+      text: text.take(),
+      ...(authoredPosition && { authoredPosition }),
+    };
   }
 
   /** Whether observing '<' would end a still-incomplete reference. */
@@ -53,7 +58,21 @@ export class XmlGeneralEntityTokens {
         continue;
       }
 
-      const { text } = token;
+      const { text, authoredPosition } = token;
+      const location = authoredPosition?.copy();
+      let locationOffset = 0;
+      function locate(start) {
+        location.advance(text.slice(locationOffset, start));
+        locationOffset = start;
+        return location.copy();
+      }
+      const span = (start, end) => ({
+        kind: "text",
+        text: text.slice(start, end),
+        ...(location && {
+          authoredPosition: locate(start),
+        }),
+      });
       let start = 0;
       if (this.#pending) {
         const boundary = referenceBoundary(text, start);
@@ -76,6 +95,7 @@ export class XmlGeneralEntityTokens {
             text: new XmlTextBuffer(),
             bytes: 0,
             nameCodeUnits: 0,
+            authoredPosition: authoredPosition?.at(text, ampersand),
           };
           this.#append(text.slice(ampersand));
           end = ampersand;
@@ -87,15 +107,12 @@ export class XmlGeneralEntityTokens {
           isBuiltInXmlReference(text.slice(ampersand + 1, boundary.index))
         )
           continue;
-        if (ampersand > start)
-          yield { kind: "text", text: text.slice(start, ampersand) };
-        yield { kind: "text", text: text.slice(ampersand, scan) };
+        if (ampersand > start) yield span(start, ampersand);
+        yield span(ampersand, scan);
         start = scan;
       }
       if (end > start)
-        yield start === 0 && end === text.length
-          ? token
-          : { kind: "text", text: text.slice(start, end) };
+        yield start === 0 && end === text.length ? token : span(start, end);
     }
     if (final && this.#pending) yield this.#finishReference();
   }

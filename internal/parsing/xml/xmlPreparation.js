@@ -1,0 +1,169 @@
+import { ResourceLimitError } from "../../../io/errors.js";
+import { utf8LengthAfter } from "../../utf8Length.js";
+import { XmlChunkTokens } from "./xmlChunkTokens.js";
+import { XmlPosition, XmlReadError } from "./xmlDiagnostics.js";
+import {
+  createXmlEntityPreparation,
+  isBuiltInXmlReference,
+  prepareMalformedXmlOpen,
+} from "./xmlEntityPolicy.js";
+import { XmlGeneralEntityTokens } from "./xmlGeneralEntityTokens.js";
+import { xmlProcessingPolicy } from "./xmlProcessingPolicy.js";
+
+const xmlDeclarationStart = /^<\?xml(?:[ \t\r\n]|\?)/u;
+
+/** Incremental XML preparation shared by both syntax drivers. Each iterator
+ * yields the verified prefix before reporting a pending XML or decoder error.
+ * The consumer keeps control of when to publish a completed element.
+ */
+export function createXmlPreparation(
+  configuration,
+  {
+    check,
+    resolveUndeclaredReferences = false,
+    trackOrigins = false,
+    expandedByteMessage = "The expanded XML byte limit was exceeded",
+    invalidDoctype = (position) =>
+      new XmlReadError(
+        "One XML DOCTYPE is permitted before the document element",
+        position,
+      ),
+  } = {},
+) {
+  const { maxExpandedXmlBytes: limit, sourceLocations } = configuration;
+  const limits = { ...xmlProcessingPolicy(configuration), sourceLocations };
+  const position = new XmlPosition();
+  const entityText = new XmlGeneralEntityTokens();
+  let entities = resolveUndeclaredReferences
+    ? createXmlEntityPreparation(undefined, configuration)
+    : undefined;
+  let replacement;
+  let hasDoctype = false;
+  let beforeRoot = true;
+  let expandedBytes = 0;
+  let lastUnit;
+  const authored = new XmlChunkTokens({
+    ...limits,
+    sourceOrigins: trackOrigins,
+    markupPosition: () => position,
+    reportMarkupBoundaries: () => entityText.hasPendingReference(),
+    reportMalformedOpen: () => !replacement?.hasPendingMarkup(),
+    expandedByteBudget: () =>
+      hasDoctype
+        ? undefined
+        : {
+            limit,
+            precedingBytes: expandedBytes,
+            isDeclaredReference: resolveUndeclaredReferences
+              ? isBuiltInXmlReference
+              : undefined,
+          },
+  });
+
+  function checkBytes(observed) {
+    if (observed > limit)
+      throw new ResourceLimitError(expandedByteMessage, {
+        resource: "maxExpandedXmlBytes",
+        limit,
+        observed,
+      });
+  }
+
+  function publish(token, authoredPosition) {
+    if (trackOrigins) {
+      token = {
+        ...token,
+        authoredPosition,
+        preparedPosition: position.copy(),
+      };
+    }
+    if (token.kind !== "openPrefix" && token.text) position.advance(token.text);
+    return token;
+  }
+
+  function* readReplacement(text, authoredPosition, final = false) {
+    for (const token of replacement.read(text, final))
+      yield publish(token, authoredPosition);
+  }
+
+  return function* read(chunk, final = false) {
+    const textChunk = typeof chunk === "string" ? chunk : (chunk?.text ?? "");
+    for (const token of entityText.read(
+      authored.read(textChunk, final),
+      final,
+    )) {
+      check?.();
+      const { kind, authoredPosition } = token;
+      let preparedKind = kind;
+      let { text } = token;
+      if (kind === "textBoundary") {
+        if (!replacement?.hasPendingMarkup()) yield token;
+        continue;
+      }
+      if (kind === "malformedOpen") {
+        text = prepareMalformedXmlOpen(token, {
+          position,
+          precedingBytes: expandedBytes,
+          maxExpandedXmlBytes: limit,
+          entities,
+        });
+      } else if (kind === "doctype") {
+        if (!beforeRoot || hasDoctype) throw invalidDoctype(position);
+        hasDoctype = true;
+        const doctype = text;
+        // Keep authored line boundaries. Everything else in the DTD is removed.
+        text = doctype.replace(/[^\r\n]/gu, "");
+        entities = createXmlEntityPreparation(doctype, configuration, {
+          precedingBytes: expandedBytes + text.length,
+          check,
+        });
+        preparedKind = "text";
+      } else {
+        if (
+          hasDoctype &&
+          kind === "instruction" &&
+          xmlDeclarationStart.test(text)
+        )
+          throw new XmlReadError(
+            "The XML declaration must start the document",
+            position,
+          );
+        if (kind === "open") beforeRoot = false;
+        if (hasDoctype || (resolveUndeclaredReferences && text.includes("&"))) {
+          text = entities.prepare(text, position, {
+            precedingBytes: expandedBytes,
+            deferMalformedAttribute:
+              kind === "open" && !replacement?.hasPendingMarkup(),
+          });
+        }
+      }
+
+      if (typeof text !== "string") {
+        if (replacement) yield* readReplacement(text.text, authoredPosition);
+        yield publish(text, authoredPosition);
+        throw text.error;
+      }
+      expandedBytes += utf8LengthAfter(text, lastUnit);
+      checkBytes(expandedBytes);
+      if (!text) continue;
+      lastUnit = text.charCodeAt(text.length - 1);
+      if (!replacement && preparedKind === "text" && text.includes("<"))
+        replacement = new XmlChunkTokens({ ...limits, position });
+      if (replacement) yield* readReplacement(text, authoredPosition);
+      else
+        yield publish(
+          text === token.text && preparedKind === kind
+            ? token
+            : { kind: preparedKind, text },
+          authoredPosition,
+        );
+    }
+    checkBytes(
+      expandedBytes +
+        authored.pendingExpandedBytes(hasDoctype) +
+        entityText.pendingExpandedBytes(entities?.longestEntityName ?? 0),
+    );
+    if (final && replacement) yield* readReplacement("", undefined, true);
+    if (typeof chunk !== "string" && chunk?.failure) throw chunk.failure.cause;
+  };
+}

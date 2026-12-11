@@ -20,6 +20,7 @@ const invalidCharacter =
 const openTagName = /^<([^ \t\r\n/>]+)/u;
 const attributeName = /[ \t\r\n]+([^ \t\r\n=/>]+)/uy;
 const attributeValue = /[ \t\r\n]*=[ \t\r\n]*(?:"([^"]*)"|'([^']*)')/uy;
+const attributeValueStart = /[ \t\r\n]*=[ \t\r\n]*["']/uy;
 const openTagEnd = /[ \t\r\n]*(\/?)>/uy;
 const closeTag = /^<\/([^ \t\r\n>]+)[ \t\r\n]*>$/u;
 const nonWhitespace = /[^ \t\r\n]/u;
@@ -252,6 +253,14 @@ export class XmlEventReader {
       seen?.add(name);
       attributeValue.lastIndex = attributeName.lastIndex;
       const value = attributeValue.exec(text);
+      if (!value && terminal) {
+        attributeValueStart.lastIndex = attributeName.lastIndex;
+        if (attributeValueStart.test(text)) {
+          const valueStart = attributeValueStart.lastIndex;
+          this.#attributeValue(text.slice(valueStart), text, valueStart);
+          return { raw, selfClosing: false };
+        }
+      }
       if (!value) this.#fail(`Malformed attribute: ${name}`);
       const lexical = value[1] ?? value[2];
       const valueEnd = attributeValue.lastIndex - 1;

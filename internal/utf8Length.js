@@ -47,3 +47,14 @@ export function utf8Length(value) {
   }
   return bytes;
 }
+
+/** Count a span appended after an already counted UTF-16 code unit. */
+export function utf8LengthAfter(value, previousUnit) {
+  const first = value.charCodeAt(0);
+  const joinsPair =
+    previousUnit >= 0xd800 &&
+    previousUnit <= 0xdbff &&
+    first >= 0xdc00 &&
+    first <= 0xdfff;
+  return utf8Length(value) - (joinsPair ? 2 : 0);
+}

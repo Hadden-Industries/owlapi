@@ -3,6 +3,46 @@ import { XmlChunkTokens } from "./xmlChunkTokens.js";
 import { XmlEventReader } from "./xmlEventReader.js";
 import { XmlGeneralEntityTokens } from "./xmlGeneralEntityTokens.js";
 
+test("counts a split supplementary character once in pending markup and reference bytes", () => {
+  const [high, low] = ["\ud801", "\udc00"];
+  const markup = new XmlChunkTokens();
+  const initial = '<r label="';
+  expect([...markup.read(initial + high)]).toEqual([]);
+  expect([...markup.read(low)]).toEqual([]);
+  expect(markup.pendingExpandedBytes(false)).toBe(initial.length + 4);
+
+  const entity = new XmlGeneralEntityTokens();
+  for (const text of ["&" + high, low])
+    expect([...entity.read([{ kind: "text", text }])]).toEqual([]);
+  expect(entity.pendingExpandedBytes(0)).toBe(5);
+});
+
+test("keeps a malformed quote fallback in the original chunk coordinate after a split name", () => {
+  const tokens = new XmlChunkTokens({
+    maxXmlNameCodeUnits: 30,
+    reportMalformedOpen: () => true,
+  });
+  expect([...tokens.read("<n\ud801")]).toEqual([]);
+  const second = '\udc00 a="ok"b="&unfinished more"/>';
+  expect([...tokens.read(second)]).toEqual([
+    expect.objectContaining({
+      kind: "malformedOpen",
+      text: "<n\ud801" + second.slice(0, second.indexOf(" more")),
+    }),
+  ]);
+});
+
+test("enforces the name length limit on a processing instruction target", () => {
+  const reader = new XmlEventReader({}, { maxXmlNameCodeUnits: 4 });
+  expect(() => reader.write("<?noteX data?><r/>")).toThrow(
+    expect.objectContaining({
+      resource: "maxXmlNameCodeUnits",
+      limit: 4,
+      observed: 5,
+    }),
+  );
+});
+
 const markupWithReferenceBoundaries = (entities, options) =>
   new XmlChunkTokens({
     ...options,
