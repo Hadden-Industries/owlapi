@@ -137,6 +137,48 @@ test.each([
   },
 );
 
+test.each(["<![CDATA[&&&&&&&&&&&&]]>", "A\r\u0085B", "<![CDATA[A\r\u0085B]]>"])(
+  "keeps stock XML callback positions after %s",
+  async (body) => {
+    const { RdfXmlParser: Stock } = await import("rdfxml-streaming-parser");
+    const text = `<?xml version="1.1"?><rdf:RDF xmlns:rdf="${rdf}" xmlns:ex="urn:example:"><rdf:Description rdf:about="urn:s"><ex:p>${body}</ex:p><rdf:Description/></rdf:Description></rdf:RDF>`;
+    const raw = new Stock({ baseIRI: documentIRI, trackPosition: true });
+    const failure = new Promise((resolve) => raw.on("error", resolve));
+    raw.end(text);
+    const { message } = await failure;
+    const [, line, column] = /line\s+(\d+) column\s+(\d+)/iu.exec(message);
+    const adapter = new RdfXmlSyntaxAdapter({
+      loadImplementation: () => ({ RdfXmlParser: Stock }),
+    });
+    for (const input of [
+      new StringDocumentSource(text, { documentIRI }),
+      streamSource(text, 1),
+    ]) {
+      await expect(
+        adapter.parse(input, { sourceLocations: true }),
+      ).rejects.toMatchObject({ line: Number(line), column: Number(column) });
+    }
+  },
+);
+test("keeps standalone generated CRs in the provider's source line count", async () => {
+  const text = `<!DOCTYPE rdf:RDF [<!ENTITY node '<rdf:Description&#13;rdf:about="urn:s"/>'>]><rdf:RDF xmlns:rdf="${rdf}">&node;<rdf:li/></rdf:RDF>`;
+  class Injected extends RdfXmlParser {}
+  for (const options of [
+    {},
+    { loadImplementation: () => import("rdfxml-streaming-parser") },
+    { loadImplementation: () => ({ RdfXmlParser: Injected }) },
+  ]) {
+    const adapter = new RdfXmlSyntaxAdapter(options);
+    for (const input of [
+      new StringDocumentSource(text, { documentIRI }),
+      streamSource(text, 1),
+    ])
+      await expect(
+        adapter.parse(input, { sourceLocations: true }),
+      ).rejects.toMatchObject({ line: 2 });
+  }
+});
+
 test("preserves the stock diagnostic column after a relative datatype", async () => {
   const { RdfXmlParser: Stock } = await import("rdfxml-streaming-parser");
   const text = `<rdf:RDF xmlns:rdf="${rdf}" xmlns:ex="urn:example:" xml:base="https://example.org/catalog/"><rdf:Description rdf:about="book"><ex:value xml:base="types/" rdf:datatype="kind">Title</ex:value><rdf:Description/></rdf:Description></rdf:RDF>`;

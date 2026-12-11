@@ -230,6 +230,18 @@ export function stockComparisonParser(Parser) {
       }
     }
 
+    onText(text) {
+      // Saxes sends ordinary character data and CDATA separately. The
+      // provider replaces the property's text on each callback, except
+      // when collecting literal markup. Preserve its original SAX input.
+      const frame = this.activeTagStack.at(-1);
+      const prior =
+        frame?.predicate && !frame.childrenStringTags ? frame.text : undefined;
+      const result = super.onText(text);
+      if (prior && frame.text !== undefined) frame.text = prior + frame.text;
+      return result;
+    }
+
     onCloseTag(tag) {
       this.#canonical = this.#take("close").canonical;
       try {

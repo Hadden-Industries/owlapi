@@ -3,10 +3,7 @@ import { RDF_NAMESPACE, XML_NAMESPACE } from "../../rdfjs/vocabulary.js";
 import { resolveIriReference } from "../iriResolution.js";
 import { chunksOf, DEFAULT_CHUNK_SIZE } from "../rdf/streamPrimitives.js";
 import { decodeStreamText } from "../streamByteReader.js";
-import {
-  escapeCanonicalAttribute,
-  escapeCanonicalText,
-} from "../xml/xmlCanonicalSyntax.js";
+import { escapeCanonicalAttribute } from "../xml/xmlCanonicalSyntax.js";
 import {
   createXmlPreparation,
   xmlPreparationCheckpoint,
@@ -106,6 +103,7 @@ async function* prepareForeignInput(
   let output = [];
   let suffix = "";
   let entityToken = false;
+  let textBoundary = false;
   const forward = (raw) => {
     if (!raw.length) return;
     output.push(raw);
@@ -131,8 +129,8 @@ async function* prepareForeignInput(
       open(frame, text) {
         // Entity replacement already folded physical CRLF. Each remaining
         // CR in the tag is one whitespace unit. Preserve the frame's offsets.
-        if (entityToken && text.includes("\r"))
-          text = text.replaceAll("\r", " ");
+        if (entityToken && text.includes("\r\n"))
+          text = text.replaceAll("\r\n", " \n");
         const depth = bases.length;
         if (depth === 0) {
           recordRdfXmlRoot(frame, documentIRI, metadata, invalidBase);
@@ -231,16 +229,14 @@ async function* prepareForeignInput(
         forward(raw);
       },
       text(value, raw) {
-        // The comparison parser replaces earlier text on a separate CDATA
-        // callback. Forward its value as adjacent escaped character data.
-        if (raw.startsWith("<![CDATA[")) raw = escapeCanonicalText(value);
-        // Keep physical line endings local to the authored text segment.
-        // Replacement CRs are data, and existing numeric references remain
-        // verbatim, including XML 1.1 references to line separators.
-        else if (raw.includes("\r"))
-          raw = entityToken
-            ? raw.replaceAll("\r", "&#xD;")
-            : raw.replace(/\r\n?/gu, "\n");
+        // A pending authored CR is complete at the entity boundary. Leave
+        // other line endings and CDATA spelling intact for SAX positions.
+        if (textBoundary && raw === "\r") raw = "\n";
+        else if (entityToken && raw.includes("\r"))
+          raw = raw.replaceAll(
+            "\r",
+            raw.startsWith("<![CDATA[") ? "]]>&#xD;<![CDATA[" : "&#xD;",
+          );
         if (suffix === "]]" && raw.startsWith(">")) raw = "&gt;" + raw.slice(1);
         else if (suffix.endsWith("]") && raw.startsWith("]>"))
           raw = "]&gt;" + raw.slice(2);
@@ -274,6 +270,7 @@ async function* prepareForeignInput(
           continue;
         }
         entityToken = token.eolNormalized;
+        textBoundary = token.kind === "textBoundary";
         reader.writeToken(token);
       }
     } catch (cause) {
