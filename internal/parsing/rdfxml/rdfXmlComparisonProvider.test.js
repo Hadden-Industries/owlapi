@@ -110,12 +110,13 @@ test("respects a decorator's changed base when calling the bound inherited resol
       super(options);
       const resolve = this.valueToUri.bind(this);
       this.valueToUri = (value, frame) => {
-        if (value === "book") frame.baseIRI = "https://subclass.example/";
+        if (value === "book" || value === "example:/catalog/..//books")
+          frame.baseIRI = "https://subclass.example/";
         return resolve(value, frame);
       };
     }
   }
-  const text = `<r:RDF xmlns:r="${rdf}" xmlns:ex="urn:example:"><r:Description r:about="urn:catalog"><ex:label xml:base="https://books.example/types/" r:datatype="book">Catalog</ex:label><ex:title xml:base="https://books.example/types/" r:datatype="title">Title</ex:title></r:Description></r:RDF>`;
+  const text = `<r:RDF xmlns:r="${rdf}" xmlns:ex="urn:example:"><r:Description r:about="urn:catalog"><ex:label xml:base="https://books.example/types/" r:datatype="book">Catalog</ex:label><ex:title xml:base="https://books.example/types/" r:datatype="title">Title</ex:title><ex:category r:datatype="example:/catalog/..//books">Books</ex:category></r:Description></r:RDF>`;
   for (const Parser of [Stock, Decorated]) {
     const adapter = new RdfXmlSyntaxAdapter({
       loadImplementation: () => ({ RdfXmlParser: Parser }),
@@ -130,6 +131,7 @@ test("respects a decorator's changed base when calling the bound inherited resol
           ? "https://books.example/types/book"
           : "https://subclass.example/book",
         "https://books.example/types/title",
+        "example:/.//books",
       ]);
     }
   }
@@ -177,6 +179,19 @@ test("resolves once through an inherited bound RDF/XML resolver and preserves a 
       this.valueToUri = this.valueToUri.bind(this);
     }
   }
+  class Lazy extends Stock {
+    #bound;
+    get valueToUri() {
+      return (this.#bound ??= super.valueToUri.bind(this));
+    }
+  }
+  class MethodOverride extends Lazy {
+    valueToUri(value, frame) {
+      return value === "..//books"
+        ? this.uriToNamedNode("urn:types:override")
+        : super.valueToUri(value, frame);
+    }
+  }
   class CustomResolution extends BoundResolution {
     static RDF = Stock.RDF;
     valueToUri(value, frame) {
@@ -189,6 +204,7 @@ test("resolves once through an inherited bound RDF/XML resolver and preserves a 
   for (const [Parser, expected] of [
     [BoundResolution, "example:/.//books"],
     [CustomResolution, "urn:types:books"],
+    [MethodOverride, "urn:types:override"],
   ]) {
     const adapter = new RdfXmlSyntaxAdapter({
       loadImplementation: () => ({ RdfXmlParser: Parser }),

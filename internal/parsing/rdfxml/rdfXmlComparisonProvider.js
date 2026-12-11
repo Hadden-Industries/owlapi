@@ -27,7 +27,6 @@ export function stockComparisonParser(Parser) {
     "onTag",
     "onCloseTag",
     "onTagProperty",
-    "valueToUri",
     "uriToNamedNode",
     "createLiteral",
   ];
@@ -38,10 +37,18 @@ export function stockComparisonParser(Parser) {
     return undefined;
   // The maintained parser introduces valueToUri above Transform. A subclass
   // can re-export the same RDF namespace while providing its own resolver.
-  let stock = Parser.prototype;
-  while (typeof Object.getPrototypeOf(stock)?.valueToUri === "function")
-    stock = Object.getPrototypeOf(stock);
-  const originalResolution = stock.valueToUri;
+  // Inspect the method definitions without invoking a lazy accessor on
+  // a prototype that does not own the instance's private state.
+  let originalResolution;
+  for (
+    let prototype = Parser.prototype;
+    prototype;
+    prototype = Object.getPrototypeOf(prototype)
+  ) {
+    const method = Object.getOwnPropertyDescriptor(prototype, "valueToUri");
+    if (typeof method?.value === "function") originalResolution = method.value;
+  }
+  if (!originalResolution) return undefined;
 
   let first;
   let last;
@@ -127,11 +134,14 @@ export function stockComparisonParser(Parser) {
         resolve === originalResolution &&
         datatype?.resolving &&
         datatype.frame === frame &&
-        datatype.value === value &&
-        frame.baseIRI === (datatype.base ?? "") &&
-        datatype.iri !== undefined
-      )
-        return this.uriToNamedNode(datatype.iri);
+        datatype.value === value
+      ) {
+        const iri =
+          frame.baseIRI === (datatype.base ?? "")
+            ? datatype.iri
+            : resolveIriReference(value, frame.baseIRI);
+        if (iri !== undefined) return this.uriToNamedNode(iri);
+      }
       return resolve.call(this, value, frame);
     }
 
