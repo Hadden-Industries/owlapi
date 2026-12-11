@@ -95,6 +95,41 @@ test.each([
   },
 );
 
+test.each([
+  ["en--US", "en--us"],
+  // Lowercasing the Kelvin sign first would turn a non-ASCII source into a valid tag.
+  ["Ka", "ka"],
+])(
+  "Java RDF/XML folds typed %s while Turtle refuses its source spelling",
+  async (tag, folded) => {
+    const manager = OWLManager.createOWLOntologyManager({
+      behaviorProfileId: "java-owlapi-5.5.1",
+    });
+    const factory = manager.getOWLDataFactory();
+    const ontology = manager.createOntology();
+    const literal = factory.getOWLLiteral(
+      `label@${tag}`,
+      IRI.create("http://www.w3.org/1999/02/22-rdf-syntax-ns#PlainLiteral"),
+    );
+    expect(literal.language).toBe(tag);
+    manager.addAxiom(
+      ontology,
+      factory.getOWLAnnotationAssertionAxiom(
+        factory.getRDFSLabel(),
+        IRI.create("urn:catalog:label"),
+        literal,
+      ),
+    );
+    const target = new StringDocumentTarget();
+    await manager.saveOntology(ontology, OWLDocumentFormats.RDF_XML, target);
+    expect(target.toString()).toContain(`xml:lang="${folded}"`);
+    await expect(
+      manager.saveOntology(ontology, OWLDocumentFormats.TURTLE, target),
+    ).rejects.toMatchObject({ reason: "ONTOLOGY_NOT_REPRESENTABLE" });
+    expect(literal.language).toBe(tag);
+  },
+);
+
 describe.each(["normative-v1", "java-owlapi-5.5.1"])(
   "Turtle storer representability in %s",
   (behaviorProfileId) => {

@@ -219,6 +219,83 @@ test.each(formats)(
   },
 );
 
+const annotatedRuleFixture = async (manager, ambiguous = false) => {
+  const source = await load(
+    manager,
+    `Ontology(
+    Declaration(AnnotationProperty(<${tagIri}>))
+    ${ambiguous ? `Declaration(DataProperty(<${tagIri}>))` : ""}
+    DLSafeRule(Body() Head()))`,
+  );
+  const [base] = source.getAxiomsByType("SWRLRule");
+  manager.removeAxiom(source, base);
+  const factory = manager.getOWLDataFactory();
+  const property = factory.getOWLAnnotationProperty(IRI.create(tagIri));
+  const addRule = (...languages) => {
+    const rule = base.getAnnotatedAxiom(
+      languages.map((language) =>
+        factory.getOWLAnnotation(
+          property,
+          factory.getOWLLiteral(
+            `note@${language}`,
+            IRI.create(RDF_VOCABULARY.langString),
+          ),
+        ),
+      ),
+    );
+    expect(rule.annotations).toHaveLength(languages.length);
+    manager.addAxiom(source, rule);
+  };
+  return { source, addRule };
+};
+
+test.each(formats)(
+  "rejects language folds that merge rule annotations or whole rules before opening $key",
+  async (format) => {
+    for (const separate of [false, true]) {
+      const manager = createManager();
+      const { source, addRule } = await annotatedRuleFixture(manager);
+      if (separate) {
+        addRule("en-GB");
+        addRule("en-gb");
+      } else addRule("en-GB", "en-gb");
+      expect(source.getAxiomsByType("SWRLRule").size).toBe(separate ? 2 : 1);
+      let opened = false;
+      const stream = new StreamDocumentTarget(async (parts) => {
+        opened = true;
+        for await (const part of parts) void part;
+      });
+      const string = new StringDocumentTarget();
+      for (const target of [stream, string])
+        await expect(
+          manager.saveOntology(source, format, target),
+        ).rejects.toMatchObject({
+          code: "ONTOLOGY_STORAGE_FAILED",
+          reason: "ONTOLOGY_NOT_REPRESENTABLE",
+        });
+      expect(opened).toBe(false);
+      expect(string.toString()).toBe("");
+    }
+  },
+);
+
+test.each(formats)(
+  "compares ambiguous rule predicates using the Java RDF language spelling in $key",
+  async (format) => {
+    const manager = createManager();
+    const { source, addRule } = await annotatedRuleFixture(manager, true);
+    addRule("en-GB", "fr");
+    const target = new StringDocumentTarget();
+    await manager.saveOntology(source, format, target);
+    const loaded = await load(createManager(), target.toString(), format);
+    const rules = [...loaded.getAxiomsByType("SWRLRule")];
+    expect(rules).toHaveLength(1);
+    expect(
+      rules[0].annotations.map(({ value }) => value.language).sort(),
+    ).toEqual(["en-gb", "fr"]);
+  },
+);
+
 test.each(formats)(
   "an ambiguous predicate retains a rule annotation when the RDF reader resolves it as annotation in $key",
   async (format) => {

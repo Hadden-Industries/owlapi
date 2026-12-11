@@ -155,6 +155,8 @@ export const createRdfXmlStorer = ({
         map === mapStorageOntologyToRdf
           ? map(original, {
               behaviorProfileId: behaviorProfileDefinition.behaviorProfileId,
+              acceptsMalformedTags:
+                !documentStoragePolicy.validatesRdfLanguageTags,
               complete,
               supportsScopedSwrl: documentStoragePolicy.supportsScopedSwrl,
               maxQuads: configuration?.maxQuads,

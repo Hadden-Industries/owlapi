@@ -268,6 +268,70 @@ test("OWL/XML preflights a repeatedly shared singleton subtree once before the o
   }
 });
 
+test("OWL/XML preflights a shared factory operand array once without retaining root axioms", () => {
+  const manager = new OWLOntologyManager();
+  const factory = manager.getOWLDataFactory();
+  const ontology = manager.createOntology();
+  const classes = Array.from({ length: 12 }, (_, index) =>
+    factory.getOWLClass(IRI.create(`urn:catalog:C${index}`)),
+  );
+  const base = factory.getOWLEquivalentClassesAxiom(classes);
+  const copies = new Set();
+  for (let index = 0; index < 6; index++) {
+    const copy = base.getAnnotatedAxiom([
+      factory.getOWLAnnotation(
+        factory.getRDFSLabel(),
+        factory.getOWLLiteral(`label ${index}`),
+      ),
+    ]);
+    expect(copy.classExpressions).toBe(base.classExpressions);
+    copies.add(copy);
+    manager.addAxiom(ontology, copy);
+  }
+  const snapshot = readOntologySnapshot(ontology);
+  const writer = readOntologyWriterConfiguration(
+    new OWLOntologyWriterConfiguration(),
+  );
+  const members = new Set(classes);
+  const get = WeakMap.prototype.get;
+  const set = WeakMap.prototype.set;
+  const ownKeys = Reflect.ownKeys;
+  let visits = 0,
+    roots = 0,
+    scans = 0;
+  const reads = jest
+    .spyOn(WeakMap.prototype, "get")
+    .mockImplementation(function (key) {
+      if (members.has(key)) visits++;
+      return get.call(this, key);
+    });
+  const writes = jest
+    .spyOn(WeakMap.prototype, "set")
+    .mockImplementation(function (key, value) {
+      if (copies.has(key)) roots++;
+      return set.call(this, key, value);
+    });
+  const keys = jest.spyOn(Reflect, "ownKeys").mockImplementation((object) => {
+    if (object === base.classExpressions) scans++;
+    return ownKeys(object);
+  });
+  try {
+    owlXmlStorer.renderBytes(snapshot, OWLDocumentFormats.OWL_XML, writer, {
+      ...defaultDocumentStoragePolicy,
+      maxOutputBytes: 32,
+    });
+  } finally {
+    keys.mockRestore();
+    writes.mockRestore();
+    reads.mockRestore();
+  }
+  expect({ visits, roots, scans }).toEqual({
+    visits: classes.length,
+    roots: 0,
+    scans: 0,
+  });
+});
+
 test("OWL/XML rechecks both relative heights in emitted order on a deeper shared path", () => {
   const manager = new OWLOntologyManager();
   const factory = manager.getOWLDataFactory();

@@ -88,12 +88,19 @@ export const createRdfStorageOntology = (snapshot) => {
   };
 };
 
-/** The released Java RDF writers fold valid language tags before serialization. */
+/** Java folds RDF tags. Turtle must still reject inadmissible source spellings
+ * even if Unicode case folding could turn them into ASCII language tags. */
 class JavaStorageDataFactory extends RdfDataFactory {
+  constructor(acceptsMalformedTags) {
+    super();
+    this.acceptsMalformedTags = acceptsMalformedTags;
+  }
+
   literal(value, languageOrDatatype) {
     const language =
       typeof languageOrDatatype === "string" &&
-      languageTagKind(languageOrDatatype) !== undefined
+      (this.acceptsMalformedTags ||
+        languageTagKind(languageOrDatatype) !== undefined)
         ? languageOrDatatype.toLowerCase()
         : languageOrDatatype;
     return super.literal(value, language);
@@ -103,12 +110,12 @@ class JavaStorageDataFactory extends RdfDataFactory {
 /** Each save owns its blank-node allocator independently of earlier parsing. */
 export const mapStorageOntologyToRdf = (
   ontology,
-  { behaviorProfileId, ...options } = {},
+  { behaviorProfileId, acceptsMalformedTags = false, ...options } = {},
 ) =>
   new OwlToRdfTranslator({
     dataFactory:
       behaviorProfileId === "java-owlapi-5.5.1"
-        ? new JavaStorageDataFactory()
+        ? new JavaStorageDataFactory(acceptsMalformedTags)
         : new RdfDataFactory(),
   }).translateForStorage(ontology, options);
 
@@ -161,9 +168,14 @@ export async function verifyScopedSwrlRdfStorage(
   importContext,
 ) {
   const predicates = new Set();
+  const needsFold = ({ value }) =>
+    value.language && value.language !== value.language.toLowerCase();
+  let folded = false;
   for (const rule of rules) {
-    for (const annotation of rule.annotations)
+    for (const annotation of rule.annotations) {
       predicates.add(annotation.property.iri.value);
+      folded ||= needsFold(annotation);
+    }
   }
   if (!predicates.size) return;
   const logicalProperties = importContext
@@ -180,12 +192,45 @@ export async function verifyScopedSwrlRdfStorage(
       if (iri !== undefined && rdfLogicalPropertyTypes.has(type))
         logicalProperties.add(iri);
   }
-  if (
-    !hasPotentialLogicalRuleAnnotation(dataset, predicates, logicalProperties)
-  )
-    return;
+  const ambiguous = hasPotentialLogicalRuleAnnotation(
+    dataset,
+    predicates,
+    logicalProperties,
+  );
+  if (!ambiguous && !folded) return;
 
-  const expected = new Set(rules.map((rule) => rule.structuralKey()));
+  // Direct literal annotations are sets both in the model and in RDF. Check
+  // both cardinalities before the ordinary-predicate fast path can return.
+  const dataFactory = new OWLDataFactory({ behaviorProfileId });
+  const expected = new Set();
+  for (const rule of rules) {
+    let candidate = rule;
+    if (folded && rule.annotations.some(needsFold)) {
+      const annotations = rule.annotations.map((annotation) => {
+        if (!needsFold(annotation)) return annotation;
+        const { property, value } = annotation;
+        return dataFactory.getOWLAnnotation(
+          property,
+          dataFactory.getOWLLiteral(value.lexicalForm, value.language),
+        );
+      });
+      candidate = rule
+        .getAxiomWithoutAnnotations()
+        .getAnnotatedAxiom(annotations);
+    }
+    const key = candidate.structuralKey();
+    if (
+      candidate.annotations.length !== rule.annotations.length ||
+      expected.has(key)
+    )
+      throw new OWLOntologyStorageError(
+        "RDF language folding merges scoped SWRL rules or annotations",
+        { reason: "ONTOLOGY_NOT_REPRESENTABLE" },
+      );
+    expected.add(key);
+  }
+  if (!ambiguous) return;
+
   const configuration = new OWLOntologyLoaderConfiguration({
     behaviorProfileId,
     parsingMode: "compatible",
@@ -195,7 +240,6 @@ export async function verifyScopedSwrlRdfStorage(
     remoteImports: false,
     remoteJsonLdContexts: false,
   });
-  const dataFactory = new OWLDataFactory({ behaviorProfileId });
   let reconstructed;
   try {
     const { ontology } = await new RdfToOwlTranslator({
