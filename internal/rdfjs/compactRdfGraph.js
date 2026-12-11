@@ -6,6 +6,14 @@ import {
 } from "./datasetCore.js";
 import { OWL_VOCABULARY } from "./vocabulary.js";
 
+// Complete all fallible datatype and quoted-term checks before allocating a
+// row's first term ID. Reuse the prepared value in the insertion path.
+const checkedCoordinate = (term) => {
+  if (term.termType === "Literal") return literalDatatypeValue(term);
+  if (term.termType === "Quad") return termToId(term);
+  return undefined;
+};
+
 const rowsPerBlock = 65_536;
 const width = 3;
 // Two Uint32 entries per term, capped at 4 MiB for a sealed graph.
@@ -88,7 +96,7 @@ export class CompactRdfGraph {
     return id;
   }
 
-  #termId(term, insert = false) {
+  #termId(term, insert = false, coordinate) {
     const termType = term.termType;
     if (termType === "DefaultGraph") return 0;
     if (termType === "NamedNode") {
@@ -106,7 +114,7 @@ export class CompactRdfGraph {
         : this.#insertTerm(this.#blankNodeIds, value, term);
     }
     if (termType === "Literal") {
-      const datatype = literalDatatypeValue(term);
+      const datatype = coordinate ?? literalDatatypeValue(term);
       let byDatatype = this.#literalIds.get(datatype);
       if (!byDatatype) {
         if (!insert) return undefined;
@@ -131,7 +139,8 @@ export class CompactRdfGraph {
       if (!byTag) tagged.set(tagKey, (byTag = new Map()));
       return this.#insertTerm(byTag, term.value, term);
     }
-    const value = termType === "Quad" ? termToId(term) : term.value;
+    const value =
+      termType === "Quad" ? (coordinate ?? termToId(term)) : term.value;
     let index = this.#termIds.get(termType);
     const known = index?.get(value);
     if (known !== undefined || !insert) return known;
@@ -210,11 +219,15 @@ export class CompactRdfGraph {
   // assigns physical row IDs in first-occurrence order.
   #insert(quad, sourceOrdinal, lastExistential) {
     if (this.#orders) throw new TypeError("The parsed RDF graph is sealed");
-    const s = this.#termId(quad.subject, true);
-    const p = this.#termId(quad.predicate, true);
-    const o = this.#termId(quad.object, true);
-    const graph = quad.graph;
-    const g = this.#termId(graph, true);
+    const { subject, predicate, object, graph } = quad;
+    const subjectKey = checkedCoordinate(subject);
+    const predicateKey = checkedCoordinate(predicate);
+    const objectKey = checkedCoordinate(object);
+    const graphKey = checkedCoordinate(graph);
+    const s = this.#termId(subject, true, subjectKey);
+    const p = this.#termId(predicate, true, predicateKey);
+    const o = this.#termId(object, true, objectKey);
+    const g = this.#termId(graph, true, graphKey);
     let buckets = (this.#buckets ??= new Uint32Array(64));
     let bucket = this.#findBucket(buckets, s, p, o, g);
     if (buckets[bucket]) {

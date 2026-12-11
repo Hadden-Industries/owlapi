@@ -212,6 +212,37 @@ test("separates malformed default graph values inside quoted terms", () => {
   }
 });
 
+test("rejects malformed literal rows before reserving any compact term ranks", () => {
+  const a = data.namedNode("urn:subject:a"),
+    b = data.namedNode("urn:subject:b"),
+    p = data.namedNode("urn:p"),
+    q = data.namedNode("urn:q");
+  const malformed = {
+    termType: "Literal",
+    value: "title",
+    language: "en",
+    datatype: data.blankNode("invalid"),
+  };
+  const good = [
+    data.quad(b, q, data.literal("Edition")),
+    data.quad(a, p, data.literal("Book")),
+  ];
+  for (const invalid of [
+    data.quad(a, p, malformed),
+    data.quad(a, p, data.quad(b, q, malformed)),
+  ]) {
+    const graph = new CompactRdfGraph();
+    expect(() => graph.add(invalid)).toThrow(TypeError);
+    expect(graph.namedNodeId(a.value)).toBeUndefined();
+    expect(graph.namedNodeId(p.value)).toBeUndefined();
+    for (const row of good) graph.add(row);
+    graph.seal();
+    const control = rdfDatasetFactory.dataset(good);
+    expect([...graph]).toEqual([...control]);
+    expect([...graph.match()]).toEqual([...control.match()]);
+  }
+});
+
 test("orders numeric variables separately from numeric named graphs", () => {
   const graphs = [
     data.variable("12"),
