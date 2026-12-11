@@ -94,6 +94,52 @@ describe("N3SyntaxAdapter security and finite resources", () => {
     expect([...dataset][0].object.value).toBe("urn:booké");
   });
 
+  it("reports an earlier raw IRI byte overrun before a later malformed escape", async () => {
+    const text = String.raw`<urn:s> <urn:p> <urn:book\uG000> .`;
+    const bytes = new TextEncoder().encode(text);
+    const afterInvalidDigit = text.indexOf("G") + 1;
+    for (const input of [
+      source(text),
+      new StreamDocumentSource(() => [
+        bytes.subarray(0, afterInvalidDigit),
+        bytes.subarray(afterInvalidDigit),
+      ]),
+      new StreamDocumentSource(() =>
+        Array.from(bytes, (byte) => Uint8Array.of(byte)),
+      ),
+    ]) {
+      await expect(
+        createTurtleSyntaxAdapter().parse(
+          input,
+          configuration({ maxTokenLength: 8 }),
+        ),
+      ).rejects.toMatchObject({
+        code: "RESOURCE_LIMIT_EXCEEDED",
+        resource: "maxTokenLength",
+        limit: 8,
+        tokenType: "IRI",
+      });
+    }
+  });
+
+  it("keeps an earlier malformed IRI escape ahead of a long invalid suffix", async () => {
+    const text = String.raw`<urn:s> <urn:p> <b\uG000-long> .`;
+    const bytes = new TextEncoder().encode(text);
+    for (const input of [
+      source(text),
+      new StreamDocumentSource(() =>
+        Array.from(bytes, (byte) => Uint8Array.of(byte)),
+      ),
+    ]) {
+      await expect(
+        createTurtleSyntaxAdapter().parse(
+          input,
+          configuration({ maxTokenLength: 8 }),
+        ),
+      ).rejects.toMatchObject({ code: "OWL_SYNTAX_ERROR" });
+    }
+  });
+
   it("refuses a line-mode apostrophe opener before another byte pull", async () => {
     const encoder = new TextEncoder();
     const readTail = jest.fn(() => encoder.encode("Catalogue' ."));

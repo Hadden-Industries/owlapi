@@ -319,23 +319,31 @@ const matchEndAt = (pattern, input, index) => {
   return pattern.test(input) ? pattern.lastIndex : index;
 };
 
-/** The end of a definitely malformed spelling, or undefined if viable. */
-const invalidIriEnd = (input, start) => {
-  let offset = start + 1;
+/** Validate only the part of a suspended IRI that arrived since the last scan.
+ * The cursor is relative to the token because suspension drops its prefix. */
+const invalidIriEnd = (input, start, state) => {
+  const pending = (state.iri ??= { checked: 1, remaining: 0, scalar: 0 });
+  let offset = start + pending.checked;
   while (offset < input.length) {
-    offset = matchEndAt(RAW_IRI_SPAN, input, offset);
-    if (offset >= input.length || input[offset] === ">") return undefined;
-    if (input.charCodeAt(offset) !== BACKSLASH) return offset + 1;
-    const escape = input[++offset];
-    if (escape === undefined) return undefined;
-    if (escape !== "u" && escape !== "U") return offset + 1;
-    const end = ++offset + (escape === "u" ? 4 : 8);
-    let scalar = 0;
-    for (; offset < end; offset++) {
-      if (offset === input.length) return undefined;
-      if (!isHexDigit(input.charCodeAt(offset))) return offset + 1;
-      scalar = scalar * 16 + Number.parseInt(input[offset], 16);
+    if (pending.remaining === 0) {
+      offset = matchEndAt(RAW_IRI_SPAN, input, offset);
+      if (offset === input.length || input[offset] === ">") break;
+      if (input.charCodeAt(offset) !== BACKSLASH) return offset + 1;
+      const escape = input[offset + 1];
+      if (escape === undefined) break;
+      if (escape !== "u" && escape !== "U") return offset + 2;
+      pending.remaining = escape === "u" ? 4 : 8;
+      pending.scalar = 0;
+      offset += 2;
     }
+    while (pending.remaining && offset < input.length) {
+      if (!isHexDigit(input.charCodeAt(offset))) return offset + 1;
+      pending.scalar =
+        pending.scalar * 16 + Number.parseInt(input[offset++], 16);
+      pending.remaining--;
+    }
+    if (pending.remaining) break;
+    const { scalar } = pending;
     if (
       scalar > 0x10ffff ||
       (scalar >= 0xd800 && scalar <= 0xdfff) ||
@@ -343,6 +351,7 @@ const invalidIriEnd = (input, start) => {
     )
       return offset;
   }
+  pending.checked = offset - start;
   return undefined;
 };
 
@@ -384,6 +393,7 @@ export class TurtleLexer {
       previousMarker: undefined,
       previousToken: undefined,
       literalClosing: 0,
+      iri: undefined,
       inComment: false,
       pendingUnits: 0,
       pendingBytes: 0,
@@ -509,6 +519,7 @@ export class TurtleLexer {
       let value = "";
       let prefix = "";
       let match = null;
+      let invalid;
       let matchLength = 0;
       let finalLineLength = 0;
       let tripleQuoted = false;
@@ -526,15 +537,14 @@ export class TurtleLexer {
           typeMarker = true;
           break;
         case "<":
-          ({ type, value, matchLength, match } = this.#angle(
+          ({ type, value, matchLength, match, invalid } = this.#angle(
             input,
             position,
             finished,
             state.previousMarker === "^^" ? "typeIRI" : "IRI",
             state,
           ));
-          if (type === null)
-            return fail(position, invalidIriEnd(input, position));
+          if (type === null) return fail(position, invalid);
           lengthChecked = match !== null;
           break;
         case ">":
@@ -791,15 +801,14 @@ export class TurtleLexer {
         )
           continue;
         if (next === 0x3c) {
-          ({ type, value, matchLength, match } = this.#angle(
+          ({ type, value, matchLength, match, invalid } = this.#angle(
             input,
             position,
             finished,
             "typeIRI",
             state,
           ));
-          if (type === null)
-            return fail(position, invalidIriEnd(input, position));
+          if (type === null) return fail(position, invalid);
           lengthChecked = match !== null;
         } else inconclusive = true;
       }
@@ -904,6 +913,7 @@ export class TurtleLexer {
         };
       }
       state.previousToken = token;
+      state.iri = undefined;
       state.pendingUnits = state.pendingBytes = 0;
       // The string of a version declaration cannot take a language tag, so a
       // following "@" word is a keyword.
@@ -943,8 +953,6 @@ export class TurtleLexer {
   /** Refuse prefixes whose first spelling cannot become an RDF token. */
   #impossiblePrefix(input, start) {
     const first = input[start];
-    if (first === "<" && input[start + 1] !== "<")
-      return invalidIriEnd(input, start);
     if ("$%!\x60\\?=&*/".includes(first)) return start + 1;
     if (!this.#lineMode) {
       const colon = prefixEnd(input, start);
@@ -1044,6 +1052,17 @@ export class TurtleLexer {
         matchLength: 0,
         match,
       };
+    // The broad escaped-IRI pattern can include a malformed Unicode escape.
+    // A later suffix must not exhaust the budget ahead of that earlier error.
+    if (input[position + 1] !== "<") {
+      const invalid = invalidIriEnd(input, position, state);
+      if (invalid !== undefined) {
+        this.#checkLength(input, position, invalid - 1, iriType, state);
+        return { type: null, invalid };
+      }
+      if (position + state.iri.checked === input.length)
+        return { type: "", value: "", matchLength: 0, match: null };
+    }
     match = this.#matchToken(PATTERNS.iri, input, position, iriType, state);
     if (match) {
       const value = unescape(match[1], STRING_ESCAPES);

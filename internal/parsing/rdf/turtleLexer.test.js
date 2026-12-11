@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
-import { describe, expect, test } from "@jest/globals";
+import { describe, expect, jest, test } from "@jest/globals";
 import { Lexer as N3Lexer } from "n3";
 import { chunksOf } from "./streamPrimitives.js";
 import { TurtleLexer } from "./turtleLexer.js";
@@ -64,6 +64,28 @@ const tokenize = (lexer, text, chunkSize) =>
     // N3.js reports no token at all for an empty stream.
     setTimeout(() => resolve(tokens), 0);
   });
+
+test.each([40, 80])(
+  "resumes validation of %i split IRI escapes",
+  async (count) => {
+    const text = "<urn:" + String.raw`\u00E9`.repeat(count) + ">";
+    const parse = jest.spyOn(Number, "parseInt");
+    let tokens;
+    let digits;
+    try {
+      tokens = await tokenize(new TurtleLexer(), text, 1);
+      digits = parse.mock.calls.filter(([, radix]) => radix === 16).length;
+    } finally {
+      parse.mockRestore();
+    }
+    expect(tokens[0]).toMatchObject({
+      type: "IRI",
+      value: "urn:" + "é".repeat(count),
+    });
+    // One streamed validation and one final decode per four-digit escape.
+    expect(digits).toBeLessThanOrEqual(8 * count);
+  },
+);
 
 /** The inputs whose token streams differ from N3.js's, at the given chunk sizes. */
 const differences = async (sources, lineMode, chunkSizes) => {
