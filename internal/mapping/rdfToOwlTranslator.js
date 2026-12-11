@@ -3771,7 +3771,14 @@ class RdfGraphInterpreter {
       if (yielded) await yielded;
       if (this.#isConsumed(currentQuad)) continue;
       const predicate = currentQuad.predicate.value;
-      const selectedCategory = this.#preservedAxiomCategory(currentQuad);
+      // An anonymous inverse superproperty fixes the role of this axiom
+      // independently of the named property's document-wide range winner.
+      const selectedCategory =
+        predicate === RDFS_VOCABULARY.subPropertyOf &&
+        currentQuad.object.termType === "BlankNode" &&
+        this.#hasJavaLogicalPair(currentQuad.subject)
+          ? "object"
+          : this.#preservedAxiomCategory(currentQuad);
       let axiom;
       let groups =
         this.#javaAssertionObjectPropertyIris &&
@@ -4069,7 +4076,14 @@ class RdfGraphInterpreter {
           );
         } else if (
           dataProperty &&
-          this.#isKnownClassExpressionTerm(currentQuad.object)
+          (this.#isKnownClassExpressionTerm(currentQuad.object) ||
+            (this.#hasJavaLogicalPair(currentQuad.subject) &&
+              SUBJECT_TERM_TYPES.has(currentQuad.object.termType) &&
+              !this.#isDataRangeTerm(currentQuad.object) &&
+              this.#categoryForRange(
+                currentQuad.object,
+                this.#propertyEvidenceIndex(),
+              ) === "object"))
         ) {
           const details = {
             property: currentQuad.subject.value,
@@ -4118,7 +4132,8 @@ class RdfGraphInterpreter {
       } else if (
         predicate === OWL_VOCABULARY.inverseOf &&
         currentQuad.subject.termType === "NamedNode" &&
-        this.#isObjectPropertyTerm(currentQuad.subject)
+        (this.#isObjectPropertyTerm(currentQuad.subject) ||
+          this.#hasJavaLogicalPair(currentQuad.subject))
       ) {
         // Java processes inverse-property axioms after its annotation pass.
         if (
@@ -4324,13 +4339,17 @@ class RdfGraphInterpreter {
         this.#reificationNodes.has(this.#termIndexKey(currentQuad.subject))
       )
         continue;
-      const selectedCategory = this.#preservedUniqueCategory(
-        [currentQuad.predicate],
-        currentQuad.object.termType === "Literal"
-          ? ["annotation", "data"]
-          : ["annotation", "object"],
-        true,
-      );
+      const selectedCategory = this.#hasJavaLogicalPair(currentQuad.predicate)
+        ? currentQuad.object.termType === "Literal"
+          ? "data"
+          : "object"
+        : this.#preservedUniqueCategory(
+            [currentQuad.predicate],
+            currentQuad.object.termType === "Literal"
+              ? ["annotation", "data"]
+              : ["annotation", "object"],
+            true,
+          );
       const builtInAssertion = [
         RDF_VOCABULARY.type,
         OWL_VOCABULARY.sameAs,
@@ -5667,6 +5686,10 @@ class RdfGraphInterpreter {
   async #objectPropertyExpression(term, depth) {
     this.#checkExpressionDepth(depth);
     if (term.termType === "NamedNode") {
+      if (this.#hasJavaLogicalPair(term))
+        return this.#dataFactory.getOWLObjectProperty(
+          this.#iri.create(term.value),
+        );
       const conflictingCategories = this.#propertyCategories(term.value).filter(
         (category) => category !== "object",
       );
@@ -5737,6 +5760,10 @@ class RdfGraphInterpreter {
       term,
       "OWL data property expressions require an IRI",
     );
+    if (this.#hasJavaLogicalPair(named))
+      return this.#dataFactory.getOWLDataProperty(
+        this.#iri.create(named.value),
+      );
     const conflictingCategories = this.#propertyCategories(named.value).filter(
       (category) => category !== "data",
     );
@@ -6424,6 +6451,22 @@ class RdfGraphInterpreter {
     return this.#classExpression(term, 0);
   }
 
+  // A Java compatible load retains both authored logical roles for
+  // unambiguous uses. Never add the losing role back to the global sets.
+  // rdf:type has its own occurrence-sensitive dispatch.
+  #hasJavaLogicalPair(term) {
+    if (
+      !this.#javaPunnedPropertyRoles ||
+      term.termType !== "NamedNode" ||
+      term.value === RDF_VOCABULARY.type
+    )
+      return false;
+    const roles = this.#javaPunnedPropertyRoles.get(term.value);
+    return (
+      roles !== undefined && roles.includes("object") && roles.includes("data")
+    );
+  }
+
   #hasJavaSubPropertyConflict({ subject, object }) {
     if (subject.termType !== "NamedNode" || object.termType !== "NamedNode")
       return false;
@@ -6684,10 +6727,11 @@ class RdfGraphInterpreter {
   // Inspect only referenced blank ranges. The evidence index caches this
   // authored shape once, including a negative result for a shared range.
   #typedRestrictionRange(range) {
-    const properties = this.#outgoing(range, OWL_VOCABULARY.onProperty);
+    const singular = this.#outgoing(range, OWL_VOCABULARY.onProperty);
+    const plural = this.#outgoing(range, OWL_VOCABULARY.onProperties);
     if (
-      properties.length !== 1 ||
-      !SUBJECT_TERM_TYPES.has(properties[0].object.termType)
+      singular.length + plural.length !== 1 ||
+      !SUBJECT_TERM_TYPES.has((singular[0] ?? plural[0]).object.termType)
     )
       return false;
     return this.#outgoing(range, RDF_VOCABULARY.type).some(({ object }) => {
