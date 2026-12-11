@@ -112,6 +112,30 @@ test.each([
     }
     await expect(read(unsigned(4), java)).resolves.toEqual(document);
     await expect(read(unsigned(0), "normative-v1")).resolves.toEqual(document);
+
+    // Keep the remaining directory in this chunk. Java lookahead consumes
+    // four bytes, but a first-entry reader has no reason to copy the tail.
+    const all = unsigned(zip.length - end);
+    const tailBytes = zip.length - end - 4;
+    const copies = jest.spyOn(Buffer, "concat");
+    try {
+      const loaded = await readDecodedDocumentBytes(Readable.from([all]), {
+        documentIRI: { value: "https://example.test/ontology.zip" },
+        config: new OWLOntologyLoaderConfiguration({ behaviorProfileId: java }),
+      });
+      expect(loaded).toEqual(document);
+      expect(
+        copies.mock.calls.some(([parts]) =>
+          parts.some(
+            (part) =>
+              part.length === tailBytes &&
+              part.equals(all.subarray(-tailBytes)),
+          ),
+        ),
+      ).toBe(false);
+    } finally {
+      copies.mockRestore();
+    }
   },
 );
 
