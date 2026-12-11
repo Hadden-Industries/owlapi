@@ -39,6 +39,195 @@ const expectAxiomCount = (ontology, kind, size = 1) =>
   expect(ontology.getAxiomsByType(kind)).toHaveProperty("size", size);
 
 describe("RdfToOwlTranslator axiom reconstruction", () => {
+  const loadProperties = async (behaviorProfileId, body) => {
+    const manager = OWLManager.createOWLOntologyManager({ behaviorProfileId });
+    const result = await manager.loadOntologyGraphFromOntologyDocument(
+      new StringDocumentSource(
+        `
+        @prefix : <${EX}> .
+        @prefix rdf: <${RDF}> .
+        @prefix rdfs: <${RDFS}> .
+        @prefix owl: <${OWL}> .
+        :root a owl:Ontology .
+        ${body}
+      `,
+        { format: "turtle" },
+      ),
+      { parsingMode: "compatible" },
+    );
+    return {
+      factory: manager.getOWLDataFactory(),
+      ontology: result.ontology,
+      resolution: result.documents[0].context.diagnostics.find(
+        (d) =>
+          d.iri === EX + "p" &&
+          d.code.startsWith("RDF_PROPERTY_CATEGORY_PUNNING"),
+      ),
+    };
+  };
+
+  it.each(["normative-v1", "java-owlapi-5.5.1"])(
+    "%s resolves conflicting anonymous class and literal ranges as a set",
+    async (profile) => {
+      const oneOf = "[ a owl:Class; owl:oneOf (:a :b) ]";
+      for (const ranges of [
+        oneOf + ", rdfs:Literal",
+        "rdfs:Literal, " + oneOf,
+      ]) {
+        const { factory, ontology, resolution } = await loadProperties(
+          profile,
+          `
+          :p a owl:DatatypeProperty, owl:ObjectProperty; rdfs:range ${ranges} .
+          :s :p "Title" .
+        `,
+        );
+        expect(resolution).toMatchObject({
+          resolvedCategory: "data",
+          evidence: "range",
+        });
+        const iri = IRI.create(EX + "p");
+        const data = factory.getOWLDataProperty(iri);
+        const object = factory.getOWLObjectProperty(iri);
+        const individual = (name) =>
+          factory.getOWLNamedIndividual(IRI.create(EX + name));
+        const expected = [
+          factory.getOWLDeclarationAxiom(data),
+          factory.getOWLDeclarationAxiom(object),
+          factory.getOWLDataPropertyRangeAxiom(
+            data,
+            factory.getOWLDatatype(IRI.create(RDFS + "Literal")),
+          ),
+          factory.getOWLObjectPropertyRangeAxiom(
+            object,
+            factory.getOWLObjectOneOf([individual("a"), individual("b")]),
+          ),
+          factory.getOWLDataPropertyAssertionAxiom(
+            data,
+            individual("s"),
+            factory.getOWLLiteral("Title"),
+          ),
+        ];
+        expect(ontology.getAxiomCount()).toBe(expected.length);
+        for (const axiom of expected)
+          expect(ontology.containsAxiom(axiom)).toBe(true);
+      }
+    },
+  );
+
+  it.each(["normative-v1", "java-owlapi-5.5.1"])(
+    "%s carries only object evidence through anonymous inverse properties",
+    async (profile) => {
+      for (const [otherRole, supers, evidence] of [
+        ["AnnotationProperty", "rdfs:label .", "precedence"],
+        [
+          "DatatypeProperty",
+          ":d, :o . :d a owl:DatatypeProperty . :o a owl:ObjectProperty .",
+          "inferred",
+        ],
+        [
+          "DatatypeProperty",
+          ":d . :d a owl:DatatypeProperty; rdfs:subPropertyOf :o . :o a owl:ObjectProperty .",
+          "inferred",
+        ],
+      ]) {
+        const { factory, ontology, resolution } = await loadProperties(
+          profile,
+          `
+          :p a owl:ObjectProperty, owl:${otherRole}; rdfs:subPropertyOf _:inv .
+          _:inv owl:inverseOf :other; rdfs:subPropertyOf ${supers}
+        `,
+        );
+        expect(resolution).toMatchObject({
+          resolvedCategory: "object",
+          evidence,
+        });
+        const property = (name) =>
+          factory.getOWLObjectProperty(IRI.create(EX + name));
+        expect(
+          ontology.containsAxiom(
+            factory.getOWLSubObjectPropertyOfAxiom(
+              property("p"),
+              factory.getOWLObjectInverseOf(property("other")),
+            ),
+          ),
+        ).toBe(true);
+      }
+    },
+  );
+
+  it.each([
+    [
+      ":q, :d . :q rdfs:subPropertyOf :o . :o a owl:ObjectProperty . :d a owl:DatatypeProperty .",
+      "data",
+    ],
+    [
+      ":o, :d . :d a owl:DatatypeProperty . :o a owl:ObjectProperty .",
+      "object",
+    ],
+  ])(
+    "retains nearest named evidence and resolves equal distances in outgoing order (%#)",
+    async (supers, resolvedCategory) => {
+      const { resolution } = await loadProperties(
+        "normative-v1",
+        `
+      :p a owl:ObjectProperty, owl:DatatypeProperty; rdfs:subPropertyOf ${supers}
+    `,
+      );
+      expect(resolution).toMatchObject({
+        resolvedCategory,
+        evidence: "inferred",
+      });
+    },
+  );
+
+  it.each(["p", "q"])(
+    "retains Java object domains with a self restriction on :%s",
+    async (name) => {
+      const { factory, ontology } = await loadProperties(
+        "java-owlapi-5.5.1",
+        `
+      :p a rdf:Property; rdfs:domain :C; rdfs:range [
+        a owl:Restriction; owl:onProperty :${name}; owl:hasSelf true
+      ] .
+    `,
+      );
+      const property = (value) =>
+        factory.getOWLObjectProperty(IRI.create(EX + value));
+      const domain = factory.getOWLClass(IRI.create(EX + "C"));
+      expect(ontology.getAxiomCount()).toBe(2);
+      expect(
+        ontology.containsAxiom(
+          factory.getOWLObjectPropertyDomainAxiom(property("p"), domain),
+        ),
+      ).toBe(true);
+      expect(
+        ontology.containsAxiom(
+          factory.getOWLObjectPropertyRangeAxiom(
+            property("p"),
+            factory.getOWLObjectHasSelf(property(name)),
+          ),
+        ),
+      ).toBe(true);
+    },
+  );
+
+  it("keeps the Java profile's domain fallback when a blank range supplies no role", async () => {
+    const { factory, ontology } = await loadProperties(
+      "java-owlapi-5.5.1",
+      `
+      :p a rdf:Property; rdfs:domain :C; rdfs:range [ owl:onProperty :p ] .
+    `,
+    );
+    expect(
+      ontology.containsAxiom(
+        factory.getOWLAnnotationPropertyDomainAxiom(
+          factory.getOWLAnnotationProperty(IRI.create(EX + "p")),
+          IRI.create(EX + "C"),
+        ),
+      ),
+    ).toBe(true);
+  });
+
   it("uses an anonymous class range to type a generic RDF property", async () => {
     const manager = OWLManager.createOWLOntologyManager();
     const ontology = await manager.loadOntologyFromOntologyDocument(

@@ -1994,12 +1994,13 @@ class RdfGraphInterpreter {
     if (genericProperties?.size) {
       const evidence = this.#propertyEvidenceIndex();
       for (const iri of genericProperties) {
+        this.#execution.checkEach();
         const role = evidence.NamedNode.get(iri);
         if (
           this.#objectPropertyIris.has(iri) ||
           this.#dataPropertyIris.has(iri) ||
           this.#annotationPropertyIris.has(iri) ||
-          role?.ranges.length ||
+          this.#categoryFromRanges(iri, evidence) ||
           role?.objectOnlyCharacteristic
         ) {
           genericProperties.delete(iri);
@@ -4414,6 +4415,7 @@ class RdfGraphInterpreter {
     const declaredCategories = new Map();
     for (const [name, values] of categorySets) {
       for (const iri of values) {
+        this.#execution.checkEach();
         const existing = declaredCategories.get(iri);
         if (existing) {
           existing.push(name);
@@ -4423,7 +4425,11 @@ class RdfGraphInterpreter {
       }
     }
 
+    // Inference depends on the original declarations of this interpreter,
+    // never on the winners already selected in this pass.
+    const inferredByRoles = new Map();
     for (const [iri, categories] of declaredCategories) {
+      this.#execution.checkEach();
       if (categories.length < 2) {
         continue;
       }
@@ -4444,7 +4450,12 @@ class RdfGraphInterpreter {
       }
       const evidenced = annotationForDataProperty
         ? { category: "annotation", evidence: "precedence" }
-        : this.#categoryFromEvidence(iri, categories, declaredCategories);
+        : this.#categoryFromEvidence(
+            iri,
+            categories,
+            declaredCategories,
+            inferredByRoles,
+          );
       const resolvedCategory =
         evidenced?.category ??
         precedence.find((name) => categories.includes(name));
@@ -6400,54 +6411,78 @@ class RdfGraphInterpreter {
   // Evidence about one punned IRI, gathered from the document in a single pass.
   // Returns undefined when the ontology says nothing, leaving the caller to fall
   // back to the fixed precedence.
-  #categoryFromEvidence(iri, categories, declaredCategories) {
+  #categoryFromEvidence(iri, categories, declaredCategories, inferredByRoles) {
     const permitted = new Set(categories);
     const index = this.#propertyEvidenceIndex();
     const evidence = index.NamedNode.get(iri);
 
     // 1. `rdfs:range` decides, and outranks a characteristic that disagrees.
-    for (const range of evidence?.ranges ?? []) {
-      this.#execution.checkEach();
-      const category = this.#categoryForRange(range, index);
-      if (category && permitted.has(category)) {
-        return { category, evidence: "range" };
-      }
-    }
+    const range = this.#categoryFromRanges(iri, index, permitted);
+    if (range) return { category: range, evidence: "range" };
 
     // 2. A characteristic that exists only for object properties.
     if (evidence?.objectOnlyCharacteristic && permitted.has("object")) {
       return { category: "object", evidence: "characteristic" };
     }
 
-    // 3. Bounded propagation to a property declared in exactly one category.
-    //    Breadth-first over two relations with a visited set, so a cyclic
-    //    hierarchy terminates and no entailment closure is attempted.
-    const visited = { NamedNode: new Set([iri]), BlankNode: new Set() };
+    // 3. Share a nearest-declaration search for each of the four possible
+    //    sets of two or more permitted roles, including negative results.
+    if (!evidence?.related.length) return undefined;
+    const key = categories.join("|");
+    let nearest = inferredByRoles.get(key);
+    if (!nearest) {
+      nearest = this.#nearestDeclarations(index, declaredCategories, permitted);
+      inferredByRoles.set(key, nearest);
+    }
+    const category = nearest.get(evidence)?.category;
+    return category ? { category, evidence: "inferred" } : undefined;
+  }
+
+  // Traverse subproperty and equivalence edges from all permitted singleton
+  // declarations. A path through an inverse can only lead to an object role.
+  // Keep the distance to that role separately: a closer annotation declaration
+  // on a named neighbor cannot mask an object declaration beyond it.
+  #nearestDeclarations(index, declaredCategories, permitted) {
+    const nearest = new Map();
+    const objects = new Map();
     const pending = [];
-    const enqueue = (related) => {
-      for (const term of related ?? []) {
-        this.#execution.checkEach();
-        const seen = visited[term.termType];
-        if (seen.has(term.value)) continue;
-        seen.add(term.value);
-        pending.push(term);
-      }
+    const enqueue = (seen, entry, distance, category) => {
+      if (seen.has(entry)) return;
+      const state = { entry, distance, category, objectOnly: seen === objects };
+      seen.set(entry, state);
+      pending.push(state);
     };
-    enqueue(evidence?.related);
+    for (const [iri, roles] of declaredCategories) {
+      this.#execution.checkEach();
+      if (roles.length !== 1 || !permitted.has(roles[0])) continue;
+      const entry = index.NamedNode.get(iri);
+      if (!entry?.related.length) continue;
+      enqueue(nearest, entry, 0, roles[0]);
+      if (roles[0] === "object") enqueue(objects, entry, 0, "object");
+    }
     for (let cursor = 0; cursor < pending.length; cursor++) {
       this.#execution.checkEach();
-      const { termType, value } = pending[cursor];
-      // Only a named property can supply a declaration. Blank expressions
-      // connect two relations without aliasing a named IRI of the same value.
-      const declared =
-        termType === "NamedNode" ? declaredCategories.get(value) : undefined;
-      if (declared?.length === 1 && permitted.has(declared[0])) {
-        return { category: declared[0], evidence: "inferred" };
+      const state = pending[cursor];
+      const { entry, distance, objectOnly } = state;
+      for (const neighbor of entry.related) {
+        this.#execution.checkEach();
+        if (objectOnly) {
+          enqueue(objects, neighbor, distance + 1, "object");
+          if (entry.blank && !neighbor.blank)
+            enqueue(nearest, neighbor, distance + 1);
+        } else {
+          // The previous layer is complete. Resolve equal distances in the
+          // original outgoing order, independent of declaration seed order.
+          if (!state.category) {
+            const previous = (neighbor.blank ? objects : nearest).get(neighbor);
+            if (previous?.distance === distance - 1)
+              state.category = previous.category;
+          }
+          if (!neighbor.blank) enqueue(nearest, neighbor, distance + 1);
+        }
       }
-      enqueue(index[termType].get(value)?.related);
     }
-
-    return undefined;
+    return nearest;
   }
 
   // A range names a datatype when it is declared one, sits in the XML Schema
@@ -6459,7 +6494,13 @@ class RdfGraphInterpreter {
   #categoryForRange(range, index) {
     if (range.termType === "BlankNode") {
       const data = this.#isDataRangeTerm(range);
-      const object = this.#isKnownClassExpressionTerm(range);
+      // Java can defer reading a restriction (notably owl:hasSelf) until
+      // its owning range axiom requests it. Recognize the typed property
+      // slot now and leave expression validation and consumption to that owner.
+      const evidence = index.BlankNode.get(range.value);
+      const object =
+        this.#isKnownClassExpressionTerm(range) ||
+        evidence?.restriction === true;
       if (data === object) return undefined;
       return data ? "data" : "object";
     }
@@ -6477,16 +6518,36 @@ class RdfGraphInterpreter {
   // Ranges are a set, not a sequence: several corpus properties declare both a
   // literal and a class range, and taking whichever arrived first would make the
   // answer depend on how the document was serialised. A literal range can only
-  // belong to a data property, so its presence decides; otherwise any range at
-  // all implies an object property. No range means no evidence.
-  #categoryFromRanges(iri, index) {
-    const categories = (index.NamedNode.get(iri)?.ranges ?? []).map((range) =>
-      this.#categoryForRange(range, index),
-    );
-    if (categories.includes("data")) {
-      return "data";
+  // belong to a data property. A blank range with no known role offers no
+  // evidence. Only consider roles available for the property being resolved.
+  #categoryFromRanges(iri, index, permitted) {
+    let result;
+    for (const range of index.NamedNode.get(iri)?.ranges ?? []) {
+      this.#execution.checkEach();
+      const category = this.#categoryForRange(range, index);
+      if (!category || (permitted && !permitted.has(category))) continue;
+      if (category === "data") return category;
+      result = category;
     }
-    return categories.includes("object") ? "object" : undefined;
+    return result;
+  }
+
+  // Inspect only referenced blank ranges. The evidence index caches this
+  // authored shape once, including a negative result for a shared range.
+  #typedRestrictionRange(range) {
+    const properties = this.#outgoing(range, OWL_VOCABULARY.onProperty);
+    if (
+      properties.length !== 1 ||
+      !SUBJECT_TERM_TYPES.has(properties[0].object.termType)
+    )
+      return false;
+    return this.#outgoing(range, RDF_VOCABULARY.type).some(({ object }) => {
+      this.#execution.checkEach();
+      return (
+        object.termType === "NamedNode" &&
+        object.value === OWL_VOCABULARY.Restriction
+      );
+    });
   }
 
   #propertyEvidenceIndex() {
@@ -6499,6 +6560,7 @@ class RdfGraphInterpreter {
       let entry = entries.get(value);
       if (!entry) {
         entry = {
+          blank: termType === "BlankNode",
           isClass: false,
           isDatatype: false,
           objectOnlyCharacteristic: false,
@@ -6534,14 +6596,23 @@ class RdfGraphInterpreter {
           if (
             subject.termType === "NamedNode" &&
             SUBJECT_TERM_TYPES.has(object.termType)
-          )
+          ) {
             entryFor(subject).ranges.push(object);
+            if (
+              recoversRestrictionProperties &&
+              object.termType === "BlankNode"
+            )
+              entryFor(object).restriction ??=
+                this.#typedRestrictionRange(object);
+          }
           break;
         case RDFS_VOCABULARY.subPropertyOf:
         case OWL_VOCABULARY.equivalentProperty:
           if (SUBJECT_TERM_TYPES.has(object.termType)) {
-            entryFor(subject).related.push(object);
-            entryFor(object).related.push(subject);
+            const left = entryFor(subject);
+            const right = entryFor(object);
+            left.related.push(right);
+            right.related.push(left);
           }
           break;
         case RDF_VOCABULARY.type:

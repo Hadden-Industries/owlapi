@@ -21,6 +21,51 @@ const datasetOf = (...quads) => rdfDatasetFactory.dataset(quads.flat());
 const declaration = (subject, type) => q(subject, nn(`${RDF}type`), nn(type));
 const configuration = (values) => new OWLOntologyLoaderConfiguration(values);
 
+test.each([false, true])(
+  "shared inverse property evidence takes linear checked work (seeded: %s)",
+  async (seeded) => {
+    const work = async (size) => {
+      const inverse = bn("inverse");
+      const graph = datasetOf(
+        q(inverse, nn(OWL + "inverseOf"), nn(EX + "other")),
+        ...(seeded
+          ? [
+              declaration(nn(EX + "bound"), OWL + "ObjectProperty"),
+              q(inverse, nn(RDFS + "subPropertyOf"), nn(EX + "bound")),
+            ]
+          : []),
+        Array.from({ length: size }, (_, i) => {
+          const p = nn(EX + "p" + i);
+          return [
+            declaration(p, OWL + "ObjectProperty"),
+            declaration(p, OWL + "AnnotationProperty"),
+            q(p, nn(RDFS + "subPropertyOf"), inverse),
+          ];
+        }).flat(),
+      );
+      let checks = 0;
+      const signal = new AbortController().signal;
+      Object.defineProperty(signal, "aborted", {
+        get() {
+          checks += 1;
+          return false;
+        },
+      });
+      const { ontology } = await new RdfToOwlTranslator().translate(graph, {
+        configuration: configuration({ parsingMode: "compatible", signal }),
+      });
+      expect(
+        ontology.getAxiomsByType(OWLObjectKind.SUB_OBJECT_PROPERTY_AXIOM),
+      ).toHaveProperty("size", size + Number(seeded));
+      return checks;
+    };
+    const small = await work(32);
+    const large = await work(128);
+    expect(small).toBeGreaterThan(32);
+    expect(large).toBeLessThan(5 * small);
+  },
+);
+
 test.each([2, 4, 8])(
   "transfers a %i-layer datatype diamond with direct evidence only",
   async (layers) => {
