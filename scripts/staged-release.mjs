@@ -72,7 +72,7 @@ import {
 import {
   assertPrivateStageInventory,
   assertStageAuthority,
-  stageRightsInputs,
+  readReviewedStageInputs,
 } from "./release-stage-authorization.mjs";
 import {
   PACKAGE_FILE_STEM,
@@ -1212,17 +1212,9 @@ async function preflight(client, env, checkpoint, intent, manifest) {
     coordinate: PACKAGE_NAME + "@" + PACKAGE_VERSION,
     lastWriterAt,
   });
-  const reviewed = {};
-  for (const path of stageRightsInputs) {
-    const bytes = readFileSync(new URL("../" + path, import.meta.url));
-    const { review, reviewStatus } = json(bytes);
-    assert.equal(
-      review?.status ?? reviewStatus,
-      "REVIEWED",
-      path + " requires human review",
-    );
-    reviewed[path] = hash(bytes);
-  }
+  const reviewed = readReviewedStageInputs((path) =>
+    readFileSync(new URL("../" + path, import.meta.url)),
+  );
   assertStageAuthority({
     policy: json(
       readFileSync(

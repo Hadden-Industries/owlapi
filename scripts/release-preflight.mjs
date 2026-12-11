@@ -11,6 +11,7 @@ import {
   selectAuthorizedSigner,
 } from "./release-signers.mjs";
 import { parseSshVerification } from "./verify-release-tag.mjs";
+import { readReviewedStageInputs } from "./release-stage-authorization.mjs";
 
 const repositoryRoot = fileURLToPath(new URL("../", import.meta.url));
 
@@ -259,17 +260,7 @@ const main = () => {
     registry: readJson("docs/provenance/release-signers.json"),
   });
   if (!qualificationOnly) {
-    for (const path of [
-      "docs/provenance/scoped-package-name-review.json",
-      "docs/provenance/rights-inventory.json",
-      "docs/provenance/third-party-material.json",
-    ]) {
-      if (readJson(path).review.status !== "REVIEWED") {
-        throw new Error(
-          `Publication still requires the human fact review in ${path}.`,
-        );
-      }
-    }
+    readReviewedStageInputs((path) => readFileSync(join(repositoryRoot, path)));
   }
   const checkoutHead = runGit(["rev-parse", "HEAD"]).stdout.trim();
   const remoteMain = runGit([

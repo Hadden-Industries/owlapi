@@ -7,8 +7,29 @@ import {
   realpathSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
-import { isStrictDescendantPath } from "./release-file-utils.mjs";
+import { join } from "node:path";
+
+function patchFilePath(root, path, createDirectories = false) {
+  const parts = path.split("/");
+  const file = parts.pop();
+  let directory = root;
+  for (const part of parts) {
+    directory = join(directory, part);
+    if (createDirectories) {
+      try {
+        mkdirSync(directory);
+      } catch (error) {
+        if (error.code !== "EEXIST") throw error;
+      }
+    }
+    assert.ok(
+      lstatSync(directory).isDirectory() &&
+        realpathSync(directory) === directory,
+      "Producer patch directory must be canonical under patches/",
+    );
+  }
+  return join(directory, file);
+}
 
 /** Match project-local patch paths to their independent lockfile digests. */
 export function readReleaseSourcePatches(manifest, lock, producer) {
@@ -36,7 +57,9 @@ export function readReleaseSourcePatches(manifest, lock, producer) {
       [...paths].every(
         (path) =>
           typeof path === "string" &&
-          !/[\\:]/u.test(path) &&
+          path.startsWith("patches/") &&
+          path.endsWith(".patch") &&
+          !/[\\:<>|"*?\p{Cc}]/u.test(path) &&
           path.split("/").every((part) => part && !/[. ]$/u.test(part)),
       ),
     "Invalid producer patch path",
@@ -64,32 +87,26 @@ export function writeReleaseSourcePatches(subject, readPatch) {
     readJson("package-lock.json"),
     true,
   );
+  const root = realpathSync(subject);
   for (const [path, integrity] of patches) {
-    const target = join(subject, path);
-    assert.ok(
-      isStrictDescendantPath(subject, target),
-      "Producer patch target escapes the SBOM subject",
-    );
     const bytes = readPatch(path);
     assert.equal(
       "sha512-" + createHash("sha512").update(bytes).digest("base64"),
       integrity,
       "Producer patch bytes differ from the lock",
     );
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, bytes, { flag: "wx" });
+    writeFileSync(patchFilePath(root, path, true), bytes, { flag: "wx" });
   }
 }
 
 export function copyReleaseSourcePatches(source, subject) {
   const root = realpathSync(source);
   writeReleaseSourcePatches(subject, (path) => {
-    const file = join(root, path);
-    const resolved = realpathSync(file);
+    const file = patchFilePath(root, path);
     assert.ok(
-      isStrictDescendantPath(root, resolved) && lstatSync(file).isFile(),
-      "Producer patch must be a regular file inside the source checkout",
+      lstatSync(file).isFile() && realpathSync(file) === file,
+      "Producer patch must be a canonical regular file under patches/",
     );
-    return readFileSync(resolved);
+    return readFileSync(file);
   });
 }

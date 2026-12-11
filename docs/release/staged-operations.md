@@ -216,7 +216,9 @@ Owner-reviewed managed CodeQL analyses must be at most seven days old, and the s
 1. Prepare the successor with packed `publishConfig.tag=pilot` and project its version.
    The owner signs the exact qualified bytes using the [staged publication policy](staged-publication-policy.json).
    Include `stage-intent.json` in the checkpoint with `commit`, `version`, original qualification `run` and `attempt` as strings, `manifestSha256`, `tarballSha256`, selected `channel`, `githubLatestBefore` for the GitHub latest release ID or null, `before` values for pilot/latest/next (null means absent), and `rights` and `benchmark` set to `ACCEPTED`.
-   Put the four reviewed rights file digests from the manifest in `rightsInputs`.
+   Put the five reviewed SHA-256 digests from the qualification manifest in `rightsInputs`.
+   Use the repository-relative paths `docs/provenance/rights-inventory.json`, `docs/provenance/third-party-material.json`, `docs/provenance/scoped-package-name-review.json`, `tooling/artifact-transport/rights-review.json` and `docs/dependency-governance.json` as keys.
+   If approval updates any of these files after qualification, qualify again on the reviewed bytes before signing the stage intent.
    Include disclosure-reviewed `benchmark-disposition.json` with `decision=ACCEPTED` and the exact tarball SHA-256, and bind its bytes with `benchmarkEvidenceSha256`.
    After reading npm's private staging inventory for this coordinate, sign `privateInventory` with the exact `coordinate`, UTC `observedAt`, `pendingCount=0` and `inventorySha256` of the retained private read.
    Keep raw private inventory outside the published checkpoint.

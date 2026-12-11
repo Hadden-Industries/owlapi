@@ -38,6 +38,7 @@ import {
   sealCorpusQualification,
 } from "./corpus-qualification-manifest.mjs";
 import { assertQualificationOntologyComparison } from "./retained-ontology-comparison.mjs";
+import { stageRightsInputs } from "./release-stage-authorization.mjs";
 
 export { repository };
 const main = "refs/heads/main";
@@ -48,10 +49,7 @@ const qualificationWorkflow = ".github/workflows/release.yml";
 const sourcePaths = [
   "package-lock.json",
   "tooling/artifact-transport/package-lock.json",
-  "tooling/artifact-transport/rights-review.json",
-  "docs/provenance/third-party-material.json",
-  "docs/provenance/rights-inventory.json",
-  "docs/provenance/scoped-package-name-review.json",
+  ...stageRightsInputs,
 ];
 const inputHashes = () =>
   Object.fromEntries(

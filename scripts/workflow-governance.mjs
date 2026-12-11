@@ -1703,7 +1703,7 @@ function validateOperationJobs(file, workflow, violations) {
       workflow.env?.HISTORY_OBJECT === "${{ inputs.history_object }}",
       "stage-release.yml: use the exact signed history input",
     );
-    const [checkout, setup, preflight] = admit?.steps ?? [];
+    const [checkout, setup, preflight, install, review] = admit?.steps ?? [];
     const dispatchCheckout = {
       "fetch-depth": 0,
       "fetch-tags": true,
@@ -1716,7 +1716,7 @@ function validateOperationJobs(file, workflow, violations) {
       violations,
       admit?.if === protectedReleaseBranch &&
         !admit["continue-on-error"] &&
-        admit.steps.length === 3 &&
+        admit.steps.length === 5 &&
         [checkout, setup, preflight].every(required) &&
         checkout.uses?.startsWith("actions/checkout@") &&
         isDeepStrictEqual(checkout.with, dispatchCheckout) &&
@@ -1724,8 +1724,17 @@ function validateOperationJobs(file, workflow, violations) {
         setup.with === undefined &&
         preflight.id === "origin" &&
         preflight.run === "node scripts/staged-release.mjs admit" &&
-        isDeepStrictEqual(preflight.env, { GH_TOKEN: "${{ github.token }}" }),
-      "stage-release.yml: pinned read-only stage preflight must admit signed history before staging",
+        isDeepStrictEqual(preflight.env, { GH_TOKEN: "${{ github.token }}" }) &&
+        isDeepStrictEqual(install, {
+          name: "Install locked publication-admission test dependencies",
+          run: "npm ci --ignore-scripts --no-audit --no-fund",
+        }) &&
+        isDeepStrictEqual(review, {
+          name: "Check human review records for publication admission",
+          env: { OWLAPI_RELEASE_REVIEW_GATE: "1" },
+          run: 'npm test -- --runInBand --runTestsByPath governance.test.js -t "requires human attestation of every mutable release fact set"',
+        }),
+      "stage-release.yml: pinned read-only stage preflight must admit signed history and review facts before staging",
     );
     add(
       violations,

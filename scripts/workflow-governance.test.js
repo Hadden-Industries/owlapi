@@ -1556,6 +1556,8 @@ describe("repository workflow governance", () => {
     [["jobs", "admit", "steps", 2, "continue-on-error"], true],
     [["jobs", "admit", "steps", 1, "if"], false],
     [["jobs", "admit", "steps", 0, "with", "ref"], "main"],
+    [["jobs", "admit", "steps", 4, "if"], false],
+    [["jobs", "admit", "steps", 4, "env", "OWLAPI_RELEASE_REVIEW_GATE"], "0"],
   ])("rejects bypassing signed stage preflight at %j", (path, value) => {
     const violations = mutateWorkflow("stage-release.yml", (doc) =>
       doc.setIn(path, value),

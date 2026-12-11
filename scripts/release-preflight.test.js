@@ -144,7 +144,7 @@ describe("release preflight", () => {
       expect(publication.error).toBeUndefined();
       expect(publication.status).not.toBe(0);
       expect(publication.stderr).toMatch(
-        /human fact review|must target refs\/heads\/main|assigned first public release target/u,
+        /requires human review|must target refs\/heads\/main|assigned first public release target/u,
       );
     }
   });

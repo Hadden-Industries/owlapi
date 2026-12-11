@@ -66,6 +66,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/staged-release.mjs admit
+      - name: Install locked publication-admission test dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check human review records for publication admission
+        env:
+          OWLAPI_RELEASE_REVIEW_GATE: "1"
+        run: npm test -- --runInBand --runTestsByPath governance.test.js -t "requires human attestation of every mutable release fact set"
   stage:
     needs: admit
     if: ${{ !cancelled() && needs.admit.result == 'success' }}

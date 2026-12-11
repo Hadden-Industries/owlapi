@@ -5,6 +5,8 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
@@ -22,6 +24,7 @@ import {
 import { isStrictDescendantPath, sha256Buffer } from "./release-file-utils.mjs";
 import {
   copyReleaseSourcePatches,
+  readReleaseSourcePatches,
   writeReleaseSourcePatches,
 } from "./release-source-patches.mjs";
 import { observedArchives } from "../util/third-party-evidence/recipient-material-inputs.mjs";
@@ -29,6 +32,24 @@ import { observedArchives } from "../util/third-party-evidence/recipient-materia
 const sri = (bytes) =>
   "sha512-" + createHash("sha512").update(bytes).digest("base64");
 const json = (value) => Buffer.from(JSON.stringify(value, null, 2) + "\n");
+
+test.each(["notes.patch", "patches/leaf.txt"])(
+  "matching manifest and lock cannot designate %s as a release patch",
+  (path) => {
+    const manifest = { patchedDependencies: { "fixture-leaf@1.0.0": path } };
+    const lock = {
+      lockfileVersion: 4,
+      packages: {
+        "node_modules/fixture-leaf": {
+          patched: { path, integrity: sri("fixture") },
+        },
+      },
+    };
+    expect(() => readReleaseSourcePatches(manifest, lock, true)).toThrow(
+      "Invalid producer patch path",
+    );
+  },
+);
 
 test("installs and replays a source-only patch while preserving upstream archive identity", async () => {
   const npmCli = process.env.npm_execpath ?? findNpmCliCandidates()[0];
@@ -124,8 +145,17 @@ test("installs and replays a source-only patch while preserving upstream archive
       "Producer patch bytes differ from the lock",
     );
     writeFileSync(patchPath, patch);
+    const alternatePatchDirectory = join(root, "alternate");
+    mkdirSync(alternatePatchDirectory);
+    const subjectPatchDirectory = join(subject, "patches");
+    symlinkSync(alternatePatchDirectory, subjectPatchDirectory, "junction");
+    expect(() => copyReleaseSourcePatches(source, subject)).toThrow(
+      "Producer patch directory must be canonical under patches/",
+    );
+    unlinkSync(subjectPatchDirectory);
     copyReleaseSourcePatches(source, subject);
     expect(readFileSync(join(subject, path), "utf8")).toBe(patch);
+    expect(() => copyReleaseSourcePatches(source, subject)).toThrow(/EEXIST/u);
     const [packed] = Object.values(
       JSON.parse(
         runNpm(source, ["pack", "--json", "--pack-destination", root]),

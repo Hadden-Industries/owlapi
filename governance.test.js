@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import { paths as selectJsonPaths } from "jsonpath-rfc9535";
+import semver from "semver";
 
 import { OWLOntologyLoaderConfiguration } from "./model/index.js";
 import {
@@ -24,6 +25,8 @@ import { stableJson } from "./scripts/canonical-json.mjs";
 import { CI_RUNTIME } from "./scripts/runtime-policy.mjs";
 import { BENCHMARK_DEFINITIONS } from "./util/benchmark-owlapi-java-parity.mjs";
 import { refreshReviewFacts } from "./util/refresh-review-facts.mjs";
+import { findNpmCliCandidates } from "./scripts/assert-workflow-runtime.mjs";
+import { stageRightsInputs } from "./scripts/release-stage-authorization.mjs";
 
 const require = createRequire(import.meta.url);
 const {
@@ -3153,6 +3156,7 @@ and neither this NOTICE nor the package licence replaces those terms.
     for (const name of [
       "@istanbuljs/load-nyc-config",
       "glob",
+      "minimatch",
       "js-yaml",
       "micromark-extension-math",
       "katex",
@@ -3166,6 +3170,10 @@ and neither this NOTICE nor the package licence replaces those terms.
           path.endsWith(`/node_modules/${name}`) ||
           path === `node_modules/${name}`,
       );
+      expect({ name, installed: occurrences.length > 0 }).toEqual({
+        name,
+        installed: true,
+      });
       for (const [, occurrence] of occurrences) {
         expect(occurrence.dev).toBe(true);
       }
@@ -3176,6 +3184,99 @@ and neither this NOTICE nor the package licence replaces those terms.
     expect(existsSync(new URL("./npm-shrinkwrap.json", import.meta.url))).toBe(
       false,
     );
+  });
+
+  it("verifies the scoped override targets in the root and artifact transport locks", async () => {
+    const npm = createRequire(
+      process.env.npm_execpath ?? findNpmCliCandidates()[0],
+    );
+    const Arborist = npm("@npmcli/arborist");
+    const sharedSelectors = [
+      "glob@>=9.0.0 <14.0.6",
+      "minimatch@>=7.0.0 <11.0.1",
+      "archiver@7",
+    ];
+    for (const [directory, selectors, dev] of [
+      [
+        "./",
+        [
+          ...sharedSelectors,
+          "micromark-extension-math@3.1.0",
+          "@istanbuljs/load-nyc-config@1.1.0",
+          "node-gyp@13.1.0",
+          "pacote@22.0.1",
+          "source-map-js",
+        ],
+        true,
+      ],
+      ["./tooling/artifact-transport/", sharedSelectors, false],
+    ]) {
+      const { overrides, devDependencies } = readJson(
+        directory + "package.json",
+      );
+      expect(Object.keys(overrides).sort()).toEqual([...selectors].sort());
+      const tree = await new Arborist({
+        path: fileURLToPath(new URL(directory, import.meta.url)),
+      }).loadVirtual();
+      const nodes = [...tree.inventory.values()];
+      for (const [selector, override] of Object.entries(overrides)) {
+        const separator = selector.indexOf("@", 1);
+        const name = separator === -1 ? selector : selector.slice(0, separator);
+        const edges =
+          typeof override === "string"
+            ? nodes
+                .map((node) => [node.edgesOut.get(name), override])
+                .filter(([edge]) => edge)
+            : nodes
+                .filter(
+                  (node) =>
+                    node.name === name &&
+                    semver.satisfies(
+                      node.version,
+                      selector.slice(separator + 1),
+                    ),
+                )
+                .flatMap((node) =>
+                  Object.entries(override).map(([dependency, version]) => [
+                    node.edgesOut.get(dependency),
+                    version,
+                  ]),
+                );
+        if (selector === "archiver@7" && dev) {
+          expect(edges).toEqual([]);
+          continue;
+        }
+        expect({ directory, selector, found: edges.length > 0 }).toEqual({
+          directory,
+          selector,
+          found: true,
+        });
+        if (typeof override === "string" && (dev || name !== "minimatch")) {
+          expect(edges.some(([edge]) => edge.overrides?.key === selector)).toBe(
+            true,
+          );
+        }
+        for (const [edge, version] of edges) {
+          const range = version.startsWith("$")
+            ? devDependencies[version.slice(1)]
+            : version;
+          if (typeof override !== "string") expect(edge?.spec).toBe(range);
+          expect({
+            selector,
+            dependency: edge?.name,
+            resolved: edge?.to?.name,
+            inRange: semver.satisfies(edge?.to?.version, range),
+            dev: dev ? edge?.to?.dev : false,
+          }).toEqual({
+            selector,
+            dependency: expect.any(String),
+            resolved: edge?.name,
+            inRange: true,
+            dev,
+          });
+        }
+      }
+    }
   });
 
   it("schema-validates machine evidence and previously reviewed identity evidence", () => {
@@ -3266,6 +3367,11 @@ and neither this NOTICE nor the package licence replaces those terms.
     const identity = readJson(
       "./docs/provenance/npm-package-identity-history.json",
     );
+    expect(identity.review).toMatchObject({
+      status: "REVIEWED",
+      reviewedOn: "2026-08-31",
+      reviewer: "Maksym Shostak",
+    });
     expect(identity.knownConsumedVersions).toEqual([
       "1.0.0",
       "1.1.0",
@@ -3278,6 +3384,11 @@ and neither this NOTICE nor the package licence replaces those terms.
     expect(identity.intendedCoordinate).toBe("owlapi@0.1.0-alpha.0");
 
     const nameReview = readJson("./docs/provenance/package-name-review.json");
+    expect(nameReview.review).toMatchObject({
+      status: "REVIEWED",
+      reviewedOn: "2026-08-26",
+      reviewer: "Maksym Shostak",
+    });
     expect(nameReview.decision.outcome).toBe("APPROVED_WITH_MITIGATIONS");
     expect(nameReview.externalLegalAdviceObtained).toBe(false);
     const scopedReview = readJson(
@@ -3305,21 +3416,13 @@ and neither this NOTICE nor the package licence replaces those terms.
   releaseReviewGate(
     "requires human attestation of every mutable release fact set",
     () => {
-      const pendingDocuments = [
-        "./docs/provenance/third-party-material.json",
-        "./docs/provenance/rights-inventory.json",
-        "./docs/dependency-governance.json",
-        "./docs/provenance/scoped-package-name-review.json",
-      ]
-        .map((documentPath) => ({
-          documentPath,
-          review: readJson(documentPath).review,
-        }))
-        .filter(({ review }) => review.status !== "REVIEWED");
+      const pendingDocuments = stageRightsInputs
+        .map((documentPath) => {
+          const { review, reviewStatus } = readJson("./" + documentPath);
+          return { documentPath, status: review?.status ?? reviewStatus };
+        })
+        .filter(({ status }) => status !== "REVIEWED");
 
-      // Schema validation above proves that REVIEWED metadata is complete and
-      // digest-bound. This release-only assertion reports every remaining human
-      // action in one run instead of stopping at the first pending document.
       expect(pendingDocuments).toEqual([]);
     },
   );

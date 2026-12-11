@@ -9,7 +9,24 @@ export const stageRightsInputs = Object.freeze([
   "docs/provenance/third-party-material.json",
   "docs/provenance/scoped-package-name-review.json",
   "tooling/artifact-transport/rights-review.json",
+  "docs/dependency-governance.json",
 ]);
+
+export function readReviewedStageInputs(readBytes) {
+  return Object.fromEntries(
+    stageRightsInputs.map((path) => {
+      const bytes = readBytes(path);
+      assert.ok(Buffer.isBuffer(bytes), "Missing rights input " + path);
+      const { review, reviewStatus } = JSON.parse(bytes);
+      assert.equal(
+        review?.status ?? reviewStatus,
+        "REVIEWED",
+        path + " requires human review",
+      );
+      return [path, createHash("sha256").update(bytes).digest("hex")];
+    }),
+  );
+}
 
 /** Facts come from the original manifest and the actual executing Git tree. */
 export function assertStageAuthority({
@@ -43,8 +60,9 @@ export function assertStageAuthority({
     "Benchmark decision is not bound to the authorized evidence",
   );
   assert.deepEqual(
-    Object.keys(intent.rightsInputs).sort(),
+    Object.keys(intent.rightsInputs ?? {}).sort(),
     [...stageRightsInputs].sort(),
+    "Signed rights inputs differ from the required publication records",
   );
   for (const path of stageRightsInputs) {
     assert.ok(

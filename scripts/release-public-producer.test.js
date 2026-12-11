@@ -202,6 +202,40 @@ test("requires a single acknowledgement for the exact check, role and original a
   );
 });
 
+test("requires complete acknowledgement evidence below the producer job annotation limit", async () => {
+  const { input, check, annotation } = fixture();
+  const path = "/check-runs/84/annotations?per_page=100&page=1";
+  const rows = [
+    annotation,
+    ...Array.from({ length: 48 }, (_, index) => ({
+      title: "message " + index,
+    })),
+  ];
+  const options = {
+    ...input,
+    read: (request, ...args) =>
+      request === path ? rows : input.read(request, ...args),
+  };
+  check.output.annotations_count = rows.length;
+  await expect(readBoundPublicArtifact(options)).resolves.toBeDefined();
+  rows.push({ title: "last message" });
+  check.output.annotations_count = rows.length;
+  await expect(readBoundPublicArtifact(options)).rejects.toThrow(
+    "Producer job annotation budget exhausted",
+  );
+  rows.pop();
+  check.output.annotations_count = rows.length - 1;
+  rows.splice(0, 2, annotation, annotation);
+  rows.pop();
+  await expect(readBoundPublicArtifact(options)).rejects.toThrow(
+    "Missing or ambiguous",
+  );
+  rows.pop();
+  await expect(readBoundPublicArtifact(options)).rejects.toThrow(
+    "Incomplete native public upload annotations",
+  );
+});
+
 test("reopens signed original check and artifact records only with matching retained ZIP bytes", async () => {
   const { input, artifact, check, annotation, zip } = fixture();
   artifact.expired = true;

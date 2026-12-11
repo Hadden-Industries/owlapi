@@ -33,6 +33,7 @@ const noticeRole =
   /^(?:registry|material|advisory|(?:observation|recipient):[a-z0-9][a-z0-9.-]+\/\d+\.\d+\.\d+)$/u;
 const positive = (value) => Number.isSafeInteger(value) && value > 0;
 const checkUrl = `https://api.github.com/repos/${REPOSITORY}/check-runs/`;
+const jobAnnotationLimit = 50;
 const historicalTimedWorkflows = new Set([
   "34a8415825288a21a8e7fa41f05122720cce0d69d3bdb381e8996f0b0cb2a2e5", // 86bef83e
   "0ee66837494bfbd5b91f6a82613035a0777aabf6db546b792f5e42762de617a9", // e2850685
@@ -143,19 +144,25 @@ async function readNotice(
   );
   assert.ok(positive(run.check_suite_id));
   const total = check.output?.annotations_count;
-  assert.ok(Number.isSafeInteger(total) && total >= 0 && total <= 1000);
-  const notices = [];
-  for (let offset = 0; offset < total; offset += 100) {
-    const rows = await readOrRetained(
-      read,
-      `/check-runs/${checkRunId}/annotations?per_page=100&page=${offset / 100 + 1}`,
-      retained?.annotations?.slice(offset, offset + 100),
-    );
-    assert.ok(
-      Array.isArray(rows) && rows.length === Math.min(100, total - offset),
-    );
-    notices.push(...rows.filter((row) => row.title === identity.title));
-  }
+  assert.ok(Number.isSafeInteger(total) && total >= 0);
+  // At the job ceiling GitHub may have dropped another acknowledgement.
+  assert.ok(
+    total < jobAnnotationLimit,
+    "Producer job annotation budget exhausted",
+  );
+  const rows =
+    total === 0
+      ? []
+      : await readOrRetained(
+          read,
+          `/check-runs/${checkRunId}/annotations?per_page=100&page=1`,
+          retained?.annotations,
+        );
+  assert.ok(
+    Array.isArray(rows) && rows.length === total,
+    "Incomplete native public upload annotations",
+  );
+  const notices = rows.filter((row) => row.title === identity.title);
   assert.equal(
     notices.length,
     1,
