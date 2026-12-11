@@ -170,6 +170,68 @@ function rdfXmlLiteralWriter(maxTokenLength) {
   };
 }
 
+/** Consume validated events directly. A typed Java literal is plain text
+ * until its first child element. Keep each possible output only while it
+ * fits, and report a limit for the selected form at the closing property. */
+export function captureRdfXmlLiteral(
+  maxTokenLength = Infinity,
+  textOnly = false,
+) {
+  let writer = rdfXmlLiteralWriter(maxTokenLength);
+  let failure;
+  let plain = textOnly ? new XmlTextBuffer() : undefined;
+  let plainBytes = 0;
+  const stack = [];
+  const emit = (write) => {
+    if (!writer) return;
+    try {
+      write(writer);
+    } catch (error) {
+      if (!(error instanceof ResourceLimitError)) throw error;
+      failure = error;
+      writer = undefined;
+      stack.length = 0;
+    }
+  };
+  return {
+    open(element) {
+      textOnly = false;
+      plain = undefined;
+      emit((output) =>
+        stack.push({ name: element.name, changed: output.open(element) }),
+      );
+    },
+    close() {
+      emit((output) => {
+        const { name, changed } = stack.pop();
+        output.close(name, changed);
+      });
+    },
+    text(data) {
+      if (textOnly) {
+        if (maxTokenLength !== Infinity) plainBytes += utf8Length(data);
+        if (plainBytes > maxTokenLength) plain = undefined;
+        else plain.append(data);
+      }
+      emit((output) => output.text(data));
+    },
+    comment(data) {
+      emit((output) => output.comment(data));
+    },
+    instruction(target, data) {
+      emit((output) => output.instruction(target, data));
+    },
+    finish() {
+      if (textOnly) {
+        if (!plain) throw literalLengthError(maxTokenLength, plainBytes);
+        return plain.take();
+      }
+      if (failure) throw failure;
+      return writer.finish();
+    },
+  };
+}
+
 /** Canonicalize a balanced RDF/XML literal fragment without recursive walks. */
 export function canonicalizeRdfXmlLiteral(children, maxTokenLength = Infinity) {
   const writer = rdfXmlLiteralWriter(maxTokenLength);

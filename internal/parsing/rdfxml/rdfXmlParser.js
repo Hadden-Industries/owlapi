@@ -3,8 +3,7 @@ import { parseIriReference } from "../../iriSyntax.js";
 import { resolveIriReference } from "../iriResolution.js";
 import { XML_NAMESPACE, XmlEventReader } from "../xml/xmlEventReader.js";
 import { isNcName } from "../xml/xmlNames.js";
-import { XmlTreeBuilder } from "../xml/xmlTree.js";
-import { canonicalizeRdfXmlLiteral } from "./rdfXmlLiteral.js";
+import { captureRdfXmlLiteral } from "./rdfXmlLiteral.js";
 import { withDocumentBlankNodeName } from "../../rdfjs/dataModel.js";
 import { rdfXmlBaseError } from "./rdfXmlBaseError.js";
 
@@ -176,9 +175,9 @@ export class RdfXmlParser {
         open: (element, text) => this.#open(element, text),
         close: () => this.#close(),
         text: (value) => this.#text(value),
-        comment: (value) => this.#literal?.tree.comment(value),
+        comment: (value) => this.#literal?.capture.comment(value),
         instruction: (target, value) =>
-          this.#literal?.tree.instruction(target, value),
+          this.#literal?.capture.instruction(target, value),
       },
       xmlOptions,
     );
@@ -599,9 +598,8 @@ export class RdfXmlParser {
             base = this.#resolveIri(value, base, true);
         bases.push(base);
       }
-      this.#literal.textOnly = false;
       this.#literal.depth += 1;
-      this.#literal.tree.open(element);
+      this.#literal.capture.open(element);
       return;
     }
     if (this.#ignoredDepth) {
@@ -1000,9 +998,11 @@ export class RdfXmlParser {
       // markup for the whole fragment, including leading comments and PIs.
       this.#literal = {
         depth: 0,
-        tree: new XmlTreeBuilder(),
+        capture: captureRdfXmlLiteral(
+          this.#maxTokenLength,
+          javaXmlLiteral && !parseType,
+        ),
         bases: this.#usesJavaBehavior ? [frame.baseIRI] : undefined,
-        textOnly: javaXmlLiteral && !parseType,
       };
       return;
     }
@@ -1032,7 +1032,7 @@ export class RdfXmlParser {
   #text(value) {
     if (this.#ignoredDepth || !value) return;
     if (this.#literal) {
-      this.#literal.tree.text(value);
+      this.#literal.capture.text(value);
       return;
     }
     const frame = this.#stack.at(-1);
@@ -1064,21 +1064,15 @@ export class RdfXmlParser {
     if (this.#literal && this.#literal.depth > 0) {
       this.#literal.depth -= 1;
       this.#literal.bases?.pop();
-      this.#literal.tree.close();
+      this.#literal.capture.close();
       return;
     }
     const frame = this.#stack.pop();
     if (this.#literal) {
-      const { tree, textOnly } = this.#literal;
+      const { capture } = this.#literal;
       this.#literal = undefined;
       frame.datatype = this.#rdfXmlLiteral;
-      const nodes = tree.finish();
-      frame.text = textOnly
-        ? nodes.reduce(
-            (text, node) => (node.kind === "text" ? text + node.data : text),
-            "",
-          )
-        : canonicalizeRdfXmlLiteral(nodes, this.#maxTokenLength);
+      frame.text = capture.finish();
       frame.hadChildren = false;
     }
     if (frame.collection) {

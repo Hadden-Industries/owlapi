@@ -13,8 +13,7 @@ import {
 } from "../xml/xmlPreparation.js";
 import { XmlEventReader } from "../xml/xmlEventReader.js";
 import { xmlProcessingPolicy } from "../xml/xmlProcessingPolicy.js";
-import { XmlTreeBuilder } from "../xml/xmlTree.js";
-import { canonicalizeRdfXmlLiteral } from "./rdfXmlLiteral.js";
+import { captureRdfXmlLiteral } from "./rdfXmlLiteral.js";
 import { rdfXmlBaseError } from "./rdfXmlBaseError.js";
 
 const literalDatatype = RDF_NAMESPACE + "XMLLiteral";
@@ -151,7 +150,7 @@ async function* prepareForeignInput(
             childRoles.push(undefined);
             events.push({ kind: "open", frame });
           }
-          literal.tree?.open(frame);
+          literal.capture?.open(frame);
           forward(text);
           return;
         }
@@ -190,7 +189,10 @@ async function* prepareForeignInput(
               text.slice(0, parseType.valueStart) +
               "Literal" +
               text.slice(parseType.valueEnd);
-          literal = { depth, tree: new XmlTreeBuilder() };
+          literal = {
+            depth,
+            capture: captureRdfXmlLiteral(configuration.maxTokenLength),
+          };
         } else if (!stock) {
           const datatype = frame.attributes.find(
             ({ uri, local }) => uri === RDF_NAMESPACE && local === "datatype",
@@ -219,15 +221,11 @@ async function* prepareForeignInput(
         let canonical;
         if (literal?.depth === bases.length) {
           // Verify the value before the provider receives its closing tag.
-          if (literal.tree)
-            canonical = canonicalizeRdfXmlLiteral(
-              literal.tree.finish(),
-              configuration.maxTokenLength,
-            );
+          canonical = literal.capture?.finish();
           if (!stock && canonical !== undefined) noteLiteral(canonical);
           literal = undefined;
         } else {
-          literal?.tree?.close();
+          literal?.capture?.close();
         }
         if (stock) events.push({ kind: "close", canonical });
         forward(raw);
@@ -247,15 +245,15 @@ async function* prepareForeignInput(
         else if (suffix.endsWith("]") && raw.startsWith("]>"))
           raw = "]&gt;" + raw.slice(2);
         forward(raw);
-        literal?.tree?.text(value);
+        literal?.capture?.text(value);
       },
       comment(value, raw) {
         forward(raw);
-        literal?.tree?.comment(value);
+        literal?.capture?.comment(value);
       },
       instruction(target, value, raw) {
         forward(raw);
-        literal?.tree?.instruction(target, value);
+        literal?.capture?.instruction(target, value);
       },
       declaration: forward,
       documentWhitespace: forward,

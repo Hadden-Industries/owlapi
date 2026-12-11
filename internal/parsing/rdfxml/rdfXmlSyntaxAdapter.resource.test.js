@@ -11,6 +11,8 @@ import {
   StringDocumentSource,
 } from "../../../index.js";
 import { rdfDataFactory } from "../../rdfjs/environment.js";
+import { XmlTextBuffer } from "../xml/xmlTextBuffer.js";
+import { XmlTreeBuilder } from "../xml/xmlTree.js";
 
 import { canonicalizeRdfXmlLiteral } from "./rdfXmlLiteral.js";
 import { RdfXmlParser } from "./rdfXmlParser.js";
@@ -411,6 +413,63 @@ describe("RdfXmlSyntaxAdapter security and finite resources", () => {
       write.mockRestore();
     }
   });
+
+  it.each([32, 128])(
+    "bounds speculative markup for a Java text literal with %i comments",
+    async (count) => {
+      const adapter = new RdfXmlSyntaxAdapter({ chunkSize: 7 });
+      const options = configuration({
+        behaviorProfileId: "java-owlapi-5.5.1",
+        maxTokenLength: 128,
+      });
+      const text = (fragment) =>
+        document(
+          `<rdf:Description rdf:about="urn:s"><ex:p rdf:datatype="${RDF_NAMESPACE}XMLLiteral">${fragment}</ex:p></rdf:Description>`,
+        );
+      const prefix =
+        "Ca" +
+        "<!--catalog-comment--><?note title?>".repeat(count) +
+        "fe\u0301";
+      const tree = jest.spyOn(XmlTreeBuilder.prototype, "comment");
+      const buffer = jest.spyOn(XmlTextBuffer.prototype, "append");
+      try {
+        const dataset = await adapter.parse(source(text(prefix)), options);
+        expect([...dataset][0].object.value).toBe("Cafe\u0301");
+        // A discarded comment must no longer allocate a node or append to
+        // the canonical writer once the potential markup has exhausted its budget.
+        const retained =
+          tree.mock.calls.length +
+          buffer.mock.calls.filter(([part]) => part === "catalog-comment")
+            .length;
+        expect(retained).toBeLessThanOrEqual(4);
+      } finally {
+        tree.mockRestore();
+        buffer.mockRestore();
+      }
+      await expect(
+        adapter.parse(source(text(prefix + "<b/>")), options),
+      ).rejects.toMatchObject({
+        code: "RESOURCE_LIMIT_EXCEEDED",
+        resource: "maxTokenLength",
+        limit: 128,
+        termType: "Literal",
+      });
+      const exact = "é".repeat(64);
+      expect(
+        [...(await adapter.parse(source(text(exact)), options))][0].object
+          .value,
+      ).toBe(exact);
+      await expect(
+        adapter.parse(source(text(exact + "!")), options),
+      ).rejects.toMatchObject({
+        code: "RESOURCE_LIMIT_EXCEEDED",
+        resource: "maxTokenLength",
+        limit: 128,
+        observed: 129,
+        termType: "Literal",
+      });
+    },
+  );
 
   it("preserves NFC across XML literal output pieces", () => {
     const children = [
