@@ -128,6 +128,74 @@ describe("RdfXmlSyntaxAdapter security and finite resources", () => {
   );
 
   it.each([1, 1024])(
+    "preserves comparison text across held CRs and bound callbacks at chunk size %i",
+    async (chunkSize) => {
+      const { RdfXmlParser: Stock } = await import("rdfxml-streaming-parser");
+      class Nonempty extends Stock {
+        onText(text) {
+          if (text) super.onText(text);
+        }
+      }
+      class Injected extends RdfXmlParser {}
+      for (const Parser of [Stock, Stock.bind(null), Nonempty, Injected]) {
+        const adapter = new RdfXmlSyntaxAdapter({
+          chunkSize,
+          loadImplementation: () => ({ RdfXmlParser: Parser }),
+        });
+        for (const [body, expected] of [
+          ["a<![CDATA[b]]>c", "abc"],
+          ["a<![CDATA[]]>b", "ab"],
+          ["a<![CDATA[a]]>a", "aaa"],
+          ["X\r\r&empty;Y", "X\n\nY"],
+          ["X\r\r\r&empty;\nY", "X\n\n\n\nY"],
+          ["X\r\r\nY", "X\n\nY"],
+        ]) {
+          const text =
+            '<!DOCTYPE rdf:RDF [<!ENTITY empty "">]>' +
+            document(
+              `<rdf:Description rdf:about="urn:s"><ex:p>${body}</ex:p></rdf:Description>`,
+            );
+          const bytes = new TextEncoder().encode(text);
+          for (const input of [
+            source(text),
+            new StreamDocumentSource(function* () {
+              for (let offset = 0; offset < bytes.length; offset += chunkSize)
+                yield bytes.subarray(offset, offset + chunkSize);
+            }),
+          ]) {
+            const graph = await adapter.parse(input, configuration({}));
+            expect([...graph][0].object.value).toBe(expected);
+          }
+        }
+      }
+    },
+  );
+
+  it("does not accumulate formatting whitespace for collection properties", async () => {
+    const { RdfXmlParser: Stock } = await import("rdfxml-streaming-parser");
+    const sizes = [];
+    class Observe extends Stock {
+      onCloseTag(tag) {
+        if (tag.name === "ex:members")
+          sizes.push(this.activeTagStack.at(-1).text?.length ?? 0);
+        return super.onCloseTag(tag);
+      }
+    }
+    const items = Array.from(
+      { length: 12 },
+      (_, i) => `   <rdf:Description rdf:about="urn:s:${i}"/>`,
+    ).join("");
+    const text = document(
+      `<rdf:Description rdf:about="urn:s"><ex:members rdf:parseType="Collection">${items}</ex:members></rdf:Description>`,
+    );
+    const adapter = new RdfXmlSyntaxAdapter({
+      loadImplementation: () => ({ RdfXmlParser: Observe }),
+    });
+    await adapter.parse(source(text), configuration({}));
+    expect(sizes).toEqual([3]);
+  });
+
+  it.each([1, 1024])(
     "preserves adjacent character data through XML provider boundaries at chunk size %i",
     async (chunkSize) => {
       class Injected extends RdfXmlParser {}

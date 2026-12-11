@@ -20,6 +20,40 @@ function withValidatedNames(tag, frame) {
     : { ...tag, attributes, uri: frame.uri };
 }
 
+// Only a potential plain property consumes this text. Let the original
+// callback decide which fragment it accepts, including an empty fragment.
+function appendPropertyText(parser, callback, text) {
+  const frame = parser.activeTagStack.at(-1);
+  if (
+    !frame?.predicate ||
+    frame.childrenStringTags ||
+    frame.hadChildren ||
+    !frame.text
+  )
+    return callback.call(parser, text);
+  const prior = frame.text;
+  frame.text = undefined;
+  const result = callback.call(parser, text);
+  frame.text = prior + (frame.text ?? "");
+  return result;
+}
+
+/** Bound constructors can hide the static namespace and prototype. Identify
+ * the maintained parser on its instance before joining its SAX text events. */
+export function bindComparisonText(parser) {
+  if (
+    parser.constructor?.RDF !== RDF_NAMESPACE ||
+    !Array.isArray(parser.activeTagStack) ||
+    typeof parser.onText !== "function" ||
+    typeof parser.saxParser?.on !== "function"
+  )
+    return;
+  const callback = parser.onText;
+  const handle = (text) => appendPropertyText(parser, callback, text);
+  parser.saxParser.on("text", handle);
+  parser.saxParser.on("cdata", handle);
+}
+
 /** Adapt the maintained parser's callbacks using the validated write batch. */
 export function stockComparisonParser(Parser) {
   const callbacks = [
@@ -238,12 +272,7 @@ export function stockComparisonParser(Parser) {
       // Saxes sends ordinary character data and CDATA separately. The
       // provider replaces the property's text on each callback, except
       // when collecting literal markup. Preserve its original SAX input.
-      const frame = this.activeTagStack.at(-1);
-      const prior =
-        frame?.predicate && !frame.childrenStringTags ? frame.text : undefined;
-      const result = super.onText(text);
-      if (prior && frame.text !== undefined) frame.text = prior + frame.text;
-      return result;
+      return appendPropertyText(this, super.onText, text);
     }
 
     onCloseTag(tag) {

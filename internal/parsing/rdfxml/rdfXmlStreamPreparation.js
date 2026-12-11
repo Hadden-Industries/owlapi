@@ -103,7 +103,6 @@ async function* prepareForeignInput(
   let output = [];
   let suffix = "";
   let entityToken = false;
-  let textBoundary = false;
   const forward = (raw) => {
     if (!raw.length) return;
     output.push(raw);
@@ -229,10 +228,14 @@ async function* prepareForeignInput(
         forward(raw);
       },
       text(value, raw) {
-        // A pending authored CR is complete at the entity boundary. Leave
-        // other line endings and CDATA spelling intact for SAX positions.
-        if (textBoundary && raw === "\r") raw = "\n";
-        else if (entityToken && raw.includes("\r"))
+        // A trailing physical CR in a delivered event is already complete.
+        // Normalize the whole trailing run so the next callback cannot form
+        // a new CRLF across an entity boundary. Keep real CRLF and CR/NEL.
+        if (!entityToken && raw.endsWith("\r")) {
+          let start = raw.length - 1;
+          while (start > 0 && raw[start - 1] === "\r") start--;
+          raw = raw.slice(0, start) + "\n".repeat(raw.length - start);
+        } else if (entityToken && raw.includes("\r"))
           raw = raw.replaceAll(
             "\r",
             raw.startsWith("<![CDATA[") ? "]]>&#xD;<![CDATA[" : "&#xD;",
@@ -270,7 +273,6 @@ async function* prepareForeignInput(
           continue;
         }
         entityToken = token.eolNormalized;
-        textBoundary = token.kind === "textBoundary";
         reader.writeToken(token);
       }
     } catch (cause) {

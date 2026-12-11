@@ -4,7 +4,10 @@ import {
   blankNodeKeys,
 } from "../rdf/streamPrimitives.js";
 import { RDF_NAMESPACE } from "../../rdfjs/vocabulary.js";
-import { stockComparisonParser } from "./rdfXmlComparisonProvider.js";
+import {
+  bindComparisonText,
+  stockComparisonParser,
+} from "./rdfXmlComparisonProvider.js";
 import {
   OWLAPIError,
   OWLSyntaxError,
@@ -415,6 +418,7 @@ export class RdfXmlSyntaxAdapter {
         "The RDF/XML implementation must provide a writable RDF/JS quad stream",
       );
     }
+    if (foreign && !Stock) bindComparisonText(parser);
     // An injected implementation can explicitly opt into write callbacks.
     // Other writers use their original text and backpressure interface.
     const acknowledgesWrites =
