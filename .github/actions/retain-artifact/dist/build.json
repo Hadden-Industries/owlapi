@@ -14,7 +14,7 @@
     "scripts/release-zip-core.mjs": "c776a557d26bb7c40612528fe24c7c1906d25eb7824c1feb3e1205c12b53412d",
     "scripts/build-artifact-action.mjs": "fb5f8a1e0fac10d4fec548e18451865d241d1205ada4ed79b2c2a3812a7eba40",
     "scripts/artifact-tool-evidence.mjs": "6a88d58359211ab822becbd2be7d2bf6758aafdb24121ac4346db4df374d3e13",
-    "scripts/review-facts.mjs": "a050e34fa0e4d10964127536baca92902dfeb7f3d69b61853c713b041e4aa97a",
+    "scripts/review-facts.mjs": "931c222249c8df8ce793b1bb811ff2fcb7714328b9b6ac977a39b729c5b1ddab",
     "tooling/artifact-transport/action.mjs": "9f6da1c807fd9effad8c59385ece21a8d4500bcffa7a063e59fd5ddda7290ac4",
     "tooling/artifact-transport/collection.mjs": "908db73c428813d57fbeea9d13c9d8e0964fba0fac8b763b6f856c13eb913543",
     "tooling/artifact-transport/identity.mjs": "7716365e7c5c46eb977233a79df5cb22051b6623e149a1e0a584444f10350ba6",

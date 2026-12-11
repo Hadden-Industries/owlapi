@@ -195,6 +195,19 @@ test("binds the isolation summary to the already hash-verified npm package evide
   );
 });
 
+test.each(["-000001-01", "2026-02-31", "2026-01"])(
+  "rejects a digested audit without a complete calendar date (%s)",
+  (performedOn) => {
+    const { records, read, attest, observedNow } = reviewedStageFixture();
+    const document = JSON.parse(records.get(dependencyReview));
+    document.productionAudit.performedOn = performedOn;
+    records.set(dependencyReview, attest(dependencyReview, document));
+    expect(() => readReviewedStageInputs(read, { now: observedNow })).toThrow(
+      /production audit date/u,
+    );
+  },
+);
+
 test("requires completed reviews to be current and to follow the production audit date", () => {
   const { records, read, attest, observedNow, auditDate } =
     reviewedStageFixture();

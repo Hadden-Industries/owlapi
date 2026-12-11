@@ -14,7 +14,8 @@ const requireReview = (condition, message) => {
   if (!condition) throw new Error(message);
 };
 const calendarDate = (value) => {
-  if (typeof value !== "string") return undefined;
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/u.test(value))
+    return undefined;
   const date = Date.parse(value);
   if (
     Number.isFinite(date) &&
