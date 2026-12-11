@@ -171,6 +171,36 @@ test("pairs validated expanded names on regular and self-closing SAX callbacks",
   }
 });
 
+test("retains registered comparison text callbacks and prior property text", async () => {
+  const { RdfXmlParser: Stock } = await import("rdfxml-streaming-parser");
+  class Decorated extends Stock {
+    attachSaxListeners() {
+      super.attachSaxListeners();
+      this.saxParser.on("cdata", (text) => this.onText(text.toUpperCase()));
+    }
+    onText(text) {
+      const prior = this.activeTagStack.at(-1)?.text;
+      if (text === "skip") return;
+      super.onText(prior?.endsWith(" ") ? text.trimStart() : text);
+    }
+  }
+  const text = `<r:RDF xmlns:r="${rdf}" xmlns:ex="urn:example:"><r:Description r:about="urn:catalog"><ex:label>a <![CDATA[ b]]></ex:label><ex:title>a<!--more-->skip<!--end-->b</ex:title></r:Description></r:RDF>`;
+  for (const Parser of [Decorated, Decorated.bind(null)]) {
+    const adapter = new RdfXmlSyntaxAdapter({
+      loadImplementation: () => ({ RdfXmlParser: Parser }),
+    });
+    for (const input of [
+      new StringDocumentSource(text),
+      streamSource(text, 1),
+    ]) {
+      const values = [...(await adapter.parse(input))].map(
+        (quad) => quad.object.value,
+      );
+      expect(values).toEqual(["a B", "ab"]);
+    }
+  }
+});
+
 test("keeps a getter-bound comparison resolver on validated datatype input", async () => {
   const { RdfXmlParser: Stock } = await import("rdfxml-streaming-parser");
   class GetterBound extends Stock {

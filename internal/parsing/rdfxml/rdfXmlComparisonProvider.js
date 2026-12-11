@@ -22,7 +22,7 @@ function withValidatedNames(tag, frame) {
 
 // Only a potential plain property consumes this text. Let the original
 // callback decide which fragment it accepts, including an empty fragment.
-function appendPropertyText(parser, callback, text) {
+function appendPropertyText(parser, callback, text, receiver = parser) {
   const frame = parser.activeTagStack.at(-1);
   if (
     !frame?.predicate ||
@@ -30,12 +30,34 @@ function appendPropertyText(parser, callback, text) {
     frame.hadChildren ||
     !frame.text
   )
-    return callback.call(parser, text);
-  const prior = frame.text;
-  frame.text = undefined;
-  const result = callback.call(parser, text);
-  frame.text = prior + (frame.text ?? "");
-  return result;
+    return callback.call(receiver, text);
+  // A decorator can inspect the previous fragment or decline the event.
+  // Observe assignment on this one ordinary provider frame, including a
+  // write whose value happens to be identical to its previous value.
+  const slot = Object.getOwnPropertyDescriptor(frame, "text");
+  if (!slot?.configurable || !slot.writable)
+    return callback.call(receiver, text);
+  let current = slot.value;
+  let contributed = false;
+  const set = (value) => {
+    current = value;
+    contributed = true;
+  };
+  Object.defineProperty(frame, "text", {
+    configurable: true,
+    enumerable: slot.enumerable,
+    get: () => current,
+    set,
+  });
+  try {
+    return callback.call(receiver, text);
+  } finally {
+    if (Object.getOwnPropertyDescriptor(frame, "text")?.set === set)
+      Object.defineProperty(frame, "text", {
+        ...slot,
+        value: contributed ? slot.value + (current ?? "") : slot.value,
+      });
+  }
 }
 
 /** Bound constructors can hide the static namespace and prototype. Identify
@@ -48,10 +70,14 @@ export function bindComparisonText(parser) {
     typeof parser.saxParser?.on !== "function"
   )
     return;
-  const callback = parser.onText;
-  const handle = (text) => appendPropertyText(parser, callback, text);
-  parser.saxParser.on("text", handle);
-  parser.saxParser.on("cdata", handle);
+  const sax = parser.saxParser;
+  // Saxes registers one callback per event. Preserve each installed
+  // transformation and the receiver it was registered against.
+  for (const name of ["text", "cdata"]) {
+    const handler = sax[name + "Handler"];
+    if (typeof handler === "function")
+      sax.on(name, (text) => appendPropertyText(parser, handler, text, sax));
+  }
 }
 
 /** Adapt the maintained parser's callbacks using the validated write batch. */
@@ -65,6 +91,9 @@ export function stockComparisonParser(Parser) {
     "createLiteral",
   ];
   if (
+    // A bound subclass can inherit the parent's static prototype property.
+    // Extending it would silently skip the subclass's own callback methods.
+    !Object.hasOwn(Parser, "prototype") ||
     Parser.RDF !== RDF_NAMESPACE ||
     !callbacks.every((name) => typeof Parser.prototype[name] === "function")
   )
