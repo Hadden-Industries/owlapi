@@ -1,5 +1,6 @@
 import { expect, test } from "@jest/globals";
 import { readFileSync } from "node:fs";
+import { clearImmediate, setImmediate } from "node:timers";
 import { crc32 } from "node:zlib";
 import { decodeXz, XzDecoder } from "./xzDecoder.js";
 
@@ -80,6 +81,91 @@ test("decodes concatenated streams across stream padding", () => {
   for (const size of [1, 13, input.length])
     expect(decode(input, size).equals(expected)).toBe(true);
 });
+
+test("enforces the decoded byte limit across concatenated streams", () => {
+  const name = "uncompressed-chunks";
+  const limit = fixture(name).length;
+  const decoder = new XzDecoder({ maxOutputBytes: limit });
+  expect(Buffer.concat([...decoder.write(xz(name))])).toEqual(
+    plaintext(fixture(name)),
+  );
+  expect(() => decoder.write(xz(name)).next()).toThrow(
+    expect.objectContaining({
+      code: "RESOURCE_LIMIT_EXCEEDED",
+      resource: "inputBytes",
+      limit,
+    }),
+  );
+});
+
+test("allocates dictionary storage only when decoding a block's output", () => {
+  const name = "literal-position-bits";
+  const input = xz(name);
+  const expected = plaintext(fixture(name));
+  const headerEnd = 12 + (input[12] + 1) * 4;
+  const allocations = [];
+  const NativeUint8Array = globalThis.Uint8Array;
+  const tracking = new Proxy(NativeUint8Array, {
+    construct(target, args, newTarget) {
+      if (typeof args[0] === "number") allocations.push(args[0]);
+      return Reflect.construct(target, args, newTarget);
+    },
+  });
+  let headerOutput;
+  let allocationsAtHeader;
+  let output;
+  try {
+    globalThis.Uint8Array = tracking;
+    const decoder = new XzDecoder();
+    headerOutput = [...decoder.write(input.subarray(0, headerEnd))];
+    allocationsAtHeader = allocations.slice();
+    output = [...decoder.write(input.subarray(headerEnd))];
+    decoder.end();
+  } finally {
+    globalThis.Uint8Array = NativeUint8Array;
+  }
+
+  expect(headerOutput).toEqual([]);
+  expect(allocationsAtHeader).toEqual([]);
+  expect(allocations).not.toHaveLength(0);
+  expect(Math.max(...allocations)).toBeLessThanOrEqual(expected.length);
+  expect(Buffer.concat(output)).toEqual(expected);
+});
+
+test.each(["padding", "small blocks"])(
+  "allows cancellation while processing ordinary XZ %s",
+  async (kind) => {
+    const name = kind === "padding" ? "empty" : "uncompressed-chunks";
+    const input =
+      kind === "padding"
+        ? [Buffer.concat([xz(name), Buffer.alloc(512)])]
+        : Array(12).fill(xz(name));
+    const expected = Buffer.concat(
+      Array(input.length).fill(plaintext(fixture(name))),
+    );
+    const complete = await Array.fromAsync(decodeXz(input));
+    expect(Buffer.concat(complete)).toEqual(expected);
+
+    const controller = new AbortController();
+    const reason = new Error("stop decoding");
+    const cancellation = setImmediate(() => controller.abort(reason));
+    let delivered = 0;
+    try {
+      await expect(
+        Array.fromAsync(
+          decodeXz(input, { signal: controller.signal }),
+          (part) => {
+            delivered += part.length;
+            return part;
+          },
+        ),
+      ).rejects.toBe(reason);
+      if (expected.length > 0) expect(delivered).toBeLessThan(expected.length);
+    } finally {
+      clearImmediate(cancellation);
+    }
+  },
+);
 
 test.each([
   ["padding of three bytes", [xz("delta"), Buffer.alloc(3), xz("empty")]],

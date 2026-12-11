@@ -4,12 +4,14 @@
 //
 // Adapted from the lexer of N3.js 2.13.12 (https://github.com/rdfjs/N3.js): it
 // keeps that lexer's token patterns, token shapes and chunk-boundary decisions,
-// so the syntax adapter's token budgets and error positions are unchanged.
+// while applying the syntax adapter's resource limits.
 // N3.js is available under the MIT licence; its copyright and permission notice
 // is retained in licenses/n3-2.13.12-LICENSE beside this module.
 //
 // Positions use one-based lines and zero-based, end-exclusive UTF-16 columns.
 // A token spanning lines carries endLine, and its end column is on that line.
+
+import { utf8Length } from "../../utf8Length.js";
 
 const XSD = "http://www.w3.org/2001/XMLSchema#";
 const XSD_INTEGER = `${XSD}integer`;
@@ -256,20 +258,22 @@ const BOUNDARY = `[,;:!\\^\\s#()\\[\\]\\{\\}"'<>]`;
 // The characters that IRIREF excludes: controls, space and <>"{}|^`\.
 const IRI_EXCLUDED = '\\u{0}-\\u{20}<>\\\\"{}|^`';
 
+const BLANK_LABEL = `(?:[0-9${PN_BASE_CLASS}])(?:\\.?[${PN_CHARS_CLASS}])*`;
+const BLANK_TOKEN = `_:(${BLANK_LABEL})`;
+const NUMBER_TOKEN =
+  "[\\-+]?(?:(\\d+\\.\\d*|\\.?\\d+)[eE][\\-+]?\\d+|(?=\\.?\\d)\\d*(?:(\\.)\\d+)?)";
+const boundedToken = (token, finished = false) =>
+  new RegExp(`${token}(?=\\.?${BOUNDARY}${finished ? "|\\.?$" : ""})`, "uy");
 const PATTERNS = {
-  unescapedIri: new RegExp(`<([^${IRI_EXCLUDED}]*)>[ \\t]*`, "uy"),
-  iri: /<((?:[^ <>{}\\]|\\[uU])+)>[ \t]*/uy,
+  unescapedIri: new RegExp(`<([^${IRI_EXCLUDED}]*)>`, "uy"),
+  iri: /<((?:[^ <>{}\\]|\\[uU])+)>/uy,
   simpleQuotedString: /"([^"\\\r\n]*)"(?=[^"])/uy,
   simpleApostropheString: /'([^'\\\r\n]*)'(?=[^'])/uy,
   langcode: /@([a-z]+(?:-[a-z0-9]+)*)(?=[^a-z0-9])/iuy,
-  blank: new RegExp(
-    `_:((?:[0-9${PN_BASE_CLASS}])(?:\\.?[${PN_CHARS_CLASS}])*)(?:[ \\t]+|(?=\\.?${BOUNDARY}))`,
-    "uy",
-  ),
-  number: new RegExp(
-    `[\\-+]?(?:(\\d+\\.\\d*|\\.?\\d+)[eE][\\-+]?\\d+|(?=\\.?\\d)\\d*(?:(\\.)\\d+)?)(?=\\.?${BOUNDARY})`,
-    "uy",
-  ),
+  blank: boundedToken(BLANK_TOKEN),
+  finalBlank: boundedToken(BLANK_TOKEN, true),
+  number: boundedToken(NUMBER_TOKEN),
+  finalNumber: boundedToken(NUMBER_TOKEN, true),
   boolean: new RegExp(
     `(?:true|false)(?=[.,;!\\^\\s#()\\[\\]\\{\\}"'<>])`,
     "uy",
@@ -280,21 +284,27 @@ const PATTERNS = {
   lineKeyword: /VERSION(?=[\s#<"])/uy,
   nonWhitespace: /\S*/uy,
 };
+const PENDING_IRI = new RegExp(
+  `<(?:[^${IRI_EXCLUDED}]|\\\\(?:u[0-9a-fA-F]{0,4}|U[0-9a-fA-F]{0,8})?)*`,
+  "uy",
+);
+const PENDING_BLANK = new RegExp(`_:(?:${BLANK_LABEL})?`, "uy");
+const PENDING_NUMBER = /[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d*)?/y;
+const PENDING_LANGCODE = /@[a-z]+(?:-[a-z0-9]+)*/iuy;
+const PENDING_AT_KEYWORD = /@[a-z]+/iuy;
 const ILLEGAL_IRI_CHARACTERS = new RegExp(`[${IRI_EXCLUDED}]`, "u");
 const SPACES = /[ \t]+/y;
 const COMMENT_TEXT = /[^\n\r]*/y;
-// A long unfinished token is scanned again only once the buffer has doubled.
+// Retry a long unfinished token when the buffer doubles or it may cross the byte limit.
 const RESCAN_LENGTH = 1024;
 
 const execAt = (pattern, input, index) => {
   pattern.lastIndex = index;
   return pattern.exec(input);
 };
-// At the end of the input, a token that cannot end with a dot needs a final
-// delimiter, so match against the rest of the input followed by a space.
-const execAtEnd = (pattern, input, index) => {
-  pattern.lastIndex = 0;
-  return pattern.exec(`${input.slice(index)} `);
+const matchEndAt = (pattern, input, index) => {
+  pattern.lastIndex = index;
+  return pattern.test(input) ? pattern.lastIndex : index;
 };
 
 /**
@@ -303,9 +313,16 @@ const execAtEnd = (pattern, input, index) => {
  */
 export class TurtleLexer {
   #lineMode;
+  #maxTokenLength = Infinity;
+  #onTokenLengthExceeded;
 
   constructor({ lineMode = false } = {}) {
     this.#lineMode = Boolean(lineMode);
+  }
+
+  limitTokenLength(limit, onExceeded) {
+    this.#maxTokenLength = limit;
+    this.#onTokenLengthExceeded = onExceeded;
   }
 
   /** Report each token, then an eof token or the first error, through `callback`. */
@@ -320,6 +337,7 @@ export class TurtleLexer {
       previousMarker: undefined,
       previousToken: undefined,
       literalClosing: 0,
+      lengthCheckAt: Infinity,
       failed: false,
     };
     const run = (finished) => {
@@ -328,6 +346,7 @@ export class TurtleLexer {
       } catch (error) {
         if (state.failed) return;
         state.failed = true;
+        state.buffer = null;
         callback(error);
       }
     };
@@ -352,7 +371,7 @@ export class TurtleLexer {
         run(false);
         retryLength =
           state.buffer !== null && state.buffer.length > RESCAN_LENGTH
-            ? state.buffer.length * 2
+            ? Math.min(state.buffer.length * 2, state.lengthCheckAt)
             : 0;
       }
     });
@@ -366,6 +385,7 @@ export class TurtleLexer {
   #scan(state, callback, finished) {
     const input = state.buffer;
     const lineMode = this.#lineMode;
+    state.lengthCheckAt = Infinity;
     let position = 0;
     const fail = (index) => {
       state.failed = true;
@@ -450,7 +470,6 @@ export class TurtleLexer {
       let prefix = "";
       let match = null;
       let matchLength = 0;
-      let lexicalLength = 0;
       let finalLineLength = 0;
       let tripleQuoted = false;
       let inconclusive = false;
@@ -466,10 +485,11 @@ export class TurtleLexer {
           typeMarker = true;
           break;
         case "<":
-          ({ type, value, matchLength, lexicalLength, match } = this.#angle(
+          ({ type, value, matchLength, match } = this.#angle(
             input,
             position,
             finished,
+            state.previousMarker === "^^" ? "typeIRI" : "IRI",
           ));
           if (type === null) return fail(position);
           break;
@@ -480,26 +500,29 @@ export class TurtleLexer {
           }
           break;
         case "_":
-          match =
-            execAt(PATTERNS.blank, input, position) ||
-            (finished ? execAtEnd(PATTERNS.blank, input, position) : null);
+          match = this.#matchToken(
+            finished ? PATTERNS.finalBlank : PATTERNS.blank,
+            input,
+            position,
+            "blank",
+          );
           if (match) {
             type = "blank";
             prefix = "_";
             value = match[1];
-            lexicalLength = match[1].length + 2;
           }
           break;
         case "'":
           if (lineMode) break;
         // falls through: Turtle and TriG also quote with apostrophes
         case '"': {
-          match = execAt(
+          match = this.#matchToken(
             first === '"'
               ? PATTERNS.simpleQuotedString
               : PATTERNS.simpleApostropheString,
             input,
             position,
+            "literal",
           );
           if (match) {
             value = match[1];
@@ -514,26 +537,33 @@ export class TurtleLexer {
           }
           break;
         }
-        case "@":
+        case "@": {
+          let end =
+            state.previousMarker === "literal"
+              ? matchEndAt(PATTERNS.langcode, input, position)
+              : position;
           if (
-            state.previousMarker === "literal" &&
-            (match = execAt(PATTERNS.langcode, input, position)) &&
-            match[1] !== "version"
+            end > position &&
+            !(end - position === 8 && input.startsWith("@version", position))
           ) {
-            const end = position + match[0].length;
             if (!finished && input[end] === "-" && input[end + 1] !== "-")
-              match = null;
-            else {
-              type = "langcode";
-              value = match[1];
+              break;
+            type = "langcode";
+            this.#checkLength(input, position, end, type);
+            value = input.slice(position + 1, end);
+            matchLength = end - position;
+          } else if (!lineMode) {
+            end = matchEndAt(PATTERNS.atKeyword, input, position);
+            if (end > position) {
+              // The longest directive recognized by the grammar is @version.
+              const keyword = end - position <= 8 && input.slice(position, end);
+              this.#checkLength(input, position, end, keyword || "directive");
+              type = keyword || input.slice(position, end);
+              matchLength = end - position;
             }
-          } else if (
-            !lineMode &&
-            (match = execAt(PATTERNS.atKeyword, input, position))
-          ) {
-            type = match[0];
           }
           break;
+        }
         case ".":
           if (
             remaining === 1
@@ -572,9 +602,12 @@ export class TurtleLexer {
             break;
           }
           if (lineMode) break;
-          match =
-            execAt(PATTERNS.number, input, position) ||
-            (finished ? execAtEnd(PATTERNS.number, input, position) : null);
+          match = this.#matchToken(
+            finished ? PATTERNS.finalNumber : PATTERNS.number,
+            input,
+            position,
+            "literal",
+          );
           if (match) {
             type = "literal";
             value = match[0];
@@ -682,10 +715,11 @@ export class TurtleLexer {
         )
           continue;
         if (next === 0x3c) {
-          ({ type, value, matchLength, lexicalLength, match } = this.#angle(
+          ({ type, value, matchLength, match } = this.#angle(
             input,
             position,
             finished,
+            "typeIRI",
           ));
           if (type === null) return fail(position);
         } else inconclusive = true;
@@ -703,6 +737,7 @@ export class TurtleLexer {
             isWhitespace(input.charCodeAt(end + 1)))
         ) {
           type = "prefix";
+          this.#checkLength(input, position, end + 1, type);
           value = input.slice(position, end);
           matchLength = end + 1 - position;
         } else if (
@@ -711,6 +746,12 @@ export class TurtleLexer {
         ) {
           const colon = lastColon;
           type = "prefixed";
+          this.#checkLength(
+            input,
+            position,
+            end,
+            state.previousMarker === "^^" ? "type" : type,
+          );
           prefix = input.slice(position, colon);
           value = input.slice(colon + 1, end);
           if (lastLocalEscaped) value = unescape(value, LOCAL_NAME_ESCAPES);
@@ -729,14 +770,20 @@ export class TurtleLexer {
           finished ||
           (!input.startsWith("'''", position) &&
             !input.startsWith('"""', position) &&
-            /[\n\r]/u.test(input.slice(position)))
+            (input.includes("\n", position) || input.includes("\r", position)))
         )
           return fail(position);
         // A "^^" marker stays consumed: the next chunk continues with its type.
+        state.lengthCheckAt = this.#checkPendingLength(
+          input,
+          position,
+          state.previousMarker,
+        );
         return suspend(position);
       }
 
       const length = matchLength || match[0].length;
+      this.#checkLength(input, position, position + length, type);
       const start = position - state.lineStart;
       let token;
       if (finalLineLength) {
@@ -767,7 +814,7 @@ export class TurtleLexer {
           prefix,
           line,
           start,
-          end: start + (lexicalLength || length),
+          end: start + length,
         };
       }
       state.previousToken = token;
@@ -786,18 +833,92 @@ export class TurtleLexer {
     }
   }
 
+  #checkLength(input, start, end, type) {
+    if ((end - start) * 3 <= this.#maxTokenLength) return;
+    const bytes = utf8Length(input.slice(start, end));
+    if (bytes > this.#maxTokenLength) this.#onTokenLengthExceeded(bytes, type);
+  }
+
+  #matchToken(pattern, input, position, type) {
+    if ((input.length - position) * 3 > this.#maxTokenLength) {
+      // Check the matched source range before constructing any captures.
+      pattern.lastIndex = position;
+      if (!pattern.test(input)) return null;
+      this.#checkLength(input, position, pattern.lastIndex, type);
+    }
+    return execAt(pattern, input, position);
+  }
+
+  /** Check only the part of an unfinished token already present in the input. */
+  #checkPendingLength(input, start, previousMarker) {
+    const limit = this.#maxTokenLength;
+    if (limit === Infinity) return Infinity;
+    const remaining = input.length - start;
+    if (remaining * 3 <= limit) return Math.floor(limit / 3) + 1;
+    let end = start;
+    let type = "";
+    const first = input[start];
+    if (first === '"' || (first === "'" && !this.#lineMode)) {
+      if (this.#lineMode && input.startsWith('"""', start)) return Infinity;
+      end = input.length;
+      type = "literal";
+    } else if (first === "<" && input[start + 1] !== "<") {
+      end = matchEndAt(PENDING_IRI, input, start);
+      type = previousMarker === "^^" ? "typeIRI" : "IRI";
+    } else if (first === "_" && input[start + 1] === ":") {
+      end = matchEndAt(PENDING_BLANK, input, start);
+      type = "blank";
+    } else if (first === "@" && previousMarker === "literal") {
+      end = matchEndAt(PENDING_LANGCODE, input, start);
+      type = "langcode";
+    } else if (first === "@" && !this.#lineMode) {
+      end = matchEndAt(PENDING_AT_KEYWORD, input, start);
+      type = "directive";
+    } else if (!this.#lineMode && /^[0-9.+-]$/u.test(first)) {
+      end = matchEndAt(PENDING_NUMBER, input, start);
+      // A decimal point without a fractional digit can still be a statement dot.
+      if (input[end - 1] === ".") end--;
+      type = "literal";
+    } else if (!this.#lineMode) {
+      end = prefixEnd(input, start);
+      type = "prefix";
+      if (input.charCodeAt(end) === COLON) {
+        end = localEnd(input, end + 1);
+        type = previousMarker === "^^" ? "type" : "prefixed";
+        // A trailing dot can end a statement. Earlier dots in a run can
+        // only be part of a name which continues in the next chunk.
+        let lastDot = end;
+        while (input.charCodeAt(lastDot) === DOT) lastDot++;
+        if (lastDot > end) end = lastDot - 1;
+      }
+    }
+    // At most an incomplete escape or a potential delimiter follows a
+    // viable token prefix. A longer unrecognized suffix remains a syntax error.
+    if (end <= start || input.length - end > 2) return Infinity;
+    const bytes = utf8Length(input.slice(start, end));
+    if (bytes > limit) this.#onTokenLengthExceeded(bytes, type);
+    // At most three UTF-8 bytes arrive per additional UTF-16 code unit. A
+    // suffix reserved for lookahead can join the token on the next chunk.
+    const spare = limit - bytes - (input.length - end) * 3;
+    return remaining + Math.max(1, Math.floor(spare / 3) + 1);
+  }
+
   /** Tokens that start with "<": IRIs, "<<(" and "<<". */
-  #angle(input, position, finished) {
-    let match = execAt(PATTERNS.unescapedIri, input, position);
+  #angle(input, position, finished, iriType) {
+    let match = this.#matchToken(
+      PATTERNS.unescapedIri,
+      input,
+      position,
+      iriType,
+    );
     if (match)
       return {
         type: "IRI",
         value: match[1],
         matchLength: 0,
-        lexicalLength: match[1].length + 2,
         match,
       };
-    match = execAt(PATTERNS.iri, input, position);
+    match = this.#matchToken(PATTERNS.iri, input, position, iriType);
     if (match) {
       const value = unescape(match[1], STRING_ESCAPES);
       if (value === null || ILLEGAL_IRI_CHARACTERS.test(value))
@@ -806,7 +927,6 @@ export class TurtleLexer {
         type: "IRI",
         value,
         matchLength: 0,
-        lexicalLength: match[1].length + 2,
         match,
       };
     }
@@ -820,7 +940,6 @@ export class TurtleLexer {
         type: "<<(",
         value: "",
         matchLength: 3,
-        lexicalLength: 0,
         match: null,
       };
     if (
@@ -832,14 +951,12 @@ export class TurtleLexer {
         type: "<<",
         value: "",
         matchLength: 2,
-        lexicalLength: 0,
         match: null,
       };
     return {
       type: "",
       value: "",
       matchLength: 0,
-      lexicalLength: 0,
       match: null,
     };
   }
@@ -856,20 +973,17 @@ export class TurtleLexer {
         let backslashes = 0;
         while (input[closing - backslashes - 1] === "\\") backslashes++;
         if (backslashes % 2 === 0) {
+          const end = closing + openingLength;
+          if (openingLength === 3 && this.#lineMode) break;
+          this.#checkLength(input, position, end, "literal");
           const raw = input.substring(position + openingLength, closing);
           const lines = raw.split(/\r\n|\r|\n/u);
           const lineCount = lines.length - 1;
-          const matchLength = closing - position + openingLength;
-          // Only triple-quoted strings can span lines, and line formats have none.
-          if (
-            (openingLength === 1 && lineCount !== 0) ||
-            (openingLength === 3 && this.#lineMode)
-          )
-            break;
+          if (openingLength === 1 && lineCount !== 0) break;
           state.line += lineCount;
           return {
             value: unescape(raw, STRING_ESCAPES),
-            matchLength,
+            matchLength: end - position,
             finalLineLength:
               lineCount === 0 ? 0 : lines.at(-1).length + openingLength,
             tripleQuoted: openingLength === 3,

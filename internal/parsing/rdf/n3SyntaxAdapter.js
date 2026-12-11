@@ -208,6 +208,21 @@ const createBudgetedLexer = (
   if (maxTokenCount === Infinity && maxTokenLength === Infinity) {
     return lexer;
   }
+  const lengthExceeded = (observed, tokenType) =>
+    resourceLimit(
+      `An ${syntaxName} token exceeded the token byte limit`,
+      "maxTokenLength",
+      maxTokenLength,
+      observed,
+      { tokenType },
+    );
+  // Injected lexers can still supply the original N3 token shapes. The native
+  // lexer can enforce the length of the source spelling before emitting it.
+  const limitRawLength =
+    maxTokenLength !== Infinity && typeof lexer.limitTokenLength === "function";
+  if (limitRawLength) lexer.limitTokenLength(maxTokenLength, lengthExceeded);
+  const checkEmittedLength = maxTokenLength !== Infinity && !limitRawLength;
+  if (maxTokenCount === Infinity && !checkEmittedLength) return lexer;
   const tokenize = lexer.tokenize.bind(lexer);
   let tokenCount = 0;
 
@@ -236,24 +251,9 @@ const createBudgetedLexer = (
               tokenCount,
             );
           }
-          const prefixLen = token?.prefix?.length || 0;
-          const valueLen = token?.value?.length || 0;
-          if (
-            (prefixLen + valueLen) * 3 > maxTokenLength ||
-            (Number.isSafeInteger(token?.start) &&
-              Number.isSafeInteger(token?.end) &&
-              token.end - token.start > maxTokenLength)
-          ) {
+          if (checkEmittedLength) {
             const observed = tokenBytesAboveLimit(token, maxTokenLength);
-            if (observed !== undefined) {
-              resourceLimit(
-                `An ${syntaxName} token exceeded the token byte limit`,
-                "maxTokenLength",
-                maxTokenLength,
-                observed,
-                { tokenType: token.type },
-              );
-            }
+            if (observed !== undefined) lengthExceeded(observed, token.type);
           }
         }
         callback(null, token);

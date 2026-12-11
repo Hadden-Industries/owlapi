@@ -304,15 +304,20 @@ async function* prepareForeignInput(
       },
       close(_frame, raw) {
         bases.pop();
-        forward(raw);
-        if (!literal) return;
-        if (literal.depth === bases.length) {
+        if (literal?.depth === bases.length) {
+          // Verify the value before the provider receives its closing tag.
           if (literal.tree)
-            noteLiteral(canonicalizeRdfXmlLiteral(literal.tree.finish()));
+            noteLiteral(
+              canonicalizeRdfXmlLiteral(
+                literal.tree.finish(),
+                configuration.maxTokenLength,
+              ),
+            );
           literal = undefined;
         } else {
-          literal.tree?.close();
+          literal?.tree?.close();
         }
+        forward(raw);
       },
       text(value, raw) {
         forward(raw);

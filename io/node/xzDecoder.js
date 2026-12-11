@@ -1,7 +1,8 @@
 /* eslint-disable no-bitwise -- XZ fields pack flags and sizes into bit fields, and CRC64 is computed in 32-bit halves. */
 import { createHash } from "node:crypto";
 import { crc32 } from "node:zlib";
-import { DocumentLoadError } from "../errors.js";
+import { DocumentLoadError, ResourceLimitError } from "../errors.js";
+import { eventLoopTurn } from "../../internal/eventLoopTurn.js";
 import { Lzma2Decoder, xzDataError } from "./lzma2Decoder.js";
 
 // Decoder for concatenated .xz streams, written for this project from the
@@ -19,6 +20,8 @@ const CHECK_SHA256 = 0x0a;
 const FILTER_DELTA = 0x03;
 const FILTER_LZMA2 = 0x21;
 const LARGEST_DICTIONARY_BITS = 40;
+const STEPS_PER_TURN = 128;
+const OUTPUT_BYTES_PER_TURN = 1 << 20;
 
 const unsupportedFilter = () =>
   new DocumentLoadError("The XZ data uses an unsupported filter", {
@@ -250,7 +253,7 @@ const blockFilters = (header) => {
   return {
     compressedSize,
     uncompressedSize,
-    lzma2: new Lzma2Decoder(dictionarySize(last.properties)),
+    dictionarySize: dictionarySize(last.properties),
     // Decoding runs the chain backwards, from LZMA2 to the first filter.
     deltas: deltas.reverse(),
   };
@@ -267,18 +270,26 @@ export class XzDecoder {
   #block;
   #index;
   #padding = 0;
+  #maxOutputBytes;
+  #outputBytes = 0;
 
-  /** Accept input and yield each decoded chunk as soon as it is complete. */
-  *write(chunk) {
+  constructor({ maxOutputBytes = Infinity } = {}) {
+    this.#maxOutputBytes = maxOutputBytes;
+  }
+
+  /** Yield decoded chunks and, when requested, a checkpoint between units. */
+  *write(chunk, checkpointDue) {
     this.#queue.push(chunk);
     for (;;) {
+      let output;
       if (this.#phase === "block-data") {
-        const output = this.#blockData();
+        output = this.#blockData();
         if (output === undefined) return;
-        if (output.length) yield output;
       } else if (!this.#step()) {
         return;
       }
+      if (checkpointDue?.(output?.byteLength ?? 0)) yield undefined;
+      if (output?.length) yield output;
     }
   }
 
@@ -313,6 +324,7 @@ export class XzDecoder {
           compressed: 0,
           uncompressed: 0,
           check: createCheck(this.#checkType),
+          lzma2: undefined,
         };
         this.#phase = "block-data";
         return true;
@@ -419,16 +431,31 @@ export class XzDecoder {
       this.#phase = "block-padding";
       return Buffer.alloc(0);
     }
+    const unpackedSize =
+      control < 0x80
+        ? unit.length - 3
+        : ((control & 0x1f) << 16) + ((unit[1] << 8) | unit[2]) + 1;
+    const remaining = this.#maxOutputBytes - this.#outputBytes;
+    if (unpackedSize > remaining)
+      throw new ResourceLimitError("The document byte limit was exceeded", {
+        resource: "inputBytes",
+        limit: this.#maxOutputBytes,
+        observed: this.#outputBytes + unpackedSize,
+      });
+    // History is block-local and can never refer to more than the remaining
+    // output allowance. An empty block needs no decoder.
+    block.lzma2 ??= new Lzma2Decoder(Math.min(block.dictionarySize, remaining));
     const output =
       control < 0x80
         ? block.lzma2.uncompressed(control === 1, unit.subarray(3))
         : block.lzma2.lzma(
             control,
-            ((control & 0x1f) << 16) + ((unit[1] << 8) | unit[2]) + 1,
+            unpackedSize,
             control >= 0xc0 ? unit[5] : undefined,
             unit.subarray(control >= 0xc0 ? 6 : 5),
           );
     for (const delta of block.deltas) delta.apply(output);
+    this.#outputBytes += output.length;
     block.uncompressed += output.length;
     if (
       block.uncompressedSize !== undefined &&
@@ -513,8 +540,29 @@ export class XzDecoder {
  * its consumer, so decoding proceeds only as fast as the output is read.
  * @param {AsyncIterable<Buffer>} chunks
  */
-export async function* decodeXz(chunks) {
-  const decoder = new XzDecoder();
-  for await (const chunk of chunks) yield* decoder.write(chunk);
+export async function* decodeXz(chunks, { signal, maxOutputBytes } = {}) {
+  const decoder = new XzDecoder({ maxOutputBytes });
+  let steps = 0;
+  let decodedBytes = 0;
+  // Metadata consumes work even when no decoded bytes reach the consumer.
+  const checkpointDue = (bytes) => {
+    steps += 1;
+    decodedBytes += bytes;
+    return steps >= STEPS_PER_TURN || decodedBytes >= OUTPUT_BYTES_PER_TURN;
+  };
+  signal?.throwIfAborted();
+  for await (const chunk of chunks) {
+    signal?.throwIfAborted();
+    for (const part of decoder.write(chunk, checkpointDue)) {
+      if (part === undefined) {
+        steps = 0;
+        decodedBytes = 0;
+        await eventLoopTurn();
+      }
+      signal?.throwIfAborted();
+      if (part !== undefined) yield part;
+    }
+  }
+  signal?.throwIfAborted();
   decoder.end();
 }

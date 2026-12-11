@@ -198,6 +198,77 @@ describe("RdfToOwlTranslator finite-resource and failure contracts", () => {
     }
   });
 
+  it.each([
+    ["compact", "deadline"],
+    ["compact", "cancellation"],
+    ["iterable", "deadline"],
+    ["iterable", "cancellation"],
+  ])(
+    "observes %s validation %s by the second batch",
+    async (kind, interruption) => {
+      const rows = Array.from({ length: 1536 }, (_, index) =>
+        declaration(nn(`${EX}Class${index}`), `${OWL}Class`),
+      );
+      let visited = 0;
+      let input;
+      let read;
+      if (kind === "compact") {
+        const graph = new CompactRdfGraph();
+        for (const row of rows) graph.add(row);
+        input = graph.seal();
+        const providerRowAt = input.providerRowAt.bind(input);
+        read = jest
+          .spyOn(input, "providerRowAt")
+          .mockImplementation((position) => {
+            visited += 1;
+            return providerRowAt(position);
+          });
+      } else {
+        input = datasetOf(rows);
+        const iterate = input[Symbol.iterator].bind(input);
+        read = jest
+          .spyOn(input, Symbol.iterator)
+          .mockImplementation(function* () {
+            for (const row of iterate()) {
+              visited += 1;
+              yield row;
+            }
+          });
+      }
+      const controller = new AbortController();
+      const reason = new Error("stop translation");
+      const elapsed = interruption === "deadline" ? 101 : 60;
+      const now = jest
+        .spyOn(globalThis.performance, "now")
+        .mockImplementation(() => (visited > 512 ? elapsed : 0));
+      try {
+        if (interruption === "cancellation") {
+          queueMicrotask(() => controller.abort(reason));
+        }
+        const result = new RdfToOwlTranslator().translate(input, {
+          configuration: configuration({
+            timeoutMs: 100,
+            signal: controller.signal,
+          }),
+        });
+        if (interruption === "deadline") {
+          await expect(result).rejects.toMatchObject({
+            code: "RESOURCE_LIMIT_EXCEEDED",
+            resource: "timeoutMs",
+            limit: 100,
+            observed: 101,
+          });
+        } else {
+          await expect(result).rejects.toBe(reason);
+        }
+        expect(visited).toBe(1024);
+      } finally {
+        now.mockRestore();
+        read.mockRestore();
+      }
+    },
+  );
+
   it("observes cancellation before reporting an ambiguous ontology header", async () => {
     const graph = new CompactRdfGraph();
     for (const name of ["first", "second"])

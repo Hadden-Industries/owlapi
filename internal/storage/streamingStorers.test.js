@@ -48,6 +48,68 @@ test("a rejected large Turtle quad retains the previous chunk boundary", async (
   );
 });
 
+test("Java Turtle rejects a language tag outside its grammar before writing", async () => {
+  const behaviorProfileId = "java-owlapi-5.5.1";
+  const manager = OWLManager.createOWLOntologyManager({ behaviorProfileId });
+  const f = manager.getOWLDataFactory();
+  const ontology = manager.createOntology();
+  manager.applyChange(
+    new AddOntologyAnnotation(
+      ontology,
+      f.getOWLAnnotation(f.getRDFSLabel(), f.getOWLLiteral("Station", "en_US")),
+    ),
+  );
+  const text = new StringDocumentTarget();
+  const write = jest.fn(async (parts) => {
+    await Array.fromAsync(parts);
+  });
+  for (const target of [text, new StreamDocumentTarget(write)]) {
+    await expect(
+      manager.saveOntology(ontology, OWLDocumentFormats.TURTLE, target),
+    ).rejects.toMatchObject({
+      code: "ONTOLOGY_STORAGE_FAILED",
+      reason: "ONTOLOGY_NOT_REPRESENTABLE",
+    });
+  }
+  expect(text.toString()).toBe("");
+  expect(write).not.toHaveBeenCalled();
+});
+
+test("Java Turtle retains a representable multi-subtag language tag", async () => {
+  const behaviorProfileId = "java-owlapi-5.5.1";
+  const manager = OWLManager.createOWLOntologyManager({ behaviorProfileId });
+  const f = manager.getOWLDataFactory();
+  const ontology = manager.createOntology();
+  manager.applyChange(
+    new AddOntologyAnnotation(
+      ontology,
+      f.getOWLAnnotation(f.getRDFSLabel(), f.getOWLLiteral("Station", "en-GB")),
+    ),
+  );
+  const target = new StringDocumentTarget();
+  await manager.saveOntology(ontology, OWLDocumentFormats.TURTLE, target);
+  const chunks = [];
+  await manager.saveOntology(
+    ontology,
+    OWLDocumentFormats.TURTLE,
+    new StreamDocumentTarget(async (parts) => {
+      for await (const part of parts) chunks.push(part);
+    }),
+  );
+  const streamed = Buffer.concat(chunks).toString("utf8");
+  expect(streamed).toBe(target.toString());
+  const reload = OWLManager.createOWLOntologyManager({ behaviorProfileId });
+  const copied = await reload.loadOntologyFromOntologyDocument(
+    new StringDocumentSource(streamed, {
+      format: OWLDocumentFormats.TURTLE,
+    }),
+  );
+  expect([...copied.getAnnotations()][0].value).toMatchObject({
+    lexicalForm: "Station",
+    language: "en-gb",
+  });
+});
+
 test.each(["java-owlapi-5.5.1", "normative-v1"])(
   "%s sends only bounded quoted literal fragments to the writer across grouping boundaries",
   async (behaviorProfileId) => {

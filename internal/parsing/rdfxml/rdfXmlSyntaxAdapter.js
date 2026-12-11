@@ -375,6 +375,7 @@ export class RdfXmlSyntaxAdapter {
       trackPosition: sourceText === undefined || configuration.sourceLocations,
       validateUri: true,
       ...(!foreign && {
+        maxTokenLength: configuration.maxTokenLength,
         xmlOptions: {
           ...xmlProcessingPolicy(configuration),
           maxXmlNestingDepth: configuration.maxXmlNestingDepth,

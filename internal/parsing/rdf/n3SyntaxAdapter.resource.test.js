@@ -3,12 +3,17 @@ import { Transform } from "node:stream";
 import { jest } from "@jest/globals";
 
 import {
+  OWLDocumentFormats,
+  OWLManager,
   OWLOntologyLoaderConfiguration,
+  StreamDocumentSource,
   StringDocumentSource,
 } from "../../../index.js";
 
 import {
+  createNQuadsSyntaxAdapter,
   createNTriplesSyntaxAdapter,
+  createTriGSyntaxAdapter,
   createTurtleSyntaxAdapter,
 } from "./n3SyntaxAdapter.js";
 
@@ -18,6 +23,19 @@ const source = (text) => new StringDocumentSource(text);
 
 const twoQuads = `@prefix ex: <urn:test:> .
   ex:s ex:first "one" ; ex:second "two" .`;
+const label = String.raw`Caf\u00E9 😀 and croissants.`;
+const longSpelling = `"""${label}\r\nFresh bread."""`;
+const shortSpelling = `"${label} Fresh bread."`;
+const cases = [
+  [createTurtleSyntaxAdapter, longSpelling, (triple) => `${triple} .`],
+  [
+    createTriGSyntaxAdapter,
+    longSpelling,
+    (triple) => `<urn:g> { ${triple} . }`,
+  ],
+  [createNTriplesSyntaxAdapter, shortSpelling, (triple) => `${triple} .`],
+  [createNQuadsSyntaxAdapter, shortSpelling, (triple) => `${triple} <urn:g> .`],
+];
 
 describe("N3SyntaxAdapter security and finite resources", () => {
   it("attributes shared resource failures to the selected syntax", async () => {
@@ -87,6 +105,128 @@ describe("N3SyntaxAdapter security and finite resources", () => {
       resource: "maxTokenLength",
       tokenType: "typeIRI",
     });
+  });
+
+  it("counts escaped IRI delimiters and ignores spaces following the token", async () => {
+    const adapter = createTurtleSyntaxAdapter({ chunkSize: 1 });
+    const spelling = String.raw`<urn:Caf\u00E9>`;
+    const text = `<urn:s> <urn:p> ${spelling}   .`;
+    const bytes = spelling.length;
+    const { dataset } = await adapter.parse(
+      source(text),
+      configuration({ maxTokenLength: bytes }),
+    );
+    expect([...dataset][0].object.value).toBe("urn:Café");
+    await expect(
+      adapter.parse(source(text), configuration({ maxTokenLength: bytes - 1 })),
+    ).rejects.toMatchObject({
+      observed: bytes,
+      resource: "maxTokenLength",
+      tokenType: "IRI",
+    });
+  });
+
+  it.each(cases)(
+    "counts UTF-8 bytes from the original literal spelling with each chunk size (%#)",
+    async (create, spelling, wrap) => {
+      const text = wrap(`<urn:s> <urn:p> ${spelling}`);
+      const bytes = new TextEncoder().encode(spelling).length;
+      for (const chunkSize of [undefined, 1, 7]) {
+        const adapter = create({ chunkSize });
+        await expect(
+          adapter.parse(source(text), configuration({ maxTokenLength: bytes })),
+        ).resolves.toMatchObject({ dataset: { size: 1 } });
+        await expect(
+          adapter.parse(
+            source(text),
+            configuration({ maxTokenLength: bytes - 1 }),
+          ),
+        ).rejects.toMatchObject({
+          code: "RESOURCE_LIMIT_EXCEEDED",
+          observed: bytes,
+          resource: "maxTokenLength",
+          tokenType: "literal",
+        });
+      }
+    },
+  );
+
+  it.each([
+    ["Turtle", OWLDocumentFormats.TURTLE, (statement) => statement],
+    ["TriG", OWLDocumentFormats.TRIG, (statement) => `{ ${statement} }`],
+  ])(
+    "counts the original literal spelling in the shipped %s byte-stream parser",
+    async (_name, format, wrap) => {
+      const statement = `<urn:document> a owl:Ontology ; rdfs:label ${longSpelling} .`;
+      const text = `@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+${wrap(statement)}`;
+      const encoder = new TextEncoder();
+      const input = encoder.encode(text);
+      const bytes = encoder.encode(longSpelling).length;
+      const load = (maxTokenLength) =>
+        OWLManager.createOWLOntologyManager().loadOntologyFromOntologyDocument(
+          new StreamDocumentSource(
+            function* byteChunks() {
+              for (let offset = 0; offset < input.length; offset += 1) {
+                yield input.subarray(offset, offset + 1);
+              }
+            },
+            { documentIRI: "urn:token-length" },
+          ),
+          configuration({ format, maxTokenLength }),
+        );
+
+      const ontology = await load(bytes);
+      expect([...ontology.getAnnotations()][0].value.lexicalForm).toMatch(
+        /^Café 😀 and croissants\.\r?\nFresh bread\.$/u,
+      );
+      await expect(load(bytes - 1)).rejects.toMatchObject({
+        code: "RESOURCE_LIMIT_EXCEEDED",
+        resource: "maxTokenLength",
+        limit: bytes - 1,
+        observed: bytes,
+        tokenType: "literal",
+      });
+    },
+  );
+
+  it("reports the observed byte count before pulling the rest of a pending literal", async () => {
+    const encoder = new TextEncoder();
+    const open = longSpelling.slice(0, -3);
+    const observed = encoder.encode(open).length;
+    const tail = jest.fn(() => encoder.encode('""" .'));
+    const document = new StreamDocumentSource(function* openBytes() {
+      yield encoder.encode(`<urn:s> <urn:p> ${open}`);
+      yield tail();
+    });
+
+    await expect(
+      createTurtleSyntaxAdapter().parse(
+        document,
+        configuration({ maxTokenLength: observed - 1 }),
+      ),
+    ).rejects.toMatchObject({
+      code: "RESOURCE_LIMIT_EXCEEDED",
+      observed,
+      resource: "maxTokenLength",
+      tokenType: "literal",
+    });
+    expect(tail).not.toHaveBeenCalled();
+  });
+
+  it("preserves the normative and Java token-length defaults", async () => {
+    expect(configuration().maxTokenLength).toBe(1_048_576);
+    const javaConfiguration = configuration({
+      behaviorProfileId: "java-owlapi-5.5.1",
+    });
+    expect(javaConfiguration.maxTokenLength).toBe(Infinity);
+    await expect(
+      createTurtleSyntaxAdapter({ chunkSize: 1 }).parse(
+        source(`<urn:s> <urn:p> ${longSpelling} .`),
+        javaConfiguration,
+      ),
+    ).resolves.toMatchObject({ dataset: { size: 1 } });
   });
 
   it("enforces timeout and pre-aborted signals", async () => {

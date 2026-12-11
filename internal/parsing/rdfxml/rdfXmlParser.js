@@ -8,6 +8,9 @@ import { canonicalizeRdfXmlLiteral } from "./rdfXmlLiteral.js";
 const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const ITS = "http://www.w3.org/2005/11/its";
 const SUPPORTED_VERSIONS = new Set(["1.2", "1.2-basic", "1.1"]);
+// Each optional cache has its own entry and retained UTF-16 code-unit budgets.
+const MAX_CACHE_ENTRIES = 4_096;
+const MAX_CACHE_CODE_UNITS = 256 * 1_024;
 // Names of the RDF/XML syntax grammar, section 7.2, that cannot name a node
 // element or a property element.
 const FORBIDDEN_NODE_NAMES = new Set([
@@ -67,12 +70,18 @@ export class RdfXmlParser {
   #allowDuplicateIds;
   #parseUnsupportedVersions;
   #onRoot;
+  #maxTokenLength;
   #reader;
   #stack = [];
   #literal;
   #claimedIds = new Map();
+  #maxCacheEntries;
+  #maxCacheCodeUnits;
   #named = new Map();
+  #namedCodeUnits = 0;
   #resolved = new Map();
+  #resolvedEntries = 0;
+  #resolvedCodeUnits = 0;
   #listeners = new Map();
   #rdfType;
   #rdfNil;
@@ -90,6 +99,8 @@ export class RdfXmlParser {
     parseUnsupportedVersions = false,
     xmlOptions,
     onRoot,
+    maxTokenLength = Infinity,
+    cacheLimits,
   } = {}) {
     if (!dataFactory) throw new TypeError("An RDF/JS data factory is required");
     this.#factory = dataFactory;
@@ -99,6 +110,16 @@ export class RdfXmlParser {
     this.#allowDuplicateIds = Boolean(allowDuplicateRdfIds);
     this.#parseUnsupportedVersions = Boolean(parseUnsupportedVersions);
     this.#onRoot = onRoot;
+    this.#maxTokenLength = maxTokenLength;
+    // Internal limits can tighten the fixed memoization ceilings.
+    this.#maxCacheEntries = Math.min(
+      cacheLimits?.entries ?? MAX_CACHE_ENTRIES,
+      MAX_CACHE_ENTRIES,
+    );
+    this.#maxCacheCodeUnits = Math.min(
+      cacheLimits?.codeUnits ?? MAX_CACHE_CODE_UNITS,
+      MAX_CACHE_CODE_UNITS,
+    );
     this.#rdfType = dataFactory.namedNode(`${RDF}type`);
     this.#rdfNil = dataFactory.namedNode(`${RDF}nil`);
     this.#rdfFirst = dataFactory.namedNode(`${RDF}first`);
@@ -250,12 +271,17 @@ export class RdfXmlParser {
   }
 
   #namedNode(iri) {
-    let node = this.#named.get(iri);
-    if (node === undefined) {
-      if (!isAbsoluteIri(iri))
-        throw this.#error(`Invalid IRI according to RDF Turtle: '${iri}'`);
-      node = this.#factory.namedNode(iri);
+    const cached = this.#named.get(iri);
+    if (cached !== undefined) return cached;
+    if (!isAbsoluteIri(iri))
+      throw this.#error(`Invalid IRI according to RDF Turtle: '${iri}'`);
+    const node = this.#factory.namedNode(iri);
+    if (
+      this.#named.size < this.#maxCacheEntries &&
+      this.#namedCodeUnits + iri.length <= this.#maxCacheCodeUnits
+    ) {
       this.#named.set(iri, node);
+      this.#namedCodeUnits += iri.length;
     }
     return node;
   }
@@ -268,14 +294,27 @@ export class RdfXmlParser {
 
   #resolve(value, baseIRI) {
     let byValue = this.#resolved.get(baseIRI);
-    if (byValue === undefined) {
-      byValue = new Map();
-      this.#resolved.set(baseIRI, byValue);
-    }
-    let node = byValue.get(value);
-    if (node === undefined) {
-      node = this.#namedNode(resolveRdfXmlIri(value, baseIRI));
+    const cached = byValue?.get(value);
+    if (cached !== undefined) return cached;
+
+    const iri = resolveRdfXmlIri(value, baseIRI);
+    const node = this.#namedNode(iri);
+    // Charge a new base key and its map only when its first value is admitted.
+    // A cached result retains its IRI even if the named-node cache skipped it.
+    const entries = byValue === undefined ? 2 : 1;
+    const codeUnits =
+      value.length + iri.length + (byValue === undefined ? baseIRI.length : 0);
+    if (
+      this.#resolvedEntries + entries <= this.#maxCacheEntries &&
+      this.#resolvedCodeUnits + codeUnits <= this.#maxCacheCodeUnits
+    ) {
+      if (byValue === undefined) {
+        byValue = new Map();
+        this.#resolved.set(baseIRI, byValue);
+      }
       byValue.set(value, node);
+      this.#resolvedEntries += entries;
+      this.#resolvedCodeUnits += codeUnits;
     }
     return node;
   }
@@ -703,7 +742,10 @@ export class RdfXmlParser {
       const { tree } = this.#literal;
       this.#literal = undefined;
       frame.datatype = this.#rdfXmlLiteral;
-      frame.text = canonicalizeRdfXmlLiteral(tree.finish());
+      frame.text = canonicalizeRdfXmlLiteral(
+        tree.finish(),
+        this.#maxTokenLength,
+      );
       frame.hadChildren = false;
     }
     if (frame.collectionSubject) {

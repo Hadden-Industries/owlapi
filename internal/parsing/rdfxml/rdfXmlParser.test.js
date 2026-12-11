@@ -201,6 +201,115 @@ test("resolves a property element's references against its own xml:base", async 
   ]);
 });
 
+test("reuses admitted named nodes across relative and absolute references", async () => {
+  const quads = await parse(
+    RdfXmlParser,
+    document(
+      `<rdf:Description rdf:about="directory">
+        <ex:p xml:base="http://example.org/first/" rdf:resource="alice"/>
+        <ex:p xml:base="http://example.org/first/" rdf:resource="alice"/>
+        <ex:p xml:base="http://example.org/second/" rdf:resource="alice"/>
+        <ex:p rdf:resource="http://example.org/first/alice"/>
+      </rdf:Description>`,
+    ),
+  );
+  const objects = quads.map(({ object }) => object);
+  expect(objects.map(({ value }) => value)).toEqual([
+    "http://example.org/first/alice",
+    "http://example.org/first/alice",
+    "http://example.org/second/alice",
+    "http://example.org/first/alice",
+  ]);
+  expect(objects[0]).toBe(objects[1]);
+  expect(objects[0]).toBe(objects[3]);
+});
+
+const firstPredicate = "http://example.org/first";
+const secondPredicate = "http://example.org/second";
+const aliases = document(
+  `<rdf:Description xmlns:alias="http://example.org/">
+    <ex:first>Alpha</ex:first><ex:second>Beta</ex:second>
+    <alias:first>Gamma</alias:first><alias:second>Delta</alias:second>
+  </rdf:Description>`,
+);
+
+test.each([
+  ["entry", { entries: 1 }],
+  ["retained text", { codeUnits: firstPredicate.length }],
+])(
+  "resolves predicate aliases at the named-node cache %s limit",
+  async (_kind, cacheLimits) => {
+    const predicateTerms = async (options) =>
+      (await parse(RdfXmlParser, aliases, options)).map(
+        ({ predicate }) => predicate,
+      );
+    const control = await predicateTerms();
+    const bounded = await predicateTerms({ cacheLimits });
+    expect(bounded).toEqual(control);
+    expect(bounded.map(({ value }) => value)).toEqual([
+      firstPredicate,
+      secondPredicate,
+      firstPredicate,
+      secondPredicate,
+    ]);
+    expect(control[1]).toBe(control[3]);
+    expect(bounded[0]).toBe(bounded[2]);
+    expect(bounded[1]).not.toBe(bounded[3]);
+  },
+);
+
+const firstReference = "http://example.org/one";
+const secondReference = "http://example.org/two";
+const firstResolutionCodeUnits =
+  "http://example.org/doc".length + "one".length + firstReference.length;
+const references = document(
+  `<rdf:Description>
+    <ex:p>Alpha</ex:p><ex:q>Beta</ex:q>
+    <ex:p rdf:resource="one"/><ex:p rdf:resource="two"/>
+    <ex:p rdf:resource="one"/><ex:p rdf:resource="two"/>
+  </rdf:Description>`,
+);
+
+test.each([
+  ["entry", { entries: 2 }],
+  ["retained text", { codeUnits: firstResolutionCodeUnits }],
+])(
+  "resolves repeated IRIs at the resolution cache %s limit",
+  async (_kind, cacheLimits) => {
+    // The predicates leave too little named-node cache space for either object.
+    const objectTerms = async (options) =>
+      (await parse(RdfXmlParser, references, options))
+        .map(({ object }) => object)
+        .filter(({ termType }) => termType === "NamedNode");
+    const control = await objectTerms();
+    const bounded = await objectTerms({ cacheLimits });
+    expect(bounded).toEqual(control);
+    expect(bounded.map(({ value }) => value)).toEqual([
+      firstReference,
+      secondReference,
+      firstReference,
+      secondReference,
+    ]);
+    expect(control[1]).toBe(control[3]);
+    expect(bounded[0]).toBe(bounded[2]);
+    expect(bounded[1]).not.toBe(bounded[3]);
+  },
+);
+
+test("tracks duplicate RDF IDs with no optional cache entries", async () => {
+  const cacheLimits = { entries: 0, codeUnits: 0 };
+  const node = (id) =>
+    `<rdf:Description rdf:ID="${id}"><ex:p>Label</ex:p></rdf:Description>`;
+  await expect(
+    parse(RdfXmlParser, document(node("one") + node("two")), { cacheLimits }),
+  ).resolves.toHaveLength(2);
+  await expect(
+    parse(RdfXmlParser, document(node("one") + node("one")), { cacheLimits }),
+  ).rejects.toThrow(
+    "Found multiple occurrences of rdf:ID='http://example.org/doc#one'.",
+  );
+});
+
 test("reifies only the statement that a property element's rdf:ID names", async () => {
   const quads = await parse(
     RdfXmlParser,

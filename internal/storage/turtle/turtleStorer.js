@@ -32,6 +32,9 @@ import {
   verifyScopedSwrlRdfStorage,
 } from "../rdfStorage.js";
 
+// Turtle LANGTAG applies its ASCII lexical grammar to the nonempty suffix.
+const TURTLE_LANGUAGE_TAG = /^[A-Za-z]+(?:-[A-Za-z0-9]+)*$/u;
+
 /** Exact Turtle through the first-party writer and shared lossless gate. */
 async function prepareTurtle(
   snapshot,
@@ -55,6 +58,21 @@ async function prepareTurtle(
       ? configuration.maxQuads
       : undefined,
   });
+  if (!documentStoragePolicy.requiresLosslessRdfRoundTrip) {
+    // Validate each distinct literal before exposing fragments to a target.
+    for (let id = 0; id < dataset.termCount; id += 1) {
+      const { termType, language } = dataset.termById(id);
+      if (
+        termType === "Literal" &&
+        language &&
+        !TURTLE_LANGUAGE_TAG.test(language)
+      )
+        throw new OWLOntologyStorageError(
+          "Turtle cannot represent the literal language tag",
+          { reason: "ONTOLOGY_NOT_REPRESENTABLE" },
+        );
+    }
+  }
   if (documentStoragePolicy.supportsScopedSwrl)
     await verifyScopedSwrlRdfStorage(
       [...original.getAxiomsByType(OWLObjectKind.SWRL_RULE)],

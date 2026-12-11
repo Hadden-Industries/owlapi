@@ -217,12 +217,11 @@ async function readFirstZipEntry(stream, config) {
   return output;
 }
 
-const decoderFor = (encoding) => {
+const decoderFor = (encoding, maxOutputBytes) => {
   if (encoding === "gzip") return createGunzip();
   if (encoding === "deflate") return createInflateRaw();
-  // No memory ceiling is added. The released Java XZInputStream has none; the
-  // dictionary grows only with output, which the decoded-byte limit bounds.
-  if (encoding === "xz") return decodeXz;
+  if (encoding === "xz")
+    return (chunks, { signal }) => decodeXz(chunks, { signal, maxOutputBytes });
   return undefined;
 };
 
@@ -244,14 +243,22 @@ export async function* streamDecodedDocumentBytes(
 ) {
   const countRawBytes = (chunks) =>
     boundedChunks(chunks, rawByteResource, maximumRawBytes);
-  const contentDecoder = decoderFor(encoding);
+  const maximumDecodedBytes = config.maxInputBytes;
+  const countDecodedBytes = (chunks) =>
+    boundedChunks(chunks, "inputBytes", maximumDecodedBytes);
+  const contentDecoder = decoderFor(encoding, maximumDecodedBytes);
   const fileName =
     /.*filename="([^\s;]*)".*/u.exec(disposition ?? "")?.[1] ??
     documentIRI.value;
   const suffix = fileName.toLowerCase().match(/\.(gz|xz|zip)$/u)?.[1];
+  const suffixDecoder =
+    suffix && suffix !== "zip"
+      ? decoderFor(suffix === "gz" ? "gzip" : "xz", maximumDecodedBytes)
+      : undefined;
   const decoders = contentDecoder ? [contentDecoder] : [];
-  if (suffix && suffix !== "zip")
-    decoders.push(decoderFor(suffix === "gz" ? "gzip" : "xz"));
+  if (contentDecoder && (suffixDecoder || suffix === "zip"))
+    decoders.push(countDecodedBytes);
+  if (suffixDecoder) decoders.push(suffixDecoder);
   const stream = new PassThrough();
   const producerCancellation = new AbortController();
   const producing = pipeline(source, countRawBytes, ...decoders, stream, {
@@ -261,7 +268,7 @@ export async function* streamDecodedDocumentBytes(
   try {
     const decoded =
       suffix === "zip" ? [await readFirstZipEntry(stream, config)] : stream;
-    const chunks = boundedChunks(decoded, "inputBytes", config.maxInputBytes);
+    const chunks = countDecodedBytes(decoded);
     if (contentDecoder) yield* chunks;
     else yield* stripDocumentBom(chunks);
     if (suffix !== "zip") await producing;

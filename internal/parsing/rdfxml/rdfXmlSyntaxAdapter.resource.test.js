@@ -12,6 +12,7 @@ import {
 } from "../../../index.js";
 import { rdfDataFactory } from "../../rdfjs/environment.js";
 
+import { canonicalizeRdfXmlLiteral } from "./rdfXmlLiteral.js";
 import { RdfXmlParser } from "./rdfXmlParser.js";
 import { RdfXmlSyntaxAdapter } from "./rdfXmlSyntaxAdapter.js";
 
@@ -81,6 +82,15 @@ describe("RdfXmlSyntaxAdapter security and finite resources", () => {
       ).size,
     ).toBe(1);
   });
+
+  const canonicalXml = document(
+    `<rdf:Description rdf:about="urn:s">
+      <ex:p rdf:parseType="Literal"><ex:note title="Cafe\u0301 &quot;tea&quot;">Cafe\u0301 &amp; tea.</ex:note></ex:p>
+    </rdf:Description>`,
+  );
+  const canonicalLiteral =
+    '<ex:note xmlns:ex="urn:test:" title="Café &quot;tea&quot;">Café &amp; tea.</ex:note>';
+  const canonicalBytes = new TextEncoder().encode(canonicalLiteral).length;
 
   it.each([
     {
@@ -230,6 +240,105 @@ describe("RdfXmlSyntaxAdapter security and finite resources", () => {
       termType: "Literal",
       observed: bytes,
     });
+  });
+
+  it.each([
+    ["shipped parser", () => new RdfXmlSyntaxAdapter()],
+    [
+      "comparison provider",
+      () =>
+        new RdfXmlSyntaxAdapter({
+          loadImplementation: () => import("rdfxml-streaming-parser"),
+        }),
+    ],
+  ])(
+    "enforces the canonical XML literal limit with the %s",
+    async (_name, create) => {
+      const adapter = create();
+
+      for (const behaviorProfileId of ["normative-v1", "java-owlapi-5.5.1"]) {
+        const dataset = await adapter.parse(
+          source(canonicalXml),
+          configuration({ behaviorProfileId, maxTokenLength: canonicalBytes }),
+        );
+        expect([...dataset][0].object.value).toBe(canonicalLiteral);
+        await expect(
+          adapter.parse(
+            source(canonicalXml),
+            configuration({
+              behaviorProfileId,
+              maxTokenLength: canonicalBytes - 1,
+            }),
+          ),
+        ).rejects.toMatchObject({
+          code: "RESOURCE_LIMIT_EXCEEDED",
+          resource: "maxTokenLength",
+          limit: canonicalBytes - 1,
+          observed: canonicalBytes,
+          termType: "Literal",
+        });
+      }
+
+      const java = configuration({ behaviorProfileId: "java-owlapi-5.5.1" });
+      expect(java.maxTokenLength).toBe(Infinity);
+      const unlimited = await adapter.parse(source(canonicalXml), java);
+      expect([...unlimited][0].object.value).toBe(canonicalLiteral);
+    },
+  );
+
+  it("withholds an over-limit literal's closing tag from the comparison provider", async () => {
+    const implementation = await import("rdfxml-streaming-parser");
+    const adapter = new RdfXmlSyntaxAdapter({
+      loadImplementation: () => implementation,
+    });
+    const write = jest.spyOn(implementation.RdfXmlParser.prototype, "write");
+    try {
+      await expect(
+        adapter.parse(
+          source(canonicalXml),
+          configuration({ maxTokenLength: canonicalBytes - 1 }),
+        ),
+      ).rejects.toMatchObject({
+        code: "RESOURCE_LIMIT_EXCEEDED",
+        resource: "maxTokenLength",
+        termType: "Literal",
+      });
+      const verified = write.mock.calls.map(([text]) => text).join("");
+      expect(verified).toContain('rdf:parseType="Literal"');
+      expect(verified).not.toContain("</ex:p>");
+    } finally {
+      write.mockRestore();
+    }
+  });
+
+  it("preserves NFC across XML literal output pieces", () => {
+    const children = [
+      { kind: "text", data: "\u03b1\u0313\u0300" },
+      { kind: "text", data: "\u0345" },
+    ];
+    expect(canonicalizeRdfXmlLiteral(children, 3)).toBe("\u1f82");
+  });
+
+  it("stops canonical construction before reading the rest of the fragment", () => {
+    const readLaterText = jest.fn(() => "Garden label");
+    const children = [
+      { kind: "text", data: "Coffee & cinnamon bread" },
+      {
+        kind: "text",
+        get data() {
+          return readLaterText();
+        },
+      },
+    ];
+    expect(() => canonicalizeRdfXmlLiteral(children, 8)).toThrow(
+      expect.objectContaining({
+        code: "RESOURCE_LIMIT_EXCEEDED",
+        resource: "maxTokenLength",
+        limit: 8,
+        termType: "Literal",
+      }),
+    );
+    expect(readLaterText).not.toHaveBeenCalled();
   });
 
   it("enforces timeout and pre-aborted signals", async () => {

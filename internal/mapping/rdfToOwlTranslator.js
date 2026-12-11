@@ -398,10 +398,8 @@ const reconstructionInputSourceLocations = async (
     }
     observed += 1;
     if (observed % CHECK_INTERVAL === 0) {
-      {
-        const yielded = execution.cooperate();
-        if (yielded) await yielded;
-      }
+      const yielded = execution.cooperateBatch();
+      if (yielded) await yielded;
     }
   }
   if (!graphSelection.merged || locationsByTriple.size === 0) {
@@ -421,10 +419,8 @@ const reconstructionInputSourceLocations = async (
     }
     observed += 1;
     if (observed % CHECK_INTERVAL === 0) {
-      {
-        const yielded = execution.cooperate();
-        if (yielded) await yielded;
-      }
+      const yielded = execution.cooperateBatch();
+      if (yielded) await yielded;
     }
   }
   observed = 0;
@@ -434,10 +430,8 @@ const reconstructionInputSourceLocations = async (
     }
     observed += 1;
     if (observed % CHECK_INTERVAL === 0) {
-      {
-        const yielded = execution.cooperate();
-        if (yielded) await yielded;
-      }
+      const yielded = execution.cooperateBatch();
+      if (yielded) await yielded;
     }
   }
   execution.check();
@@ -572,6 +566,11 @@ class ExecutionController {
       return undefined;
     }
     this.#clockCountdown = COOPERATIVE_CLOCK_STRIDE - 1;
+    return this.cooperateBatch();
+  }
+
+  // Batched callers have already spaced out their checkpoints.
+  cooperateBatch() {
     this.check();
     if (monotonicNow() - this.#lastYieldAt < COOPERATIVE_YIELD_INTERVAL_MS) {
       return undefined;
@@ -1856,10 +1855,8 @@ class RdfGraphInterpreter {
       }
       visited += 1;
       if (visited % CHECK_INTERVAL === 0) {
-        {
-          const yielded = this.#execution.cooperate();
-          if (yielded) await yielded;
-        }
+        const yielded = this.#execution.cooperateBatch();
+        if (yielded) await yielded;
       }
     }
     return deferredClasses;
@@ -1952,7 +1949,7 @@ class RdfGraphInterpreter {
       checkBefore: true,
     })) {
       if (!currentQuad) {
-        const yielded = this.#execution.cooperate();
+        const yielded = this.#execution.cooperateBatch();
         if (yielded) await yielded;
         continue;
       }
@@ -2063,7 +2060,7 @@ class RdfGraphInterpreter {
       for (let index = 0; index < variableTypes.length; index += 1) {
         this.#consume(variableTypes[index]);
         if ((index + 1) % CHECK_INTERVAL === 0) {
-          const yielded = this.#execution.cooperate();
+          const yielded = this.#execution.cooperateBatch();
           if (yielded) await yielded;
         }
       }
@@ -3374,10 +3371,8 @@ class RdfGraphInterpreter {
       this.#consume(currentQuad);
       visited += 1;
       if (visited % CHECK_INTERVAL === 0) {
-        {
-          const yielded = this.#execution.cooperate();
-          if (yielded) await yielded;
-        }
+        const yielded = this.#execution.cooperateBatch();
+        if (yielded) await yielded;
       }
     }
   }
@@ -3799,10 +3794,8 @@ class RdfGraphInterpreter {
       this.#consume(currentQuad);
       visited += 1;
       if (visited % CHECK_INTERVAL === 0) {
-        {
-          const yielded = this.#execution.cooperate();
-          if (yielded) await yielded;
-        }
+        const yielded = this.#execution.cooperateBatch();
+        if (yielded) await yielded;
       }
     }
 
@@ -4150,10 +4143,8 @@ class RdfGraphInterpreter {
       this.#consume(currentQuad);
       visited += 1;
       if (visited % CHECK_INTERVAL === 0) {
-        {
-          const yielded = this.#execution.cooperate();
-          if (yielded) await yielded;
-        }
+        const yielded = this.#execution.cooperateBatch();
+        if (yielded) await yielded;
       }
     }
   }
@@ -4590,10 +4581,8 @@ class RdfGraphInterpreter {
       }
       visited += 1;
       if (visited % CHECK_INTERVAL === 0) {
-        {
-          const yielded = this.#execution.cooperate();
-          if (yielded) await yielded;
-        }
+        const yielded = this.#execution.cooperateBatch();
+        if (yielded) await yielded;
       }
     }
   }
@@ -5587,7 +5576,8 @@ class RdfGraphInterpreter {
     let visited = 0;
     const checkpoint = () => {
       visited += 1;
-      if (visited % CHECK_INTERVAL === 0) return this.#execution.cooperate();
+      if (visited % CHECK_INTERVAL === 0)
+        return this.#execution.cooperateBatch();
     };
     for (const type of ruleTypes) {
       const subject = type.subject;
@@ -5852,10 +5842,8 @@ class RdfGraphInterpreter {
       result.push(await decodeItem(first.object));
       node = rest.object;
       if (result.length % CHECK_INTERVAL === 0) {
-        {
-          const yielded = this.#execution.cooperate();
-          if (yielded) await yielded;
-        }
+        const yielded = this.#execution.cooperateBatch();
+        if (yielded) await yielded;
       }
     }
     return result;
@@ -6415,7 +6403,7 @@ const validateDataset = async (dataset, configuration, execution) => {
       countBlankNode(graph);
       requireBlankNodeLimit(blankNodeCount, configuration);
       if (observed % CHECK_INTERVAL === 0) {
-        const yielded = execution.cooperate();
+        const yielded = execution.cooperateBatch();
         if (yielded) await yielded;
       }
     }
@@ -6451,10 +6439,8 @@ const validateDataset = async (dataset, configuration, execution) => {
     }
     requireBlankNodeLimit(blankNodes.size, configuration);
     if (observed % CHECK_INTERVAL === 0) {
-      {
-        const yielded = execution.cooperate();
-        if (yielded) await yielded;
-      }
+      const yielded = execution.cooperateBatch();
+      if (yielded) await yielded;
     }
   }
   if (observed !== dataset.size) {

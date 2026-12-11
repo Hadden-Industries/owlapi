@@ -1,3 +1,21 @@
+import { ResourceLimitError } from "../../../io/errors.js";
+import { utf8Length } from "../../utf8Length.js";
+import { chunksOf } from "../rdf/streamPrimitives.js";
+
+const normalizationWindow = 4096;
+// Full canonical decomposition in the supported Unicode data has at most four
+// scalars per scalar. Each non-ASCII NFC scalar takes at least two UTF-8 bytes.
+// The raw spelling can therefore use at most four UTF-16 units per output byte.
+const rawUnitsPerNfcByte = 4;
+
+const literalLengthError = (limit, observed) =>
+  new ResourceLimitError("An RDF/XML term exceeded the token byte limit", {
+    resource: "maxTokenLength",
+    limit,
+    observed,
+    termType: "Literal",
+  });
+
 const compareCodePoints = (left, right) =>
   left < right ? -1 : left > right ? 1 : 0;
 
@@ -41,31 +59,86 @@ const canonicalAttributes = (element) =>
   });
 
 /** Write the RDF/XML literal lexical form from one fragment's events. */
-function rdfXmlLiteralWriter() {
+function rdfXmlLiteralWriter(maxTokenLength) {
   const renderedNamespaces = new Map();
+  const limited = maxTokenLength !== Infinity;
+  const escapeWindow = Math.min(
+    normalizationWindow,
+    Math.max(1, maxTokenLength),
+  );
+  let pending = "";
   let output = "";
+  let outputBytes = 0;
+  const flush = () => {
+    if (!pending) return;
+    const text = pending.normalize("NFC");
+    const observed = outputBytes + utf8Length(text);
+    if (observed > maxTokenLength)
+      throw literalLengthError(maxTokenLength, observed);
+    output += text;
+    outputBytes = observed;
+    pending = "";
+  };
+  const append = (value) => {
+    if (!value) return;
+    if (limited) {
+      // ASCII has NFC_Quick_Check=Yes and combining class zero. A boundary
+      // before it cannot split a canonical composition or combining sequence.
+      if (
+        value.charCodeAt(0) <= 0x7f &&
+        (pending.length >= normalizationWindow ||
+          (pending.length + value.length) * 3 > maxTokenLength - outputBytes)
+      ) {
+        flush();
+      }
+      const units = pending.length + value.length;
+      if (units > (maxTokenLength - outputBytes) * rawUnitsPerNfcByte)
+        throw literalLengthError(
+          maxTokenLength,
+          outputBytes + Math.ceil(units / rawUnitsPerNfcByte),
+        );
+    }
+    pending += value;
+  };
+  const appendEscaped = (value, escape) => {
+    if (!limited) append(escape(value));
+    else
+      for (const piece of chunksOf(value, escapeWindow)) append(escape(piece));
+  };
   return {
     open(element) {
       const changed = [];
-      output += `<${element.name}`;
+      append("<");
+      append(element.name);
       for (const [prefix, uri] of visibleNamespaces(
         element,
         renderedNamespaces,
       )) {
         changed.push([prefix, renderedNamespaces.get(prefix)]);
         renderedNamespaces.set(prefix, uri);
-        output += prefix
-          ? ` xmlns:${prefix}="${escapeCanonicalAttribute(uri)}"`
-          : ` xmlns="${escapeCanonicalAttribute(uri)}"`;
+        append(" xmlns");
+        if (prefix) {
+          append(":");
+          append(prefix);
+        }
+        append('="');
+        appendEscaped(uri, escapeCanonicalAttribute);
+        append('"');
       }
       for (const { name, value } of canonicalAttributes(element)) {
-        output += ` ${name}="${escapeCanonicalAttribute(value)}"`;
+        append(" ");
+        append(name);
+        append('="');
+        appendEscaped(value, escapeCanonicalAttribute);
+        append('"');
       }
-      output += ">";
+      append(">");
       return changed;
     },
     close(name, changed) {
-      output += `</${name}>`;
+      append("</");
+      append(name);
+      append(">");
       // Restore bindings on exit so a rebinding cannot leak into a sibling.
       for (const [prefix, previous] of changed) {
         if (previous === undefined) renderedNamespaces.delete(prefix);
@@ -73,23 +146,33 @@ function rdfXmlLiteralWriter() {
       }
     },
     text(data) {
-      output += escapeCanonicalText(data);
+      appendEscaped(data, escapeCanonicalText);
     },
     comment(data) {
-      output += `<!--${data}-->`;
+      append("<!--");
+      append(data);
+      append("-->");
     },
     instruction(target, data) {
-      output += `<?${target}${data ? ` ${data}` : ""}?>`;
+      append("<?");
+      append(target);
+      if (data) {
+        append(" ");
+        append(data);
+      }
+      append("?>");
     },
     finish() {
-      return output.normalize("NFC");
+      if (!limited) return pending.normalize("NFC");
+      flush();
+      return output;
     },
   };
 }
 
 /** Canonicalize a balanced RDF/XML literal fragment without recursive walks. */
-export function canonicalizeRdfXmlLiteral(children) {
-  const writer = rdfXmlLiteralWriter();
+export function canonicalizeRdfXmlLiteral(children, maxTokenLength = Infinity) {
+  const writer = rdfXmlLiteralWriter(maxTokenLength);
   const stack = [{ children, index: 0 }];
   while (stack.length) {
     const frame = stack.at(-1);

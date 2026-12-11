@@ -31,7 +31,8 @@ const ALIGN_BITS = 4;
 const LITERAL_CODER_SIZE = 0x300;
 const END_MARKER = 0xffffffff;
 const LARGEST_PROPERTIES = (4 * 5 + 4) * 9 + 8;
-const INITIAL_DICTIONARY = 1 << 20;
+const INITIAL_DICTIONARY = 4096;
+const EMPTY_DICTIONARY = new Uint8Array(0);
 
 class RangeDecoder {
   /** @param {Uint8Array} input */
@@ -135,7 +136,7 @@ class LengthDecoder {
 
 export class Lzma2Decoder {
   #size;
-  #dictionary;
+  #dictionary = EMPTY_DICTIONARY;
   #position = 0;
   #full = 0;
   #total = 0;
@@ -169,9 +170,6 @@ export class Lzma2Decoder {
   /** @param {number} dictionarySize */
   constructor(dictionarySize) {
     this.#size = dictionarySize;
-    this.#dictionary = new Uint8Array(
-      Math.min(dictionarySize, INITIAL_DICTIONARY),
-    );
   }
 
   /** Decode an uncompressed chunk (control byte 1 or 2). */
@@ -419,7 +417,10 @@ export class Lzma2Decoder {
     if (this.#position < this.#dictionary.length) return;
     if (this.#dictionary.length < this.#size) {
       const grown = new Uint8Array(
-        Math.min(this.#dictionary.length * 2, this.#size),
+        Math.min(
+          Math.max(INITIAL_DICTIONARY, this.#dictionary.length * 2),
+          this.#size,
+        ),
       );
       grown.set(this.#dictionary);
       this.#dictionary = grown;
