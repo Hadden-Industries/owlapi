@@ -3,9 +3,9 @@ import {
   captureReplacements,
   entityResolver,
   iriReplacementsForEntities,
-  transformFactory,
   transformObject,
 } from "../internal/model/objectTransform.js";
+import { transformFactory } from "../model/owlOntologyManager.js";
 
 let nextDuplicator = 0;
 

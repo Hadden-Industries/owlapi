@@ -2,6 +2,7 @@ import {
   IRI,
   OWLDocumentFormats,
   OWLManager,
+  OWLDataFactory,
   OWLOntology,
   StreamDocumentSource,
   StreamDocumentTarget,
@@ -9,6 +10,7 @@ import {
   StringDocumentTarget,
 } from "../../index.js";
 import { RDF_VOCABULARY, SWRL_VOCABULARY } from "../rdfjs/vocabulary.js";
+import { swrlClassAtom, swrlRule, swrlVariable } from "../model/swrl.js";
 
 const createManager = (options = {}) =>
   OWLManager.createOWLOntologyManager({
@@ -249,6 +251,161 @@ const annotatedRuleFixture = async (manager, ambiguous = false) => {
   return { source, addRule };
 };
 
+const plainType = IRI.create(
+  "http://www.w3.org/1999/02/22-rdf-syntax-ns#PlainLiteral",
+);
+
+async function expectNoPublication(manager, ontology, format) {
+  let opened = false;
+  const stream = new StreamDocumentTarget(async (parts) => {
+    opened = true;
+    for await (const part of parts) void part;
+  });
+  const string = new StringDocumentTarget();
+  for (const target of [stream, string])
+    await expect(
+      manager.saveOntology(ontology, format, target),
+    ).rejects.toMatchObject({
+      code: "ONTOLOGY_STORAGE_FAILED",
+      reason: "ONTOLOGY_NOT_REPRESENTABLE",
+    });
+  expect(opened).toBe(false);
+  expect(string.toString()).toBe("");
+}
+
+test.each([
+  ["typed Java suffixes", "EN ", "en ", false],
+  ["cross-profile PlainLiteral suffixes", "Ka", "ka", true],
+])(
+  "refuses direct rule annotations that collapse through %s",
+  async (_label, first, second, crossProfile) => {
+    const manager = createManager();
+    const { source } = await annotatedRuleFixture(manager);
+    const f = manager.getOWLDataFactory();
+    const literalFactory = crossProfile ? new OWLDataFactory() : f;
+    const property = f.getOWLAnnotationProperty(IRI.create(tagIri));
+    const annotations = [first, second].map((tag) =>
+      f.getOWLAnnotation(
+        property,
+        literalFactory.getOWLLiteral("note@" + tag, plainType),
+      ),
+    );
+    expect(annotations.map((a) => a.value.language)).toEqual(
+      literalFactory === f ? [first, second] : ["", ""],
+    );
+    const rule = swrlRule([], [], annotations);
+    expect(rule.annotations).toHaveLength(2);
+    manager.addAxiom(source, rule);
+    await expectNoPublication(manager, source, OWLDocumentFormats.RDF_XML);
+  },
+);
+
+async function predicateFixture(
+  side,
+  tags,
+  annotated = true,
+  ambiguous = false,
+) {
+  const manager = createManager();
+  const { source } = await annotatedRuleFixture(manager, ambiguous);
+  const f = manager.getOWLDataFactory();
+  const property = f.getOWLDataProperty(IRI.create("urn:catalog:label"));
+  manager.addAxiom(source, f.getOWLDeclarationAxiom(property));
+  const variable = swrlVariable(IRI.create("urn:catalog:item"));
+  const annotations = annotated
+    ? [
+        f.getOWLAnnotation(
+          f.getOWLAnnotationProperty(IRI.create(tagIri)),
+          f.getOWLLiteral("note@en-GB", plainType),
+        ),
+      ]
+    : [];
+  for (const tag of tags) {
+    const predicate = f.getOWLDataHasValue(
+      property,
+      f.getOWLLiteral("book@" + tag, plainType),
+    );
+    const atoms = [swrlClassAtom(predicate, variable)];
+    manager.addAxiom(
+      source,
+      swrlRule(
+        side === "body" ? atoms : [],
+        side === "head" ? atoms : [],
+        annotations,
+      ),
+    );
+  }
+  expect(source.getAxiomsByType("SWRLRule").size).toBe(tags.length);
+  return { manager, source };
+}
+
+test.each(["body", "head"])(
+  "refuses whole rules that merge through %s predicates",
+  async (side) => {
+    for (const annotated of [true, false]) {
+      const { manager, source } = await predicateFixture(
+        side,
+        ["Ka", "ka"],
+        annotated,
+      );
+      await expectNoPublication(manager, source, OWLDocumentFormats.RDF_XML);
+    }
+  },
+);
+
+test.each(formats)(
+  "refuses folded atoms and nested predicate members within one rule in $key",
+  async (format) => {
+    for (const nested of [false, true]) {
+      const { manager, source } = await predicateFixture(
+        "head",
+        ["en-GB", "en-gb"],
+        false,
+      );
+      const atoms = [];
+      for (const rule of [...source.getAxiomsByType("SWRLRule")]) {
+        atoms.push(...rule.head);
+        manager.removeAxiom(source, rule);
+      }
+      const predicate = manager
+        .getOWLDataFactory()
+        .getOWLObjectIntersectionOf(atoms.map((atom) => atom.predicate));
+      const combined = swrlRule(
+        [],
+        nested ? [swrlClassAtom(predicate, atoms[0].argument)] : atoms,
+      );
+      expect(combined.head).toHaveLength(nested ? 1 : 2);
+      manager.addAxiom(source, combined);
+      await expectNoPublication(manager, source, format);
+    }
+  },
+);
+
+test.each(formats)(
+  "retains distinct class predicates and direct annotation roles in $key",
+  async (format) => {
+    const { manager, source } = await predicateFixture(
+      "body",
+      ["en-GB", "fr"],
+      true,
+      true,
+    );
+    const target = new StringDocumentTarget();
+    await manager.saveOntology(source, format, target);
+    const loaded = await load(createManager(), target.toString(), format);
+    const rules = [...loaded.getAxiomsByType("SWRLRule")];
+    expect(rules).toHaveLength(2);
+    expect(rules.map((r) => r.body[0].predicate.value.language).sort()).toEqual(
+      ["en-gb", "fr"],
+    );
+    for (const rule of rules) {
+      expect(rule.annotations).toHaveLength(1);
+      expect(rule.annotations[0].value.language).toBe("en-gb");
+      expect(rule.annotations[0].property.iri.value).toBe(tagIri);
+    }
+  },
+);
+
 test.each(formats)(
   "rejects language folds that merge rule annotations or whole rules before opening $key",
   async (format) => {
@@ -260,21 +417,7 @@ test.each(formats)(
         addRule("en-gb");
       } else addRule("en-GB", "en-gb");
       expect(source.getAxiomsByType("SWRLRule").size).toBe(separate ? 2 : 1);
-      let opened = false;
-      const stream = new StreamDocumentTarget(async (parts) => {
-        opened = true;
-        for await (const part of parts) void part;
-      });
-      const string = new StringDocumentTarget();
-      for (const target of [stream, string])
-        await expect(
-          manager.saveOntology(source, format, target),
-        ).rejects.toMatchObject({
-          code: "ONTOLOGY_STORAGE_FAILED",
-          reason: "ONTOLOGY_NOT_REPRESENTABLE",
-        });
-      expect(opened).toBe(false);
-      expect(string.toString()).toBe("");
+      await expectNoPublication(manager, source, format);
     }
   },
 );

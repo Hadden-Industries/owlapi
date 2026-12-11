@@ -15,9 +15,9 @@ import {
   entityResolver,
   iriReplacementsForEntities,
   requireTransformKind,
-  transformFactory,
   transformObject,
 } from "../internal/model/objectTransform.js";
+import { transformFactory } from "../model/owlOntologyManager.js";
 
 const ENTITY_KINDS_SET = new Set(ENTITY_KINDS);
 

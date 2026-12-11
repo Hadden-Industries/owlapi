@@ -10,7 +10,14 @@ import {
   OWL_OBJECT_KINDS_WITH_SWRL,
   OWLObjectKind,
 } from "../../model/kinds.js";
-import { OwlToRdfTranslator } from "../mapping/owlToRdfTranslator.js";
+import {
+  OwlToRdfTranslator,
+  readMappedRuleLiterals,
+} from "../mapping/owlToRdfTranslator.js";
+import { IRI } from "../../model/structural.js";
+import { transformObject } from "../model/objectTransform.js";
+import { structuralFields } from "../model/structuralFields.js";
+import { swrlClassAtom, swrlRule } from "../model/swrl.js";
 import { RdfToOwlTranslator } from "../mapping/rdfToOwlTranslator.js";
 import { hasNormalizedSingleton } from "../model/setConstructs.js";
 import { compareStoredOntology } from "../model/ontologyStructuralIsomorphism.js";
@@ -160,6 +167,74 @@ const hasPotentialLogicalRuleAnnotation = (
   return false;
 };
 
+/** Project actual writer terms through the same language/typed overloads as
+ * the RDF reader. Both direct annotations and class expressions can carry
+ * those literals. Keep each side a set independently of its iteration order. */
+function mappedRuleReplacements(terms, factory) {
+  const replacements = new Map();
+  for (const [literal, term] of terms ?? []) {
+    const mapped = factory.getOWLLiteral(
+      term.value,
+      term.language || IRI.create(term.datatype.value),
+    );
+    if (!literal.equals(mapped)) replacements.set(literal, mapped);
+  }
+  return replacements;
+}
+
+function mergedRuleMembers() {
+  throw new OWLOntologyStorageError(
+    "RDF literal mapping merges scoped SWRL rules, atoms, predicate operands or annotations",
+    { reason: "ONTOLOGY_NOT_REPRESENTABLE" },
+  );
+}
+
+function projectedRuleKeys(rules, replacements, factory) {
+  const expected = new Set();
+  const transformed = new Map();
+  const replace = (value) => replacements.get(value);
+  const project = (value) =>
+    transformed.get(value) ??
+    transformObject(value, factory, replace, transformed);
+  const atom = (value) => {
+    if (value.kind !== OWLObjectKind.SWRL_CLASS_ATOM) return value;
+    const predicate = project(value.predicate);
+    return predicate === value.predicate
+      ? value
+      : swrlClassAtom(predicate, value.argument);
+  };
+  for (const rule of rules) {
+    const candidate = replacements.size
+      ? swrlRule(
+          rule.body.map(atom),
+          rule.head.map(atom),
+          rule.annotations.map(project),
+        )
+      : rule;
+    const key = candidate.structuralKey();
+    if (
+      candidate.body.length !== rule.body.length ||
+      candidate.head.length !== rule.head.length ||
+      candidate.annotations.length !== rule.annotations.length ||
+      expected.has(key)
+    )
+      mergedRuleMembers();
+    expected.add(key);
+  }
+  // Rebuilding a set often preserves the containing atom while merging two
+  // of its operands. Check each rebuilt node once, including shared predicates.
+  for (const [original, projected] of transformed) {
+    if (original === projected || Array.isArray(original)) continue;
+    for (const field of structuralFields.get(original.kind))
+      if (
+        Array.isArray(original[field]) &&
+        original[field].length !== projected[field].length
+      )
+        mergedRuleMembers();
+  }
+  return expected;
+}
+
 /** Check the ambiguous rule predicates with the same role resolution as RDF load. */
 export async function verifyScopedSwrlRdfStorage(
   rules,
@@ -168,16 +243,13 @@ export async function verifyScopedSwrlRdfStorage(
   importContext,
 ) {
   const predicates = new Set();
-  const needsFold = ({ value }) =>
-    value.language && value.language !== value.language.toLowerCase();
-  let folded = false;
+  const terms = readMappedRuleLiterals(dataset);
   for (const rule of rules) {
     for (const annotation of rule.annotations) {
       predicates.add(annotation.property.iri.value);
-      folded ||= needsFold(annotation);
     }
   }
-  if (!predicates.size) return;
+  if (!predicates.size && !terms) return;
   const logicalProperties = importContext
     ? new Set(builtInLogicalProperties)
     : builtInLogicalProperties;
@@ -197,38 +269,11 @@ export async function verifyScopedSwrlRdfStorage(
     predicates,
     logicalProperties,
   );
-  if (!ambiguous && !folded) return;
-
-  // Direct literal annotations are sets both in the model and in RDF. Check
-  // both cardinalities before the ordinary-predicate fast path can return.
+  if (!ambiguous && !terms) return;
   const dataFactory = new OWLDataFactory({ behaviorProfileId });
-  const expected = new Set();
-  for (const rule of rules) {
-    let candidate = rule;
-    if (folded && rule.annotations.some(needsFold)) {
-      const annotations = rule.annotations.map((annotation) => {
-        if (!needsFold(annotation)) return annotation;
-        const { property, value } = annotation;
-        return dataFactory.getOWLAnnotation(
-          property,
-          dataFactory.getOWLLiteral(value.lexicalForm, value.language),
-        );
-      });
-      candidate = rule
-        .getAxiomWithoutAnnotations()
-        .getAnnotatedAxiom(annotations);
-    }
-    const key = candidate.structuralKey();
-    if (
-      candidate.annotations.length !== rule.annotations.length ||
-      expected.has(key)
-    )
-      throw new OWLOntologyStorageError(
-        "RDF language folding merges scoped SWRL rules or annotations",
-        { reason: "ONTOLOGY_NOT_REPRESENTABLE" },
-      );
-    expected.add(key);
-  }
+  const replacements = mappedRuleReplacements(terms, dataFactory);
+  if (!ambiguous && !replacements.size) return;
+  const expected = projectedRuleKeys(rules, replacements, dataFactory);
   if (!ambiguous) return;
 
   const configuration = new OWLOntologyLoaderConfiguration({

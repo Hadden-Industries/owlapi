@@ -3,15 +3,11 @@ import {
   OWL_OBJECT_KINDS,
   OWLObjectKind as K,
 } from "../../model/kinds.js";
-import { OWLOntologyManager } from "../../model/owlOntologyManager.js";
 import {
   isPackageOntology,
   readOntologySnapshot,
 } from "../../model/owlOntology.js";
-import {
-  createSourcePreservingDataFactory,
-  readDataFactoryBehaviorDefinition,
-} from "../../model/owlDataFactory.js";
+import { readDataFactoryBehaviorDefinition } from "../../model/owlDataFactory.js";
 import { ResourceLimitError } from "../../io/errors.js";
 import {
   EMPTY_STRUCTURAL_SET,
@@ -42,11 +38,6 @@ export const requireTransformKind = (value, kinds) => {
   checkStructuralKeyReceiver(value);
   return value;
 };
-
-export const transformFactory = (manager) =>
-  createSourcePreservingDataFactory(
-    OWLOntologyManager.prototype.getOWLDataFactory.call(manager),
-  );
 
 /** Capture genuine ontology members once; query their current revisions on each call. */
 export const captureOntologies = (input) => {

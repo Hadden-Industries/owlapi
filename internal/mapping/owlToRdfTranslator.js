@@ -104,6 +104,10 @@ const assertTranslatorTaxonomyCoverage = () => {
 };
 
 const anonymousIndividualNodes = new WeakMap();
+const mappedRuleLiterals = new WeakMap();
+/** Mapped language and PlainLiteral terms, scoped to one writer graph. */
+export const readMappedRuleLiterals = (dataset) =>
+  mappedRuleLiterals.get(dataset);
 export const readAnonymousIndividualRdfNodes = (dataset) =>
   new Set(anonymousIndividualNodes.get(dataset) ?? []);
 
@@ -120,6 +124,7 @@ class TranslationSession {
   #dataset;
   #graph;
   #hasSwrlRule = false;
+  #mappingRule = false;
   #hasOrdinarySwrlVariableType = false;
   #individualHandlers;
   #objectPropertyExpressionHandlers;
@@ -978,6 +983,21 @@ class TranslationSession {
   }
 
   #mapLiteral(literal) {
+    const term = this.#rdfLiteral(literal);
+    // Capture the term after PlainLiteral splitting and writer-specific case
+    // folding. Ordinary RDF mapping does not need a reverse index.
+    if (
+      this.#mappingRule &&
+      (term.language || literal.datatype.iri.value === RDF_PLAIN_LITERAL)
+    ) {
+      let terms = mappedRuleLiterals.get(this.#dataset);
+      if (!terms) mappedRuleLiterals.set(this.#dataset, (terms = new Map()));
+      terms.set(literal, term);
+    }
+    return term;
+  }
+
+  #rdfLiteral(literal) {
     if (literal.language) {
       return this.#dataFactory.literal(literal.lexicalForm, literal.language);
     }
@@ -1021,6 +1041,7 @@ class TranslationSession {
   }
 
   #mapSwrlRule(rule) {
+    this.#mappingRule = true;
     this.#hasSwrlRule = true;
     if (this.#hasOrdinarySwrlVariableType) {
       this.#rejectSwrlTypeCollision(SWRL.Variable);
@@ -1081,6 +1102,7 @@ class TranslationSession {
       this.#createList(rule.head.map(atom), SWRL.AtomList),
     );
     this.#addAnnotations(node, rule.annotations);
+    this.#mappingRule = false;
   }
 
   #createList(items, cellType) {

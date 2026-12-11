@@ -2446,3 +2446,9 @@ export class OWLOntologyManager {
     throw abortReason(signal, "The ontology load was aborted");
   }
 }
+
+/** Source-preserving transform factory for genuine manager receivers only. */
+export const transformFactory = (manager) =>
+  createSourcePreservingDataFactory(
+    OWLOntologyManager.prototype.getOWLDataFactory.call(manager),
+  );
