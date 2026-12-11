@@ -1,14 +1,28 @@
-import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { stableJson } from "./canonical-json.mjs";
 
 export const REVIEW_DIGEST_ALGORITHM = "sha256-sorted-json-v1";
+export const artifactTransportPackageEvidence =
+  "tooling/artifact-transport/docs/provenance/npm-package-evidence.json";
 export const artifactTransportReviewBindings = Object.freeze([
   "tooling/artifact-transport/package.json",
   "tooling/artifact-transport/package-lock.json",
-  "tooling/artifact-transport/docs/provenance/npm-package-evidence.json",
+  artifactTransportPackageEvidence,
   ".github/actions/retain-artifact/dist/third-party-licenses.txt",
 ]);
+const requireReview = (condition, message) => {
+  if (!condition) throw new Error(message);
+};
+const calendarDate = (value) => {
+  if (typeof value !== "string") return undefined;
+  const date = Date.parse(value);
+  if (
+    Number.isFinite(date) &&
+    new Date(date).toISOString().slice(0, 10) === value
+  )
+    return date;
+  return undefined;
+};
 const fields = {
   artifactTransport: [
     "schemaVersion",
@@ -52,21 +66,18 @@ export const reviewFactsDigest = (kind, document) => {
 };
 
 /** Verify the current owner attestation without relying on installed tools. */
-export function assertReviewedFacts(kind, document, path) {
+export function assertReviewedFacts(kind, document, path, now = Date.now()) {
   const { review } = document;
-  assert.equal(review?.status, "REVIEWED", path + " requires human review");
+  requireReview(review?.status === "REVIEWED", path + " requires human review");
   const metadata =
     kind === "scopedName" ? ["authority"] : ["capacity", "conclusion"];
-  const reviewedOn = review.reviewedOn;
-  const date = typeof reviewedOn === "string" && Date.parse(reviewedOn);
-  assert.ok(
+  const date = calendarDate(review.reviewedOn);
+  requireReview(
     Object.keys(review).length === metadata.length + 5 &&
       [review.reviewer, ...metadata.map((key) => review[key])].every(
         (value) => typeof value === "string" && value.trim().length > 0,
       ) &&
-      typeof date === "number" &&
-      Number.isFinite(date) &&
-      new Date(date).toISOString().slice(0, 10) === reviewedOn &&
+      date !== undefined &&
       review.digestAlgorithm === REVIEW_DIGEST_ALGORITHM &&
       (kind !== "scopedName" ||
         (review.reviewer === "Maksym Shostak" &&
@@ -75,9 +86,16 @@ export function assertReviewedFacts(kind, document, path) {
         !Object.hasOwn(document, "reviewStatus")),
     path + " has invalid owner review metadata",
   );
-  assert.equal(
-    review.factsSha256,
-    reviewFactsDigest(kind, document),
+  requireReview(date <= now, path + " owner review date is in the future");
+  if (kind === "dependencies") {
+    const auditDate = calendarDate(document.productionAudit?.performedOn);
+    requireReview(
+      auditDate !== undefined && date >= auditDate,
+      path + " owner review must be on or after the production audit date",
+    );
+  }
+  requireReview(
+    review.factsSha256 === reviewFactsDigest(kind, document),
     path + " owner review facts digest is stale",
   );
 }

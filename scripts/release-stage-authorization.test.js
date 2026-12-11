@@ -97,7 +97,7 @@ test("changing or rehashing a reviewed dependency record after signing requires 
   expect(() => assertStageAuthority(args)).toThrow(/rights-inventory/u);
 });
 
-test("publication reads the five actual reviewed records and rechecks every read", () => {
+function reviewedStageFixture() {
   const actualBytes = (path) =>
     readFileSync(new URL("../" + path, import.meta.url));
   const reviewKinds = {
@@ -107,34 +107,47 @@ test("publication reads the five actual reviewed records and rechecks every read
     "tooling/artifact-transport/rights-review.json": "artifactTransport",
     "docs/dependency-governance.json": "dependencies",
   };
+  const auditDate = JSON.parse(actualBytes(dependencyReview)).productionAudit
+    .performedOn;
+  const observedNow = Date.parse(auditDate) + 1_000;
+  function attest(path, document, reviewedOn = auditDate) {
+    const kind = reviewKinds[path];
+    delete document.reviewStatus;
+    document.review = {
+      status: "REVIEWED",
+      reviewer: kind === "scopedName" ? "Maksym Shostak" : "Test reviewer",
+      reviewedOn,
+      digestAlgorithm: REVIEW_DIGEST_ALGORITHM,
+      factsSha256: reviewFactsDigest(kind, document),
+      ...(kind === "scopedName"
+        ? { authority: "Fixture authority" }
+        : { capacity: "Fixture authority", conclusion: "Fixture conclusion" }),
+    };
+    return Buffer.from(JSON.stringify(document));
+  }
   const records = new Map(
     Object.entries(reviewKinds).map(([path, kind]) => {
       const current = JSON.parse(actualBytes(path));
-      delete current.reviewStatus;
-      current.review = {
-        status: "REVIEWED",
-        reviewer: kind === "scopedName" ? "Maksym Shostak" : "Test reviewer",
-        reviewedOn: "2026-10-29",
-        digestAlgorithm: REVIEW_DIGEST_ALGORITHM,
-        factsSha256: reviewFactsDigest(kind, current),
-        ...(kind === "scopedName"
-          ? { authority: "Fixture authority" }
-          : {
-              capacity: "Fixture authority",
-              conclusion: "Fixture conclusion",
-            }),
-      };
-      return [path, Buffer.from(JSON.stringify(current))];
+      if (kind === "scopedName")
+        current.decision.outcome = "APPROVED_WITH_MITIGATIONS";
+      return [path, attest(path, current)];
     }),
   );
   const read = (path) =>
     path in reviewKinds ? records.get(path) : actualBytes(path);
-  expect(readReviewedStageInputs(read)).toEqual(
+  return { actualBytes, records, read, attest, observedNow, auditDate };
+}
+
+test("publication reads the five actual reviewed records and rechecks every read", () => {
+  const { actualBytes, records, read, observedNow } = reviewedStageFixture();
+  const load = (source = read) =>
+    readReviewedStageInputs(source, { now: observedNow });
+  expect(load()).toEqual(
     Object.fromEntries([...records].map(([path, bytes]) => [path, sha(bytes)])),
   );
   const artifactReview = "tooling/artifact-transport/rights-review.json";
   expect(() =>
-    readReviewedStageInputs((path) =>
+    load((path) =>
       path === artifactReview
         ? Buffer.from('{"reviewStatus":"REVIEWED"}')
         : read(path),
@@ -143,27 +156,69 @@ test("publication reads the five actual reviewed records and rechecks every read
   const revised = JSON.parse(records.get(dependencyReview));
   revised.recordedOn = "2026-10-28";
   records.set(dependencyReview, Buffer.from(JSON.stringify(revised)));
-  expect(() => readReviewedStageInputs(read)).toThrow(
-    /dependency-governance.*facts digest is stale/u,
-  );
+  expect(() => load()).toThrow(/dependency-governance.*facts digest is stale/u);
   const artifactLock = "tooling/artifact-transport/package-lock.json";
   // The actual transport bytes are checked independently of the signed record.
   revised.recordedOn = JSON.parse(actualBytes(dependencyReview)).recordedOn;
   records.set(dependencyReview, Buffer.from(JSON.stringify(revised)));
   expect(() =>
-    readReviewedStageInputs((path) =>
-      path === artifactLock ? Buffer.from("{}") : read(path),
-    ),
+    load((path) => (path === artifactLock ? Buffer.from("{}") : read(path))),
   ).toThrow(/Stale isolated artifact-tool rights evidence/u);
   records.set(
     dependencyReview,
     Buffer.from('{"review":{"status":"PENDING_HUMAN_REVIEW"}}'),
   );
-  expect(() => readReviewedStageInputs(read)).toThrow(
-    /dependency-governance.*human review/u,
-  );
+  expect(() => load()).toThrow(/dependency-governance.*human review/u);
   records.delete(dependencyReview);
-  expect(() => readReviewedStageInputs(read)).toThrow(/dependency-governance/u);
+  expect(() => load()).toThrow(/dependency-governance/u);
+});
+
+test("binds the reviewed rights inventory to the independently reviewed third-party facts", () => {
+  const { records, read, attest, observedNow } = reviewedStageFixture();
+  const path = "docs/provenance/rights-inventory.json";
+  const document = JSON.parse(records.get(path));
+  document.externalDependencies.inventoryFactsSha256 = "0".repeat(64);
+  records.set(path, attest(path, document));
+  expect(() => readReviewedStageInputs(read, { now: observedNow })).toThrow(
+    /third-party inventory facts/u,
+  );
+});
+
+test("binds the isolation summary to the already hash-verified npm package evidence", () => {
+  const { records, read, attest, observedNow } = reviewedStageFixture();
+  const path = "tooling/artifact-transport/rights-review.json";
+  const document = JSON.parse(records.get(path));
+  document.automatedEvidence.summary.scanVerifiedCount -= 1;
+  records.set(path, attest(path, document));
+  expect(() => readReviewedStageInputs(read, { now: observedNow })).toThrow(
+    /artifact-tool.*summary/u,
+  );
+});
+
+test("requires completed reviews to be current and to follow the production audit date", () => {
+  const { records, read, attest, observedNow, auditDate } =
+    reviewedStageFixture();
+  const document = JSON.parse(records.get(dependencyReview));
+  const auditInstant = Date.parse(auditDate);
+  const isoDay = (milliseconds) =>
+    new Date(milliseconds).toISOString().slice(0, 10);
+  const load = () => readReviewedStageInputs(read, { now: observedNow });
+  expect(load).not.toThrow();
+  records.set(
+    dependencyReview,
+    attest(dependencyReview, document, isoDay(auditInstant - 86_400_000)),
+  );
+  expect(load).toThrow(/production audit date/u);
+  records.set(
+    dependencyReview,
+    attest(dependencyReview, document, isoDay(auditInstant + 86_400_000)),
+  );
+  expect(load).toThrow(/owner review date is in the future/u);
+  records.set(
+    dependencyReview,
+    attest(dependencyReview, document, "2026-02-31"),
+  );
+  expect(load).toThrow(/invalid owner review metadata/u);
 });
 
 test("private read must establish that no stage is pending after every relevant writer", () => {

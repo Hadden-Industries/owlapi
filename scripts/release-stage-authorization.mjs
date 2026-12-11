@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import {
+  artifactTransportPackageEvidence,
   artifactTransportReviewBindings,
   assertReviewedFacts,
 } from "./review-facts.mjs";
@@ -19,8 +20,10 @@ export const stageRightsInputs = Object.freeze(Object.keys(reviews));
 
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
-export function readReviewedStageInputs(readBytes) {
-  return Object.fromEntries(
+export function readReviewedStageInputs(readBytes, { now = Date.now() } = {}) {
+  let rightsInventoryFacts;
+  let thirdPartyFacts;
+  const reviewed = Object.fromEntries(
     stageRightsInputs.map((path) => {
       const bytes = readBytes(path);
       assert.ok(Buffer.isBuffer(bytes), "Missing rights input " + path);
@@ -28,7 +31,11 @@ export function readReviewedStageInputs(readBytes) {
       const kind = reviews[path];
       if (kind === "artifactTransport" && !document.review)
         assert.fail(path + " requires human review with owner review metadata");
-      assertReviewedFacts(kind, document, path);
+      assertReviewedFacts(kind, document, path, now);
+      if (kind === "rights")
+        rightsInventoryFacts =
+          document.externalDependencies?.inventoryFactsSha256;
+      if (kind === "thirdParty") thirdPartyFacts = document.review.factsSha256;
       if (kind === "artifactTransport") {
         const { inputs } = document.automatedEvidence;
         assert.ok(
@@ -42,17 +49,37 @@ export function readReviewedStageInputs(readBytes) {
           Object.keys(inputs).sort(),
           [...artifactTransportReviewBindings].sort(),
         );
+        let packageSummary;
         for (const input of artifactTransportReviewBindings) {
           const current = readBytes(input);
           assert.ok(
             Buffer.isBuffer(current) && inputs[input] === digest(current),
             "Stale isolated artifact-tool rights evidence for " + input,
           );
+          if (input === artifactTransportPackageEvidence)
+            packageSummary = JSON.parse(current).summary;
         }
+        assert.ok(
+          packageSummary &&
+            typeof packageSummary === "object" &&
+            !Array.isArray(packageSummary),
+          "Missing isolated artifact-tool package evidence summary",
+        );
+        assert.deepEqual(
+          document.automatedEvidence.summary,
+          packageSummary,
+          "Reviewed isolated artifact-tool summary differs from package evidence",
+        );
       }
       return [path, digest(bytes)];
     }),
   );
+  assert.equal(
+    rightsInventoryFacts,
+    thirdPartyFacts,
+    "Reviewed rights inventory does not bind the reviewed third-party inventory facts",
+  );
+  return reviewed;
 }
 
 /** Facts come from the original manifest and the actual executing Git tree. */

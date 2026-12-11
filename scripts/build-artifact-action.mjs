@@ -93,6 +93,7 @@ for (const path of [
   "scripts/release-zip-core.mjs",
   "scripts/build-artifact-action.mjs",
   "scripts/artifact-tool-evidence.mjs",
+  "scripts/review-facts.mjs",
   ...(await readdir(resolve(root, "tooling/artifact-transport")))
     .filter((name) => name.endsWith(".mjs"))
     .map((name) => `tooling/artifact-transport/${name}`),
