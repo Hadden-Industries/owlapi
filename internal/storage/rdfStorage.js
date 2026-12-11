@@ -4,7 +4,10 @@ import {
   ResourceLimitError,
 } from "../../io/errors.js";
 import { OWLOntologyLoaderConfiguration } from "../../model/owlOntologyLoaderConfiguration.js";
-import { OWLDataFactory } from "../../model/owlDataFactory.js";
+import {
+  createSourcePreservingDataFactory,
+  OWLDataFactory,
+} from "../../model/owlDataFactory.js";
 import {
   OWL_OBJECT_KINDS,
   OWL_OBJECT_KINDS_WITH_SWRL,
@@ -273,7 +276,15 @@ export async function verifyScopedSwrlRdfStorage(
   const dataFactory = new OWLDataFactory({ behaviorProfileId });
   const replacements = mappedRuleReplacements(terms, dataFactory);
   if (!ambiguous && !replacements.size) return;
-  const expected = projectedRuleKeys(rules, replacements, dataFactory);
+  // A folded union or intersection can temporarily contain one operand.
+  // Let the projection compare cardinalities before reporting the merge.
+  const expected = projectedRuleKeys(
+    rules,
+    replacements,
+    replacements.size
+      ? createSourcePreservingDataFactory(dataFactory)
+      : dataFactory,
+  );
   if (!ambiguous) return;
 
   const configuration = new OWLOntologyLoaderConfiguration({

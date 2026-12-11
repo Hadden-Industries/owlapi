@@ -11,7 +11,10 @@ import {
   XSD_NAMESPACE,
 } from "../../rdfjs/vocabulary.js";
 import { parseIri } from "../../iriSyntax.js";
-import { validateEmbeddedXmlLiteral } from "./xmlLiteralValidation.js";
+import {
+  rdfXmlDocumentBase,
+  validateEmbeddedXmlLiteral,
+} from "./xmlLiteralValidation.js";
 import { isNcName } from "../../parsing/xml/xmlNames.js";
 import {
   xmlAttribute,
@@ -602,9 +605,7 @@ function* serializeGraph(dataset, policy, context) {
       root,
       XML_NAMESPACE,
       "xml:base",
-      defaultNamespace.endsWith("#")
-        ? defaultNamespace.slice(0, -1)
-        : defaultNamespace,
+      rdfXmlDocumentBase(defaultNamespace),
     );
   }
   for (const [name, namespace] of declarations)
@@ -1025,8 +1026,9 @@ function* serializeGraph(dataset, policy, context) {
       yield start + ">";
       if (event.embedded) {
         try {
-          validateEmbeddedXmlLiteral(event.text);
+          validateEmbeddedXmlLiteral(event.text, defaultNamespace);
         } catch (cause) {
+          if (cause instanceof OWLOntologyStorageError) throw cause;
           failAfterStoragePrefix(
             new OWLOntologyStorageError("XML literal is not self contained", {
               cause,

@@ -125,6 +125,7 @@ class TranslationSession {
   #graph;
   #hasSwrlRule = false;
   #mappingRule = false;
+  #embeddedXml;
   #hasOrdinarySwrlVariableType = false;
   #individualHandlers;
   #objectPropertyExpressionHandlers;
@@ -135,9 +136,11 @@ class TranslationSession {
     graph,
     maxQuads,
     supportsScopedSwrl = false,
+    embeddedXml,
   }) {
     this.#axiomKinds = supportsScopedSwrl ? AXIOM_KINDS_WITH_SWRL : AXIOM_KINDS;
     this.#maxQuads = maxQuads;
+    this.#embeddedXml = embeddedXml;
     this.#dataFactory = dataFactory;
     this.#dataset = dataset;
     this.#graph = graph;
@@ -984,6 +987,16 @@ class TranslationSession {
 
   #mapLiteral(literal) {
     const term = this.#rdfLiteral(literal);
+    // Capture at the actual RDF term boundary, including class predicates
+    // nested anywhere in a rule. A scoped use requires the stricter check
+    // even if the same lexical value also occurs outside that rule.
+    if (
+      this.#embeddedXml &&
+      term.datatype.value === RDF_VOCABULARY.xmlLiteral &&
+      (this.#mappingRule || !this.#embeddedXml.has(term.value))
+    ) {
+      this.#embeddedXml.set(term.value, this.#mappingRule);
+    }
     // Capture the term after PlainLiteral splitting and writer-specific case
     // folding. Ordinary RDF mapping does not need a reverse index.
     if (
@@ -1276,7 +1289,7 @@ export class OwlToRdfTranslator {
   /** A writer owns its compact graph and may add syntax-required role declarations before sealing. */
   translateForStorage(
     ontology,
-    { maxQuads, complete, supportsScopedSwrl } = {},
+    { maxQuads, complete, supportsScopedSwrl, embeddedXml } = {},
   ) {
     const dataset = new CompactRdfGraph();
     new TranslationSession({
@@ -1285,6 +1298,7 @@ export class OwlToRdfTranslator {
       graph: this.#dataFactory.defaultGraph(),
       maxQuads,
       supportsScopedSwrl,
+      embeddedXml,
     }).translateOntology(ontology, ontology.direct);
     complete?.(dataset);
     return dataset.seal();

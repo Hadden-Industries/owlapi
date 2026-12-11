@@ -10,6 +10,7 @@ import {
   StringDocumentTarget,
 } from "../../index.js";
 import { RDF_VOCABULARY, SWRL_VOCABULARY } from "../rdfjs/vocabulary.js";
+import { RDFXMLDocumentFormat } from "../../formats/rdfXMLDocumentFormat.js";
 import { swrlClassAtom, swrlRule, swrlVariable } from "../model/swrl.js";
 
 const createManager = (options = {}) =>
@@ -272,6 +273,123 @@ async function expectNoPublication(manager, ontology, format) {
   expect(opened).toBe(false);
   expect(string.toString()).toBe("");
 }
+
+async function dataRangeRuleFixture() {
+  const manager = createManager();
+  const { source } = await annotatedRuleFixture(manager, true);
+  const f = manager.getOWLDataFactory();
+  const property = f.getOWLDataProperty(IRI.create("urn:catalog:label"));
+  manager.addAxiom(source, f.getOWLDeclarationAxiom(property));
+  const variable = swrlVariable(IRI.create("urn:catalog:item"));
+  const annotation = f.getOWLAnnotation(
+    f.getOWLAnnotationProperty(IRI.create(tagIri)),
+    f.getOWLLiteral("note"),
+  );
+  const addRange = (range, side = "body") => {
+    const atom = swrlClassAtom(
+      f.getOWLDataSomeValuesFrom([property], range),
+      variable,
+    );
+    manager.addAxiom(
+      source,
+      swrlRule(side === "body" ? [atom] : [], side === "head" ? [atom] : [], [
+        annotation,
+      ]),
+    );
+  };
+  const oneOf = (tag, xml) =>
+    f.getOWLDataOneOf([
+      f.getOWLLiteral("book@" + tag, plainType),
+      ...(xml
+        ? [f.getOWLLiteral(xml, IRI.create(RDF_VOCABULARY.xmlLiteral))]
+        : []),
+    ]);
+  return { manager, source, f, addRange, oneOf };
+}
+
+test.each(["body", "head"])(
+  "refuses XML and language folds that would merge SWRL %s class predicates",
+  async (side) => {
+    const { manager, source, addRange, oneOf } = await dataRangeRuleFixture();
+    addRange(oneOf("en-GB", "<p:em xmlns:p='urn:catalog:'>note</p:em>"), side);
+    addRange(oneOf("en-gb", '<p:em xmlns:p="urn:catalog:">note</p:em>'), side);
+    expect(source.getAxiomsByType("SWRLRule").size).toBe(2);
+    await expectNoPublication(manager, source, OWLDocumentFormats.RDF_XML);
+    const turtle = new StringDocumentTarget();
+    await manager.saveOntology(source, OWLDocumentFormats.TURTLE, turtle);
+    const restored = await load(
+      createManager(),
+      turtle.toString(),
+      OWLDocumentFormats.TURTLE,
+    );
+    expect(restored.getAxiomsByType("SWRLRule").size).toBe(2);
+  },
+);
+
+test.each(formats)(
+  "reports folded nested data range operands as unrepresentable in $key",
+  async (format) => {
+    for (const constructor of [
+      "getOWLDataUnionOf",
+      "getOWLDataIntersectionOf",
+    ]) {
+      const { manager, source, f, addRange, oneOf } =
+        await dataRangeRuleFixture();
+      const range = f[constructor]([oneOf("en-GB"), oneOf("en-gb")]);
+      expect(range.operands).toHaveLength(2);
+      addRange(range);
+      await expectNoPublication(manager, source, format);
+    }
+  },
+);
+
+test.each(["ordinary", "annotation", "predicate"])(
+  "refuses an invalid nested xml:base in a Java %s XML literal before either target opens",
+  async (kind) => {
+    const xml =
+      '<p:r xmlns:p="urn:catalog:" xml:base="chapter/"><p:b xml:base="urn:bad%"></p:b></p:r>';
+    if (kind === "predicate") {
+      const { manager, source, oneOf, addRange } = await dataRangeRuleFixture();
+      addRange(oneOf("en", xml));
+      await expectNoPublication(manager, source, OWLDocumentFormats.RDF_XML);
+      return;
+    }
+    const manager = createManager();
+    const source =
+      kind === "annotation"
+        ? await load(manager, xmlRule(xml))
+        : await load(
+            manager,
+            `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:owl="http://www.w3.org/2002/07/owl#" xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#"><owl:Ontology rdf:about="urn:example:entry"><rdfs:comment rdf:datatype="${RDF_VOCABULARY.xmlLiteral}"><![CDATA[${xml}]]></rdfs:comment></owl:Ontology></rdf:RDF>`,
+            OWLDocumentFormats.RDF_XML,
+          );
+    if (kind === "ordinary")
+      expect([...source.getAnnotations()][0].value.lexicalForm).toBe(xml);
+    await expectNoPublication(manager, source, OWLDocumentFormats.RDF_XML);
+  },
+);
+
+test("preserves scoped relative XML bases in a rule predicate under the writer's selected default namespace", async () => {
+  const xml =
+    '<p:r xmlns:p="urn:catalog:" xml:base="chapter/"><p:b xml:base="../appendix/"></p:b></p:r>';
+  const { manager, source, oneOf, addRange } = await dataRangeRuleFixture();
+  addRange(oneOf("en", xml));
+  const [rule] = source.getAxiomsByType("SWRLRule");
+  const format = new RDFXMLDocumentFormat();
+  format.setDefaultPrefix("https://library.example/books#");
+  const target = new StringDocumentTarget();
+  await manager.saveOntology(source, format, target);
+  expect(target.toString()).toContain(
+    'xml:base="https://library.example/books"',
+  );
+  expect(target.toString()).toContain(xml);
+  const loaded = await load(
+    createManager(),
+    target.toString(),
+    OWLDocumentFormats.RDF_XML,
+  );
+  expect(loaded.containsAxiom(rule)).toBe(true);
+});
 
 test.each([
   ["typed Java suffixes", "EN ", "en ", false],

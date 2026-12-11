@@ -30,7 +30,10 @@ import { readAnonymousIndividualRdfNodes } from "../../mapping/owlToRdfTranslato
 import { OntologyStructuralComparisonLimitError } from "../../model/ontologyStructuralIsomorphism.js";
 import { RdfXmlSyntaxAdapter } from "../../parsing/rdfxml/rdfXmlSyntaxAdapter.js";
 import { rdfXmlGraphChunks } from "./rdfXmlGraphWriter.js";
-import { validateScopedSwrlXmlLiteral } from "./xmlLiteralValidation.js";
+import {
+  preflightEmbeddedXmlBase,
+  validateScopedSwrlXmlLiteral,
+} from "./xmlLiteralValidation.js";
 import {
   defaultBehaviorProfileDefinition,
   defaultDocumentStoragePolicy,
@@ -151,6 +154,10 @@ export const createRdfXmlStorer = ({
       const complete = documentStoragePolicy.preservesGenericRdfPropertyRoles
         ? (dataset) => retainGenericPropertyRoles(original, dataset)
         : undefined;
+      const embeddedXml =
+        documentStoragePolicy.xmlLiteralRepresentation === "embedded"
+          ? new Map()
+          : undefined;
       const mappedDataset =
         map === mapStorageOntologyToRdf
           ? map(original, {
@@ -159,6 +166,7 @@ export const createRdfXmlStorer = ({
                 !documentStoragePolicy.validatesRdfLanguageTags,
               complete,
               supportsScopedSwrl: documentStoragePolicy.supportsScopedSwrl,
+              embeddedXml,
               maxQuads: configuration?.maxQuads,
             })
           : map(original);
@@ -181,24 +189,12 @@ export const createRdfXmlStorer = ({
         anonymousIndividuals: readAnonymousIndividualRdfNodes(mappedDataset),
         documentStoragePolicy,
       };
-      if (
-        scopedRules.length &&
-        documentStoragePolicy.xmlLiteralRepresentation === "embedded"
-      ) {
-        const checked = new Set();
+      if (embeddedXml?.size) {
         const defaultNamespace =
           context.prefixes?.get(":") ?? context.defaultNamespace;
-        for (const rule of scopedRules) {
-          for (const { value } of rule.annotations) {
-            if (
-              value.datatype.iri.value !== RDF_VOCABULARY.xmlLiteral ||
-              checked.has(value.lexicalForm)
-            )
-              continue;
-            validateScopedSwrlXmlLiteral(value.lexicalForm, defaultNamespace);
-            checked.add(value.lexicalForm);
-          }
-        }
+        for (const [lexical, scoped] of embeddedXml)
+          if (scoped) validateScopedSwrlXmlLiteral(lexical, defaultNamespace);
+          else preflightEmbeddedXmlBase(lexical, defaultNamespace);
       }
       let fragments = () =>
         rdfXmlGraphChunks(mappedDataset, writerContext, context);

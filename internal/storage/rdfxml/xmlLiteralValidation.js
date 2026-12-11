@@ -1,4 +1,11 @@
-import { OWLOntologyStorageError } from "../../../io/errors.js";
+import {
+  OWLOntologyStorageError,
+  XmlParseError,
+  ResourceLimitError,
+  SecurityPolicyError,
+} from "../../../io/errors.js";
+import { resolveIriReference } from "../../parsing/iriResolution.js";
+import { XML_NAMESPACE } from "../../rdfjs/vocabulary.js";
 import { OWLOntologyLoaderConfiguration } from "../../../model/owlOntologyLoaderConfiguration.js";
 import { canonicalizeRdfXmlLiteral } from "../../parsing/rdfxml/rdfXmlLiteral.js";
 import { prepareXml } from "../../parsing/xml/xmlEntityPolicy.js";
@@ -18,14 +25,58 @@ const javaXmlLimits = {
   maxXmlNestingDepth: javaConfiguration.maxXmlNestingDepth,
 };
 
-/** Validate the prepared document, always leaving the emitted lexical value untouched. */
-export function validateEmbeddedXmlLiteral(literal) {
+/** The document's emitted base omits a trailing namespace separator. */
+export function rdfXmlDocumentBase(defaultNamespace = "") {
+  return defaultNamespace.endsWith("#")
+    ? defaultNamespace.slice(0, -1)
+    : defaultNamespace;
+}
+
+/** Validate semantic bases in the same scope as the reader while retaining
+ * the authored lexical spelling, including every relative reference. */
+export function validateEmbeddedXmlLiteral(literal, defaultNamespace) {
+  const bases = [rdfXmlDocumentBase(defaultNamespace)];
   // The lexical value is character data, as on Java's StringReader path.
   readPreparedXml(
     prepareXml(literal, javaConfiguration, { deferMalformedAttribute: true }),
-    {},
+    {
+      open({ attributes }) {
+        let base = bases.at(-1);
+        for (const { uri, local, value } of attributes) {
+          if (uri !== XML_NAMESPACE || local !== "base") continue;
+          base = resolveIriReference(value, base);
+          if (base === undefined)
+            throw new OWLOntologyStorageError(
+              "An embedded XML literal contains an invalid xml:base",
+              {
+                reason: "ONTOLOGY_NOT_REPRESENTABLE",
+              },
+            );
+        }
+        bases.push(base);
+      },
+      close() {
+        bases.pop();
+      },
+    },
     { ...javaXmlLimits, stripBom: false },
   );
+}
+
+/** Refuse an unreadable semantic base before either target opens. Ordinary
+ * lexical XML failures still belong to Java's prefix-producing writer. */
+export function preflightEmbeddedXmlBase(literal, defaultNamespace) {
+  if (!literal.includes("xml:base") && !literal.includes("<!DOCTYPE")) return;
+  try {
+    validateEmbeddedXmlLiteral(literal, defaultNamespace);
+  } catch (cause) {
+    if (!(
+      cause instanceof XmlParseError ||
+      cause instanceof ResourceLimitError ||
+      cause instanceof SecurityPolicyError
+    ))
+      throw cause;
+  }
 }
 
 // Java OWLAPI 5.5.1's RDF/XML parseType literal events are distinct from
@@ -75,8 +126,9 @@ function matchesJavaEmbeddedLiteral(children, lexical) {
 export function validateScopedSwrlXmlLiteral(literal, defaultNamespace) {
   const details = { reason: "ONTOLOGY_NOT_REPRESENTABLE" };
   try {
-    validateEmbeddedXmlLiteral(literal);
+    validateEmbeddedXmlLiteral(literal, defaultNamespace);
   } catch (cause) {
+    if (cause instanceof OWLOntologyStorageError) throw cause;
     throw new OWLOntologyStorageError("XML literal is not self contained", {
       ...details,
       cause,
