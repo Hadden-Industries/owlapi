@@ -1,4 +1,4 @@
-import { StringDocumentSource } from "../../../index.js";
+import { StringDocumentSource, StreamDocumentSource } from "../../../index.js";
 import { OWLManager } from "../../../index.js";
 import { OWLParserRegistry } from "../parserRegistry.js";
 import { AXIOM_KINDS, OWLObjectKind } from "../../../model/index.js";
@@ -8,6 +8,44 @@ import { owlXmlParserDescriptor } from "./descriptor.js";
 const OWL_NAMESPACE = "http://www.w3.org/2002/07/owl#";
 
 describe("OWL/XML", () => {
+  it("keeps an unprepared root eligible under the OWL/XML media type and diagnoses the full prefix", async () => {
+    const registry = new OWLParserRegistry([owlXmlParserDescriptor]);
+    const metadata = { contentType: "application/owl+xml" };
+    const text = `\n\n<!DOCTYPE Ontology []>\n<Ontology xmlns="${OWL_NAMESPACE}" xml:base="urn:x&"/>`;
+    const source = new StringDocumentSource(text, metadata);
+    expect(registry.resolveCandidates(source)[0]).toMatchObject({
+      eligible: true,
+      detection: {
+        result: "INDETERMINATE",
+        reasonCode: "OWLXML_ROOT_INDETERMINATE",
+      },
+    });
+    expect(
+      registry.resolveCandidates(
+        new StringDocumentSource("<catalog/>", metadata),
+      )[0],
+    ).toMatchObject({
+      eligible: false,
+      detection: { result: "NO_MATCH", reasonCode: "OWLXML_OTHER_XML_ROOT" },
+    });
+    for (const input of [
+      source,
+      new StreamDocumentSource(function* () {
+        for (const byte of new TextEncoder().encode(text))
+          yield Uint8Array.of(byte);
+      }, metadata),
+    ]) {
+      await expect(
+        OWLManager.createOWLOntologyManager({
+          registry,
+        }).loadOntologyFromOntologyDocument(input),
+      ).rejects.toMatchObject({
+        code: "XML_PARSE_ERROR",
+        line: 4,
+        offset: text.indexOf("&") - "<!DOCTYPE Ontology []>".length,
+      });
+    }
+  });
   it("positively detects a bounded OWL/XML document", () => {
     const registry = new OWLParserRegistry([owlXmlParserDescriptor]);
     const source = new StringDocumentSource(

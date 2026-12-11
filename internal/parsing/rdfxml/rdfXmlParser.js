@@ -589,6 +589,17 @@ export class RdfXmlParser {
 
   #open(element, tag) {
     if (this.#literal) {
+      const { bases } = this.#literal;
+      if (bases) {
+        // Java validates scoped bases before dispatching literal content.
+        // Keep the original attribute spelling in the canonical fragment.
+        let base = bases.at(-1);
+        for (const { uri, local, value } of element.attributes)
+          if (uri === XML_NAMESPACE && local === "base")
+            base = this.#resolveIri(value, base, true);
+        bases.push(base);
+      }
+      this.#literal.textOnly = false;
       this.#literal.depth += 1;
       this.#literal.tree.open(element);
       return;
@@ -598,16 +609,6 @@ export class RdfXmlParser {
       return;
     }
     let parent = this.#stack.at(-1);
-    // Text-only explicit XMLLiteral values retain their decoded spelling.
-    // A real child element selects Java's markup production.
-    if (parent?.javaXmlLiteral) {
-      const tree = new XmlTreeBuilder();
-      if (parent.text) tree.text(parent.text);
-      parent.text = undefined;
-      tree.open(element);
-      this.#literal = { depth: 1, tree };
-      return;
-    }
     if (!parent) {
       if (!this.#usesJavaBehavior && reservedXmlName(element))
         throw this.#error(`Illegal RDF/XML document element: ${element.name}`);
@@ -994,11 +995,17 @@ export class RdfXmlParser {
       frame.collection = true;
       return;
     }
-    if (parseType === "Literal") {
-      this.#literal = { depth: 0, tree: new XmlTreeBuilder() };
+    if (parseType === "Literal" || javaXmlLiteral) {
+      // Capture from the first event. A later child activates canonical
+      // markup for the whole fragment, including leading comments and PIs.
+      this.#literal = {
+        depth: 0,
+        tree: new XmlTreeBuilder(),
+        bases: this.#usesJavaBehavior ? [frame.baseIRI] : undefined,
+        textOnly: javaXmlLiteral && !parseType,
+      };
       return;
     }
-    if (javaXmlLiteral) frame.javaXmlLiteral = true;
     frame.emptyProperty = attributed || objectValue !== null;
     if (objectValue !== null) {
       const parentSubject = frame.subject;
@@ -1056,18 +1063,22 @@ export class RdfXmlParser {
     }
     if (this.#literal && this.#literal.depth > 0) {
       this.#literal.depth -= 1;
+      this.#literal.bases?.pop();
       this.#literal.tree.close();
       return;
     }
     const frame = this.#stack.pop();
     if (this.#literal) {
-      const { tree } = this.#literal;
+      const { tree, textOnly } = this.#literal;
       this.#literal = undefined;
       frame.datatype = this.#rdfXmlLiteral;
-      frame.text = canonicalizeRdfXmlLiteral(
-        tree.finish(),
-        this.#maxTokenLength,
-      );
+      const nodes = tree.finish();
+      frame.text = textOnly
+        ? nodes.reduce(
+            (text, node) => (node.kind === "text" ? text + node.data : text),
+            "",
+          )
+        : canonicalizeRdfXmlLiteral(nodes, this.#maxTokenLength);
       frame.hadChildren = false;
     }
     if (frame.collection) {

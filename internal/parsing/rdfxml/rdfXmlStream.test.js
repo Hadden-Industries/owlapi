@@ -244,22 +244,166 @@ test("keeps typed Java XMLLiteral markup and the text-only lexical form", async 
   }
 });
 
-test("automatic RDF/XML detection defers a root entity fault to the full input position", async () => {
-  const text = `\n\n<!DOCTYPE rdf:RDF []>\n<rdf:RDF xmlns:rdf="${rdf}" xml:base="urn:x&"/>`;
-  for (const input of [new StringDocumentSource(text), streamSource(text, 5)]) {
-    for (const format of [undefined, "rdfxml"]) {
-      await expect(
-        OWLManager.createOWLOntologyManager().loadOntologyFromOntologyDocument(
-          input,
-          { format },
-        ),
-      ).rejects.toMatchObject({
-        line: 4,
-        offset: text.indexOf("&") - "<!DOCTYPE rdf:RDF []>".length,
-      });
-    }
+test("keeps all XML events before a typed Java literal selects markup", async () => {
+  const attr = `rdf:datatype="${rdf}XMLLiteral"`;
+  const body = "e<!--pre-->\u0301<?note here?>X &amp; Y<b/><!--post-->";
+  const text = xmlWithCatalog(
+    catalogBook(
+      `<ex:p ${attr}>${body}</ex:p><ex:q rdf:parseType="Literal">${body}</ex:q><ex:r ${attr}>&lt;a<!--ignored--> &amp; b&gt;<?note tail?></ex:r><ex:s ${attr}/>`,
+    ),
+  );
+  for await (const graph of javaRdfXmlGraphs(text)) {
+    const markup = "e<!--pre-->\u0301<?note here?>X &amp; Y<b></b><!--post-->";
+    expect(graph.map(({ object }) => object.value)).toEqual([
+      markup,
+      markup,
+      "<a & b>",
+      "",
+    ]);
   }
 });
+
+test.each([`rdf:datatype="${rdf}XMLLiteral"`, 'rdf:parseType="Literal"'])(
+  "validates scoped Java literal bases under %s without rewriting their spelling",
+  async (attr) => {
+    for (const body of [
+      '<b xml:base="urn:catalog#old&#xA;view"/>',
+      '<b xml:base="chapter/"><c xml:base="urn:catalog#old&#xA;view"/></b>',
+    ]) {
+      const text = xmlWithCatalog(
+        catalogBook(`<ex:p ${attr}>\n${body}</ex:p>`),
+      );
+      for (const input of [
+        new StringDocumentSource(text, { documentIRI }),
+        streamSource(text, 5),
+      ]) {
+        await expect(
+          new RdfXmlSyntaxAdapter().parse(input, {
+            ...javaRdfXml,
+            sourceLocations: true,
+          }),
+        ).rejects.toMatchObject({
+          code: "OWL_SYNTAX_ERROR",
+          line: 2,
+          column: body.indexOf(' xml:base="urn:catalog') - 1,
+          parserMessage: expect.stringMatching(/xml:base/u),
+        });
+      }
+    }
+    const body =
+      '<b xml:base="chapter/"><c xml:base="part/"/></b><d xml:base="other/"/>';
+    const text = xmlWithCatalog(
+      catalogBook(`<ex:p ${attr}>${body}</ex:p><ex:q rdf:resource="book"/>`),
+    );
+    for await (const graph of javaRdfXmlGraphs(text)) {
+      expect(graph[0].object.value).toBe(
+        '<b xml:base="chapter/"><c xml:base="part/"></c></b><d xml:base="other/"></d>',
+      );
+      expect(graph[1].object.value).toBe("https://retrieval.example.org/book");
+    }
+  },
+);
+
+test("a Java literal child inherits its scoped base but its sibling does not", async () => {
+  const attr = `rdf:datatype="${rdf}XMLLiteral"`;
+  const outer =
+    '<b xml:base="https://library.example/chapter/"><c xml:base="part/"/></b>';
+  const text = xmlWithCatalog(
+    catalogBook(`<ex:p ${attr}>${outer}\n<d xml:base="other/"/></ex:p>`),
+  );
+  for (const input of [
+    new StringDocumentSource(text),
+    streamSource(text, 3, {}),
+  ]) {
+    await expect(
+      new RdfXmlSyntaxAdapter().parse(input, {
+        ...javaRdfXml,
+        sourceLocations: true,
+      }),
+    ).rejects.toMatchObject({
+      code: "OWL_SYNTAX_ERROR",
+      line: 2,
+      column: 1,
+      parserMessage: expect.stringMatching(/(?:missing|invalid) baseIRI/u),
+    });
+  }
+});
+
+test("the Java manager rejects an invalid scoped base inside an explicit XMLLiteral", async () => {
+  const text = xmlWithCatalog(
+    catalogBook(
+      `<ex:p rdf:datatype="${rdf}XMLLiteral"><b>\n<c xml:base="urn:catalog#old&#xA;view"/></b></ex:p>`,
+    ),
+  );
+  for (const input of [
+    new StringDocumentSource(text, { documentIRI, format: "rdfxml" }),
+    streamSource(text, 5),
+  ]) {
+    await expect(
+      OWLManager.createOWLOntologyManager(
+        javaRdfXml,
+      ).loadOntologyFromOntologyDocument(input, { sourceLocations: true }),
+    ).rejects.toMatchObject({
+      code: "UNPARSABLE_ONTOLOGY",
+      errors: expect.arrayContaining([
+        expect.objectContaining({
+          code: "OWL_SYNTAX_ERROR",
+          line: 2,
+          column: 1,
+          parserMessage: expect.stringMatching(/xml:base/u),
+        }),
+      ]),
+    });
+  }
+});
+
+test("normative explicit datatypes keep their text-only production", async () => {
+  const text = xmlWithCatalog(
+    catalogBook(`<ex:p rdf:datatype="${rdf}XMLLiteral"><b/></ex:p>`),
+  );
+  await expect(
+    new RdfXmlSyntaxAdapter().parse(new StringDocumentSource(text)),
+  ).rejects.toMatchObject({ code: "OWL_SYNTAX_ERROR" });
+  const markup = xmlWithCatalog(
+    catalogBook(
+      '<ex:p rdf:parseType="Literal"><b xml:base="chapter/"/></ex:p>',
+    ),
+  );
+  const [quad] = await new RdfXmlSyntaxAdapter().parse(
+    new StringDocumentSource(markup),
+  );
+  expect(quad.object.value).toBe('<b xml:base="chapter/"></b>');
+});
+
+test.each([
+  ["rdfxml", "rdf:RDF", `xmlns:rdf="${rdf}"`],
+  ["owlxml", "Ontology", `xmlns="${owl}"`],
+])(
+  "automatic %s detection defers a root entity fault to the full input position",
+  async (hint, root, namespace) => {
+    const doctype = `<!DOCTYPE ${root} []>`;
+    const text = `\n\n${doctype}\n<${root} ${namespace} xml:base="urn:x&"/>`;
+    for (const format of [undefined, hint]) {
+      for (const input of [
+        new StringDocumentSource(text),
+        streamSource(text, 5, {}),
+      ]) {
+        expect(input.getFormat()).toBeUndefined();
+        await expect(
+          OWLManager.createOWLOntologyManager().loadOntologyFromOntologyDocument(
+            input,
+            { format },
+          ),
+        ).rejects.toMatchObject({
+          code: "XML_PARSE_ERROR",
+          line: 4,
+          column: text.split("\n").at(-1).indexOf("&") + 1,
+          offset: text.indexOf("&") - doctype.length,
+        });
+      }
+    }
+  },
+);
 
 test("Java RDF/XML keeps ordinary unqualified node attributes and ignores qualified resource", async () => {
   const text = xmlWithCatalog(
@@ -562,16 +706,17 @@ test("Java RDF/XML types each nonempty collection cell without changing its link
   }
 });
 
-function streamSource(text, chunkBytes = 1) {
+function streamSource(
+  text,
+  chunkBytes = 1,
+  metadata = { documentIRI, format: "rdfxml" },
+) {
   const bytes = new TextEncoder().encode(text);
-  return new StreamDocumentSource(
-    async function* () {
-      for (let offset = 0; offset < bytes.length; offset += chunkBytes) {
-        yield bytes.subarray(offset, offset + chunkBytes);
-      }
-    },
-    { documentIRI, format: "rdfxml" },
-  );
+  return new StreamDocumentSource(async function* () {
+    for (let offset = 0; offset < bytes.length; offset += chunkBytes) {
+      yield bytes.subarray(offset, offset + chunkBytes);
+    }
+  }, metadata);
 }
 
 test("streams RDF/XML across UTF-8 and markup boundaries with the authored base and XML literal", async () => {

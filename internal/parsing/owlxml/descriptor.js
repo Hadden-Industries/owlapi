@@ -116,14 +116,21 @@ export const detectOwlXml = (source, configuration = {}) => {
     };
   }
   const identity = rootIdentity(text, offset, startTag, configuration);
-  if (identity?.local === "Ontology" && identity.uri === OWL_NAMESPACE) {
+  if (!identity) {
+    return {
+      reason: "The bounded XML root could not be decoded",
+      reasonCode: "OWLXML_ROOT_INDETERMINATE",
+      result: "INDETERMINATE",
+    };
+  }
+  if (identity.local === "Ontology" && identity.uri === OWL_NAMESPACE) {
     return {
       reason: "An OWL/XML Ontology root element was found",
       reasonCode: "OWLXML_ONTOLOGY_ROOT",
       result: "MATCH",
     };
   }
-  if (identity?.local === "RDF" && identity.uri === RDF_NAMESPACE) {
+  if (identity.local === "RDF" && identity.uri === RDF_NAMESPACE) {
     return {
       reason: "An RDF/XML RDF root element was found",
       reasonCode: "OWLXML_RDFXML_ROOT",
