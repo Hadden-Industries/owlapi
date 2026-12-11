@@ -80,10 +80,21 @@ describe("OWLOntologyManager", () => {
     },
   );
 
-  it.each(["authorize-requested", "acquire", "authorize-final"])(
-    "cancels a pending %s during root acquisition and ignores its late resolution",
-    async (step) => {
+  it.each([
+    ["authorize-requested", "native", new Error("stop authorization")],
+    ["acquire", "native", new Error("stop acquisition")],
+    ["authorize-final", "native", new Error("stop final authorization")],
+    ["acquire", "native", null],
+    ["acquire", "native", false],
+    ["acquire", "event-only", null],
+    ["acquire", "event-only", 0],
+    ["acquire", "event-only", ""],
+  ])(
+    "cancels a pending %s with signal kind %s and reason %j",
+    async (step, signalKind, reason) => {
       const controller = new AbortController();
+      const eventSignal = Object.assign(new EventTarget(), { aborted: false });
+      const signal = signalKind === "native" ? controller.signal : eventSignal;
       let start, finish;
       const started = new Promise((resolve) => {
         start = resolve;
@@ -122,12 +133,18 @@ describe("OWLOntologyManager", () => {
       const outcome = manager
         .loadOntologyFromOntologyDocument(
           IRI.create("urn:controlled:requested"),
-          { signal: controller.signal },
+          { signal },
         )
-        .catch((error) => error);
+        .then(
+          (value) => ({ value }),
+          (error) => ({ error }),
+        );
       await started;
-      const reason = new Error("stop reading this document");
-      controller.abort(reason);
+      if (signalKind === "native") controller.abort(reason);
+      else {
+        Object.assign(eventSignal, { aborted: true, reason });
+        eventSignal.dispatchEvent(new Event("abort"));
+      }
       let timer;
       try {
         const observed = await Promise.race([
@@ -136,7 +153,8 @@ describe("OWLOntologyManager", () => {
             timer = setTimeout(() => resolve("pending"), 100);
           }),
         ]);
-        expect(observed).toBe(reason);
+        expect(observed).toHaveProperty("error");
+        expect(observed.error).toBe(reason);
       } finally {
         clearTimeout(timer);
         finish(step === "acquire" ? document : true);

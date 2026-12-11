@@ -1,7 +1,5 @@
-import {
-  CooperativeCheckpoint,
-  monotonicNow,
-} from "../cooperativeCheckpoint.js";
+import { CooperativeCheckpoint } from "../cooperativeCheckpoint.js";
+import { monotonicNow } from "../../eventLoopTurn.js";
 import { RDF_NAMESPACE, XSD_NAMESPACE } from "../../rdfjs/vocabulary.js";
 import { OWLDocumentFormats } from "../../../formats/owlDocumentFormats.js";
 import {

@@ -326,12 +326,15 @@ ${wrap(statement)}`;
     }
   });
 
-  it("prefers scheduler.yield when the main-thread budget expires", async () => {
+  it("lets a due timer run before parsing completes when the work budget expires", async () => {
     const schedulerDescriptor = Object.getOwnPropertyDescriptor(
       globalThis,
       "scheduler",
     );
     const yieldTask = jest.fn(async () => {});
+    const readRealTime = globalThis.performance.now.bind(
+      globalThis.performance,
+    );
     let elapsed = 0;
     const nowSpy = jest
       .spyOn(globalThis.performance, "now")
@@ -341,12 +344,22 @@ ${wrap(statement)}`;
       value: { yield: yieldTask },
     });
 
+    let timer;
     try {
       const adapter = createTurtleSyntaxAdapter({ chunkSize: 8 });
+      const events = [];
+      timer = globalThis.setTimeout(() => events.push("timer"), 0);
+      const dueAt = readRealTime() + 3;
+      while (readRealTime() < dueAt) {
+        // Make the real host timer due without giving it a turn yet.
+      }
 
       await expect(adapter.parse(source(twoQuads))).resolves.toBeDefined();
-      expect(yieldTask).toHaveBeenCalled();
+      events.push("parsed");
+      expect(events).toEqual(["timer", "parsed"]);
+      expect(yieldTask).not.toHaveBeenCalled();
     } finally {
+      globalThis.clearTimeout(timer);
       nowSpy.mockRestore();
       if (schedulerDescriptor) {
         Object.defineProperty(globalThis, "scheduler", schedulerDescriptor);

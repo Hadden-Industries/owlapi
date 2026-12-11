@@ -1,7 +1,7 @@
 import { ResourceLimitError } from "../../io/errors.js";
 import { defaultBehaviorProfileDefinition } from "../behavior/ontologyBehaviorContext.js";
-
-const COOPERATIVE_YIELD_INTERVAL_MS = 50;
+import { CooperativeTurn, monotonicNow } from "../eventLoopTurn.js";
+import { abortReason } from "../loading/awaitAbortableOperation.js";
 
 const defaults = Object.freeze({
   ...defaultBehaviorProfileDefinition.computationResourcePolicy
@@ -52,8 +52,8 @@ export const createProfileBudget = (
     }
   }
   Object.freeze(configuration);
-  const started = performance.now();
-  let lastYieldAt = started;
+  const started = monotonicNow();
+  const turn = new CooperativeTurn(started);
   let work = 0;
   let yieldChecks = 0;
   const maxWork = configuration.maxWork;
@@ -74,13 +74,13 @@ export const createProfileBudget = (
       : (amount = 1) => {
           work += amount;
           if (signal !== undefined && aborted.call(signal))
-            throw new DOMException("Profile check aborted", "AbortError");
+            throw abortReason(signal, "Profile check aborted");
           if (work > maxWork)
             throw new ResourceLimitError("OWL profile work limit exceeded", {
               resource: "profileWork",
               limit: maxWork,
             });
-          if (timeoutMs !== null && performance.now() - started > timeoutMs)
+          if (timeoutMs !== null && monotonicNow() - started > timeoutMs)
             throw new ResourceLimitError("OWL profile deadline exceeded", {
               resource: "profileTimeoutMs",
               limit: timeoutMs,
@@ -89,29 +89,23 @@ export const createProfileBudget = (
   // Sample the clock once per 256 synchronous steps; yielding is time-based.
   const shouldYield = () => {
     yieldChecks = (yieldChecks + 1) % 256;
-    return (
-      yieldChecks === 0 &&
-      performance.now() - lastYieldAt >= COOPERATIVE_YIELD_INTERVAL_MS
-    );
+    return yieldChecks === 0 && turn.due();
   };
   const yieldTurn = async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    lastYieldAt = performance.now();
+    await turn.wait();
     check(0);
   };
   const checkpoint = async (amount = 1) => {
     check(amount);
     // Yield for elapsed work, not every small batch: timer clamping otherwise
     // dominates large assessments. Keep all work/depth and deadline checks.
-    if (performance.now() - lastYieldAt >= COOPERATIVE_YIELD_INTERVAL_MS) {
-      // scheduler.yield continuations can outrun an already queued timer in
-      // Chromium. A timer turn also admits caller-scheduled cancellation.
+    if (turn.due()) {
       await yieldTurn();
     }
   };
   const checkpointSync = (amount = 1) => {
     check(amount);
-    if (performance.now() - lastYieldAt >= COOPERATIVE_YIELD_INTERVAL_MS) {
+    if (turn.due()) {
       return yieldTurn();
     }
     return undefined;

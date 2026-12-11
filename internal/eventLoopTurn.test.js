@@ -5,10 +5,18 @@ const setImmediateDescriptor = Object.getOwnPropertyDescriptor(
   globalThis,
   "setImmediate",
 );
+const schedulerDescriptor = Object.getOwnPropertyDescriptor(
+  globalThis,
+  "scheduler",
+);
 afterEach(() => {
+  jest.useRealTimers();
   jest.restoreAllMocks();
   if (setImmediateDescriptor)
     Object.defineProperty(globalThis, "setImmediate", setImmediateDescriptor);
+  if (schedulerDescriptor)
+    Object.defineProperty(globalThis, "scheduler", schedulerDescriptor);
+  else Reflect.deleteProperty(globalThis, "scheduler");
 });
 
 const waitUntil = (milliseconds) => {
@@ -56,4 +64,57 @@ test("hosts without setImmediate take the turn through a zero-delay timer", asyn
   const timer = jest.spyOn(globalThis, "setTimeout");
   await eventLoopTurn();
   expect(timer).toHaveBeenCalledWith(expect.any(Function), 0);
+});
+
+test("a browser shim cannot make cooperative work skip due host timers", async () => {
+  const processDescriptor = Object.getOwnPropertyDescriptor(
+    globalThis,
+    "process",
+  );
+  const immediate = jest.fn((callback) => queueMicrotask(callback));
+  Object.defineProperty(globalThis, "setImmediate", {
+    configurable: true,
+    value: immediate,
+  });
+  let fired = false;
+  const timer = setTimeout(() => {
+    fired = true;
+  }, 0);
+  try {
+    Object.defineProperty(globalThis, "process", {
+      configurable: true,
+      value: undefined,
+    });
+    await eventLoopTurn();
+  } finally {
+    if (processDescriptor)
+      Object.defineProperty(globalThis, "process", processDescriptor);
+    else Reflect.deleteProperty(globalThis, "process");
+    clearTimeout(timer);
+  }
+  expect(fired).toBe(true);
+  expect(immediate).not.toHaveBeenCalled();
+});
+
+test("a browser turn lets an already queued cancellation run despite scheduler priority", async () => {
+  jest.useFakeTimers();
+  Object.defineProperty(globalThis, "setImmediate", {
+    configurable: true,
+    value: undefined,
+  });
+  const prioritizedYield = jest.fn(() => Promise.resolve());
+  Object.defineProperty(globalThis, "scheduler", {
+    configurable: true,
+    value: { yield: prioritizedYield },
+  });
+  const controller = new AbortController();
+  const reason = new Error("catalog load cancelled");
+  setTimeout(() => controller.abort(reason), 0);
+
+  const observed = eventLoopTurn().then(() => controller.signal.reason);
+  await Promise.resolve();
+  await jest.runOnlyPendingTimersAsync();
+
+  await expect(observed).resolves.toBe(reason);
+  expect(prioritizedYield).not.toHaveBeenCalled();
 });

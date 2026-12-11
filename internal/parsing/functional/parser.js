@@ -1,7 +1,5 @@
-import {
-  CooperativeCheckpoint,
-  monotonicNow,
-} from "../cooperativeCheckpoint.js";
+import { CooperativeCheckpoint } from "../cooperativeCheckpoint.js";
+import { monotonicNow } from "../../eventLoopTurn.js";
 import { isAbsoluteIri } from "../iriCharacters.js";
 
 import { OWLDocumentFormats } from "../../../formats/owlDocumentFormats.js";

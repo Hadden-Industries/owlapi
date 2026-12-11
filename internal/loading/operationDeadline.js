@@ -1,13 +1,17 @@
-import { awaitAbortableOperation } from "./awaitAbortableOperation.js";
+import {
+  abortReason,
+  awaitAbortableOperation,
+} from "./awaitAbortableOperation.js";
+import { monotonicNow } from "../eventLoopTurn.js";
 import { ResourceLimitError } from "../../io/errors.js";
 
 /** Schedule only the remaining duration, including deadlines beyond one native timer. */
 export function scheduleOperationDeadline(timeoutMilliseconds, callback) {
   if (!Number.isFinite(timeoutMilliseconds)) return () => {};
-  const expiresAt = performance.now() + timeoutMilliseconds;
+  const expiresAt = monotonicNow() + timeoutMilliseconds;
   let timer;
   const schedule = () => {
-    const remaining = expiresAt - performance.now();
+    const remaining = expiresAt - monotonicNow();
     if (remaining <= 0) callback();
     else timer = setTimeout(schedule, Math.min(remaining, 2147483647));
   };
@@ -28,7 +32,10 @@ export function documentAcquisitionScope(
   const controller = new AbortController();
   const listeners = new Map();
   for (const signal of new Set(signals.filter(Boolean))) {
-    const abort = () => controller.abort(signal.reason);
+    const abort = () =>
+      controller.abort(
+        abortReason(signal, "The document acquisition was aborted"),
+      );
     if (signal.aborted) abort();
     else {
       signal.addEventListener("abort", abort, { once: true });

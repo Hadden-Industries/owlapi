@@ -12,7 +12,8 @@ import { OWLOntologyLoaderConfiguration } from "../../../model/owlOntologyLoader
 import { rdfDataFactory } from "../../rdfjs/environment.js";
 import { CompactRdfGraph } from "../../rdfjs/compactRdfGraph.js";
 import { recordSourceStatementCount } from "../../rdfjs/sourceStatementCount.js";
-import { eventLoopTurn } from "../../eventLoopTurn.js";
+import { CooperativeTurn, monotonicNow } from "../../eventLoopTurn.js";
+import { abortReason } from "../../loading/awaitAbortableOperation.js";
 
 const TURTLE_MEDIA_TYPE = "text/turtle";
 const N_TRIPLES_MEDIA_TYPE = "application/n-triples";
@@ -55,8 +56,6 @@ const EXACT_FORMAT_POLICIES = Object.freeze(
   ]),
 );
 
-const MAIN_THREAD_BUDGET_MS = 50;
-
 const textEncoder = new TextEncoder();
 
 // The first-party lexer and grammar keep the token and quad streams of the
@@ -70,8 +69,6 @@ const normalizeConfiguration = (configuration) =>
     ? configuration
     : new OWLOntologyLoaderConfiguration(configuration);
 
-const monotonicNow = () => globalThis.performance?.now?.() ?? Date.now();
-
 const resourceLimit = (message, resource, limit, observed, details = {}) => {
   throw new ResourceLimitError(message, {
     ...details,
@@ -81,22 +78,12 @@ const resourceLimit = (message, resource, limit, observed, details = {}) => {
   });
 };
 
-const abortError = (signal, syntaxName) => {
-  if (typeof signal?.throwIfAborted === "function") {
-    try {
-      signal.throwIfAborted();
-    } catch (error) {
-      return error;
-    }
-  }
-  const error = new Error(`The ${syntaxName} parse was aborted`);
-  error.name = "AbortError";
-  return error;
-};
+const abortError = (signal, syntaxName) =>
+  abortReason(signal, `The ${syntaxName} parse was aborted`);
 
 class ExecutionController {
   #configuration;
-  #nextYieldAt;
+  #turn;
   #startedAt;
   #syntaxName;
 
@@ -104,7 +91,7 @@ class ExecutionController {
     this.#configuration = configuration;
     this.#syntaxName = syntaxName;
     this.#startedAt = monotonicNow();
-    this.#nextYieldAt = this.#startedAt + MAIN_THREAD_BUDGET_MS;
+    this.#turn = new CooperativeTurn(this.#startedAt);
   }
 
   elapsedMs() {
@@ -161,18 +148,8 @@ class ExecutionController {
 
   cooperate() {
     this.check();
-    if (monotonicNow() < this.#nextYieldAt) {
-      return undefined;
-    }
-    const scheduler = Reflect.get(globalThis, "scheduler");
-    const yielded =
-      typeof scheduler?.yield === "function"
-        ? scheduler.yield()
-        : eventLoopTurn();
-    return Promise.resolve(yielded).then(() => {
-      this.#nextYieldAt = monotonicNow() + MAIN_THREAD_BUDGET_MS;
-      this.check();
-    });
+    if (!this.#turn.due()) return undefined;
+    return this.#turn.wait().then(() => this.check());
   }
 }
 
@@ -551,13 +528,14 @@ export class N3SyntaxAdapter {
     const blankNodes = new Set();
     let emittedQuads = 0;
     let adapterFailure;
+    let aborted = false;
     const streamAbort = streamed ? new AbortController() : undefined;
     const forceDefaultGraph = this.#mediaType === N_TRIPLES_MEDIA_TYPE;
     const isNativeImpl =
       this.#loadImplementation === defaultImplementationLoader;
     const completion = new Promise((resolve, reject) => {
       parser.on("data", (quad) => {
-        if (adapterFailure) {
+        if (adapterFailure !== undefined) {
           return;
         }
         try {
@@ -643,6 +621,7 @@ export class N3SyntaxAdapter {
         }
       });
       parser.once("error", (cause) => {
+        if (adapterFailure === undefined) adapterFailure = cause;
         streamAbort?.abort(cause);
         reject(cause);
       });
@@ -658,7 +637,7 @@ export class N3SyntaxAdapter {
         MAX_TIMER_DELAY_MS,
       );
       timeoutId = globalThis.setTimeout(() => {
-        if (adapterFailure) {
+        if (adapterFailure !== undefined) {
           return;
         }
         if (execution.remainingTimeoutMs() > 0) {
@@ -672,10 +651,15 @@ export class N3SyntaxAdapter {
     };
     if (normalizedConfiguration.timeoutMs !== Infinity) scheduleWatchdog();
     const onAbort = () => {
-      if (!adapterFailure) {
+      if (adapterFailure === undefined) {
         adapterFailure = abortError(signal, this.#syntaxName);
+        aborted = true;
         streamAbort?.abort(adapterFailure);
-        parser.destroy(adapterFailure);
+        parser.destroy(
+          adapterFailure instanceof Error
+            ? adapterFailure
+            : new DOMException("The RDF parser was aborted", "AbortError"),
+        );
       }
     };
     signal?.addEventListener("abort", onAbort, { once: true });
@@ -686,6 +670,7 @@ export class N3SyntaxAdapter {
         ? decodeStreamText(source, normalizedConfiguration, streamAbort.signal)
         : chunksOf(sourceText, this.#chunkSize);
       for await (const chunk of input) {
+        if (parser.destroyed) break;
         execution.check();
         if (!parser.write(chunk)) {
           await waitForDrain(parser);
@@ -695,6 +680,7 @@ export class N3SyntaxAdapter {
           await yieldRequest;
         }
       }
+      if (adapterFailure !== undefined) throw adapterFailure;
       parser.end();
       await completion;
       execution.check();
@@ -708,8 +694,9 @@ export class N3SyntaxAdapter {
       if (!parser.destroyed) {
         parser.destroy();
       }
+      if (aborted) throw adapterFailure;
       throw normalizeParserFailure(
-        adapterFailure || cause,
+        adapterFailure === undefined ? cause : adapterFailure,
         normalizedConfiguration,
         this.#syntaxName,
       );

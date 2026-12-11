@@ -4,21 +4,39 @@
  */
 export const awaitAbortableOperation = (operation, signal) =>
   new Promise((resolve, reject) => {
-    const onAbort = () =>
-      reject(
-        signal.reason ??
-          new DOMException("The operation was aborted", "AbortError"),
-      );
-    if (signal.aborted) onAbort();
-    else signal.addEventListener("abort", onAbort, { once: true });
+    let subscribed = !signal.aborted;
+    function cleanup() {
+      if (!subscribed) return;
+      subscribed = false;
+      signal.removeEventListener?.("abort", onAbort);
+    }
+    function onAbort() {
+      cleanup();
+      reject(abortReason(signal, "The operation was aborted"));
+    }
+    if (subscribed) signal.addEventListener("abort", onAbort, { once: true });
+    else onAbort();
     Promise.resolve(operation).then(
       (value) => {
-        signal.removeEventListener("abort", onAbort);
+        cleanup();
         resolve(value);
       },
       (error) => {
-        signal.removeEventListener("abort", onAbort);
+        cleanup();
         reject(error);
       },
     );
   });
+/** Preserve every supplied cause, including falsy cancellation reasons. */
+export function abortReason(signal, message) {
+  const reason = signal?.reason;
+  if (reason !== undefined) return reason;
+  if (typeof signal?.throwIfAborted === "function") {
+    try {
+      signal.throwIfAborted();
+    } catch (cause) {
+      if (cause !== undefined) return cause;
+    }
+  }
+  return new DOMException(message, "AbortError");
+}

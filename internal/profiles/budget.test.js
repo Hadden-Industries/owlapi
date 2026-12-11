@@ -5,8 +5,22 @@ const schedulerDescriptor = Object.getOwnPropertyDescriptor(
   globalThis,
   "scheduler",
 );
+const performanceDescriptor = Object.getOwnPropertyDescriptor(
+  globalThis,
+  "performance",
+);
+const setImmediateDescriptor = Object.getOwnPropertyDescriptor(
+  globalThis,
+  "setImmediate",
+);
 afterEach(() => {
   jest.restoreAllMocks();
+  if (performanceDescriptor)
+    Object.defineProperty(globalThis, "performance", performanceDescriptor);
+  else Reflect.deleteProperty(globalThis, "performance");
+  if (setImmediateDescriptor)
+    Object.defineProperty(globalThis, "setImmediate", setImmediateDescriptor);
+  else Reflect.deleteProperty(globalThis, "setImmediate");
   if (schedulerDescriptor)
     Object.defineProperty(globalThis, "scheduler", schedulerDescriptor);
   else Reflect.deleteProperty(globalThis, "scheduler");
@@ -27,7 +41,7 @@ test("fast work does not queue a task merely because many checkpoints passed", a
 });
 
 test.each([true, false])(
-  "elapsed work yields with scheduler available: %s",
+  "browser elapsed work yields with scheduler available: %s",
   async (available) => {
     let now = 0;
     jest.spyOn(performance, "now").mockImplementation(() => now);
@@ -37,6 +51,10 @@ test.each([true, false])(
     Object.defineProperty(globalThis, "scheduler", {
       configurable: true,
       value: available ? { yield: yieldTask } : undefined,
+    });
+    Object.defineProperty(globalThis, "setImmediate", {
+      configurable: true,
+      value: undefined,
     });
     const timer = jest.spyOn(globalThis, "setTimeout");
     const budget = createProfileBudget();
@@ -50,16 +68,24 @@ test.each([true, false])(
 );
 
 test("checks cancellation after a timer turn without charging extra work", async () => {
+  const readRealTime = performance.now.bind(performance);
   let now = 0;
   jest.spyOn(performance, "now").mockImplementation(() => now);
   const controller = new AbortController();
   const budget = createProfileBudget({ signal: controller.signal, maxWork: 1 });
   const cancellationTimer = setTimeout(() => controller.abort(), 0);
-  now = 50;
-  await expect(budget.checkpoint()).rejects.toMatchObject({
-    name: "AbortError",
-  });
-  clearTimeout(cancellationTimer);
+  try {
+    const dueAt = readRealTime() + 3;
+    while (readRealTime() < dueAt) {
+      // The mocked work clock does not advance the real host timer.
+    }
+    now = 50;
+    await expect(budget.checkpoint()).rejects.toMatchObject({
+      name: "AbortError",
+    });
+  } finally {
+    clearTimeout(cancellationTimer);
+  }
 });
 
 test("explicit work and deadline exhaustion remain independent of yielding", async () => {
@@ -77,4 +103,28 @@ test("explicit work and deadline exhaustion remain independent of yielding", asy
     resource: "profileTimeoutMs",
     limit: 10,
   });
+});
+
+test("the fallback deadline accrues time after the wall clock moves backwards", () => {
+  Object.defineProperty(globalThis, "performance", {
+    configurable: true,
+    value: undefined,
+  });
+  let wall = 10_000;
+  jest.spyOn(Date, "now").mockImplementation(() => wall);
+  const budget = createProfileBudget({ timeoutMs: 10 });
+
+  wall = 10_004;
+  expect(() => budget.check(0)).not.toThrow();
+  wall = 9_000;
+  expect(() => budget.check(0)).not.toThrow();
+  wall = 9_006;
+  expect(() => budget.check(0)).not.toThrow();
+  wall = 9_007;
+  expect(() => budget.check(0)).toThrow(
+    expect.objectContaining({
+      resource: "profileTimeoutMs",
+      limit: 10,
+    }),
+  );
 });

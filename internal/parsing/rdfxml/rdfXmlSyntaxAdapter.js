@@ -23,16 +23,15 @@ import {
   recordRdfXmlRoot,
 } from "./rdfXmlStreamPreparation.js";
 import { CompactRdfGraph } from "../../rdfjs/compactRdfGraph.js";
-import { eventLoopTurn } from "../../eventLoopTurn.js";
+import {
+  CooperativeTurn,
+  eventLoopTurn,
+  monotonicNow,
+} from "../../eventLoopTurn.js";
+import { abortReason } from "../../loading/awaitAbortableOperation.js";
 
 const RDF_XML_LITERAL = RDF_NAMESPACE + "XMLLiteral";
-const TASK_YIELD_CHUNKS = 16;
 const textEncoder = new TextEncoder();
-
-const monotonicNow = () =>
-  typeof globalThis.performance?.now === "function"
-    ? globalThis.performance.now()
-    : Date.now();
 
 const normalizeConfiguration = (configuration) =>
   configuration instanceof OWLOntologyLoaderConfiguration
@@ -54,28 +53,15 @@ export const readRdfXmlSourcePrefixes = (dataset) =>
   new Map(parsedPrefixes.get(dataset) ?? []);
 export const readRdfXmlDocumentBase = (dataset) => documentBases.get(dataset);
 
-const abortError = (signal, message) => {
-  if (typeof signal?.throwIfAborted === "function") {
-    try {
-      signal.throwIfAborted();
-    } catch (error) {
-      return error;
-    }
-  }
-  const reason = signal?.reason;
-  if (reason !== undefined) return reason;
-  const error = new Error(message);
-  error.name = "AbortError";
-  return error;
-};
-
 class ExecutionController {
   #configuration;
   #startedAt;
+  #turn;
 
   constructor(configuration) {
     this.#configuration = configuration;
     this.#startedAt = monotonicNow();
+    this.#turn = new CooperativeTurn(this.#startedAt);
   }
 
   elapsedMs() {
@@ -97,7 +83,7 @@ class ExecutionController {
   check() {
     const { signal, timeoutMs } = this.#configuration;
     if (signal?.aborted) {
-      throw abortError(signal, "The RDF/XML parse was aborted");
+      throw abortReason(signal, "The RDF/XML parse was aborted");
     }
     if (timeoutMs === Infinity) return;
     const elapsed = this.elapsedMs();
@@ -114,7 +100,7 @@ class ExecutionController {
   checkQuad(quadCount) {
     const { signal, timeoutMs } = this.#configuration;
     if (signal?.aborted) {
-      throw abortError(signal, "The RDF/XML parse was aborted");
+      throw abortReason(signal, "The RDF/XML parse was aborted");
     }
     if (timeoutMs === Infinity) return;
     if (quadCount === 1 || quadCount % 64 === 0) {
@@ -130,19 +116,12 @@ class ExecutionController {
     }
   }
 
-  async cooperate(chunkIndex) {
+  async cooperate() {
     this.check();
-    if (chunkIndex % TASK_YIELD_CHUNKS === 0) {
-      const scheduler = Reflect.get(globalThis, "scheduler");
-      if (typeof scheduler?.yield === "function") {
-        await scheduler.yield();
-      } else {
-        await eventLoopTurn();
-      }
-    } else {
-      await Promise.resolve();
+    if (this.#turn.due()) {
+      await this.#turn.wait();
+      this.check();
     }
-    this.check();
   }
 }
 
@@ -645,7 +624,7 @@ export class RdfXmlSyntaxAdapter {
     if (configuration.timeoutMs !== Infinity) scheduleWatchdog();
     const onAbort = () => {
       if (adapterFailure === undefined) {
-        adapterFailure = abortError(signal, "The RDF/XML parse was aborted");
+        adapterFailure = abortReason(signal, "The RDF/XML parse was aborted");
         streamAbort.abort(adapterFailure);
         rejectParserWork(adapterFailure);
         parser.destroy(adapterFailure);
@@ -668,7 +647,6 @@ export class RdfXmlSyntaxAdapter {
         foreign,
         noteLiteral: (value) => classifications.push(value),
       });
-      let chunkIndex = 0;
       for await (const chunk of input) {
         execution.check();
         if (chunk !== undefined) {
@@ -764,7 +742,7 @@ export class RdfXmlSyntaxAdapter {
             throw parserFailure;
           if (inputFailure) throw inputFailure.cause;
         }
-        await execution.cooperate(++chunkIndex);
+        await execution.cooperate();
       }
       execution.check();
       callingParser = true;
@@ -800,9 +778,9 @@ export class RdfXmlSyntaxAdapter {
       if (!parser.destroyed) {
         parser.destroy();
       }
-      if (signal?.aborted)
-        throw abortError(signal, "The RDF/XML parse was aborted");
       if (adapterFailure !== undefined) throw adapterFailure;
+      if (signal?.aborted && parserFailure === undefined)
+        throw abortReason(signal, "The RDF/XML parse was aborted");
       if (
         callingParser ||
         cause instanceof XmlReadError ||

@@ -3,7 +3,8 @@ import {
   ResourceLimitError,
   UnsupportedConstructError,
 } from "../../io/errors.js";
-import { eventLoopTurn } from "../eventLoopTurn.js";
+import { CooperativeTurn, monotonicNow } from "../eventLoopTurn.js";
+import { abortReason } from "../loading/awaitAbortableOperation.js";
 import {
   RDFParserMetaData,
   RDFOntologyHeaderStatus,
@@ -53,7 +54,6 @@ import {
   isSwrlStructuralProperty,
 } from "../rdfjs/vocabulary.js";
 
-const COOPERATIVE_YIELD_INTERVAL_MS = 50;
 // Cooperative calls between clock reads. A row costs well under a microsecond
 // to a few microseconds, so the reads stay sub-millisecond apart.
 const COOPERATIVE_CLOCK_STRIDE = 128;
@@ -211,11 +211,6 @@ const FLOATING_LEXICAL_PATTERN =
 
 let nextAnonymousDocumentScope = 0;
 let nextRoleProofScope = 0n;
-
-const monotonicNow = () =>
-  typeof globalThis.performance?.now === "function"
-    ? globalThis.performance.now()
-    : Date.now();
 
 const integerValueOfLiteral = (term, preserve = false) => {
   if (term.termType !== "Literal") {
@@ -487,25 +482,20 @@ class ExecutionController {
   #checkCountdown = 0;
   #clockCountdown = 0;
   #configuration;
-  #lastYieldAt;
+  #turn;
   #pausedAt;
   #startedAt;
 
   constructor(configuration) {
     this.#configuration = configuration;
     this.#startedAt = monotonicNow();
-    this.#lastYieldAt = this.#startedAt;
+    this.#turn = new CooperativeTurn(this.#startedAt);
   }
 
   #checkCancellation() {
     const { signal } = this.#configuration;
     if (signal?.aborted) {
-      if (typeof signal.throwIfAborted === "function") {
-        signal.throwIfAborted();
-      }
-      const error = new Error("The RDF-to-OWL translation was aborted");
-      error.name = "AbortError";
-      throw error;
+      throw abortReason(signal, "The RDF-to-OWL translation was aborted");
     }
   }
 
@@ -550,7 +540,7 @@ class ExecutionController {
     if (this.#pausedAt === undefined) return;
     const now = monotonicNow();
     this.#startedAt += now - this.#pausedAt;
-    this.#lastYieldAt = now;
+    this.#turn.reset(now);
     this.#pausedAt = undefined;
     this.#clockCountdown = 0;
     this.check();
@@ -572,18 +562,8 @@ class ExecutionController {
   // Batched callers have already spaced out their checkpoints.
   cooperateBatch() {
     this.check();
-    if (monotonicNow() - this.#lastYieldAt < COOPERATIVE_YIELD_INTERVAL_MS) {
-      return undefined;
-    }
-    const scheduler = Reflect.get(globalThis, "scheduler");
-    const yielded =
-      typeof scheduler?.yield === "function"
-        ? scheduler.yield()
-        : eventLoopTurn();
-    return Promise.resolve(yielded).then(() => {
-      this.#lastYieldAt = monotonicNow();
-      this.check();
-    });
+    if (!this.#turn.due()) return undefined;
+    return this.#turn.wait().then(() => this.check());
   }
 }
 

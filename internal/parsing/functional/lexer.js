@@ -1,5 +1,6 @@
 import { TextCursor } from "../textCursor.js";
-import { monotonicNow } from "../cooperativeCheckpoint.js";
+import { monotonicNow } from "../../eventLoopTurn.js";
+import { abortReason } from "../../loading/awaitAbortableOperation.js";
 import {
   inRange,
   prefixNameIsValid,
@@ -91,12 +92,7 @@ export class FunctionalSyntaxLexer {
     if (!signal?.aborted) {
       return;
     }
-    if (typeof signal.throwIfAborted === "function") {
-      signal.throwIfAborted();
-    }
-    const error = new Error("The ontology load was aborted");
-    error.name = "AbortError";
-    throw error;
+    throw abortReason(signal, "The ontology load was aborted");
   }
 
   #advance() {

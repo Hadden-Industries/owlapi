@@ -1,6 +1,7 @@
 import { RDFXMLDocumentFormat } from "../formats/rdfXMLDocumentFormat.js";
 import { assertDocumentLoaderAuthorization } from "../internal/loading/documentLoaderAuthorization.js";
 import { documentAcquisitionScope } from "../internal/loading/operationDeadline.js";
+import { abortReason } from "../internal/loading/awaitAbortableOperation.js";
 import { copyDocumentFormatState } from "./owlDocumentFormat.js";
 import {
   MissingImportError,
@@ -2448,13 +2449,6 @@ export class OWLOntologyManager {
     if (!signal?.aborted) {
       return;
     }
-    if (typeof signal.throwIfAborted === "function") {
-      signal.throwIfAborted();
-    }
-    const reason = signal.reason;
-    if (reason !== undefined) throw reason;
-    const error = new Error("The ontology load was aborted");
-    error.name = "AbortError";
-    throw error;
+    throw abortReason(signal, "The ontology load was aborted");
   }
 }

@@ -2,6 +2,7 @@ import {
   OWLOntologyLoaderConfiguration,
   sameContextAcquisitionSettings,
 } from "../../../model/owlOntologyLoaderConfiguration.js";
+import { abortReason } from "../../loading/awaitAbortableOperation.js";
 
 // The cache is private to a loader authority. Each key can retain one completed
 // context and pending acquisitions only while their own subscribers exist.
@@ -86,7 +87,9 @@ export function acquireCachedContext(
       entry.subscribers.delete(complete);
       if (!entry.subscribers.size) {
         retire(entry);
-        entry.controller.abort(signal.reason);
+        entry.controller.abort(
+          abortReason(signal, "JSON-LD context acquisition aborted"),
+        );
       }
       reject(signal.reason);
     }

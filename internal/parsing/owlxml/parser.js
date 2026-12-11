@@ -21,12 +21,12 @@ import { IRI } from "../../../model/structural.js";
 import { normalizeCardinality } from "../../model/cardinality.js";
 import { requireTwoDistinctBooleanOperands } from "../../model/setConstructs.js";
 import { OntologyBehaviorContext } from "../../behavior/ontologyBehaviorContext.js";
-import { eventLoopTurn } from "../../eventLoopTurn.js";
+import { CooperativeTurn, monotonicNow } from "../../eventLoopTurn.js";
+import { abortReason } from "../../loading/awaitAbortableOperation.js";
 
 import { OWLXML_GRAMMAR } from "./grammar.js";
 import { owlXmlDocuments } from "./streamDocument.js";
 
-const COOPERATIVE_YIELD_INTERVAL_MS = 50;
 const LANGUAGE_TAG = /^[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*$/u;
 const RDF_PLAIN_LITERAL = RDF_NAMESPACE + "PlainLiteral";
 const ENTITY_CONSTRUCTORS = Object.freeze({
@@ -48,8 +48,6 @@ const ANNOTATION_AXIOM_ELEMENTS = new Set([
 const AXIOM_ELEMENTS = new Set(OWLXML_GRAMMAR.axioms);
 
 let anonymousDocumentSequence = 0;
-
-const monotonicNow = () => globalThis.performance?.now?.() ?? Date.now();
 
 /** Look up an attribute by expanded name, keeping empty and absent values distinct. */
 const attributeValue = (element, local, uri = "") =>
@@ -100,7 +98,7 @@ export class OWLXMLParser {
   #configuration;
   #dataFactory;
   #documentScope;
-  #lastYieldAt;
+  #turn;
   #prefixes = new Map();
   #source;
   #startedAt;
@@ -123,7 +121,7 @@ export class OWLXMLParser {
     this.#source = source;
     this.#transaction = transaction;
     this.#startedAt = monotonicNow();
-    this.#lastYieldAt = this.#startedAt;
+    this.#turn = new CooperativeTurn(this.#startedAt);
     this.#documentScope =
       source.getDocumentIRI()?.value ??
       `urn:owlapi-js:owlxml-document:${++anonymousDocumentSequence}`;
@@ -1548,28 +1546,15 @@ export class OWLXMLParser {
 
   async #cooperate() {
     this.#checkExecutionBudget();
-    if (monotonicNow() - this.#lastYieldAt < COOPERATIVE_YIELD_INTERVAL_MS) {
-      return;
-    }
-    const scheduler = Reflect.get(globalThis, "scheduler");
-    if (typeof scheduler?.yield === "function") {
-      await scheduler.yield();
-    } else {
-      await eventLoopTurn();
-    }
-    this.#lastYieldAt = monotonicNow();
+    if (!this.#turn.due()) return;
+    await this.#turn.wait();
     this.#checkExecutionBudget();
   }
 
   #checkExecutionBudget() {
     const { signal, timeoutMs } = this.#configuration;
     if (signal?.aborted) {
-      if (typeof signal.throwIfAborted === "function") {
-        signal.throwIfAborted();
-      }
-      const error = new Error("The ontology load was aborted");
-      error.name = "AbortError";
-      throw error;
+      throw abortReason(signal, "The ontology load was aborted");
     }
     const elapsed = monotonicNow() - this.#startedAt;
     if (elapsed > timeoutMs) {

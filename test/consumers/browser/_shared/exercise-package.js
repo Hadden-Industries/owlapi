@@ -211,14 +211,25 @@ async function exerciseCooperativeAbort(manager, profile) {
   // A timer can run only if profile work gives the event loop a turn.
   const factory = manager.getOWLDataFactory();
   const busy = new model.OWLOntology({
-    axioms: Array.from({ length: 100000 }, (_, index) =>
+    axioms: Array.from({ length: 1024 }, (_, index) =>
       factory.getOWLDeclarationAxiom(
         factory.getOWLClass(model.IRI.create(`urn:browser:busy:${index}`)),
       ),
     ),
   });
   const controller = new AbortController();
-  const timer = globalThis.setTimeout(() => controller.abort(), 0);
+  const priorClock = Object.getOwnPropertyDescriptor(performance, "now");
+  let elapsed = -60;
+  let cancellationDelivered = false;
+  // Reach the elapsed-work boundary independently of the engine's speed.
+  Object.defineProperty(performance, "now", {
+    configurable: true,
+    value: () => (elapsed += 60),
+  });
+  const timer = globalThis.setTimeout(() => {
+    cancellationDelivered = true;
+    controller.abort();
+  }, 0);
   try {
     await profile.checkOntology(busy, {
       signal: controller.signal,
@@ -228,7 +239,12 @@ async function exerciseCooperativeAbort(manager, profile) {
     return error.name;
   } finally {
     globalThis.clearTimeout(timer);
+    if (priorClock) Object.defineProperty(performance, "now", priorClock);
+    else Reflect.deleteProperty(performance, "now");
   }
+  throw new Error(
+    `Profile completed at ${elapsed} ms with timer delivered: ${cancellationDelivered}`,
+  );
 }
 
 const exerciseProfile = async () => {

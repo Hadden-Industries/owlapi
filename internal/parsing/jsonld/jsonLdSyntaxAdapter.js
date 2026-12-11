@@ -6,6 +6,7 @@ import {
 } from "../../../io/errors.js";
 import { OWLOntologyLoaderConfiguration } from "../../../model/owlOntologyLoaderConfiguration.js";
 import { IRI } from "../../../model/structural.js";
+import { abortReason } from "../../loading/awaitAbortableOperation.js";
 import { rdfDataFactory } from "../../rdfjs/environment.js";
 import { CompactRdfGraph } from "../../rdfjs/compactRdfGraph.js";
 import { RDF_NAMESPACE } from "../../rdfjs/vocabulary.js";
@@ -544,9 +545,9 @@ export class JsonLdSyntaxAdapter {
       }
     } catch (error) {
       if (normalizedConfiguration.signal?.aborted)
-        throw (
-          normalizedConfiguration.signal.reason ??
-          new DOMException("JSON-LD parse aborted", "AbortError")
+        throw abortReason(
+          normalizedConfiguration.signal,
+          "JSON-LD parse aborted",
         );
       if (
         error?.name === "jsonld.QuadLimitExceeded" &&

@@ -552,7 +552,7 @@ describe("RdfXmlSyntaxAdapter security and finite resources", () => {
   });
 
   it.each([false, true])(
-    "cooperates inside a long XML token with an injected provider set to %s",
+    "delivers a due timer's abort inside a long XML token with an injected provider set to %s",
     async (foreign) => {
       const adapter = new RdfXmlSyntaxAdapter({
         chunkSize: 128,
@@ -563,22 +563,47 @@ describe("RdfXmlSyntaxAdapter security and finite resources", () => {
       const controller = new AbortController();
       const reason = new Error("cancelled while receiving a comment");
       const prior = Object.getOwnPropertyDescriptor(globalThis, "scheduler");
-      const yieldTurn = jest.fn(async () => controller.abort(reason));
+      const yieldTurn = jest.fn(async () => {});
+      const readRealTime = globalThis.performance.now.bind(
+        globalThis.performance,
+      );
+      let elapsed = 0;
+      const clock = jest
+        .spyOn(globalThis.performance, "now")
+        .mockImplementation(() => elapsed);
+      let timer;
+      let reachedRoot = false;
+      const comment = new TextEncoder().encode(
+        "<!--" + "ordinary comment ".repeat(512) + "-->",
+      );
+      const encodedRoot = new TextEncoder().encode(document());
+      const input = new StreamDocumentSource(function* () {
+        yield comment.subarray(0, 128);
+        timer = globalThis.setTimeout(() => controller.abort(reason), 0);
+        const dueAt = readRealTime() + 3;
+        while (readRealTime() < dueAt) {
+          // Wait until the timer is due, then let the adapter take the turn.
+        }
+        elapsed = 60;
+        for (let offset = 128; offset < comment.length; offset += 128) {
+          yield comment.subarray(offset, offset + 128);
+        }
+        reachedRoot = true;
+        yield encodedRoot;
+      });
       Object.defineProperty(globalThis, "scheduler", {
         configurable: true,
         value: { yield: yieldTurn },
       });
       try {
         await expect(
-          adapter.parse(
-            source(
-              "<!--" + "ordinary comment ".repeat(512) + "-->" + document(),
-            ),
-            configuration({ signal: controller.signal }),
-          ),
+          adapter.parse(input, configuration({ signal: controller.signal })),
         ).rejects.toBe(reason);
-        expect(yieldTurn).toHaveBeenCalledTimes(1);
+        expect(reachedRoot).toBe(false);
+        expect(yieldTurn).not.toHaveBeenCalled();
       } finally {
+        globalThis.clearTimeout(timer);
+        clock.mockRestore();
         if (prior) Object.defineProperty(globalThis, "scheduler", prior);
         else delete globalThis.scheduler;
       }
