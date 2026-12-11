@@ -252,6 +252,8 @@ The [transport approval](profiles/java-owlapi-5.5.1/transport-decision.md) and [
 RDF4J's Hasmac JSON-LD context client is a separate consumer: it ignores ontology loader timeout/attempt/auth/compression settings, allows ten total requests, accepts status 200, follows the native redirect/alternate-Link rules, and uses the final URL as context base.
 
 It autodetects JSON Unicode encoding and does not decompress HTTP/filename envelopes.
+For UTF-32 input, OwlAPI replaces each incomplete or non-scalar unit with U+FFFD.
+Adjacent malformed surrogate units remain separate replacement characters.
 It consumes the first complete JSON structure; trailing content is not a new Java rejection.
 Multiple context Link headers fail, but a context Link on a remote context does not trigger an extra context fetch.
 

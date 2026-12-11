@@ -91,10 +91,14 @@ export async function readJavaJsonDocument(
         observed,
       });
     if (!decoder) {
-      prefix = Buffer.concat([prefix, chunk]);
+      const take = 4 - prefix.length;
+      prefix = Buffer.concat([prefix, chunk.subarray(0, take)]);
       if (prefix.length < 4) continue;
       decoder = unicodeDecoder(jsonEncoding(prefix));
-      chunk = prefix;
+      const document = reader.append(decoder.write(prefix));
+      prefix = undefined;
+      if (document !== undefined) return JSON.stringify(document);
+      chunk = chunk.subarray(take);
     }
     const document = reader.append(decoder.write(chunk));
     if (document !== undefined) return JSON.stringify(document);

@@ -14,6 +14,44 @@ const decodeLayers = (response, encoding, maxInputBytes) =>
     signal: new AbortController().signal,
   });
 
+test("decodes an ordinary document without a caller signal", async () => {
+  await expect(
+    readDecodedDocumentBytes(Readable.from([document]), {
+      documentIRI: { value: "https://example.test/ontology.ofn" },
+      config: { maxInputBytes: document.length },
+    }),
+  ).resolves.toEqual(document);
+});
+
+test("matches a mixed-case HTTP content coding before the filename layer", async () => {
+  const file = gzipSync(document);
+  const response = gzipSync(file);
+  await expect(decodeLayers(response, "GzIp", file.length)).resolves.toEqual(
+    document,
+  );
+});
+
+test("reads a small ZIP64 member with a declared ZIP64 data descriptor", async () => {
+  // CPython 3.15.2 zipfile, force_zip64=True, writing DEFLATE to an
+  // unseekable destination. The standard zipfile reader verifies the member.
+  const zip = Buffer.from(
+    "UEsDBC0ACAAIAAAAIVAAAAAA//////////8MABQAb250b2xvZ3kub2ZuAQAQAAAAAAAAAAAAAAAAAAAAAADzzyvJz8lPr9TQBABQSwcIFUgUywwAAAAAAAAACgAAAAAAAABQSwECLQAtAAgACAAAACFQFUgUywwAAAAKAAAADAAAAAAAAAAAAAAAgAEAAAAAb250b2xvZ3kub2ZuUEsFBgAAAAABAAEAOgAAAGIAAAAAAA==",
+    "base64",
+  );
+  const chunks = [];
+  for (let offset = 0; offset < zip.length; offset += 7) {
+    chunks.push(zip.subarray(offset, offset + 7));
+  }
+  await expect(
+    readDecodedDocumentBytes(Readable.from(chunks), {
+      documentIRI: { value: "https://example.test/ontology.zip" },
+      config: { maxInputBytes: document.length },
+      maximumRawBytes: zip.length,
+      signal: new AbortController().signal,
+    }),
+  ).resolves.toEqual(document);
+});
+
 test("checks layered decoding before passing bytes to the next decoder", async () => {
   const archive = gzipSync(document);
   const response = gzipSync(archive);

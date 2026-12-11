@@ -34,6 +34,31 @@ const split = (bytes, size) => {
 
 const text = '{"name":"caf\u{00E9} \u{1F600}"}';
 
+test.each(["utf16-be", "utf32-be", "utf32-le"])(
+  "decodes plain offset Uint8Array views for %s at every chunk size",
+  (encoding) => {
+    const encoded = encoders[encoding](`\u{FEFF}${text}`);
+    const backing = new Uint8Array(encoded.length + 4).fill(0xff);
+    backing.set(encoded, 1);
+    const view = backing.subarray(1, 1 + encoded.length);
+    expect(decodeUnicode(view, encoding)).toBe(text);
+    for (let size = 1; size <= view.length; size++) {
+      const decoder = unicodeDecoder(encoding);
+      const parts = split(view, size).map((chunk) => decoder.write(chunk));
+      expect(parts.join("") + (decoder.end() ?? "")).toBe(text);
+    }
+  },
+);
+
+test("keeps a UTF-16BE scalar intact across calls", () => {
+  const bytes = encoders["utf16-be"]("\u{FEFF}🦉");
+  const decoder = unicodeDecoder("utf16-be");
+  expect(decoder.write(bytes.subarray(0, 4))).toBe("");
+  expect(decoder.write(new Uint8Array())).toBe("");
+  expect(decoder.write(bytes.subarray(4))).toBe("🦉");
+  expect(decoder.end() ?? "").toBe("");
+});
+
 test.each(Object.keys(encoders))(
   "decodes %s at every chunk size, removing a leading byte-order mark",
   (encoding) => {
@@ -68,7 +93,6 @@ test.each([
   ["utf16-be", [0xdc, 0x00, 0x00, 0x41], "\uDC00A"],
   ["utf32-le", [0x00, 0x00, 0x11, 0x00], "\u{FFFD}"],
   ["utf32-be", [0xff, 0xff, 0xff, 0xff], "\u{FFFD}"],
-  ["utf32-be", [0x00, 0x00, 0xd8, 0x00], "\uD800"],
   ["utf32-le", [0x41, 0x00, 0x00, 0x00, 0x42, 0x00], "A\u{FFFD}"],
 ])("decodes malformed %s bytes %j as before", (encoding, bytes, expected) => {
   for (let size = 1; size <= bytes.length; size++)
@@ -79,3 +103,19 @@ test.each([
 test("rejects an encoding it does not decode", () => {
   expect(() => unicodeDecoder("latin1")).toThrow(TypeError);
 });
+
+test.each(["utf32-be", "utf32-le"])(
+  "replaces each non-scalar %s unit before combining UTF-16",
+  (encoding) => {
+    const bytes = Buffer.alloc(12);
+    for (const [index, unit] of [0xd800, 0xdc00, 0x10000].entries()) {
+      if (encoding === "utf32-be") bytes.writeUInt32BE(unit, index * 4);
+      else bytes.writeUInt32LE(unit, index * 4);
+    }
+    for (const size of [1, 4, 7, bytes.length]) {
+      expect(decode(encoding, split(bytes, size))).toBe(
+        "\uFFFD\uFFFD\u{10000}",
+      );
+    }
+  },
+);

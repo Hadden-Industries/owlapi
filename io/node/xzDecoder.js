@@ -128,6 +128,7 @@ class DeltaDecoder {
 /** Input bytes waiting to be parsed, kept as the chunks that arrived. */
 class ByteQueue {
   #chunks = [];
+  #chunkIndex = 0;
   #head = 0;
   length = 0;
 
@@ -143,7 +144,7 @@ class ByteQueue {
 
   byteAt(index) {
     let offset = this.#head + index;
-    let chunk = 0;
+    let chunk = this.#chunkIndex;
     while (offset >= this.#chunks[chunk].length) {
       offset -= this.#chunks[chunk].length;
       chunk++;
@@ -153,7 +154,7 @@ class ByteQueue {
 
   read(count) {
     if (count === 0) return Buffer.alloc(0);
-    const first = this.#chunks[0];
+    const first = this.#chunks[this.#chunkIndex];
     let bytes;
     if (first.length - this.#head >= count) {
       bytes = first.subarray(this.#head, this.#head + count);
@@ -162,7 +163,7 @@ class ByteQueue {
       bytes = Buffer.allocUnsafe(count);
       let filled = 0;
       while (filled < count) {
-        const chunk = this.#chunks[0];
+        const chunk = this.#chunks[this.#chunkIndex];
         const take = Math.min(chunk.length - this.#head, count - filled);
         bytes.set(chunk.subarray(this.#head, this.#head + take), filled);
         filled += take;
@@ -172,12 +173,39 @@ class ByteQueue {
     return bytes;
   }
 
+  /** Consume at most one checkpoint budget of contiguous stream padding. */
+  skipZeroes(maximum) {
+    let skipped = 0;
+    while (this.length > 0 && skipped < maximum) {
+      const chunk = this.#chunks[this.#chunkIndex];
+      const start = this.#head;
+      const end = Math.min(chunk.length, start + maximum - skipped);
+      let offset = start;
+      while (offset < end && chunk[offset] === 0) offset++;
+      const traversed = offset - start;
+      this.#advance(traversed);
+      skipped += traversed;
+      if (offset < end) break;
+    }
+    return skipped;
+  }
+
   #advance(count) {
     this.#head += count;
     this.length -= count;
-    if (this.#head === this.#chunks[0].length) {
-      this.#chunks.shift();
+    if (this.#head === this.#chunks[this.#chunkIndex].length) {
+      this.#chunks[this.#chunkIndex++] = undefined;
       this.#head = 0;
+      if (this.length === 0) {
+        this.#chunks.length = 0;
+        this.#chunkIndex = 0;
+      } else if (
+        this.#chunkIndex >= 1024 &&
+        this.#chunkIndex * 2 >= this.#chunks.length
+      ) {
+        this.#chunks = this.#chunks.slice(this.#chunkIndex);
+        this.#chunkIndex = 0;
+      }
     }
   }
 }
@@ -274,6 +302,13 @@ export class XzDecoder {
   #outputBytes = 0;
 
   constructor({ maxOutputBytes = Infinity } = {}) {
+    if (
+      maxOutputBytes !== Infinity &&
+      (!Number.isSafeInteger(maxOutputBytes) || maxOutputBytes < 0)
+    )
+      throw new RangeError(
+        "The XZ output limit must be a nonnegative safe integer or Infinity",
+      );
     this.#maxOutputBytes = maxOutputBytes;
   }
 
@@ -282,13 +317,16 @@ export class XzDecoder {
     this.#queue.push(chunk);
     for (;;) {
       let output;
+      let steps = 1;
       if (this.#phase === "block-data") {
         output = this.#blockData();
         if (output === undefined) return;
-      } else if (!this.#step()) {
-        return;
+      } else {
+        const advanced = this.#step();
+        if (!advanced) return;
+        if (typeof advanced === "number") steps = advanced;
       }
-      if (checkpointDue?.(output?.byteLength ?? 0)) yield undefined;
+      if (checkpointDue?.(output?.byteLength ?? 0, steps)) yield undefined;
       if (output?.length) yield output;
     }
   }
@@ -358,10 +396,10 @@ export class XzDecoder {
         return this.#streamFooter();
       case "stream-padding": {
         if (queue.length < 1) return false;
-        if (queue.byteAt(0) === 0) {
-          queue.read(1);
-          this.#padding++;
-          return true;
+        const skipped = queue.skipZeroes(STEPS_PER_TURN);
+        if (skipped) {
+          this.#padding += skipped;
+          return skipped;
         }
         if (this.#padding % 4 !== 0)
           throw xzDataError("stream padding is not a multiple of four bytes");
@@ -400,24 +438,39 @@ export class XzDecoder {
     if (queue.length < 1) return undefined;
     const control = queue.byteAt(0);
     let length;
+    let unpackedSize = 0;
     if (control === 0) {
       length = 1;
     } else if (control === 1 || control === 2) {
       if (queue.length < 3) return undefined;
-      length = 3 + ((queue.byteAt(1) << 8) | queue.byteAt(2)) + 1;
+      unpackedSize = ((queue.byteAt(1) << 8) | queue.byteAt(2)) + 1;
+      length = 3 + unpackedSize;
     } else if (control >= 0x80) {
       const headerLength = control >= 0xc0 ? 6 : 5;
       if (queue.length < headerLength) return undefined;
+      unpackedSize =
+        ((control & 0x1f) << 16) +
+        ((queue.byteAt(1) << 8) | queue.byteAt(2)) +
+        1;
       length = headerLength + ((queue.byteAt(3) << 8) | queue.byteAt(4)) + 1;
     } else {
       throw xzDataError("an LZMA2 chunk has an invalid control byte");
     }
     if (
-      block.compressedSize !== undefined &&
-      block.compressed + length > block.compressedSize
+      (block.compressedSize !== undefined &&
+        length > block.compressedSize - block.compressed) ||
+      (block.uncompressedSize !== undefined &&
+        unpackedSize > block.uncompressedSize - block.uncompressed)
     )
       throw xzDataError("a block is longer than its header says");
     if (queue.length < length) return undefined;
+    const remaining = this.#maxOutputBytes - this.#outputBytes;
+    if (unpackedSize > remaining)
+      throw new ResourceLimitError("The document byte limit was exceeded", {
+        resource: "inputBytes",
+        limit: this.#maxOutputBytes,
+        observed: this.#outputBytes + unpackedSize,
+      });
     const unit = queue.read(length);
     block.compressed += length;
     if (control === 0) {
@@ -431,17 +484,6 @@ export class XzDecoder {
       this.#phase = "block-padding";
       return Buffer.alloc(0);
     }
-    const unpackedSize =
-      control < 0x80
-        ? unit.length - 3
-        : ((control & 0x1f) << 16) + ((unit[1] << 8) | unit[2]) + 1;
-    const remaining = this.#maxOutputBytes - this.#outputBytes;
-    if (unpackedSize > remaining)
-      throw new ResourceLimitError("The document byte limit was exceeded", {
-        resource: "inputBytes",
-        limit: this.#maxOutputBytes,
-        observed: this.#outputBytes + unpackedSize,
-      });
     // History is block-local and can never refer to more than the remaining
     // output allowance. An empty block needs no decoder.
     block.lzma2 ??= new Lzma2Decoder(Math.min(block.dictionarySize, remaining));
@@ -545,8 +587,8 @@ export async function* decodeXz(chunks, { signal, maxOutputBytes } = {}) {
   let steps = 0;
   let decodedBytes = 0;
   // Metadata consumes work even when no decoded bytes reach the consumer.
-  const checkpointDue = (bytes) => {
-    steps += 1;
+  const checkpointDue = (bytes, work) => {
+    steps += work;
     decodedBytes += bytes;
     return steps >= STEPS_PER_TURN || decodedBytes >= OUTPUT_BYTES_PER_TURN;
   };

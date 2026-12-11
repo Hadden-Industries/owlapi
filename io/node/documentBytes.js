@@ -151,10 +151,10 @@ async function readFirstZipEntry(stream, config) {
   new TextDecoder("utf-8", { fatal: true }).decode(
     bytes.subarray(30, 30 + nameLength),
   );
-  if (
-    !dataDescriptor &&
-    (compressedSize === 0xffffffffn || uncompressedSize === 0xffffffffn)
-  ) {
+  const zip64 =
+    compressedSize === 0xffffffffn || uncompressedSize === 0xffffffffn;
+  if (zip64) {
+    let foundSizes = false;
     for (let offset = 30 + nameLength; offset + 4 <= dataOffset;) {
       const kind = bytes.readUInt16LE(offset);
       const size = bytes.readUInt16LE(offset + 2);
@@ -171,10 +171,12 @@ async function readFirstZipEntry(stream, config) {
           if (offset + 8 > end) throw invalidArchive();
           compressedSize = bytes.readBigUInt64LE(offset);
         }
+        foundSizes = true;
         break;
       }
       offset = end;
     }
+    if (!foundSizes) throw invalidArchive();
   }
   let output;
   let consumed;
@@ -198,7 +200,6 @@ async function readFirstZipEntry(stream, config) {
     let descriptor = await cursor.read(4);
     if (descriptor.readUInt32LE(0) === 0x08074b50)
       descriptor = await cursor.read(4);
-    const zip64 = consumed > 0xffffffff || output.length > 0xffffffff;
     descriptor = Buffer.concat([descriptor, await cursor.read(zip64 ? 16 : 8)]);
     expectedCrc = descriptor.readUInt32LE(0);
     compressedSize = zip64
@@ -246,7 +247,10 @@ export async function* streamDecodedDocumentBytes(
   const maximumDecodedBytes = config.maxInputBytes;
   const countDecodedBytes = (chunks) =>
     boundedChunks(chunks, "inputBytes", maximumDecodedBytes);
-  const contentDecoder = decoderFor(encoding, maximumDecodedBytes);
+  const contentDecoder = decoderFor(
+    encoding?.toLowerCase(),
+    maximumDecodedBytes,
+  );
   const fileName =
     /.*filename="([^\s;]*)".*/u.exec(disposition ?? "")?.[1] ??
     documentIRI.value;
@@ -262,7 +266,9 @@ export async function* streamDecodedDocumentBytes(
   const stream = new PassThrough();
   const producerCancellation = new AbortController();
   const producing = pipeline(source, countRawBytes, ...decoders, stream, {
-    signal: AbortSignal.any([signal, producerCancellation.signal]),
+    signal: signal
+      ? AbortSignal.any([signal, producerCancellation.signal])
+      : producerCancellation.signal,
   });
   producing.catch(() => {});
   try {

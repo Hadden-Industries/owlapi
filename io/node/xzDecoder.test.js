@@ -98,6 +98,59 @@ test("enforces the decoded byte limit across concatenated streams", () => {
   );
 });
 
+test.each([NaN, -1, 0.5, Number.MAX_SAFE_INTEGER + 1])(
+  "refuses invalid decoded-byte budget %s at decoder entry",
+  (maxOutputBytes) => {
+    expect(() => new XzDecoder({ maxOutputBytes })).toThrow();
+  },
+);
+
+test("enforces the exact ordinary decoded-byte budget with split XZ input", async () => {
+  const name = "uncompressed-chunks";
+  const input = xz(name);
+  const expected = plaintext(fixture(name));
+  const chunks = [];
+  for (let start = 0; start < input.length; start += 7) {
+    chunks.push(input.subarray(start, start + 7));
+  }
+  const parts = await Array.fromAsync(
+    decodeXz(chunks, { maxOutputBytes: expected.length }),
+  );
+  expect(Buffer.concat(parts)).toEqual(expected);
+  await expect(
+    Array.fromAsync(decodeXz(chunks, { maxOutputBytes: expected.length - 1 })),
+  ).rejects.toMatchObject({
+    code: "RESOURCE_LIMIT_EXCEEDED",
+    resource: "inputBytes",
+    limit: expected.length - 1,
+  });
+});
+
+test("consumes ordinary fragmented XZ input without shifting the chunk queue", () => {
+  const name = "uncompressed-chunks";
+  const input = xz(name);
+  const chunks = Array.from({ length: input.length }, (_, offset) =>
+    input.subarray(offset, offset + 1),
+  );
+  const inputChunks = new Set(chunks);
+  const shift = Array.prototype.shift;
+  let shiftedChunks = 0;
+  const parts = [];
+  try {
+    Array.prototype.shift = function shiftTrackingInput() {
+      if (inputChunks.has(this[0])) shiftedChunks++;
+      return shift.call(this);
+    };
+    const decoder = new XzDecoder();
+    for (const chunk of chunks) parts.push(...decoder.write(chunk));
+    decoder.end();
+  } finally {
+    Array.prototype.shift = shift;
+  }
+  expect(Buffer.concat(parts)).toEqual(plaintext(fixture(name)));
+  expect(shiftedChunks).toBe(0);
+});
+
 test("allocates dictionary storage only when decoding a block's output", () => {
   const name = "literal-position-bits";
   const input = xz(name);
