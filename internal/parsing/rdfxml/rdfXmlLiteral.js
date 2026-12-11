@@ -6,6 +6,7 @@ import {
   escapeCanonicalAttribute,
   escapeCanonicalText,
 } from "../xml/xmlCanonicalSyntax.js";
+import { XmlTextBuffer } from "../xml/xmlTextBuffer.js";
 
 const escapeChunkSize = 4096;
 // Full canonical decomposition in the supported Unicode data has at most four
@@ -54,16 +55,20 @@ function rdfXmlLiteralWriter(maxTokenLength) {
   const limited = maxTokenLength !== Infinity;
   const escapeWindow = Math.min(escapeChunkSize, Math.max(1, maxTokenLength));
   let pendingText = "";
-  let output = "";
+  const output = new XmlTextBuffer();
   let outputBytes = 0;
   const append = (value) => {
     if (limited) {
+      // UTF-8 needs at least one byte per UTF-16 code unit. Oversized
+      // comments and instructions can fail before scanning their contents.
+      if (value.length > maxTokenLength - outputBytes)
+        throw literalLengthError(maxTokenLength, outputBytes + value.length);
       const observed = outputBytes + utf8Length(value);
       if (observed > maxTokenLength)
         throw literalLengthError(maxTokenLength, observed);
       outputBytes = observed;
     }
-    output += value;
+    output.append(value);
   };
   const checkNormalizationSize = (units) => {
     if (limited && units > (maxTokenLength - outputBytes) * rawUnitsPerNfcByte)
@@ -160,7 +165,7 @@ function rdfXmlLiteralWriter(maxTokenLength) {
     },
     finish() {
       flushText();
-      return output;
+      return output.take();
     },
   };
 }

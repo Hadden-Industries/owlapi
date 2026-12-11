@@ -1,6 +1,7 @@
 import { IRI, OWLDataFactory } from "../../index.js";
 import { createProfileBudget } from "./budget.js";
 import { inspectLiteral } from "./datatypes.js";
+import { isCanonicalXmlContent } from "./xmlLiteral.js";
 
 const factory = new OWLDataFactory();
 const namespaces = {
@@ -13,6 +14,22 @@ const literal = (type, text) => {
   const [prefix, name] = type.split(":");
   return factory.getOWLLiteral(text, IRI.create(namespaces[prefix] + name));
 };
+
+test("the canonical verifier escapes residual carriage returns in synthetic nodes", async () => {
+  const nodes = [
+    { kind: "comment", data: "catalog\rnote" },
+    { kind: "instruction", target: "read", data: "first\rnext" },
+  ];
+  await expect(
+    isCanonicalXmlContent(
+      nodes,
+      "<!--catalog&#xD;note--><?read first&#xD;next?>",
+    ),
+  ).resolves.toBe(true);
+  await expect(
+    isCanonicalXmlContent(nodes, "<!--catalog\rnote--><?read first\rnext?>"),
+  ).resolves.toBe(false);
+});
 
 describe("OWL datatype lexical and value constraints", () => {
   test.each([
