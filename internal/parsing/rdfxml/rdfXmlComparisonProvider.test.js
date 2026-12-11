@@ -201,6 +201,62 @@ test("retains registered comparison text callbacks and prior property text", asy
   }
 });
 
+test("keeps memoized property resolution and explicit getter terms distinct", async () => {
+  const { RdfXmlParser: Stock } = await import("rdfxml-streaming-parser");
+  const calls = [];
+  class Bound extends Stock {
+    get valueToUri() {
+      return super.valueToUri.bind(this);
+    }
+    uriToNamedNode(value) {
+      calls.push(value);
+      return super.uriToNamedNode(value);
+    }
+  }
+  class Memoized extends Stock {
+    get valueToUri() {
+      const resolver = super.valueToUri.bind(this);
+      Object.defineProperty(this, "valueToUri", { value: resolver });
+      return resolver;
+    }
+  }
+  class Mapped extends Stock {
+    get valueToUri() {
+      return (value, frame) =>
+        value === "..//books"
+          ? this.dataFactory.namedNode("example://books")
+          : super.valueToUri(value, frame);
+    }
+  }
+  for (const [Parser, base, value, expected] of [
+    [
+      Memoized,
+      "https://example.org/types/",
+      "entry",
+      "https://example.org/types/entry",
+    ],
+    [Mapped, "example:/catalog/index", "..//books", "example://books"],
+    [Bound, "example:catalog", "./book", "example:book"],
+  ]) {
+    const adapter = new RdfXmlSyntaxAdapter({
+      loadImplementation: () => ({ RdfXmlParser: Parser }),
+    });
+    const text = `<r:RDF xmlns:r="${rdf}" xmlns:ex="urn:example:"><r:Description r:about="urn:catalog"><ex:title xml:base="${base}" r:datatype="${value}">Book</ex:title></r:Description></r:RDF>`;
+    for (const input of [
+      new StringDocumentSource(text),
+      streamSource(text, 3),
+    ]) {
+      calls.length = 0;
+      const [q] = await adapter.parse(input);
+      expect(q.object.datatype.value).toBe(expected);
+      if (Parser === Bound)
+        expect(calls.filter((v) => v.startsWith("example:"))).toEqual([
+          expected,
+        ]);
+    }
+  }
+});
+
 test("keeps a getter-bound comparison resolver on validated datatype input", async () => {
   const { RdfXmlParser: Stock } = await import("rdfxml-streaming-parser");
   class GetterBound extends Stock {

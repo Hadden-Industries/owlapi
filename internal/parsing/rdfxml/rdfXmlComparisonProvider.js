@@ -147,6 +147,29 @@ export function stockComparisonParser(Parser) {
             : value,
           frame,
         );
+      // Accessors may install their own resolver on first use. Supply the
+      // validated base at property entry too, independently of memoization.
+      if (accessor) {
+        const named = this.uriToNamedNode;
+        this.uriToNamedNode = (spelling) => {
+          const datatype = this.#datatype;
+          if (
+            datatype?.accessorIri !== undefined &&
+            datatype.accessorIri !== spelling
+          ) {
+            // The provider materializes the resolved spelling here. A
+            // custom mapping that already returned a term bypasses this
+            // callback and must retain that exact term.
+            const legacy = originalResolution.call(
+              { uriToNamedNode: (iri) => iri },
+              datatype.value,
+              datatype.frame,
+            );
+            if (spelling === legacy) spelling = datatype.accessorIri;
+          }
+          return named.call(this, spelling);
+        };
+      }
       const valueToUri = this.valueToUri;
       this.valueToUri = (value, frame) => {
         const datatype = this.#datatype;
@@ -209,19 +232,12 @@ export function stockComparisonParser(Parser) {
             : resolveIriReference(value, frame.baseIRI);
         if (iri !== undefined) {
           if (resolve === originalResolution) return this.uriToNamedNode(iri);
-          // The getter may implement a custom mapping. Invoke it once with
-          // the authored value and the property base. Correct only the
-          // provider's own legacy spelling, without constructing another term.
-          const selected = resolve.call(this, value, frame);
-          if (selected?.value === iri) return selected;
-          const legacy = originalResolution.call(
-            { uriToNamedNode: (spelling) => spelling },
-            value,
-            frame,
-          );
-          return selected?.value === legacy
-            ? this.uriToNamedNode(iri)
-            : selected;
+          datatype.accessorIri = iri;
+          try {
+            return resolve.call(this, value, frame);
+          } finally {
+            datatype.accessorIri = undefined;
+          }
         }
       }
       return resolve.call(this, value, frame);
@@ -305,9 +321,12 @@ export function stockComparisonParser(Parser) {
           },
         };
       }
+      const originalBase = frame.baseIRI;
+      if (accessor && this.#datatype) frame.baseIRI = base ?? "";
       try {
         return super.onTagProperty(tag, frame, parent);
       } finally {
+        if (accessor && this.#datatype) frame.baseIRI = originalBase;
         this.#datatype = undefined;
       }
     }
