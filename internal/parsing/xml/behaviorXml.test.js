@@ -52,6 +52,139 @@ test.each([
   },
 );
 
+test.each(["normative-v1", "java-owlapi-5.5.1"])(
+  "orders DTD line bytes and declaration errors consistently under %s",
+  (behaviorProfileId) => {
+    const config = new OWLOntologyLoaderConfiguration({
+      behaviorProfileId,
+      maxExpandedXmlBytes: 2,
+    });
+    const head = "<!DOCTYPE r [\n\n\n";
+    const tail = "<!ENTITY wrong invalid>]><r/>";
+    for (const pieces of [[head + tail], [head, tail]]) {
+      const read = createXmlPreparation(config);
+      expect(() => pieces.flatMap((piece) => [...read(piece)])).toThrow(
+        expect.objectContaining({
+          resource: "maxExpandedXmlBytes",
+          limit: 2,
+          observed: 3,
+        }),
+      );
+    }
+    const read = createXmlPreparation(config);
+    expect(() => [
+      ...read("<!DOCTYPE r [<!ENTITY wrong invalid>\n\n\n]><r/>"),
+    ]).toThrow(expect.objectContaining({ code: "XML_PARSE_ERROR" }));
+  },
+);
+
+test.each(["OWL/XML", "RDF/XML"])(
+  "keeps the first %s attribute error before DTD defaults or malformed replacement text",
+  async (format) => {
+    for (const [dtd, open, parserMessage] of [
+      [
+        `<!ATTLIST r t CDATA "${"x".repeat(32)}">`,
+        '<r broken t="ok"/>',
+        "Malformed attribute: broken",
+      ],
+      [
+        "<!ENTITY e '&#38;'>",
+        "<r a='1' a='2' b='&e;'/>",
+        "Duplicate attribute: a",
+      ],
+    ]) {
+      const text = `<!DOCTYPE r [${dtd}]>${open}`;
+      const configuration = new OWLOntologyLoaderConfiguration({
+        behaviorProfileId: "java-owlapi-5.5.1",
+        maxExpandedXmlBytes: 25,
+      });
+      for (const source of [
+        new StringDocumentSource(text),
+        new StreamDocumentSource(function* () {
+          for (const byte of new TextEncoder().encode(text))
+            yield Uint8Array.of(byte);
+        }),
+      ]) {
+        await expect(
+          readXmlStream(format, source, configuration),
+        ).rejects.toMatchObject({
+          code: "XML_PARSE_ERROR",
+          parserMessage,
+        });
+      }
+    }
+  },
+);
+
+test("counts split surrogate pairs once inside DTD preparation", () => {
+  const config = new OWLOntologyLoaderConfiguration({ maxExpandedXmlBytes: 7 });
+  const prefix = "<!DOCTYPE r []><r>";
+  for (const chunks of [[prefix + "𐐀"], [prefix + "\ud801", "\udc00"]]) {
+    const read = createXmlPreparation(config);
+    expect(
+      chunks
+        .flatMap((chunk) => [...read(chunk)])
+        .map((token) => token.text)
+        .join(""),
+    ).toBe("<r>𐐀");
+    expect(() => [...read("x")]).toThrow(
+      expect.objectContaining({ resource: "maxExpandedXmlBytes", observed: 8 }),
+    );
+  }
+});
+
+test.each(["OWL/XML", "RDF/XML"])(
+  "orders %s PI target limits and measures attribute faults after expansion",
+  async (format) => {
+    const name = "p".repeat(1001);
+    for (const [text, options, expected] of [
+      [
+        `<?${name}?><r/>`,
+        { maxExpandedXmlBytes: 19 },
+        { resource: "maxExpandedXmlBytes", limit: 19 },
+      ],
+      [
+        `<!DOCTYPE r [<!ENTITY x "0123456789">]><r a="&x;" ${name}="v"/>`,
+        {},
+        {
+          resource: "maxXmlNameCodeUnits",
+          offset: 1018,
+          column: 1019,
+          line: 1,
+        },
+      ],
+      [
+        `<!DOCTYPE r [<!ATTLIST r a NMTOKENS #IMPLIED>]><r a = " x\r\n y " ${name}="v"/>`,
+        {},
+        {
+          resource: "maxXmlNameCodeUnits",
+          offset: 1011,
+          column: 1012,
+          line: 1,
+        },
+      ],
+    ]) {
+      const configuration = new OWLOntologyLoaderConfiguration({
+        behaviorProfileId: "java-owlapi-5.5.1",
+        sourceLocations: true,
+        ...options,
+      });
+      for (const input of [
+        new StringDocumentSource(text),
+        new StreamDocumentSource(function* () {
+          const bytes = new TextEncoder().encode(text);
+          for (let offset = 0; offset < bytes.length; offset += 20)
+            yield bytes.subarray(offset, offset + 20);
+        }),
+      ]) {
+        await expect(
+          readXmlStream(format, input, configuration),
+        ).rejects.toMatchObject(expected);
+      }
+    }
+  },
+);
+
 test("pending DTD accounting charges only the line endings that survive stripping", () => {
   const config = new OWLOntologyLoaderConfiguration({ maxExpandedXmlBytes: 2 });
   const read = createXmlPreparation(config);
@@ -108,17 +241,20 @@ test("pending DTD-open accounting excludes replaceable references and XML S", ()
   ).toBe(output);
 });
 
-test("checks execution while scanning an unfinished comment within a DTD", () => {
-  const stop = new Error("Stop DTD scan");
-  const check = jest.fn(() => {
-    throw stop;
-  });
-  const read = createXmlPreparation(new OWLOntologyLoaderConfiguration(), {
-    check,
-  });
-  expect(() => [...read("<!DOCTYPE r [<!--" + " ".repeat(4097))]).toThrow(stop);
-  expect(check).toHaveBeenCalledTimes(1);
-});
+test.each(["<!DOCTYPE r [<!ENTITY a '", "<!DOCTYPE r [", "<!DOCTYPE r [<!--"])(
+  "checks execution while scanning an unfinished DTD beginning with %s",
+  (prefix) => {
+    const stop = new Error("Stop DTD scan");
+    const check = jest.fn(() => {
+      throw stop;
+    });
+    const read = createXmlPreparation(new OWLOntologyLoaderConfiguration(), {
+      check,
+    });
+    expect(() => [...read(prefix + " ".repeat(4097))]).toThrow(stop);
+    expect(check).toHaveBeenCalledTimes(1);
+  },
+);
 
 test.each([false, true])(
   "delivers scheduled cancellation at a pending DTD slice before another byte pull (provider=%s)",
@@ -172,6 +308,79 @@ test("the raw input budget still owns stripped DTD text other than its line endi
     observed: first.length + second.length,
   });
 });
+
+test.each([
+  ["RDF/XML", false],
+  ["RDF/XML", true],
+  ["OWL/XML", false],
+])(
+  "delivers scheduled cancellation during cumulative %s parameter declaration work in one input slice (comparison=%s)",
+  async (format, foreign) => {
+    const controller = new AbortController();
+    const stop = new Error("Stop catalogue declarations");
+    let time = 0;
+    const clock = jest.spyOn(performance, "now").mockImplementation(() => time);
+    const root = format === "RDF/XML" ? "r:RDF" : "Ontology";
+    const parserFormat =
+      format === "RDF/XML"
+        ? OWLDocumentFormats.RDF_XML
+        : OWLDocumentFormats.OWL_XML;
+    const comment =
+      "<!-- catalogue metadata, available for project readers -->";
+    const text = `<!DOCTYPE ${root} [<!ENTITY % note "${comment}">${"%note;".repeat(18)}<!ENTITY later invalid>]><${root}/>`;
+    try {
+      const source = new StreamDocumentSource(
+        function* () {
+          time = 60;
+          setImmediate(() => controller.abort(stop));
+          yield new TextEncoder().encode(text);
+        },
+        { format: parserFormat },
+      );
+      const configuration = new OWLOntologyLoaderConfiguration({
+        behaviorProfileId: "java-owlapi-5.5.1",
+        signal: controller.signal,
+        timeoutMs: 10_000,
+      });
+      const read =
+        format === "RDF/XML"
+          ? new RdfXmlSyntaxAdapter(
+              foreign
+                ? {
+                    loadImplementation: () => import("rdfxml-streaming-parser"),
+                  }
+                : undefined,
+            ).parse(source, configuration)
+          : OWLManager.createOWLOntologyManager({
+              behaviorProfileId: "java-owlapi-5.5.1",
+            }).loadOntologyFromOntologyDocument(source, configuration);
+      await expect(read).rejects.toBe(stop);
+    } finally {
+      clock.mockRestore();
+    }
+  },
+);
+
+test.each(["RDF/XML", "OWL/XML"])(
+  "admits repeated %s parameter uses across a checkpoint with an exact output budget",
+  async (format) => {
+    const root = format === "RDF/XML" ? "r:RDF" : "Ontology";
+    const document =
+      format === "RDF/XML"
+        ? '<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#"/>'
+        : '<Ontology xmlns="http://www.w3.org/2002/07/owl#"/>';
+    const comment =
+      "<!-- catalogue metadata, available for project readers -->";
+    const source = new StringDocumentSource(
+      `<!DOCTYPE ${root} [<!ENTITY % note "${comment}">${"%note;".repeat(18)}]>${document}`,
+    );
+    const config = new OWLOntologyLoaderConfiguration({
+      behaviorProfileId: "java-owlapi-5.5.1",
+      maxExpandedXmlBytes: document.length,
+    }).setEntityExpansionLimit("18");
+    await expect(readXmlStream(format, source, config)).resolves.toBeDefined();
+  },
+);
 
 test("the shared driver reports the authored entity and its prepared opening before a later decoder fault", () => {
   const config = new OWLOntologyLoaderConfiguration({ sourceLocations: true });

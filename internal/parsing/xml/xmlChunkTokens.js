@@ -437,7 +437,11 @@ function scanInstructionTarget(text, offset, { target, position }) {
     const low = text.charCodeAt(offset++);
     const code = 0x10000 + (target.high - 0xd800) * 1024 + low - 0xdc00;
     target.high = undefined;
-    if (low < 0xdc00 || low > 0xdfff || !count(code, 2)) return;
+    if (low < 0xdc00 || low > 0xdfff) {
+      target.done = true;
+      return;
+    }
+    if (!count(code, 2)) return;
   }
   while (offset < text.length) {
     const code = text.codePointAt(offset);
@@ -471,6 +475,19 @@ function scanInstructionTarget(text, offset, { target, position }) {
   }
 }
 
+/** A reader may receive instruction tokens framed under a looser policy. */
+export function checkInstructionTargetLimit(
+  text,
+  limit,
+  position,
+  sourceLocations,
+) {
+  scanInstructionTarget(text, 2, {
+    target: { length: 0, limit, sourceLocations },
+    position,
+  });
+}
+
 /**
  * Split XML markup and character data without accumulating the document.
  * The optional boundary predicate runs before scanning each fresh markup token.
@@ -491,6 +508,7 @@ export class XmlChunkTokens {
   #reportMarkupBoundaries;
   #reportMalformedOpen;
   #expandedByteBudget;
+  #checkLimitPrefix;
 
   constructor({
     maxAttributesPerElement = Infinity,
@@ -504,6 +522,7 @@ export class XmlChunkTokens {
     reportMarkupBoundaries,
     reportMalformedOpen,
     expandedByteBudget,
+    checkLimitPrefix,
   } = {}) {
     this.#maxAttributesPerElement = maxAttributesPerElement;
     this.#maxXmlNameCodeUnits = maxXmlNameCodeUnits;
@@ -516,6 +535,7 @@ export class XmlChunkTokens {
     this.#reportMarkupBoundaries = reportMarkupBoundaries;
     this.#reportMalformedOpen = reportMalformedOpen;
     this.#expandedByteBudget = expandedByteBudget;
+    this.#checkLimitPrefix = checkLimitPrefix;
   }
 
   /** Whether markup started and awaits more input before it can be emitted. */
@@ -666,6 +686,23 @@ export class XmlChunkTokens {
           : state.limits
             ? state.limits.scan(text, offset, state)
             : scanTag(text, offset, state);
+      } catch (error) {
+        if (error instanceof ResourceLimitError && this.#checkLimitPrefix) {
+          // Only replay the bounded prefix on a terminal limit failure.
+          const length = state.target
+            ? 2 + state.target.length
+            : error.offset - state.position.offset;
+          if (length > 0) {
+            const previous = state.parts?.join("") ?? "";
+            const prefix =
+              previous.length >= length
+                ? previous.slice(0, length)
+                : previous +
+                  text.slice(start, start + length - previous.length);
+            this.#checkLimitPrefix(state.kind, prefix, error);
+          }
+        }
+        throw error;
       } finally {
         state.countReferenceBytes = undefined;
       }

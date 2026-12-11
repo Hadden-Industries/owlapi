@@ -14,6 +14,21 @@ import {
 } from "./xmlDtdAttributes.js";
 
 describe("XML entity preparation boundaries", () => {
+  const javaDtd = () =>
+    new OWLOntologyLoaderConfiguration({
+      behaviorProfileId: "java-owlapi-5.5.1",
+    });
+
+  it("checks configured name limits before a later malformed prolog comment", () => {
+    const text = `<?${"p".repeat(1001)}?><!-- wrong -- comment --><!DOCTYPE r []><r/>`;
+    expect(() => prepareXml(text, javaDtd())).toThrow(
+      expect.objectContaining({
+        resource: "maxXmlNameCodeUnits",
+        limit: 1000,
+        observed: 1001,
+      }),
+    );
+  });
   it("applies declaration character references before parsing replacement text", () => {
     const text = `<!DOCTYPE r [
       <!ENTITY label 'catalog'>
@@ -107,11 +122,6 @@ describe("XML entity preparation boundaries", () => {
       }),
     );
   });
-
-  const javaDtd = () =>
-    new OWLOntologyLoaderConfiguration({
-      behaviorProfileId: "java-owlapi-5.5.1",
-    });
 
   it("reports an earlier declaration fault before an invalid character in a later comment", () => {
     const text = '<!DOCTYPE r [<!ENTITY * "catalog"><!--\u000B-->]><r/>';

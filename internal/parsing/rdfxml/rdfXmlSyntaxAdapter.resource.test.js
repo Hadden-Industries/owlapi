@@ -83,6 +83,45 @@ describe("RdfXmlSyntaxAdapter security and finite resources", () => {
     ).toBe(1);
   });
 
+  it.each([false, true])(
+    "keeps entity character boundaries in attributes and content with an injected provider set to %s",
+    async (foreign) => {
+      const adapter = new RdfXmlSyntaxAdapter(
+        foreign
+          ? { loadImplementation: () => import("rdfxml-streaming-parser") }
+          : {},
+      );
+      const dtd = `<!DOCTYPE rdf:RDF [
+        <!ENTITY tail "&#62;"><!ENTITY gap 'A&#13;\r\nB'>
+        <!ENTITY node '<rdf:Description rdf:about="urn:s" ex:p="&gap;"/>'>
+        <!ENTITY direct '<rdf:Description rdf:about="urn:s" ex:p="A&#13;\r\nB"/>'>
+      ]>`;
+      for (const [body, expected] of [
+        ['<rdf:Description rdf:about="urn:s" ex:p="&gap;"/>', "A  B"],
+        ["&node;", "A  B"],
+        ["&direct;", "A  B"],
+        [
+          '<rdf:Description rdf:about="urn:s"><ex:p>]]&tail;&gap;</ex:p></rdf:Description>',
+          "]]>A\r\nB",
+        ],
+      ]) {
+        const text = dtd + document(body);
+        for (const input of [
+          source(text),
+          new StreamDocumentSource(function* () {
+            for (const byte of new TextEncoder().encode(text))
+              yield Uint8Array.of(byte);
+          }),
+        ]) {
+          const dataset = await adapter.parse(input, configuration({}));
+          expect([...dataset].map(({ object }) => object.value)).toEqual([
+            expected,
+          ]);
+        }
+      }
+    },
+  );
+
   const canonicalXml = document(
     `<rdf:Description rdf:about="urn:s">
       <ex:p rdf:parseType="Literal"><ex:note title="Cafe\u0301 &quot;tea&quot;">Cafe\u0301 &amp; tea.</ex:note></ex:p>

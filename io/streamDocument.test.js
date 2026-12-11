@@ -773,14 +773,36 @@ test("retains a Java-profile import before invalid UTF-8 independently of chunki
   }
 });
 
-test.each([false, true])(
-  "publishes a Java import expanded from an entity before a later undeclared reference (same entity=%s)",
-  async (sameEntity) => {
+test.each([
+  [
+    "a later undeclared reference outside the entity",
+    "",
+    "&missing;",
+    "The XML entity missing is not declared",
+    "missing",
+  ],
+  [
+    "a later undeclared reference inside the entity",
+    "&missing;",
+    "",
+    "The XML entity missing is not declared",
+    "missing",
+  ],
+  [
+    "an unclosed element inside the entity",
+    "<Declaration>",
+    "",
+    "A parsed XML entity must contain balanced content",
+    "load",
+  ],
+])(
+  "publishes a Java import expanded from an entity before %s",
+  async (_name, inside, outside, message, entityName) => {
     const owl = "http://www.w3.org/2002/07/owl#";
     const childIRI = "https://example.test/child.owx";
     const format = OWLDocumentFormats.OWL_XML;
-    const text = `<!DOCTYPE Ontology [<!ENTITY load "<Import>${childIRI}</Import>${sameEntity ? "&missing;" : ""}">]>
-<Ontology xmlns="${owl}">&load;${sameEntity ? "" : "&missing;"}</Ontology>`;
+    const text = `<!DOCTYPE Ontology [<!ENTITY load "<Import>${childIRI}</Import>${inside}">]>
+<Ontology xmlns="${owl}">&load;${outside}</Ontology>`;
     for (const source of [
       new StringDocumentSource(text, { format }),
       byteSource(text, format, 1),
@@ -802,8 +824,8 @@ test.each([false, true])(
       expect(failure.errors ?? [failure]).toContainEqual(
         expect.objectContaining({
           code: "XML_PARSE_ERROR",
-          message: "The XML entity missing is not declared",
-          entityName: "missing",
+          message,
+          entityName,
         }),
       );
       const childID = manager
@@ -813,6 +835,45 @@ test.each([false, true])(
     }
   },
 );
+
+test("does not publish an import assembled across a broken child entity before an undeclared reference", async () => {
+  const format = OWLDocumentFormats.OWL_XML;
+  const owl = "http://www.w3.org/2002/07/owl#";
+  const childIRI = "https://example.test/child.owx";
+  const text = `<!DOCTYPE Ontology [
+    <!ENTITY begin "<Import>">
+    <!ENTITY load "&begin;${childIRI}</Import>&missing;">
+  ]><Ontology xmlns="${owl}">&load;</Ontology>`;
+  for (const source of [
+    new StringDocumentSource(text, { format }),
+    byteSource(text, format, 1),
+    byteSource(text, format, text.length),
+  ]) {
+    let loads = 0;
+    const manager = OWLManager.createOWLOntologyManager({
+      behaviorProfileId: "java-owlapi-5.5.1",
+      documentLoader: {
+        load() {
+          loads++;
+          return new StringDocumentSource(
+            `<Ontology xmlns="${owl}" ontologyIRI="${childIRI}"/>`,
+            { format, documentIRI: childIRI },
+          );
+        },
+      },
+    });
+    const failure = await manager
+      .loadOntologyFromOntologyDocument(source, { remoteImports: true })
+      .catch((cause) => cause);
+    expect(loads).toBe(0);
+    expect(failure.errors ?? [failure]).toContainEqual(
+      expect.objectContaining({
+        code: "XML_PARSE_ERROR",
+        message: "A parsed XML entity must contain balanced content",
+      }),
+    );
+  }
+});
 
 test("keeps undeclared OWL/XML entity diagnostics across the string chunk boundary", async () => {
   const format = OWLDocumentFormats.OWL_XML;

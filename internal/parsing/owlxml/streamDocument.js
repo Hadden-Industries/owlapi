@@ -7,7 +7,10 @@ import {
   trimXmlSpace,
   xmlParseErrorFromReader,
 } from "../xml/xmlDiagnostics.js";
-import { createXmlPreparation } from "../xml/xmlPreparation.js";
+import {
+  createXmlPreparation,
+  xmlPreparationCheckpoint,
+} from "../xml/xmlPreparation.js";
 import { XmlEventReader } from "../xml/xmlEventReader.js";
 import { xmlProcessingPolicy } from "../xml/xmlProcessingPolicy.js";
 import { XmlTreeBuilder, xmlTreeRootContext } from "../xml/xmlTree.js";
@@ -131,6 +134,7 @@ export async function* owlXmlDocuments(
   );
   const prepare = createXmlPreparation(configuration, {
     check,
+    cooperative: true,
     resolveUndeclaredReferences: true,
     invalidDoctype: () =>
       new XmlParseError("One XML DOCTYPE is permitted before the root element"),
@@ -140,6 +144,11 @@ export async function* owlXmlDocuments(
     for await (const chunk of owlXmlChunks(source, configuration)) {
       check();
       for (const token of prepare(chunk ?? "", chunk === undefined)) {
+        if (token === xmlPreparationCheckpoint) {
+          await cooperate();
+          check();
+          continue;
+        }
         reader.writeToken(token);
         if (ready) {
           const frame = ready;

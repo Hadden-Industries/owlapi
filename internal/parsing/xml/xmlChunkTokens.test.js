@@ -32,6 +32,30 @@ test("keeps a malformed quote fallback in the original chunk coordinate after a 
   ]);
 });
 
+test("the consuming reader enforces its own PI target limit on externally framed tokens", () => {
+  const reader = new XmlEventReader({}, { maxXmlNameCodeUnits: 4 });
+  const tokens = new XmlChunkTokens();
+  expect(() => reader.writeTokens(tokens.read("<?noteX data?><r/>"))).toThrow(
+    expect.objectContaining({
+      resource: "maxXmlNameCodeUnits",
+      limit: 4,
+      observed: 5,
+      offset: 6,
+    }),
+  );
+});
+
+test("a split invalid PI target cannot make its data count toward the name limit", () => {
+  for (const pieces of [["<?a\ud801 xyyyy?>"], ["<?a\ud801", " x", "yyyy?>"]]) {
+    const reader = new XmlEventReader({}, { maxXmlNameCodeUnits: 4 });
+    expect(() => pieces.forEach((piece) => reader.write(piece))).toThrow(
+      expect.objectContaining({
+        parserMessage: "Invalid processing instruction target",
+      }),
+    );
+  }
+});
+
 test("enforces the name length limit on a processing instruction target", () => {
   const reader = new XmlEventReader({}, { maxXmlNameCodeUnits: 4 });
   expect(() => reader.write("<?noteX data?><r/>")).toThrow(

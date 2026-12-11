@@ -3,8 +3,14 @@ import { RDF_NAMESPACE, XML_NAMESPACE } from "../../rdfjs/vocabulary.js";
 import { resolveIriReference } from "../iriResolution.js";
 import { chunksOf, DEFAULT_CHUNK_SIZE } from "../rdf/streamPrimitives.js";
 import { decodeStreamText } from "../streamByteReader.js";
-import { escapeCanonicalAttribute } from "../xml/xmlCanonicalSyntax.js";
-import { createXmlPreparation } from "../xml/xmlPreparation.js";
+import {
+  escapeCanonicalAttribute,
+  escapeCanonicalText,
+} from "../xml/xmlCanonicalSyntax.js";
+import {
+  createXmlPreparation,
+  xmlPreparationCheckpoint,
+} from "../xml/xmlPreparation.js";
 import { XmlEventReader } from "../xml/xmlEventReader.js";
 import { xmlProcessingPolicy } from "../xml/xmlProcessingPolicy.js";
 import { XmlTreeBuilder } from "../xml/xmlTree.js";
@@ -68,16 +74,10 @@ function rdfInputChunks(
   );
 }
 
-async function* preparedRdfTokens(
-  input,
-  configuration,
-  signal,
-  execution,
-  foreign,
-) {
+async function* preparedRdfTokens(input, configuration, signal, execution) {
   const read = createXmlPreparation(configuration, {
     check: () => execution?.check(),
-    structuredEntities: !foreign,
+    cooperative: true,
     expandedByteMessage: "The RDF/XML byte limit was exceeded",
   });
   for await (const chunk of input) {
@@ -224,7 +224,13 @@ async function* prepareForeignInput(
         forward(raw);
       },
       text(value, raw) {
-        forward(raw);
+        // A text-only provider cannot observe entity boundaries. Preserve
+        // generated CR and avoid creating a literal ]]> across callbacks.
+        forward(
+          raw.includes(">") || raw.includes("\r")
+            ? escapeCanonicalText(value)
+            : raw,
+        );
         literal?.tree?.text(value);
       },
       comment(value, raw) {
@@ -248,6 +254,11 @@ async function* prepareForeignInput(
   for await (const tokens of input) {
     try {
       for (const token of tokens) {
+        if (token === xmlPreparationCheckpoint) {
+          await execution?.cooperate?.();
+          execution?.check();
+          continue;
+        }
         reader.writeToken(token);
       }
     } catch (cause) {
@@ -296,13 +307,7 @@ export async function* prepareRdfXmlInput({
     signal,
     foreign,
   );
-  const tokens = preparedRdfTokens(
-    chunks,
-    configuration,
-    signal,
-    execution,
-    foreign,
-  );
+  const tokens = preparedRdfTokens(chunks, configuration, signal, execution);
   if (foreign)
     yield* prepareForeignInput(
       tokens,

@@ -6,6 +6,7 @@ import {
   createXmlEntityPreparation,
   isBuiltInXmlReference,
   prepareMalformedXmlOpen,
+  xmlEntityPreparationSteps,
 } from "./xmlEntityPolicy.js";
 import { XmlGeneralEntityTokens } from "./xmlGeneralEntityTokens.js";
 import { xmlProcessingPolicy } from "./xmlProcessingPolicy.js";
@@ -13,6 +14,7 @@ import { xmlProcessingPolicy } from "./xmlProcessingPolicy.js";
 const xmlDeclarationStart = /^<\?xml(?:[ \t\r\n]|\?)/u;
 const generalEntity = /^&([^;&<> \t\r\n]+);$/u;
 const entityBoundary = Object.freeze({ kind: "textBoundary" });
+export const xmlPreparationCheckpoint = Symbol("XML preparation checkpoint");
 
 /** Incremental XML preparation shared by both syntax drivers. Each iterator
  * yields the verified prefix before reporting a pending XML or decoder error.
@@ -24,7 +26,7 @@ export function createXmlPreparation(
     check,
     resolveUndeclaredReferences = false,
     trackOrigins = false,
-    structuredEntities = true,
+    cooperative = false,
     expandedByteMessage = "The expanded XML byte limit was exceeded",
     invalidDoctype = (position) =>
       new XmlReadError(
@@ -48,9 +50,27 @@ export function createXmlPreparation(
   const authored = new XmlChunkTokens({
     ...limits,
     sourceOrigins: trackOrigins,
-    trackDtdOutputFloor: () => hasDoctype,
+    trackDtdOutputFloor: Number.isFinite(limit) ? () => hasDoctype : undefined,
     check,
     markupPosition: () => position,
+    checkLimitPrefix(kind, prefix, error) {
+      if (kind === "instruction") {
+        checkBytes(expandedBytes + utf8LengthAfter(prefix, lastUnit));
+      } else if (hasDoctype && kind === "open") {
+        // Earlier attributes may expand or normalize. Treat this as a
+        // terminal prefix so defaults are never inserted into a partial tag.
+        const prepared = entities.prepare(prefix, position, {
+          precedingBytes: expandedBytes,
+          deferMalformedAttribute: true,
+          terminalAttributeFault: { limitFailure: error },
+        });
+        if (prepared.error !== error) throw prepared.error;
+        throw new ResourceLimitError(error.message, {
+          ...error,
+          ...position.at(prepared.text, prepared.text.length),
+        });
+      }
+    },
     reportMarkupBoundaries: () => entityText.hasPendingReference(),
     reportMalformedOpen: () => !replacement?.hasPendingMarkup(),
     expandedByteBudget: () =>
@@ -141,11 +161,30 @@ export function createXmlPreparation(
         const doctype = text;
         // Keep authored line boundaries. Everything else in the DTD is removed.
         text = doctype.replace(/[^\r\n]/gu, "");
-        entities = createXmlEntityPreparation(doctype, configuration, {
+        // A DTD that cannot fit must still report any earlier declaration
+        // error. Check authored line ends during the ordered declaration walk.
+        let lineBytes = expandedBytes;
+        const steps = xmlEntityPreparationSteps(doctype, configuration, {
           precedingBytes: expandedBytes + text.length,
+          checkRetainedLine:
+            expandedBytes + text.length > limit
+              ? () => checkBytes(++lineBytes)
+              : undefined,
           check,
           doctypePosition: position,
         });
+        try {
+          for (;;) {
+            const step = steps.next();
+            if (step.done) {
+              entities = step.value;
+              break;
+            }
+            if (cooperative) yield xmlPreparationCheckpoint;
+          }
+        } finally {
+          steps.return();
+        }
         preparedKind = "text";
       } else {
         if (
@@ -158,7 +197,7 @@ export function createXmlPreparation(
             position,
           );
         if (kind === "open") beforeRoot = false;
-        if (hasDoctype && structuredEntities && kind === "text") {
+        if (hasDoctype && kind === "text") {
           const name = generalEntity.exec(text)?.[1];
           if (name && !isBuiltInXmlReference(name)) {
             yield* readEntity(
@@ -171,6 +210,7 @@ export function createXmlPreparation(
         if (hasDoctype || (resolveUndeclaredReferences && text.includes("&"))) {
           text = entities.prepare(text, position, {
             precedingBytes: expandedBytes,
+            precedingUnit: lastUnit,
             deferMalformedAttribute:
               kind === "open" && !replacement?.hasPendingMarkup(),
           });

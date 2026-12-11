@@ -1,6 +1,9 @@
 import { ResourceLimitError } from "../../../io/errors.js";
 import { XMLNS_NAMESPACE, XML_NAMESPACE } from "../../rdfjs/vocabulary.js";
-import { XmlChunkTokens } from "./xmlChunkTokens.js";
+import {
+  checkInstructionTargetLimit,
+  XmlChunkTokens,
+} from "./xmlChunkTokens.js";
 import {
   isXmlCharacterCodePoint,
   XmlPosition,
@@ -167,7 +170,9 @@ export class XmlEventReader {
     }
     switch (kind) {
       case "open":
-        this.#open(text);
+        // Parsed entity markup already had physical CRLF folded. A CR
+        // introduced by a character reference is its own attribute space.
+        this.#open(eolNormalized ? text.replaceAll("\r", " ") : text);
         break;
       case "openPrefix":
         this.#open(text, error);
@@ -577,6 +582,13 @@ export class XmlEventReader {
 
   #instruction(text, normalize) {
     const target = instructionTarget.exec(text)?.[1];
+    if (target?.length > this.#limits.maxXmlNameCodeUnits)
+      checkInstructionTargetLimit(
+        text,
+        this.#limits.maxXmlNameCodeUnits,
+        this.#position,
+        this.#sourceLocations,
+      );
     if (target?.toLowerCase() === "xml") {
       if (target !== "xml") this.#fail("Invalid processing instruction target");
       if (this.#fragment)

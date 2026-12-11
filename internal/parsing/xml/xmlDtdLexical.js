@@ -7,12 +7,25 @@ const markers = /[<[\]>"']/gu;
 
 /** Continue a DOCTYPE across chunks, returning the index after its closing >. */
 export function scanDoctypeMarkup(text, offset, state, onBracket) {
-  let nextCheck = offset + 4096;
+  // Bound both the marker search and quoted indexOf. Lexical state already
+  // spans input chunks, including partial comment and instruction markers.
+  if (!state.check || text.length - offset <= 4096)
+    return scanDoctypeSpan(text, offset, state, onBracket);
+  for (let start = offset; start < text.length; start += 4096) {
+    if (start > offset) state.check();
+    const end = scanDoctypeSpan(
+      text.slice(start, start + 4096),
+      0,
+      state,
+      onBracket && ((marker, index) => onBracket(marker, start + index)),
+    );
+    if (end >= 0) return start + end;
+  }
+  return -1;
+}
+
+function scanDoctypeSpan(text, offset, state, onBracket) {
   while (offset < text.length) {
-    if (state.check && offset >= nextCheck) {
-      state.check();
-      nextCheck = offset + 4096;
-    }
     if (state.dtdCloser) {
       const character = text[offset++];
       const closer = state.dtdCloser;

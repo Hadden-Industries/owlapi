@@ -135,8 +135,9 @@ export function* dtdAttributeParts({ name, body, definitions, terminal }) {
     yield quote;
     end = close + 1;
   }
-  if (terminal) {
+  if (terminal || !/^[ \t\r\n]*\/?$/u.test(body.slice(end))) {
     yield body.slice(end);
+    if (!terminal) yield ">";
     return;
   }
   const close = body.endsWith("/") ? "/>" : ">";

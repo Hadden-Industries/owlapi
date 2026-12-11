@@ -17,6 +17,7 @@ import {
   xmlParseErrorFromReader,
 } from "../xml/xmlDiagnostics.js";
 import { xmlProcessingPolicy } from "../xml/xmlProcessingPolicy.js";
+import { xmlPreparationCheckpoint } from "../xml/xmlPreparation.js";
 import { recordSourceStatementCount } from "../../rdfjs/sourceStatementCount.js";
 import { StreamDocumentSource } from "../../../io/streamDocumentSource.js";
 import {
@@ -351,6 +352,9 @@ export class RdfXmlSyntaxAdapter {
         : (await defaultImplementationLoader()).RdfXmlParser;
     execution.check();
     const foreign = Parser !== Bundled;
+    const nativeXmlPolicy = foreign
+      ? undefined
+      : xmlProcessingPolicy(configuration);
     const Stock = foreign ? stockComparisonParser(Parser) : undefined;
     const metadata = { namespaces: new Map() };
     const diagnostics = [];
@@ -390,7 +394,7 @@ export class RdfXmlSyntaxAdapter {
         onDiagnostic: (diagnostic) => diagnostics.push(diagnostic),
         maxTokenLength: configuration.maxTokenLength,
         xmlOptions: {
-          ...xmlProcessingPolicy(configuration),
+          ...nativeXmlPolicy,
           maxXmlNestingDepth: configuration.maxXmlNestingDepth,
           sourceLocations: configuration.sourceLocations,
           check: () => execution.check(),
@@ -770,8 +774,40 @@ export class RdfXmlSyntaxAdapter {
               if (recorded !== undefined && recorded !== null)
                 rememberParserFailure(recorded);
             }
-          } else {
+          } else if (!nativeXmlPolicy.admitsParameterEntities) {
             parser.writeTokens(chunk);
+          } else {
+            const tokens = chunk[Symbol.iterator]();
+            let checkpoint;
+            try {
+              do {
+                checkpoint = false;
+                callingParser = true;
+                parser.writeTokens(
+                  (function* () {
+                    for (
+                      let next = tokens.next();
+                      !next.done;
+                      next = tokens.next()
+                    ) {
+                      if (next.value === xmlPreparationCheckpoint) {
+                        checkpoint = true;
+                        return;
+                      }
+                      yield next.value;
+                    }
+                  })(),
+                );
+                if (checkpoint) {
+                  callingParser = false;
+                  checkWriterFailure();
+                  await execution.cooperate();
+                  execution.check();
+                }
+              } while (checkpoint);
+            } finally {
+              tokens.return?.();
+            }
           }
           callingParser = false;
           if (adapterFailure !== undefined) throw adapterFailure;
