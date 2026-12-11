@@ -1,5 +1,6 @@
 import { EventEmitter } from "node:events";
 import { Transform } from "node:stream";
+import { jest } from "@jest/globals";
 
 import {
   OWLOntologyLoaderConfiguration,
@@ -19,6 +20,65 @@ const XSD_STRING = "http://www.w3.org/2001/XMLSchema#string";
 
 const configuration = (values = {}) =>
   new OWLOntologyLoaderConfiguration(values);
+
+test("keeps the StringDocumentSource syntax failure without scheduling more work", async () => {
+  const controller = new AbortController();
+  const immediate = globalThis.setImmediate;
+  const turn = jest
+    .spyOn(globalThis, "setImmediate")
+    .mockImplementation((callback) =>
+      immediate(() => {
+        controller.abort(false);
+        callback();
+      }),
+    );
+  let elapsed = 0;
+  const now = jest
+    .spyOn(globalThis.performance, "now")
+    .mockImplementation(() => (elapsed += 60));
+  try {
+    await expect(
+      createTurtleSyntaxAdapter({ chunkSize: 14 }).parse(
+        new StringDocumentSource('"Catalog" <urn:p> <urn:o> .'),
+        configuration({ signal: controller.signal }),
+      ),
+    ).rejects.toMatchObject({ code: "OWL_SYNTAX_ERROR", syntax: "Turtle" });
+    expect(turn).not.toHaveBeenCalled();
+  } finally {
+    now.mockRestore();
+    turn.mockRestore();
+  }
+});
+
+test.each([
+  [createTurtleSyntaxAdapter, "A Turtle"],
+  [createTriGSyntaxAdapter, "A TriG"],
+  [createNTriplesSyntaxAdapter, "An N-Triples"],
+  [createNQuadsSyntaxAdapter, "An N-Quads"],
+])("uses a natural token-limit article for %s", async (create, phrase) => {
+  await expect(
+    create().parse(
+      new StringDocumentSource('<urn:s> <urn:p> "Catalog entry" .'),
+      configuration({ maxTokenLength: 8 }),
+    ),
+  ).rejects.toMatchObject({
+    message: phrase + " token exceeded the token byte limit",
+  });
+});
+
+test("the parser's blank-node scope does not consume authored token bytes", async () => {
+  const label = "_:note..entry";
+  const source = new StringDocumentSource(`${label} <urn:p> <urn:o> .`);
+  const adapter = createTurtleSyntaxAdapter({ chunkSize: 1 });
+  const accepted = await adapter.parse(
+    source,
+    configuration({ maxTokenLength: label.length }),
+  );
+  expect([...accepted.dataset][0].subject.termType).toBe("BlankNode");
+  await expect(
+    adapter.parse(source, configuration({ maxTokenLength: label.length - 1 })),
+  ).rejects.toMatchObject({ resource: "maxTokenLength", tokenType: "blank" });
+});
 
 test.each([
   [createTurtleSyntaxAdapter, '<urn:s> <urn:p> "value"@EN-gB .', undefined],

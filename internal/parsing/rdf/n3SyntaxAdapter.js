@@ -187,7 +187,7 @@ const createBudgetedLexer = (
   }
   const lengthExceeded = (observed, tokenType) =>
     resourceLimit(
-      `An ${syntaxName} token exceeded the token byte limit`,
+      `${syntaxName.startsWith("N-") ? "An" : "A"} ${syntaxName} token exceeded the token byte limit`,
       "maxTokenLength",
       maxTokenLength,
       observed,
@@ -296,7 +296,7 @@ const validateLiteralComponentLength = (
   const componentBytes = textEncoder.encode(component).byteLength;
   if (componentBytes > maxTokenLength) {
     resourceLimit(
-      `A ${syntaxName} literal component exceeded the token byte limit`,
+      `${syntaxName.startsWith("N-") ? "An" : "A"} ${syntaxName} literal component exceeded the token byte limit`,
       "maxTokenLength",
       maxTokenLength,
       componentBytes,
@@ -305,15 +305,21 @@ const validateLiteralComponentLength = (
   }
 };
 
-const validateTermLength = (term, configuration, syntaxName) => {
-  if (!term || term.termType === "DefaultGraph") {
+const validateTermLength = (term, configuration, syntaxName, nativeTerms) => {
+  // The native lexer already charged the authored spelling. Its synthetic
+  // blank-node scope belongs to the parser, not the document byte budget.
+  if (
+    !term ||
+    term.termType === "DefaultGraph" ||
+    (nativeTerms && term.termType === "BlankNode")
+  ) {
     return;
   }
   if (term.termType === "Quad") {
-    validateTermLength(term.subject, configuration, syntaxName);
-    validateTermLength(term.predicate, configuration, syntaxName);
-    validateTermLength(term.object, configuration, syntaxName);
-    validateTermLength(term.graph, configuration, syntaxName);
+    validateTermLength(term.subject, configuration, syntaxName, nativeTerms);
+    validateTermLength(term.predicate, configuration, syntaxName, nativeTerms);
+    validateTermLength(term.object, configuration, syntaxName, nativeTerms);
+    validateTermLength(term.graph, configuration, syntaxName, nativeTerms);
     return;
   }
   const value = term.value || "";
@@ -330,7 +336,7 @@ const validateTermLength = (term, configuration, syntaxName) => {
     }
   }
   if (term.termType === "Literal") {
-    validateTermLength(term.datatype, configuration, syntaxName);
+    validateTermLength(term.datatype, configuration, syntaxName, nativeTerms);
     validateLiteralComponentLength(
       term.language,
       "LanguageTag",
@@ -575,24 +581,28 @@ export class N3SyntaxAdapter {
             normalizedQuad.subject,
             normalizedConfiguration,
             this.#syntaxName,
+            isNativeImpl,
           );
           blankNodeKeys(normalizedQuad.subject, blankNodes);
           validateTermLength(
             normalizedQuad.predicate,
             normalizedConfiguration,
             this.#syntaxName,
+            isNativeImpl,
           );
           blankNodeKeys(normalizedQuad.predicate, blankNodes);
           validateTermLength(
             normalizedQuad.object,
             normalizedConfiguration,
             this.#syntaxName,
+            isNativeImpl,
           );
           blankNodeKeys(normalizedQuad.object, blankNodes);
           validateTermLength(
             normalizedQuad.graph,
             normalizedConfiguration,
             this.#syntaxName,
+            isNativeImpl,
           );
           blankNodeKeys(normalizedQuad.graph, blankNodes);
           if (blankNodes.size > normalizedConfiguration.maxBlankNodes) {
@@ -675,6 +685,7 @@ export class N3SyntaxAdapter {
         if (!parser.write(chunk)) {
           await waitForDrain(parser);
         }
+        if (parser.destroyed) break;
         const yieldRequest = execution.cooperate();
         if (yieldRequest) {
           await yieldRequest;

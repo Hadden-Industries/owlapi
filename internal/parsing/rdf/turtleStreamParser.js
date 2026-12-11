@@ -111,8 +111,6 @@ const formatFamily = (format) => {
   throw new TypeError(`Unsupported RDF syntax format: ${String(format)}`);
 };
 
-let parserCount = 0;
-
 /**
  * Parses Turtle, TriG, N-Triples or N-Quads text written in chunks into
  * RDF/JS quads, emitting "data", "prefix", "error" and "end" events.
@@ -127,7 +125,9 @@ export class TurtleStreamParser {
   #quads;
   #base;
   #prefixes = new Map();
-  #blankPrefix = `b${parserCount++}_`;
+  #blankPrefix;
+  #generatedBlankNodes = 0;
+  #version = "1.2";
   #state = STATEMENT;
   #stack = [];
   // The innermost open construct, or null at the statement level.
@@ -185,6 +185,27 @@ export class TurtleStreamParser {
           return;
         }
         try {
+          if (this.#lineMode && this.#previousToken && token.type !== "eof") {
+            const sameLine = token.line === this.#previousToken.line;
+            if (sameLine && this.#state === STATEMENT)
+              throw this.#error(
+                "Expected a physical line break after the statement",
+                token,
+              );
+            if (!sameLine && this.#state !== STATEMENT)
+              throw this.#error(
+                "A statement cannot cross physical lines",
+                token,
+              );
+          }
+          if (
+            this.#version === "1.1" &&
+            ["dircode", "<<", "<<(", "~", "{|"].includes(token.type)
+          )
+            throw this.#error(
+              "This token requires RDF syntax version 1.2",
+              token,
+            );
           this.#read(token);
           this.#previousToken = token;
         } catch (cause) {
@@ -375,6 +396,13 @@ export class TurtleStreamParser {
             this.#anonRole = AS_ANNOTATION_REIFIER;
             this.#state = ANON_END;
             return undefined;
+          case "(":
+          case "<<":
+          case "<<(":
+            throw this.#error(
+              "Unexpected compound expression in annotation reifier",
+              token,
+            );
           default:
             this.#reifier = this.#fresh();
             this.#state = ANNOTATION_AFTER_REIFIER;
@@ -501,6 +529,7 @@ export class TurtleStreamParser {
         `Detected unsupported version: "${token.value}"`,
         token,
       );
+    this.#version = token.value;
     this.#state = this.#sparqlDirective ? STATEMENT : DIRECTIVE_END;
   }
 
@@ -737,6 +766,11 @@ export class TurtleStreamParser {
         if (this.#terminate(token, true)) return;
         if (this.#quads && this.#stack.length === 0) {
           // An N-Quads statement names its graph after the object.
+          if (token.type !== "IRI" && token.type !== "blank")
+            throw this.#error(
+              "Expected an IRI or blank node as graph label",
+              token,
+            );
           const graph = this.#entity(token);
           this.#emit(this.#subject, this.#predicate, this.#object, graph);
           this.#state = QUAD_END;
@@ -775,7 +809,9 @@ export class TurtleStreamParser {
       throw this.#error(
         this.#anonRole === AS_GRAPH
           ? "Invalid graph label"
-          : `Unexpected compound blank node expression in ${kind === TRIPLE_TERM ? "triple term" : "reified triple"}`,
+          : this.#anonRole === AS_ANNOTATION_REIFIER
+            ? "Unexpected compound expression in annotation reifier"
+            : `Unexpected compound blank node expression in ${kind === TRIPLE_TERM ? "triple term" : "reified triple"}`,
         token,
       );
     }
@@ -1100,14 +1136,21 @@ export class TurtleStreamParser {
         return this.#factory.namedNode(namespace + token.value);
       }
       case "blank":
-        return this.#factory.blankNode(this.#blankPrefix + token.value);
+        return this.#scopedBlank("a_" + token.value);
       default:
         throw this.#error(`Expected entity but got ${token.type}`, token);
     }
   }
 
   #fresh() {
-    return this.#factory.blankNode();
+    return this.#scopedBlank("g_" + ++this.#generatedBlankNodes);
+  }
+
+  #scopedBlank(localName) {
+    // The factory allocates one opaque scope. Local names cannot cross it or
+    // collide with the separately numbered anonymous nodes in this document.
+    this.#blankPrefix ??= this.#factory.blankNode().value + "_";
+    return this.#factory.blankNode(this.#blankPrefix + localName);
   }
 
   #push(kind, role) {

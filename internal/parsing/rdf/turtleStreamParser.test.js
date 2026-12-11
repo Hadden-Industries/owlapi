@@ -44,7 +44,7 @@ const parse = (
   implementation,
   format,
   text,
-  { chunkSize = 0, baseIRI = BASE } = {},
+  { chunkSize = 0, baseIRI = BASE, cut } = {},
 ) =>
   new Promise((resolve) => {
     const name = namer();
@@ -75,8 +75,13 @@ const parse = (
       }),
     );
     parser.on("end", () => resolve(result));
-    for (const chunk of chunkSize === 0 ? [text] : chunksOf(text, chunkSize))
-      parser.write(chunk);
+    const chunks =
+      cut !== undefined
+        ? [text.slice(0, cut), text.slice(cut)]
+        : chunkSize === 0
+          ? [text]
+          : chunksOf(text, chunkSize);
+    for (const chunk of chunks) parser.write(chunk);
     parser.end();
   });
 
@@ -109,6 +114,10 @@ const DEPARTING_W3C_CASES = new Set([
   "trig/trig12-nested-2",
   "trig/trig12-compound-1",
   "trig/trig-graph-bad-07",
+  // The unescaped tilde is an RDF 1.2 reifier token. Both implementations
+  // refuse these bad RDF 1.1 prefixed names, at different token boundaries.
+  "turtle/turtle-syntax-bad-pname-01",
+  "trig/trig-syntax-bad-pname-01",
 ]);
 
 const repositoryFiles = [
@@ -150,6 +159,249 @@ const differences = async (cases, chunkSizes) => {
 };
 
 describe("TurtleStreamParser", () => {
+  test.each(
+    [...w3c("turtle", TURTLE), ...w3c("trig", TRIG)].filter(({ label }) =>
+      label.endsWith("syntax-bad-pname-01"),
+    ),
+  )(
+    "still refuses the W3C negative name $label at the reifier delimiter",
+    async ({ text, format, baseIRI }) => {
+      for (const chunkSize of [0, 1, 64]) {
+        expect(
+          (await parse(turtleFamily, format, text, { baseIRI, chunkSize }))
+            .error,
+        ).toMatch(/~ on line 3/u);
+      }
+    },
+  );
+
+  test("keeps authored labels and generated nodes distinct across document scopes", () => {
+    const parseTerms = () => {
+      const parser = new TurtleStreamParser({
+        factory: rdfDataFactory,
+        format: TURTLE,
+      });
+      const terms = [];
+      parser.on("data", ({ subject, object }) => terms.push(subject, object));
+      parser.write("_:g_1 <urn:p> _:g_1, [] .");
+      parser.end();
+      return terms;
+    };
+    const [authored, repeated, , generated] = parseTerms();
+    const [other] = parseTerms();
+    expect(authored.equals(repeated)).toBe(true);
+    expect(authored.equals(generated)).toBe(false);
+    expect(authored.equals(other)).toBe(false);
+  });
+
+  const typed = "<urn:s> <urn:p>";
+  const line = `${typed} <urn:o> .`;
+  const plainQuad = "<urn:s> <urn:p> <urn:o> DG";
+  test.each([
+    ["named graph", NQUADS, `${typed} <urn:o> <urn:g> .`, 1],
+    [
+      "blank graph with internal dots",
+      NQUADS,
+      `${typed} <urn:o> _:g..local .`,
+      1,
+    ],
+    ["default graph", NQUADS, line, 1],
+    [
+      "datatype marker in graph position",
+      NQUADS,
+      `${typed} <urn:o>^^<urn:g> .`,
+      /graph label/u,
+    ],
+    [
+      "direction directly after the language",
+      TURTLE,
+      `${typed} "title"@en--ltr.`,
+      1,
+    ],
+    [
+      "direction separated by a space",
+      TURTLE,
+      `${typed} "title"@en --ltr.`,
+      /Unexpected/u,
+    ],
+    [
+      "direction separated by a comment",
+      TURTLE,
+      `${typed} "title"@en# Label\n--rtl.`,
+      /Unexpected/u,
+    ],
+    [
+      "direction followed by a continuation",
+      TURTLE,
+      `${typed} "title"@en--ltrname.`,
+      /Unexpected/u,
+    ],
+    [
+      "boolean-shaped datatype prefix",
+      TURTLE,
+      `PREFIX true..type: <urn:type:> ${typed} "title"^^true..type:label.`,
+      1,
+    ],
+    [
+      "internal dots in a prefix and local name",
+      TURTLE,
+      `PREFIX false..ns: <urn:item:> ${typed} false..ns:a..b.`,
+      1,
+    ],
+    ["boolean at a statement dot", TURTLE, `${typed} true.`, 1],
+    ["boolean before a reifier", TURTLE, `${typed} true~<urn:r>.`, 2],
+    ["number before a reifier", TURTLE, `${typed} 1~<urn:r>.`, 2],
+    ["blank label before a reifier", TURTLE, `${typed} _:label~<urn:r>.`, 2],
+    [
+      "prefixed term before a reifier",
+      TURTLE,
+      `PREFIX ex: <urn:> ${typed} ex:o~<urn:r>.`,
+      2,
+    ],
+    [
+      "boolean before an unspaced annotation close",
+      TURTLE,
+      `${typed} <urn:o>{|<urn:q>false|}.`,
+      3,
+    ],
+    [
+      "number before an unspaced annotation close",
+      TURTLE,
+      `${typed} <urn:o>{|<urn:q>1|}.`,
+      3,
+    ],
+    [
+      "blank label before an unspaced annotation close",
+      TURTLE,
+      `${typed} <urn:o>{|<urn:q>_:note|}.`,
+      3,
+    ],
+    [
+      "prefixed name before an unspaced annotation close",
+      TURTLE,
+      `PREFIX ex: <urn:> ${typed} <urn:o>{|<urn:q>ex:note|}.`,
+      3,
+    ],
+    [
+      "compound annotation reifier",
+      TURTLE,
+      `${typed} <urn:o>~[<urn:q> <urn:r>].`,
+      /annotation reifier/u,
+    ],
+    ["unspaced anonymous graph", TRIG, `GRAPH[]{${line}}`, 1],
+    [
+      "compound graph",
+      TRIG,
+      `GRAPH[<urn:p> <urn:o>]{${line}}`,
+      /Invalid graph label/u,
+    ],
+    [
+      "long literal with internal quotes",
+      TURTLE,
+      `${typed} """one""two""".`,
+      1,
+    ],
+    [
+      "long literal with an escaped quote at the end",
+      TURTLE,
+      `${typed} """one\\"""".`,
+      1,
+    ],
+    [
+      "four unescaped closing quotes",
+      TURTLE,
+      `${typed} """one"""".`,
+      /Unexpected/u,
+    ],
+    ["empty literal and dot", TURTLE, `${typed} "".`, 1],
+    [
+      "language matching the version word",
+      TURTLE,
+      `${typed} "title"@version.`,
+      1,
+    ],
+    ["language matching the base word", TURTLE, `${typed} "title"@base.`, 1],
+    [
+      "language matching the prefix word",
+      TURTLE,
+      `${typed} "title"@prefix.`,
+      1,
+    ],
+    ["ordinary RDF 1.1 statement", TURTLE, `VERSION "1.1" ${line}`, 1],
+    [
+      "explicit RDF 1.1 forbids direction",
+      TURTLE,
+      `VERSION "1.1" ${typed} "title"@en--ltr.`,
+      /version 1.2/u,
+    ],
+    [
+      "explicit RDF 1.2 permits direction",
+      TURTLE,
+      `VERSION "1.2" ${typed} "title"@en--ltr.`,
+      1,
+    ],
+    ...[NTRIPLES, NQUADS].flatMap((format) => [
+      [
+        "split CRLF, comment, and final EOL omitted",
+        format,
+        `# A label\r\n${line}\r\n<urn:t> <urn:p> <urn:o> .`,
+        2,
+      ],
+      [
+        "two statements sharing a line",
+        format,
+        `${line} <urn:t> <urn:p> <urn:o> .`,
+        /physical line break/u,
+      ],
+      [
+        "a newline within a statement",
+        format,
+        `${typed}\n<urn:o> .`,
+        /cross physical lines/u,
+      ],
+      [
+        "a comment within a statement",
+        format,
+        `${typed} # A label\r\n<urn:o> .`,
+        /cross physical lines/u,
+      ],
+      [
+        "version directive on a separate line",
+        format,
+        `VERSION "1.2"\r\n${line}`,
+        1,
+      ],
+      [
+        "version directive sharing a statement line",
+        format,
+        `VERSION "1.2" ${line}`,
+        /physical line break/u,
+      ],
+    ]),
+  ])(
+    "applies %s in %s at every delimiter split",
+    async (_name, format, text, expected) => {
+      const whole = await parse(turtleFamily, format, text);
+      if (typeof expected === "number") {
+        expect(whole.error).toBeUndefined();
+        expect(whole.quads).toHaveLength(expected);
+      } else {
+        expect(whole.error).toMatch(expected);
+      }
+      expect(await parse(turtleFamily, format, text, { chunkSize: 1 })).toEqual(
+        whole,
+      );
+      for (let cut = 1; cut <= text.length; cut += 1)
+        expect(await parse(turtleFamily, format, text, { cut })).toEqual(whole);
+    },
+  );
+
+  test("assigns the normal default graph to a triple admitted by N-Quads", async () => {
+    expect((await parse(turtleFamily, NQUADS, line)).quads).toEqual([
+      plainQuad,
+    ]);
+  });
+
   test("emits N3.js's quads in N3.js's order for every W3C source", async () => {
     const cases = [
       ...w3c("turtle", TURTLE),

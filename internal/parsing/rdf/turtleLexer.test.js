@@ -126,9 +126,30 @@ const edgeInputs = [
 ];
 
 describe("TurtleLexer", () => {
+  test.each([false, true])(
+    "lexes an empty double-quoted literal at EOF in line mode %s",
+    async (lineMode) => {
+      for (const size of [0, 1, 2]) {
+        const tokens = await tokenize(
+          new TurtleLexer({ lineMode }),
+          '""',
+          size,
+        );
+        expect(tokens.map(({ type, value }) => [type, value])).toEqual([
+          ["literal", ""],
+          ["eof", ""],
+        ]);
+      }
+    },
+  );
   test("matches the N3.js lexer on every W3C Turtle and TriG source", async () => {
     const sources = [...w3cSources("turtle"), ...w3cSources("trig")];
-    expect(await differences(sources, false, [0, 1, 64])).toEqual([]);
+    // RDF 1.2 lexes the tilde in these RDF 1.1 negative fixtures as a
+    // reifier delimiter. The parser still rejects the malformed names.
+    expect(await differences(sources, false, [0, 1, 64])).toEqual([
+      "turtle-syntax-bad-pname-01 in chunks of 0",
+      "trig-syntax-bad-pname-01 in chunks of 0",
+    ]);
   }, 60_000);
 
   test("matches the N3.js lexer in line mode on every W3C N-Triples and N-Quads source", async () => {
