@@ -40,22 +40,6 @@ const FORBIDDEN_PROPERTY_NAMES = new Set([
 
 class Stop extends Error {}
 
-/** Resolve an RDF/XML IRI reference with the conventions of the earlier stock parser's messages. */
-export function resolveRdfXmlIri(value, baseIRI) {
-  const base = baseIRI || "";
-  if (base === "" || !/^[A-Za-z][A-Za-z0-9+.-]*:/u.test(base)) {
-    if (/^[A-Za-z][A-Za-z0-9+.-]*:/u.test(value))
-      return resolveIriReference(value, value);
-    if (base === "" && value !== "" && !value.startsWith("#"))
-      throw new Error(
-        `Found invalid relative IRI '${value}' for a missing baseIRI`,
-      );
-    if (value.startsWith("#")) return base.split("#", 1)[0] + value;
-    throw new Error(`Found invalid baseIRI '${base}' for value '${value}'`);
-  }
-  return resolveIriReference(value, base);
-}
-
 /**
  * A streaming RDF/XML parser implementing the grammar of the RDF 1.1 XML
  * Syntax recommendation, section 7, over a first-party XML event reader.
@@ -293,12 +277,22 @@ export class RdfXmlParser {
     return (resolved.term ??= this.#namedNode(resolved.iri));
   }
 
+  #resolveIri(value, baseIRI) {
+    const iri = resolveIriReference(value, baseIRI);
+    if (iri !== undefined) return iri;
+    if (baseIRI === "" && !isAbsoluteIri(value) && !value.startsWith("#"))
+      throw this.#error(
+        `Found invalid relative IRI '${value}' for a missing baseIRI`,
+      );
+    throw this.#error(`Invalid IRI according to RDF Turtle: '${value}'`);
+  }
+
   #resolve(value, baseIRI) {
     let byValue = this.#resolved.get(baseIRI);
     const cached = byValue?.get(value);
     if (cached !== undefined) return cached;
 
-    const iri = resolveRdfXmlIri(value, baseIRI);
+    const iri = this.#resolveIri(value, baseIRI);
     const node = this.#namedNode(iri);
     // Charge a new base key and its map only when its first value is admitted.
     // A cached result retains its IRI even if the named-node cache skipped it.
@@ -478,7 +472,7 @@ export class RdfXmlParser {
         if (local === "lang")
           frame.language = value ? value.toLowerCase() : undefined;
         else if (local === "base")
-          frame.baseIRI = resolveRdfXmlIri(value, frame.baseIRI);
+          frame.baseIRI = this.#resolveIri(value, frame.baseIRI);
         continue;
       } else if (uri === ITS) {
         if (local === "dir") {
@@ -569,7 +563,7 @@ export class RdfXmlParser {
         if (local === "lang")
           frame.language = value ? value.toLowerCase() : undefined;
         else if (local === "base")
-          frame.baseIRI = resolveRdfXmlIri(value, frame.baseIRI);
+          frame.baseIRI = this.#resolveIri(value, frame.baseIRI);
       }
     }
     let parseType;

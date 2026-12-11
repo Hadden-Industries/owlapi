@@ -65,6 +65,26 @@ const iquery = `(?:\\?(?<query>(?:${ipchar}|${iprivate}|/|\\?)*))?`;
 const ifragment = `(?:#(?<fragment>(?:${ipchar}|/|\\?)*))?`;
 
 const iri = `^(?<scheme>${scheme}):(?://${iauthority}${ipath}|${ipathWithoutAuthority})${iquery}${ifragment}$`;
+// The common ASCII retrieval bases do not need the Unicode and IP-literal
+// alternatives. Reuse the same URI path, query and fragment productions.
+const retrievalReference = new RegExp(
+  `^(?<scheme>https?|file)://(?<authority>(?<host>[a-zA-Z0-9._-]*)(?:${port})?)${path}${query}${fragment}(?![\\s\\S])`,
+);
+const relativeReference = new RegExp(
+  `^(?<path>(?!//)(?:${segmentNzNc}${pathAbEmpty}|${pathAbEmpty}))${query}${fragment}(?![\\s\\S])`,
+);
+const iriReference = new RegExp(
+  `^(?:(?<scheme>${scheme}):)?(?://${iauthority}${ipath}|${ipathWithoutAuthority})${iquery}${ifragment}(?![\\s\\S])`,
+  "u",
+);
+
+function components(match) {
+  const groups = match.groups;
+  if (groups.path === undefined) groups.path = groups.path2;
+  delete groups.path2;
+  delete groups.ipVFuture;
+  return groups;
+}
 
 /** A parser that returns the named component groups of a match, with the path
  * taken from whichever alternative matched, or throws for a mismatch.
@@ -72,12 +92,19 @@ const iri = `^(?<scheme>${scheme}):(?://${iauthority}${ipath}|${ipathWithoutAuth
 const createParser = (pattern, type) => (value) => {
   const match = pattern.exec(value);
   if (match === null) throw Error(`Invalid ${type}: ${value}`);
-  const groups = match.groups;
-  if (groups.authority === undefined) groups.path = groups.path2;
-  delete groups.path2;
-  delete groups.ipVFuture;
-  return groups;
+  return components(match);
 };
+
+/** RFC 3987 IRI-reference components, including relative and empty references. */
+export function parseIriReference(value) {
+  if (typeof value !== "string") return undefined;
+  if (value === "") return { path: "" };
+  const match =
+    retrievalReference.exec(value) ??
+    relativeReference.exec(value) ??
+    iriReference.exec(value);
+  return match === null ? undefined : components(match);
+}
 
 /** The components of an IRI; throws for anything else, including a relative
  * reference.

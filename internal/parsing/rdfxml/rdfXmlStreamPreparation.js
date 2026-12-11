@@ -1,6 +1,7 @@
 import { ResourceLimitError, XmlParseError } from "../../../io/errors.js";
 import { RDF_NAMESPACE, XML_NAMESPACE } from "../../rdfjs/vocabulary.js";
 import { utf8Length } from "../../utf8Length.js";
+import { resolveIriReference } from "../iriResolution.js";
 import { chunksOf, DEFAULT_CHUNK_SIZE } from "../rdf/streamPrimitives.js";
 import { decodeStreamText } from "../streamByteReader.js";
 import {
@@ -17,14 +18,6 @@ import { canonicalizeRdfXmlLiteral } from "./rdfXmlLiteral.js";
 
 const literalDatatype = RDF_NAMESPACE + "XMLLiteral";
 const rdfWrapper = '<owlapiRdf:RDF xmlns:owlapiRdf="' + RDF_NAMESPACE + '">';
-
-function resolve(value, baseIRI) {
-  try {
-    return new URL(value, baseIRI || undefined).href;
-  } catch {
-    return value;
-  }
-}
 
 function checkBytes(resource, limit, observed) {
   if (observed > limit) {
@@ -46,7 +39,7 @@ const attributeNSValue = ({ attributes }, uri, local) =>
 
 const baseAt = (frame, inherited) => {
   const base = attributeNSValue(frame, XML_NAMESPACE, "base");
-  return base === undefined ? inherited : resolve(base, inherited);
+  return base === undefined ? inherited : resolveIriReference(base, inherited);
 };
 
 /** Record the authored root's bindings and base from its validated XML frame. */
@@ -267,14 +260,15 @@ async function* prepareForeignInput(
             output.push(rdfWrapper);
           }
         }
-        const base =
-          depth === 0 ? metadata.baseIRI : baseAt(frame, bases.at(-1));
-        bases.push(base);
         if (literal) {
+          bases.push(bases.at(-1));
           literal.tree?.open(frame);
           forward(text);
           return;
         }
+        const base =
+          depth === 0 ? metadata.baseIRI : baseAt(frame, bases.at(-1));
+        bases.push(base);
         const parseType = frame.attributes.find(
           ({ uri, local }) => uri === RDF_NAMESPACE && local === "parseType",
         );
@@ -294,7 +288,7 @@ async function* prepareForeignInput(
           const datatype = attributeNSValue(frame, RDF_NAMESPACE, "datatype");
           if (
             datatype !== undefined &&
-            resolve(datatype, base) === literalDatatype
+            resolveIriReference(datatype, base) === literalDatatype
           ) {
             noteLiteral(undefined);
             literal = { depth };

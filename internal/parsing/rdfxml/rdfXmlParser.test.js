@@ -4,7 +4,7 @@ import { datasetsAreIsomorphic } from "../../../util/rdf-dataset-isomorphism.mjs
 import { DataFactory } from "../../rdfjs/dataModel.js";
 import { rdfDataFactory, rdfDatasetFactory } from "../../rdfjs/environment.js";
 import { XmlChunkTokens } from "../xml/xmlChunkTokens.js";
-import { RdfXmlParser, resolveRdfXmlIri } from "./rdfXmlParser.js";
+import { RdfXmlParser } from "./rdfXmlParser.js";
 
 const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const head =
@@ -397,8 +397,6 @@ test("reports a relative reference without a base as the earlier parser did", as
   expect(await rejection(text, { baseIRI: "" })).toBe(
     "Found invalid relative IRI 'foo' for a missing baseIRI",
   );
-  expect(() => resolveRdfXmlIri("foo", "")).toThrow(/missing baseIRI/u);
-  expect(resolveRdfXmlIri("http://x/a/../b", "")).toBe("http://x/b");
 });
 
 test("prefixes grammar errors with their position when tracking positions", async () => {

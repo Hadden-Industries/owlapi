@@ -1,54 +1,45 @@
 // Reference resolution from RFC 3986, section 5.2, applied to IRI references.
-const IRI_REFERENCE =
-  /^(?:([A-Za-z][A-Za-z0-9+.-]*):)?(?:\/\/([^/?#]*))?([^?#]*)(?:\?([^#]*))?(?:#(.*))?$/u;
+import { parseIriReference } from "../iriSyntax.js";
+import { SIMPLE_ASCII_IRI } from "./iriCharacters.js";
 
-export const parseIriReference = (value) => {
-  const match = IRI_REFERENCE.exec(value);
-  if (!match) {
-    return undefined;
-  }
-  return {
-    authority: match[2],
-    fragment: match[5],
-    path: match[3],
-    query: match[4],
-    scheme: match[1],
-  };
-};
-
-const removeLastPathSegment = (path) => {
-  const separator = path.lastIndexOf("/");
-  return separator < 0 ? "" : path.slice(0, separator);
-};
+export const hasDotSegments = (path) => /(?:^|\/)\.\.?(?:$|\/)/u.test(path);
 
 export const removeDotSegments = (path) => {
-  let input = path;
-  let output = "";
-  while (input.length > 0) {
-    if (input.startsWith("../")) {
-      input = input.slice(3);
-    } else if (input.startsWith("./")) {
-      input = input.slice(2);
-    } else if (input.startsWith("/./")) {
-      input = input.slice(2);
-    } else if (input === "/.") {
-      input = "/";
-    } else if (input.startsWith("/../")) {
-      input = input.slice(3);
-      output = removeLastPathSegment(output);
-    } else if (input === "/..") {
-      input = "/";
-      output = removeLastPathSegment(output);
-    } else if (input === "." || input === "..") {
-      input = "";
+  if (!hasDotSegments(path)) return path;
+  let offset = 0;
+  const segments = [];
+  while (offset < path.length) {
+    const remaining = path.length - offset;
+    if (path.startsWith("../", offset)) {
+      offset += 3;
+    } else if (
+      path.startsWith("./", offset) ||
+      path.startsWith("/./", offset)
+    ) {
+      offset += 2;
+    } else if (path.startsWith("/../", offset)) {
+      offset += 3;
+      segments.pop();
+    } else if (remaining === 3 && path.startsWith("/..", offset)) {
+      segments.pop();
+      segments.push("/");
+      break;
+    } else if (remaining === 2 && path.startsWith("/.", offset)) {
+      segments.push("/");
+      break;
+    } else if (
+      (remaining === 1 && path[offset] === ".") ||
+      (remaining === 2 && path.startsWith("..", offset))
+    ) {
+      break;
     } else {
-      const nextSeparator = input.indexOf("/", input.startsWith("/") ? 1 : 0);
-      const length = nextSeparator < 0 ? input.length : nextSeparator;
-      output += input.slice(0, length);
-      input = input.slice(length);
+      const next = path.indexOf("/", offset + (path[offset] === "/" ? 1 : 0));
+      const end = next < 0 ? path.length : next;
+      segments.push(path.slice(offset, end));
+      offset = end;
     }
   }
-  return output;
+  return segments.join("");
 };
 
 const mergeIriPaths = (base, referencePath) => {
@@ -59,22 +50,34 @@ const mergeIriPaths = (base, referencePath) => {
   return `${separator < 0 ? "" : base.path.slice(0, separator + 1)}${referencePath}`;
 };
 
-const serializeIriReference = ({ authority, fragment, path, query, scheme }) =>
-  `${scheme ? `${scheme}:` : ""}${authority === undefined ? "" : `//${authority}`}${path}${query === undefined ? "" : `?${query}`}${fragment === undefined ? "" : `#${fragment}`}`;
+export const serializeIriReference = ({
+  authority,
+  fragment,
+  path,
+  query,
+  scheme,
+}) => {
+  // Dot-segment removal can expose two initial slashes. Preserve the path
+  // component without accidentally serializing an authority.
+  const lexicalPath =
+    authority === undefined && path.startsWith("//") ? `/.${path}` : path;
+  return `${scheme === undefined ? "" : `${scheme}:`}${authority === undefined ? "" : `//${authority}`}${lexicalPath}${query === undefined ? "" : `?${query}`}${fragment === undefined ? "" : `#${fragment}`}`;
+};
 
-/** Resolve a reference against a base with a scheme, or return undefined when the base has none. */
+/** Resolve a valid IRI reference. Relative references require a valid absolute base. */
 export const resolveIriReference = (referenceValue, baseValue) => {
+  if (SIMPLE_ASCII_IRI.test(referenceValue) && !hasDotSegments(referenceValue))
+    return referenceValue;
   const reference = parseIriReference(referenceValue);
-  const base = parseIriReference(baseValue);
-  if (!reference || !base?.scheme) {
-    return undefined;
-  }
+  if (!reference) return undefined;
   if (reference.scheme) {
     return serializeIriReference({
       ...reference,
       path: removeDotSegments(reference.path),
     });
   }
+  const base = parseIriReference(baseValue);
+  if (!base?.scheme) return undefined;
 
   const target = {
     authority: reference.authority,

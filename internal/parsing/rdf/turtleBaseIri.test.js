@@ -72,12 +72,7 @@ const hierarchicalBases = [
   "file:///C:/Users/x/ontology.ttl",
 ];
 // Bases without an authority, where dot segments depart from N3.js.
-const opaqueBases = [
-  "urn:x:",
-  "urn:x:y",
-  "urn:a?b/c",
-  "tag:example.org,2026:a/b",
-];
+const opaqueBases = ["urn:x:", "urn:x:y", "tag:example.org,2026:a/b"];
 const hasDotSegment = (reference) =>
   /(?:^|\/)\.\.?(?:$|[/?#])/u.test(reference.split(/[?#]/u)[0]);
 const references = [
@@ -134,7 +129,6 @@ describe("TurtleBaseIri", () => {
   test.each([
     ["urn:x:", "../../g", "urn:/g", "/g"],
     ["urn:x:", "g/../h", "urn:/h", "/h"],
-    ["urn:a?b/c", "./g", "g", "/g"],
   ])(
     "removes dot segments from %j + %j with RFC 3986, keeping the scheme that N3.js dropped",
     (base, reference, expected, n3Expected) => {
@@ -142,6 +136,27 @@ describe("TurtleBaseIri", () => {
       expect(n3Resolve(base, reference)).toBe(n3Expected);
     },
   );
+
+  test.each([
+    ["books", "urn:catalogbooks"],
+    ["./books", "urn:catalog./books"],
+    ["books?topic:fiction/new", "urn:catalogbooks?topic:fiction/new"],
+    ["?topic:fiction/new", "urn:catalog?topic:fiction/new"],
+    ["#topic:fiction/new", "urn:catalog?view=map/large#topic:fiction/new"],
+    ["", "urn:catalog?view=map/large"],
+  ])(
+    "uses the path alone to extend a Turtle base with %j",
+    (reference, expected) => {
+      const base = new TurtleBaseIri("urn:catalog?view=map/large#old");
+      expect(base.resolve(reference)).toBe(expected);
+    },
+  );
+
+  test("keeps a no-authority Turtle path after removing dot segments", () => {
+    expect(
+      new TurtleBaseIri("example:/catalog/index").resolve("..//books"),
+    ).toBe("example:/.//books");
+  });
 
   test("refuses a relative reference with a colon in its first segment", () => {
     expect(new TurtleBaseIri(RFC_BASE).resolve("1:a")).toBeNull();

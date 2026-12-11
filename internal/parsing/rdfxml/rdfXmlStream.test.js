@@ -11,7 +11,10 @@ import {
 } from "../../../io/index.js";
 import { OWLOntologyLoaderConfiguration } from "../../../model/owlOntologyLoaderConfiguration.js";
 import { RdfXmlParser } from "./rdfXmlParser.js";
-import { RdfXmlSyntaxAdapter } from "./rdfXmlSyntaxAdapter.js";
+import {
+  RdfXmlSyntaxAdapter,
+  readRdfXmlDocumentBase,
+} from "./rdfXmlSyntaxAdapter.js";
 
 const rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const owl = "http://www.w3.org/2002/07/owl#";
@@ -70,6 +73,74 @@ test("refuses a malformed streamed document before publishing its ontology", asy
     .getOWLDataFactory()
     .getOWLOntologyID(IRI.create("urn:incomplete"));
   expect(manager.getOntology(id)).toBeUndefined();
+});
+
+test.each(["normative-v1", "java-owlapi-5.5.1"])(
+  "%s reports a positioned RDF/XML syntax error for an invalid semantic base",
+  async (behaviorProfileId) => {
+    for (const reference of ["&#xA;", "&#xD;"]) {
+      const text = `<rdf:RDF xmlns:rdf="${rdf}" xmlns:owl="${owl}">
+  <owl:Ontology xml:base="urn:catalog#old${reference}view" rdf:about="urn:catalog"/>
+</rdf:RDF>`;
+      for (const source of [
+        new StringDocumentSource(text, { documentIRI, format: "rdfxml" }),
+        streamSource(text),
+      ]) {
+        const manager = OWLManager.createOWLOntologyManager({
+          behaviorProfileId,
+        });
+        const expected = {
+          code: "OWL_SYNTAX_ERROR",
+          line: 2,
+          column: 3,
+        };
+        await expect(
+          manager.loadOntologyFromOntologyDocument(source, {
+            sourceLocations: true,
+          }),
+        ).rejects.toMatchObject(
+          behaviorProfileId === "java-owlapi-5.5.1"
+            ? {
+                code: "UNPARSABLE_ONTOLOGY",
+                errors: expect.arrayContaining([
+                  expect.objectContaining(expected),
+                ]),
+              }
+            : expected,
+        );
+        const id = manager
+          .getOWLDataFactory()
+          .getOWLOntologyID(IRI.create("urn:catalog"));
+        expect(manager.getOntology(id)).toBeUndefined();
+      }
+    }
+  },
+);
+
+test("keeps RDF/XML root base spelling in semantic terms and source metadata", async () => {
+  const text = `<rdf:RDF xmlns:rdf="${rdf}" xmlns:owl="${owl}" xml:base="https://Example.org/café/">
+  <owl:Ontology rdf:about=""/>
+  <owl:Ontology rdf:about="${documentIRI}"/>
+</rdf:RDF>`;
+  for (const source of [
+    new StringDocumentSource(text, { documentIRI, format: "rdfxml" }),
+    streamSource(text),
+  ]) {
+    const config = new OWLOntologyLoaderConfiguration();
+    const dataset = await new RdfXmlSyntaxAdapter().parse(source, config);
+    expect(readRdfXmlDocumentBase(dataset)).toBe("https://Example.org/café/");
+    expect([...dataset].map(({ subject }) => subject.value)).toContain(
+      "https://Example.org/café/",
+    );
+    const ontology =
+      await OWLManager.createOWLOntologyManager().loadOntologyFromOntologyDocument(
+        source,
+        { parsingMode: "compatible" },
+      );
+    expect(ontology.getOntologyID().ontologyIRI.value).toBe(
+      "https://Example.org/café/",
+    );
+  }
 });
 
 test("applies byte and entity policies across chunks from a replayable source", async () => {
