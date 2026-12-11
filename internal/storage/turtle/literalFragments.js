@@ -1,5 +1,6 @@
 import { chunksOf } from "../../parsing/rdf/streamPrimitives.js";
 import { XSD_NAMESPACE } from "../../rdfjs/vocabulary.js";
+import { utf8Length } from "../../utf8Length.js";
 
 const fragmentLength = 8192;
 const lineEnd = " .\n";
@@ -42,11 +43,22 @@ export function prepareTurtleLiteral(
       ? "^^<" + xsdString + ">"
       : writer.literalSuffix(object);
   const terminator = line ? lineEnd : "";
-  return function* fragments() {
-    yield head + '"';
-    // Leave one extra UTF-16 unit for a surrogate pair at a chunk boundary.
-    for (const text of chunksOf(object.value, fragmentLength - 1))
-      yield writer.quotedText(text);
-    yield '"' + suffix + terminator;
+  const first = head + '"';
+  const last = '"' + suffix + terminator;
+  return {
+    byteLength() {
+      return (
+        utf8Length(first) +
+        writer.quotedTextByteLength(object.value) +
+        utf8Length(last)
+      );
+    },
+    *fragments() {
+      yield first;
+      // Leave one extra UTF-16 unit for a surrogate pair at a chunk boundary.
+      for (const text of chunksOf(object.value, fragmentLength - 1))
+        yield writer.quotedText(text);
+      yield last;
+    },
   };
 }

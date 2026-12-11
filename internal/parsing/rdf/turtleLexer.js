@@ -258,7 +258,10 @@ const BOUNDARY = `[,;:!\\^\\s#()\\[\\]\\{\\}"'<>]`;
 // The characters that IRIREF excludes: controls, space and <>"{}|^`\.
 const IRI_EXCLUDED = '\\u{0}-\\u{20}<>\\\\"{}|^`';
 
-const BLANK_LABEL = `(?:[0-9${PN_BASE_CLASS}])(?:\\.?[${PN_CHARS_CLASS}])*`;
+const BLANK_LABEL = `[0-9${PN_BASE_CLASS}](?:(?:\\.|[${PN_CHARS_CLASS}])*[${PN_CHARS_CLASS}])?`;
+const completeBlankLabel = new RegExp(`^${BLANK_LABEL}(?![\\s\\S])`, "u");
+export const isTurtleBlankNodeLabel = (label) =>
+  typeof label === "string" && completeBlankLabel.test(label);
 const BLANK_TOKEN = `_:(${BLANK_LABEL})`;
 const NUMBER_TOKEN =
   "[\\-+]?(?:(\\d+\\.\\d*|\\.?\\d+)[eE][\\-+]?\\d+|(?=\\.?\\d)\\d*(?:(\\.)\\d+)?)";
@@ -542,10 +545,7 @@ export class TurtleLexer {
             state.previousMarker === "literal"
               ? matchEndAt(PATTERNS.langcode, input, position)
               : position;
-          if (
-            end > position &&
-            !(end - position === 8 && input.startsWith("@version", position))
-          ) {
+          if (end > position) {
             if (!finished && input[end] === "-" && input[end + 1] !== "-")
               break;
             type = "langcode";

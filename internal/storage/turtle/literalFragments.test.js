@@ -73,12 +73,15 @@ test.each([true, false])(
           line,
           false,
         );
-        const parts = [...make()];
+        const parts = [...make.fragments()];
+        expect(make.byteLength()).toBe(
+          new TextEncoder().encode(parts.join("")).byteLength,
+        );
         expect(parts.length).toBeGreaterThan(2);
         expect(
           Math.max(...parts.map((part) => part.length)),
         ).toBeLessThanOrEqual(65_536);
-        expect([...make()]).toEqual(parts);
+        expect([...make.fragments()]).toEqual(parts);
         actual.push(...parts);
       } else if (line)
         actual.push(candidate.line(quad.subject, quad.predicate, quad.object));
@@ -105,7 +108,7 @@ test("writes the explicit string datatype when it is forced", () => {
       s,
       true,
       true,
-    )(),
+    ).fragments(),
   ];
   expect(parts.join("")).toBe(
     `<urn:s> <urn:p> "${value}"^^<${XSD_NAMESPACE}string> .\n`,

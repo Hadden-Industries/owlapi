@@ -89,11 +89,11 @@ const datatypes = [
   xsd("double"),
   xsd("float"),
   iri("urn:datatype"),
-  iri('urn:data"type\u0001🦉'),
 ];
 
 function* literals() {
   for (const text of [...texts, ...numbers]) {
+    if (!text.isWellFormed()) continue;
     for (const datatype of datatypes) yield data.literal(text, datatype);
     yield data.literal(text, "en");
     yield data.literal(text, { language: "en-US", direction: "rtl" });
@@ -106,24 +106,16 @@ const inner = data.quad(
   iri(`${RDF_NAMESPACE}type`),
   iri("urn:c"),
 );
-const named = data.quad(
-  blank("b"),
-  predicate,
-  data.literal("x", "en"),
-  iri("urn:graph"),
-);
 const terms = [
   subject,
-  iri(""),
   iri(`${RDF_NAMESPACE}type`),
-  ...texts.map((text) => iri(`urn:${text}`)),
+  iri("urn:book:café"),
+  iri("https://example.test/🦉"),
   blank("b0"),
-  blank(""),
-  data.variable("v"),
+  blank("a..b"),
   ...literals(),
   inner,
-  named,
-  data.quad(inner, predicate, named),
+  data.quad(blank("b"), predicate, inner),
 ];
 
 describe("TurtleWriter", () => {
@@ -134,25 +126,27 @@ describe("TurtleWriter", () => {
       expect(candidate.line(subject, predicate, term)).toBe(
         writer.quadToString(subject, predicate, term),
       );
-      expect(candidate.line(term, predicate, subject)).toBe(
-        writer.quadToString(term, predicate, subject),
-      );
-      if (term.termType !== "Quad")
+      if (term.termType === "NamedNode" || term.termType === "BlankNode")
+        expect(candidate.line(term, predicate, subject)).toBe(
+          writer.quadToString(term, predicate, subject),
+        );
+      if (term.termType === "NamedNode")
         expect(candidate.line(subject, term, subject)).toBe(
           writer.quadToString(subject, term, subject),
         );
     }
   });
 
-  test("escapes every UTF-16 code unit as N3.js does", () => {
+  test("preserves the N3.js escaping primitive for individual code units", () => {
     const { writer } = oracle();
     const candidate = new TurtleWriter();
     for (let code = 0; code <= 0xffff; code++) {
       const text = `a${String.fromCharCode(code)}b`;
-      for (const term of [data.literal(text), iri(text)])
-        expect(candidate.line(subject, predicate, term)).toBe(
-          writer.quadToString(subject, predicate, term),
-        );
+      expect(candidate.quotedText(text)).toBe(
+        writer
+          .quadToString(subject, predicate, data.literal(text))
+          .slice(`<urn:subject> <urn:predicate> "`.length, -4),
+      );
     }
     for (let high = 0xd800; high <= 0xdbff; high += 0x3f)
       for (let low = 0xdc00; low <= 0xdfff; low += 0x3f) {
@@ -194,16 +188,12 @@ describe("TurtleWriter", () => {
         iri("urn:other"),
         blank("b1"),
         blank("b1"),
-        inner,
-        data.literal("subject"),
       ];
       const predicates = [
         predicate,
         iri("urn:predicate"),
         iri(`${RDF_NAMESPACE}type`),
         iri(`${RDF_NAMESPACE}type`),
-        blank("p"),
-        data.literal("predicate"),
       ];
       for (let document = 0; document < 400; document++) {
         const { writer, take } = oracle();
@@ -226,6 +216,30 @@ describe("TurtleWriter", () => {
       }
     },
   );
+
+  test.each([
+    ["relative IRI", () => [subject, predicate, iri("chapter")]],
+    ["variable", () => [subject, predicate, data.variable("member")]],
+    ["literal predicate", () => [subject, data.literal("title"), subject]],
+    ["invalid blank label", () => [blank("chapter."), predicate, subject]],
+    [
+      "named graph on a triple term",
+      () => [
+        subject,
+        predicate,
+        data.quad(subject, predicate, subject, iri("urn:catalog:graph")),
+      ],
+    ],
+  ])("refuses a %s in direct statement output", (_label, termsForWriter) => {
+    const writer = new TurtleWriter();
+    expect(() => writer.statement(...termsForWriter())).toThrow(
+      expect.objectContaining({
+        code: "ONTOLOGY_STORAGE_FAILED",
+        reason: "ONTOLOGY_NOT_REPRESENTABLE",
+      }),
+    );
+    expect(writer.end()).toBe("");
+  });
 
   test("writes [] as a blank node that equals no other", () => {
     const { writer, take } = oracle();

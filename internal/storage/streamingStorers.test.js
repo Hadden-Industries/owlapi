@@ -106,6 +106,41 @@ test("a rejected large Turtle quad retains the previous chunk boundary", async (
   );
 });
 
+test("normative Turtle verifies a representable token above its public input default", async () => {
+  const manager = OWLManager.createOWLOntologyManager();
+  const factory = manager.getOWLDataFactory();
+  const ontology = manager.createOntology(
+    factory.getOWLOntologyID(IRI.create("urn:catalog:long-description")),
+  );
+  const description = "Catalog description. ".repeat(53_000);
+  manager.applyChange(
+    new AddOntologyAnnotation(
+      ontology,
+      factory.getOWLAnnotation(
+        factory.getRDFSLabel(),
+        factory.getOWLLiteral(description),
+      ),
+    ),
+  );
+  const target = new StringDocumentTarget();
+  await manager.saveOntology(ontology, OWLDocumentFormats.TURTLE, target);
+  const stored = new StringDocumentSource(target.toString(), {
+    format: OWLDocumentFormats.TURTLE,
+    documentIRI: "https://example.test/catalog.ttl",
+  });
+  const loader = OWLManager.createOWLOntologyManager();
+  await expect(
+    loader.loadOntologyFromOntologyDocument(stored),
+  ).rejects.toMatchObject({
+    code: "RESOURCE_LIMIT_EXCEEDED",
+    resource: "maxTokenLength",
+  });
+  const reopened = await loader.loadOntologyFromOntologyDocument(stored, {
+    maxTokenLength: description.length + 2,
+  });
+  expect([...reopened.getAnnotations()][0].value.lexicalForm).toBe(description);
+});
+
 test("Java Turtle rejects a language tag outside its grammar before writing", async () => {
   const behaviorProfileId = "java-owlapi-5.5.1";
   const manager = OWLManager.createOWLOntologyManager({ behaviorProfileId });

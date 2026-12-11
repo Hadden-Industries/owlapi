@@ -5,6 +5,7 @@ import {
 } from "../../../io/errors.js";
 import { StreamDocumentSource } from "../../../io/streamDocumentSource.js";
 import { OWLObjectKind } from "../../../model/kinds.js";
+import { OWLOntologyLoaderConfiguration } from "../../../model/owlOntologyLoaderConfiguration.js";
 import { utf8Chunks } from "../utf8ChunkWriter.js";
 import { collectStorageText } from "../storageFailureOutput.js";
 import { utf8Length } from "../../utf8Length.js";
@@ -32,9 +33,6 @@ import {
   verifyScopedSwrlRdfStorage,
 } from "../rdfStorage.js";
 
-// Turtle LANGTAG applies its ASCII lexical grammar to the nonempty suffix.
-const TURTLE_LANGUAGE_TAG = /^[A-Za-z]+(?:-[A-Za-z0-9]+)*$/u;
-
 /** Exact Turtle through the first-party writer and shared lossless gate. */
 async function prepareTurtle(
   snapshot,
@@ -58,20 +56,11 @@ async function prepareTurtle(
       ? configuration.maxQuads
       : undefined,
   });
-  if (!documentStoragePolicy.requiresLosslessRdfRoundTrip) {
-    // Validate each distinct literal before exposing fragments to a target.
-    for (let id = 0; id < dataset.termCount; id += 1) {
-      const { termType, language } = dataset.termById(id);
-      if (
-        termType === "Literal" &&
-        language &&
-        !TURTLE_LANGUAGE_TAG.test(language)
-      )
-        throw new OWLOntologyStorageError(
-          "Turtle cannot represent the literal language tag",
-          { reason: "ONTOLOGY_NOT_REPRESENTABLE" },
-        );
-    }
+  // Load the writer on first use, which keeps it out of the initial browser bundle.
+  const { TurtleWriter, assertTurtleTerm } = await import("./turtleWriter.js");
+  // Reject an unrepresentable term before exposing even the first fragment.
+  for (let id = 1; id < dataset.termCount; id += 1) {
+    assertTurtleTerm(dataset.termById(id));
   }
   if (documentStoragePolicy.supportsScopedSwrl)
     await verifyScopedSwrlRdfStorage(
@@ -80,9 +69,6 @@ async function prepareTurtle(
       behaviorProfileDefinition.behaviorProfileId,
       swrlImportContext,
     );
-  // Load the writer on first use, which keeps it out of the initial browser
-  // bundle.
-  const { TurtleWriter } = await import("./turtleWriter.js");
   const subjectSections = new Map();
   const anonymousIndividuals = readAnonymousIndividualRdfNodes(dataset);
   const blankOccurrences = new Map();
@@ -130,14 +116,17 @@ async function prepareTurtle(
   }
   function* fragments() {
     let bytes = 0;
-    const admitted = (chunk) => {
-      if (documentStoragePolicy.maxOutputBytes !== Infinity)
-        bytes += utf8Length(chunk);
-      if (bytes > documentStoragePolicy.maxOutputBytes)
+    const outputLimit = documentStoragePolicy.maxOutputBytes;
+    const account = (count) => {
+      bytes += count;
+      if (bytes > outputLimit)
         throw new ResourceLimitError("Turtle output byte limit exceeded", {
           resource: "outputBytes",
-          limit: documentStoragePolicy.maxOutputBytes,
+          limit: outputLimit,
         });
+    };
+    const admitted = (chunk) => {
+      if (outputLimit !== Infinity) account(utf8Length(chunk));
       return chunk;
     };
     // Each statement is yielded as the writer produces it, so backpressure
@@ -153,21 +142,19 @@ async function prepareTurtle(
           throw new OWLOntologyStorageError("Turtle requires a default graph", {
             reason: "ONTOLOGY_NOT_REPRESENTABLE",
           });
-        const line = forceXsdString || java;
+        const lineMode = forceXsdString || java;
         if (canFragmentTurtleLiteral(quad.object)) {
           const parts = prepareTurtleLiteral(
             writer,
             quad,
-            line ? renderTerm(writer, quad.subject) : quad.subject,
-            line,
+            lineMode ? renderTerm(writer, quad.subject) : quad.subject,
+            lineMode,
             forceXsdString,
           );
-          // A finite limit used to reject the entire quad before it reached
-          // the sink. Preflight the same bytes using bounded pieces.
-          if (documentStoragePolicy.maxOutputBytes !== Infinity)
-            for (const chunk of parts()) admitted(chunk);
-          yield* parts();
-        } else if (line) {
+          // Reserve the entire statement without materializing escaped text.
+          if (outputLimit !== Infinity) account(parts.byteLength());
+          yield* parts.fragments();
+        } else if (lineMode) {
           // The writer owns RDF term escaping. A line ends with its object and
           // the fixed " .\n" delimiter, so adding the explicit string datatype
           // cannot rewrite a literal's contents.
@@ -193,9 +180,19 @@ async function prepareTurtle(
     if (end) yield admitted(end);
   }
   if (!documentStoragePolicy.requiresLosslessRdfRoundTrip) return fragments;
+  const outputLimit = documentStoragePolicy.maxOutputBytes;
+  const verificationConfiguration = Number.isFinite(outputLimit)
+    ? new OWLOntologyLoaderConfiguration({
+        ...configuration,
+        behaviorProfileId: configuration.getBehaviorProfileId(),
+        // The output cap bounds both the complete private input and any token.
+        maxInputBytes: outputLimit,
+        maxTokenLength: outputLimit,
+      })
+    : configuration;
   const parsed = await createTurtleSyntaxAdapter().parse(
     new StreamDocumentSource(() => utf8Chunks(fragments())),
-    configuration,
+    verificationConfiguration,
   );
   await verifyRdfStorage(original, parsed.dataset, configuration, "Turtle");
   return fragments;

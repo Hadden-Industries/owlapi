@@ -22,6 +22,7 @@ import {
   validateStructuralShape,
 } from "../../model/structuralValidation.js";
 import { OWLXML_GRAMMAR } from "../../parsing/owlxml/grammar.js";
+import { languageTagKind } from "../../parsing/languageTag.js";
 import { defaultDocumentStoragePolicy } from "../../behavior/ontologyBehaviorContext.js";
 import {
   readStorageFormatParameters,
@@ -196,9 +197,11 @@ function* owlXmlFragments(
       } else if (value.kind === K.LITERAL) {
         validateStructuralShape(value.datatype);
         validate(value.datatype);
-        if (value.language)
+        if (value.language) {
+          if (languageTagKind(value.language) === undefined)
+            fail("OWL/XML cannot represent the literal language tag");
           opening += attribute("xml:lang", admit(value.language));
-        else if (
+        } else if (
           forceXsdString ||
           value.datatype.iri.value !== XSD_NAMESPACE + "string"
         )

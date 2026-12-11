@@ -7,9 +7,15 @@
 // N3.js is available under the MIT licence; its copyright and permission notice
 // is retained in internal/parsing/rdf/licenses/n3-2.13.12-LICENSE.
 
-// The writer imports nothing, so the browser build keeps it in one lazy chunk
-// without splitting shared modules out of the initial one.
-const RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
+import { OWLOntologyStorageError } from "../../../io/errors.js";
+import { parseIriReference } from "../../iriSyntax.js";
+import { SIMPLE_ASCII_IRI } from "../../parsing/iriCharacters.js";
+import { languageTagKind } from "../../parsing/languageTag.js";
+import { isTurtleBlankNodeLabel } from "../../parsing/rdf/turtleLexer.js";
+import { utf8Length } from "../../utf8Length.js";
+
+const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+const RDF_TYPE = RDF + "type";
 const XSD = "http://www.w3.org/2001/XMLSchema#";
 const XSD_STRING = `${XSD}string`;
 const XSD_BOOLEAN = `${XSD}boolean`;
@@ -38,33 +44,47 @@ ESCAPES[0x0d] = "\\r";
 // eslint-disable-next-line no-control-regex -- N3.js escapes these code units.
 const NEEDS_ESCAPE = /["\\\u0000-\u0019\ud800-\udbff]/;
 
-/** Escapes text for a quoted string or an IRI reference. A surrogate pair
- * becomes \U with eight lowercase hexadecimal digits; an unpaired surrogate
- * stays as it is.
- */
+function escapedUnit(code, low) {
+  if (code < 0x1a) return ESCAPES[code];
+  if (code === 0x22) return '\\"';
+  if (code === 0x5c) return "\\\\";
+  if (code >= 0xd800 && code <= 0xdbff && low >= 0xdc00 && low <= 0xdfff) {
+    const scalar = (code - 0xd800) * 0x400 + low + 0x2400;
+    return `\\U${scalar.toString(16).padStart(8, "0")}`;
+  }
+  return undefined;
+}
+
+/** Escape Turtle string text and the astral characters of a validated IRI. */
 function escapeText(text) {
   if (!NEEDS_ESCAPE.test(text)) return text;
   let escaped = "";
   let start = 0;
   for (let index = 0; index < text.length; index++) {
     const code = text.charCodeAt(index);
-    let replacement;
-    let end = index + 1;
-    if (code < 0x1a) replacement = ESCAPES[code];
-    else if (code === 0x22) replacement = '\\"';
-    else if (code === 0x5c) replacement = "\\\\";
-    else if (code >= 0xd800 && code <= 0xdbff) {
-      const low = text.charCodeAt(end);
-      if (!(low >= 0xdc00 && low <= 0xdfff)) continue;
-      const codePoint = (code - 0xd800) * 0x400 + low + 0x2400;
-      replacement = `\\U${codePoint.toString(16).padStart(8, "0")}`;
-      end += 1;
-    } else continue;
+    const replacement = escapedUnit(code, text.charCodeAt(index + 1));
+    if (!replacement) continue;
+    const end = index + (code > 0x7f ? 2 : 1);
     escaped += text.slice(start, index) + replacement;
     start = end;
     index = end - 1;
   }
   return start === 0 ? text : escaped + text.slice(start);
+}
+
+function escapedByteLength(text) {
+  let bytes = utf8Length(text);
+  if (!NEEDS_ESCAPE.test(text)) return bytes;
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    const replacement = escapedUnit(code, text.charCodeAt(index + 1));
+    if (replacement) {
+      const astral = code > 0x7f;
+      bytes += replacement.length - (astral ? 4 : 1);
+      if (astral) index += 1;
+    }
+  }
+  return bytes;
 }
 
 /** An empty blank node written as `[]`. Like N3.js's, it equals no other
@@ -76,10 +96,63 @@ class AnonymousNode {
   }
 }
 
+function refuse(message) {
+  throw new OWLOntologyStorageError(message, {
+    reason: "ONTOLOGY_NOT_REPRESENTABLE",
+  });
+}
+
+function assertNamedIri(term) {
+  if (
+    term?.termType !== "NamedNode" ||
+    typeof term.value !== "string" ||
+    (!SIMPLE_ASCII_IRI.test(term.value) &&
+      parseIriReference(term.value)?.scheme === undefined)
+  )
+    refuse("Turtle requires a representable absolute IRI");
+}
+
+/** Validate a term in the role where the writer will serialize it. */
+export function assertTurtleTerm(term, position = "object") {
+  if (position === "predicate" || term?.termType === "NamedNode") {
+    assertNamedIri(term);
+  } else if (term instanceof AnonymousNode) {
+    return;
+  } else if (term?.termType === "BlankNode") {
+    if (!isTurtleBlankNodeLabel(term.value))
+      refuse("Turtle requires a valid blank node label");
+  } else if (position === "object" && term?.termType === "Literal") {
+    if (typeof term.value !== "string" || !term.value.isWellFormed())
+      refuse("Turtle literal text requires valid Unicode scalar values");
+    const { language, direction, datatype } = term;
+    assertNamedIri(datatype);
+    if (language && languageTagKind(language) === undefined)
+      refuse("Turtle cannot represent the literal language tag");
+    if (
+      direction &&
+      (!language || (direction !== "ltr" && direction !== "rtl"))
+    )
+      refuse("Turtle requires a recognized direction on a language literal");
+    if (
+      language &&
+      datatype.value !== RDF + (direction ? "dirLangString" : "langString")
+    )
+      refuse("Turtle language and direction must match the literal datatype");
+  } else if (position === "object" && term?.termType === "Quad") {
+    if (term.graph?.termType !== "DefaultGraph")
+      refuse("Turtle triple terms require a default graph");
+    assertTurtleTerm(term.subject, "subject");
+    assertTurtleTerm(term.predicate, "predicate");
+    assertTurtleTerm(term.object);
+  } else {
+    refuse(`Turtle cannot represent a term of this kind as ${position}`);
+  }
+}
+
 function iriOrBlankText(term) {
   if (term.termType === "NamedNode") return `<${escapeText(term.value)}>`;
   if (term instanceof AnonymousNode) return "[]";
-  return (term.termType === "Variable" ? "?" : "_:") + term.value;
+  return "_:" + term.value;
 }
 
 /** What follows the closing quote of a literal that is written quoted. */
@@ -116,29 +189,11 @@ function literalText(literal) {
   return `"${value}"${quotedSuffix(literal)}`;
 }
 
-function subjectText(term) {
-  switch (term.termType) {
-    case "Quad":
-      return tripleTermText(term);
-    case "Literal":
-      return literalText(term);
-    default:
-      return iriOrBlankText(term);
-  }
-}
-
 /** A predicate in a grouped statement or a triple term, where rdf:type is
  * written `a`.
  */
 function predicateText(term) {
-  switch (term.termType) {
-    case "NamedNode":
-      return term.value === RDF_TYPE ? "a" : iriOrBlankText(term);
-    case "Literal":
-      return literalText(term);
-    default:
-      return iriOrBlankText(term);
-  }
+  return term.value === RDF_TYPE ? "a" : iriOrBlankText(term);
 }
 
 function objectText(term) {
@@ -152,14 +207,10 @@ function objectText(term) {
   }
 }
 
-function tripleTermText({ subject, predicate, object, graph }) {
-  const graphText =
-    graph && graph.termType === "DefaultGraph"
-      ? ""
-      : ` ${iriOrBlankText(graph)}`;
-  return `<<(${subjectText(subject)} ${predicateText(predicate)} ${objectText(
+function tripleTermText({ subject, predicate, object }) {
+  return `<<(${iriOrBlankText(subject)} ${predicateText(predicate)} ${objectText(
     object,
-  )}${graphText})>>`;
+  )})>>`;
 }
 
 export class TurtleWriter {
@@ -176,6 +227,8 @@ export class TurtleWriter {
    * end of that statement and a new subject and predicate.
    */
   head(subject, predicate) {
+    assertTurtleTerm(subject, "subject");
+    assertTurtleTerm(predicate, "predicate");
     const previous = this.#subject;
     if (
       previous !== null &&
@@ -188,13 +241,14 @@ export class TurtleWriter {
     }
     this.#subject = subject;
     this.#predicate = predicate;
-    return `${previous === null ? "" : ".\n"}${subjectText(
+    return `${previous === null ? "" : ".\n"}${iriOrBlankText(
       subject,
     )} ${predicateText(predicate)} `;
   }
 
   /** One triple, grouped with the previous one. */
   statement(subject, predicate, object) {
+    assertTurtleTerm(object);
     return this.head(subject, predicate) + objectText(object);
   }
 
@@ -202,15 +256,14 @@ export class TurtleWriter {
    * predicate is written in full, even rdf:type.
    */
   lineHead(subject, predicate) {
-    return `${subjectText(subject)} ${
-      predicate.termType === "Literal"
-        ? literalText(predicate)
-        : iriOrBlankText(predicate)
-    } `;
+    assertTurtleTerm(subject, "subject");
+    assertTurtleTerm(predicate, "predicate");
+    return `${iriOrBlankText(subject)} ${iriOrBlankText(predicate)} `;
   }
 
   /** One triple on its own line, apart from any grouping. */
   line(subject, predicate, object) {
+    assertTurtleTerm(object);
     return `${this.lineHead(subject, predicate)}${objectText(object)} .\n`;
   }
 
@@ -219,8 +272,14 @@ export class TurtleWriter {
     return escapeText(text);
   }
 
+  /** UTF-8 bytes of the quoted contents without constructing escaped text. */
+  quotedTextByteLength(text) {
+    return escapedByteLength(text);
+  }
+
   /** What follows the closing quote of a quoted literal. */
   literalSuffix(literal) {
+    assertTurtleTerm(literal);
     return quotedSuffix(literal);
   }
 

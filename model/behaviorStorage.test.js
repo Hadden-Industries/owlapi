@@ -1,7 +1,12 @@
 import { OWLManager } from "../apibinding/index.js";
 import { IRI } from "./index.js";
 import { OWLDocumentFormats } from "../formats/index.js";
-import { StringDocumentSource, StringDocumentTarget } from "../io/index.js";
+import {
+  OWLOntologyStorageError,
+  StreamDocumentTarget,
+  StringDocumentSource,
+  StringDocumentTarget,
+} from "../io/index.js";
 import { readFileSync } from "node:fs";
 import {
   observeStorage,
@@ -37,6 +42,98 @@ const storageFixture = (manager) => {
   );
   return ontology;
 };
+
+describe.each(["normative-v1", "java-owlapi-5.5.1"])(
+  "Turtle storer representability in %s",
+  (behaviorProfileId) => {
+    const format = OWLDocumentFormats.TURTLE;
+    const options = { behaviorProfileId };
+    const documentIRI = "https://storage.example.test/export/document.ttl";
+
+    test.each(["eN-gB", "version"])(
+      "round-trips an absolute Unicode IRI and language tag %s under a real base",
+      async (language) => {
+        const manager = OWLManager.createOWLOntologyManager(options);
+        const factory = manager.getOWLDataFactory();
+        const ontology = storageFixture(manager);
+        const subject = IRI.create("https://storage.example.test/café/🦉");
+        const axiom = factory.getOWLAnnotationAssertionAxiom(
+          factory.getRDFSLabel(),
+          subject,
+          factory.getOWLLiteral("Café 🦉", language),
+        );
+        manager.addAxiom(ontology, axiom);
+
+        const chunks = [];
+        await manager.saveOntology(
+          ontology,
+          format,
+          new StreamDocumentTarget(async (bytes) => {
+            for await (const chunk of bytes) chunks.push(chunk);
+          }),
+        );
+        const text = new TextDecoder("utf-8", { fatal: true }).decode(
+          Buffer.concat(chunks),
+        );
+        const fresh = OWLManager.createOWLOntologyManager(options);
+        const copied = await fresh.loadOntologyFromOntologyDocument(
+          new StringDocumentSource(text, { format, documentIRI }),
+        );
+        expect(copied.containsAxiom(axiom)).toBe(true);
+      },
+    );
+
+    test.each([
+      ["a relative IRI", "catalog/entry", "en"],
+      ["an isolated high surrogate in an IRI", "urn:catalog:\ud800", "en"],
+      ["an isolated low surrogate in an IRI", "urn:catalog:\udc00", "en"],
+      [
+        "a nine-letter primary language subtag",
+        "urn:catalog:entry",
+        "abcdefghi",
+      ],
+    ])(
+      "refuses %s before publishing any output",
+      async (_label, iri, language) => {
+        const manager = OWLManager.createOWLOntologyManager(options);
+        const factory = manager.getOWLDataFactory();
+        const ontology = storageFixture(manager);
+        manager.addAxiom(
+          ontology,
+          factory.getOWLAnnotationAssertionAxiom(
+            factory.getRDFSLabel(),
+            IRI.create(iri),
+            factory.getOWLLiteral("Catalog entry", language),
+          ),
+        );
+
+        const stringTarget = new StringDocumentTarget();
+        let writtenBytes = 0;
+        const streamTarget = new StreamDocumentTarget(async (bytes) => {
+          for await (const chunk of bytes) writtenBytes += chunk.byteLength;
+        });
+        const results = await Promise.allSettled([
+          manager.saveOntology(ontology, format, stringTarget),
+          manager.saveOntology(ontology, format, streamTarget),
+        ]);
+        expect(results).toEqual(
+          Array.from({ length: 2 }, () => ({
+            status: "rejected",
+            reason: expect.objectContaining({
+              code: "ONTOLOGY_STORAGE_FAILED",
+              reason: "ONTOLOGY_NOT_REPRESENTABLE",
+            }),
+          })),
+        );
+        for (const { reason } of results) {
+          expect(reason).toBeInstanceOf(OWLOntologyStorageError);
+        }
+        expect(stringTarget.toString()).toBe("");
+        expect(writtenBytes).toBe(0);
+      },
+    );
+  },
+);
 
 test.each(formats)(
   "Java $key ignores unknown output parameters and consumes the string datatype parameter",
