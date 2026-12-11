@@ -162,11 +162,13 @@ export const inspectLiteral = (literal, configuration = {}, budget) => {
   )
     return result(false, "LITERAL_UNICODE");
   const iri = datatype.iri.value;
-  if (iri === RDF + "langString")
+  if (iri === RDF + "langString") {
+    if (!xmlCharacters(lexical)) return result(false, "LITERAL_XML_CHARACTER");
     return result(
       language.length > 0 && validLanguageTag(language),
       "LITERAL_LANGUAGE",
     );
+  }
   if (language) return result(false, "LITERAL_LANGUAGE_DATATYPE");
   if (iri === RDF + "PlainLiteral") {
     if (!xmlCharacters(lexical)) return result(false, "LITERAL_XML_CHARACTER");

@@ -1,6 +1,8 @@
 import { OWLManager } from "../apibinding/index.js";
 import { IRI } from "./index.js";
 import { OWL2DLProfile } from "../profiles/index.js";
+import { OWLDocumentFormats } from "../formats/index.js";
+import { StringDocumentSource } from "../io/index.js";
 import { readLiteralFactoryRows } from "../util/owlapi-reference/comparison-literal-construction.mjs";
 const decode = (text) => Buffer.from(text, "base64").toString("utf8");
 const factory = OWLManager.createOWLOntologyManager({
@@ -48,6 +50,35 @@ test("the independent factory observation covers lexical, datatype, language and
   expect(literalRows).toHaveLength(8 * 52 + 256);
   expect(languageRows).toHaveLength(6);
 });
+
+test.each(["café", "catalog\u000B", "catalog\uFFFE"])(
+  "checks the same XML character repertoire in both Functional literal spellings for %j",
+  async (value) => {
+    const controls = [];
+    for (const literal of [
+      `"${value}"@en`,
+      `"${value}@en"^^<http://www.w3.org/1999/02/22-rdf-syntax-ns#PlainLiteral>`,
+    ]) {
+      const manager = OWLManager.createOWLOntologyManager();
+      const ontology = await manager.loadOntologyFromOntologyDocument(
+        new StringDocumentSource(
+          `Ontology(AnnotationAssertion(<urn:label> <urn:book> ${literal}))`,
+          {
+            format: OWLDocumentFormats.FUNCTIONAL,
+          },
+        ),
+      );
+      const report = await new OWL2DLProfile().checkOntology(ontology);
+      controls.push(
+        report
+          .getViolations()
+          .filter((issue) => issue.code === "LITERAL_XML_CHARACTER").length,
+      );
+    }
+    const expected = value === "café" ? 0 : 1;
+    expect(controls).toEqual([expected, expected]);
+  },
+);
 
 test.each(literalRows)(
   "Java factory observable literal: %s / %s",
