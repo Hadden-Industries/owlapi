@@ -1732,7 +1732,7 @@ function validateOperationJobs(file, workflow, violations) {
         isDeepStrictEqual(review, {
           name: "Check human review records for publication admission",
           env: { OWLAPI_RELEASE_REVIEW_GATE: "1" },
-          run: 'npm test -- --runInBand --runTestsByPath governance.test.js -t "requires human attestation of every mutable release fact set"',
+          run: "node scripts/check-stage-review.mjs",
         }),
       "stage-release.yml: pinned read-only stage preflight must admit signed history and review facts before staging",
     );

@@ -1,29 +1,56 @@
 /** Checks shared by the read-only stage admission and the protected writer. */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import {
+  artifactTransportReviewBindings,
+  assertReviewedFacts,
+} from "./review-facts.mjs";
 
 const hex = (value) =>
   typeof value === "string" && /^[a-f0-9]{64}$/u.test(value);
-export const stageRightsInputs = Object.freeze([
-  "docs/provenance/rights-inventory.json",
-  "docs/provenance/third-party-material.json",
-  "docs/provenance/scoped-package-name-review.json",
-  "tooling/artifact-transport/rights-review.json",
-  "docs/dependency-governance.json",
-]);
+const reviews = {
+  "docs/provenance/rights-inventory.json": "rights",
+  "docs/provenance/third-party-material.json": "thirdParty",
+  "docs/provenance/scoped-package-name-review.json": "scopedName",
+  "tooling/artifact-transport/rights-review.json": "artifactTransport",
+  "docs/dependency-governance.json": "dependencies",
+};
+export const stageRightsInputs = Object.freeze(Object.keys(reviews));
+
+const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 export function readReviewedStageInputs(readBytes) {
   return Object.fromEntries(
     stageRightsInputs.map((path) => {
       const bytes = readBytes(path);
       assert.ok(Buffer.isBuffer(bytes), "Missing rights input " + path);
-      const { review, reviewStatus } = JSON.parse(bytes);
-      assert.equal(
-        review?.status ?? reviewStatus,
-        "REVIEWED",
-        path + " requires human review",
-      );
-      return [path, createHash("sha256").update(bytes).digest("hex")];
+      const document = JSON.parse(bytes);
+      const kind = reviews[path];
+      if (kind === "artifactTransport" && !document.review)
+        assert.fail(path + " requires human review with owner review metadata");
+      assertReviewedFacts(kind, document, path);
+      if (kind === "artifactTransport") {
+        const { inputs } = document.automatedEvidence;
+        assert.ok(
+          document.schemaVersion === 1 &&
+            document.scope === "DEVELOPMENT_ACTION_TRANSPORT_ONLY" &&
+            document.automatedEvidence.verifier ===
+              "util/verify-npm-package-evidence.mjs",
+          "Unknown isolated artifact-tool rights evidence",
+        );
+        assert.deepEqual(
+          Object.keys(inputs).sort(),
+          [...artifactTransportReviewBindings].sort(),
+        );
+        for (const input of artifactTransportReviewBindings) {
+          const current = readBytes(input);
+          assert.ok(
+            Buffer.isBuffer(current) && inputs[input] === digest(current),
+            "Stale isolated artifact-tool rights evidence for " + input,
+          );
+        }
+      }
+      return [path, digest(bytes)];
     }),
   );
 }

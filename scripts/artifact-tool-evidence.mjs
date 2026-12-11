@@ -8,17 +8,14 @@ import addFormats from "ajv-formats";
 import { verifyRepositoryEvidence } from "../util/verify-npm-package-evidence.mjs";
 import { hashBytes } from "../tooling/artifact-transport/identity.mjs";
 import { jsonEquals } from "./canonical-json.mjs";
-import { reviewFactsDigest } from "./review-facts.mjs";
+import {
+  artifactTransportReviewBindings,
+  assertReviewedFacts,
+} from "./review-facts.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const directory = "tooling/artifact-transport";
 const recordPath = `${directory}/rights-review.json`;
-const bindings = [
-  `${directory}/package.json`,
-  `${directory}/package-lock.json`,
-  `${directory}/docs/provenance/npm-package-evidence.json`,
-  ".github/actions/retain-artifact/dist/third-party-licenses.txt",
-];
 
 const rightsSchema = JSON.parse(
   readFileSync(
@@ -40,15 +37,12 @@ function verifiedReviewStatus(retained, generated) {
   if (!jsonEquals(retainedFacts, currentFacts)) {
     throw new Error("Stale isolated artifact-tool rights evidence");
   }
-  if (
-    review?.status !== "REVIEWED" ||
-    !validReview(review) ||
-    review.factsSha256 !== reviewFactsDigest("artifactTransport", currentFacts)
-  ) {
+  if (!validReview(review)) {
     throw new Error(
       "Invalid owner review for the current artifact-tool rights evidence",
     );
   }
+  assertReviewedFacts("artifactTransport", retained, recordPath);
   return review.status;
 }
 
@@ -65,7 +59,7 @@ export async function artifactToolEvidence({
     ),
   });
   const inputs = {};
-  for (const path of bindings) {
+  for (const path of artifactTransportReviewBindings) {
     inputs[path] = hashBytes(await readFile(resolve(repositoryRoot, path)));
   }
   const record = {

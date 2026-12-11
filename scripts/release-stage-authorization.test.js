@@ -1,5 +1,7 @@
 import { expect, test } from "@jest/globals";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { REVIEW_DIGEST_ALGORITHM, reviewFactsDigest } from "./review-facts.mjs";
 import {
   assertPrivateStageInventory,
   assertStageAuthority,
@@ -11,6 +13,23 @@ const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const now = Date.parse("2026-11-18T10:00:00Z");
 const coordinate = "@hadden-industries/owlapi@0.1.0";
 const dependencyReview = "docs/dependency-governance.json";
+
+test("the signed intent requires exactly the five approved review record paths", () => {
+  expect([...stageRightsInputs].sort()).toEqual([
+    "docs/dependency-governance.json",
+    "docs/provenance/rights-inventory.json",
+    "docs/provenance/scoped-package-name-review.json",
+    "docs/provenance/third-party-material.json",
+    "tooling/artifact-transport/rights-review.json",
+  ]);
+});
+
+test("publication cannot treat a status-only JSON record as an owner review", () => {
+  const statusOnly = Buffer.from('{"review":{"status":"REVIEWED"}}');
+  expect(() => readReviewedStageInputs(() => statusOnly)).toThrow(
+    /owner review/u,
+  );
+});
 
 function stageAuthorityFixture() {
   const tarballSha256 = "a".repeat(64);
@@ -79,22 +98,63 @@ test("changing or rehashing a reviewed dependency record after signing requires 
 });
 
 test("publication reads the five actual reviewed records and rechecks every read", () => {
+  const actualBytes = (path) =>
+    readFileSync(new URL("../" + path, import.meta.url));
+  const reviewKinds = {
+    "docs/provenance/rights-inventory.json": "rights",
+    "docs/provenance/third-party-material.json": "thirdParty",
+    "docs/provenance/scoped-package-name-review.json": "scopedName",
+    "tooling/artifact-transport/rights-review.json": "artifactTransport",
+    "docs/dependency-governance.json": "dependencies",
+  };
   const records = new Map(
-    stageRightsInputs.map((path) => [
-      path,
-      Buffer.from(
-        JSON.stringify(
-          path === "tooling/artifact-transport/rights-review.json"
-            ? { reviewStatus: "REVIEWED" }
-            : { review: { status: "REVIEWED" }, path },
-        ),
-      ),
-    ]),
+    Object.entries(reviewKinds).map(([path, kind]) => {
+      const current = JSON.parse(actualBytes(path));
+      delete current.reviewStatus;
+      current.review = {
+        status: "REVIEWED",
+        reviewer: kind === "scopedName" ? "Maksym Shostak" : "Test reviewer",
+        reviewedOn: "2026-10-29",
+        digestAlgorithm: REVIEW_DIGEST_ALGORITHM,
+        factsSha256: reviewFactsDigest(kind, current),
+        ...(kind === "scopedName"
+          ? { authority: "Fixture authority" }
+          : {
+              capacity: "Fixture authority",
+              conclusion: "Fixture conclusion",
+            }),
+      };
+      return [path, Buffer.from(JSON.stringify(current))];
+    }),
   );
-  const read = (path) => records.get(path);
+  const read = (path) =>
+    path in reviewKinds ? records.get(path) : actualBytes(path);
   expect(readReviewedStageInputs(read)).toEqual(
     Object.fromEntries([...records].map(([path, bytes]) => [path, sha(bytes)])),
   );
+  const artifactReview = "tooling/artifact-transport/rights-review.json";
+  expect(() =>
+    readReviewedStageInputs((path) =>
+      path === artifactReview
+        ? Buffer.from('{"reviewStatus":"REVIEWED"}')
+        : read(path),
+    ),
+  ).toThrow(/artifact-transport.*owner review metadata/u);
+  const revised = JSON.parse(records.get(dependencyReview));
+  revised.recordedOn = "2026-10-28";
+  records.set(dependencyReview, Buffer.from(JSON.stringify(revised)));
+  expect(() => readReviewedStageInputs(read)).toThrow(
+    /dependency-governance.*facts digest is stale/u,
+  );
+  const artifactLock = "tooling/artifact-transport/package-lock.json";
+  // The actual transport bytes are checked independently of the signed record.
+  revised.recordedOn = JSON.parse(actualBytes(dependencyReview)).recordedOn;
+  records.set(dependencyReview, Buffer.from(JSON.stringify(revised)));
+  expect(() =>
+    readReviewedStageInputs((path) =>
+      path === artifactLock ? Buffer.from("{}") : read(path),
+    ),
+  ).toThrow(/Stale isolated artifact-tool rights evidence/u);
   records.set(
     dependencyReview,
     Buffer.from('{"review":{"status":"PENDING_HUMAN_REVIEW"}}'),

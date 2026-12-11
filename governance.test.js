@@ -26,7 +26,10 @@ import { CI_RUNTIME } from "./scripts/runtime-policy.mjs";
 import { BENCHMARK_DEFINITIONS } from "./util/benchmark-owlapi-java-parity.mjs";
 import { refreshReviewFacts } from "./util/refresh-review-facts.mjs";
 import { findNpmCliCandidates } from "./scripts/assert-workflow-runtime.mjs";
-import { stageRightsInputs } from "./scripts/release-stage-authorization.mjs";
+import {
+  readReviewedStageInputs,
+  stageRightsInputs,
+} from "./scripts/release-stage-authorization.mjs";
 
 const require = createRequire(import.meta.url);
 const {
@@ -3191,89 +3194,85 @@ and neither this NOTICE nor the package licence replaces those terms.
       process.env.npm_execpath ?? findNpmCliCandidates()[0],
     );
     const Arborist = npm("@npmcli/arborist");
-    const sharedSelectors = [
-      "glob@>=9.0.0 <14.0.6",
-      "minimatch@>=7.0.0 <11.0.1",
-      "archiver@7",
+    const sharedDirect = [
+      ["glob@>=9.0.0 <14.0.6", "glob"],
+      ["minimatch@>=7.0.0 <11.0.1", "minimatch"],
     ];
-    for (const [directory, selectors, dev] of [
+    const archiver = ["archiver@7", "archiver", "7", "readdir-glob"];
+    for (const [directory, direct, nested, dev] of [
       [
         "./",
+        [...sharedDirect, ["source-map-js", "source-map-js"]],
         [
-          ...sharedSelectors,
-          "micromark-extension-math@3.1.0",
-          "@istanbuljs/load-nyc-config@1.1.0",
-          "node-gyp@13.1.0",
-          "pacote@22.0.1",
-          "source-map-js",
+          archiver,
+          [
+            "micromark-extension-math@3.1.0",
+            "micromark-extension-math",
+            "3.1.0",
+            "katex",
+          ],
+          [
+            "@istanbuljs/load-nyc-config@1.1.0",
+            "@istanbuljs/load-nyc-config",
+            "1.1.0",
+            "js-yaml",
+          ],
+          ["node-gyp@13.1.0", "node-gyp", "13.1.0", "tar"],
+          ["pacote@22.0.1", "pacote", "22.0.1", "tar"],
         ],
         true,
       ],
-      ["./tooling/artifact-transport/", sharedSelectors, false],
+      ["./tooling/artifact-transport/", sharedDirect, [archiver], false],
     ]) {
       const { overrides, devDependencies } = readJson(
         directory + "package.json",
       );
-      expect(Object.keys(overrides).sort()).toEqual([...selectors].sort());
+      expect(Object.keys(overrides).sort()).toEqual(
+        [...direct, ...nested].map(([selector]) => selector).sort(),
+      );
       const tree = await new Arborist({
         path: fileURLToPath(new URL(directory, import.meta.url)),
       }).loadVirtual();
       const nodes = [...tree.inventory.values()];
-      for (const [selector, override] of Object.entries(overrides)) {
-        const separator = selector.indexOf("@", 1);
-        const name = separator === -1 ? selector : selector.slice(0, separator);
-        const edges =
-          typeof override === "string"
-            ? nodes
-                .map((node) => [node.edgesOut.get(name), override])
-                .filter(([edge]) => edge)
-            : nodes
-                .filter(
-                  (node) =>
-                    node.name === name &&
-                    semver.satisfies(
-                      node.version,
-                      selector.slice(separator + 1),
-                    ),
-                )
-                .flatMap((node) =>
-                  Object.entries(override).map(([dependency, version]) => [
-                    node.edgesOut.get(dependency),
-                    version,
-                  ]),
-                );
-        if (selector === "archiver@7" && dev) {
-          expect(edges).toEqual([]);
-          continue;
+      const assertLocked = (edge, dependency, range) => {
+        expect(edge?.to?.name).toBe(dependency);
+        expect(semver.satisfies(edge?.to?.version, range)).toBe(true);
+        if (dev) expect(edge.to.dev).toBe(true);
+      };
+      for (const [selector, name] of direct) {
+        const replacement = overrides[selector];
+        expect(typeof replacement).toBe("string");
+        const edges = nodes
+          .map((node) => node.edgesOut.get(name))
+          .filter(Boolean);
+        expect(edges.length).toBeGreaterThan(0);
+        const affected = edges.filter(
+          ({ overrides }) => overrides?.key === selector,
+        );
+        if (dev || name !== "minimatch")
+          expect(affected.length).toBeGreaterThan(0);
+        for (const edge of edges) {
+          const applied = edge.overrides?.key === selector;
+          if (applied) expect(edge.spec).toBe(replacement);
+          assertLocked(edge, name, applied ? replacement : edge.rawSpec);
         }
-        expect({ directory, selector, found: edges.length > 0 }).toEqual({
-          directory,
-          selector,
-          found: true,
-        });
-        if (typeof override === "string" && (dev || name !== "minimatch")) {
-          expect(edges.some(([edge]) => edge.overrides?.key === selector)).toBe(
-            true,
-          );
-        }
-        for (const [edge, version] of edges) {
-          const range = version.startsWith("$")
-            ? devDependencies[version.slice(1)]
-            : version;
-          if (typeof override !== "string") expect(edge?.spec).toBe(range);
-          expect({
-            selector,
-            dependency: edge?.name,
-            resolved: edge?.to?.name,
-            inRange: semver.satisfies(edge?.to?.version, range),
-            dev: dev ? edge?.to?.dev : false,
-          }).toEqual({
-            selector,
-            dependency: expect.any(String),
-            resolved: edge?.name,
-            inRange: true,
-            dev,
-          });
+      }
+      for (const [selector, name, parentRange, dependency] of nested) {
+        expect(Object.keys(overrides[selector])).toEqual([dependency]);
+        const parents = nodes.filter(
+          (node) =>
+            node.name === name && semver.satisfies(node.version, parentRange),
+        );
+        if (dev && name === "archiver") expect(parents).toEqual([]);
+        else expect(parents.length).toBeGreaterThan(0);
+        const version = overrides[selector][dependency];
+        const range = version.startsWith("$")
+          ? devDependencies[version.slice(1)]
+          : version;
+        for (const parent of parents) {
+          const edge = parent.edgesOut.get(dependency);
+          expect(edge?.spec).toBe(range);
+          assertLocked(edge, dependency, range);
         }
       }
     }
@@ -3424,6 +3423,9 @@ and neither this NOTICE nor the package licence replaces those terms.
         .filter(({ status }) => status !== "REVIEWED");
 
       expect(pendingDocuments).toEqual([]);
+      readReviewedStageInputs((path) =>
+        readFileSync(new URL("./" + path, import.meta.url)),
+      );
     },
   );
 
