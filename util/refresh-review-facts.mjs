@@ -4,13 +4,20 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { isDeepStrictEqual } from "node:util";
 import { format } from "prettier";
-import { findNpmCliCandidates } from "../scripts/assert-workflow-runtime.mjs";
+import {
+  findNpmCliCandidates,
+  observeNpmVersion,
+} from "../scripts/assert-workflow-runtime.mjs";
+import { jsonEquals } from "../scripts/canonical-json.mjs";
 import {
   REVIEW_DIGEST_ALGORITHM,
   reviewFactsDigest,
 } from "../scripts/review-facts.mjs";
+import {
+  projectRuntimeText,
+  runtimeSemver,
+} from "../scripts/runtime-policy.mjs";
 
 export function refreshReviewFacts(
   kind,
@@ -22,7 +29,7 @@ export function refreshReviewFacts(
       throw new Error("Third-party facts digest is required");
     if (
       scopeAuthority !== undefined &&
-      !isDeepStrictEqual(document.package.scopeAuthority, scopeAuthority)
+      !jsonEquals(document.package.scopeAuthority ?? null, scopeAuthority)
     ) {
       if (!write) throw new Error("Stored package source scope is stale");
       document.package.scopeAuthority = scopeAuthority;
@@ -57,14 +64,31 @@ export function refreshReviewFacts(
   return document;
 }
 
+function packlistNpmCli() {
+  const range = projectRuntimeText("{{runtime:npmRange}}");
+  const candidates = new Set([
+    process.env.npm_execpath,
+    ...findNpmCliCandidates(),
+  ]);
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    try {
+      if (runtimeSemver.satisfies(observeNpmVersion(candidate), range))
+        return candidate;
+    } catch {
+      // An unusable candidate has no authority over the packaged source set.
+    }
+  }
+  throw new Error(
+    `The package source scope requires a native npm CLI ${range}`,
+  );
+}
+
 function readPackageScopeAuthority(root) {
-  const npmCli = process.env.npm_execpath ?? findNpmCliCandidates()[0];
-  if (!npmCli)
-    throw new Error("A native npm CLI is required to read the packlist");
   const reports = JSON.parse(
     execFileSync(
       process.execPath,
-      [npmCli, "pack", "--dry-run", "--json", "--ignore-scripts"],
+      [packlistNpmCli(), "pack", "--dry-run", "--json", "--ignore-scripts"],
       { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
     ),
   );
@@ -86,17 +110,17 @@ function readPackageScopeAuthority(root) {
   };
 }
 
-async function main() {
-  const write = process.argv.slice(2).includes("--write");
-  if (process.argv.slice(2).some((arg) => arg !== "--write"))
-    throw new Error("Only --write is supported");
+/** Compare or refresh the four current review records in a package source tree. */
+export async function refreshRepositoryReviewFacts(
+  root,
+  { write = false } = {},
+) {
   const records = [
     ["thirdParty", "docs/provenance/third-party-material.json"],
     ["rights", "docs/provenance/rights-inventory.json"],
     ["dependencies", "docs/dependency-governance.json"],
     ["scopedName", "docs/provenance/scoped-package-name-review.json"],
   ];
-  const root = fileURLToPath(new URL("../", import.meta.url));
   const scopeAuthority = readPackageScopeAuthority(root);
   let thirdPartyDigest;
   const updates = [];
@@ -119,5 +143,17 @@ async function main() {
   }
   for (const { file, next } of updates) writeFileSync(file, next);
 }
-if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url)
-  await main();
+if (
+  process.argv[1] &&
+  pathToFileURL(process.argv[1]).href === import.meta.url
+) {
+  const args = process.argv.slice(2);
+  if (args.some((arg) => arg !== "--write"))
+    throw new Error("Only --write is supported");
+  await refreshRepositoryReviewFacts(
+    fileURLToPath(new URL("../", import.meta.url)),
+    {
+      write: args.includes("--write"),
+    },
+  );
+}

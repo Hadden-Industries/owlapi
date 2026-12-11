@@ -1,6 +1,19 @@
-import { readFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { runInNewContext } from "node:vm";
+import { isStrictDescendantPath } from "../scripts/release-file-utils.mjs";
 import { reviewFactsDigest } from "../scripts/review-facts.mjs";
-import { refreshReviewFacts } from "./refresh-review-facts.mjs";
+import {
+  refreshRepositoryReviewFacts,
+  refreshReviewFacts,
+} from "./refresh-review-facts.mjs";
 
 const records = [
   ["thirdParty", "./provenance/third-party-material.json"],
@@ -97,4 +110,69 @@ test("a changed package scope invalidates the review even when the material inve
   const refreshed = structuredClone(document);
   refreshReviewFacts("rights", document, { thirdPartyDigest, scopeAuthority });
   expect(document).toEqual(refreshed);
+});
+
+test("accepts identical package scope facts from a different JavaScript realm", () => {
+  const document = read("./provenance/rights-inventory.json");
+  const scopeAuthority = runInNewContext("JSON.parse(source)", {
+    source: JSON.stringify(document.package.scopeAuthority),
+  });
+  refreshReviewFacts("rights", document, { thirdPartyDigest, scopeAuthority });
+});
+
+test("the refresh command binds the bytes of files selected by npm", async () => {
+  const parent = resolve(tmpdir());
+  const root = mkdtempSync(join(parent, "owlapi-rights-source-"));
+  if (!isStrictDescendantPath(parent, root)) {
+    throw new Error("Unexpected temporary package path");
+  }
+  try {
+    mkdirSync(join(root, "docs/provenance"), { recursive: true });
+    for (const [, path] of records) {
+      writeFileSync(join(root, "docs", path), JSON.stringify(read(path)));
+    }
+    writeFileSync(
+      join(root, "package.json"),
+      JSON.stringify({
+        name: "owlapi-rights-fixture",
+        version: "1.0.0",
+        files: ["index.js"],
+      }),
+    );
+    const source = join(root, "index.js");
+    const rights = join(root, "docs/provenance/rights-inventory.json");
+    writeFileSync(source, "export const version = 1;\n");
+    await refreshRepositoryReviewFacts(root, { write: true });
+
+    const approved = JSON.parse(readFileSync(rights, "utf8"));
+    approved.review.status = "REVIEWED";
+    approved.review.reviewer = "Synthetic reviewer";
+    const original = JSON.stringify(approved);
+    writeFileSync(rights, original);
+    await refreshRepositoryReviewFacts(root);
+    writeFileSync(source, "export const version = 2;\n");
+
+    await expect(refreshRepositoryReviewFacts(root)).rejects.toThrow(
+      "package source scope is stale",
+    );
+    expect(readFileSync(rights, "utf8")).toBe(original);
+    await refreshRepositoryReviewFacts(root, { write: true });
+    const refreshed = readFileSync(rights, "utf8");
+    const document = JSON.parse(refreshed);
+    expect(document.package.scopeAuthority.fileCount).toBe(2);
+    expect(document.package.scopeAuthority.sourceManifestSha256).not.toBe(
+      approved.package.scopeAuthority.sourceManifestSha256,
+    );
+    expect(document.externalDependencies.inventoryFactsSha256).toBe(
+      approved.externalDependencies.inventoryFactsSha256,
+    );
+    expect(document.review).toMatchObject({
+      status: "PENDING_HUMAN_REVIEW",
+      reviewer: null,
+    });
+    await refreshRepositoryReviewFacts(root, { write: true });
+    expect(readFileSync(rights, "utf8")).toBe(refreshed);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
