@@ -1,5 +1,6 @@
 import { OWLManager } from "../apibinding/index.js";
 import { IRI } from "./index.js";
+import { OWL2DLProfile } from "../profiles/index.js";
 import { readLiteralFactoryRows } from "../util/owlapi-reference/comparison-literal-construction.mjs";
 const decode = (text) => Buffer.from(text, "base64").toString("utf8");
 const factory = OWLManager.createOWLOntologyManager({
@@ -8,6 +9,40 @@ const factory = OWLManager.createOWLOntologyManager({
 const normativeFactory =
   OWLManager.createOWLOntologyManager().getOWLDataFactory();
 const { literalRows, languageRows } = readLiteralFactoryRows();
+
+test.each([
+  ["rdf:PlainLiteral", "café@catalog\t\n\r\u{10000}@en", true],
+  ["rdf:PlainLiteral", "catalog\u000B@en", false],
+  ["rdf:PlainLiteral", "catalog\uFFFE@", false],
+  ["xsd:string", "café@catalog\t\n\r\u{10000}", true],
+  ["xsd:string", "catalog\u000B", false],
+  ["xsd:string", "catalog\uFFFE", false],
+])(
+  "checks XML characters in %s literal %j",
+  async (type, lexical, admitted) => {
+    const manager = OWLManager.createOWLOntologyManager();
+    const ontology = manager.createOntology();
+    const data = manager.getOWLDataFactory();
+    const iri =
+      type === "rdf:PlainLiteral"
+        ? "http://www.w3.org/1999/02/22-rdf-syntax-ns#PlainLiteral"
+        : "http://www.w3.org/2001/XMLSchema#string";
+    manager.addAxiom(
+      ontology,
+      data.getOWLAnnotationAssertionAxiom(
+        data.getRDFSLabel(),
+        IRI.create("urn:example:catalog"),
+        data.getOWLLiteral(lexical, data.getOWLDatatype(IRI.create(iri))),
+      ),
+    );
+    const report = await new OWL2DLProfile().checkOntology(ontology);
+    expect(report.isInProfile()).toBe(admitted);
+    if (!admitted)
+      expect(report.getViolations()).toContainEqual(
+        expect.objectContaining({ code: "LITERAL_XML_CHARACTER" }),
+      );
+  },
+);
 
 test("the independent factory observation covers lexical, datatype, language and numeric boundaries", () => {
   expect(literalRows).toHaveLength(8 * 52 + 256);

@@ -20,6 +20,27 @@ const save = async (manager, ontology, format = OWLDocumentFormats.RDF_XML) => {
 };
 
 describe("Java-backed RDF/XML prefix and presentation refinement", () => {
+  it("only binds the reserved XML namespace to the xml prefix", () => {
+    const format = new RDFXMLDocumentFormat();
+    const xmlNamespace = "http://www.w3.org/XML/1998/namespace";
+    format.setDefaultPrefix("urn:default:");
+    format.setPrefix("other:", "urn:other:");
+    const original = format.getPrefixName2PrefixMap();
+    expect(() => format.setDefaultPrefix(xmlNamespace)).toThrow(
+      new TypeError("Reserved XML prefix binding"),
+    );
+    expect(format.getPrefixName2PrefixMap()).toEqual(original);
+    expect(() => format.setPrefix("other:", xmlNamespace)).toThrow(
+      new TypeError("Reserved XML prefix binding"),
+    );
+    expect(format.getPrefixName2PrefixMap()).toEqual(original);
+    format.clear();
+    format.setPrefix("xml:", xmlNamespace);
+    expect(format.getPrefixName2PrefixMap()).toEqual(
+      new Map([["xml:", xmlNamespace]]),
+    );
+  });
+
   it("retains future-IP IRI namespaces admitted by the native parser", () => {
     const format = new RDFXMLDocumentFormat();
     for (const namespace of ["http://[v1.ab]/path", "http://[v7.a]/#"]) {

@@ -67,7 +67,7 @@ const validatePrefix = (name, namespace) => {
     prefix === "xmlns" ||
     namespace === XMLNS_NAMESPACE ||
     (prefix === "xml" && namespace !== XML_NAMESPACE) ||
-    (prefix && namespace === XML_NAMESPACE && prefix !== "xml")
+    (namespace === XML_NAMESPACE && prefix !== "xml")
   )
     throw new TypeError("Reserved XML prefix binding");
   if (

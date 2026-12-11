@@ -1,4 +1,5 @@
 import { isXmlName, isNcName, isXmlNmToken } from "../parsing/xml/xmlNames.js";
+import { isXmlCharacterCodePoint } from "../parsing/xml/xmlDiagnostics.js";
 import { languageTagKind } from "../parsing/languageTag.js";
 import { ResourceLimitError, XmlParseError } from "../../io/errors.js";
 import { OWLOntologyLoaderConfiguration } from "../../model/owlOntologyLoaderConfiguration.js";
@@ -54,18 +55,8 @@ const result = (valid, rule = "LITERAL_LEXICAL_SPACE") =>
     : Object.freeze({ status: valid ? "valid" : "invalid", rule });
 const unverified = (rule) => Object.freeze({ status: "unverified", rule });
 const xmlCharacters = (value) => {
-  if (!value.isWellFormed()) return false;
   for (const character of value) {
-    const code = character.codePointAt(0);
-    if (
-      code !== 9 &&
-      code !== 10 &&
-      code !== 13 &&
-      !(code >= 0x20 && code <= 0xd7ff) &&
-      !(code >= 0xe000 && code <= 0xfffd) &&
-      !(code >= 0x10000 && code <= 0x10ffff)
-    )
-      return false;
+    if (!isXmlCharacterCodePoint(character.codePointAt(0))) return false;
   }
   return true;
 };
@@ -178,6 +169,7 @@ export const inspectLiteral = (literal, configuration = {}, budget) => {
     );
   if (language) return result(false, "LITERAL_LANGUAGE_DATATYPE");
   if (iri === RDF + "PlainLiteral") {
+    if (!xmlCharacters(lexical)) return result(false, "LITERAL_XML_CHARACTER");
     const separator = lexical.lastIndexOf("@");
     return result(
       separator >= 0 &&
