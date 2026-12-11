@@ -269,6 +269,7 @@ export class XmlEventReader {
       const valueStart = valueEnd - lexical.length;
       raw.push({
         name,
+        nameStart: attributeName.lastIndex - name.length,
         parts,
         value: this.#attributeValue(lexical, text, valueStart),
         valueStart,
@@ -327,7 +328,7 @@ export class XmlEventReader {
     const element = this.#resolve(name, parts, this.#elements, false);
     const attributes = [];
     let expandedNames;
-    for (const { name, parts, value, valueStart, valueEnd } of raw) {
+    for (const { name, nameStart, parts, value, valueStart, valueEnd } of raw) {
       if (name === "xmlns" || parts.prefix === "xmlns") continue;
       const resolved = this.#resolve(name, parts, this.#attributes, true);
       const { prefix, local, uri } = resolved;
@@ -341,6 +342,7 @@ export class XmlEventReader {
       }
       attributes.push({
         name,
+        nameStart,
         prefix,
         local,
         uri,

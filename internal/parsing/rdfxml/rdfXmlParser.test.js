@@ -132,6 +132,183 @@ const values = (quads, predicate) =>
     .filter((quad) => quad.predicate.value === predicate)
     .map((quad) => quad.object.value);
 
+test("maps legacy RDF names and reads empty type references as named terms", async () => {
+  const quads = await parse(
+    RdfXmlParser,
+    document(
+      '<rdf:Description about="a" type=""><ex:p resource="b" type=""/></rdf:Description>',
+    ),
+  );
+  const facts = quads.map(({ subject, predicate, object, graph }) => [
+    subject.value,
+    predicate.value,
+    object.termType,
+    object.value,
+    graph.termType,
+  ]);
+  expect(new Set(facts.map((fact) => fact.join(" ")))).toEqual(
+    new Set([
+      "http://example.org/a http://example.org/p NamedNode http://example.org/b DefaultGraph",
+      `http://example.org/a ${RDF}type NamedNode http://example.org/doc DefaultGraph`,
+      `http://example.org/b ${RDF}type NamedNode http://example.org/doc DefaultGraph`,
+    ]),
+  );
+});
+
+test.each([
+  'rdf:about="" rdf:nodeID="name"',
+  'rdf:nodeID="name" rdf:about=""',
+  'about="a" rdf:about="b"',
+  'rdf:about="b" about="a"',
+  'rdf:resource="a"',
+])("rejects illegal or conflicting node attributes %s", async (attributes) => {
+  const text = document(`<rdf:Description ${attributes}/>`);
+  await expect(parse(RdfXmlParser, text)).rejects.toThrow();
+});
+
+test.each([
+  '<ex:p rdf:resource="" rdf:parseType="Resource"/>',
+  '<ex:p rdf:parseType="Resource" rdf:resource=""/>',
+  '<ex:p rdf:resource="b" rdf:datatype="urn:text"/>',
+  '<ex:p rdf:datatype="urn:text" rdf:nodeID="node"/>',
+  '<ex:p rdf:datatype="urn:text"><rdf:Description/></ex:p>',
+  '<ex:p rdf:resource="b"><rdf:Description/></ex:p>',
+  '<ex:p rdf:nodeID="node"><rdf:Description/></ex:p>',
+  "<ex:p><rdf:Description/><rdf:Description/></ex:p>",
+  "<ex:p>words<rdf:Description/></ex:p>",
+  "<ex:p><rdf:Description/>words</ex:p>",
+  '<ex:p rdf:about="a">text</ex:p>',
+  '<ex:p rdf:parseType="Resource">words</ex:p>',
+  '<ex:p rdf:parseType="Collection">\u00A0</ex:p>',
+])("rejects incompatible RDF property production %s", async (property) => {
+  const text = document(
+    `<rdf:Description rdf:about="a">${property}</rdf:Description>`,
+  );
+  await expect(parse(RdfXmlParser, text)).rejects.toThrow();
+});
+
+test.each([
+  'rdf:nodeID="book" ex:label="Catalog"',
+  'ex:label="Catalog" rdf:nodeID="book"',
+])(
+  "allows object properties with a node identifier in either attribute order",
+  async (attributes) => {
+    const text = document(
+      `<rdf:Description rdf:about="a"><ex:p ${attributes}/></rdf:Description>`,
+    );
+    const [link, label] = await parse(RdfXmlParser, text);
+    expect(link).toMatchObject({
+      predicate: { value: "http://example.org/p" },
+      object: { termType: "BlankNode" },
+    });
+    expect(label.subject.equals(link.object)).toBe(true);
+    expect(label).toMatchObject({
+      predicate: { value: "http://example.org/label" },
+      object: { termType: "Literal", value: "Catalog" },
+    });
+  },
+);
+
+test("reifies the outer statement for an identified empty collection", async () => {
+  const text = document(
+    '<rdf:Description rdf:about="a"><ex:items rdf:ID="record" rdf:parseType="Collection"/></rdf:Description>',
+  );
+  const quads = await parse(RdfXmlParser, text);
+  expect(
+    quads.map(({ subject, predicate, object }) => [
+      subject.value,
+      predicate.value,
+      object.value,
+    ]),
+  ).toEqual([
+    ["http://example.org/a", "http://example.org/items", RDF + "nil"],
+    ["http://example.org/doc#record", RDF + "type", RDF + "Statement"],
+    ["http://example.org/doc#record", RDF + "subject", "http://example.org/a"],
+    [
+      "http://example.org/doc#record",
+      RDF + "predicate",
+      "http://example.org/items",
+    ],
+    ["http://example.org/doc#record", RDF + "object", RDF + "nil"],
+  ]);
+});
+
+test("resolves the RDF 1.2 reifier and uses a default-graph inner triple", async () => {
+  const graph = rdfDataFactory.namedNode("urn:catalog:graph");
+  const text = document(
+    '<rdf:Description rdf:about="a"><ex:p rdf:annotation="note" rdf:version="1.2">Label</ex:p></rdf:Description>',
+  );
+  const quads = await parse(RdfXmlParser, text, { defaultGraph: graph });
+  expect(quads).toHaveLength(2);
+  expect(quads[0].graph).toBe(graph);
+  expect(quads[1]).toMatchObject({
+    subject: { value: "http://example.org/note" },
+    predicate: { value: RDF + "reifies" },
+    graph,
+    object: { termType: "Quad", graph: { termType: "DefaultGraph" } },
+  });
+});
+
+test.each([
+  'rdf:annotationNodeID="bad name" rdf:version="1.2"',
+  'rdf:annotation="note" rdf:annotationNodeID="record" rdf:version="1.2"',
+])("refuses invalid RDF 1.2 reifier syntax %s", async (attributes) => {
+  const text = document(
+    `<rdf:Description rdf:about="a"><ex:p ${attributes}>Text</ex:p></rdf:Description>`,
+  );
+  await expect(parse(RdfXmlParser, text)).rejects.toThrow();
+});
+
+test.each([
+  'rdf:version="1.2-basic" its:dir="rtl"',
+  'its:dir="rtl" rdf:version="1.2-basic"',
+])(
+  "applies RDF/XML direction before reading attributes regardless of order",
+  async (controls) => {
+    const text = document(
+      '<rdf:Description xmlns:its="http://www.w3.org/2005/11/its" rdf:about="a" xml:lang="ar" ' +
+        controls +
+        ' ex:name="عنوان"><ex:p>دليل</ex:p><ex:q its:dir="">صفة</ex:q></rdf:Description>',
+    );
+    const quads = await parse(RdfXmlParser, text);
+    expect(
+      quads.map(({ object }) => [
+        object.value,
+        object.language,
+        object.direction,
+      ]),
+    ).toEqual([
+      ["عنوان", "ar", "rtl"],
+      ["دليل", "ar", "rtl"],
+      ["صفة", "ar", ""],
+    ]);
+    await expect(
+      parse(
+        RdfXmlParser,
+        text.replace('rdf:version="1.2-basic"', 'rdf:version="1.1"'),
+      ),
+    ).rejects.toThrow("its:dir requires RDF/XML version 1.2");
+  },
+);
+
+test("ignores reserved XML-named attributes and refuses misplaced RDF syntax names", async () => {
+  const normalized = document(
+    '<rdf:Description rdf:about="a" XMLCatalog="internal"><ex:p>title</ex:p></rdf:Description>',
+  );
+  const quads = await parse(RdfXmlParser, normalized);
+  expect(quads.map(({ object }) => object.value)).toEqual(["title"]);
+  for (const payload of [
+    '<rdf:datatype rdf:about="a"/>',
+    '<rdf:Description rdf:about="a"><rdf:datatype>title</rdf:datatype></rdf:Description>',
+    '<rdf:Description rdf:about="a" rdf:Description="title"/>',
+    '<rdf:Description rdf:about="a"><ex:p rdf:li="title"/></rdf:Description>',
+  ]) {
+    await expect(
+      parse(RdfXmlParser, document(payload), { recoverAttributes: true }),
+    ).rejects.toThrow(/Illegal/u);
+  }
+});
+
 test("interprets an authored node root at its own position and XML depth", async () => {
   const text = [
     '<?xml version="1.0"?>',

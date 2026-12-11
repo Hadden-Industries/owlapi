@@ -2349,6 +2349,9 @@ export class OWLOntologyManager {
 
       const parser = candidate.descriptor.createParser({
         documentLoader: this.#documentLoader,
+        ...(candidate.descriptor === rdfXmlParserDescriptor && {
+          allowCompatibleRecovery: candidate.detection.result === "MATCH",
+        }),
       });
       if (!parser || typeof parser.parse !== "function") {
         throw new TypeError(

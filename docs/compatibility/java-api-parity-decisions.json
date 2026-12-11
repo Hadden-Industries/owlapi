@@ -1587,11 +1587,12 @@
         },
         "normativeExpectation": {
           "behaviorProfileId": "normative-v1",
-          "expectedOutcome": "Retain exact explicit-format selection and normative syntax/error policy.",
+          "expectedOutcome": "Retain exact explicit-format selection and normative syntax/error policy. Explicit compatible mode can skip documented RDF/XML stray attributes when the format is specified or its RDF wrapper matches positively. Indeterminate XML detection uses strict grammar.",
           "contractReference": "docs/compatibility/behavior-profiles.md"
         },
         "postconditions": [
           "Unavailable Java parser formats remain listed omissions, never fabricated successful parsers. Host authorization is not reset by fallback.",
+          "Normative RDF/XML compatible recovery retains the clean graph and reports RDFXML_STRAY_ATTRIBUTE_SKIPPED for each skipped attribute, including when optional warnings are disabled.",
           "The java-owlapi-5.5.1 compatible RDF/XML and Functional Syntax readers publish structural SWRL rules with class-expression predicates, object-property predicates, individual comparison atoms and variable arguments. Unsupported rule members reject the document with UNSUPPORTED_CONSTRUCT. The normative OWL grammar excludes this extension. The current scope is recorded in docs/compatibility/behavior-profiles.md."
         ],
         "compatibilityConsequences": "Structural API omissions are separate from hidden resource/validation restrictions on matched formats.",
@@ -1605,7 +1606,9 @@
         ],
         "testCaseReferences": [
           "model/behaviorParserSelection.test.js",
-          "model/behaviorLoading.test.js"
+          "model/behaviorLoading.test.js",
+          "internal/parsing/rdfxml/rdfXml.test.js",
+          "internal/parsing/rdfxml/rdfXmlParser.test.js"
         ],
         "requirementIds": [
           "REQ-001",

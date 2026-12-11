@@ -50,9 +50,12 @@ const resourceLimit = (message, resource, limit, observed, details = {}) => {
 
 const parsedPrefixes = new WeakMap();
 const documentBases = new WeakMap();
+const documentDiagnostics = new WeakMap();
 export const readRdfXmlSourcePrefixes = (dataset) =>
   new Map(parsedPrefixes.get(dataset) ?? []);
 export const readRdfXmlDocumentBase = (dataset) => documentBases.get(dataset);
+export const readRdfXmlDiagnostics = (dataset) =>
+  documentDiagnostics.get(dataset) ?? [];
 
 class ExecutionController {
   #configuration;
@@ -283,7 +286,11 @@ export class RdfXmlSyntaxAdapter {
   }
 
   /** Read the source identity once before the asynchronous parser is opened. */
-  async parse(source, configuration = {}) {
+  async parse(
+    source,
+    configuration = {},
+    { allowCompatibleRecovery = true } = {},
+  ) {
     const config = normalizeConfiguration(configuration);
     const execution = new ExecutionController(config);
     const streamed = source instanceof StreamDocumentSource;
@@ -310,10 +317,26 @@ export class RdfXmlSyntaxAdapter {
           observed,
         );
     }
-    return this.#parse(source, sourceText, documentIRI, config, execution);
+    const recoverAttributes =
+      allowCompatibleRecovery && config.parsingMode === "compatible";
+    return this.#parse(
+      source,
+      sourceText,
+      documentIRI,
+      config,
+      execution,
+      recoverAttributes,
+    );
   }
 
-  async #parse(source, sourceText, documentIRI, configuration, execution) {
+  async #parse(
+    source,
+    sourceText,
+    documentIRI,
+    configuration,
+    execution,
+    recoverAttributes,
+  ) {
     const implementation = await this.#loadImplementation();
     const Parser = implementation?.RdfXmlParser;
     execution.check();
@@ -330,6 +353,7 @@ export class RdfXmlSyntaxAdapter {
     const foreign = Parser !== Bundled;
     const Stock = foreign ? stockComparisonParser(Parser) : undefined;
     const metadata = { namespaces: new Map() };
+    const diagnostics = [];
     const streamAbort = new AbortController();
     const classifications = [];
     let classificationIndex = 0;
@@ -354,9 +378,16 @@ export class RdfXmlSyntaxAdapter {
       defaultGraph: rdfDataFactory.defaultGraph(),
       parseUnsupportedVersions: false,
       strict: true,
-      trackPosition: sourceText === undefined || configuration.sourceLocations,
+      trackPosition:
+        configuration.sourceLocations || (foreign && sourceText === undefined),
       validateUri: true,
       ...(!foreign && {
+        usesJavaBehavior:
+          OWLOntologyLoaderConfiguration.prototype.getBehaviorProfileId.call(
+            configuration,
+          ) === "java-owlapi-5.5.1",
+        recoverAttributes,
+        onDiagnostic: (diagnostic) => diagnostics.push(diagnostic),
         maxTokenLength: configuration.maxTokenLength,
         xmlOptions: {
           ...xmlProcessingPolicy(configuration),
@@ -774,6 +805,8 @@ export class RdfXmlSyntaxAdapter {
       recordSourceStatementCount(dataset, emittedQuads);
       if (metadata.baseIRI !== undefined)
         documentBases.set(dataset, metadata.baseIRI);
+      if (diagnostics.length)
+        documentDiagnostics.set(dataset, Object.freeze(diagnostics));
       parsedPrefixes.set(
         dataset,
         [...metadata.namespaces].map(([name, namespace]) => [

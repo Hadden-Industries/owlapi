@@ -176,6 +176,251 @@ test.each([false, true])(
   },
 );
 
+const javaRdfXml = { behaviorProfileId: "java-owlapi-5.5.1" };
+const rdfs = "http://www.w3.org/2000/01/rdf-schema#";
+const xsd = "http://www.w3.org/2001/XMLSchema#";
+const catalog = "urn:catalog:";
+const xmlWithCatalog = (body) =>
+  `<rdf:RDF xmlns:rdf="${rdf}" xmlns:rdfs="${rdfs}" xmlns:ex="${catalog}">${body}</rdf:RDF>`;
+const catalogBook = (properties, attributes = "") =>
+  `<rdf:Description rdf:about="${catalog}Book" ${attributes}>${properties}</rdf:Description>`;
+async function* javaRdfXmlGraphs(text) {
+  for (const source of [
+    new StringDocumentSource(text, { documentIRI }),
+    streamSource(text, 7),
+  ])
+    yield [...(await new RdfXmlSyntaxAdapter().parse(source, javaRdfXml))];
+}
+
+test("Java RDF/XML keeps ordinary unqualified node attributes and ignores qualified resource", async () => {
+  const text = xmlWithCatalog(
+    catalogBook(
+      '<rdfs:label lclang="en" xml:lang="fr">Livre</rdfs:label>',
+      'about="edition" owner="Library" rdf:resource="urn:catalog:Other"',
+    ),
+  );
+  for await (const graph of javaRdfXmlGraphs(text)) {
+    expect(graph).toHaveLength(3);
+    for (const [predicate, value, language] of [
+      ["about", "edition", ""],
+      ["owner", "Library", ""],
+      [rdfs + "label", "Livre", "fr"],
+    ]) {
+      expect(
+        graph.find((quad) => quad.predicate.value === predicate),
+      ).toMatchObject({
+        subject: { termType: "NamedNode", value: catalog + "Book" },
+        object: { termType: "Literal", value, language },
+      });
+    }
+  }
+  const manager = OWLManager.createOWLOntologyManager(javaRdfXml);
+  const ontology = await manager.loadOntologyFromOntologyDocument(
+    new StringDocumentSource(text, { documentIRI, format: "rdfxml" }),
+  );
+  expect(
+    [...ontology.getAxioms()].map(({ property }) => property.iri.value).sort(),
+  ).toEqual(["about", rdfs + "label", "owner"].sort());
+});
+
+test.each([
+  [
+    'rdf:resource="urn:catalog:Editor"',
+    'rdf:datatype="http://www.w3.org/2001/XMLSchema#string"',
+  ],
+  [
+    'rdf:datatype="http://www.w3.org/2001/XMLSchema#string"',
+    'rdf:resource="urn:catalog:Editor"',
+  ],
+  [
+    'rdf:nodeID="Editor"',
+    'rdf:datatype="http://www.w3.org/2001/XMLSchema#string"',
+  ],
+  [
+    'rdf:datatype="http://www.w3.org/2001/XMLSchema#string"',
+    'rdf:nodeID="Editor"',
+  ],
+])(
+  "Java RDF/XML preserves the target with datatype and property attributes (%#)",
+  async (first, second) => {
+    const text = xmlWithCatalog(
+      catalogBook(
+        `<ex:editor ${first} ${second} rdf:about="urn:catalog:Ignore"
+       rdf:type="urn:catalog:Role" parseType="Resource" xml:lang="fr"/>`,
+      ),
+    );
+    for await (const graph of javaRdfXmlGraphs(text)) {
+      expect(graph).toHaveLength(4);
+      const edge = graph.find(
+        ({ predicate }) => predicate.value === catalog + "editor",
+      );
+      const target = edge.object;
+      expect(target.termType).toBe(
+        [first, second].some((attr) => attr.startsWith("rdf:nodeID"))
+          ? "BlankNode"
+          : "NamedNode",
+      );
+      for (const [predicate, kind, value] of [
+        [rdf + "type", "NamedNode", catalog + "Role"],
+        [rdf + "datatype", "Literal", xsd + "string"],
+        ["parseType", "Literal", "Resource"],
+      ]) {
+        const property = graph.find(
+          (quad) => quad.predicate.value === predicate,
+        );
+        expect(property.subject.equals(target)).toBe(true);
+        expect(property.object).toMatchObject({ termType: kind, value });
+        if (kind === "Literal") expect(property.object.language).toBe("fr");
+      }
+    }
+  },
+);
+
+test("Java RDF/XML ignores non-controls on literal properties even if named like RDF syntax", async () => {
+  const text = xmlWithCatalog(
+    catalogBook(
+      '<ex:x resource="urn:catalog:Editor" parseType="Literal" rdf:about="urn:catalog:Other">Title</ex:x>' +
+        '<ex:empty rdf:type="urn:catalog:Role" ex:name="ignored"/>',
+    ),
+  );
+  for await (const graph of javaRdfXmlGraphs(text)) {
+    expect(graph).toHaveLength(2);
+    for (const [predicate, value] of [
+      ["x", "Title"],
+      ["empty", ""],
+    ]) {
+      expect(
+        graph.find((quad) => quad.predicate.value === catalog + predicate),
+      ).toMatchObject({
+        object: {
+          termType: "Literal",
+          value,
+          datatype: { value: xsd + "string" },
+        },
+      });
+    }
+  }
+});
+
+test("Java RDF/XML keeps both child labels and only the last resource link", async () => {
+  const text = xmlWithCatalog(
+    catalogBook(`
+    <ex:editor ex:name="ignored">
+      <rdf:Description rdf:about="urn:catalog:First"><rdfs:label>First</rdfs:label></rdf:Description>
+      <rdf:Description rdf:about="urn:catalog:Last"><rdfs:label>Last</rdfs:label></rdf:Description>
+    </ex:editor>`),
+  );
+  for await (const graph of javaRdfXmlGraphs(text)) {
+    expect(graph).toHaveLength(3);
+    expect(
+      graph.filter(({ predicate }) => predicate.value === catalog + "editor"),
+    ).toMatchObject([
+      {
+        subject: { value: catalog + "Book" },
+        object: { termType: "NamedNode", value: catalog + "Last" },
+      },
+    ]);
+    expect(
+      graph
+        .filter(({ predicate }) => predicate.value === rdfs + "label")
+        .map(({ object }) => object.value)
+        .sort(),
+    ).toEqual(["First", "Last"]);
+  }
+});
+
+test.each(["Title", '<rdf:Description rdf:about="urn:catalog:Other"/>'])(
+  "Java RDF/XML rejects content after an explicit resource attribute (%#)",
+  async (content) => {
+    const text = xmlWithCatalog(
+      catalogBook(`<ex:x rdf:resource="urn:catalog:Editor">${content}</ex:x>`),
+    );
+    for (const source of [
+      new StringDocumentSource(text, { documentIRI }),
+      streamSource(text, 7),
+    ]) {
+      await expect(
+        new RdfXmlSyntaxAdapter().parse(source, javaRdfXml),
+      ).rejects.toMatchObject({ code: "OWL_SYNTAX_ERROR" });
+    }
+  },
+);
+
+test.each([
+  ['rdf:parseType="Collection"', "", "NamedNode", rdf + "nil"],
+  ['rdf:resource="urn:catalog:Editor"', "", "NamedNode", catalog + "Editor"],
+  [
+    'rdf:datatype="http://www.w3.org/2001/XMLSchema#integer"',
+    "3",
+    "Literal",
+    "3",
+  ],
+])(
+  "Java RDF/XML reifies the outer statement with lowercase rdf:statement (%#)",
+  async (attributes, value, type, objectValue) => {
+    const text = xmlWithCatalog(
+      catalogBook(`<ex:x rdf:ID="link" ${attributes}>${value}</ex:x>`),
+    );
+    for await (const graph of javaRdfXmlGraphs(text)) {
+      expect(graph).toHaveLength(5);
+      const edge = graph.find(
+        ({ predicate }) => predicate.value === catalog + "x",
+      );
+      expect(edge.object).toMatchObject({ termType: type, value: objectValue });
+      const reified = graph.filter(
+        ({ subject }) => subject.value === documentIRI + "#link",
+      );
+      expect(
+        reified
+          .map(({ predicate, object }) => [predicate.value, object.value])
+          .sort(),
+      ).toEqual(
+        [
+          [rdf + "object", objectValue],
+          [rdf + "predicate", catalog + "x"],
+          [rdf + "subject", catalog + "Book"],
+          [rdf + "type", rdf + "statement"],
+        ].sort(),
+      );
+      expect(
+        reified
+          .find(({ predicate }) => predicate.value === rdf + "object")
+          .object.equals(edge.object),
+      ).toBe(true);
+    }
+  },
+);
+
+test("Java RDF/XML types each nonempty collection cell without changing its links", async () => {
+  const text = xmlWithCatalog(
+    catalogBook(`<ex:x rdf:parseType="Collection">
+    <rdf:Description rdf:about="urn:catalog:First"/><rdf:Description rdf:about="urn:catalog:Last"/>
+  </ex:x>`),
+  );
+  for await (const graph of javaRdfXmlGraphs(text)) {
+    expect(graph).toHaveLength(7);
+    let node = graph.find(
+      ({ predicate }) => predicate.value === catalog + "x",
+    ).object;
+    for (const member of ["First", "Last"]) {
+      expect(node.termType).toBe("BlankNode");
+      const outgoing = graph.filter(({ subject }) => subject.equals(node));
+      expect(
+        outgoing.find(({ predicate }) => predicate.value === rdf + "type")
+          .object.value,
+      ).toBe(rdf + "List");
+      expect(
+        outgoing.find(({ predicate }) => predicate.value === rdf + "first")
+          .object.value,
+      ).toBe(catalog + member);
+      node = outgoing.find(
+        ({ predicate }) => predicate.value === rdf + "rest",
+      ).object;
+    }
+    expect(node).toMatchObject({ termType: "NamedNode", value: rdf + "nil" });
+  }
+});
+
 function streamSource(text, chunkBytes = 1) {
   const bytes = new TextEncoder().encode(text);
   return new StreamDocumentSource(

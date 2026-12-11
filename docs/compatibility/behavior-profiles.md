@@ -55,6 +55,27 @@ One node carrying both citations produces one axiom with both annotations.
 The same distinction applies to annotation assertions in FOVT and the BFO comment imported by OMIT, and survives an RDF/XML round trip.
 [OWL 2 RDF mapping, annotated axioms](https://www.w3.org/TR/owl2-mapping-to-rdf/#Parsing_of_Axioms)
 
+## RDF/XML compatible recovery
+
+For 0.2.0, explicitly select `parsingMode: "compatible"` to recover stray attributes under `normative-v1`.
+Recovery applies when the application selects RDF/XML or detection finds an RDF wrapper.
+A complete or partially sampled XML root may receive a strict RDF/XML attempt when detection has no definitive match.
+This keeps valid wrapper-less typed nodes loadable with strict grammar.
+
+The parser can skip an unqualified attribute on a node or property element after recognizing the legacy RDF spellings `ID`, `about`, `resource`, `parseType` and `type`.
+It can also skip an otherwise disallowed attribute on the `rdf:RDF` wrapper after namespace handling and supported syntax controls.
+The recovered graph equals the graph of the same XML with those attributes removed.
+A stray `lclang` contributes no language or predicate.
+A legal `xml:lang` still applies.
+
+The document context includes a required `RDFXML_STRAY_ATTRIBUTE_SKIPPED` warning for each skip.
+The warning identifies the attribute and its position when locations are enabled.
+It survives `collectWarnings: false`.
+Strict and preserve modes reject these stray attributes.
+Every normative mode rejects malformed XML, colliding RDF attribute aliases, and incompatible node or property productions.
+The Java profile follows its own documented behavior.
+[RDF/XML conformance decision](../adr/0018-rdfxml-production-and-attribute-recovery.md)
+
 ## Structural SWRL rules
 
 In `java-owlapi-5.5.1`, compatible RDF/XML and Functional Syntax recognize `SWRLRule`, `SWRLClassAtom`, `SWRLObjectPropertyAtom`, `SWRLSameIndividualAtom`, `SWRLDifferentIndividualsAtom` and `SWRLVariable`.

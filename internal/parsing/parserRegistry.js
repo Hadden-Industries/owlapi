@@ -247,6 +247,7 @@ export class OWLParserRegistry {
           // example, a dialect-bearing extension) without upgrading ambiguous
           // content to MATCH. Strict descriptors otherwise stay ineligible.
           (contentTypeMatch ||
+            detection.strictProbe === true ||
             detection.selectionPriority !== undefined ||
             !descriptor.supportsCompatibleRecovery));
       return Object.freeze({

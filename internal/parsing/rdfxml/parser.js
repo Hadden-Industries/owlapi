@@ -10,6 +10,7 @@ import {
   RdfXmlSyntaxAdapter,
   readRdfXmlSourcePrefixes,
   readRdfXmlDocumentBase,
+  readRdfXmlDiagnostics,
 } from "./rdfXmlSyntaxAdapter.js";
 
 const defaultTranslatorFactory = (dataFactory) =>
@@ -18,10 +19,12 @@ const defaultTranslatorFactory = (dataFactory) =>
 export class RDFXMLParser {
   #createTranslator;
   #syntaxAdapter;
+  #allowCompatibleRecovery;
 
   constructor({
     createTranslator = defaultTranslatorFactory,
     syntaxAdapter = new RdfXmlSyntaxAdapter(),
+    allowCompatibleRecovery = true,
   } = {}) {
     if (typeof createTranslator !== "function") {
       throw new TypeError("createTranslator must be a function");
@@ -31,6 +34,7 @@ export class RDFXMLParser {
     }
     this.#createTranslator = createTranslator;
     this.#syntaxAdapter = syntaxAdapter;
+    this.#allowCompatibleRecovery = allowCompatibleRecovery;
     registerRdfDocumentPreparation(this, (source, transaction, configuration) =>
       this.#prepare(source, transaction, configuration),
     );
@@ -42,7 +46,11 @@ export class RDFXMLParser {
         "transaction must implement the parser transaction contract",
       );
     }
-    const dataset = await this.#syntaxAdapter.parse(source, configuration);
+    const dataset = await this.#syntaxAdapter.parse(source, configuration, {
+      allowCompatibleRecovery: this.#allowCompatibleRecovery,
+    });
+    for (const diagnostic of readRdfXmlDiagnostics(dataset))
+      transaction.addDiagnostic(diagnostic);
     const translator = this.#createTranslator(transaction.getOWLDataFactory());
     if (!translator || typeof translator.translate !== "function") {
       throw new TypeError("createTranslator must return a translator");

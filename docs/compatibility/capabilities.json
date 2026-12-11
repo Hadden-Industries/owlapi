@@ -221,7 +221,10 @@
       "category": "parser",
       "status": "REQUIRED_V1",
       "progress": "COMPLETE",
-      "phase": 6
+      "phase": 6,
+      "supportsCompatibleRecovery": true,
+      "compatibleRecoveryProfile": "normative-v1",
+      "compatibleRecoveryDiagnostic": "RDFXML_STRAY_ATTRIBUTE_SKIPPED"
     },
     {
       "id": "parser.jsonld",

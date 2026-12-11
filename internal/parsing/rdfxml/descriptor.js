@@ -32,6 +32,7 @@ export const detectRdfXml = (source, configuration = {}) => {
       reason: "The bounded source ends before an XML root can be classified",
       reasonCode: "RDFXML_ROOT_INDETERMINATE",
       result: "INDETERMINATE",
+      strictProbe: true,
     };
   }
   return {
@@ -39,14 +40,16 @@ export const detectRdfXml = (source, configuration = {}) => {
       "RDF/XML permits a typed RDF node element as the document root, so another complete XML root remains a possible match",
     reasonCode: "RDFXML_NODE_ROOT_POSSIBLE",
     result: "INDETERMINATE",
+    strictProbe: true,
   };
 };
 
 export const rdfXmlParserDescriptor = new ParserDescriptor({
-  createParser: () => new RDFXMLParser(),
+  createParser: ({ allowCompatibleRecovery } = {}) =>
+    new RDFXMLParser({ allowCompatibleRecovery }),
   detect: detectRdfXml,
   format: OWLDocumentFormats.RDF_XML,
   id: "rdf-xml",
   priority: 30,
-  supportsCompatibleRecovery: false,
+  supportsCompatibleRecovery: true,
 });

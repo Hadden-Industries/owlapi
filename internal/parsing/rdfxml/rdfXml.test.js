@@ -1,6 +1,7 @@
 import {
   OWLDocumentFormats,
   OWLOntologyLoaderConfiguration,
+  StreamDocumentSource,
   StringDocumentSource,
 } from "../../../index.js";
 import { OWLManager } from "../../../index.js";
@@ -68,17 +69,138 @@ describe("RDF/XML parser descriptor", () => {
     });
   });
 
-  it("publishes immutable RDF/XML metadata without compatible recovery", () => {
+  it("publishes immutable metadata for the narrow RDF/XML compatible recovery", () => {
     expect(rdfXmlParserDescriptor).toMatchObject({
       format: OWLDocumentFormats.RDF_XML,
       id: "rdf-xml",
-      supportsCompatibleRecovery: false,
+      supportsCompatibleRecovery: true,
     });
     expect(Object.isFrozen(rdfXmlParserDescriptor)).toBe(true);
   });
 });
 
 describe("RDF/XML manager integration", () => {
+  it.each(["strict", "compatible", "preserve"])(
+    "admits an unqualified legacy attribute and rejects alias collisions in %s mode",
+    async (parsingMode) => {
+      const authored = '<owl:Ontology rdf:about="urn:test:ontology"';
+      const legacy = '<owl:Ontology about="urn:test:ontology"';
+      const text = ontologyDocument();
+      const load = (input) =>
+        OWLManager.createOWLOntologyManager().loadOntologyFromOntologyDocument(
+          source(input, { format: OWLDocumentFormats.RDF_XML }),
+          { parsingMode },
+        );
+      const ontology = await load(text.replace(authored, legacy));
+      expect(ontology.getOntologyID().ontologyIRI.value).toBe(
+        "urn:test:ontology",
+      );
+      for (const duplicate of [
+        authored + ' about="urn:test:other"',
+        legacy + ' rdf:about="urn:test:other"',
+      ]) {
+        await expect(
+          load(text.replace(authored, duplicate)),
+        ).rejects.toMatchObject({
+          code: "OWL_SYNTAX_ERROR",
+          parserMessage: expect.stringMatching(/Duplicate RDF\/XML attribute/u),
+        });
+      }
+    },
+  );
+
+  it.each([
+    ["wrapper", "<rdf:RDF", ' ex:catalog="ISO 639"'],
+    ["node", "<owl:Ontology", ' owner="Library"'],
+    ["property", "<rdfs:label", ' lclang="en"'],
+  ])(
+    "warns before recovering a stray %s attribute only in explicit compatible mode",
+    async (_role, opening, attribute) => {
+      const clean = ontologyDocument().replace(
+        'xml:lang="en"',
+        'xml:lang="fr"',
+      );
+      const dirty = clean.replace(opening, opening + attribute);
+      const name = attribute.trim().split("=")[0];
+      const adapterInput = (text, format, bytes) => {
+        if (!bytes) return source(text, { format });
+        const encoded = new TextEncoder().encode(text);
+        return new StreamDocumentSource(
+          function* () {
+            for (let start = 0; start < encoded.length; start += 7)
+              yield encoded.subarray(start, start + 7);
+          },
+          { format },
+        );
+      };
+      for (const [format, bytes] of [
+        [undefined, false],
+        [OWLDocumentFormats.RDF_XML, true],
+      ]) {
+        const load = (text, values) =>
+          OWLManager.createOWLOntologyManager().loadOntologyGraphFromOntologyDocument(
+            adapterInput(text, format, bytes),
+            configuration(values),
+          );
+        const expected = await load(clean, { parsingMode: "strict" });
+        const recovered = await load(dirty, {
+          parsingMode: "compatible",
+          sourceLocations: !bytes,
+          collectWarnings: false,
+        });
+        expect([...recovered.ontology.getAnnotations()]).toEqual([
+          ...expected.ontology.getAnnotations(),
+        ]);
+        expect([...recovered.ontology.getAnnotations()][0].value.language).toBe(
+          "fr",
+        );
+        expect(expected.documents[0].context.diagnostics).toEqual([]);
+        expect(recovered.documents[0].context.diagnostics).toEqual([
+          expect.objectContaining({
+            code: "RDFXML_STRAY_ATTRIBUTE_SKIPPED",
+            severity: "warning",
+            attribute: name,
+          }),
+        ]);
+        const [warning] = recovered.documents[0].context.diagnostics;
+        if (bytes) {
+          for (const field of ["offset", "line", "column"])
+            expect(warning).not.toHaveProperty(field);
+        } else {
+          const offset = dirty.indexOf(attribute) + 1;
+          const precedingLines = dirty.slice(0, offset).split(/\r\n|\r|\n/u);
+          expect(warning).toMatchObject({
+            offset,
+            line: precedingLines.length,
+            column: precedingLines.at(-1).length + 1,
+          });
+        }
+        for (const parsingMode of ["strict", "preserve"]) {
+          await expect(load(dirty, { parsingMode })).rejects.toMatchObject({
+            code: "OWL_SYNTAX_ERROR",
+          });
+        }
+      }
+    },
+  );
+
+  it("uses only strict grammar when a typed node is found through indeterminate detection", async () => {
+    const manager = OWLManager.createOWLOntologyManager();
+    const node = `<owl:Class xmlns:owl="${OWL}" xmlns:rdf="${RDF}" rdf:about="urn:test:TypedRoot"`;
+    const clean = await manager.loadOntologyFromOntologyDocument(node + "/>", {
+      parsingMode: "compatible",
+    });
+    expect([...clean.getClassesInSignature()][0].iri.value).toBe(
+      "urn:test:TypedRoot",
+    );
+    await expect(
+      OWLManager.createOWLOntologyManager().loadOntologyFromOntologyDocument(
+        node + ' lclang="en"/>',
+        { parsingMode: "compatible" },
+      ),
+    ).rejects.toMatchObject({ code: "OWL_SYNTAX_ERROR" });
+  });
+
   it("loads RDF/XML through the default manager and shared RDF translator", async () => {
     const manager = OWLManager.createOWLOntologyManager();
     const ontology = await manager.loadOntologyFromOntologyDocument(
