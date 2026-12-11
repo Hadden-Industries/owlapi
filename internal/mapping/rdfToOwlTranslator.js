@@ -209,7 +209,6 @@ const DECIMAL_LEXICAL_PATTERN = /^([+-]?)(?:(\d+)(?:\.(\d*))?|\.(\d+))$/u;
 const FLOATING_LEXICAL_PATTERN =
   /^[+-]?(?:(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)$/u;
 
-let nextAnonymousDocumentScope = 0;
 let nextRoleProofScope = 0n;
 
 const integerValueOfLiteral = (term, preserve = false) => {
@@ -722,6 +721,7 @@ class RdfGraphInterpreter {
   #execution;
   #individualIris = new Set();
   #javaAssertionObjectPropertyIris;
+  #javaLiteralRdfTypeHasDataRole = false;
   #rdfAxiomNodeStatus = new Map();
   #javaPunnedPropertyRoles;
   #defersJavaRdfOntologyId = false;
@@ -2017,6 +2017,7 @@ class RdfGraphInterpreter {
       }
     }
 
+    const hasGenericRdfType = genericProperties?.has(RDF_VOCABULARY.type);
     this.#resolvePropertyCategoryPunning();
     if (genericProperties?.size) {
       const evidence = this.#propertyEvidenceIndex();
@@ -2087,6 +2088,24 @@ class RdfGraphInterpreter {
           this.#dataFactory.getOWLObjectProperty(this.#iri.create(iri)),
         ),
       );
+    }
+    if (
+      includeAxiomAnnotations &&
+      this.#configuration.parsingMode === "compatible" &&
+      this.#rdfReconstructionPolicy.retainsLiteralTypeAsAnnotation
+    ) {
+      // Java dispatches literal type assertions using authored roles, with
+      // annotation declarations taking precedence over a competing data role.
+      // A generic RDF property uses its datatype range, not a later use.
+      const { type } = RDF_VOCABULARY;
+      this.#javaLiteralRdfTypeHasDataRole =
+        !this.#knownRoles.get(OWL_VOCABULARY.AnnotationProperty).has(type) &&
+        (this.#knownRoles.get(OWL_VOCABULARY.DatatypeProperty).has(type) ||
+          (hasGenericRdfType === true &&
+            this.#outgoing(
+              rdfDataFactory.namedNode(type),
+              RDFS_VOCABULARY.range,
+            ).some(({ object }) => this.#isDataRangeTerm(object))));
     }
     this.#declareRdfsClasses();
     this.#declareUntypedProperties();
@@ -2612,6 +2631,7 @@ class RdfGraphInterpreter {
         0,
         literalType
           ? {
+              ontologyAnnotation: true,
               headerProperty: this.#dataFactory.getOWLAnnotationProperty(
                 this.#iri.create(RDF_VOCABULARY.type),
               ),
@@ -2653,11 +2673,7 @@ class RdfGraphInterpreter {
       !this.#rdfReconstructionPolicy.retainsLiteralTypeAsAnnotation
     )
       return undefined;
-    if (
-      this.#dataPropertyIris.has(predicate.value) &&
-      !this.#annotationPropertyIris.has(predicate.value)
-    )
-      return "data";
+    if (this.#javaLiteralRdfTypeHasDataRole) return "data";
     return this.#isRdfAxiomNode(subject) ? "unparsed" : "annotation";
   }
 
@@ -3245,14 +3261,18 @@ class RdfGraphInterpreter {
     }
   }
 
-  async #nodeAnnotations(node, depth) {
+  async #nodeAnnotations(node, depth, options) {
     this.#checkAnnotationDepth(depth);
     const annotations = [];
     for (const currentQuad of this.#outgoing(node)) {
       if (!this.#annotationPropertyIris.has(currentQuad.predicate.value)) {
         continue;
       }
-      const annotation = await this.#annotationFromQuad(currentQuad, depth);
+      const annotation = await this.#annotationFromQuad(
+        currentQuad,
+        depth,
+        options,
+      );
       if (annotation) {
         annotations.push(annotation);
       }
@@ -3260,10 +3280,14 @@ class RdfGraphInterpreter {
     return annotations;
   }
 
-  async #annotationFromQuad(currentQuad, depth, { headerProperty } = {}) {
+  async #annotationFromQuad(
+    currentQuad,
+    depth,
+    { headerProperty, ontologyAnnotation = false } = {},
+  ) {
     this.#checkAnnotationDepth(depth);
     this.#consume(currentQuad);
-    if (!headerProperty && !this.#configuration.loadAnnotationAxioms) {
+    if (!ontologyAnnotation && !this.#configuration.loadAnnotationAxioms) {
       return undefined;
     }
     let nestedNodes = [];
@@ -3278,7 +3302,11 @@ class RdfGraphInterpreter {
     }
     const nested = [];
     for (const node of nestedNodes) {
-      nested.push(...(await this.#nodeAnnotations(node, depth + 1)));
+      nested.push(
+        ...(await this.#nodeAnnotations(node, depth + 1, {
+          ontologyAnnotation,
+        })),
+      );
     }
     return this.#dataFactory.getOWLAnnotation(
       headerProperty ?? this.#annotationProperty(currentQuad.predicate),
@@ -6488,9 +6516,11 @@ const validateDataset = async (dataset, configuration, execution) => {
 
 const newDocumentScope = () => {
   // Neither authored base IRIs nor retrieval addresses identify one parse.
-  const scope = `urn:owlapi-js:rdf-document:${nextAnonymousDocumentScope}`;
-  nextAnonymousDocumentScope += 1;
-  return scope;
+  const words = globalThis.crypto.getRandomValues(new Uint32Array(4));
+  const identifier = Array.from(words, (word) =>
+    word.toString(16).padStart(8, "0"),
+  ).join("");
+  return `urn:owlapi-js:rdf-document:${identifier}`;
 };
 
 export class RdfToOwlTranslator {

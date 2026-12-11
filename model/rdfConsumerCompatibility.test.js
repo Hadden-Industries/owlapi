@@ -1,3 +1,5 @@
+import { Worker } from "node:worker_threads";
+
 import {
   OWLManager,
   OWLDocumentFormats,
@@ -38,6 +40,7 @@ describe("bounded RDF consumer compatibility", () => {
 
   const classIri = "http://www.w3.org/2000/01/rdf-schema#Class";
   const typeIri = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
+  const propertyIri = "http://www.w3.org/1999/02/22-rdf-syntax-ns#Property";
   const literalType = `:root a owl:Ontology . :Volume a "${classIri}" .`;
 
   it("refuses a textual RDF type before publishing the normative ontology", async () => {
@@ -88,6 +91,100 @@ describe("bounded RDF consumer compatibility", () => {
     expect(
       ontology.getAxiomsByType(K.ANNOTATION_ASSERTION_AXIOM),
     ).toHaveProperty("size", 0);
+  });
+
+  it("keeps nested annotations on a Java header literal with annotation axioms disabled", async () => {
+    const manager = OWLManager.createOWLOntologyManager({
+      behaviorProfileId: "java-owlapi-5.5.1",
+    });
+    const ontology = await manager.loadOntologyFromOntologyDocument(
+      source(`:root a owl:Ontology, "catalog" .
+        [] a owl:Annotation; owl:annotatedSource :root;
+          owl:annotatedProperty <${typeIri}>; owl:annotatedTarget "catalog";
+          rdfs:comment "reviewed" .`),
+      { loadAnnotationAxioms: false },
+    );
+    expect([...ontology.getAnnotations()]).toMatchObject([
+      {
+        property: { iri: { value: typeIri } },
+        value: { lexicalForm: "catalog" },
+        annotations: [
+          {
+            property: {
+              iri: { value: "http://www.w3.org/2000/01/rdf-schema#comment" },
+            },
+            value: { lexicalForm: "reviewed" },
+          },
+        ],
+      },
+    ]);
+  });
+
+  it.each([
+    [
+      "annotation, data and object declarations",
+      `<${typeIri}> a owl:AnnotationProperty, owl:DatatypeProperty, owl:ObjectProperty .`,
+    ],
+    [
+      "a range without a property declaration",
+      `<${typeIri}> rdfs:range xsd:string .`,
+    ],
+    [
+      "an unrelated subproperty",
+      `:Label a owl:DatatypeProperty . <${typeIri}> rdfs:subPropertyOf :Label .`,
+    ],
+    [
+      "an unrelated restriction",
+      `:Room a owl:Class; rdfs:subClassOf [a owl:Restriction; owl:onProperty <${typeIri}>; owl:hasValue "reference label"] .`,
+    ],
+  ])(
+    "keeps the Java textual RDF type as an annotation with %s",
+    async (_label, statements) => {
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId: "java-owlapi-5.5.1",
+      });
+      const ontology = await manager.loadOntologyFromOntologyDocument(
+        source(`:root a owl:Ontology . ${statements} :Volume a "catalog" .`),
+      );
+      expect(
+        ontology.getAxiomsByType(K.DATA_PROPERTY_ASSERTION_AXIOM),
+      ).toHaveProperty("size", 0);
+      expect([
+        ...ontology.getAxiomsByType(K.ANNOTATION_ASSERTION_AXIOM),
+      ]).toMatchObject([
+        {
+          subject: { value: "urn:consumer:Volume" },
+          property: { iri: { value: typeIri } },
+          value: { lexicalForm: "catalog" },
+        },
+      ]);
+    },
+  );
+
+  it("assigns an independent anonymous RDF scope on the first load in each worker", async () => {
+    const entry = new URL("../index.js", import.meta.url).href;
+    const script = `
+      import { parentPort } from "node:worker_threads";
+      import { OWLManager, StringDocumentSource } from ${JSON.stringify(entry)};
+      const ontology = await OWLManager.createOWLOntologyManager()
+        .loadOntologyFromOntologyDocument(new StringDocumentSource(
+          '@prefix owl: <http://www.w3.org/2002/07/owl#> . <urn:Reader> a owl:Class . _:reader a <urn:Reader> .',
+          { format: "turtle" },
+        ));
+      const [reader] = ontology.getReferencedAnonymousIndividuals();
+      parentPort.postMessage(reader.documentScope);
+    `;
+    const readScope = () =>
+      new Promise((resolve, reject) => {
+        const worker = new Worker(
+          new URL(`data:text/javascript,${encodeURIComponent(script)}`),
+          { execArgv: [] },
+        );
+        worker.once("message", resolve);
+        worker.once("error", reject);
+      });
+    const [first, second] = await Promise.all([readScope(), readScope()]);
+    expect(first).not.toBe(second);
   });
 
   it.each([
@@ -195,8 +292,8 @@ describe("bounded RDF consumer compatibility", () => {
       { iri: { value: "urn:consumer:Volume" } },
     ],
     [
-      "data role inferred from a range",
-      `<${typeIri}> a <http://www.w3.org/1999/02/22-rdf-syntax-ns#Property>;
+      "generic RDF property with a datatype range",
+      `<${typeIri}> a <${propertyIri}>;
         rdfs:range xsd:string .`,
       ':Volume a "catalog" .',
       { iri: { value: "urn:consumer:Volume" } },
