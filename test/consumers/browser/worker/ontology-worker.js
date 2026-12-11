@@ -6,8 +6,14 @@ globalThis.addEventListener(
     try {
       const load = () => import("./exercise-package.js");
       const result = iteratorLimited
-        ? { iteratorHelpers: await withoutIteratorHelpers(load) }
-        : await (await load()).exerciseWorkerPackage();
+        ? {
+            iteratorHelpers: await withoutIteratorHelpers(load),
+            startupMode: "iterator-limited",
+          }
+        : {
+            ...(await (await load()).exerciseWorkerPackage()),
+            startupMode: "native",
+          };
       globalThis.postMessage({ ok: true, result });
     } catch (error) {
       globalThis.postMessage({

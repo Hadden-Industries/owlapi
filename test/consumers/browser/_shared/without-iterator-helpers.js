@@ -25,14 +25,15 @@ export async function withoutIteratorHelpers(load) {
     new Map().values(),
     (function* () {})(),
   ];
+  const prototype = Object.getPrototypeOf(Object.getPrototypeOf(iterators[0]));
   const hasHelpers = () =>
     "Iterator" in globalThis ||
+    Object.hasOwn(prototype, "constructor") ||
     iterators.some((iterator) => methods.some((method) => method in iterator));
   const capability = hasHelpers() ? "emulated" : "native-absent";
   const iterator = Object.getOwnPropertyDescriptor(globalThis, "Iterator");
-  const prototype = Object.getPrototypeOf(Object.getPrototypeOf(iterators[0]));
   const descriptors = new Map(
-    methods.map((method) => [
+    ["constructor", ...methods].map((method) => [
       method,
       Object.getOwnPropertyDescriptor(prototype, method),
     ]),

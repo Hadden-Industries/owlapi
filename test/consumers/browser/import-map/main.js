@@ -6,8 +6,14 @@ import {
 try {
   const load = () => import("./exercise-package.js");
   globalThis.__OWLAPI_RESULT = isIteratorLimitedProbe()
-    ? { iteratorHelpers: await withoutIteratorHelpers(load) }
-    : await (await load()).exerciseImportMapPackage();
+    ? {
+        iteratorHelpers: await withoutIteratorHelpers(load),
+        startupMode: "iterator-limited",
+      }
+    : {
+        ...(await (await load()).exerciseImportMapPackage()),
+        startupMode: "native",
+      };
   globalThis.document.body.dataset.state = "passed";
 } catch (error) {
   globalThis.__OWLAPI_ERROR = {

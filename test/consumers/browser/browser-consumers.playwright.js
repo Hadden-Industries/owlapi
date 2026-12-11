@@ -56,7 +56,11 @@ const readConsumer = async (page, mode, iteratorLimited) => {
   expect(
     requests.every((url) => new URL(url).origin === new URL(BASE_URL).origin),
   ).toBe(true);
-  return page.evaluate(() => globalThis.__OWLAPI_RESULT);
+  const result = await page.evaluate(() => globalThis.__OWLAPI_RESULT);
+  expect(result.startupMode).toBe(
+    iteratorLimited ? "iterator-limited" : "native",
+  );
+  return result;
 };
 
 const runConsumer = async (page, mode) => {

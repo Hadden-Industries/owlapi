@@ -8,10 +8,14 @@ try {
   if (isIteratorLimitedProbe()) {
     globalThis.__OWLAPI_RESULT = {
       iteratorHelpers: await withoutIteratorHelpers(load),
+      startupMode: "iterator-limited",
     };
   } else {
     const consumer = await load();
-    globalThis.__OWLAPI_RESULT = await consumer.exerciseInstalledPackage();
+    globalThis.__OWLAPI_RESULT = {
+      ...(await consumer.exerciseInstalledPackage()),
+      startupMode: "native",
+    };
     globalThis.__OWLAPI_XML_LITERAL_CONTROLS =
       consumer.exerciseXmlLiteralControls;
   }
