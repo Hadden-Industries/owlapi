@@ -4,6 +4,40 @@ import { CompactRdfGraph, isCompactRdfGraph } from "./compactRdfGraph.js";
 import { createRdfReadView } from "../mapping/rdfReadView.js";
 import { selectOntologyGraph } from "./graphPolicy.js";
 
+test("replays the last existential test without moving the first row or changing graph identity", () => {
+  const graph = new CompactRdfGraph();
+  const named = data.namedNode("urn:catalog");
+  const s = data.blankNode("restriction");
+  const owl = "http://www.w3.org/2002/07/owl#";
+  const some = data.namedNode(owl + "someValuesFrom"),
+    on = data.namedNode(owl + "onProperty");
+  const filler = data.namedNode("urn:type");
+  const property = data.namedNode(
+    "http://www.w3.org/1999/02/22-rdf-syntax-ns#type",
+  );
+  const test = data.quad(s, some, filler, named),
+    link = data.quad(s, on, property, named);
+  graph.add(test).add(link);
+  for (let i = 0; i < 32; i++) graph.add(test);
+  graph.add(data.quad(s, some, filler));
+  graph.seal();
+  expect(graph.size).toBe(3);
+  const selected = graph.project(named),
+    merged = graph.project();
+  graph.release();
+  for (const view of [selected, merged, merged.project(data.defaultGraph())]) {
+    const read = createRdfReadView(view, { check() {} }, false, new Set());
+    const selection = { predicates: [some.value, on.value], typeValues: [] };
+    expect(view.size).toBe(2);
+    expect(view.createRowMarks()).toHaveLength(2);
+    expect(read.sourceOrdinalOf(data.quad(s, some, filler))).toBe(0);
+    expect(
+      [...read.sourceQuads(selection)].map((q) => q.predicate.value),
+    ).toEqual([on.value, some.value]);
+    expect([...view.match(s, some)]).toHaveLength(1);
+  }
+});
+
 test("keeps the first source ordinal for merged triples without changing provider order", () => {
   const graph = new CompactRdfGraph();
   const named = data.namedNode("urn:graph");

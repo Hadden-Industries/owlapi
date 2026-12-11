@@ -363,7 +363,7 @@ export function createRdfReadView(
       },
       rowOf: (quad) => dataset.rowOf(quad),
       sourceOrdinalOf: (quad) => dataset.sourceOrdinalAt(dataset.rowOf(quad)),
-      // The Java streaming rules need first-occurrence order. Retain only
+      // The Java streaming rules need authored evidence order. Retain only
       // selected row IDs during sorting, decoding each statement on demand.
       *sourceQuads({ predicates, typeValues }) {
         const rows = [];
@@ -373,7 +373,7 @@ export function createRdfReadView(
         }
         rows.sort((a, b) => {
           checkRow();
-          return dataset.sourceOrdinalAt(a) - dataset.sourceOrdinalAt(b);
+          return dataset.evidenceOrdinalAt(a) - dataset.evidenceOrdinalAt(b);
         });
         for (const row of rows) yield dataset.statementAt(row);
       },

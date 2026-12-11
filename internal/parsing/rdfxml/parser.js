@@ -97,12 +97,18 @@ export class RDFXMLParser {
       sourceComplete: prepared.sourceComplete,
       sourceRoles: prepared.sourceRoles,
       discoverSourceRoles: prepared.discoverSourceRoles,
-      reconstruct: async (declarations, completedTransaction, sourceRoles) =>
+      reconstruct: async (
+        declarations,
+        completedTransaction,
+        sourceRoles,
+        javaImportedDatatypes,
+      ) =>
         this.#populateTransaction(
           await reconstruct(
             declarations,
             sourceRoles,
             acceptsOntologyBuild(completedTransaction),
+            javaImportedDatatypes,
           ),
           completedTransaction,
           prefixes,

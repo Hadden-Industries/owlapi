@@ -1002,6 +1002,34 @@ export class OWLOntologyManager {
         ) ?? this.#managedOntologyIndex.getOntologyByDocumentIRI(importIRI));
   }
 
+  // An import contributes declaration evidence at its own source position.
+  // Traverse already loaded members once, even through diamonds or cycles,
+  // without allowing a cycle back to the root to reveal a later import.
+  #javaDatatypeImports(root) {
+    const direct = readOntologySnapshot(root).authoredImportDeclarations;
+    if (!direct.length) return undefined;
+    const targets = new Map(
+      direct.map(({ iri }) => [iri.value, this.#resolveJavaImport(iri)]),
+    );
+    const visited = new Set([root]);
+    const resolve = (iri) => this.#resolveJavaImport(iri);
+    return function* (iri) {
+      const pending = [targets.get(iri)];
+      while (pending.length) {
+        const member = pending.pop();
+        if (!member || visited.has(member)) continue;
+        visited.add(member);
+        for (const { entity } of member.getAxiomsByType(
+          OWLObjectKind.DECLARATION_AXIOM,
+        ))
+          if (entity.kind === OWLObjectKind.DATATYPE) yield entity.iri.value;
+        for (const declaration of readOntologySnapshot(member)
+          .authoredImportDeclarations)
+          pending.push(resolve(declaration.iri));
+      }
+    };
+  }
+
   async loadOntologyFromOntologyDocument(source, configuration) {
     const result = await this.loadOntologyGraphFromOntologyDocument(
       source,
@@ -1809,7 +1837,12 @@ export class OWLOntologyManager {
           publication,
           committed.builtinParser,
         );
-        await committed.prepared.reconstruct(declarations, reconstructed);
+        await committed.prepared.reconstruct(
+          declarations,
+          reconstructed,
+          undefined,
+          this.#javaDatatypeImports(committed.ontology),
+        );
         committed.prepared = undefined;
         committed.context = reconstructed.commit(
           committed.context.format,
