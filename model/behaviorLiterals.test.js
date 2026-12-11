@@ -54,7 +54,7 @@ test("the independent factory observation covers lexical, datatype, language and
 test.each(["café", "catalog\u000B", "catalog\uFFFE"])(
   "checks the same XML character repertoire in both Functional literal spellings for %j",
   async (value) => {
-    const controls = [];
+    const admitted = value === "café";
     for (const literal of [
       `"${value}"@en`,
       `"${value}@en"^^<http://www.w3.org/1999/02/22-rdf-syntax-ns#PlainLiteral>`,
@@ -62,21 +62,18 @@ test.each(["café", "catalog\u000B", "catalog\uFFFE"])(
       const manager = OWLManager.createOWLOntologyManager();
       const ontology = await manager.loadOntologyFromOntologyDocument(
         new StringDocumentSource(
-          `Ontology(AnnotationAssertion(<urn:label> <urn:book> ${literal}))`,
+          `Ontology(AnnotationAssertion(<http://www.w3.org/2000/01/rdf-schema#label> <urn:book> ${literal}))`,
           {
             format: OWLDocumentFormats.FUNCTIONAL,
           },
         ),
       );
       const report = await new OWL2DLProfile().checkOntology(ontology);
-      controls.push(
-        report
-          .getViolations()
-          .filter((issue) => issue.code === "LITERAL_XML_CHARACTER").length,
+      expect(report.isInProfile()).toBe(admitted);
+      expect(report.getViolations().map(({ code }) => code)).toEqual(
+        admitted ? [] : ["LITERAL_XML_CHARACTER"],
       );
     }
-    const expected = value === "café" ? 0 : 1;
-    expect(controls).toEqual([expected, expected]);
   },
 );
 
