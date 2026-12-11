@@ -62,6 +62,8 @@ export class Literal {
       other.termType === this.termType &&
       other.value === this.value &&
       (other.language ?? "") === (this.language ?? "") &&
+      this.datatype?.termType === "NamedNode" &&
+      typeof this.datatype.value === "string" &&
       other.datatype?.termType === "NamedNode" &&
       other.datatype.value === this.datatype.value &&
       (other.direction ?? "") === (this.direction ?? "")
@@ -118,13 +120,15 @@ Quad.prototype.value = "";
 // A local quad can contain terms from another factory. Compare their RDF
 // coordinates here so a foreign equals() cannot dereference a missing field.
 function sameComponent(term, other) {
+  // Only the enclosing quad can be an unbranded legacy value.
+  if (!term?.termType || term.termType !== other?.termType) return false;
   switch (term.termType) {
     case "Literal":
       return Literal.prototype.equals.call(term, other);
     case "Quad":
       return Quad.prototype.equals.call(term, other);
     default:
-      return other?.termType === term.termType && other.value === term.value;
+      return other.value === term.value;
   }
 }
 
@@ -187,6 +191,16 @@ function fromTerm(factory, original) {
           typeof original.datatype.value !== "string")
       )
         throw new TypeError("Expected a literal datatype IRI");
+      if (
+        original.language &&
+        original.datatype !== undefined &&
+        original.datatype.value !==
+          (original.direction ? dirLangStringDatatype : langStringDatatype)
+            .value
+      )
+        throw new TypeError(
+          "Literal datatype conflicts with its language or direction",
+        );
       return factory.literal(
         original.value,
         original.language

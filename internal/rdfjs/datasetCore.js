@@ -13,51 +13,63 @@
 const endQuad = Symbol("endQuad");
 const isString = (value) => typeof value === "string";
 
-/** Encode a prefix traversal with fixed arity per kind. One JSON pass frames
- * each lexical coordinate once, without re-escaping completed child keys.
- * Provider-local identifiers are neither RDF identity nor wildcard markers.
+/** Frame a leaf once, including the complete default-graph value so a
+ * malformed component cannot alias a genuine quoted triple. */
+function leafKey(term) {
+  const kind = term.termType;
+  switch (kind) {
+    case "NamedNode":
+    case "BlankNode":
+    case "Variable":
+    case "DefaultGraph":
+      return JSON.stringify([kind, term.value]);
+    case "Literal":
+      return JSON.stringify([
+        kind,
+        term.value,
+        term.language ?? "",
+        term.direction ?? "",
+        term.datatype?.termType,
+        term.datatype?.value,
+      ]);
+    default:
+      throw new Error(`Unexpected termType: ${kind}`);
+  }
+}
+
+/** Visit the children of each distinct quad object once, in SPOG order.
+ * The first completion of each structural value assigns a local ordinal.
+ * Equal copies therefore produce precisely the same table as shared nodes.
+ * The last record is the root and only integer references occur in parents.
  */
 export function termToId(term) {
   if (typeof term === "string") return term;
   if (!term) return "";
-  // Numeric graph names retain JavaScript property enumeration order.
-  if (
-    term.termType === "NamedNode" &&
-    /^(?:0|[1-9][0-9]{0,9})$/u.test(term.value)
-  )
-    return term.value;
-  const parts = [];
-  const pending = [term];
-  const active = term.termType === "Quad" ? new Set() : undefined;
+  if (term.termType !== "Quad") return leafKey(term);
+  const ordinals = new Map(),
+    objects = new Map();
+  const pending = [term],
+    children = [];
   while (pending.length) {
-    const current = pending.pop();
+    let current = pending.pop(),
+      key;
     if (current === endQuad) {
-      active.delete(pending.pop());
-      continue;
-    }
-    const kind = current.termType;
-    parts.push(kind);
-    switch (kind) {
-      case "NamedNode":
-      case "BlankNode":
-      case "Variable":
-        parts.push(current.value);
-        break;
-      case "DefaultGraph":
-        break;
-      case "Literal":
-        parts.push(
-          current.value,
-          current.language ?? "",
-          current.direction ?? "",
-          current.datatype.value,
-        );
-        break;
-      case "Quad":
-        // A shared child may recur after it completes. Back edges have no
-        // finite RDF identity.
-        if (active.has(current)) throw new TypeError("Cyclic RDF quad");
-        active.add(current);
+      current = pending.pop();
+      const graph = children.pop(),
+        object = children.pop(),
+        predicate = children.pop(),
+        subject = children.pop();
+      // json-identity-contract: ordered-tuple; owner: RDF/JS dataset; reason: The quad tag and four child ordinals in subject, predicate, object, graph order identify one structural term.
+      key = JSON.stringify(["Quad", subject, predicate, object, graph]);
+    } else {
+      const prior = objects.get(current);
+      if (prior === null) throw new TypeError("Cyclic RDF quad");
+      if (prior !== undefined) {
+        children.push(prior);
+        continue;
+      }
+      if (current.termType === "Quad") {
+        objects.set(current, null);
         pending.push(
           current,
           endQuad,
@@ -66,13 +78,25 @@ export function termToId(term) {
           current.predicate,
           current.subject,
         );
-        break;
-      default:
-        throw new Error(`Unexpected termType: ${kind}`);
+        continue;
+      }
+      key = leafKey(current);
     }
+    let id = ordinals.get(key);
+    if (id === undefined) {
+      id = ordinals.size;
+      ordinals.set(key, id);
+    }
+    objects.set(current, id);
+    children.push(id);
   }
-  return JSON.stringify(parts);
+  return "[" + [...ordinals.keys()].join(",") + "]";
 }
+
+// Use the original graph spelling only for enumeration, matching the
+// compact graph's numeric-key ordering and first-seen spelling groups.
+const graphOrderKey = (graph) =>
+  graph?.termType === "BlankNode" ? "_:" + graph.value : (graph?.value ?? "");
 
 /** Whether an index level still holds an entry. */
 function hasEntries(index) {
@@ -95,6 +119,7 @@ export class DatasetCore {
     this._size = 0;
     // Subject, predicate and object indexes per graph key.
     this._graphs = Object.create(null);
+    this._graphOrder = Object.create(null);
     // Entities map to positive numbers, which the indexes use as keys; a dummy
     // entry keeps the first real number nonzero.
     this._id = 0;
@@ -129,6 +154,8 @@ export class DatasetCore {
     const graph = termToId(quad.graph);
     let graphItem = this._graphs[graph];
     if (!graphItem) {
+      const name = graphOrderKey(quad.graph);
+      (this._graphOrder[name] ??= new Set()).add(graph);
       graphItem = this._graphs[graph] = {
         subjects: {},
         predicates: {},
@@ -175,7 +202,13 @@ export class DatasetCore {
     this._removeFromIndex(graphItem.objects, object, subject, predicate);
     if (this._size !== null) this._size--;
     this._deleteQuad(subject, predicate, object, graph);
-    if (!hasEntries(graphItem.subjects)) delete graphs[graph];
+    if (!hasEntries(graphItem.subjects)) {
+      delete graphs[graph];
+      const name = graphOrderKey(quad.graph);
+      const group = this._graphOrder[name];
+      group.delete(graph);
+      if (!group.size) delete this._graphOrder[name];
+    }
     return this;
   }
 
@@ -261,10 +294,11 @@ export class DatasetCore {
     return array;
   }
 
-  // The graph with the given key, or every graph when none is given.
-  _getGraphs(graph) {
-    if (!isString(graph)) return this._graphs;
-    return { [graph]: this._graphs[graph] };
+  // A bound graph uses structural identity. Unbound reads visit every
+  // ranked graph separately, including collisions in the old spelling.
+  *_getGraphs(graph) {
+    if (isString(graph)) yield graph;
+    else for (const group of Object.values(this._graphOrder)) yield* group;
   }
 
   _match(subject, predicate, object, graph) {
@@ -282,8 +316,8 @@ export class DatasetCore {
       (isString(object) && !(objectId = ids[object]))
     )
       return quads;
-    for (const graphId of Object.keys(graphs)) {
-      const content = graphs[graphId];
+    for (const graphId of graphs) {
+      const content = this._graphs[graphId];
       if (!content) continue;
       // Each pattern reads the index whose leading levels it fixes.
       if (subjectId) {

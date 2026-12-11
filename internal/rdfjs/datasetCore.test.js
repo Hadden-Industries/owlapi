@@ -2,7 +2,7 @@ import { describe, expect, test, jest } from "@jest/globals";
 import UpstreamFactory from "@rdfjs/data-model/Factory.js";
 import upstreamFactory from "@rdfjs/dataset";
 import { DataFactory } from "./dataModel.js";
-import { DatasetCore, DatasetFactory } from "./datasetCore.js";
+import { DatasetCore, DatasetFactory, termToId } from "./datasetCore.js";
 
 const XSD = "http://www.w3.org/2001/XMLSchema#";
 const data = new DataFactory();
@@ -130,13 +130,15 @@ describe("DatasetCore", () => {
       const stringify = JSON.stringify;
       let visits = 0,
         frames = 0,
+        references = 0,
         coordinates = 0;
       const observer = jest
         .spyOn(JSON, "stringify")
         .mockImplementation((parts, ...options) => {
-          if (Array.isArray(parts) && parts[0] === "Quad") {
+          if (Array.isArray(parts)) {
             for (const value of parts) {
-              coordinates += value.length;
+              if (Number.isSafeInteger(value)) references++;
+              else coordinates += value.length;
               if (value === text) visits += value.length;
               if (value === "Quad") frames++;
             }
@@ -150,15 +152,51 @@ describe("DatasetCore", () => {
         observer.mockRestore();
       }
       expect({ visits, frames }).toEqual({ visits: text.length, frames: size });
-      // UTF-16 units passed to native framing, including structural tags.
-      const frame = "QuadNamedNodeurn:sNamedNodeurn:pDefaultGraph".length;
+      // The three outer leaves are framed once for direct indexing and
+      // once inside the quoted term. Each parent holds four local IDs.
+      expect(references).toBe(4 * size);
+      const repeated = "NamedNodeurn:sNamedNodeurn:pDefaultGraph".length;
       const leaf =
-        "Literal".length +
+        "LiteralNamedNode".length +
         text.length +
         2 +
         "http://www.w3.org/1999/02/22-rdf-syntax-ns#langString".length;
-      expect(coordinates).toBe(size * frame + leaf);
+      expect(coordinates).toBe(2 * repeated + size * "Quad".length + leaf);
       expect(graph.has(row)).toBe(true);
+    },
+  );
+
+  test.each([8, 12])(
+    "interns shared quoted subtrees by structure at depth %i",
+    (depth) => {
+      const s = named("s"),
+        p = named("p");
+      const leaf = () =>
+        data.quad(s, p, data.literal('line "one"\nline two', "en"));
+      let shared = leaf(),
+        visits = 0;
+      for (let i = 0; i < depth; i++) {
+        const child = shared;
+        shared = data.quad(child, p, child);
+        Object.defineProperty(shared, "subject", {
+          get() {
+            visits++;
+            return child;
+          },
+        });
+      }
+      const key = termToId(shared);
+      expect(visits).toBeLessThanOrEqual(depth);
+      expect(key.length).toBeLessThan(256 + 40 * depth);
+      const expand = (level) =>
+        level ? data.quad(expand(level - 1), p, expand(level - 1)) : leaf();
+      const copied = expand(depth);
+      expect(termToId(copied)).toBe(key);
+      const dataset = new DatasetCore([data.quad(s, p, shared)]);
+      expect(dataset.has(data.quad(s, p, copied))).toBe(true);
+      expect(dataset.has(data.quad(s, p, data.quad(shared, p, leaf())))).toBe(
+        false,
+      );
     },
   );
 

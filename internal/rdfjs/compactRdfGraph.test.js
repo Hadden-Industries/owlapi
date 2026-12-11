@@ -194,12 +194,32 @@ test("nested direction variants retain one row in direct and matched order", () 
   }
 });
 
+test("separates malformed default graph values inside quoted terms", () => {
+  const s = data.namedNode("urn:book"),
+    p = data.namedNode("urn:title");
+  const make = (graph) =>
+    data.quad(s, p, data.quad(s, p, data.literal("title"), graph));
+  const valid = make(data.defaultGraph());
+  const malformed = make({ termType: "DefaultGraph", value: "urn:wrong" });
+  expect(valid.equals(malformed)).toBe(false);
+  for (const dataset of [
+    rdfDatasetFactory.dataset([valid]),
+    new CompactRdfGraph().add(valid).seal(),
+  ]) {
+    expect(dataset.has(malformed)).toBe(false);
+    expect(dataset.match(null, null, malformed.object).size).toBe(0);
+    expect(dataset.has(valid)).toBe(true);
+  }
+});
+
 test("ranks distinct graph terms once and preserves numeric graph ordering", () => {
   const packed = new CompactRdfGraph();
   const graphs = [
     data.defaultGraph(),
+    data.namedNode("urn:interleaved"),
     data.namedNode(""),
     data.blankNode("catalog"),
+    data.namedNode("urn:another"),
     data.namedNode("_:catalog"),
     data.namedNode("12"),
     data.namedNode("2"),
@@ -216,7 +236,7 @@ test("ranks distinct graph terms once and preserves numeric graph ordering", () 
   for (const statement of statements) packed.add(statement);
   packed.seal();
 
-  const order = [5, 4, 0, 1, 2, 3];
+  const order = [7, 6, 0, 2, 1, 3, 5, 4];
   const coordinates = (rows) =>
     [...rows].map(({ subject, graph }) => [
       subject.value,
@@ -225,10 +245,18 @@ test("ranks distinct graph terms once and preserves numeric graph ordering", () 
     ]);
   const expected = coordinates(order.map((index) => statements[index]));
   const indexed = rdfDatasetFactory.dataset(statements);
-  expect(indexed.size).toBe(6);
+  expect(indexed.size).toBe(8);
   expect(coordinates(indexed)).toEqual(expected);
   expect(coordinates(indexed.match())).toEqual(expected);
-  expect(packed.project().size).toBe(6);
+  expect(packed.project().size).toBe(8);
+  for (const graph of [indexed, packed]) {
+    const merged = selectOntologyGraph(graph, {
+      rdfDatasetGraphPolicy: "merge",
+    }).dataset;
+    expect([...merged].map((q) => q.subject.value)).toEqual(
+      order.map((i) => statements[i].subject.value),
+    );
+  }
   expect([...packed.project(data.defaultGraph())]).toEqual([statements[0]]);
   expect(packed.project(data.namedNode("urn:missing")).size).toBe(0);
   expect(coordinates(packed)).toEqual(expected);
@@ -243,6 +271,10 @@ test("ranks distinct graph terms once and preserves numeric graph ordering", () 
       coordinates([statements[index]]),
     );
   }
+  indexed.delete(statements[2]);
+  expect(indexed.size).toBe(7);
+  indexed.add(statements[2]);
+  expect(coordinates(indexed)).toEqual(expected);
 });
 
 test("reuses ordering scratch without leaking ranks between overlapping predicate matches", () => {

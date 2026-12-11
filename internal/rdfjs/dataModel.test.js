@@ -71,6 +71,64 @@ const termSets = (factory) => {
 };
 
 describe("DataFactory", () => {
+  test.each(["rtl", ""])(
+    "refuses a legacy literal with a conflicting language datatype (direction %j)",
+    (direction) => {
+      const factory = new DataFactory();
+      const original = factory.literal("title", { language: "en", direction });
+      const other = factory.literal("title", {
+        language: "en",
+        direction: direction ? "" : "rtl",
+      });
+      const make = (object) => ({
+        subject: factory.namedNode("urn:book"),
+        predicate: factory.namedNode("urn:title"),
+        object,
+        graph: factory.defaultGraph(),
+      });
+      const valid = make(original);
+      expect(factory.fromQuad(valid).equals(valid)).toBe(true);
+      const bad = {
+        ...original,
+        termType: "Literal",
+        datatype: other.datatype,
+      };
+      expect(() => factory.fromTerm(bad)).toThrow(TypeError);
+      expect(() => factory.fromQuad(make(bad))).toThrow(TypeError);
+    },
+  );
+
+  test("compares malformed foreign datatype operands symmetrically", () => {
+    const f = new DataFactory();
+    const value = f.literal("title", "en");
+    const make = (literal) =>
+      f.quad(f.namedNode("urn:book"), f.namedNode("urn:title"), literal);
+    const valid = make(value);
+    for (const datatype of [
+      f.blankNode(value.datatype.value),
+      null,
+      undefined,
+    ]) {
+      const bad = make({ ...value, termType: "Literal", datatype });
+      expect(valid.equals(bad)).toBe(false);
+      expect(bad.equals(valid)).toBe(false);
+    }
+  });
+
+  test("only the top-level quad may use a complete unbranded legacy shape", () => {
+    const f = new DataFactory();
+    const make = (object) =>
+      f.quad(f.namedNode("urn:book"), f.namedNode("urn:title"), object);
+    const inner = make(f.literal("title"));
+    const outer = make(inner);
+    const malformed = make({ ...inner });
+    expect(outer.equals({ ...outer })).toBe(true);
+    expect(f.fromQuad({ ...outer }).equals(outer)).toBe(true);
+    expect(outer.equals(malformed)).toBe(false);
+    expect(malformed.equals(outer)).toBe(false);
+    expect(() => f.fromQuad(malformed)).toThrow(TypeError);
+  });
+
   test("normalizes language, direction and graph across three factories including nested terms", () => {
     const first = new DataFactory(),
       second = new UpstreamFactory(),
