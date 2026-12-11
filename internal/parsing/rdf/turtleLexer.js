@@ -321,14 +321,16 @@ const matchEndAt = (pattern, input, index) => {
 
 /** Validate only the part of a suspended IRI that arrived since the last scan.
  * The cursor is relative to the token because suspension drops its prefix. */
-const invalidIriEnd = (input, start, state) => {
+const invalidIriEnd = (input, start, state, charge) => {
   const pending = (state.iri ??= { checked: 1, remaining: 0, scalar: 0 });
   let offset = start + pending.checked;
+  let safeEnd = charge ? start + state.pendingUnits : input.length;
   while (offset < input.length) {
     if (pending.remaining === 0) {
       offset = matchEndAt(RAW_IRI_SPAN, input, offset);
       if (offset === input.length || input[offset] === ">") break;
       if (input.charCodeAt(offset) !== BACKSLASH) return offset + 1;
+      if (offset > safeEnd) safeEnd = charge(offset);
       const escape = input[offset + 1];
       if (escape === undefined) break;
       if (escape !== "u" && escape !== "U") return offset + 2;
@@ -337,18 +339,27 @@ const invalidIriEnd = (input, start, state) => {
       offset += 2;
     }
     while (pending.remaining && offset < input.length) {
+      // Only a viable prefix counts. An invalid digit itself is a syntax
+      // error, but it cannot hide an overrun in the preceding spelling.
+      if (offset > safeEnd) safeEnd = charge(offset);
       if (!isHexDigit(input.charCodeAt(offset))) return offset + 1;
       pending.scalar =
         pending.scalar * 16 + Number.parseInt(input[offset++], 16);
       pending.remaining--;
+      // Unread hex digits span a complete interval of possible code points.
+      // Stop at the digit that rules out every legal IRI character.
+      const width = 16 ** pending.remaining;
+      const lower = pending.scalar * width;
+      const upper = lower + width - 1;
+      if (
+        lower > 0x10ffff ||
+        (lower >= 0xd800 && upper <= 0xdfff) ||
+        upper <= SPACE
+      )
+        return offset;
     }
     if (pending.remaining) break;
-    const { scalar } = pending;
-    if (
-      scalar > 0x10ffff ||
-      (scalar >= 0xd800 && scalar <= 0xdfff) ||
-      ILLEGAL_IRI_CHARACTERS.test(String.fromCodePoint(scalar))
-    )
+    if (ILLEGAL_IRI_CHARACTERS.test(String.fromCodePoint(pending.scalar)))
       return offset;
   }
   pending.checked = offset - start;
@@ -932,10 +943,10 @@ export class TurtleLexer {
 
   #checkLength(input, start, end, type, state) {
     if ((end - start) * 3 <= this.#maxTokenLength) return;
-    const reuse =
-      start === 0 && state.pendingUnits > 0 && state.pendingUnits <= end;
+    const reuse = state.pendingUnits > 0 && state.pendingUnits <= end - start;
     const bytes = reuse
-      ? state.pendingBytes + utf8Length(input.slice(state.pendingUnits, end))
+      ? state.pendingBytes +
+        utf8Length(input.slice(start + state.pendingUnits, end))
       : utf8Length(input.slice(start, end));
     if (bytes > this.#maxTokenLength) this.#onTokenLengthExceeded(bytes, type);
   }
@@ -1022,18 +1033,23 @@ export class TurtleLexer {
     if (end <= start || input.length - end > 2) return Infinity;
     const units =
       end - start - Number(isHighSurrogate(input.charCodeAt(end - 1)));
-    if (start !== 0 || state.pendingUnits > units)
-      state.pendingUnits = state.pendingBytes = 0;
+    const bytes = this.#chargePrefix(input, start, units, type, state);
+    // At most three UTF-8 bytes arrive per additional UTF-16 code unit. A
+    // suffix reserved for lookahead can join the token on the next chunk.
+    const spare = limit - bytes - (input.length - end) * 3;
+    return remaining + Math.max(1, Math.floor(spare / 3) + 1);
+  }
+
+  /** Count only new source units since the last viable prefix. */
+  #chargePrefix(input, start, units, type, state) {
+    if (state.pendingUnits > units) state.pendingUnits = state.pendingBytes = 0;
     const bytes =
       state.pendingBytes +
       utf8Length(input.slice(start + state.pendingUnits, start + units));
     state.pendingUnits = units;
     state.pendingBytes = bytes;
-    if (bytes > limit) this.#onTokenLengthExceeded(bytes, type);
-    // At most three UTF-8 bytes arrive per additional UTF-16 code unit. A
-    // suffix reserved for lookahead can join the token on the next chunk.
-    const spare = limit - bytes - (input.length - end) * 3;
-    return remaining + Math.max(1, Math.floor(spare / 3) + 1);
+    if (bytes > this.#maxTokenLength) this.#onTokenLengthExceeded(bytes, type);
+    return bytes;
   }
 
   /** Tokens that start with "<": IRIs, "<<(" and "<<". */
@@ -1055,13 +1071,31 @@ export class TurtleLexer {
     // The broad escaped-IRI pattern can include a malformed Unicode escape.
     // A later suffix must not exhaust the budget ahead of that earlier error.
     if (input[position + 1] !== "<") {
-      const invalid = invalidIriEnd(input, position, state);
+      const charge =
+        (input.length - position) * 3 > this.#maxTokenLength
+          ? (end) => {
+              const bytes = this.#chargePrefix(
+                input,
+                position,
+                end - position,
+                iriType,
+                state,
+              );
+              return end + Math.floor((this.#maxTokenLength - bytes) / 3);
+            }
+          : undefined;
+      const invalid = invalidIriEnd(input, position, state, charge);
       if (invalid !== undefined) {
         this.#checkLength(input, position, invalid - 1, iriType, state);
         return { type: null, invalid };
       }
-      if (position + state.iri.checked === input.length)
+      // Only a closing bracket can complete a validated IRI. A trailing
+      // backslash awaits its escape marker just like a partial hex sequence.
+      if (input[position + state.iri.checked] !== ">") {
+        if (finished)
+          this.#checkLength(input, position, input.length, iriType, state);
         return { type: "", value: "", matchLength: 0, match: null };
+      }
     }
     match = this.#matchToken(PATTERNS.iri, input, position, iriType, state);
     if (match) {

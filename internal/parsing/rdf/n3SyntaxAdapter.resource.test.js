@@ -94,6 +94,76 @@ describe("N3SyntaxAdapter security and finite resources", () => {
     expect([...dataset][0].object.value).toBe("urn:booké");
   });
 
+  it.each([
+    ["<b\\U00110000>", 8, "OWL_SYNTAX_ERROR"],
+    ["<book\\uD800>", 9, "OWL_SYNTAX_ERROR"],
+    ["<book\\uDFFF>", 9, "OWL_SYNTAX_ERROR"],
+    ["<book\\u000A>", 10, "OWL_SYNTAX_ERROR"],
+    ["<é\\U00110000>", 7, "RESOURCE_LIMIT_EXCEEDED"],
+    ["<book\\uD800>", 7, "RESOURCE_LIMIT_EXCEEDED"],
+    ["<book\\uD7FF>", 9, "RESOURCE_LIMIT_EXCEEDED"],
+    ["<book\\uE000>", 9, "RESOURCE_LIMIT_EXCEEDED"],
+    ["<b\\U0010FFFF>", 8, "RESOURCE_LIMIT_EXCEEDED"],
+    ["<book\\u0020>", 10, "OWL_SYNTAX_ERROR"],
+    ["<book\\u0021>", 10, "RESOURCE_LIMIT_EXCEEDED"],
+    ["<book\\u00G0>", 9, "OWL_SYNTAX_ERROR"],
+    ["<book\\u00G0>", 8, "RESOURCE_LIMIT_EXCEEDED"],
+  ])(
+    "orders IRI faults in %s at byte limit %i for every split",
+    async (iri, maxTokenLength, code) => {
+      const text = "<urn:s> <urn:p> " + iri + " .";
+      const bytes = new TextEncoder().encode(text);
+      const inputs = [
+        source(text),
+        new StreamDocumentSource(() =>
+          Array.from(bytes, (byte) => Uint8Array.of(byte)),
+        ),
+      ];
+      for (let split = 17; split < bytes.length - 1; split++)
+        inputs.push(
+          new StreamDocumentSource(() => [
+            bytes.subarray(0, split),
+            bytes.subarray(split),
+          ]),
+        );
+      for (const input of inputs)
+        await expect(
+          createTurtleSyntaxAdapter().parse(
+            input,
+            configuration({ maxTokenLength }),
+          ),
+        ).rejects.toMatchObject(
+          code === "OWL_SYNTAX_ERROR"
+            ? { code }
+            : {
+                code,
+                limit: maxTokenLength,
+                resource: "maxTokenLength",
+                tokenType: "IRI",
+              },
+        );
+    },
+  );
+
+  it.each(["<b\\U0011", "<book\\uD8", "<book\\uDF", "<book\\u000"])(
+    "refuses the impossible IRI prefix %s without pulling the remaining digits",
+    async (prefix) => {
+      const encoder = new TextEncoder();
+      const tail = jest.fn(() => encoder.encode("0000> ."));
+      const input = new StreamDocumentSource(function* () {
+        yield encoder.encode("<urn:s> <urn:p> " + prefix);
+        yield tail();
+      });
+      await expect(
+        createTurtleSyntaxAdapter().parse(
+          input,
+          configuration({ maxTokenLength: prefix.length }),
+        ),
+      ).rejects.toMatchObject({ code: "OWL_SYNTAX_ERROR" });
+      expect(tail).not.toHaveBeenCalled();
+    },
+  );
+
   it("reports an earlier raw IRI byte overrun before a later malformed escape", async () => {
     const text = String.raw`<urn:s> <urn:p> <urn:book\uG000> .`;
     const bytes = new TextEncoder().encode(text);

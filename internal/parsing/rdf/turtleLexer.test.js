@@ -65,6 +65,63 @@ const tokenize = (lexer, text, chunkSize) =>
     setTimeout(() => resolve(tokens), 0);
   });
 
+test.each([4, 12])(
+  "does not convert a suffix of %i escaped IRI characters after exceeding the byte budget",
+  async (count) => {
+    for (const [prefix, expected] of [
+      ["<urn:book", 0],
+      ["<urn:🦉", 0],
+      ["<b", 4],
+    ]) {
+      const text = prefix + "\\u00E9".repeat(count) + ">";
+      for (const chunkSize of [0, 1, 7]) {
+        const lexer = new TurtleLexer();
+        lexer.limitTokenLength(8, () => {
+          throw new Error("over budget");
+        });
+        const parse = jest.spyOn(Number, "parseInt");
+        let tokens, digits;
+        try {
+          tokens = await tokenize(lexer, text, chunkSize);
+          digits = parse.mock.calls.filter(([, radix]) => radix === 16).length;
+        } finally {
+          parse.mockRestore();
+        }
+        expect(tokens[0].error).toBe("over budget");
+        expect(digits).toBe(expected);
+      }
+    }
+  },
+);
+
+test("keeps viable prefixes on either side of excluded Unicode ranges", async () => {
+  const text = "<urn:é🦉\\u0021\\uD7FF\\uE000\\U0010FFFF>";
+  for (const size of [0, 1, 7]) {
+    const lexer = new TurtleLexer();
+    lexer.limitTokenLength(new TextEncoder().encode(text).length, () => {
+      throw new Error("over budget");
+    });
+    const tokens = await tokenize(lexer, text, size);
+    expect(tokens[0]).toMatchObject({
+      type: "IRI",
+      value: "urn:é🦉!\uD7FF\uE000\u{10FFFF}",
+    });
+  }
+});
+
+test.each(["<book\\u00", "<b\\u00E9\\", "<b\\u00E9x"])(
+  "keeps a viable overrun before EOF for %s",
+  async (text) => {
+    for (const size of [0, 1, 7]) {
+      const lexer = new TurtleLexer();
+      lexer.limitTokenLength(8, () => {
+        throw new Error("over budget");
+      });
+      expect((await tokenize(lexer, text, size))[0].error).toBe("over budget");
+    }
+  },
+);
+
 test.each([40, 80])(
   "resumes validation of %i split IRI escapes",
   async (count) => {
