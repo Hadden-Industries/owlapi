@@ -5807,6 +5807,31 @@
       "origin": "Project-authored namespace module; no external implementation text added."
     },
     {
+      "id": "INTERNAL-PARSING-RDF-TURTLE-BLANK-LABEL",
+      "path": "internal/parsing/rdf/turtleBlankNodeLabel.js",
+      "phase": 25,
+      "scope": "Share Turtle blank-node label character classes and validation between lexical analysis and storage.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "F_GOVERNED_DERIVED_MATERIAL",
+      "normativePublicSources": [
+        "https://www.w3.org/TR/rdf12-turtle/"
+      ],
+      "compatibilityReferences": [
+        "docs/plans/2026-12-11-post-0.1.0-runtime-and-release-remediation.md",
+        "docs/provenance/third-party-material.json"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "internal/parsing/rdf/turtleLexer.test.js",
+        "internal/storage/turtle/turtleWriter.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "OWLAPI-020-REMEDIATION-2026-12-11",
+      "recordedOn": "2026-12-11",
+      "origin": "Character classes moved from the N3.js 2.13.12 adaptation. Its MIT notice is retained in internal/parsing/rdf/licenses/n3-2.13.12-LICENSE."
+    },
+    {
       "id": "INTERNAL-PARSING-RDF-TURTLE-LEXER",
       "path": "internal/parsing/rdf/turtleLexer.js",
       "phase": 25,

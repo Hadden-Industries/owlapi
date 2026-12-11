@@ -43,6 +43,47 @@ const storageFixture = (manager) => {
   return ontology;
 };
 
+test.each([OWLDocumentFormats.TURTLE, OWLDocumentFormats.OWL_XML])(
+  "refuses case-preserving Java typed language before the $key sink opens",
+  async (format) => {
+    const manager = OWLManager.createOWLOntologyManager({
+      behaviorProfileId: "java-owlapi-5.5.1",
+    });
+    const factory = manager.getOWLDataFactory();
+    const ontology = storageFixture(manager);
+    const datatype = IRI.create(
+      "http://www.w3.org/1999/02/22-rdf-syntax-ns#langString",
+    );
+    const literal = factory.getOWLLiteral("Catalog entry@en-GB", datatype);
+    expect(literal.language).toBe("en-GB");
+    manager.addAxiom(
+      ontology,
+      factory.getOWLAnnotationAssertionAxiom(
+        factory.getRDFSLabel(),
+        IRI.create("urn:catalog:entry"),
+        literal,
+      ),
+    );
+    let sinkOpened = false;
+    let sinkBytes = 0;
+    await expect(
+      manager.saveOntology(
+        ontology,
+        format,
+        new StreamDocumentTarget(async (bytes) => {
+          sinkOpened = true;
+          for await (const chunk of bytes) sinkBytes += chunk.byteLength;
+        }),
+      ),
+    ).rejects.toMatchObject({
+      code: "ONTOLOGY_STORAGE_FAILED",
+      reason: "ONTOLOGY_NOT_REPRESENTABLE",
+    });
+    expect(sinkOpened).toBe(false);
+    expect(sinkBytes).toBe(0);
+  },
+);
+
 describe.each(["normative-v1", "java-owlapi-5.5.1"])(
   "Turtle storer representability in %s",
   (behaviorProfileId) => {

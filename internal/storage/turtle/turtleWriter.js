@@ -11,11 +11,13 @@ import { OWLOntologyStorageError } from "../../../io/errors.js";
 import { parseIriReference } from "../../iriSyntax.js";
 import { SIMPLE_ASCII_IRI } from "../../parsing/iriCharacters.js";
 import { languageTagKind } from "../../parsing/languageTag.js";
-import { isTurtleBlankNodeLabel } from "../../parsing/rdf/turtleLexer.js";
+import { isTurtleBlankNodeLabel } from "../../parsing/rdf/turtleBlankNodeLabel.js";
 import { utf8Length } from "../../utf8Length.js";
 
 const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const RDF_TYPE = RDF + "type";
+const RDF_LANG_STRING = RDF + "langString";
+const RDF_DIR_LANG_STRING = RDF + "dirLangString";
 const XSD = "http://www.w3.org/2001/XMLSchema#";
 const XSD_STRING = `${XSD}string`;
 const XSD_BOOLEAN = `${XSD}boolean`;
@@ -72,17 +74,23 @@ function escapeText(text) {
   return start === 0 ? text : escaped + text.slice(start);
 }
 
-function escapedByteLength(text) {
-  let bytes = utf8Length(text);
-  if (!NEEDS_ESCAPE.test(text)) return bytes;
+function escapedByteLength(text, maximum) {
+  if (maximum === Infinity && !NEEDS_ESCAPE.test(text)) return utf8Length(text);
+  let bytes = 0;
   for (let index = 0; index < text.length; index += 1) {
     const code = text.charCodeAt(index);
-    const replacement = escapedUnit(code, text.charCodeAt(index + 1));
-    if (replacement) {
-      const astral = code > 0x7f;
-      bytes += replacement.length - (astral ? 4 : 1);
-      if (astral) index += 1;
+    if (code < 0x1a) bytes += ESCAPES[code].length;
+    else if (code === 0x22 || code === 0x5c) bytes += 2;
+    else if (code <= 0x7f) bytes += 1;
+    else if (code <= 0x7ff) bytes += 2;
+    else {
+      const low = text.charCodeAt(index + 1);
+      if (code >= 0xd800 && code <= 0xdbff && low >= 0xdc00 && low <= 0xdfff) {
+        bytes += 10;
+        index += 1;
+      } else bytes += 3;
     }
+    if (bytes > maximum) break;
   }
   return bytes;
 }
@@ -113,7 +121,17 @@ function assertNamedIri(term) {
 }
 
 /** Validate a term in the role where the writer will serialize it. */
-export function assertTurtleTerm(term, position = "object") {
+function assertTurtleTerm(term, position = "object", seen) {
+  if (seen?.has(term)) {
+    if (
+      (position === "predicate" && term.termType !== "NamedNode") ||
+      (position === "subject" &&
+        term.termType !== "NamedNode" &&
+        term.termType !== "BlankNode")
+    )
+      refuse("Turtle cannot represent a term of this kind as " + position);
+    return;
+  }
   if (position === "predicate" || term?.termType === "NamedNode") {
     assertNamedIri(term);
   } else if (term instanceof AnonymousNode) {
@@ -125,8 +143,14 @@ export function assertTurtleTerm(term, position = "object") {
     if (typeof term.value !== "string" || !term.value.isWellFormed())
       refuse("Turtle literal text requires valid Unicode scalar values");
     const { language, direction, datatype } = term;
-    assertNamedIri(datatype);
-    if (language && languageTagKind(language) === undefined)
+    assertTurtleTerm(datatype, "predicate", seen);
+    if (
+      language &&
+      (languageTagKind(language) === undefined ||
+        // The OWL load path folds tags, including Java typed literal tags
+        // that the OWL model kept case-sensitive.
+        (seen && language !== language.toLowerCase()))
+    )
       refuse("Turtle cannot represent the literal language tag");
     if (
       direction &&
@@ -134,19 +158,24 @@ export function assertTurtleTerm(term, position = "object") {
     )
       refuse("Turtle requires a recognized direction on a language literal");
     if (
-      language &&
-      datatype.value !== RDF + (direction ? "dirLangString" : "langString")
+      (language &&
+        datatype.value !==
+          (direction ? RDF_DIR_LANG_STRING : RDF_LANG_STRING)) ||
+      (!language &&
+        (datatype.value === RDF_LANG_STRING ||
+          datatype.value === RDF_DIR_LANG_STRING))
     )
       refuse("Turtle language and direction must match the literal datatype");
   } else if (position === "object" && term?.termType === "Quad") {
     if (term.graph?.termType !== "DefaultGraph")
       refuse("Turtle triple terms require a default graph");
-    assertTurtleTerm(term.subject, "subject");
-    assertTurtleTerm(term.predicate, "predicate");
-    assertTurtleTerm(term.object);
+    assertTurtleTerm(term.subject, "subject", seen);
+    assertTurtleTerm(term.predicate, "predicate", seen);
+    assertTurtleTerm(term.object, "object", seen);
   } else {
     refuse(`Turtle cannot represent a term of this kind as ${position}`);
   }
+  seen?.add(term);
 }
 
 function iriOrBlankText(term) {
@@ -216,6 +245,25 @@ function tripleTermText({ subject, predicate, object }) {
 export class TurtleWriter {
   #subject = null;
   #predicate = null;
+  #validatedTerms;
+
+  /** The storage mapper owns these interned terms throughout this save. */
+  static prepareDataset(dataset) {
+    const validated = new WeakSet();
+    for (let id = 1; id < dataset.termCount; id += 1)
+      assertTurtleTerm(dataset.termById(id), "object", validated);
+    return () => {
+      const writer = new TurtleWriter();
+      writer.#validatedTerms = validated;
+      return writer;
+    };
+  }
+
+  #assertTerm(term, position = "object") {
+    // Do not retain direct caller terms, which may be mutable RDF/JS objects.
+    const seen = this.#validatedTerms;
+    assertTurtleTerm(term, position, seen?.has(term) ? seen : undefined);
+  }
 
   /** A new `[]` term, which is a blank node of its own. */
   blank() {
@@ -227,8 +275,8 @@ export class TurtleWriter {
    * end of that statement and a new subject and predicate.
    */
   head(subject, predicate) {
-    assertTurtleTerm(subject, "subject");
-    assertTurtleTerm(predicate, "predicate");
+    this.#assertTerm(subject, "subject");
+    this.#assertTerm(predicate, "predicate");
     const previous = this.#subject;
     if (
       previous !== null &&
@@ -248,7 +296,7 @@ export class TurtleWriter {
 
   /** One triple, grouped with the previous one. */
   statement(subject, predicate, object) {
-    assertTurtleTerm(object);
+    this.#assertTerm(object);
     return this.head(subject, predicate) + objectText(object);
   }
 
@@ -256,14 +304,14 @@ export class TurtleWriter {
    * predicate is written in full, even rdf:type.
    */
   lineHead(subject, predicate) {
-    assertTurtleTerm(subject, "subject");
-    assertTurtleTerm(predicate, "predicate");
+    this.#assertTerm(subject, "subject");
+    this.#assertTerm(predicate, "predicate");
     return `${iriOrBlankText(subject)} ${iriOrBlankText(predicate)} `;
   }
 
   /** One triple on its own line, apart from any grouping. */
   line(subject, predicate, object) {
-    assertTurtleTerm(object);
+    this.#assertTerm(object);
     return `${this.lineHead(subject, predicate)}${objectText(object)} .\n`;
   }
 
@@ -273,13 +321,13 @@ export class TurtleWriter {
   }
 
   /** UTF-8 bytes of the quoted contents without constructing escaped text. */
-  quotedTextByteLength(text) {
-    return escapedByteLength(text);
+  quotedTextByteLength(text, maximum = Infinity) {
+    return escapedByteLength(text, maximum);
   }
 
   /** What follows the closing quote of a quoted literal. */
   literalSuffix(literal) {
-    assertTurtleTerm(literal);
+    this.#assertTerm(literal);
     return quotedSuffix(literal);
   }
 

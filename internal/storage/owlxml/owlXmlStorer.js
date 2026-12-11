@@ -1,5 +1,5 @@
 import { utf8Length } from "../../utf8Length.js";
-import { XSD_NAMESPACE } from "../../rdfjs/vocabulary.js";
+import { RDF_NAMESPACE, XSD_NAMESPACE } from "../../rdfjs/vocabulary.js";
 import { parseIri } from "../../iriSyntax.js";
 import { OWLDocumentFormats } from "../../../formats/index.js";
 import {
@@ -197,11 +197,9 @@ function* owlXmlFragments(
       } else if (value.kind === K.LITERAL) {
         validateStructuralShape(value.datatype);
         validate(value.datatype);
-        if (value.language) {
-          if (languageTagKind(value.language) === undefined)
-            fail("OWL/XML cannot represent the literal language tag");
+        if (value.language)
           opening += attribute("xml:lang", admit(value.language));
-        } else if (
+        else if (
           forceXsdString ||
           value.datatype.iri.value !== XSD_NAMESPACE + "string"
         )
@@ -329,21 +327,46 @@ function* owlXmlFragments(
   yield "\n";
 }
 
-function* checkedFragments(
+function checkedFragments(
   snapshot,
   format,
   writer,
   policy = defaultDocumentStoragePolicy,
 ) {
-  let bytes = 0;
-  for (const text of owlXmlFragments(snapshot, format, writer, policy)) {
-    if (policy.maxOutputBytes !== Infinity) bytes += utf8Length(text);
-    if (bytes > policy.maxOutputBytes)
-      throw new ResourceLimitError("OWL/XML output byte limit exceeded", {
-        resource: "outputBytes",
-        limit: policy.maxOutputBytes,
+  for (const values of [
+    snapshot.directOntologyAnnotations,
+    snapshotAxioms(snapshot),
+  ]) {
+    for (const root of values) {
+      visitStructuralValues(root, (value) => {
+        if (value.kind !== K.LITERAL) return;
+        const datatype = value.datatype?.iri?.value;
+        const language = value.language;
+        if (
+          datatype === RDF_NAMESPACE + "dirLangString" ||
+          (language
+            ? datatype !== RDF_NAMESPACE + "langString" ||
+              languageTagKind(language) === undefined ||
+              language !== language.toLowerCase()
+            : datatype === RDF_NAMESPACE + "langString")
+        )
+          fail("OWL/XML cannot represent the literal language tag");
       });
-    yield text;
+    }
+  }
+  return admitted();
+
+  function* admitted() {
+    let bytes = 0;
+    for (const text of owlXmlFragments(snapshot, format, writer, policy)) {
+      if (policy.maxOutputBytes !== Infinity) bytes += utf8Length(text);
+      if (bytes > policy.maxOutputBytes)
+        throw new ResourceLimitError("OWL/XML output byte limit exceeded", {
+          resource: "outputBytes",
+          limit: policy.maxOutputBytes,
+        });
+      yield text;
+    }
   }
 }
 

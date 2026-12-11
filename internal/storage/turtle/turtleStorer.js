@@ -57,11 +57,9 @@ async function prepareTurtle(
       : undefined,
   });
   // Load the writer on first use, which keeps it out of the initial browser bundle.
-  const { TurtleWriter, assertTurtleTerm } = await import("./turtleWriter.js");
+  const { TurtleWriter } = await import("./turtleWriter.js");
   // Reject an unrepresentable term before exposing even the first fragment.
-  for (let id = 1; id < dataset.termCount; id += 1) {
-    assertTurtleTerm(dataset.termById(id));
-  }
+  const createWriter = TurtleWriter.prepareDataset(dataset);
   if (documentStoragePolicy.supportsScopedSwrl)
     await verifyScopedSwrlRdfStorage(
       [...original.getAxiomsByType(OWLObjectKind.SWRL_RULE)],
@@ -131,7 +129,7 @@ async function prepareTurtle(
     };
     // Each statement is yielded as the writer produces it, so backpressure
     // never retains another document copy.
-    const writer = new TurtleWriter();
+    const writer = createWriter();
     for (const [section, quads] of sections()) {
       if (section && writerContext.banners)
         yield admitted(
@@ -152,7 +150,8 @@ async function prepareTurtle(
             forceXsdString,
           );
           // Reserve the entire statement without materializing escaped text.
-          if (outputLimit !== Infinity) account(parts.byteLength());
+          if (outputLimit !== Infinity)
+            account(parts.byteLength(outputLimit - bytes));
           yield* parts.fragments();
         } else if (lineMode) {
           // The writer owns RDF term escaping. A line ends with its object and

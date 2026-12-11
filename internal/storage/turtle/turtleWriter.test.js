@@ -277,6 +277,27 @@ describe("TurtleWriter", () => {
     );
   });
 
+  test.each(["langString", "dirLangString"])(
+    "refuses an RDF %s datatype without language metadata",
+    (datatype) => {
+      const writer = new TurtleWriter();
+      const literal = data.literal("Catalog", iri(RDF_NAMESPACE + datatype));
+      expect(() => writer.line(subject, predicate, literal)).toThrow(
+        expect.objectContaining({ reason: "ONTOLOGY_NOT_REPRESENTABLE" }),
+      );
+    },
+  );
+
+  test("checks a direct term again when a caller changes it", () => {
+    const writer = new TurtleWriter();
+    const term = iri("urn:catalog:label");
+    expect(writer.line(subject, predicate, term)).toContain(term.value);
+    term.value = "catalog/label";
+    expect(() => writer.line(subject, predicate, term)).toThrow(
+      expect.objectContaining({ reason: "ONTOLOGY_NOT_REPRESENTABLE" }),
+    );
+  });
+
   test("writes the suffix of a quoted literal without its value", () => {
     const candidate = new TurtleWriter();
     for (const term of literals()) {

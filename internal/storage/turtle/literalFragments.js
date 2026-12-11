@@ -46,12 +46,10 @@ export function prepareTurtleLiteral(
   const first = head + '"';
   const last = '"' + suffix + terminator;
   return {
-    byteLength() {
-      return (
-        utf8Length(first) +
-        writer.quotedTextByteLength(object.value) +
-        utf8Length(last)
-      );
+    byteLength(maximum = Infinity) {
+      const fixed = utf8Length(first) + utf8Length(last);
+      if (fixed > maximum) return fixed;
+      return fixed + writer.quotedTextByteLength(object.value, maximum - fixed);
     },
     *fragments() {
       yield first;

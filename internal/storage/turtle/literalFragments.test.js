@@ -115,6 +115,15 @@ test("writes the explicit string datatype when it is forced", () => {
   );
 });
 
+test("counts only through the fragment that crosses a finite byte budget", () => {
+  const writer = new TurtleWriter();
+  const label = '"' + "Café 🦉";
+  expect(writer.quotedTextByteLength(label, 1)).toBe(2);
+  expect(writer.quotedTextByteLength(label)).toBe(
+    new TextEncoder().encode(writer.quotedText(label)).length,
+  );
+});
+
 test("delegates potentially abbreviated numeric lexical forms in their entirety", () => {
   const s = data.namedNode("urn:s"),
     p = data.namedNode("urn:p");

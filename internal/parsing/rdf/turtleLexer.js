@@ -12,6 +12,7 @@
 // A token spanning lines carries endLine, and its end column is on that line.
 
 import { utf8Length } from "../../utf8Length.js";
+import { turtleBlankNodeLabel } from "./turtleBlankNodeLabel.js";
 
 const XSD = "http://www.w3.org/2001/XMLSchema#";
 const XSD_INTEGER = `${XSD}integer`;
@@ -249,20 +250,12 @@ const unescape = (text, replacements) => {
   return result + text.slice(start);
 };
 
-const PN_BASE_CLASS =
-  "A-Z_a-z\\u{C0}-\\u{D6}\\u{D8}-\\u{F6}\\u{F8}-\\u{2FF}\\u{370}-\\u{37D}\\u{37F}-\\u{1FFF}\\u{200C}-\\u{200D}\\u{2070}-\\u{218F}\\u{2C00}-\\u{2FEF}\\u{3001}-\\u{D7FF}\\u{F900}-\\u{FDCF}\\u{FDF0}-\\u{FFFD}\\u{10000}-\\u{EFFFF}";
-// Ranges, with the combining marks first, so no class reads as joined characters.
-const PN_CHARS_CLASS = `\\u{300}-\\u{36F}\\-0-9${PN_BASE_CLASS}\\u{B7}\\u{203F}-\\u{2040}`;
 // Name boundaries that end a blank node label, a number, a boolean or "a".
 const BOUNDARY = `[,;:!\\^\\s#()\\[\\]\\{\\}"'<>]`;
 // The characters that IRIREF excludes: controls, space and <>"{}|^`\.
 const IRI_EXCLUDED = '\\u{0}-\\u{20}<>\\\\"{}|^`';
 
-const BLANK_LABEL = `[0-9${PN_BASE_CLASS}](?:(?:\\.|[${PN_CHARS_CLASS}])*[${PN_CHARS_CLASS}])?`;
-const completeBlankLabel = new RegExp(`^${BLANK_LABEL}(?![\\s\\S])`, "u");
-export const isTurtleBlankNodeLabel = (label) =>
-  typeof label === "string" && completeBlankLabel.test(label);
-const BLANK_TOKEN = `_:(${BLANK_LABEL})`;
+const BLANK_TOKEN = `_:(${turtleBlankNodeLabel})`;
 const NUMBER_TOKEN =
   "[\\-+]?(?:(\\d+\\.\\d*|\\.?\\d+)[eE][\\-+]?\\d+|(?=\\.?\\d)\\d*(?:(\\.)\\d+)?)";
 const boundedToken = (token, finished = false) =>
@@ -291,7 +284,7 @@ const PENDING_IRI = new RegExp(
   `<(?:[^${IRI_EXCLUDED}]|\\\\(?:u[0-9a-fA-F]{0,4}|U[0-9a-fA-F]{0,8})?)*`,
   "uy",
 );
-const PENDING_BLANK = new RegExp(`_:(?:${BLANK_LABEL})?`, "uy");
+const PENDING_BLANK = new RegExp(`_:(?:${turtleBlankNodeLabel})?`, "uy");
 const PENDING_NUMBER = /[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d*)?/y;
 const PENDING_LANGCODE = /@[a-z]+(?:-[a-z0-9]+)*/iuy;
 const PENDING_AT_KEYWORD = /@[a-z]+/iuy;
@@ -867,6 +860,11 @@ export class TurtleLexer {
       type = previousMarker === "^^" ? "typeIRI" : "IRI";
     } else if (first === "_" && input[start + 1] === ":") {
       end = matchEndAt(PENDING_BLANK, input, start);
+      if (end > start + 2) {
+        let lastDot = end;
+        while (input.charCodeAt(lastDot) === DOT) lastDot++;
+        if (lastDot > end) end = lastDot - 1;
+      }
       type = "blank";
     } else if (first === "@" && previousMarker === "literal") {
       end = matchEndAt(PENDING_LANGCODE, input, start);

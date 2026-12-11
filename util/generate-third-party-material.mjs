@@ -701,6 +701,7 @@ const createMaterialFacts = () => [
     evidenceFiles: [
       evidenceFile("internal/parsing/rdf/licenses/n3-2.13.12-LICENSE"),
       evidenceFile("internal/parsing/rdf/turtleBaseIri.js"),
+      evidenceFile("internal/parsing/rdf/turtleBlankNodeLabel.js"),
       evidenceFile("internal/parsing/rdf/turtleLexer.js"),
       evidenceFile("internal/storage/turtle/turtleWriter.js"),
     ],

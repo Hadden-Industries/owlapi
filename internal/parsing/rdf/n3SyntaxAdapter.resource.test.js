@@ -38,6 +38,29 @@ const cases = [
 ];
 
 describe("N3SyntaxAdapter security and finite resources", () => {
+  it("counts pending internal dots in a split blank label", async () => {
+    const encoder = new TextEncoder();
+    const readLabelEnd = jest.fn(() => "entry <urn:p> <urn:o> .");
+    const splitLabel = () =>
+      new StreamDocumentSource(function* () {
+        yield encoder.encode("_:note.....");
+        yield encoder.encode(readLabelEnd());
+      });
+    const adapter = createTurtleSyntaxAdapter({ chunkSize: 1 });
+    await expect(
+      adapter.parse(splitLabel(), configuration({ maxTokenLength: 9 })),
+    ).rejects.toMatchObject({
+      resource: "maxTokenLength",
+      tokenType: "blank",
+    });
+    expect(readLabelEnd).not.toHaveBeenCalled();
+
+    const accepted = await adapter.parse(
+      splitLabel(),
+      configuration({ maxTokenLength: 64 }),
+    );
+    expect(accepted.dataset.size).toBe(1);
+  });
   it("attributes shared resource failures to the selected syntax", async () => {
     const adapter = createNTriplesSyntaxAdapter();
 
