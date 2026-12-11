@@ -7,6 +7,7 @@ import {
   IRI,
   OWLObjectKind as K,
   OWL2DLProfile,
+  OWLOntologyMerger,
 } from "../index.js";
 
 const prefixes = `@prefix : <urn:consumer:> .
@@ -36,6 +37,7 @@ describe("bounded RDF consumer compatibility", () => {
   );
 
   const classIri = "http://www.w3.org/2000/01/rdf-schema#Class";
+  const typeIri = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
   const literalType = `:root a owl:Ontology . :Volume a "${classIri}" .`;
 
   it("refuses a textual RDF type before publishing the normative ontology", async () => {
@@ -68,6 +70,126 @@ describe("bounded RDF consumer compatibility", () => {
       value: { lexicalForm: classIri },
     });
   });
+
+  it("keeps a Java textual RDF type on the selected ontology header", async () => {
+    const manager = OWLManager.createOWLOntologyManager({
+      behaviorProfileId: "java-owlapi-5.5.1",
+    });
+    const ontology = await manager.loadOntologyFromOntologyDocument(
+      source(':root a owl:Ontology, "catalog" .'),
+    );
+
+    expect([...ontology.getAnnotations()]).toMatchObject([
+      {
+        property: { iri: { value: typeIri } },
+        value: { lexicalForm: "catalog" },
+      },
+    ]);
+    expect(
+      ontology.getAxiomsByType(K.ANNOTATION_ASSERTION_AXIOM),
+    ).toHaveProperty("size", 0);
+  });
+
+  it("keeps a Java textual RDF type as a declared data assertion with annotations disabled", async () => {
+    const manager = OWLManager.createOWLOntologyManager({
+      behaviorProfileId: "java-owlapi-5.5.1",
+    });
+    const ontology = await manager.loadOntologyFromOntologyDocument(
+      source(
+        `:root a owl:Ontology . <${typeIri}> a owl:DatatypeProperty . :Volume a "catalog" .`,
+      ),
+      { loadAnnotationAxioms: false },
+    );
+
+    expect([
+      ...ontology.getAxiomsByType(K.DATA_PROPERTY_ASSERTION_AXIOM),
+    ]).toMatchObject([
+      {
+        subject: { iri: { value: "urn:consumer:Volume" } },
+        property: { iri: { value: typeIri } },
+        value: { lexicalForm: "catalog" },
+      },
+    ]);
+    expect(
+      ontology.getAxiomsByType(K.ANNOTATION_ASSERTION_AXIOM),
+    ).toHaveProperty("size", 0);
+  });
+
+  it("keeps a Java textual RDF type on an AllDifferent node in unparsed metadata", async () => {
+    const manager = OWLManager.createOWLOntologyManager({
+      behaviorProfileId: "java-owlapi-5.5.1",
+    });
+    const ontology = await manager.loadOntologyFromOntologyDocument(
+      source(`:root a owl:Ontology .
+        [] a owl:AllDifferent, "catalog"; owl:distinctMembers (:Ann :Jo) .`),
+    );
+
+    expect(
+      ontology.getAxiomsByType(K.DIFFERENT_INDIVIDUALS_AXIOM),
+    ).toHaveProperty("size", 1);
+    expect(
+      ontology.getAxiomsByType(K.ANNOTATION_ASSERTION_AXIOM),
+    ).toHaveProperty("size", 0);
+    const unparsed = manager
+      .getOntologyFormat(ontology)
+      .getOntologyLoaderMetaData()
+      .getUnparsedTriples();
+    expect(unparsed).toEqual([
+      expect.objectContaining({
+        subject: expect.objectContaining({ termType: "BlankNode" }),
+        predicate: expect.objectContaining({ value: typeIri }),
+        object: expect.objectContaining({
+          termType: "Literal",
+          value: "catalog",
+        }),
+      }),
+    ]);
+  });
+
+  it.each(["normative-v1", "java-owlapi-5.5.1"])(
+    "%s keeps anonymous RDF/XML readers in separate documents that share a base",
+    async (behaviorProfileId) => {
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId,
+      });
+      const ontologies = [];
+      for (const edition of ["spring", "autumn"]) {
+        const document = `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+          xmlns:owl="http://www.w3.org/2002/07/owl#" xmlns:ex="urn:consumer:"
+          xml:base="https://library.example/catalog/">
+          <owl:Ontology rdf:about="${edition}"/>
+          <owl:Class rdf:about="urn:consumer:Reader"/>
+          <ex:Reader rdf:nodeID="reader"/>
+          <ex:Reader/>
+        </rdf:RDF>`;
+        const ontology = await manager.loadOntologyFromOntologyDocument(
+          new StringDocumentSource(document, {
+            documentIRI: `https://library.example/retrieval/${edition}.rdf`,
+            format: "rdfxml",
+          }),
+        );
+        expect(ontology.getReferencedAnonymousIndividuals()).toHaveProperty(
+          "size",
+          2,
+        );
+        ontologies.push(ontology);
+      }
+
+      const merged = new OWLOntologyMerger({
+        ontologies: () => new Set(ontologies),
+      }).createMergedOntology(
+        OWLManager.createOWLOntologyManager({ behaviorProfileId }),
+      );
+      expect(merged.getReferencedAnonymousIndividuals()).toHaveProperty(
+        "size",
+        4,
+      );
+      expect(merged.getAxiomsByType(K.CLASS_ASSERTION_AXIOM)).toHaveProperty(
+        "size",
+        4,
+      );
+    },
+  );
 
   it.each(["normative-v1", "java-owlapi-5.5.1"])(
     "%s retains separate RDF/XML people across orders and input types",

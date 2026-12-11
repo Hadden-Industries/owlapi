@@ -757,6 +757,7 @@ class RdfGraphInterpreter {
   ]);
   #ontologyID;
   #selectedGraph;
+  #ontologyHeaderIRI;
   #sourceLocationsByTriple;
   #rdfsRoles = new Map();
   #rdfsClassTerms = new Map();
@@ -779,6 +780,7 @@ class RdfGraphInterpreter {
     declarationEntities = [],
     sourceRoles = [],
     diagnostics,
+    documentIRI,
     documentScope,
     execution,
     ontologyID,
@@ -812,6 +814,7 @@ class RdfGraphInterpreter {
     this.#read = read;
     this.#propertyEvidence = propertyEvidence;
     this.#diagnostics = diagnostics;
+    this.#ontologyHeaderIRI = documentIRI?.value;
     this.#documentScope = documentScope;
     this.#execution = execution;
     this.#selectedGraph = selectedGraph;
@@ -2483,9 +2486,8 @@ class RdfGraphInterpreter {
           { observed: ontologyTypeQuads.length },
         );
       }
-      // `#documentScope` is the document IRI, or a synthetic per-document urn
-      // when the caller supplied none. The synthetic form matches no header, so
-      // an anonymous document falls through to the first declared.
+      // The effective header IRI may be an authored base shared by several
+      // documents. Anonymous individual identity uses the retrieval scope.
       const shortestThenCodePoint = (left, right) => {
         if (left.subject.value.length !== right.subject.value.length) {
           return left.subject.value.length - right.subject.value.length;
@@ -2494,7 +2496,7 @@ class RdfGraphInterpreter {
       };
       const selected =
         ontologyTypeQuads.find(
-          ({ subject }) => subject.value === this.#documentScope,
+          ({ subject }) => subject.value === this.#ontologyHeaderIRI,
         ) || [...ontologyTypeQuads].sort(shortestThenCodePoint)[0];
       if (this.#configuration.collectWarnings) {
         this.#diagnostics.push({
@@ -2613,8 +2615,11 @@ class RdfGraphInterpreter {
         retainsLiteralVersionAsAnnotation &&
         currentQuad.predicate.value === OWL_VOCABULARY.versionIRI &&
         currentQuad.object.termType === "Literal";
+      const literalType =
+        this.#isJavaLiteralRdfType(currentQuad) && !this.#hasDataOnlyRdfType();
       if (
         !literalVersion &&
+        !literalType &&
         !this.#annotationPropertyIris.has(currentQuad.predicate.value)
       ) {
         continue;
@@ -2630,6 +2635,24 @@ class RdfGraphInterpreter {
       const yielded = this.#execution.cooperate();
       if (yielded) await yielded;
     }
+  }
+
+  #isJavaLiteralRdfType({ predicate, object }) {
+    return (
+      predicate.value === RDF_VOCABULARY.type &&
+      object.termType === "Literal" &&
+      this.#configuration.parsingMode === "compatible" &&
+      this.#rdfReconstructionPolicy.retainsLiteralTypeAsAnnotation
+    );
+  }
+
+  #hasDataOnlyRdfType() {
+    const type = RDF_VOCABULARY.type;
+    return (
+      this.#knownRoles.get(OWL_VOCABULARY.DatatypeProperty).has(type) &&
+      !this.#knownRoles.get(OWL_VOCABULARY.ObjectProperty).has(type) &&
+      !this.#knownRoles.get(OWL_VOCABULARY.AnnotationProperty).has(type)
+    );
   }
 
   #javaRdfHeaderImports(ontologyNode, imports) {
@@ -3980,11 +4003,20 @@ class RdfGraphInterpreter {
         OWL_VOCABULARY.sameAs,
         OWL_VOCABULARY.differentFrom,
       ].includes(predicate);
-      const javaLiteralType =
-        predicate === RDF_VOCABULARY.type &&
-        currentQuad.object.termType === "Literal" &&
-        this.#configuration.parsingMode === "compatible" &&
-        this.#rdfReconstructionPolicy.retainsLiteralTypeAsAnnotation;
+      const javaLiteralType = this.#isJavaLiteralRdfType(currentQuad);
+      if (
+        javaLiteralType &&
+        this.#outgoing(currentQuad.subject, RDF_VOCABULARY.type).some(
+          ({ object }) =>
+            object.termType === "NamedNode" &&
+            RDF_AXIOM_NODE_TYPES.has(object.value),
+        )
+      ) {
+        // An unrecognized type on an axiom node remains visible as unparsed RDF.
+        continue;
+      }
+      const javaDataType = javaLiteralType && this.#hasDataOnlyRdfType();
+      const javaTypeAnnotation = javaLiteralType && !javaDataType;
       const javaAnnotationFallback =
         this.#javaAssertionObjectPropertyIris &&
         currentQuad.object.termType !== "Literal" &&
@@ -3999,7 +4031,7 @@ class RdfGraphInterpreter {
             RDF_AXIOM_NODE_TYPES.has(object.value),
         );
       const annotationAssertion =
-        javaLiteralType ||
+        javaTypeAnnotation ||
         (!builtInAssertion &&
           (javaAnnotationFallback ||
             this.#isAnnotationPropertyTerm(
@@ -4073,7 +4105,7 @@ class RdfGraphInterpreter {
         groups = this.#axiomAnnotationGroupsNow(currentQuad);
         if (!Array.isArray(groups)) groups = await groups;
         const property =
-          javaAnnotationFallback || javaLiteralType
+          javaAnnotationFallback || javaTypeAnnotation
             ? this.#dataFactory.getOWLAnnotationProperty(
                 this.#iri.create(predicate),
               )
@@ -4136,6 +4168,7 @@ class RdfGraphInterpreter {
           this.#individual(currentQuad.object),
         );
       } else if (
+        javaDataType ||
         this.#isDataPropertyTerm(currentQuad.predicate, selectedCategory)
       ) {
         axiom = this.#dataFactory.getOWLDataPropertyAssertionAxiom(
@@ -6534,7 +6567,7 @@ export class RdfToOwlTranslator {
       propertyEvidence: { index: undefined },
       diagnostics,
       documentIRI: normalizedDocumentIRI,
-      documentScope: documentScopeFor(normalizedDocumentIRI),
+      documentScope: documentScopeFor(documentIRI),
       // Source base IRIs and blank labels can repeat in different documents.
       // This private scope remains stable across every pass of one preparation.
       roleProofScope: (nextRoleProofScope++).toString(),
