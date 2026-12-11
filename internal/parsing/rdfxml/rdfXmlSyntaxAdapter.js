@@ -3,7 +3,8 @@ import {
   MAX_TIMER_DELAY_MS,
   blankNodeKeys,
 } from "../rdf/streamPrimitives.js";
-import { RDF_NAMESPACE } from "../../rdfjs/vocabulary.js";
+import { RDF_NAMESPACE, XML_NAMESPACE } from "../../rdfjs/vocabulary.js";
+import { resolveIriReference } from "../iriResolution.js";
 import {
   OWLAPIError,
   OWLSyntaxError,
@@ -126,7 +127,7 @@ class ExecutionController {
 }
 
 /** Keep the native quad fast path and normalize terms from an injected provider. */
-function rdfXmlQuadNormalizer(nextLiteral) {
+function rdfXmlQuadNormalizer(nextLiteral, generatedLiterals) {
   const seenTerms = nextLiteral ? new WeakMap() : undefined;
   return (quad) => {
     const object = quad?.object;
@@ -149,7 +150,8 @@ function rdfXmlQuadNormalizer(nextLiteral) {
     if (
       !nextLiteral ||
       object?.termType !== "Literal" ||
-      object.datatype?.value !== RDF_XML_LITERAL
+      object.datatype?.value !== RDF_XML_LITERAL ||
+      (generatedLiterals && !generatedLiterals.has(object))
     )
       return normalized;
     let canonicalValue;
@@ -169,6 +171,95 @@ function rdfXmlQuadNormalizer(nextLiteral) {
           ),
           normalized.graph,
         );
+  };
+}
+
+// The maintained comparison parser exposes these callbacks on its RDF/XML
+// parser. The writable-stream contract alone does not require these hooks.
+function stockComparisonParser(Parser, generatedLiterals) {
+  const prototype = Parser.prototype;
+  if (
+    Parser.RDF !== RDF_NAMESPACE ||
+    ![
+      "onTagResource",
+      "onTagProperty",
+      "valueToUri",
+      "uriToNamedNode",
+      "createLiteral",
+    ].every((name) => typeof prototype[name] === "function")
+  )
+    return undefined;
+
+  const bases = new WeakMap();
+  const scopedAttribute = (tag, uri, local) =>
+    Object.values(tag.attributes).find(
+      (attribute) => attribute.uri === uri && attribute.local === local,
+    );
+  const recordBase = (parser, tag, frame, parent) => {
+    const inherited = parent ? bases.get(parent) : parser.baseIRI;
+    const authored = scopedAttribute(tag, XML_NAMESPACE, "base");
+    const base = authored
+      ? resolveIriReference(authored.value, inherited ?? "")
+      : inherited;
+    bases.set(frame, base);
+    return base;
+  };
+
+  return class extends Parser {
+    #datatype;
+
+    onTagResource(tag, frame, parent, root) {
+      recordBase(this, tag, frame, parent);
+      return super.onTagResource(tag, frame, parent, root);
+    }
+
+    onTagProperty(tag, frame, parent) {
+      const base = recordBase(this, tag, frame, parent);
+      const datatype = scopedAttribute(tag, RDF_NAMESPACE, "datatype");
+      const parseType = scopedAttribute(tag, RDF_NAMESPACE, "parseType");
+      let attributes = tag.attributes;
+      if (
+        parseType &&
+        !["Literal", "Collection", "Resource"].includes(parseType.value)
+      )
+        attributes = {
+          ...attributes,
+          [parseType.name]: { ...parseType, value: "Literal" },
+        };
+      if (datatype) {
+        const iri = resolveIriReference(datatype.value, base ?? "");
+        if (iri !== undefined) {
+          // Use the effective authored base only for this datatype. Other
+          // stock property references still pass through the original resolver.
+          attributes = {
+            ...attributes,
+            [datatype.name]: { ...datatype, value: iri },
+          };
+          this.#datatype = { frame, iri };
+        }
+      }
+      try {
+        return super.onTagProperty({ ...tag, attributes }, frame, parent);
+      } finally {
+        this.#datatype = undefined;
+      }
+    }
+
+    valueToUri(value, frame) {
+      if (this.#datatype?.frame === frame && this.#datatype.iri === value) {
+        // Stock's only earlier call in this property hook is for an rdf:ID
+        // fragment. Resource references are resolved after the attribute loop.
+        this.#datatype = undefined;
+        return this.uriToNamedNode(value);
+      }
+      return super.valueToUri(value, frame);
+    }
+
+    createLiteral(value, frame) {
+      const literal = super.createLiteral(value, frame);
+      if (frame.childrenTagsToString) generatedLiterals.add(literal);
+      return literal;
+    }
   };
 }
 
@@ -327,6 +418,10 @@ export class RdfXmlSyntaxAdapter {
         : (await defaultImplementationLoader()).RdfXmlParser;
     execution.check();
     const foreign = Parser !== Bundled;
+    const generatedLiterals = foreign ? new WeakSet() : undefined;
+    const Stock = foreign
+      ? stockComparisonParser(Parser, generatedLiterals)
+      : undefined;
     const metadata = { namespaces: new Map() };
     const streamAbort = new AbortController();
     const classifications = [];
@@ -342,9 +437,11 @@ export class RdfXmlSyntaxAdapter {
             return value;
           }
         : undefined,
+      Stock && generatedLiterals,
     );
 
-    const parser = new Parser({
+    const Provider = Stock ?? Parser;
+    const parser = new Provider({
       allowDuplicateRdfIds: false,
       baseIRI: documentIRI,
       dataFactory: rdfDataFactory,
@@ -646,6 +743,7 @@ export class RdfXmlSyntaxAdapter {
         metadata,
         foreign,
         noteLiteral: (value) => classifications.push(value),
+        stock: Boolean(Stock),
       });
       for await (const chunk of input) {
         execution.check();

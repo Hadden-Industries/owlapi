@@ -20,6 +20,45 @@ const rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const owl = "http://www.w3.org/2002/07/owl#";
 const documentIRI = "https://retrieval.example.org/pinned.owl";
 
+test("preserves the stock diagnostic column after a relative datatype", async () => {
+  const { RdfXmlParser: Stock } = await import("rdfxml-streaming-parser");
+  const text = `<rdf:RDF xmlns:rdf="${rdf}" xmlns:ex="urn:example:" xml:base="https://example.org/catalog/"><rdf:Description rdf:about="book"><ex:value xml:base="types/" rdf:datatype="kind">Title</ex:value><rdf:Description/></rdf:Description></rdf:RDF>`;
+  const raw = new Stock({ baseIRI: documentIRI, trackPosition: true });
+  const failure = new Promise((resolve) => raw.on("error", resolve));
+  raw.end(text);
+  const { message } = await failure;
+  const column = Number(/column\s+(\d+)/iu.exec(message)?.[1]);
+  expect(column).toBeGreaterThan(1);
+  const adapter = new RdfXmlSyntaxAdapter({
+    loadImplementation: () => ({ RdfXmlParser: Stock }),
+  });
+  await expect(
+    adapter.parse(new StringDocumentSource(text, { documentIRI }), {
+      sourceLocations: true,
+    }),
+  ).rejects.toMatchObject({ column });
+});
+
+test.each([false, true])(
+  "diagnoses a relative xml:base with no inherited base (%s)",
+  async (foreign) => {
+    const source = new StringDocumentSource(
+      `<rdf:RDF xmlns:rdf="${rdf}">\n<rdf:Description xml:base="relative/" rdf:about="item"/>\n</rdf:RDF>`,
+    );
+    const adapter = new RdfXmlSyntaxAdapter(
+      foreign
+        ? { loadImplementation: () => import("rdfxml-streaming-parser") }
+        : undefined,
+    );
+    await expect(
+      adapter.parse(source, { sourceLocations: true }),
+    ).rejects.toMatchObject({
+      line: 2,
+      parserMessage: expect.stringMatching(/(?:missing|invalid) baseIRI/u),
+    });
+  },
+);
+
 function streamSource(text, chunkBytes = 1) {
   const bytes = new TextEncoder().encode(text);
   return new StreamDocumentSource(
@@ -125,7 +164,7 @@ test.each([false, true])(
   <rdf:Description rdf:about="book">
     <ex:explicit xml:base="${rdf.slice(0, -1)}" rdf:datatype="#XMLLiteral">&lt;b /&gt;</ex:explicit>
     <ex:markup rdf:parseType="Literal"><b xmlns="urn:example:markup">Title</b></ex:markup>
-    <ex:other rdf:datatype="types#Local">Catalog</ex:other>
+    <ex:other xml:base="archive/../types/" rdf:datatype="./nested/../kind#Local">Catalog</ex:other>
   </rdf:Description>
 </rdf:RDF>`;
     const adapter = new RdfXmlSyntaxAdapter(
@@ -162,7 +201,7 @@ test.each([false, true])(
           "https://example.org/catalog/book",
           "urn:example:other",
           "Catalog",
-          "https://example.org/catalog/types#Local",
+          "https://example.org/catalog/types/kind#Local",
         ],
       ]);
     }

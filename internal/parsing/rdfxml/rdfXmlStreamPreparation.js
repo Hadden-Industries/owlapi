@@ -20,6 +20,7 @@ import { XmlGeneralEntityTokens } from "../xml/xmlGeneralEntityTokens.js";
 import { xmlProcessingPolicy } from "../xml/xmlProcessingPolicy.js";
 import { XmlTreeBuilder } from "../xml/xmlTree.js";
 import { canonicalizeRdfXmlLiteral } from "./rdfXmlLiteral.js";
+import { rdfXmlBaseError } from "./rdfXmlBaseError.js";
 
 const literalDatatype = RDF_NAMESPACE + "XMLLiteral";
 const rdfWrapper = '<owlapiRdf:RDF xmlns:owlapiRdf="' + RDF_NAMESPACE + '">';
@@ -46,7 +47,7 @@ const baseAt = (frame, inherited, invalidBase) => {
   const base = attributeNSValue(frame, XML_NAMESPACE, "base");
   if (base === undefined) return inherited;
   const resolved = resolveIriReference(base, inherited);
-  if (resolved === undefined) invalidBase?.(frame, base);
+  if (resolved === undefined) invalidBase?.(frame, base, inherited);
   return resolved;
 };
 
@@ -242,6 +243,7 @@ async function* prepareForeignInput(
   execution,
   metadata,
   noteLiteral,
+  stock,
 ) {
   const bases = [];
   let literal;
@@ -255,9 +257,9 @@ async function* prepareForeignInput(
     output = [];
     return text;
   };
-  const invalidBase = (frame, value) => {
+  const invalidBase = (frame, value, inherited) => {
     const { line, column, offset } = frame;
-    const parserMessage = `Invalid RDF/XML xml:base IRI: '${value}'`;
+    const parserMessage = rdfXmlBaseError(value, inherited);
     throw new OWLSyntaxError(parserMessage, {
       parserMessage,
       ...(configuration.sourceLocations ? { line, column, offset } : {}),
@@ -296,13 +298,13 @@ async function* prepareForeignInput(
           parseType.value !== "Collection" &&
           parseType.value !== "Resource"
         ) {
-          if (parseType.value !== "Literal")
+          if (!stock && parseType.value !== "Literal")
             opening =
               text.slice(0, parseType.valueStart) +
               "Literal" +
               text.slice(parseType.valueEnd);
           literal = { depth, tree: new XmlTreeBuilder() };
-        } else {
+        } else if (!stock) {
           const datatype = frame.attributes.find(
             ({ uri, local }) => uri === RDF_NAMESPACE && local === "datatype",
           );
@@ -400,6 +402,7 @@ export async function* prepareRdfXmlInput({
   metadata,
   foreign,
   noteLiteral,
+  stock,
 }) {
   signal?.throwIfAborted();
   const chunks = rdfInputChunks(
@@ -419,6 +422,7 @@ export async function* prepareRdfXmlInput({
       execution,
       metadata,
       noteLiteral,
+      stock,
     );
   else yield* tokens;
 }

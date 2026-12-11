@@ -5,6 +5,7 @@ import { XML_NAMESPACE, XmlEventReader } from "../xml/xmlEventReader.js";
 import { isNcName } from "../xml/xmlNames.js";
 import { XmlTreeBuilder } from "../xml/xmlTree.js";
 import { canonicalizeRdfXmlLiteral } from "./rdfXmlLiteral.js";
+import { rdfXmlBaseError } from "./rdfXmlBaseError.js";
 
 const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const ITS = "http://www.w3.org/2005/11/its";
@@ -281,7 +282,7 @@ export class RdfXmlParser {
   #resolveIri(value, baseIRI, isBase = false) {
     const iri = resolveIriReference(value, baseIRI);
     if (iri !== undefined) return iri;
-    if (isBase) throw this.#error(`Invalid RDF/XML xml:base IRI: '${value}'`);
+    if (isBase) throw this.#error(rdfXmlBaseError(value, baseIRI));
     const reference = parseIriReference(value);
     if (reference && reference.scheme === undefined) {
       if (baseIRI === "" && value !== "" && !value.startsWith("#"))
