@@ -1005,10 +1005,14 @@ class RdfGraphInterpreter {
   // provisional role back through an import cycle.
   discoveredNamedRoles() {
     const roles = [...this.#rdfsRoles.values()];
-    for (const [fact, role] of this.#discoveredRoleUses) {
+    let evidence;
+    for (const [fact, { conditional, ...role }] of this.#discoveredRoleUses) {
       this.#execution.checkEach();
-      if (!role.evidence || this.#roleProofs.derivedHere(fact))
-        roles.push(role);
+      if (!conditional) roles.push(role);
+      else if (this.#roleProofs.derivedHere(fact)) {
+        evidence ??= this.#roleProofs.evidence();
+        roles.push({ ...role, evidence });
+      }
     }
     return roles;
   }
@@ -1035,17 +1039,18 @@ class RdfGraphInterpreter {
     return this.#roleProofs.independent(fact, excluded) ? [fact] : [];
   }
 
-  #beginRoleRule(rule) {
-    if (!this.#roleRules.begin(rule, this.#roleProofs.uses(rule))) return false;
-    this.#selection = { outputs: new Set() };
+  #beginRoleRule(rule, watch = true) {
+    if (watch && !this.#roleRules.begin(rule, this.#roleProofs.uses(rule)))
+      return false;
+    this.#selection = { outputs: new Set(), watch };
     return true;
   }
 
   #finishRoleRule(rule) {
-    const { inputs, outputs } = this.#selection;
+    const { inputs, outputs, watch } = this.#selection;
     this.#selection = undefined;
     this.#roleProofs.replace(rule, inputs ?? new Set(), outputs);
-    this.#roleRules.finish(rule, this.#roleProofs.uses(rule));
+    if (watch) this.#roleRules.finish(rule, this.#roleProofs.uses(rule));
   }
 
   #recordDiscoveredRole(term, type, premises) {
@@ -1071,7 +1076,7 @@ class RdfGraphInterpreter {
         iri: term.value,
         type,
         origin: "use",
-        ...(this.#selection && { evidence: this.#roleProofs.evidence() }),
+        conditional: Boolean(this.#selection),
       });
     }
     return changed;
@@ -1189,7 +1194,8 @@ class RdfGraphInterpreter {
         RDFS_VOCABULARY.range,
       );
     for (let first = true; ; first = false) {
-      this.#roleProofs.beginPass();
+      this.#roleProofs.beginPass(first);
+      const restrictionGroups = new Map();
       if (resolveConditional) await this.#inferImplicitPropertyCategories();
       const rows = first
         ? this.#read.quads
@@ -1267,20 +1273,49 @@ class RdfGraphInterpreter {
               mark(term, D);
         } else if (p === OWL_VOCABULARY.onProperty) {
           mark(subject, C);
-          for (const quad of this.#outgoing(subject)) {
-            if (quad.predicate.value === OWL_VOCABULARY.hasValue)
-              mark(object, quad.object.termType === "Literal" ? DP : OP);
-            if (quad.predicate.value === OWL_VOCABULARY.hasSelf)
-              mark(object, OP);
-            if (
-              resolveConditional &&
-              [
-                OWL_VOCABULARY.someValuesFrom,
-                OWL_VOCABULARY.allValuesFrom,
-              ].includes(quad.predicate.value)
-            ) {
+          // Index a subject's filler endpoints once per pass. New evidence
+          // schedules another pass; a previous rule on either endpoint must
+          // still be revisited so an unsupported selection can retract.
+          const key = this.#termIndexKey(subject);
+          let group = restrictionGroups.get(key);
+          if (!group) {
+            group = { roles: new Set(), fillers: [], active: [] };
+            restrictionGroups.set(key, group);
+            for (const quad of this.#outgoing(subject)) {
+              this.#execution.checkEach();
+              const predicate = quad.predicate.value;
+              if (predicate === OWL_VOCABULARY.hasValue)
+                group.roles.add(quad.object.termType === "Literal" ? DP : OP);
+              if (predicate === OWL_VOCABULARY.hasSelf) group.roles.add(OP);
+              if (
+                resolveConditional &&
+                (predicate === OWL_VOCABULARY.someValuesFrom ||
+                  predicate === OWL_VOCABULARY.allValuesFrom)
+              ) {
+                group.fillers.push(quad);
+                if (
+                  (quad.object.termType === "NamedNode" &&
+                    quad.object.value.startsWith(XSD_NAMESPACE)) ||
+                  this.#roleProofs.hasSupportOrRule(
+                    this.#fact(quad.object, D),
+                  ) ||
+                  this.#roleProofs.hasSupportOrRule(this.#fact(quad.object, C))
+                )
+                  group.active.push(quad);
+              }
+            }
+          }
+          for (const role of group.roles) mark(object, role);
+          if (group.fillers.length) {
+            const active =
+              object.termType === "BlankNode" ||
+              this.#roleProofs.hasSupportOrRule(this.#fact(object, DP)) ||
+              this.#roleProofs.hasSupportOrRule(this.#fact(object, OP));
+            for (const quad of active ? group.fillers : group.active) {
+              this.#execution.checkEach();
               const rule = `${this.#roleProofScope}|restriction|${termKey(object)}|${quadKey(quad)}`;
-              if (!this.#beginRoleRule(rule)) continue;
+              // The subject index owns wakeups, so no dormant pair is retained.
+              this.#beginRoleRule(rule, false);
               const propertyPremises = [DP, OP].map((type) =>
                 type === OP && object.termType === "BlankNode"
                   ? UNCONDITIONAL_ROLE_SUPPORT
@@ -1371,6 +1406,11 @@ class RdfGraphInterpreter {
         }
       }
       if (!this.#roleProofs.changedAfterPass()) break;
+      if (this.#roleProofs.repeatsSelection(this.#roleRules))
+        throw new OWLSyntaxError(
+          "The RDF property roles require incompatible conditional selections",
+          { reason: "RDF_INCOMPATIBLE_PROPERTY_ROLES" },
+        );
     }
   }
 

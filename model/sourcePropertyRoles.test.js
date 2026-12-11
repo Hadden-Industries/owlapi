@@ -1,4 +1,6 @@
+import { jest } from "@jest/globals";
 import { OWLManager, OWL2DLProfile, StringDocumentSource } from "../index.js";
+import { RoleProofIndex } from "../internal/mapping/roleProofIndex.js";
 
 const prefixes = `@prefix : <urn:roles:> .
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
@@ -12,6 +14,147 @@ const load = (body, mode = "preserve") =>
   );
 const punned =
   ":p a owl:ObjectProperty, owl:DatatypeProperty . :A a owl:Class .";
+
+test.each([false, true])(
+  "reuses explicit datatype evidence in the same scope (range first: %s)",
+  async (rangeFirst) => {
+    const range = ":q a owl:ObjectProperty; rdfs:range :c .";
+    const equivalences =
+      ":a a rdfs:Datatype; owl:equivalentClass :c . :c owl:equivalentClass :a .";
+    const ontology = await load(
+      rangeFirst ? range + equivalences : equivalences + range,
+    );
+    expect(
+      [...ontology.getAxiomsByType("OWLDatatypeDefinitionAxiom")]
+        .map((a) => a.datatype.iri.value)
+        .sort(),
+    ).toEqual(["urn:roles:a", "urn:roles:c"]);
+    expect(ontology.getAxiomsByType("OWLEquivalentClassesAxiom").size).toBe(0);
+  },
+);
+
+test.each([false, true])(
+  "diagnoses competing restriction selections without waiting for a deadline (reverse: %s)",
+  async (reverse) => {
+    const statements = [
+      ":c a rdfs:Datatype . :r a owl:ObjectProperty .",
+      ":q rdfs:domain :c .",
+      ":A rdfs:subClassOf [ a owl:Restriction; owl:onProperty :q; owl:someValuesFrom :c ] .",
+      ":B rdfs:subClassOf [ a owl:Restriction; owl:onProperty :r; owl:someValuesFrom :c ] .",
+    ];
+    if (reverse) statements.reverse();
+    const body = statements.join("\n");
+    await expect(load(body)).rejects.toMatchObject({
+      code: "OWL_SYNTAX_ERROR",
+      reason: "RDF_INCOMPATIBLE_PROPERTY_ROLES",
+    });
+    // An independent declaration breaks the conflict without losing either
+    // restriction. The common filler can legitimately hold both roles.
+    for (const [type, expected] of [
+      ["DatatypeProperty", "OWLDataSomeValuesFrom"],
+      ["ObjectProperty", "OWLObjectSomeValuesFrom"],
+    ]) {
+      const ontology = await load(body + "\n:q a owl:" + type + " .");
+      const restrictions = [...ontology.getAxiomsByType("OWLSubClassOfAxiom")];
+      expect(
+        restrictions.map(({ superClass }) => superClass.kind).sort(),
+      ).toEqual([expected, "OWLObjectSomeValuesFrom"]);
+    }
+  },
+);
+
+test.each([4, 8, 16])(
+  "avoids re-exporting unrelated transfers in a %i-document import ring",
+  async (count) => {
+    const documents = new Map(
+      Array.from({ length: count }, (_, index) => {
+        const iri = "urn:roles:d" + index;
+        return [
+          iri,
+          new StringDocumentSource(
+            `${prefixes}
+      :d${index} a owl:Ontology; owl:imports :d${(index + 1) % count} .
+      :c${index} a owl:Class; owl:equivalentClass :other${index} .
+    `,
+            { documentIRI: iri, format: "turtle" },
+          ),
+        ];
+      }),
+    );
+    const manager = OWLManager.createOWLOntologyManager({
+      documentLoader: {
+        authorize: (iri) => documents.has(iri.value),
+        load: (iri) => documents.get(iri.value),
+      },
+    });
+    const original = RoleProofIndex.prototype.importFact;
+    const seen = new WeakMap();
+    let transfers = 0,
+      imports = 0;
+    const observed = jest
+      .spyOn(RoleProofIndex.prototype, "importFact")
+      .mockImplementation(function (evidence, key) {
+        imports++;
+        let scopes = seen.get(this);
+        if (!scopes) seen.set(this, (scopes = new Set()));
+        // Foreign evidence installs once per interpreter and source scope.
+        if (
+          !scopes.has(evidence.scope) &&
+          this.fact("") !== evidence.scope + "|"
+        ) {
+          scopes.add(evidence.scope);
+          for (const edge of evidence.rules.values())
+            if (edge.transfer) transfers++;
+        }
+        return original.call(this, evidence, key);
+      });
+    try {
+      const root = await manager.loadOntologyFromOntologyDocument(
+        documents.get("urn:roles:d0"),
+        { parsingMode: "preserve" },
+      );
+      const closure = manager.getImportsClosure(root);
+      expect(closure.size).toBe(count);
+      for (const ontology of closure)
+        expect(ontology.getAxiomsByType("OWLEquivalentClassesAxiom").size).toBe(
+          1,
+        );
+      expect(imports).toBeGreaterThanOrEqual(count * (count - 1));
+      expect(imports).toBeLessThanOrEqual(12 * count * count);
+      expect(transfers).toBe(0);
+    } finally {
+      observed.mockRestore();
+    }
+  },
+);
+
+test.each([8, 16, 32])(
+  "keeps dormant restriction scheduling linear at %i properties and fillers",
+  async (count) => {
+    const terms = (name) =>
+      Array.from({ length: count }, (_, i) => ":" + name + i).join(", ");
+    const original = RoleProofIndex.prototype.replace;
+    let scheduled = 0;
+    const observed = jest
+      .spyOn(RoleProofIndex.prototype, "replace")
+      .mockImplementation(function (rule, inputs, outputs) {
+        if (rule.includes("|restriction|")) scheduled++;
+        return original.call(this, rule, inputs, outputs);
+      });
+    try {
+      const ontology = await load(`
+      owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
+      :subject owl:onProperty ${terms("p")}; owl:someValuesFrom ${terms("f")} .
+    `);
+      expect(
+        ontology.getAxiomsByType("OWLObjectPropertyAssertionAxiom").size,
+      ).toBe(2 * count);
+      expect(scheduled).toBe(0);
+    } finally {
+      observed.mockRestore();
+    }
+  },
+);
 
 test.each([":q, :p", ":p, :q"])(
   "distinguishes each property premise of a named restriction (%s)",

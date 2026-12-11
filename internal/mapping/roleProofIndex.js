@@ -80,6 +80,7 @@ export class RoleProofIndex {
   #local;
   #changed = false;
   #revision = 0;
+  #checkpoint;
   #statistics;
 
   constructor(scope, check, notify, statistics) {
@@ -94,23 +95,69 @@ export class RoleProofIndex {
     return this.#prefix + key;
   }
 
-  /** Returned after discovery. Only the local fragment travels, because
-   * the manager supplies every member of the transitive imports closure. */
+  /** Export one document's selections and only the incoming transfers used
+   * by those selections. The manager already supplies the entire closure. */
   evidence() {
-    return this.#local;
+    if (!this.#imports.size) return this.#local;
+    const rules = new Map();
+    const needed = new Set();
+    for (const [rule, edge] of this.#local.rules) {
+      this.#check();
+      if (edge.transfer) continue;
+      rules.set(rule, edge);
+      for (const input of edge.inputs) {
+        this.#check();
+        needed.add(input);
+      }
+    }
+    for (const [rule, edge] of this.#local.rules) {
+      this.#check();
+      if (edge.transfer && needed.has(edge.outputs.values().next().value))
+        rules.set(rule, edge);
+    }
+    return { ...this.#local, rules };
   }
 
-  beginPass() {
+  beginPass(first = false) {
+    if (first) this.#checkpoint = undefined;
     this.#changed = false;
   }
   changedAfterPass() {
+    if (!this.#changed) this.#checkpoint = undefined;
     return this.#changed;
+  }
+
+  /** Detect a repeated nonstationary selection using Brent's doubling
+   * intervals. Anchors only grow and the selected edges determine the
+   * grounded closure. Save just the first old value of each changed edge,
+   * and compare the pending wakeups before reporting an exact cycle. */
+  repeatsSelection(worklist) {
+    if (!this.#revision) return false;
+    const previous = this.#checkpoint;
+    if (previous && previous.anchors === this.#anchors.size) {
+      if (!previous.changes.size && worklist.samePending(previous.pending))
+        return true;
+      if (++previous.age < previous.span) return false;
+    }
+    this.#checkpoint = {
+      anchors: this.#anchors.size,
+      changes: new Map(),
+      pending: worklist.pendingSnapshot(),
+      age: 0,
+      span: previous?.anchors === this.#anchors.size ? previous.span * 2 : 1,
+    };
+    return false;
   }
   uses(rule) {
     return this.#rules.has(rule);
   }
   has(fact) {
     return this.#grounded.has(fact);
+  }
+
+  /** A withdrawn conclusion can still own a selection awaiting re-evaluation. */
+  hasSupportOrRule(fact) {
+    return this.has(fact) || this.#incoming.has(fact);
   }
 
   anchor(fact) {
@@ -123,7 +170,19 @@ export class RoleProofIndex {
   }
 
   importFact(evidence, key) {
-    if (evidence.scope === this.#local.scope) return;
+    if (evidence.scope === this.#local.scope) {
+      if (this.#imports.has(evidence.scope)) return;
+      this.#imports.add(evidence.scope);
+      // Earlier discovery stages seed a new interpreter for this document.
+      // Reinstall their selections under the same local rule IDs, so each
+      // rule can exclude itself and retract. Current imports supply transfers.
+      for (const fact of evidence.anchors) this.anchor(fact);
+      for (const [rule, edge] of evidence.rules) {
+        this.#check();
+        if (!edge.transfer) this.replace(rule, edge.inputs, edge.outputs);
+      }
+      return;
+    }
     if (!this.#imports.has(evidence.scope)) {
       this.#imports.add(evidence.scope);
       for (const fact of evidence.anchors) {
@@ -195,6 +254,12 @@ export class RoleProofIndex {
     const prior = this.#local.rules.get(rule);
     const next = outputs.size && inputs.size ? { inputs, outputs } : undefined;
     if (sameRule(prior, next, this.#check)) return;
+    const changes = this.#checkpoint?.changes;
+    if (changes) {
+      if (!changes.has(rule)) changes.set(rule, prior);
+      else if (sameRule(changes.get(rule), next, this.#check))
+        changes.delete(rule);
+    }
     this.#changed = true;
     if (prior) {
       this.#revision++;
@@ -346,6 +411,21 @@ export class RoleRuleWorklist {
 
   constructor(check) {
     this.#check = check;
+  }
+
+  /** Dormant rules have fixed read sets. Only pending wakeups affect the
+   * next pass once its grounded selections are known. */
+  pendingSnapshot() {
+    const pending = new Set();
+    for (const rule of this.#affected) {
+      this.#check();
+      pending.add(rule);
+    }
+    return pending;
+  }
+
+  samePending(previous) {
+    return sameSet(this.#affected, previous, this.#check);
   }
 
   begin(rule, hasLiveProofs) {

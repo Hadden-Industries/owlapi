@@ -9,6 +9,41 @@ const derive = (index, rule, inputs, ...outputs) =>
   index.replace(rule, new Set(inputs), new Set(outputs));
 const retract = (index, rule) => derive(index, rule, []);
 
+test("reopens a local conditional selection without making its conclusions anchors", () => {
+  const first = new RoleProofIndex("doc", noCheck);
+  first.anchor(first.fact("seed"));
+  derive(first, "doc|rule", [first.fact("seed")], first.fact("result"));
+  const next = new RoleProofIndex("doc", noCheck);
+  next.importFact(first.evidence(), "result");
+  expect(next.derivedHere(next.fact("result"))).toBe(true);
+  expect(next.independent(next.fact("result"), "doc|rule")).toBe(false);
+  retract(next, "doc|rule");
+  expect(next.has(next.fact("result"))).toBe(false);
+  expect(first.has(first.fact("result"))).toBe(true);
+});
+
+test("exports an imported transfer only as long as a local derivation needs it", () => {
+  const foreign = new RoleProofIndex("source", noCheck);
+  const current = new RoleProofIndex("local", noCheck);
+  for (const key of ["used", "unrelated"]) {
+    derive(foreign, "source|" + key, [""], foreign.fact(key));
+    current.importFact(foreign.evidence(), key);
+  }
+  derive(
+    current,
+    "local|result",
+    [current.fact("used")],
+    current.fact("result"),
+  );
+  expect([...current.evidence().rules.keys()].sort()).toEqual([
+    "local|import|source|used",
+    "local|result",
+  ]);
+  retract(current, "local|result");
+  expect(current.evidence().rules.size).toBe(0);
+  expect(current.has(current.fact("used"))).toBe(true);
+});
+
 test.each([8, 32, 128])(
   "only wakes affected dormant rule evaluations across %s layers",
   (count) => {
@@ -137,6 +172,33 @@ test("a rule cannot use a newly grounded output as a cached independent input", 
   expect(graph.has("fact")).toBe(true);
   expect(graph.independent("fact", "joined")).toBe(false);
 });
+
+test.each([2, 3, 7])(
+  "compares changed selections exactly across a %i-pass cycle",
+  (period) => {
+    const schedule = new RoleRuleWorklist(noCheck);
+    const graph = new RoleProofIndex("doc", noCheck);
+    // A long acyclic sequence has no pass ceiling, even though its size is
+    // constant and all states use the same local rule.
+    for (let i = 0; i < 64; i++) {
+      graph.beginPass(i === 0);
+      derive(graph, "choice", [""], "once" + i);
+      expect(graph.repeatsSelection(schedule)).toBe(false);
+    }
+    graph.beginPass(true);
+    let detected = false;
+    for (let step = 0; step < 4 * period; step++) {
+      graph.beginPass();
+      derive(graph, "choice", [""], "cycle" + (step % period));
+      if (graph.repeatsSelection(schedule)) {
+        expect(step).toBeGreaterThanOrEqual(period);
+        detected = true;
+        break;
+      }
+    }
+    expect(detected).toBe(true);
+  },
+);
 
 test("an active cycle loses its only ground even when another edge is installed first", () => {
   const graph = new RoleProofIndex("doc", noCheck);
