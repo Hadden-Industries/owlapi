@@ -122,6 +122,25 @@ describe("RdfXmlSyntaxAdapter security and finite resources", () => {
     },
   );
 
+  it.each([1, 1024])(
+    "preserves authored XML 1.1 character references beside ordinary > at chunk size %i",
+    async (chunkSize) => {
+      const adapter = new RdfXmlSyntaxAdapter({
+        chunkSize,
+        loadImplementation: () => import("rdfxml-streaming-parser"),
+      });
+      const text =
+        '<?xml version="1.1"?>' +
+        document(
+          '<rdf:Description rdf:about="urn:s"><ex:p>&#x85;>a>b</ex:p></rdf:Description>',
+        );
+      const dataset = await adapter.parse(source(text), configuration({}));
+      expect([...dataset].map(({ object }) => object.value)).toEqual([
+        "\u0085>a>b",
+      ]);
+    },
+  );
+
   const canonicalXml = document(
     `<rdf:Description rdf:about="urn:s">
       <ex:p rdf:parseType="Literal"><ex:note title="Cafe\u0301 &quot;tea&quot;">Cafe\u0301 &amp; tea.</ex:note></ex:p>

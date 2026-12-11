@@ -1,4 +1,6 @@
 import { jest } from "@jest/globals";
+import { detectOwlXml } from "../owlxml/descriptor.js";
+import { StringDocumentSource } from "../../../io/stringDocumentSource.js";
 import {
   createXmlEntityPreparation,
   prepareMalformedXmlOpen,
@@ -29,6 +31,26 @@ describe("XML entity preparation boundaries", () => {
       }),
     );
   });
+  it.each(["<!--" + "a".repeat(44) + "-->", "<!--éé-->", ""])(
+    "checks prepared bytes before a later PI overrun after %j",
+    (prefix) => {
+      const text = `${prefix}<?${"p".repeat(1001)}?><!DOCTYPE Ontology [<!ENTITY ns "http://www.w3.org/2002/07/owl#">]><Ontology xmlns="&ns;"/>`;
+      const config = new OWLOntologyLoaderConfiguration({
+        behaviorProfileId: "java-owlapi-5.5.1",
+        maxExpandedXmlBytes: 19,
+      });
+      for (const run of [
+        () => prepareXml(text, config),
+        () => detectOwlXml(new StringDocumentSource(text), config),
+      ])
+        expect(run).toThrow(
+          expect.objectContaining({
+            resource: "maxExpandedXmlBytes",
+            limit: 19,
+          }),
+        );
+    },
+  );
   it("applies declaration character references before parsing replacement text", () => {
     const text = `<!DOCTYPE r [
       <!ENTITY label 'catalog'>

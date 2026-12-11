@@ -111,6 +111,24 @@ describe("RDF/XML manager integration", () => {
     },
   );
 
+  it("keeps a generated CR before a skipped attribute in the prepared position", async () => {
+    const root = `<r:RDF xmlns:r="${RDF}">`;
+    const text = `<!DOCTYPE r:RDF [<!ENTITY entry '<r:Description&#13;owner="a" r:about="urn:s"/>'>]>${root}&entry;</r:RDF>`;
+    const result =
+      await OWLManager.createOWLOntologyManager().loadOntologyGraphFromOntologyDocument(
+        source(text, { format: OWLDocumentFormats.RDF_XML }),
+        configuration({ parsingMode: "compatible", sourceLocations: true }),
+      );
+    expect(result.documents[0].context.diagnostics).toContainEqual(
+      expect.objectContaining({
+        attribute: "owner",
+        line: 2,
+        column: 1,
+        offset: root.length + "<r:Description\r".length,
+      }),
+    );
+  });
+
   it.each([
     ["wrapper", "<rdf:RDF", ' ex:catalog="ISO 639"'],
     ["node", "<owl:Ontology", ' owner="Library"'],

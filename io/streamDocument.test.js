@@ -1164,44 +1164,88 @@ test.each([
   },
 );
 
-test("does not publish an import assembled across a broken child entity before an undeclared reference", async () => {
-  const format = OWLDocumentFormats.OWL_XML;
-  const owl = "http://www.w3.org/2002/07/owl#";
-  const childIRI = "https://example.test/child.owx";
-  const text = `<!DOCTYPE Ontology [
-    <!ENTITY begin "<Import>">
-    <!ENTITY load "&begin;${childIRI}</Import>&missing;">
-  ]><Ontology xmlns="${owl}">&load;</Ontology>`;
-  for (const source of [
-    new StringDocumentSource(text, { format }),
-    byteSource(text, format, 1),
-    byteSource(text, format, text.length),
-  ]) {
-    let loads = 0;
-    const manager = OWLManager.createOWLOntologyManager({
-      behaviorProfileId: "java-owlapi-5.5.1",
-      documentLoader: {
-        load() {
-          loads++;
-          return new StringDocumentSource(
-            `<Ontology xmlns="${owl}" ontologyIRI="${childIRI}"/>`,
-            { format, documentIRI: childIRI },
-          );
+test.each([
+  [
+    "a broken opening child",
+    "<Import>",
+    "&begin;IRI</Import>&missing;",
+    "&load;",
+    0,
+  ],
+  [
+    "a closing fragment before a broken child",
+    "<Other>",
+    "</Import>&begin;",
+    "<Import>IRI&load;",
+    0,
+  ],
+  [
+    "a start tag assembled from a child before an undeclared reference",
+    ">",
+    "<Import&begin;IRI</Import>&missing;",
+    "&load;",
+    0,
+  ],
+  [
+    "a closing fragment inside a failed grandchild",
+    "<Other>",
+    "&nested;",
+    "<Import>IRI&load;",
+    0,
+  ],
+  [
+    "a complete import before a mismatched child",
+    "<Import>IRI</Import><X></Wrong>",
+    "&begin;&missing;",
+    "&load;",
+    1,
+  ],
+])(
+  "only publishes complete Java imports across entity boundaries with %s",
+  async (_name, inner, outer, content, expected) => {
+    const format = OWLDocumentFormats.OWL_XML;
+    const owl = "http://www.w3.org/2002/07/owl#";
+    const childIRI = "https://example.test/child.owx";
+    const text = `<!DOCTYPE Ontology [
+    <!ENTITY begin "${inner.replace("IRI", childIRI)}">
+    <!ENTITY nested "&#60;/Import>&begin;">
+    <!ENTITY load "${outer.replace("IRI", childIRI)}">
+  ]><Ontology xmlns="${owl}">${content.replace("IRI", childIRI)}</Ontology>`;
+    for (const source of [
+      new StringDocumentSource(text, { format }),
+      byteSource(text, format, 1),
+      byteSource(text, format, text.length),
+    ]) {
+      let loads = 0;
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId: "java-owlapi-5.5.1",
+        documentLoader: {
+          load() {
+            loads++;
+            return new StringDocumentSource(
+              `<Ontology xmlns="${owl}" ontologyIRI="${childIRI}"/>`,
+              { format, documentIRI: childIRI },
+            );
+          },
         },
-      },
-    });
-    const failure = await manager
-      .loadOntologyFromOntologyDocument(source, { remoteImports: true })
-      .catch((cause) => cause);
-    expect(loads).toBe(0);
-    expect(failure.errors ?? [failure]).toContainEqual(
-      expect.objectContaining({
-        code: "XML_PARSE_ERROR",
-        message: "A parsed XML entity must contain balanced content",
-      }),
-    );
-  }
-});
+      });
+      const failure = await manager
+        .loadOntologyFromOntologyDocument(source, { remoteImports: true })
+        .catch((cause) => cause);
+      expect(loads).toBe(expected);
+      const childID = manager
+        .getOWLDataFactory()
+        .getOWLOntologyID(IRI.create(childIRI));
+      expect(Boolean(manager.getOntology(childID))).toBe(expected === 1);
+      expect(failure.errors ?? [failure]).toContainEqual(
+        expect.objectContaining({
+          code: "XML_PARSE_ERROR",
+          message: "A parsed XML entity must contain balanced content",
+        }),
+      );
+    }
+  },
+);
 
 test("keeps undeclared OWL/XML entity diagnostics across the string chunk boundary", async () => {
   const format = OWLDocumentFormats.OWL_XML;

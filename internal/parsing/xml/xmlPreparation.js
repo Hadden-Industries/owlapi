@@ -65,6 +65,7 @@ export function createXmlPreparation(
           terminalAttributeFault: { limitFailure: error },
         });
         if (prepared.error !== error) throw prepared.error;
+        if (sourceLocations === false) return;
         throw new ResourceLimitError(error.message, {
           ...error,
           ...position.at(prepared.text, prepared.text.length),
@@ -134,6 +135,40 @@ export function createXmlPreparation(
       yield publish({ ...token, eolNormalized: true }, authoredPosition);
   }
 
+  function* prepareDoctype(doctype, lineBytes) {
+    const partial = expandedBytes + lineBytes > limit;
+    if (partial) {
+      // Only the prefix through the first excess line can contain an
+      // earlier fault. It may end inside a declaration, even in one chunk.
+      const lines = /[\r\n]/gu;
+      let bytes = expandedBytes;
+      while (lines.test(doctype)) {
+        if (++bytes > limit) {
+          doctype = doctype.slice(0, lines.lastIndex);
+          break;
+        }
+      }
+    }
+    const steps = xmlEntityPreparationSteps(doctype, configuration, {
+      precedingBytes: expandedBytes + lineBytes,
+      partial,
+      check,
+      doctypePosition: position,
+    });
+    try {
+      for (;;) {
+        const step = steps.next();
+        if (step.done) {
+          if (partial) checkBytes(limit + 1);
+          return step.value;
+        }
+        if (cooperative) yield xmlPreparationCheckpoint;
+      }
+    } finally {
+      steps.return();
+    }
+  }
+
   return function* read(chunk, final = false) {
     const textChunk = typeof chunk === "string" ? chunk : (chunk?.text ?? "");
     for (const token of entityText.read(
@@ -161,30 +196,7 @@ export function createXmlPreparation(
         const doctype = text;
         // Keep authored line boundaries. Everything else in the DTD is removed.
         text = doctype.replace(/[^\r\n]/gu, "");
-        // A DTD that cannot fit must still report any earlier declaration
-        // error. Check authored line ends during the ordered declaration walk.
-        let lineBytes = expandedBytes;
-        const steps = xmlEntityPreparationSteps(doctype, configuration, {
-          precedingBytes: expandedBytes + text.length,
-          checkRetainedLine:
-            expandedBytes + text.length > limit
-              ? () => checkBytes(++lineBytes)
-              : undefined,
-          check,
-          doctypePosition: position,
-        });
-        try {
-          for (;;) {
-            const step = steps.next();
-            if (step.done) {
-              entities = step.value;
-              break;
-            }
-            if (cooperative) yield xmlPreparationCheckpoint;
-          }
-        } finally {
-          steps.return();
-        }
+        entities = yield* prepareDoctype(doctype, text.length);
         preparedKind = "text";
       } else {
         if (
@@ -237,9 +249,14 @@ export function createXmlPreparation(
           authoredPosition,
         );
     }
+    const pendingBytes = authored.pendingExpandedBytes(hasDoctype);
+    if (expandedBytes + pendingBytes > limit) {
+      const pending = authored.pendingDoctype();
+      if (pending) yield* prepareDoctype(pending, pendingBytes);
+    }
     checkBytes(
       expandedBytes +
-        authored.pendingExpandedBytes(hasDoctype) +
+        pendingBytes +
         entityText.pendingExpandedBytes(entities?.longestEntityName ?? 0),
     );
     if (final && replacement) yield* readReplacement("", undefined, true);

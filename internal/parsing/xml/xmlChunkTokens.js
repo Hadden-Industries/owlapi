@@ -279,6 +279,9 @@ class XmlStartTagLimits {
   #attribute = false;
   #attributes = 0;
   #attributeStart;
+  // The lexical prefix length determines which fault precedes a limit.
+  // It includes '<' and is independent of optional public locations.
+  #consumed = 1;
   #nameLength = 0;
   #hasPrefix = false;
   #pendingHighSurrogate = "";
@@ -322,7 +325,8 @@ class XmlStartTagLimits {
         if (valid) {
           const width = codePoint > 0xffff ? 2 : 1;
           this.#nameLength += width;
-          if (this.#nameLength > this.#maxNameLength)
+          if (this.#nameLength > this.#maxNameLength) {
+            state.limitPrefixLength = this.#consumed + index - start;
             throw new ResourceLimitError(
               "The XML name length limit was exceeded",
               {
@@ -332,6 +336,7 @@ class XmlStartTagLimits {
                 ...this.#positionAt(text, start, index),
               },
             );
+          }
           index += width;
         } else if (unit === 0x3a && this.#nameLength && !this.#hasPrefix) {
           this.#hasPrefix = true;
@@ -349,8 +354,10 @@ class XmlStartTagLimits {
           continue;
         }
         if (unit === 0x3e || unit === 0x2f) break;
-        if (this.#attributes === this.#maxAttributes)
+        if (this.#attributes === this.#maxAttributes) {
+          state.limitPrefixLength = this.#consumed + index - start;
           this.#attributeStart = this.#positionAt(text, start, index);
+        }
         this.#attribute = true;
         this.#nameLength = 0;
         this.#hasPrefix = false;
@@ -404,6 +411,7 @@ class XmlStartTagLimits {
       }
     }
     if (index === text.length || this.#pendingHighSurrogate) {
+      this.#consumed += index - start;
       this.#position?.advance(text.slice(start, index));
       return -1;
     }
@@ -541,6 +549,12 @@ export class XmlChunkTokens {
   /** Whether markup started and awaits more input before it can be emitted. */
   hasPendingMarkup() {
     return this.#prefix.length > 0 || this.#markup !== undefined;
+  }
+
+  /** Materialize a pending DTD only on terminal byte refusal, so completed
+   * declaration faults can take precedence over a later preserved line. */
+  pendingDoctype() {
+    if (this.#markup?.kind === "doctype") return this.#markup.parts.join("");
   }
 
   pendingExpandedBytes(hasDtd) {
@@ -691,7 +705,7 @@ export class XmlChunkTokens {
           // Only replay the bounded prefix on a terminal limit failure.
           const length = state.target
             ? 2 + state.target.length
-            : error.offset - state.position.offset;
+            : state.limitPrefixLength;
           if (length > 0) {
             const previous = state.parts?.join("") ?? "";
             const prefix =

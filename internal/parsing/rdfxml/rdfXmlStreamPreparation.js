@@ -3,10 +3,7 @@ import { RDF_NAMESPACE, XML_NAMESPACE } from "../../rdfjs/vocabulary.js";
 import { resolveIriReference } from "../iriResolution.js";
 import { chunksOf, DEFAULT_CHUNK_SIZE } from "../rdf/streamPrimitives.js";
 import { decodeStreamText } from "../streamByteReader.js";
-import {
-  escapeCanonicalAttribute,
-  escapeCanonicalText,
-} from "../xml/xmlCanonicalSyntax.js";
+import { escapeCanonicalAttribute } from "../xml/xmlCanonicalSyntax.js";
 import {
   createXmlPreparation,
   xmlPreparationCheckpoint,
@@ -105,8 +102,12 @@ async function* prepareForeignInput(
   let literal;
   let wrapper;
   let output = [];
+  let suffix = "";
+  let entityToken = false;
   const forward = (raw) => {
-    if (raw.length) output.push(raw);
+    if (!raw.length) return;
+    output.push(raw);
+    suffix = raw.length >= 2 ? raw.slice(-2) : (suffix + raw).slice(-2);
   };
   const takeOutput = () => {
     const text = output.length ? output.join("") : undefined;
@@ -225,13 +226,17 @@ async function* prepareForeignInput(
         forward(raw);
       },
       text(value, raw) {
-        // A text-only provider cannot observe entity boundaries. Preserve
-        // generated CR and avoid creating a literal ]]> across callbacks.
-        forward(
-          raw.includes(">") || raw.includes("\r")
-            ? escapeCanonicalText(value)
-            : raw,
-        );
+        // Protect only characters whose origin would be lost by concatenation.
+        // In particular, preserve numeric references and ordinary '>' verbatim.
+        if (entityToken && raw.includes("\r"))
+          raw = raw.replaceAll(
+            "\r",
+            raw.startsWith("<![CDATA[") ? "]]>&#xD;<![CDATA[" : "&#xD;",
+          );
+        if (suffix === "]]" && raw.startsWith(">")) raw = "&gt;" + raw.slice(1);
+        else if (suffix.endsWith("]") && raw.startsWith("]>"))
+          raw = "]&gt;" + raw.slice(2);
+        forward(raw);
         literal?.tree?.text(value);
       },
       comment(value, raw) {
@@ -260,6 +265,7 @@ async function* prepareForeignInput(
           execution?.check();
           continue;
         }
+        entityToken = token.eolNormalized;
         reader.writeToken(token);
       }
     } catch (cause) {

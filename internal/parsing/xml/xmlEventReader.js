@@ -48,6 +48,9 @@ const normalizeText = (value) =>
   value.includes("\r") ? value.replace(/\r\n?/gu, "\n") : value;
 const unchangedText = (value) => value;
 const normalizeAttribute = (value) => value.replace(/\r\n|[\t\n\r]/gu, " ");
+// Physical CRLF was folded before entity references were decoded. Normalize
+// each remaining whitespace unit without rewriting the diagnostic source.
+const normalizeEntityAttribute = (value) => value.replace(/[\t\n\r]/gu, " ");
 
 /**
  * Read a namespace-aware XML 1.0 event stream from text chunks, checking
@@ -170,9 +173,11 @@ export class XmlEventReader {
     }
     switch (kind) {
       case "open":
-        // Parsed entity markup already had physical CRLF folded. A CR
-        // introduced by a character reference is its own attribute space.
-        this.#open(eolNormalized ? text.replaceAll("\r", " ") : text);
+        this.#open(
+          text,
+          undefined,
+          eolNormalized ? normalizeEntityAttribute : normalizeAttribute,
+        );
         break;
       case "openPrefix":
         this.#open(text, error);
@@ -239,7 +244,7 @@ export class XmlEventReader {
     return resolved;
   }
 
-  #scanAttributes(text, name, terminal) {
+  #scanAttributes(text, name, terminal, normalize) {
     const raw = [];
     let seen;
     let position = name.length + 1;
@@ -264,7 +269,12 @@ export class XmlEventReader {
         attributeValueStart.lastIndex = attributeName.lastIndex;
         if (attributeValueStart.test(text)) {
           const valueStart = attributeValueStart.lastIndex;
-          this.#attributeValue(text.slice(valueStart), text, valueStart);
+          this.#attributeValue(
+            text.slice(valueStart),
+            text,
+            valueStart,
+            normalize,
+          );
           return { raw, selfClosing: false };
         }
       }
@@ -276,7 +286,7 @@ export class XmlEventReader {
         name,
         nameStart: attributeName.lastIndex - name.length,
         parts,
-        value: this.#attributeValue(lexical, text, valueStart),
+        value: this.#attributeValue(lexical, text, valueStart, normalize),
         valueStart,
         valueEnd,
       });
@@ -291,7 +301,7 @@ export class XmlEventReader {
     return { raw, selfClosing: end[1] === "/" };
   }
 
-  #open(text, terminalError) {
+  #open(text, terminalError, normalize = normalizeAttribute) {
     if (!this.#fragment && this.#rootClosed)
       this.#fail("An XML document cannot contain more than one root element");
     const name = openTagName.exec(text)?.[1];
@@ -308,6 +318,7 @@ export class XmlEventReader {
       text,
       name,
       Boolean(terminalError),
+      normalize,
     );
     // This bounded prefix ends at a known malformed value. Never publish an
     // element from it, even if the scanner's earlier checks all complete.
@@ -442,7 +453,7 @@ export class XmlEventReader {
     return value + normalize(text.slice(offset));
   }
 
-  #attributeValue(raw, tag, start) {
+  #attributeValue(raw, tag, start, normalize) {
     const forbidden = raw.indexOf("<");
     if (forbidden >= 0)
       this.#fail(
@@ -455,10 +466,10 @@ export class XmlEventReader {
     // Locate a failed reference on demand, so a valid escaped attribute
     // does not cause a scan of all preceding attributes in the tag.
     return raw.includes("&")
-      ? this.#references(raw, normalizeAttribute, (index) =>
+      ? this.#references(raw, normalize, (index) =>
           this.#position.at(tag, start + index),
         )
-      : normalizeAttribute(raw);
+      : normalize(raw);
   }
 
   #text(text, normalize) {

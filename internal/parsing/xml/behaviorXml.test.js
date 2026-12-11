@@ -78,6 +78,70 @@ test.each(["normative-v1", "java-owlapi-5.5.1"])(
   },
 );
 
+test.each(["normative-v1", "java-owlapi-5.5.1"])(
+  "orders DTD instruction targets before later retained lines in %s",
+  (behaviorProfileId) => {
+    const config = new OWLOntologyLoaderConfiguration({
+      behaviorProfileId,
+      maxExpandedXmlBytes: 2,
+    });
+    for (const [prefix, expected] of [
+      [
+        "<?xml\n\n\n?>",
+        {
+          code: "XML_PARSE_ERROR",
+          message:
+            "A processing instruction target in the XML DOCTYPE is invalid",
+        },
+      ],
+      ["\n\n\n<?xml?>", { resource: "maxExpandedXmlBytes" }],
+      ["<?note\n\n\n?>", { resource: "maxExpandedXmlBytes" }],
+    ]) {
+      const text = `<!DOCTYPE r [${prefix}]><r/>`;
+      for (const chunks of [
+        [text],
+        [text.slice(0, 16), text.slice(16)],
+        [...text],
+      ]) {
+        const read = createXmlPreparation(config);
+        expect(() => chunks.flatMap((chunk) => [...read(chunk)])).toThrow(
+          expect.objectContaining(expected),
+        );
+      }
+    }
+  },
+);
+
+test.each(["OWL/XML", "RDF/XML"])(
+  "checks early %s attribute faults regardless of source location settings",
+  async (format) => {
+    const text = `<!DOCTYPE r []><r a="&missing;" ${"p".repeat(1001)}="ok"/>`;
+    for (const sourceLocations of [true, false]) {
+      const config = new OWLOntologyLoaderConfiguration({
+        behaviorProfileId: "java-owlapi-5.5.1",
+        sourceLocations,
+      });
+      for (const input of [
+        new StringDocumentSource(text),
+        new StreamDocumentSource(function* () {
+          const bytes = new TextEncoder().encode(text);
+          for (let offset = 0; offset < bytes.length; offset += 31)
+            yield bytes.subarray(offset, offset + 31);
+        }),
+      ]) {
+        const error = await readXmlStream(format, input, config).catch(
+          (error) => error,
+        );
+        expect(error).toMatchObject({
+          code: "XML_PARSE_ERROR",
+          entityName: "missing",
+        });
+        if (!sourceLocations) expect(error).not.toHaveProperty("offset");
+      }
+    }
+  },
+);
+
 test.each(["OWL/XML", "RDF/XML"])(
   "keeps the first %s attribute error before DTD defaults or malformed replacement text",
   async (format) => {
