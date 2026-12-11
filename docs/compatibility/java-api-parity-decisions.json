@@ -1264,7 +1264,7 @@
         },
         "normativeExpectation": {
           "behaviorProfileId": "normative-v1",
-          "expectedOutcome": "Retain documented explicit budgets and distinguish cancellation/resource exhaustion from an invalid ontology.",
+          "expectedOutcome": "For 0.2.0, use 1,024 open Turtle-family grammar frames and 16,384 leading detection trivia UTF-8 bytes. Caller overrides are independent. Distinguish cancellation and resource exhaustion from syntax failure.",
           "contractReference": "docs/compatibility/behavior-profiles.md"
         },
         "postconditions": [
@@ -1587,7 +1587,7 @@
         },
         "normativeExpectation": {
           "behaviorProfileId": "normative-v1",
-          "expectedOutcome": "Retain exact explicit-format selection and normative syntax/error policy. Explicit compatible mode can skip documented RDF/XML stray attributes when the format is specified or its RDF wrapper matches positively. Indeterminate XML detection uses strict grammar.",
+          "expectedOutcome": "Retain exact explicit-format selection and normative syntax/error policy. Automatic detection measures leading trivia separately from the 8,192-byte sample. Explicit compatible mode can skip documented RDF/XML stray attributes when the format is specified or its RDF wrapper matches positively. Indeterminate XML detection uses strict grammar.",
           "contractReference": "docs/compatibility/behavior-profiles.md"
         },
         "postconditions": [

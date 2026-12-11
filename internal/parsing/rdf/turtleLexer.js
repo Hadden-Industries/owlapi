@@ -277,10 +277,7 @@ const PATTERNS = {
   // N-Triples and N-Quads have one keyword, and it is case-sensitive.
   lineKeyword: /VERSION(?=[\s#<"])/uy,
 };
-const PENDING_IRI = new RegExp(
-  `<(?:[^${IRI_EXCLUDED}]|\\\\(?:u[0-9a-fA-F]{0,4}|U[0-9a-fA-F]{0,8})?)*`,
-  "uy",
-);
+const RAW_IRI_SPAN = new RegExp(`[^${IRI_EXCLUDED}]*`, "uy");
 const PENDING_BLANK = new RegExp(`_:(?:${turtleBlankNodeLabel})?`, "uy");
 const PENDING_NUMBER = /[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d*)?/y;
 const PENDING_LANGCODE = /@[a-z]+(?:-[a-z0-9]+)*/iuy;
@@ -321,6 +318,41 @@ const matchEndAt = (pattern, input, index) => {
   pattern.lastIndex = index;
   return pattern.test(input) ? pattern.lastIndex : index;
 };
+
+/** The end of a definitely malformed spelling, or undefined if viable. */
+const invalidIriEnd = (input, start) => {
+  let offset = start + 1;
+  while (offset < input.length) {
+    offset = matchEndAt(RAW_IRI_SPAN, input, offset);
+    if (offset >= input.length || input[offset] === ">") return undefined;
+    if (input.charCodeAt(offset) !== BACKSLASH) return offset + 1;
+    const escape = input[++offset];
+    if (escape === undefined) return undefined;
+    if (escape !== "u" && escape !== "U") return offset + 1;
+    const end = ++offset + (escape === "u" ? 4 : 8);
+    let scalar = 0;
+    for (; offset < end; offset++) {
+      if (offset === input.length) return undefined;
+      if (!isHexDigit(input.charCodeAt(offset))) return offset + 1;
+      scalar = scalar * 16 + Number.parseInt(input[offset], 16);
+    }
+    if (
+      scalar > 0x10ffff ||
+      (scalar >= 0xd800 && scalar <= 0xdfff) ||
+      ILLEGAL_IRI_CHARACTERS.test(String.fromCodePoint(scalar))
+    )
+      return offset;
+  }
+  return undefined;
+};
+
+function hasLineBreak(input, start, end) {
+  for (let offset = start; offset < end; offset++) {
+    const code = input.charCodeAt(offset);
+    if (code === CR || code === LF) return true;
+  }
+  return false;
+}
 
 /**
  * Tokenizes Turtle and TriG, or N-Triples and N-Quads with `lineMode`, from a
@@ -387,7 +419,7 @@ export class TurtleLexer {
         state.buffer === undefined ? start(chunk) : state.buffer + chunk;
       if (
         state.buffer.length >= retryLength ||
-        (this.#lineMode && state.buffer[0] === '"' && /[\r\n]/u.test(chunk))
+        (this.#lineMode && /[\r\n]/u.test(chunk) && state.buffer[0] === '"')
       ) {
         run(false);
         retryLength =
@@ -501,7 +533,8 @@ export class TurtleLexer {
             state.previousMarker === "^^" ? "typeIRI" : "IRI",
             state,
           ));
-          if (type === null) return fail(position);
+          if (type === null)
+            return fail(position, invalidIriEnd(input, position));
           lengthChecked = match !== null;
           break;
         case ">":
@@ -526,7 +559,7 @@ export class TurtleLexer {
           }
           break;
         case "'":
-          if (lineMode) break;
+          if (lineMode) return fail(position, position + 1);
         // falls through: Turtle and TriG also quote with apostrophes
         case '"': {
           if (lineMode && input.startsWith('"""', position))
@@ -765,7 +798,8 @@ export class TurtleLexer {
             "typeIRI",
             state,
           ));
-          if (type === null) return fail(position);
+          if (type === null)
+            return fail(position, invalidIriEnd(input, position));
           lengthChecked = match !== null;
         } else inconclusive = true;
       }
@@ -909,10 +943,8 @@ export class TurtleLexer {
   /** Refuse prefixes whose first spelling cannot become an RDF token. */
   #impossiblePrefix(input, start) {
     const first = input[start];
-    if (first === "<" && input[start + 1] !== "<") {
-      const end = matchEndAt(PENDING_IRI, input, start);
-      if (end > start && end < input.length) return end + 1;
-    }
+    if (first === "<" && input[start + 1] !== "<")
+      return invalidIriEnd(input, start);
     if ("$%!\x60\\?=&*/".includes(first)) return start + 1;
     if (!this.#lineMode) {
       const colon = prefixEnd(input, start);
@@ -949,7 +981,7 @@ export class TurtleLexer {
       end = input.length;
       type = "literal";
     } else if (first === "<" && input[start + 1] !== "<") {
-      end = matchEndAt(PENDING_IRI, input, start);
+      end = input.length;
       type = previousMarker === "^^" ? "typeIRI" : "IRI";
     } else if (first === "_" && input[start + 1] === ":") {
       end = matchEndAt(PENDING_BLANK, input, start);
@@ -1069,15 +1101,13 @@ export class TurtleLexer {
         if (backslashes % 2 === 0) {
           const end = closing + openingLength;
           if (openingLength === 3 && this.#lineMode) break;
-          if (openingLength === 1) {
-            COMMENT_TEXT.lastIndex = position + 1;
-            COMMENT_TEXT.test(input);
-            if (COMMENT_TEXT.lastIndex < closing) return { value: null };
-          }
+          if (openingLength === 1 && hasLineBreak(input, position + 1, closing))
+            return { value: null };
           this.#checkLength(input, position, end, "literal", state);
           const raw = input.substring(position + openingLength, closing);
-          const lines = raw.split(/\r\n|\r|\n/u);
-          const lineCount = lines.length - 1;
+          const lines =
+            openingLength === 3 ? raw.split(/\r\n|\r|\n/u) : undefined;
+          const lineCount = lines ? lines.length - 1 : 0;
           state.line += lineCount;
           return {
             value: unescape(raw, STRING_ESCAPES),

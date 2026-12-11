@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
-import { describe, expect, test } from "@jest/globals";
+import { describe, expect, jest, test } from "@jest/globals";
 import * as n3 from "n3";
 import { DataFactory } from "../../rdfjs/dataModel.js";
 import { rdfDataFactory } from "../../rdfjs/environment.js";
@@ -705,6 +705,31 @@ describe("TurtleStreamParser", () => {
     expect(error).toMatch(/^Expected punctuation to follow "<<\(/u);
     expect(error).toMatch(/\u2026 on line 1\.$/u);
     expect(error.length).toBeLessThanOrEqual(200);
+  });
+
+  test("does not copy an anonymous label beyond its display limit", async () => {
+    const label = "catalogue".repeat(5);
+    const longSubject = "urn:" + "a".repeat(184);
+    const original = String.prototype.slice;
+    let negativeLabelSlices = 0;
+    const slice = jest
+      .spyOn(String.prototype, "slice")
+      .mockImplementation(function (start, end) {
+        if (end < 0 && this.endsWith(label)) negativeLabelSlices++;
+        return original.call(this, start, end);
+      });
+    let error;
+    try {
+      ({ error } = await parse(
+        turtleFamily,
+        TURTLE,
+        `<urn:s> <urn:p> <<( <${longSubject}> <urn:p> _:${label} )>> <urn:next> .`,
+      ));
+    } finally {
+      slice.mockRestore();
+    }
+    expect(error.length).toBeLessThanOrEqual(200);
+    expect(negativeLabelSlices).toBe(0);
   });
 
   test("resolves prefixes and bases and reports each prefix", async () => {

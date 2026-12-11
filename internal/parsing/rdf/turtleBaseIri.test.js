@@ -1,4 +1,4 @@
-import { describe, expect, test } from "@jest/globals";
+import { describe, expect, jest, test } from "@jest/globals";
 import { Parser as N3Parser } from "n3";
 import { isAbsoluteIri, TurtleBaseIri } from "./turtleBaseIri.js";
 
@@ -93,6 +93,41 @@ const references = [
 ];
 
 describe("TurtleBaseIri", () => {
+  test("bypasses pending paths for absolute references and reuses a fragment namespace projection", () => {
+    const base = new TurtleBaseIri("https://example.org/catalog/");
+    const admit = () => {};
+    for (let count = 0; count < 10; count++) base.replace("./page/", admit);
+    const original = Array.prototype.join;
+    let projections = 0;
+    const join = jest
+      .spyOn(Array.prototype, "join")
+      .mockImplementation(function (delimiter) {
+        if (this[0] === "/catalog") projections++;
+        return original.call(this, delimiter);
+      });
+    let absolute;
+    let prefixes;
+    let absoluteProjections;
+    try {
+      absolute = base.resolve("https://example.org/other?q=entry");
+      absoluteProjections = projections;
+      prefixes = [
+        base.resolvePrefix("#entry", admit),
+        base.resolvePrefix("#title", admit),
+      ];
+    } finally {
+      join.mockRestore();
+    }
+    expect(absolute).toBe("https://example.org/other?q=entry");
+    expect(absoluteProjections).toBe(0);
+    expect(prefixes).toEqual(
+      ["#entry", "#title"].map(
+        (fragment) =>
+          "https://example.org/catalog/" + "page/".repeat(10) + fragment,
+      ),
+    );
+    expect(projections).toBe(1);
+  });
   test("accumulates directory changes with RFC projection and N3.js agreement", () => {
     const root = "https://example.org/catalog/index";
     const steps = [

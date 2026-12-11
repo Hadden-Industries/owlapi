@@ -167,8 +167,17 @@ describe("TurtleLexer", () => {
     // Both lexers reject these W3C negative fixtures. The shipped lexer stops
     // at a decided error, including the RDF 1.2 tilde reifier boundary.
     const negative = [
+      "bad-uri-02",
+      "bad-uri-03",
+      "bad-uri-04",
+      "bad-uri-05",
+      "bad-uri-escape-01",
+      "bad-uri-escape-02",
+      "bad-uri-escape-03",
       "bad-uri-escape-04",
       "bad-n3-extras-09",
+      "bad-numeric-escape-09",
+      "bad-numeric-escape-10",
       "bad-pname-01",
       "bad-pname-02",
       "bad-pname-03",
@@ -185,10 +194,18 @@ describe("TurtleLexer", () => {
 
   test("matches the N3.js lexer in line mode on every W3C N-Triples and N-Quads source", async () => {
     const sources = [...w3cSources("ntriples"), ...w3cSources("nquads")];
-    // Both line syntaxes encounter the same impossible long-string opener.
+    // Both line syntaxes stop their diagnostics at a decided error.
+    const early = [
+      "bad-uri-02",
+      "bad-uri-03",
+      "bad-uri-04",
+      "bad-uri-05",
+      "bad-string-04",
+      "bad-string-05",
+    ].map((name) => "nt-syntax-" + name + " in chunks of 0");
     expect(await differences(sources, true, [0, 1, 64])).toEqual([
-      "nt-syntax-bad-string-05 in chunks of 0",
-      "nt-syntax-bad-string-05 in chunks of 0",
+      ...early,
+      ...early,
     ]);
   }, 60_000);
 
@@ -246,10 +263,12 @@ describe("TurtleLexer", () => {
       text,
       0,
     );
-    if (label === "a long string") {
+    if (label === "a long string" || label === "an apostrophe string") {
       expect(tokens.slice(0, -1)).toEqual(comparison.slice(0, -1));
       expect(tokens.at(-1).error).toBe(
-        "Unexpected " + '"'.repeat(5) + " on line 1.",
+        label === "a long string"
+          ? "Unexpected " + '"'.repeat(5) + " on line 1."
+          : 'Unexpected "\'" on line 1.',
       );
       expect(comparison.at(-1).error).toMatch(/^Unexpected/u);
     } else expect(tokens).toEqual(comparison);

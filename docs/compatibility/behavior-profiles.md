@@ -147,7 +147,10 @@ Engineering rationale alone does not create a new normative requirement.
 
 Profile identity, ontology language profile (DL/EL/QL/RL), package version and qualification status are separate concepts.
 A new Java release requires a new behavior identifier.
-A change to the normative contract requires a new normative version; a repair that satisfies the existing contract does not.
+A change to the normative contract generally requires a new normative version.
+For 0.2.0 the owner retained `normative-v1` for exactly the two approved parser defaults and the scoped RDF/XML compatible recovery.
+Repairs that satisfy the existing contract retain its identifier.
+[Approved limits](../adr/0017-owlapi-0.2.0-parser-resource-limits.md) · [Approved RDF/XML recovery](../adr/0018-rdfxml-production-and-attribute-recovery.md)
 
 ## Ownership and lifetime
 
@@ -195,6 +198,8 @@ Negative/zero Java integer values retain the observed setter and consumer timing
 | Axioms / blank nodes / RDF list length | No JS finite ceiling         | 1,000,000 each                                           |
 | RDF statement events                   | No JS finite ceiling         | 5,000,000                                                |
 | XML element depth                      | Native provider limit 100    | 512                                                      |
+| Turtle-family nesting                  | No JS finite default         | 1,024 grammar frames                                     |
+| Leading format-detection trivia        | Java factory order           | 16,384 UTF-8 bytes                                       |
 | JSON-LD context counter                | Native observed boundary 257 | Existing provider boundary 11                            |
 | Serialized output                      | No JS finite ceiling         | 33,554,432 bytes                                         |
 | OWL profile work / depth               | No JS finite ceiling         | 1,000,000 / 256                                          |
@@ -204,6 +209,9 @@ Negative/zero Java integer values retain the observed setter and consumer timing
 Java's actual XML provider retains other limits: 100,000 code units per general entity and in total, 15,000 per parameter entity, 1,000 per XML name and 200 attributes per element.
 The normative internal-entity controls remain 256 declarations, expansion depth 16, replacement length 65,536 UTF-8 bytes for each raw or resolved replacement and 33,554,432 expanded UTF-8 bytes per document.
 The normative detection window provides up to 8,192 UTF-8 bytes after leading trivia.
+The trivia ceiling counts UTF-8 whitespace and hash comments, including line endings, before the first significant byte.
+An initial byte-order mark belongs to input decoding.
+The options `maxTurtleNestingDepth` and `maxSniffTriviaBytes` can be set independently.
 Reaching the window returns the available prefix.
 Full document input has its own byte limit.
 Native limits and explicit host extensions are separate controls, not interchangeable aliases.

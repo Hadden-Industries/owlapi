@@ -29,6 +29,18 @@
       "unit": "bytes",
       "outcome": "Detector receives the complete UTF-8 prefix within the configured window after leading trivia."
     },
+    "maxSniffTriviaBytes": {
+      "value": 16384,
+      "unit": "UTF-8 bytes",
+      "failure": "RESOURCE_LIMIT_EXCEEDED",
+      "outcome": "Counts leading whitespace and hash comments before the separate automatic detection sample."
+    },
+    "maxTurtleNestingDepth": {
+      "value": 1024,
+      "unit": "simultaneously open grammar frames",
+      "failure": "RESOURCE_LIMIT_EXCEEDED",
+      "outcome": "Counts Turtle-family property lists, collections, quoted triple terms, and annotation blocks."
+    },
     "maxInputBytes": {
       "value": 33554432,
       "unit": "bytes",

@@ -29,10 +29,10 @@ const DEFAULTS = Object.freeze({
   maxRemoteDocumentBytes: 33554432,
   maxRetries: 0,
   maxSniffBytes: 8192,
-  maxSniffTriviaBytes: Infinity,
+  maxSniffTriviaBytes: 16_384,
   maxTokenCount: 5000000,
   maxTokenLength: 1048576,
-  maxTurtleNestingDepth: Infinity,
+  maxTurtleNestingDepth: 1_024,
   maxXmlNestingDepth: 512,
   missingImportHandling: "throw",
   parsingMode: "strict",
@@ -189,11 +189,7 @@ const validate = (values, allowsUnboundedResources) => {
     throw new TypeError("selectGraph requires selectedGraph");
   }
   for (const name of NUMERIC_LIMITS) {
-    if (
-      values[name] === Infinity &&
-      (allowsUnboundedResources || DEFAULTS[name] === Infinity)
-    )
-      continue;
+    if (values[name] === Infinity && allowsUnboundedResources) continue;
     if (!Number.isSafeInteger(values[name]) || values[name] < 0) {
       throw new RangeError(`${name} must be a non-negative safe integer`);
     }

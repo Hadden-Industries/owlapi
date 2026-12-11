@@ -421,6 +421,8 @@ The default `normative-v1` loader configuration applies finite defaults, includi
 | Import count / depth                     |          256 / 32 |
 | XML entity-expansion depth               |                16 |
 | XML nesting depth                        |               512 |
+| Turtle-family open grammar frames        |             1,024 |
+| Leading trivia before format detection   |      16,384 bytes |
 | Token count / token length               | 5,000,000 / 1 MiB |
 | RDF quad count                           |         5,000,000 |
 | RDF list length                          |         1,000,000 |
@@ -432,6 +434,9 @@ The explicit `java-owlapi-5.5.1` profile follows native Java defaults and adds n
 See the [profile default comparison](https://github.com/Hadden-Industries/owlapi/blob/main/docs/compatibility/behavior-profiles.md#configuration-and-resource-defaults) before selecting that profile.
 Authorization remains independent of profile selection.
 Applications may create a stricter `OWLOntologyLoaderConfiguration`, pass an `AbortSignal`, or lower any numeric ceiling.
+Use `maxTurtleNestingDepth` or `maxSniffTriviaBytes` to change those ceilings independently.
+After leading trivia, the detector still receives up to 8,192 significant UTF-8 bytes.
+An explicit format bypasses the detection window and its trivia limit.
 Raising a ceiling accepts the corresponding memory, CPU, and denial-of-service risk; it does not turn the limit into a promise that every input below it is cheap.
 
 ## Supported features and limits

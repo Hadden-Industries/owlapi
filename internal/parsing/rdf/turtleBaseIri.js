@@ -179,10 +179,17 @@ export class TurtleBaseIri {
   resolvePrefix(reference, admitBytes) {
     const iri = parseIriReference(reference);
     if (!iri) return null;
-    const projected =
-      iri.scheme === undefined ? this.#projectRootedRelative(iri) : undefined;
+    if (iri.scheme !== undefined) {
+      admitBytes(utf8Length(reference));
+      return reference;
+    }
+    const projected = this.#projectRootedRelative(iri);
     if (projected) {
       admitBytes(projected.bytes + bytesWithMarker(iri.fragment));
+      if (projected.path === this.#path && projected.query === this.#base.query)
+        return (
+          this.value + (iri.fragment === undefined ? "" : "#" + iri.fragment)
+        );
       return serializeIriReference({
         ...this.#base,
         path: pathText(projected.path),
@@ -198,13 +205,13 @@ export class TurtleBaseIri {
   /** The IRI of a reference, or null when the reference is invalid. */
   resolve(reference) {
     if (SIMPLE_ASCII_IRI.test(reference)) return reference;
-    this.#materializePath();
     if (this.#base && isAsciiFragmentIriReference(reference))
-      return this.#value + reference;
+      return this.value + reference;
     const iri = parseIriReference(reference);
     if (!iri) return null;
     if (iri.scheme !== undefined) return reference;
     if (!this.#base) return null;
+    this.#materializePath();
 
     const { authority, fragment, path, query } = iri;
     if (authority === undefined && path === "") {

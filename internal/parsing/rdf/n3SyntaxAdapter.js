@@ -510,19 +510,21 @@ export class N3SyntaxAdapter {
       );
     }
 
-    const isNativeImpl =
-      this.#loadImplementation === defaultImplementationLoader;
-    const grammarLimits =
-      isNativeImpl &&
-      (this.#mediaType === TURTLE_MEDIA_TYPE ||
-        this.#mediaType === TRIG_MEDIA_TYPE)
-        ? {
-            maxBlankNodes: normalizedConfiguration.maxBlankNodes,
-            maxTokenLength: normalizedConfiguration.maxTokenLength,
-            maxTurtleNestingDepth:
-              normalizedConfiguration.maxTurtleNestingDepth,
-          }
-        : {};
+    const bundled =
+      this.#loadImplementation === defaultImplementationLoader
+        ? implementation
+        : await defaultImplementationLoader();
+    execution.check();
+    const nativeParser = implementation.StreamParser === bundled.StreamParser;
+    const nativeBlankSpelling =
+      nativeParser && implementation.Lexer === bundled.Lexer;
+    const grammarLimits = nativeParser
+      ? {
+          maxBlankNodes: normalizedConfiguration.maxBlankNodes,
+          maxTokenLength: normalizedConfiguration.maxTokenLength,
+          maxTurtleNestingDepth: normalizedConfiguration.maxTurtleNestingDepth,
+        }
+      : {};
     const parser = new implementation.StreamParser({
       ...grammarLimits,
       baseIRI: source.getDocumentIRI()?.value || "",
@@ -549,7 +551,10 @@ export class N3SyntaxAdapter {
 
     const dataset = new CompactRdfGraph();
     const prefixes = Object.create(null);
-    const blankNodes = new Set();
+    const blankNodes =
+      !nativeParser && normalizedConfiguration.maxBlankNodes !== Infinity
+        ? new Set()
+        : undefined;
     let emittedQuads = 0;
     let adapterFailure;
     let aborted = false;
@@ -592,7 +597,7 @@ export class N3SyntaxAdapter {
           let normalizedQuad = canonicalQuad(
             quad,
             this.#syntaxName,
-            isNativeImpl,
+            nativeParser,
             forceDefaultGraph,
           );
           if (
@@ -611,37 +616,38 @@ export class N3SyntaxAdapter {
             normalizedQuad.subject,
             normalizedConfiguration,
             this.#syntaxName,
-            isNativeImpl,
+            nativeBlankSpelling,
           );
-          blankNodeKeys(normalizedQuad.subject, blankNodes);
           validateTermLength(
             normalizedQuad.predicate,
             normalizedConfiguration,
             this.#syntaxName,
-            isNativeImpl,
+            nativeBlankSpelling,
           );
-          blankNodeKeys(normalizedQuad.predicate, blankNodes);
           validateTermLength(
             normalizedQuad.object,
             normalizedConfiguration,
             this.#syntaxName,
-            isNativeImpl,
+            nativeBlankSpelling,
           );
-          blankNodeKeys(normalizedQuad.object, blankNodes);
           validateTermLength(
             normalizedQuad.graph,
             normalizedConfiguration,
             this.#syntaxName,
-            isNativeImpl,
+            nativeBlankSpelling,
           );
-          blankNodeKeys(normalizedQuad.graph, blankNodes);
-          if (blankNodes.size > normalizedConfiguration.maxBlankNodes) {
-            resourceLimit(
-              `The ${this.#syntaxName} blank-node limit was exceeded`,
-              "maxBlankNodes",
-              normalizedConfiguration.maxBlankNodes,
-              blankNodes.size,
-            );
+          if (blankNodes) {
+            blankNodeKeys(normalizedQuad.subject, blankNodes);
+            blankNodeKeys(normalizedQuad.predicate, blankNodes);
+            blankNodeKeys(normalizedQuad.object, blankNodes);
+            blankNodeKeys(normalizedQuad.graph, blankNodes);
+            if (blankNodes.size > normalizedConfiguration.maxBlankNodes)
+              resourceLimit(
+                `The ${this.#syntaxName} blank-node limit was exceeded`,
+                "maxBlankNodes",
+                normalizedConfiguration.maxBlankNodes,
+                blankNodes.size,
+              );
           }
           dataset.add(normalizedQuad);
         } catch (error) {

@@ -38,6 +38,74 @@ const cases = [
 ];
 
 describe("N3SyntaxAdapter security and finite resources", () => {
+  it.each([createNTriplesSyntaxAdapter, createNQuadsSyntaxAdapter])(
+    "admits native quoted frames and repeated blank labels once through a supplied loader (%#)",
+    async (create) => {
+      const adapter = create({
+        chunkSize: 1,
+        loadImplementation: () => import("./turtleFamily.js"),
+      });
+      const one = source("<urn:s> <urn:p> <<( _:entry <urn:p> _:entry )>> .");
+      const two = source("<urn:s> <urn:p> <<( _:entry <urn:p> _:other )>> .");
+      const limits = { maxTurtleNestingDepth: 1, maxBlankNodes: 1 };
+      const { dataset } = await adapter.parse(one, configuration(limits));
+      expect(dataset.size).toBe(1);
+      expect(
+        [...dataset][0].object.subject.equals([...dataset][0].object.object),
+      ).toBe(true);
+      await expect(
+        adapter.parse(
+          one,
+          configuration({ ...limits, maxTurtleNestingDepth: 0 }),
+        ),
+      ).rejects.toMatchObject({
+        resource: "maxTurtleNestingDepth",
+        limit: 0,
+        observed: 1,
+      });
+      await expect(
+        adapter.parse(two, configuration(limits)),
+      ).rejects.toMatchObject({
+        resource: "maxBlankNodes",
+        limit: 1,
+        observed: 2,
+      });
+    },
+  );
+
+  it("distinguishes an invalid streamed IRI escape from a viable partial escape", async () => {
+    const encoder = new TextEncoder();
+    const adapter = createTurtleSyntaxAdapter({ chunkSize: 1 });
+    const readTail = jest.fn(() => encoder.encode("00E9> ."));
+    const invalid = new StreamDocumentSource(function* () {
+      yield encoder.encode(String.raw`<urn:s> <urn:p> <urn:book\uG`);
+      yield readTail();
+    });
+    await expect(adapter.parse(invalid, configuration())).rejects.toMatchObject(
+      { code: "OWL_SYNTAX_ERROR" },
+    );
+    expect(readTail).not.toHaveBeenCalled();
+    const valid = new StreamDocumentSource(() => [
+      encoder.encode(String.raw`<urn:s> <urn:p> <urn:book\u`),
+      encoder.encode("00"),
+      encoder.encode("E9> ."),
+    ]);
+    const { dataset } = await adapter.parse(valid, configuration());
+    expect([...dataset][0].object.value).toBe("urn:booké");
+  });
+
+  it("refuses a line-mode apostrophe opener before another byte pull", async () => {
+    const encoder = new TextEncoder();
+    const readTail = jest.fn(() => encoder.encode("Catalogue' ."));
+    const invalid = new StreamDocumentSource(function* () {
+      yield encoder.encode("<urn:s> <urn:p> '");
+      yield readTail();
+    });
+    await expect(
+      createNTriplesSyntaxAdapter().parse(invalid, configuration()),
+    ).rejects.toMatchObject({ code: "OWL_SYNTAX_ERROR", syntax: "N-Triples" });
+    expect(readTail).not.toHaveBeenCalled();
+  });
   it.each([
     ["baseIRI", "BASE <./café/> "],
     ["prefixIRI", "PREFIX local: <./café/> "],

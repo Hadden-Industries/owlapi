@@ -106,7 +106,8 @@ const termText = (term) => {
       );
     } else {
       const value = typeof next === "string" ? next : String(next?.value);
-      if (next?.termType === "BlankNode") text += "_:";
+      if (next?.termType === "BlankNode")
+        text += "_:".slice(0, MAX_MESSAGE_LENGTH - text.length);
       text += value.slice(0, MAX_MESSAGE_LENGTH - text.length);
     }
   }

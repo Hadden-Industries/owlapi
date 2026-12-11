@@ -155,6 +155,92 @@ test("the public resource options survive configuration cloning independently", 
   }
 });
 
+test.each([undefined, "normative-v1"])(
+  "enforces the 0.2.0 parser defaults with normative selection %s",
+  async (behaviorProfileId) => {
+    const makeManager = () =>
+      behaviorProfileId
+        ? OWLManager.createOWLOntologyManager({ behaviorProfileId })
+        : OWLManager.createOWLOntologyManager();
+    const { maxTurtleNestingDepth, maxSniffTriviaBytes } =
+      makeManager().getOntologyLoaderConfiguration();
+    expect(maxTurtleNestingDepth).toBe(1024);
+    expect(maxSniffTriviaBytes).toBe(16384);
+
+    const header = `@prefix owl: <http://www.w3.org/2002/07/owl#> .
+      <urn:catalog> a owl:Ontology .
+      <urn:contains> a owl:ObjectProperty .
+      <urn:item> a owl:NamedIndividual ; <urn:contains> `;
+    const nested = (depth) =>
+      header +
+      "[ <urn:contains> ".repeat(depth - 1) +
+      "[]" +
+      "]".repeat(depth - 1) +
+      " .";
+    const trivia = (size) =>
+      "\uFEFF#" +
+      " ".repeat(size - 3) +
+      "\r\n" +
+      "<urn:trivia> a <http://www.w3.org/2002/07/owl#Ontology> .";
+    for (const createSource of [
+      (text) => new StringDocumentSource(text),
+      (text) => byteSource(text, undefined, 128),
+    ]) {
+      const load = (text, options) =>
+        makeManager().loadOntologyFromOntologyDocument(
+          createSource(text),
+          options,
+        );
+      await expect(
+        load(nested(1024), { format: "turtle" }),
+      ).resolves.toBeDefined();
+      await expect(
+        load(nested(1025), { format: "turtle" }),
+      ).rejects.toMatchObject({
+        code: "RESOURCE_LIMIT_EXCEEDED",
+        resource: "maxTurtleNestingDepth",
+        limit: 1024,
+        observed: 1025,
+      });
+      await expect(
+        load(nested(1025), { format: "turtle", maxTurtleNestingDepth: 1025 }),
+      ).resolves.toBeDefined();
+
+      await expect(load(trivia(16384))).resolves.toBeDefined();
+      await expect(
+        load(trivia(16385), { maxTurtleNestingDepth: 1025 }),
+      ).rejects.toMatchObject({
+        code: "RESOURCE_LIMIT_EXCEEDED",
+        resource: "maxSniffTriviaBytes",
+        limit: 16384,
+        observed: 16385,
+      });
+      await expect(
+        load(trivia(16385), { maxSniffTriviaBytes: 16385 }),
+      ).resolves.toBeDefined();
+      await expect(
+        load(trivia(16385), { format: "turtle" }),
+      ).resolves.toBeDefined();
+    }
+  },
+);
+
+test("the Java profile keeps both numerical controls opt-in", () => {
+  const config = new OWLOntologyLoaderConfiguration({
+    behaviorProfileId: "java-owlapi-5.5.1",
+  });
+  expect(config).toMatchObject({
+    maxTurtleNestingDepth: Infinity,
+    maxSniffTriviaBytes: Infinity,
+  });
+  expect(
+    config.with({ maxTurtleNestingDepth: 8, maxSniffTriviaBytes: 16 }),
+  ).toMatchObject({
+    maxTurtleNestingDepth: 8,
+    maxSniffTriviaBytes: 16,
+  });
+});
+
 test("automatic format detection charges exact leading UTF-8 trivia on string and split byte loads", async () => {
   const trivia = " # Café 🦉\r\n";
   const body = "<urn:trivia> a <http://www.w3.org/2002/07/owl#Ontology> .";
