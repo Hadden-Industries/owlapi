@@ -1,4 +1,5 @@
 import { isAbsoluteIri } from "../iriCharacters.js";
+import { parseIriReference } from "../../iriSyntax.js";
 import { resolveIriReference } from "../iriResolution.js";
 import { XML_NAMESPACE, XmlEventReader } from "../xml/xmlEventReader.js";
 import { isNcName } from "../xml/xmlNames.js";
@@ -277,13 +278,20 @@ export class RdfXmlParser {
     return (resolved.term ??= this.#namedNode(resolved.iri));
   }
 
-  #resolveIri(value, baseIRI) {
+  #resolveIri(value, baseIRI, isBase = false) {
     const iri = resolveIriReference(value, baseIRI);
     if (iri !== undefined) return iri;
-    if (baseIRI === "" && !isAbsoluteIri(value) && !value.startsWith("#"))
+    if (isBase) throw this.#error(`Invalid RDF/XML xml:base IRI: '${value}'`);
+    const reference = parseIriReference(value);
+    if (reference && reference.scheme === undefined) {
+      if (baseIRI === "" && value !== "" && !value.startsWith("#"))
+        throw this.#error(
+          `Found invalid relative IRI '${value}' for a missing baseIRI`,
+        );
       throw this.#error(
-        `Found invalid relative IRI '${value}' for a missing baseIRI`,
+        `Found invalid baseIRI '${baseIRI}' for value '${value}'`,
       );
+    }
     throw this.#error(`Invalid IRI according to RDF Turtle: '${value}'`);
   }
 
@@ -472,7 +480,7 @@ export class RdfXmlParser {
         if (local === "lang")
           frame.language = value ? value.toLowerCase() : undefined;
         else if (local === "base")
-          frame.baseIRI = this.#resolveIri(value, frame.baseIRI);
+          frame.baseIRI = this.#resolveIri(value, frame.baseIRI, true);
         continue;
       } else if (uri === ITS) {
         if (local === "dir") {
@@ -563,7 +571,7 @@ export class RdfXmlParser {
         if (local === "lang")
           frame.language = value ? value.toLowerCase() : undefined;
         else if (local === "base")
-          frame.baseIRI = this.#resolveIri(value, frame.baseIRI);
+          frame.baseIRI = this.#resolveIri(value, frame.baseIRI, true);
       }
     }
     let parseType;

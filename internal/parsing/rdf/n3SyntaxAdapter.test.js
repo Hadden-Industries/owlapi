@@ -277,6 +277,25 @@ describe("N3SyntaxAdapter replacement boundary", () => {
 });
 
 describe("N3SyntaxAdapter Turtle semantics", () => {
+  it.each(["catalog/root.ttl", "catalog/root edition.ttl"])(
+    "reports a Turtle syntax error when a relative term needs unusable retrieval metadata %j",
+    async (documentIRI) => {
+      await expect(
+        createTurtleSyntaxAdapter().parse(
+          new StringDocumentSource('<books> <urn:title> "Catalog" .', {
+            documentIRI,
+          }),
+          configuration(),
+        ),
+      ).rejects.toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+        syntax: "Turtle",
+        line: 1,
+        column: 1,
+      });
+    },
+  );
+
   it("preserves base resolution, prefixes, typed literals, and language tags", async () => {
     const adapter = createTurtleSyntaxAdapter();
     const result = await adapter.parse(
@@ -401,6 +420,36 @@ describe("N3SyntaxAdapter N-Triples semantics", () => {
     });
   });
 });
+
+test.each([
+  [createNTriplesSyntaxAdapter, '<urn:book> <urn:title> "Catalog" .', ""],
+  [
+    createNQuadsSyntaxAdapter,
+    '<urn:book> <urn:title> "Catalog" <urn:library> .',
+    "urn:library",
+  ],
+])(
+  "loads absolute line syntax with unused retrieval metadata (%#)",
+  async (create, text, graph) => {
+    for (const documentIRI of [
+      "catalog/root.rdf",
+      "https://example.org/catalog/root edition.rdf",
+    ]) {
+      const { dataset } = await create().parse(
+        new StringDocumentSource(text, { documentIRI }),
+        configuration(),
+      );
+      expect([...dataset]).toMatchObject([
+        {
+          subject: { value: "urn:book" },
+          predicate: { value: "urn:title" },
+          object: { value: "Catalog" },
+          graph: { value: graph },
+        },
+      ]);
+    }
+  },
+);
 
 describe("N3SyntaxAdapter N-Quads semantics", () => {
   it("selects strict line mode and preserves every parsed graph term", async () => {

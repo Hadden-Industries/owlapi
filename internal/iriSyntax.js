@@ -73,6 +73,7 @@ const retrievalReference = new RegExp(
 const relativeReference = new RegExp(
   `^(?<path>(?!//)(?:${segmentNzNc}${pathAbEmpty}|${pathAbEmpty}))${query}${fragment}(?![\\s\\S])`,
 );
+const asciiFragmentReference = new RegExp(`^${fragment}(?![\\s\\S])`);
 const iriReference = new RegExp(
   `^(?:(?<scheme>${scheme}):)?(?://${iauthority}${ipath}|${ipathWithoutAuthority})${iquery}${ifragment}(?![\\s\\S])`,
   "u",
@@ -105,6 +106,10 @@ export function parseIriReference(value) {
     iriReference.exec(value);
   return match === null ? undefined : components(match);
 }
+
+/** A validated fragment-only reference that can use the cached lexical base. */
+export const isAsciiFragmentIriReference = (value) =>
+  value.startsWith("#") && asciiFragmentReference.test(value);
 
 /** The components of an IRI; throws for anything else, including a relative
  * reference.

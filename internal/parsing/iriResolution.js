@@ -66,8 +66,12 @@ export const serializeIriReference = ({
 
 /** Resolve a valid IRI reference. Relative references require a valid absolute base. */
 export const resolveIriReference = (referenceValue, baseValue) => {
-  if (SIMPLE_ASCII_IRI.test(referenceValue) && !hasDotSegments(referenceValue))
-    return referenceValue;
+  if (SIMPLE_ASCII_IRI.test(referenceValue)) {
+    const fragment = referenceValue.indexOf("#");
+    const beforeFragment =
+      fragment < 0 ? referenceValue : referenceValue.slice(0, fragment);
+    if (!hasDotSegments(beforeFragment)) return referenceValue;
+  }
   const reference = parseIriReference(referenceValue);
   if (!reference) return undefined;
   if (reference.scheme) {

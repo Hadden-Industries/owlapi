@@ -1,9 +1,14 @@
-import { ResourceLimitError, XmlParseError } from "../../../io/errors.js";
+import {
+  OWLSyntaxError,
+  ResourceLimitError,
+  XmlParseError,
+} from "../../../io/errors.js";
 import { RDF_NAMESPACE, XML_NAMESPACE } from "../../rdfjs/vocabulary.js";
 import { utf8Length } from "../../utf8Length.js";
 import { resolveIriReference } from "../iriResolution.js";
 import { chunksOf, DEFAULT_CHUNK_SIZE } from "../rdf/streamPrimitives.js";
 import { decodeStreamText } from "../streamByteReader.js";
+import { escapeCanonicalAttribute } from "../xml/xmlCanonicalSyntax.js";
 import {
   createXmlEntityPreparation,
   prepareMalformedXmlOpen,
@@ -37,17 +42,20 @@ const attributeNSValue = ({ attributes }, uri, local) =>
     (attribute) => attribute.uri === uri && attribute.local === local,
   )?.value;
 
-const baseAt = (frame, inherited) => {
+const baseAt = (frame, inherited, invalidBase) => {
   const base = attributeNSValue(frame, XML_NAMESPACE, "base");
-  return base === undefined ? inherited : resolveIriReference(base, inherited);
+  if (base === undefined) return inherited;
+  const resolved = resolveIriReference(base, inherited);
+  if (resolved === undefined) invalidBase?.(frame, base);
+  return resolved;
 };
 
 /** Record the authored root's bindings and base from its validated XML frame. */
-export function recordRdfXmlRoot(frame, documentIRI, metadata) {
+export function recordRdfXmlRoot(frame, documentIRI, metadata, invalidBase) {
   metadata.namespaces = new Map(
     frame.namespaceDeclarations.map(({ prefix, uri }) => [prefix, uri]),
   );
-  metadata.baseIRI = baseAt(frame, documentIRI) || undefined;
+  metadata.baseIRI = baseAt(frame, documentIRI, invalidBase) || undefined;
   metadata.hasRdfRoot = frame.uri === RDF_NAMESPACE && frame.local === "RDF";
 }
 
@@ -247,12 +255,20 @@ async function* prepareForeignInput(
     output = [];
     return text;
   };
+  const invalidBase = (frame, value) => {
+    const { line, column, offset } = frame;
+    const parserMessage = `Invalid RDF/XML xml:base IRI: '${value}'`;
+    throw new OWLSyntaxError(parserMessage, {
+      parserMessage,
+      ...(configuration.sourceLocations ? { line, column, offset } : {}),
+    });
+  };
   const reader = new XmlEventReader(
     {
       open(frame, text) {
         const depth = bases.length;
         if (depth === 0) {
-          recordRdfXmlRoot(frame, documentIRI, metadata);
+          recordRdfXmlRoot(frame, documentIRI, metadata, invalidBase);
           if (!metadata.hasRdfRoot) {
             const { line, column } = frame;
             metadata.rootWrapper = { line, column, length: rdfWrapper.length };
@@ -267,7 +283,9 @@ async function* prepareForeignInput(
           return;
         }
         const base =
-          depth === 0 ? metadata.baseIRI : baseAt(frame, bases.at(-1));
+          depth === 0
+            ? metadata.baseIRI
+            : baseAt(frame, bases.at(-1), invalidBase);
         bases.push(base);
         const parseType = frame.attributes.find(
           ({ uri, local }) => uri === RDF_NAMESPACE && local === "parseType",
@@ -285,13 +303,23 @@ async function* prepareForeignInput(
               text.slice(parseType.valueEnd);
           literal = { depth, tree: new XmlTreeBuilder() };
         } else {
-          const datatype = attributeNSValue(frame, RDF_NAMESPACE, "datatype");
-          if (
-            datatype !== undefined &&
-            resolveIriReference(datatype, base) === literalDatatype
-          ) {
-            noteLiteral(undefined);
-            literal = { depth };
+          const datatype = frame.attributes.find(
+            ({ uri, local }) => uri === RDF_NAMESPACE && local === "datatype",
+          );
+          if (datatype) {
+            const resolved = resolveIriReference(datatype.value, base);
+            if (resolved !== undefined && resolved !== datatype.value) {
+              // The comparison parser resolves against a different base on
+              // property elements. Forward the same term that we classify.
+              opening =
+                text.slice(0, datatype.valueStart) +
+                escapeCanonicalAttribute(resolved).replaceAll("'", "&apos;") +
+                text.slice(datatype.valueEnd);
+            }
+            if (resolved === literalDatatype) {
+              noteLiteral(undefined);
+              literal = { depth };
+            }
           }
         }
         forward(opening);

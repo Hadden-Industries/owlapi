@@ -93,6 +93,7 @@ test.each(["normative-v1", "java-owlapi-5.5.1"])(
           code: "OWL_SYNTAX_ERROR",
           line: 2,
           column: 3,
+          parserMessage: expect.stringMatching(/(?:xml:base|base IRI)/iu),
         };
         await expect(
           manager.loadOntologyFromOntologyDocument(source, {
@@ -116,6 +117,79 @@ test.each(["normative-v1", "java-owlapi-5.5.1"])(
     }
   },
 );
+
+test.each([false, true])(
+  "keeps RDF/XML property-local datatype classification with comparison provider %s",
+  async (foreign) => {
+    const text = `<rdf:RDF xmlns:rdf="${rdf}" xmlns:ex="urn:example:" xml:base="https://example.org/catalog/">
+  <rdf:Description rdf:about="book">
+    <ex:explicit xml:base="${rdf.slice(0, -1)}" rdf:datatype="#XMLLiteral">&lt;b /&gt;</ex:explicit>
+    <ex:markup rdf:parseType="Literal"><b xmlns="urn:example:markup">Title</b></ex:markup>
+    <ex:other rdf:datatype="types#Local">Catalog</ex:other>
+  </rdf:Description>
+</rdf:RDF>`;
+    const adapter = new RdfXmlSyntaxAdapter(
+      foreign
+        ? { loadImplementation: () => import("rdfxml-streaming-parser") }
+        : undefined,
+    );
+    for (const source of [
+      new StringDocumentSource(text, { documentIRI }),
+      streamSource(text, 7),
+    ]) {
+      const dataset = await adapter.parse(source);
+      expect(
+        [...dataset].map(({ subject, predicate, object }) => [
+          subject.value,
+          predicate.value,
+          object.value,
+          object.datatype?.value,
+        ]),
+      ).toEqual([
+        [
+          "https://example.org/catalog/book",
+          "urn:example:explicit",
+          "<b />",
+          `${rdf}XMLLiteral`,
+        ],
+        [
+          "https://example.org/catalog/book",
+          "urn:example:markup",
+          '<b xmlns="urn:example:markup">Title</b>',
+          `${rdf}XMLLiteral`,
+        ],
+        [
+          "https://example.org/catalog/book",
+          "urn:example:other",
+          "Catalog",
+          "https://example.org/catalog/types#Local",
+        ],
+      ]);
+    }
+  },
+);
+
+test("reports invalid authored RDF/XML base through the comparison provider", async () => {
+  const text = `<rdf:RDF xmlns:rdf="${rdf}">
+  <rdf:Description xml:base="https://example.org/catalog edition/" rdf:about="urn:book"/>
+</rdf:RDF>`;
+  const adapter = new RdfXmlSyntaxAdapter({
+    loadImplementation: () => import("rdfxml-streaming-parser"),
+  });
+  for (const source of [
+    new StringDocumentSource(text, { documentIRI }),
+    streamSource(text, 7),
+  ]) {
+    await expect(
+      adapter.parse(source, { sourceLocations: true }),
+    ).rejects.toMatchObject({
+      code: "OWL_SYNTAX_ERROR",
+      parserMessage: expect.stringMatching(/(?:xml:base|base IRI)/iu),
+      line: 2,
+      column: 3,
+    });
+  }
+});
 
 test("keeps RDF/XML root base spelling in semantic terms and source metadata", async () => {
   const text = `<rdf:RDF xmlns:rdf="${rdf}" xmlns:owl="${owl}" xml:base="https://Example.org/café/">

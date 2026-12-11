@@ -66,6 +66,16 @@ test("refuses a base without a scheme", () => {
   expect(resolveIriReference("g", "relative/path")).toBeUndefined();
 });
 
+test.each([
+  ["https://example.org/books/.#index", "https://example.org/books/#index"],
+  ["https://example.org/books/..#index", "https://example.org/#index"],
+])(
+  "removes the final dot segment in absolute IRI %j",
+  (reference, expected) => {
+    expect(resolveIriReference(reference, base)).toBe(expected);
+  },
+);
+
 test("keeps an authorityless path distinct from an authority after dot removal", () => {
   const resolved = resolveIriReference("..//books", "example:/catalog/index");
   // RFC 3986 §3.3 reserves an initial // for the authority. A leading /.

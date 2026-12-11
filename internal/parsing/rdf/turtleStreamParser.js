@@ -163,7 +163,7 @@ export class TurtleStreamParser {
     this.#lineMode = family === "ntriples" || family === "nquads";
     this.#quads = family === "nquads";
     this.#factory = factory;
-    this.#base = new TurtleBaseIri(baseIRI);
+    if (!this.#lineMode) this.#base = new TurtleBaseIri(baseIRI);
     this.#rdfFirst = factory.namedNode(`${RDF}first`);
     this.#rdfRest = factory.namedNode(`${RDF}rest`);
     this.#rdfNil = factory.namedNode(`${RDF}nil`);
@@ -274,7 +274,7 @@ export class TurtleStreamParser {
       case BASE_IRI: {
         const iri =
           token.type === "IRI" ? this.#base.resolve(token.value) : null;
-        if (!iri)
+        if (!iri || !isAbsoluteIri(iri))
           throw this.#error(
             "Expected valid IRI to follow base declaration",
             token,

@@ -8,7 +8,10 @@
 // licenses/n3-2.13.12-LICENSE beside this module. Dot segments are removed with
 // the RFC 3986 algorithm that the XML parsers share, which keeps the scheme
 // where N3.js dropped it for ".." above the root of a base without an authority.
-import { parseIriReference } from "../../iriSyntax.js";
+import {
+  isAsciiFragmentIriReference,
+  parseIriReference,
+} from "../../iriSyntax.js";
 import { SIMPLE_ASCII_IRI } from "../iriCharacters.js";
 import {
   hasDotSegments,
@@ -30,7 +33,9 @@ export class TurtleBaseIri {
 
   constructor(iri) {
     const base = parseIriReference(iri);
-    if (!base) throw new Error(`Invalid Turtle base IRI: '${iri}'`);
+    // A caller may use retrieval metadata that cannot serve as an IRI base.
+    // Absolute terms do not depend on it.
+    if (!base || (iri !== "" && base.scheme === undefined)) return;
     const { authority, path, query, scheme } = base;
     this.#base = { authority, path, query, scheme };
     this.#value = serializeIriReference(this.#base);
@@ -52,9 +57,12 @@ export class TurtleBaseIri {
   /** The IRI of a reference, or null when the reference is invalid. */
   resolve(reference) {
     if (SIMPLE_ASCII_IRI.test(reference)) return reference;
+    if (this.#base && isAsciiFragmentIriReference(reference))
+      return this.#value + reference;
     const iri = parseIriReference(reference);
     if (!iri) return null;
     if (iri.scheme !== undefined) return reference;
+    if (!this.#base) return null;
 
     const { authority, fragment, path, query } = iri;
     if (authority === undefined && path === "") {

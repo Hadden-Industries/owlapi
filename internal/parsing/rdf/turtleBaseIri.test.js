@@ -158,6 +158,20 @@ describe("TurtleBaseIri", () => {
     ).toBe("example:/.//books");
   });
 
+  test.each([
+    ["books/.#index", "https://example.org/catalog/books/#index"],
+    ["books/..#index", "https://example.org/catalog/#index"],
+  ])(
+    "removes the final dot segment in relative Turtle IRI %j",
+    (reference, expected) => {
+      expect(
+        new TurtleBaseIri("https://example.org/catalog/root").resolve(
+          reference,
+        ),
+      ).toBe(expected);
+    },
+  );
+
   test("refuses a relative reference with a colon in its first segment", () => {
     expect(new TurtleBaseIri(RFC_BASE).resolve("1:a")).toBeNull();
     expect(new TurtleBaseIri(RFC_BASE).resolve("_:a")).toBeNull();
