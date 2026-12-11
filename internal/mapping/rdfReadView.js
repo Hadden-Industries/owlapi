@@ -363,19 +363,33 @@ export function createRdfReadView(
       },
       rowOf: (quad) => dataset.rowOf(quad),
       sourceOrdinalOf: (quad) => dataset.sourceOrdinalAt(dataset.rowOf(quad)),
-      // The Java streaming rules need authored evidence order. Retain only
-      // selected row IDs during sorting, decoding each statement on demand.
+      // Only repeated qualifying events need additional order coordinates.
+      // Decode the selected rows on demand in authored evidence order.
       *sourceQuads({ predicates, typeValues }) {
         const rows = [];
         for (const position of dispatch.positions(predicates, typeValues)) {
           checkRow();
-          rows.push(dataset.providerRowAt(position));
+          const row = dataset.providerRowAt(position);
+          rows.push(row);
+          const repeats = dataset.evidenceRepeatsAt(row);
+          if (repeats)
+            for (let i = 0; i < repeats.length; i += 2) {
+              checkRow();
+              rows.push({ row, ordinal: repeats[i], order: repeats[i + 1] });
+            }
         }
+        const ordinal = (event) =>
+          typeof event === "number"
+            ? dataset.sourceOrdinalAt(event)
+            : event.ordinal;
         rows.sort((a, b) => {
           checkRow();
-          return dataset.evidenceOrdinalAt(a) - dataset.evidenceOrdinalAt(b);
+          return ordinal(a) - ordinal(b) || (a.order ?? 0) - (b.order ?? 0);
         });
-        for (const row of rows) yield dataset.statementAt(row);
+        for (const event of rows)
+          yield dataset.statementAt(
+            typeof event === "number" ? event : event.row,
+          );
       },
       createRowMarks: () => dataset.createRowMarks(),
       termId: (term) => dataset.termId(term),

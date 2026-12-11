@@ -4,7 +4,7 @@ import { CompactRdfGraph, isCompactRdfGraph } from "./compactRdfGraph.js";
 import { createRdfReadView } from "../mapping/rdfReadView.js";
 import { selectOntologyGraph } from "./graphPolicy.js";
 
-test("replays the last existential test without moving the first row or changing graph identity", () => {
+test("replays separated existential tests without moving the first row or changing graph identity", () => {
   const graph = new CompactRdfGraph();
   const named = data.namedNode("urn:catalog");
   const s = data.blankNode("restriction");
@@ -33,8 +33,33 @@ test("replays the last existential test without moving the first row or changing
     expect(read.sourceOrdinalOf(data.quad(s, some, filler))).toBe(0);
     expect(
       [...read.sourceQuads(selection)].map((q) => q.predicate.value),
-    ).toEqual([on.value, some.value]);
+    ).toEqual(
+      view === selected
+        ? [some.value, on.value, some.value]
+        : [some.value, on.value, some.value, some.value],
+    );
     expect([...view.match(s, some)]).toHaveLength(1);
+  }
+});
+
+test("keeps the order of interleaved repeated role links while projecting graph names", () => {
+  const graph = new CompactRdfGraph();
+  const p = data.namedNode(
+    "http://www.w3.org/2000/01/rdf-schema#subPropertyOf",
+  );
+  const g = data.namedNode("urn:catalog");
+  const link = (name) =>
+    data.quad(data.namedNode("urn:" + name), p, data.namedNode("urn:type"), g);
+  for (const name of ["b", "a", "b", "a", "b", "a", "a"]) graph.add(link(name));
+  graph.seal();
+  for (const view of [graph, graph.project(g), graph.project()]) {
+    const read = createRdfReadView(view, { check() {} }, false, new Set());
+    const selection = { predicates: [p.value], typeValues: [] };
+    expect(
+      [...read.sourceQuads(selection)].map((q) => q.subject.value),
+    ).toEqual(["urn:b", "urn:a", "urn:b", "urn:a", "urn:b", "urn:a"]);
+    expect(view.size).toBe(2);
+    expect([...view.match()]).toHaveLength(2);
   }
 });
 

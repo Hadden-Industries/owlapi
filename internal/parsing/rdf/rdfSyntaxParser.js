@@ -93,14 +93,14 @@ export class RdfSyntaxParser {
         declarations,
         completedTransaction,
         sourceRoles,
-        javaImportedDatatypes,
+        javaImportedSignature,
       ) =>
         this.#populateTransaction(
           await reconstruct(
             declarations,
             sourceRoles,
             acceptsOntologyBuild(completedTransaction),
-            javaImportedDatatypes,
+            javaImportedSignature,
           ),
           completedTransaction,
           configuration,

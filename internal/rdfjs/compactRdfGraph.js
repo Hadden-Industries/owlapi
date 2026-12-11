@@ -4,7 +4,7 @@ import {
   literalDatatypeValue,
   termToId,
 } from "./datasetCore.js";
-import { OWL_VOCABULARY } from "./vocabulary.js";
+import { OWL_VOCABULARY, RDFS_VOCABULARY } from "./vocabulary.js";
 
 // Complete all fallible datatype and quoted-term checks before allocating a
 // row's first term ID. Reuse the prepared value in the insertion path.
@@ -74,7 +74,9 @@ export class CompactRdfGraph {
   #graphRanks;
   #graphRanges;
   #sourceOrdinals;
-  #lastExistential;
+  #evidenceRepeats;
+  #lastEvidenceRow = -1;
+  #repeatOrder = 0;
   #rowCount = 0;
   #buckets;
   #orders;
@@ -215,9 +217,19 @@ export class CompactRdfGraph {
     return this.#insert(quad);
   }
 
+  // Only these two handlers can acquire new premises between equal
+  // statements. Keep their extra positions separate from physical SPOG
+  // rows; adjacent repetitions have no intervening premise.
+  #repeatEvidence(row, ordinal, order) {
+    const repeats = (this.#evidenceRepeats ??= new Map());
+    let positions = repeats.get(row);
+    if (!positions) repeats.set(row, (positions = []));
+    positions.push(ordinal, order);
+  }
+
   // Only projection needs an explicit ordinal. Ordinary ingestion already
   // assigns physical row IDs in first-occurrence order.
-  #insert(quad, sourceOrdinal, lastExistential) {
+  #insert(quad, sourceOrdinal, repeats) {
     if (this.#orders) throw new TypeError("The parsed RDF graph is sealed");
     const { subject, predicate, object, graph } = quad;
     const subjectKey = checkedCoordinate(subject);
@@ -232,18 +244,25 @@ export class CompactRdfGraph {
     let bucket = this.#findBucket(buckets, s, p, o, g);
     if (buckets[bucket]) {
       const row = buckets[bucket] - 1;
-      if (quad.predicate.value === OWL_VOCABULARY.someValuesFrom) {
-        // The known datatype and onProperty sets only grow. Their last
-        // existential test subsumes all preceding equal tests. A repeat
-        // between two new rows sorts strictly between their integer IDs.
-        const latest = lastExistential ?? sourceOrdinal ?? this.#rowCount - 0.5;
-        (this.#lastExistential ??= new Map()).set(
-          row,
-          Math.max(
-            this.#lastExistential.get(row) ?? this.sourceOrdinalAt(row),
-            latest,
-          ),
-        );
+      if (
+        quad.predicate.value === OWL_VOCABULARY.someValuesFrom ||
+        quad.predicate.value === RDFS_VOCABULARY.subPropertyOf
+      ) {
+        if (sourceOrdinal !== undefined) {
+          this.#repeatEvidence(
+            row,
+            Math.max(this.sourceOrdinalAt(row), sourceOrdinal),
+            0,
+          );
+          if (repeats)
+            for (let i = 0; i < repeats.length; i += 2)
+              this.#repeatEvidence(row, repeats[i], repeats[i + 1]);
+        } else if (this.#lastEvidenceRow !== row) {
+          // Sort between the preceding and next distinct rows. Break ties
+          // between interleaved repetitions in their exact encounter order.
+          this.#repeatEvidence(row, this.#rowCount - 0.5, ++this.#repeatOrder);
+          this.#lastEvidenceRow = row;
+        }
       }
       // The same triple may be visited in a different graph first.
       if (this.#sourceOrdinals) {
@@ -293,11 +312,12 @@ export class CompactRdfGraph {
     }
     if (this.#sourceOrdinals)
       this.#sourceOrdinals[this.#rowCount] = sourceOrdinal;
-    if (lastExistential !== undefined)
-      (this.#lastExistential ??= new Map()).set(
+    if (repeats)
+      (this.#evidenceRepeats ??= new Map()).set(
         this.#rowCount,
-        lastExistential,
+        repeats.slice(),
       );
+    this.#lastEvidenceRow = this.#rowCount;
     this.#rowCount += 1;
     buckets[bucket] = this.#rowCount;
     return this;
@@ -416,7 +436,7 @@ export class CompactRdfGraph {
    */
   release() {
     this.#sourceOrdinals = undefined;
-    this.#lastExistential = undefined;
+    this.#evidenceRepeats = undefined;
     this.#buckets = undefined;
     this.#terms =
       this.#termIds =
@@ -491,7 +511,7 @@ export class CompactRdfGraph {
             this.#terms[this.#term(row, 2)],
           ),
           this.sourceOrdinalAt(row),
-          this.#lastExistential?.get(row),
+          this.#evidenceRepeats?.get(row),
         );
       }
       if (result.#rowCount < rows.length)
@@ -515,7 +535,7 @@ export class CompactRdfGraph {
     result.#literalIds = this.#literalIds;
     result.#blocks = this.#blocks;
     result.#sourceOrdinals = this.#sourceOrdinals;
-    result.#lastExistential = this.#lastExistential;
+    result.#evidenceRepeats = this.#evidenceRepeats;
     result.#rowCount = this.#rowCount;
     const matched =
       selectedGraph === undefined ? this.#orders[0] : this.#replayedRows();
@@ -557,10 +577,10 @@ export class CompactRdfGraph {
     return this.#sourceOrdinals?.[row] ?? row;
   }
 
-  /** Position for monotone Java role evidence only. Graph and reification
-   * order continue to use the first occurrence of every statement. */
-  evidenceOrdinalAt(row) {
-    return this.#lastExistential?.get(row) ?? this.sourceOrdinalAt(row);
+  /** Private replay coordinates as ordinal/order pairs. The graph's
+   * iteration, identity and reification order still use the first row. */
+  evidenceRepeatsAt(row) {
+    return this.#evidenceRepeats?.get(row);
   }
 
   has(quad) {

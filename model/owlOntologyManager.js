@@ -1002,10 +1002,10 @@ export class OWLOntologyManager {
         ) ?? this.#managedOntologyIndex.getOntologyByDocumentIRI(importIRI));
   }
 
-  // An import contributes declaration evidence at its own source position.
+  // An import contributes its local signature at its own source position.
   // Traverse already loaded members once, even through diamonds or cycles,
   // without allowing a cycle back to the root to reveal a later import.
-  #javaDatatypeImports(root) {
+  #javaImportSignature(root) {
     const direct = readOntologySnapshot(root).authoredImportDeclarations;
     if (!direct.length) return undefined;
     const targets = new Map(
@@ -1019,10 +1019,7 @@ export class OWLOntologyManager {
         const member = pending.pop();
         if (!member || visited.has(member)) continue;
         visited.add(member);
-        for (const { entity } of member.getAxiomsByType(
-          OWLObjectKind.DECLARATION_AXIOM,
-        ))
-          if (entity.kind === OWLObjectKind.DATATYPE) yield entity.iri.value;
+        yield* readOntologyModel(readOntologySnapshot(member)).signature();
         for (const declaration of readOntologySnapshot(member)
           .authoredImportDeclarations)
           pending.push(resolve(declaration.iri));
@@ -1841,7 +1838,7 @@ export class OWLOntologyManager {
           declarations,
           reconstructed,
           undefined,
-          this.#javaDatatypeImports(committed.ontology),
+          this.#javaImportSignature(committed.ontology),
         );
         committed.prepared = undefined;
         committed.context = reconstructed.commit(
