@@ -282,6 +282,7 @@ test.each([
       [declared("ISO-8859-2", "urn:catalogue"), true],
       [declared("ISO-8859-2", "urn:café"), false],
       [declared("UTF-16", "urn:catalogue"), false],
+      [declared("UTF-32", "urn:catalogue"), false],
       [declared("ISO-8859-1", "urn:café"), false],
       ["\uFEFF" + declared("US-ASCII", "urn:catalogue"), false],
     ];
@@ -295,6 +296,32 @@ test.each([
             message: expect.stringMatching(/XML encoding declaration/u),
           });
       }
+    }
+    const NativeDecoder = globalThis.TextDecoder;
+    try {
+      globalThis.TextDecoder = class extends NativeDecoder {
+        constructor(label = "utf-8", options) {
+          if (!/^utf-?8$/iu.test(label))
+            throw new RangeError("Unicode-only host");
+          super(label, options);
+        }
+      };
+      for (const alias of [
+        "US-ASCII",
+        "ASCII",
+        "ISO-8859-1",
+        "latin1",
+        "latin-1",
+      ]) {
+        await expect(
+          publicLoad(byteSource(declared(alias, "urn:catalogue"), format, 7)),
+        ).resolves.toBeDefined();
+        await expect(
+          publicLoad(byteSource(declared(alias, "urn:café"), format, 7)),
+        ).rejects.toMatchObject({ code: "XML_PARSE_ERROR" });
+      }
+    } finally {
+      globalThis.TextDecoder = NativeDecoder;
     }
     const metadata = {
       format,
@@ -323,17 +350,19 @@ test.each([
 test.each([OWLDocumentFormats.RDF_XML, OWLDocumentFormats.OWL_XML])(
   "enforces earlier prepared byte limits before conflicting $key declarations",
   async (format) => {
-    const text = '<?xml version="1.0" encoding="UTF-16"?><root/>';
-    for (const size of [1, 128])
-      await expect(
-        publicLoad(byteSource(text, format, size), {
-          maxExpandedXmlBytes: 9,
-        }),
-      ).rejects.toMatchObject({
-        code: "RESOURCE_LIMIT_EXCEEDED",
-        resource: "maxExpandedXmlBytes",
-        limit: 9,
-      });
+    for (const encoding of ["UTF-16", "UTF-32"]) {
+      const text = `<?xml version="1.0" encoding="${encoding}"?><root/>`;
+      for (const size of [1, 128])
+        await expect(
+          publicLoad(byteSource(text, format, size), {
+            maxExpandedXmlBytes: 9,
+          }),
+        ).rejects.toMatchObject({
+          code: "RESOURCE_LIMIT_EXCEEDED",
+          resource: "maxExpandedXmlBytes",
+          limit: 9,
+        });
+    }
   },
 );
 

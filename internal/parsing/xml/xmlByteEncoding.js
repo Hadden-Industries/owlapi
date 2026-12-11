@@ -20,12 +20,22 @@ const latinEncodings = new Set([
   "iso-8859-16",
 ]);
 
+// This subset needs only UTF-8 decoding, even on Unicode-only hosts.
+const explicitAsciiLabels = new Set([
+  "ascii",
+  "us-ascii",
+  "iso-8859-1",
+  "latin1",
+  "latin-1",
+  "iso-8859-16",
+]);
 function permitsAsciiSubset(label) {
-  if (label === "latin-1" || label === "iso-8859-16") return true;
+  if (explicitAsciiLabels.has(label)) return true;
   try {
     return latinEncodings.has(new TextDecoder(label).encoding);
   } catch (error) {
-    if (error instanceof RangeError) return false;
+    // The host decoder can originate in a different JavaScript realm.
+    if (error?.name === "RangeError") return false;
     throw error;
   }
 }
