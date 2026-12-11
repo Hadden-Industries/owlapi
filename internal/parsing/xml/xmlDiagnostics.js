@@ -94,7 +94,7 @@ export function xmlParseErrorFromReader(
     observedElement,
   } = cause;
   return new XmlParseError(message, {
-    cause,
+    cause: sourceLocations ? cause : new Error(parserMessage),
     parserMessage,
     ...(sourceLocations && {
       line,

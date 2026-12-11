@@ -31,9 +31,9 @@ import {
   monotonicNow,
 } from "../../eventLoopTurn.js";
 import { abortReason } from "../../loading/awaitAbortableOperation.js";
+import { utf8Length } from "../../utf8Length.js";
 
 const RDF_XML_LITERAL = RDF_NAMESPACE + "XMLLiteral";
-const textEncoder = new TextEncoder();
 
 const normalizeConfiguration = (configuration) =>
   configuration instanceof OWLOntologyLoaderConfiguration
@@ -184,7 +184,7 @@ const validateTokenLength = (value, termType, configuration) => {
   if (!value || value.length <= configuration.maxTokenLength / 3) {
     return;
   }
-  const observed = textEncoder.encode(value).byteLength;
+  const observed = utf8Length(value);
   if (observed > configuration.maxTokenLength) {
     resourceLimit(
       "An RDF/XML term exceeded the token byte limit",
@@ -309,7 +309,7 @@ export class RdfXmlSyntaxAdapter {
       throw new TypeError("RDF/XML source text must be a string");
     const documentIRI = source.getDocumentIRI()?.value || "";
     if (!streamed && sourceText.length * 3 > config.maxInputBytes) {
-      const observed = textEncoder.encode(sourceText).byteLength;
+      const observed = utf8Length(sourceText);
       if (observed > config.maxInputBytes)
         resourceLimit(
           "The RDF/XML input byte limit was exceeded",

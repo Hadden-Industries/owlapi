@@ -22,6 +22,300 @@ import {
 const input =
   'Ontology(<urn:streams> Declaration(Class(<urn:café>)) Declaration(AnnotationProperty(<urn:label>)) AnnotationAssertion(<urn:label> <urn:café> "🐈"))';
 
+const publicLoad = (source, options) =>
+  OWLManager.createOWLOntologyManager().loadOntologyFromOntologyDocument(
+    source,
+    options,
+  );
+
+test.each(Object.values(OWLDocumentFormats))(
+  "reports malformed split UTF-8 through the public $key byte path",
+  async (format) => {
+    const xml =
+      format === OWLDocumentFormats.RDF_XML ||
+      format === OWLDocumentFormats.OWL_XML;
+    for (const sourceLocations of [true, false]) {
+      const source = new StreamDocumentSource(
+        () => [Uint8Array.of(0xc3), Uint8Array.of(0x28)],
+        { format },
+      );
+      await expect(
+        publicLoad(source, { sourceLocations }),
+      ).rejects.toMatchObject(
+        xml
+          ? { code: "XML_PARSE_ERROR" }
+          : { code: "DOCUMENT_LOAD_FAILED", phase: "content-decoding" },
+      );
+    }
+  },
+);
+
+test("reports invalid UTF-8 discovered during automatic format detection", async () => {
+  const source = new StreamDocumentSource(() => [
+    Uint8Array.of(0x23, 0x20, 0xc3),
+    Uint8Array.of(0x28),
+  ]);
+  await expect(publicLoad(source)).rejects.toMatchObject({
+    code: "DOCUMENT_LOAD_FAILED",
+    phase: "content-decoding",
+  });
+});
+
+test.each([false, true])(
+  "reports an admitted invalid trivia byte ahead of a later trivia limit (split %s)",
+  async (split) => {
+    const bytes = Uint8Array.of(0x23, 0xff, 0x20);
+    const source = new StreamDocumentSource(() =>
+      split ? [bytes.subarray(0, 2), bytes.subarray(2)] : [bytes],
+    );
+    await expect(
+      publicLoad(source, { maxSniffTriviaBytes: 2 }),
+    ).rejects.toMatchObject({
+      code: "DOCUMENT_LOAD_FAILED",
+      phase: "content-decoding",
+    });
+  },
+);
+
+test.each([
+  [
+    "the native Turtle decoder",
+    OWLDocumentFormats.TURTLE,
+    Uint8Array.of(0xff),
+    "DOCUMENT_LOAD_FAILED",
+  ],
+  [
+    "the format detector",
+    undefined,
+    Uint8Array.of(0xff),
+    "DOCUMENT_LOAD_FAILED",
+  ],
+  [
+    "the native Turtle parser",
+    OWLDocumentFormats.TURTLE,
+    new TextEncoder().encode('"Catalog" <urn:p> <urn:o> .'),
+    "OWL_SYNTAX_ERROR",
+  ],
+  [
+    "native Turtle grammar before a later malformed byte",
+    OWLDocumentFormats.TURTLE,
+    Uint8Array.from([
+      ...new TextEncoder().encode('"Catalog" <urn:p> <urn:o> . '),
+      0xff,
+    ]),
+    "OWL_SYNTAX_ERROR",
+  ],
+])(
+  "preserves the first error from %s through source cleanup",
+  async (_label, format, bytes, code) => {
+    for (const late of [false, true]) {
+      let returned = 0;
+      let pulled = false;
+      let signal;
+      const cleanup = Promise.withResolvers();
+      const source = new StreamDocumentSource(
+        (producerSignal) => {
+          signal = producerSignal;
+          return {
+            [Symbol.asyncIterator]() {
+              return this;
+            },
+            next() {
+              if (pulled)
+                throw new Error("Read past the failed catalogue input");
+              pulled = true;
+              return Promise.resolve({ value: bytes, done: false });
+            },
+            return() {
+              returned++;
+              if (late) return cleanup.promise;
+              throw new Error("The catalogue cleanup failed");
+            },
+          };
+        },
+        { format },
+      );
+      let timer;
+      try {
+        const received = await Promise.race([
+          publicLoad(source).catch((failure) => failure),
+          new Promise((resolve) => {
+            timer = setTimeout(
+              () => resolve(new Error("Waiting on the source cleanup")),
+              250,
+            );
+          }),
+        ]);
+        expect(received).toMatchObject({ code });
+        expect(returned).toBe(1);
+        expect(signal.aborted).toBe(true);
+      } finally {
+        clearTimeout(timer);
+        cleanup.resolve({ done: true });
+      }
+    }
+  },
+);
+
+const rdfMarkup =
+  '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">';
+const invalidRdfStatement = '# Catalogue\n<urn:s> <urn:p> <urn:o> "extra" .';
+
+test.each([
+  [OWLDocumentFormats.TURTLE, invalidRdfStatement, "OWL_SYNTAX_ERROR"],
+  [OWLDocumentFormats.TRIG, invalidRdfStatement, "OWL_SYNTAX_ERROR"],
+  [OWLDocumentFormats.N_TRIPLES, invalidRdfStatement, "OWL_SYNTAX_ERROR"],
+  [OWLDocumentFormats.N_QUADS, invalidRdfStatement, "OWL_SYNTAX_ERROR"],
+  [
+    OWLDocumentFormats.RDF_XML,
+    rdfMarkup +
+      '\n  <rdf:Description rdf:about="urn:s" rdf:nodeID="entry"/>\n</rdf:RDF>',
+    "OWL_SYNTAX_ERROR",
+  ],
+  [
+    OWLDocumentFormats.RDF_XML,
+    rdfMarkup + "\n  <rdf:Description></rdf:RDF>",
+    "XML_PARSE_ERROR",
+  ],
+  [
+    OWLDocumentFormats.OWL_XML,
+    '<Ontology xmlns="http://www.w3.org/2002/07/owl#">\n  <Declaration></Ontology>',
+    "XML_PARSE_ERROR",
+  ],
+])(
+  "honors sourceLocations throughout the native $key diagnostic chain (%#)",
+  async (format, text, code) => {
+    let column;
+    for (const source of [
+      new StringDocumentSource(text, { format }),
+      byteSource(text, format, 1),
+    ]) {
+      const located = await publicLoad(source, { sourceLocations: true }).catch(
+        (failure) => failure,
+      );
+      expect(located).toMatchObject({
+        code,
+        line: 2,
+        column: expect.any(Number),
+      });
+      column ??= located.column;
+      expect(located.column).toBe(column);
+
+      const unlocated = await publicLoad(source, {
+        sourceLocations: false,
+      }).catch((failure) => failure);
+      expect(unlocated).toMatchObject({ code });
+      const pending = [unlocated];
+      while (pending.length) {
+        const error = pending.pop();
+        expect(error.line).toBeUndefined();
+        expect(error.column).toBeUndefined();
+        expect(error.offset).toBeUndefined();
+        expect(error.context?.line).toBeUndefined();
+        for (const message of [error.message, error.parserMessage])
+          expect(message ?? "").not.toMatch(
+            /\bon line \d+|\bline \d+ column \d+|^\d+:\d+:/iu,
+          );
+        if (error.cause) pending.push(error.cause);
+        if (error.errors) pending.push(...error.errors);
+      }
+    }
+  },
+);
+
+test.each([
+  OWLDocumentFormats.FUNCTIONAL,
+  OWLDocumentFormats.MANCHESTER,
+  OWLDocumentFormats.TURTLE,
+  OWLDocumentFormats.RDF_XML,
+  OWLDocumentFormats.OWL_XML,
+])(
+  "preserves the producer's exact failure through the $key decoder",
+  async (format) => {
+    for (const reason of [
+      new Error("The catalogue source closed"),
+      false,
+      null,
+    ]) {
+      const source = new StreamDocumentSource(
+        function* () {
+          yield Uint8Array.of(0x20);
+          throw reason;
+        },
+        { format },
+      );
+      await expect(publicLoad(source, { sourceLocations: false })).rejects.toBe(
+        reason,
+      );
+    }
+  },
+);
+
+test.each([
+  [
+    OWLDocumentFormats.RDF_XML,
+    (name) =>
+      rdfMarkup + '<rdf:Description rdf:about="' + name + '"/></rdf:RDF>',
+  ],
+  [
+    OWLDocumentFormats.OWL_XML,
+    (name) =>
+      '<Ontology xmlns="http://www.w3.org/2002/07/owl#" ontologyIRI="' +
+      name +
+      '"/>',
+  ],
+])(
+  "applies byte declarations and BOMs only to the native $key byte input",
+  async (format, document) => {
+    const declared = (encoding, name) =>
+      '<?xml version="1.0"\r\n encoding="' +
+      encoding +
+      '" standalone="no"?>' +
+      document(name);
+    const cases = [
+      [declared("UTF-8", "urn:café"), true],
+      ["\uFEFF" + declared("utf-8", "urn:café"), true],
+      [declared("US-ASCII", "urn:catalogue"), true],
+      [declared("ISO-8859-1", "urn:catalogue"), true],
+      [declared("UTF-16", "urn:catalogue"), false],
+      [declared("ISO-8859-1", "urn:café"), false],
+      ["\uFEFF" + declared("US-ASCII", "urn:catalogue"), false],
+    ];
+    for (const [text, accepted] of cases) {
+      for (const size of [1, 128]) {
+        const loaded = publicLoad(byteSource(text, format, size));
+        if (accepted) await expect(loaded).resolves.toBeDefined();
+        else
+          await expect(loaded).rejects.toMatchObject({
+            code: "XML_PARSE_ERROR",
+            message: expect.stringMatching(/XML encoding declaration/u),
+          });
+      }
+    }
+    const metadata = {
+      format,
+      documentIRI: "https://example.test/decoded.xml",
+    };
+    const manager = OWLManager.createOWLOntologyManager();
+    const decoded = await manager.loadOntologyFromOntologyDocument(
+      new StringDocumentSource(declared("UTF-16", "urn:café"), metadata),
+    );
+    expect(manager.getOntologyFormat(decoded).key).toBe(format.key);
+    await expect(
+      publicLoad(
+        new StreamDocumentSource(
+          () => [
+            Uint8Array.of(0xff),
+            Uint8Array.of(0xfe),
+            Uint8Array.of(0x3c, 0x00),
+          ],
+          metadata,
+        ),
+      ),
+    ).rejects.toMatchObject({ code: "XML_PARSE_ERROR" });
+  },
+);
+
 test("an empty byte source observes a cancellation before its first read", () => {
   const reason = new Error("cancelled");
   const source = new StreamDocumentSource(new Uint8Array());

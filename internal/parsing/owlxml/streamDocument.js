@@ -28,7 +28,7 @@ async function* owlXmlChunks(source, configuration) {
       configuration.signal,
       (cause) =>
         new XmlParseError("The OWL/XML source is not valid UTF-8", { cause }),
-      { yieldValidPrefixOnError: true },
+      { yieldValidPrefixOnError: true, xmlByteEncoding: true },
     );
   } else {
     const text = source.getText();

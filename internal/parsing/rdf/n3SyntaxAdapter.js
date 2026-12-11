@@ -18,6 +18,7 @@ import { CompactRdfGraph } from "../../rdfjs/compactRdfGraph.js";
 import { recordSourceStatementCount } from "../../rdfjs/sourceStatementCount.js";
 import { CooperativeTurn, monotonicNow } from "../../eventLoopTurn.js";
 import { abortReason } from "../../loading/awaitAbortableOperation.js";
+import { utf8Length } from "../../utf8Length.js";
 
 const TURTLE_MEDIA_TYPE = "text/turtle";
 const N_TRIPLES_MEDIA_TYPE = "application/n-triples";
@@ -59,8 +60,6 @@ const EXACT_FORMAT_POLICIES = Object.freeze(
     ],
   ]),
 );
-
-const textEncoder = new TextEncoder();
 
 // The first-party lexer and grammar keep the token and quad streams of the
 // N3.js parser that this adapter was written for, so an injected implementation
@@ -168,7 +167,7 @@ const tokenBytesAboveLimit = (token, limit) => {
   // admission is uncertain; reported violations still carry the exact size.
   if (lexicalWidth <= limit && (prefix.length + value.length) * 3 <= limit)
     return undefined;
-  const valueBytes = textEncoder.encode(`${prefix}${value}`).byteLength;
+  const valueBytes = utf8Length(prefix + value);
   const observed = Math.max(valueBytes, lexicalWidth);
   return observed > limit ? observed : undefined;
 };
@@ -272,19 +271,21 @@ const normalizeParserFailure = (cause, configuration, syntaxName) => {
     return cause;
   }
 
-  const column = errorColumn(cause);
+  const { sourceLocations } = configuration;
+  const column = sourceLocations ? errorColumn(cause) : undefined;
+  const message = String(cause?.message || cause);
+  const parserMessage = sourceLocations
+    ? message
+    : message.replace(/ on line \d+\.$/u, "");
   return new OWLSyntaxError(
     `The ${syntaxName} document is not valid ${syntaxName}`,
     {
-      ...(configuration.sourceLocations &&
-      Number.isSafeInteger(cause?.context?.line)
+      ...(sourceLocations && Number.isSafeInteger(cause?.context?.line)
         ? { line: cause.context.line }
         : {}),
-      ...(configuration.sourceLocations && column !== undefined
-        ? { column }
-        : {}),
-      cause,
-      parserMessage: String(cause?.message || cause),
+      ...(column !== undefined ? { column } : {}),
+      cause: sourceLocations ? cause : new Error(parserMessage),
+      parserMessage,
       syntax: syntaxName,
     },
   );
@@ -297,7 +298,7 @@ const validateLiteralComponentLength = (
   syntaxName,
 ) => {
   if (!component || component.length * 3 <= maxTokenLength) return;
-  const componentBytes = textEncoder.encode(component).byteLength;
+  const componentBytes = utf8Length(component);
   if (componentBytes > maxTokenLength) {
     resourceLimit(
       `${syntaxName.startsWith("N-") ? "An" : "A"} ${syntaxName} literal component exceeded the token byte limit`,
@@ -328,7 +329,7 @@ const validateTermLength = (term, configuration, syntaxName, nativeTerms) => {
   }
   const value = term.value || "";
   if (value.length * 3 > configuration.maxTokenLength) {
-    const observed = textEncoder.encode(value).byteLength;
+    const observed = utf8Length(value);
     if (observed > configuration.maxTokenLength) {
       resourceLimit(
         `An RDF term produced from ${syntaxName} exceeded the token byte limit`,
@@ -488,7 +489,7 @@ export class N3SyntaxAdapter {
       !streamed &&
       sourceText.length * 3 > normalizedConfiguration.maxInputBytes
     ) {
-      const inputBytes = textEncoder.encode(sourceText).byteLength;
+      const inputBytes = utf8Length(sourceText);
       if (inputBytes > normalizedConfiguration.maxInputBytes) {
         resourceLimit(
           `The ${this.#syntaxName} input byte limit was exceeded`,
@@ -721,28 +722,36 @@ export class N3SyntaxAdapter {
     };
     signal?.addEventListener("abort", onAbort, { once: true });
 
+    let callingParser = false;
     try {
       execution.check();
       const input = streamed
         ? decodeStreamText(source, normalizedConfiguration, streamAbort.signal)
         : chunksOf(sourceText, this.#chunkSize);
       for await (const chunk of input) {
-        checkWriter();
-        execution.check();
-        const acceptsMore = parser.write(chunk);
-        checkWriter();
-        if (!acceptsMore) {
-          await waitForDrain(parser, closeError);
+        try {
           checkWriter();
-        }
-        const yieldRequest = execution.cooperate();
-        if (yieldRequest) {
-          await yieldRequest;
+          execution.check();
+          callingParser = true;
+          const acceptsMore = parser.write(chunk);
+          callingParser = false;
+          checkWriter();
+          if (!acceptsMore) {
+            await waitForDrain(parser, closeError);
+            checkWriter();
+          }
+          const yieldRequest = execution.cooperate();
+          if (yieldRequest) await yieldRequest;
+        } catch (failure) {
+          streamAbort?.abort(failure);
+          throw failure;
         }
       }
       checkWriter();
       writerFinishing = true;
+      callingParser = true;
       parser.end();
+      callingParser = false;
       await completion;
       execution.check();
       dataset.seal();
@@ -757,7 +766,8 @@ export class N3SyntaxAdapter {
       if (!parser.destroyed) {
         parser.destroy();
       }
-      if (cancelled) throw failure;
+      if (cancelled || (adapterFailure === undefined && !callingParser))
+        throw failure;
       throw normalizeParserFailure(
         failure,
         normalizedConfiguration,

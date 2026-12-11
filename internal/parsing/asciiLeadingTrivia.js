@@ -27,7 +27,7 @@ export function sniffTriviaCursor(configuration) {
         observed: Math.ceil(elapsed),
       });
   }
-  return (input, start = 0) => {
+  return (input, start = 0, beforeLimit) => {
     check();
     const text = typeof input === "string";
     let offset = start;
@@ -36,10 +36,10 @@ export function sniffTriviaCursor(configuration) {
       if (code === 10 || code === 13) inComment = false;
       else if (code === 35) inComment = true;
       else if (!inComment && code !== 32 && code !== 9) break;
-      offset += text && code > 0xffff ? 2 : 1;
       observed +=
         !text || code <= 0x7f ? 1 : code <= 0x7ff ? 2 : code <= 0xffff ? 3 : 4;
-      if (observed > maxSniffTriviaBytes)
+      if (observed > maxSniffTriviaBytes) {
+        beforeLimit?.(offset);
         throw new ResourceLimitError(
           "The format detection trivia limit was exceeded",
           {
@@ -48,6 +48,8 @@ export function sniffTriviaCursor(configuration) {
             observed: maxSniffTriviaBytes + 1,
           },
         );
+      }
+      offset += text && code > 0xffff ? 2 : 1;
       if (observed >= checkAt) {
         check();
         checkAt = observed + sniffCheckInterval;

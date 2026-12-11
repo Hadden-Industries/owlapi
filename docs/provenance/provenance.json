@@ -6257,6 +6257,32 @@
       "recordedOn": "2026-12-12"
     },
     {
+      "id": "REMEDIATION-2026-12-11-XML-BYTE-ENCODING",
+      "path": "internal/parsing/xml/xmlByteEncoding.js",
+      "phase": 25,
+      "scope": "Check byte order and declared encoding against the public UTF-8 transport while preserving declaration metadata on already-decoded sources.",
+      "legacyWebVowlSources": [],
+      "provenanceCategory": "A_PROJECT_ORIGINAL",
+      "normativePublicSources": [
+        "https://www.w3.org/TR/REC-xml/",
+        "https://encoding.spec.whatwg.org/",
+        "docs/plans/2026-12-11-post-0.1.0-runtime-and-release-remediation.md"
+      ],
+      "compatibilityReferences": [
+        "docs/compatibility/behavior-profiles.md",
+        "docs/compatibility/java-api-parity-decisions.json"
+      ],
+      "referenceOwlapiRevision": "f760b3a4c107c6d5f90f856e5680c39b18af646f",
+      "focusedEvidence": [
+        "io/streamDocument.test.js",
+        "internal/parsing/xml/behaviorXml.test.js"
+      ],
+      "thirdPartyDependencies": [],
+      "legacyDerivedImplementationDisposition": "not-applicable",
+      "decisionRef": "OWLAPI-020-REMEDIATION-2026-12-11",
+      "recordedOn": "2026-12-12"
+    },
+    {
       "id": "REMEDIATION-2026-12-11-RDFXML-COMPARISON-PROVIDER",
       "path": "internal/parsing/rdfxml/rdfXmlComparisonProvider.js",
       "phase": 25,

@@ -1,15 +1,35 @@
-import { ResourceLimitError } from "../../io/errors.js";
+import { DocumentLoadError, ResourceLimitError } from "../../io/errors.js";
 import { readDocumentSourceMetadata } from "../../io/documentSourceMetadata.js";
 import { StringDocumentSource } from "../../io/stringDocumentSource.js";
-import { awaitAbortableOperation } from "../loading/awaitAbortableOperation.js";
+import {
+  abortReason,
+  awaitAbortableOperation,
+} from "../loading/awaitAbortableOperation.js";
 import { scheduleOperationDeadline } from "../loading/operationDeadline.js";
 import { DEFAULT_CHUNK_SIZE } from "./rdf/streamPrimitives.js";
 import { sniffTriviaCursor } from "./asciiLeadingTrivia.js";
+import { admitXmlByteEncoding, observeXmlBom } from "./xml/xmlByteEncoding.js";
 
 const typedArray = Object.getOwnPropertyDescriptors(
   Object.getPrototypeOf(Uint8Array.prototype),
 );
 const opened = new WeakSet();
+
+const invalidUtf8 = (cause) =>
+  new DocumentLoadError("The ontology byte stream is not valid UTF-8", {
+    phase: "content-decoding",
+    cause,
+  });
+
+function relayByteAbort(upstream, controller) {
+  const onAbort = () =>
+    controller.abort(
+      abortReason(upstream, "The ontology byte read was aborted"),
+    );
+  if (upstream?.aborted) onAbort();
+  else upstream?.addEventListener("abort", onAbort, { once: true });
+  return () => upstream?.removeEventListener?.("abort", onAbort);
+}
 
 function requireFreshReader(reader) {
   if (opened.has(reader))
@@ -158,18 +178,42 @@ export async function* readStreamBytes(
 }
 
 /** Preserve UTF-8 boundaries across arbitrary producer chunks. */
-export function decodeStreamText(
+export async function* decodeStreamText(
   source,
   configuration,
   signal,
-  invalidEncoding,
+  invalidEncoding = invalidUtf8,
   options,
 ) {
-  return decodeUtf8Chunks(
-    readStreamBytes(source, configuration, signal, "maxInputBytes", options),
-    invalidEncoding,
-    options,
-  );
+  const upstream = signal ?? configuration.signal;
+  const controller = options?.retainProducerSignalAfterEof
+    ? undefined
+    : new AbortController();
+  const unrelay = controller ? relayByteAbort(upstream, controller) : undefined;
+  // Cancel the producer before unwinding the decoder's input iterator.
+  const failed = (failure) => {
+    controller?.abort(failure);
+    return failure;
+  };
+  try {
+    const bytes = readStreamBytes(
+      source,
+      configuration,
+      controller?.signal ?? upstream,
+      "maxInputBytes",
+      options,
+    );
+    const bom = {};
+    const xmlEncoding = options?.xmlByteEncoding;
+    const text = decodeUtf8Chunks(
+      xmlEncoding ? observeXmlBom(bytes, bom) : bytes,
+      (cause) => failed(invalidEncoding(cause)),
+      { yieldValidPrefixOnError: true, ...options },
+    );
+    yield* xmlEncoding ? admitXmlByteEncoding(text, bom, failed) : text;
+  } finally {
+    unrelay?.();
+  }
 }
 
 /** Recover the valid prefix of a failed decoder chunk with the native decoder.
@@ -209,7 +253,7 @@ function recoverUtf8Prefix(previous, consumed, bytes) {
  */
 export async function* decodeUtf8Chunks(
   chunks,
-  invalidEncoding,
+  invalidEncoding = invalidUtf8,
   { yieldValidPrefixOnError = false, yieldTerminalError = false } = {},
 ) {
   const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -225,6 +269,7 @@ export async function* decodeUtf8Chunks(
     try {
       text = decoder.decode(bytes, streaming);
     } catch (cause) {
+      const failure = invalidEncoding(cause);
       if (previous) {
         const validPrefix = recoverUtf8Prefix(
           previous.subarray(0, previousLength),
@@ -235,14 +280,14 @@ export async function* decodeUtf8Chunks(
           yield {
             text: validPrefix,
             failure: {
-              cause: invalidEncoding ? invalidEncoding(cause) : cause,
+              cause: failure,
             },
           };
           return;
         }
         if (validPrefix) yield validPrefix;
       }
-      throw invalidEncoding ? invalidEncoding(cause) : cause;
+      throw failure;
     }
     if (previous) {
       const suffix = bytes.subarray(
@@ -260,7 +305,7 @@ export async function* decodeUtf8Chunks(
   try {
     tail = decoder.decode();
   } catch (cause) {
-    const failure = invalidEncoding ? invalidEncoding(cause) : cause;
+    const failure = invalidEncoding(cause);
     if (!yieldTerminalError) throw failure;
     yield { text: "", failure: { cause: failure } };
     return;
@@ -302,25 +347,48 @@ async function sniffStreamText(source, configuration) {
   const scanLeading = sniffTriviaCursor(configuration);
   let leading = true;
   const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-  for await (let bytes of afterInitialBom(
-    readStreamBytes(source, configuration),
-  )) {
-    if (leading) {
-      const offset = scanLeading(bytes);
-      if (offset) decoder.decode(bytes.subarray(0, offset), { stream: true });
-      if (offset === bytes.length) continue;
-      bytes = bytes.subarray(offset);
-      leading = false;
+  const controller = new AbortController();
+  const unrelay = relayByteAbort(configuration.signal, controller);
+  const decode = (bytes, options) => {
+    try {
+      return decoder.decode(bytes, options);
+    } catch (cause) {
+      const failure = invalidUtf8(cause);
+      controller.abort(failure);
+      throw failure;
     }
-    const take = Math.min(bytes.length, remaining);
-    parts.push(decoder.decode(bytes.subarray(0, take), { stream: true }));
-    remaining -= take;
-    // A sniff prefix may end inside a character. Only the full parser
-    // (or actual EOF below) can decide whether an incomplete sequence is invalid.
-    if (!remaining) return parts.join("");
+  };
+  try {
+    for await (let bytes of afterInitialBom(
+      readStreamBytes(source, configuration, controller.signal),
+    )) {
+      if (leading) {
+        let offset;
+        try {
+          offset = scanLeading(bytes, 0, (end) => {
+            if (end) decode(bytes.subarray(0, end), { stream: true });
+          });
+        } catch (failure) {
+          controller.abort(failure);
+          throw failure;
+        }
+        if (offset) decode(bytes.subarray(0, offset), { stream: true });
+        if (offset === bytes.length) continue;
+        bytes = bytes.subarray(offset);
+        leading = false;
+      }
+      const take = Math.min(bytes.length, remaining);
+      parts.push(decode(bytes.subarray(0, take), { stream: true }));
+      remaining -= take;
+      // A sniff prefix may end inside a character. Only the full parser
+      // (or actual EOF below) can decide whether an incomplete sequence is invalid.
+      if (!remaining) return parts.join("");
+    }
+    parts.push(decode());
+    return parts.join("");
+  } finally {
+    unrelay();
   }
-  parts.push(decoder.decode());
-  return parts.join("");
 }
 
 /** Provide the existing string contract to detectors and text-only parsers. */

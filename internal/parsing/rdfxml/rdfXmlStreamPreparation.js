@@ -63,6 +63,7 @@ function rdfInputChunks(
         yieldValidPrefixOnError: true,
         yieldTerminalError: foreign,
         retainProducerSignalAfterEof: foreign,
+        xmlByteEncoding: !foreign,
       },
     );
   if (typeof sourceText !== "string")
