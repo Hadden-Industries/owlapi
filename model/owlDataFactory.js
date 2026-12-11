@@ -223,7 +223,9 @@ const normalizeUnorderedKindsWithRepetitions = (
 };
 
 const normalizeAnnotations = (annotations) =>
-  Array.isArray(annotations) && annotations.length === 0
+  Array.isArray(annotations) &&
+  annotations[Symbol.iterator] === Array.prototype[Symbol.iterator] &&
+  annotations.length === 0
     ? EMPTY_ANNOTATIONS
     : requireKindSet(annotations, ANNOTATION_KINDS, "annotations", 0);
 

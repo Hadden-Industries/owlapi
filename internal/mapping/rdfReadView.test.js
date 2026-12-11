@@ -5,7 +5,7 @@ import {
 } from "../rdfjs/environment.js";
 import { createRdfReadView } from "./rdfReadView.js";
 import { CompactRdfGraph } from "../rdfjs/compactRdfGraph.js";
-import { RDF_VOCABULARY } from "../rdfjs/vocabulary.js";
+import { RDF_VOCABULARY, RDFS_VOCABULARY } from "../rdfjs/vocabulary.js";
 
 const named = (value) => factory.namedNode(`urn:${value}`);
 const execution = () => ({ check: jest.fn() });
@@ -60,21 +60,15 @@ test("indexed prepared reads preserve each traversal order and skipped-row check
     expect(
       subjects(
         read.indexedQuads({
-          predicates: [selected.value],
+          predicates: [selected.value, selected.value],
           typeValues: [header.value, header.value],
+          predicateFilter: (predicate) =>
+            predicate === type.value || predicate === selected.value,
           interval: 2,
           checkBefore: true,
         }),
       ),
-    ).toEqual([
-      "checkpoint",
-      "urn:b",
-      "urn:b",
-      "checkpoint",
-      "urn:c",
-      "urn:c",
-      "urn:d",
-    ]);
+    ).toEqual(["checkpoint", "urn:b", "checkpoint", "urn:c", "urn:d"]);
     expect(
       subjects(
         read.indexedQuads({
@@ -91,7 +85,73 @@ test("indexed prepared reads preserve each traversal order and skipped-row check
       "checkpoint",
     ]);
   }
-  expect(statementAt).toHaveBeenCalledTimes(13);
+  expect(statementAt).toHaveBeenCalledTimes(11);
+});
+
+test("places compact replay checkpoints in match order before selected rows", () => {
+  const type = factory.namedNode(RDF_VOCABULARY.type);
+  const header = named("header");
+  const clauses = [
+    factory.quad(named("a"), named("unrelated"), named("o")),
+    factory.quad(named("b"), type, header),
+    factory.quad(named("c"), type, header),
+    factory.quad(named("a"), named("reference"), named("c")),
+    factory.quad(named("d"), named("unrelated"), named("o")),
+  ];
+  const packed = new CompactRdfGraph();
+  for (const quad of clauses) packed.add(quad);
+  packed.seal();
+  const statementAt = jest.spyOn(packed, "statementAt");
+  for (const input of [packed, rdfDatasetFactory.dataset(clauses)]) {
+    const read = createRdfReadView(
+      input,
+      execution(),
+      true,
+      new Set([header.value]),
+    );
+    const rows = [
+      ...read.indexedQuads({
+        typeValues: [header.value],
+        replay: true,
+        interval: 2,
+        checkBefore: true,
+      }),
+    ];
+    expect(rows.map((quad) => quad?.subject.value ?? "checkpoint")).toEqual([
+      "checkpoint",
+      "urn:c",
+      "checkpoint",
+      "urn:b",
+    ]);
+  }
+  expect(statementAt).toHaveBeenCalledTimes(2);
+});
+
+test.each([
+  RDFS_VOCABULARY.Class,
+  RDFS_VOCABULARY.Datatype,
+  RDF_VOCABULARY.Property,
+])("dispatches only the named RDF type %s", (value) => {
+  const type = factory.namedNode(RDF_VOCABULARY.type);
+  const clauses = [
+    factory.quad(named("declared"), type, factory.namedNode(value)),
+    factory.quad(named("annotated"), type, factory.literal(value)),
+    factory.quad(named("anonymous"), type, factory.blankNode(value)),
+  ];
+  const packed = new CompactRdfGraph();
+  for (const quad of clauses) packed.add(quad);
+  packed.seal();
+  for (const input of [packed, rdfDatasetFactory.dataset(clauses)]) {
+    const read = createRdfReadView(input, execution(), true, new Set([value]));
+    expect(
+      [...read.indexedQuads({ typeValues: [value] })].map(
+        ({ subject }) => subject.value,
+      ),
+    ).toEqual(["urn:declared"]);
+    expect([...read.indexedQuads({ predicates: [type.value] })]).toHaveLength(
+      3,
+    );
+  }
 });
 
 test("read queries preserve both native iteration orders without repeated datasets", () => {

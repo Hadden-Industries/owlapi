@@ -28,9 +28,14 @@ function* mergePositions(groups) {
   };
   for (let index = Math.floor(heap.length / 2) - 1; index >= 0; index--)
     siftDown(index);
+  let previous = -1;
   while (heap.length) {
     const cursor = heap[0];
-    yield value(cursor);
+    const position = value(cursor);
+    if (position !== previous) {
+      yield position;
+      previous = position;
+    }
     if (++cursor.index === cursor.positions.length) {
       const last = heap.pop();
       if (!heap.length) return;
@@ -42,7 +47,7 @@ function* mergePositions(groups) {
 
 // Positions retain the provider's traversal order and can be replayed without
 // materializing statements. Only type objects used by reconstruction need a
-// second entry. Their lexical values also support legacy compatible recovery.
+// second entry, keyed by named type IRI.
 function createDispatchIndex(indexedTypeValues) {
   const byPredicate = new Map(),
     byTypeValue = new Map();
@@ -58,25 +63,28 @@ function createDispatchIndex(indexedTypeValues) {
         append(byTypeValue, typeValue, position);
     },
     positions(predicates, typeValues, predicateFilter) {
-      const groups = [];
+      const groups = new Set();
       let allTypes = false;
       for (const predicate of predicates) {
         allTypes ||= predicate === RDF_VOCABULARY.type;
         const positions = byPredicate.get(predicate);
-        if (positions) groups.push(positions);
+        if (positions) groups.add(positions);
       }
       if (predicateFilter) {
         for (const [predicate, positions] of byPredicate)
-          if (predicateFilter(predicate)) groups.push(positions);
+          if (predicateFilter(predicate)) {
+            groups.add(positions);
+            allTypes ||= predicate === RDF_VOCABULARY.type;
+          }
       }
       if (!allTypes) {
         for (const value of typeValues) {
           const positions = byTypeValue.get(value);
-          if (positions) groups.push(positions);
+          if (positions) groups.add(positions);
         }
       }
-      if (groups.length < 2) return groups[0] ?? empty;
-      return mergePositions(groups);
+      if (groups.size < 2) return groups.values().next().value ?? empty;
+      return mergePositions([...groups]);
     },
   };
 }
@@ -279,14 +287,12 @@ export function createRdfReadView(
     return Object.freeze(result);
   }
   if (isCompactRdfGraph(dataset)) {
-    const dispatch = indexedTypeValues
-      ? createDispatchIndex(indexedTypeValues)
-      : undefined;
-    if (dispatch) {
+    const indexRows = (rowAt) => {
+      const dispatch = createDispatchIndex(indexedTypeValues);
       const typeId = dataset.namedNodeId(RDF_VOCABULARY.type);
       for (let position = 0; position < dataset.size; position += 1) {
         execution.check();
-        const row = dataset.providerRowAt(position);
+        const row = rowAt(position);
         const predicate = dataset.rowTermId(row, 1);
         const type =
           predicate === typeId
@@ -299,7 +305,12 @@ export function createRdfReadView(
         );
       }
       execution.check();
-    }
+      return dispatch;
+    };
+    const dispatch = indexedTypeValues
+      ? indexRows((position) => dataset.providerRowAt(position))
+      : undefined;
+    let replayDispatch;
     const providerStatement = (position) =>
       dataset.statementAt(dataset.providerRowAt(position));
     return Object.freeze({
@@ -307,7 +318,7 @@ export function createRdfReadView(
       matchedQuads: () => dataset.statements(true),
       /**
        * Filter in provider order, or in whole-graph match order when requested.
-       * Only provider-order consumers use checkpoint markers.
+       * Checkpoint positions follow the requested traversal order.
        */
       indexedQuads({
         predicates = empty,
@@ -317,6 +328,17 @@ export function createRdfReadView(
         interval = 0,
         checkBefore = false,
       }) {
+        if (replay && interval > 0) {
+          const rowAt = (position) => dataset.replayRowAt(position);
+          replayDispatch ??= indexRows(rowAt);
+          return selectedQuads(
+            replayDispatch.positions(predicates, typeValues, predicateFilter),
+            (position) => dataset.statementAt(rowAt(position)),
+            dataset.size,
+            interval,
+            checkBefore,
+          );
+        }
         const positions = dispatch.positions(
           predicates,
           typeValues,

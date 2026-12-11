@@ -525,6 +525,11 @@ export class CompactRdfGraph {
     return this.#orders[0][position];
   }
 
+  /** Resolve one whole-graph match position to its stable physical row ID. */
+  replayRowAt(position) {
+    return this.#replayedRows()[position];
+  }
+
   /**
    * Order selected provider positions as a filtered whole-graph match.
    * Unselected rows contribute term ranks, so a bound match cannot substitute.

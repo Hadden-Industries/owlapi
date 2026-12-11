@@ -220,6 +220,24 @@ describe("OWLDataFactory", () => {
     );
   });
 
+  it("iterates an empty annotation array with a custom iterator", () => {
+    const factory = new OWLDataFactory();
+    const cls = factory.getOWLClass(IRI.create("urn:catalog:Book"));
+    const label = factory.getOWLAnnotation(
+      factory.getRDFSLabel(),
+      factory.getOWLLiteral("Book"),
+    );
+    const annotations = [];
+    Object.defineProperty(annotations, Symbol.iterator, {
+      value: function* () {
+        yield label;
+      },
+    });
+    expect(
+      factory.getOWLDeclarationAxiom(cls, annotations).annotations,
+    ).toEqual([label]);
+  });
+
   it("uses the canonical empty annotations and still validates supplied iterables", () => {
     const factory = new OWLDataFactory();
     const iri = IRI.create("urn:annotation-default:class");

@@ -38,6 +38,113 @@ const expectAxiomCount = (ontology, kind, size = 1) =>
   expect(ontology.getAxiomsByType(kind)).toHaveProperty("size", size);
 
 describe("RdfToOwlTranslator axiom reconstruction", () => {
+  it.each([undefined, "urn:catalog"])(
+    "prefers the named ontology header over the same blank label with document IRI %s",
+    async (documentIRI) => {
+      const result = await new RdfToOwlTranslator().translate(
+        datasetOf(
+          declaration(bn("urn:catalog"), `${OWL}Ontology`),
+          declaration(nn("urn:catalog"), `${OWL}Ontology`),
+        ),
+        {
+          configuration: new OWLOntologyLoaderConfiguration({
+            parsingMode: "compatible",
+          }),
+          documentIRI,
+        },
+      );
+      expect(result.ontology.getOntologyID().ontologyIRI?.value).toBe(
+        "urn:catalog",
+      );
+    },
+  );
+
+  it("uses code-point order for equal-length ontology headers", async () => {
+    const result = await new RdfToOwlTranslator().translate(
+      datasetOf(
+        declaration(nn("urn:\u{10000}"), `${OWL}Ontology`),
+        declaration(nn("urn:\ufdf0x"), `${OWL}Ontology`),
+      ),
+      {
+        configuration: new OWLOntologyLoaderConfiguration({
+          parsingMode: "compatible",
+        }),
+      },
+    );
+    expect(result.ontology.getOntologyID().ontologyIRI?.value).toBe(
+      "urn:\ufdf0x",
+    );
+  });
+
+  it.each([
+    ["Datatype", "Class"],
+    ["Class", "Datatype"],
+  ])(
+    "keeps datatype range evidence when RDFS declarations arrive as %s and %s",
+    async (first, second) => {
+      const manager = OWLManager.createOWLOntologyManager();
+      const document = new StringDocumentSource(
+        `
+        @prefix : <https://example.com/> .
+        @prefix rdf: <${RDF}> .
+        @prefix rdfs: <${RDFS}> .
+        :Format a rdfs:${first}, rdfs:${second} .
+        :label a rdf:Property; rdfs:range :Format .
+      `,
+        { format: "turtle" },
+      );
+      const ontology = await manager.loadOntologyFromOntologyDocument(
+        document,
+        { parsingMode: "compatible" },
+      );
+      expectAxiomCount(ontology, OWLObjectKind.DATA_PROPERTY_RANGE_AXIOM);
+      expectAxiomCount(ontology, OWLObjectKind.OBJECT_PROPERTY_RANGE_AXIOM, 0);
+    },
+  );
+
+  it.each(["normative-v1", "java-owlapi-5.5.1"])(
+    "%s keeps a repeated acyclic inverse in an annotated disjoint-property set",
+    async (behaviorProfileId) => {
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId,
+      });
+      const document = new StringDocumentSource(
+        `
+        @prefix : <https://example.com/> .
+        @prefix owl: <${OWL}> .
+        @prefix rdfs: <${RDFS}> .
+        :parent a owl:ObjectProperty .
+        :child a owl:ObjectProperty .
+        _:inverse owl:inverseOf :parent .
+        [] a owl:AllDisjointProperties;
+          owl:members (_:inverse :child _:inverse);
+          rdfs:comment "Relationship roles" .
+      `,
+        { format: "turtle" },
+      );
+      const ontology = await manager.loadOntologyFromOntologyDocument(
+        document,
+        { parsingMode: "compatible" },
+      );
+      const [axiom] = ontology.getAxiomsByType(
+        OWLObjectKind.DISJOINT_OBJECT_PROPERTIES_AXIOM,
+      );
+      expect(axiom.properties.map(({ kind }) => kind)).toEqual(
+        expect.arrayContaining([
+          OWLObjectKind.OBJECT_PROPERTY,
+          OWLObjectKind.OBJECT_INVERSE_OF,
+        ]),
+      );
+      expect(axiom.properties).toHaveLength(2);
+      expect(axiom.annotations).toMatchObject([
+        {
+          property: { iri: { value: `${RDFS}comment` } },
+          value: { lexicalForm: "Relationship roles" },
+        },
+      ]);
+    },
+  );
+
   it("recovers the reified annotation on an anonymous subclass in the Java profile", async () => {
     const behaviorProfileId = "java-owlapi-5.5.1";
     const subclass = bn("subclass");
@@ -523,7 +630,7 @@ describe("RdfToOwlTranslator axiom reconstruction", () => {
     const third = nn(`${EX}thirdObjectProperty`);
     const domain = nn(`${EX}Domain`);
     const range = nn(`${EX}Range`);
-    const chain = rdfList("object-chain", [first, third]);
+    const chain = rdfList("object-chain", [first, third, first]);
     const allDisjoint = bn("all-disjoint-object-properties");
     const disjointMembers = rdfList("disjoint-object-properties", [
       first,
@@ -592,6 +699,7 @@ describe("RdfToOwlTranslator axiom reconstruction", () => {
     expect(chainAxiom.chain.map(({ iri }) => iri.value)).toEqual([
       first.value,
       third.value,
+      first.value,
     ]);
   });
 

@@ -1202,15 +1202,18 @@ class RdfGraphInterpreter {
         const p = predicate.value;
         if (object.termType === "Literal") mark(object.datatype, D);
         if (p === RDF_VOCABULARY.type) {
-          if (OBJECT_ONLY_CHARACTERISTICS.has(object.value)) mark(subject, OP);
-          if (object.value === OWL_VOCABULARY.Restriction) mark(subject, C);
-          if (object.value === OWL_VOCABULARY.Class) mark(subject, C);
-          if (
-            [RDFS_VOCABULARY.Datatype, OWL_VOCABULARY.DataRange].includes(
-              object.value,
+          if (object.termType === "NamedNode") {
+            if (OBJECT_ONLY_CHARACTERISTICS.has(object.value))
+              mark(subject, OP);
+            if (object.value === OWL_VOCABULARY.Restriction) mark(subject, C);
+            if (object.value === OWL_VOCABULARY.Class) mark(subject, C);
+            if (
+              [RDFS_VOCABULARY.Datatype, OWL_VOCABULARY.DataRange].includes(
+                object.value,
+              )
             )
-          )
-            mark(subject, D);
+              mark(subject, D);
+          }
           if (this.#isKnownClassExpressionTerm(object)) mark(subject, NI);
         } else if (p === OWL_VOCABULARY.inverseOf) {
           mark(subject, OP);
@@ -1468,8 +1471,9 @@ class RdfGraphInterpreter {
       // but no owning axiom requested an ObjectHasSelf expression.
       for (const quad of this.#outgoing(term, RDF_VOCABULARY.type))
         if (
-          quad.object.value === OWL_VOCABULARY.Restriction ||
-          quad.object.value === OWL_VOCABULARY.Class
+          quad.object.termType === "NamedNode" &&
+          (quad.object.value === OWL_VOCABULARY.Restriction ||
+            quad.object.value === OWL_VOCABULARY.Class)
         )
           this.#consume(quad);
       for (const quad of this.#outgoing(term, OWL_VOCABULARY.onProperty))
@@ -2237,7 +2241,11 @@ class RdfGraphInterpreter {
       typeValues: [RDFS_VOCABULARY.Class],
       replay: true,
     })) {
-      if (quad.subject.termType !== "NamedNode") continue;
+      if (
+        quad.subject.termType !== "NamedNode" ||
+        quad.object.termType !== "NamedNode"
+      )
+        continue;
       const iri = quad.subject.value;
       // A datatype is not re-read as a class, and an existing declaration
       // already says what this triple says.
@@ -2296,7 +2304,11 @@ class RdfGraphInterpreter {
         : [RDF_VOCABULARY.Property],
       replay: true,
     })) {
-      if (quad.subject.termType !== "NamedNode") continue;
+      if (
+        quad.subject.termType !== "NamedNode" ||
+        quad.object.termType !== "NamedNode"
+      )
+        continue;
       const malformedPropertyType = quad.object.value === LEGACY_RDFS_PROPERTY;
       const iri = quad.subject.value;
       if (alreadyTyped(iri)) {
@@ -2486,17 +2498,25 @@ class RdfGraphInterpreter {
           { observed: ontologyTypeQuads.length },
         );
       }
-      // The effective header IRI may be an authored base shared by several
-      // documents. Anonymous individual identity uses the retrieval scope.
-      const shortestThenCodePoint = (left, right) => {
-        if (left.subject.value.length !== right.subject.value.length) {
-          return left.subject.value.length - right.subject.value.length;
+      const shortestThenCodePoint = ({ subject: left }, { subject: right }) => {
+        const lengthOrder = left.value.length - right.value.length;
+        if (lengthOrder) return lengthOrder;
+        for (let offset = 0; offset < left.value.length;) {
+          const a = left.value.codePointAt(offset);
+          const b = right.value.codePointAt(offset);
+          if (a !== b) return a - b;
+          offset += a > 0xffff ? 2 : 1;
         }
-        return left.subject.value < right.subject.value ? -1 : 1;
+        if (left.termType === right.termType) return 0;
+        // A named candidate supplies an ontology IRI even when its spelling
+        // matches a blank-node label.
+        return left.termType === "NamedNode" ? -1 : 1;
       };
       const selected =
         ontologyTypeQuads.find(
-          ({ subject }) => subject.value === this.#ontologyHeaderIRI,
+          ({ subject }) =>
+            subject.termType === "NamedNode" &&
+            subject.value === this.#ontologyHeaderIRI,
         ) || [...ontologyTypeQuads].sort(shortestThenCodePoint)[0];
       if (this.#configuration.collectWarnings) {
         this.#diagnostics.push({
@@ -4472,6 +4492,7 @@ class RdfGraphInterpreter {
         mark(quad.object, "object");
       } else if (
         quad.predicate.value === RDF_VOCABULARY.type &&
+        quad.object.termType === "NamedNode" &&
         OBJECT_ONLY_CHARACTERISTICS.has(quad.object.value)
       ) {
         mark(quad.subject, "object");
@@ -6324,39 +6345,36 @@ class RdfGraphInterpreter {
     ];
     if (recoversRestrictionProperties)
       evidencePredicates.push(OWL_VOCABULARY.onProperty);
-    for (const quad of this.#read.indexedQuads({
+    for (const { subject, object, predicate } of this.#read.indexedQuads({
       predicates: evidencePredicates,
       typeValues: RANGE_AND_CHARACTERISTIC_TYPE_VALUES,
       replay: true,
     })) {
-      const subject = quad.subject.value;
-      const object = quad.object.value;
-      switch (quad.predicate.value) {
-        case OWL_VOCABULARY.onProperty:
-          if (quad.object.termType === "NamedNode") {
-            entryFor(object).usedAsRestrictionProperty = true;
-          }
-          break;
+      if (object.termType !== "NamedNode") continue;
+      if (predicate.value === OWL_VOCABULARY.onProperty) {
+        entryFor(object.value).usedAsRestrictionProperty = true;
+        continue;
+      }
+      if (subject.termType !== "NamedNode") continue;
+      switch (predicate.value) {
         case RDFS_VOCABULARY.range:
-          entryFor(subject).ranges.push(object);
+          entryFor(subject.value).ranges.push(object.value);
           break;
         case RDFS_VOCABULARY.subPropertyOf:
         case OWL_VOCABULARY.equivalentProperty:
-          entryFor(subject).related.push(object);
-          entryFor(object).related.push(subject);
+          entryFor(subject.value).related.push(object.value);
+          entryFor(object.value).related.push(subject.value);
           break;
         case RDF_VOCABULARY.type:
-          if (OBJECT_ONLY_CHARACTERISTICS.has(object)) {
-            entryFor(subject).objectOnlyCharacteristic = true;
-          } else if (object === OWL_VOCABULARY.Class) {
-            entryFor(subject).isClass = true;
-          } else if (
-            object === RDFS_VOCABULARY.Datatype ||
-            object === RDFS_VOCABULARY.Class
-          ) {
-            entryFor(subject).isDatatype = object === RDFS_VOCABULARY.Datatype;
-            entryFor(subject).isClass ||= object === RDFS_VOCABULARY.Class;
-          }
+          if (OBJECT_ONLY_CHARACTERISTICS.has(object.value))
+            entryFor(subject.value).objectOnlyCharacteristic = true;
+          else if (
+            object.value === OWL_VOCABULARY.Class ||
+            object.value === RDFS_VOCABULARY.Class
+          )
+            entryFor(subject.value).isClass = true;
+          else if (object.value === RDFS_VOCABULARY.Datatype)
+            entryFor(subject.value).isDatatype = true;
           break;
         default:
           break;
@@ -6364,12 +6382,20 @@ class RdfGraphInterpreter {
     }
 
     // `owl:inverseOf` only relates object properties, on either side.
-    for (const quad of this.#read.indexedQuads({
+    for (const { subject, object } of this.#read.indexedQuads({
       predicates: [OWL_VOCABULARY.inverseOf],
       replay: true,
     })) {
-      entryFor(quad.subject.value).objectOnlyCharacteristic = true;
-      entryFor(quad.object.value).objectOnlyCharacteristic = true;
+      if (
+        subject.termType === "NamedNode" &&
+        SUBJECT_TERM_TYPES.has(object.termType)
+      )
+        entryFor(subject.value).objectOnlyCharacteristic = true;
+      if (
+        object.termType === "NamedNode" &&
+        SUBJECT_TERM_TYPES.has(subject.termType)
+      )
+        entryFor(object.value).objectOnlyCharacteristic = true;
     }
 
     this.#propertyEvidence.index = index;

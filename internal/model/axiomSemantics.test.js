@@ -56,6 +56,28 @@ describe("structural axiom semantics", () => {
     IRI.create("urn:axiom-semantics:nested"),
   );
 
+  it("uses structural membership comparison under custom tuple serialization", () => {
+    const first = dataFactory.getOWLDeclarationAxiom(classA);
+    const axioms = new StructuralAxiomSet([first]);
+    const clone = axioms.clone();
+    const original = Object.getOwnPropertyDescriptor(Array.prototype, "toJSON");
+    let pairs;
+    try {
+      Object.defineProperty(Array.prototype, "toJSON", {
+        configurable: true,
+        value() {
+          return "custom tuple";
+        },
+      });
+      pairs = [clone.has(first), axioms.sameMembers(clone)];
+    } finally {
+      if (original) Object.defineProperty(Array.prototype, "toJSON", original);
+      else Reflect.deleteProperty(Array.prototype, "toJSON");
+    }
+    expect(pairs).toEqual([false, false]);
+    expect(axioms.sameMembers(clone)).toBe(true);
+  });
+
   it("coalesces separately allocated structurally equal axioms", () => {
     const first = dataFactory.getOWLSubClassOfAxiom(classA, classB);
     const second = dataFactory.getOWLSubClassOfAxiom(classA, classB);

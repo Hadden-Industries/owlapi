@@ -1,10 +1,8 @@
 import { AXIOM_KINDS_WITH_SWRL, OWLObjectKind } from "../../model/kinds.js";
 import {
-  IRI,
-  OWLStructuralObject,
   isCanonicalStructuralObject,
   isFactoryStructuralObject,
-  nativeStructuralMethods,
+  usesNativeStructuralKeys,
 } from "../../model/structural.js";
 import { StructuralHashTable } from "../collections/structuralHashTable.js";
 import { captureStructuralKey } from "../collections/structuralProjection.js";
@@ -184,9 +182,7 @@ export class StructuralAxiomSet {
       this.#base !== other.#base ||
       this.#untrusted ||
       other.#untrusted ||
-      OWLStructuralObject.prototype.structuralKey !==
-        nativeStructuralMethods.structuralKey ||
-      IRI.prototype.structuralKey !== nativeStructuralMethods.structuralKey
+      !usesNativeStructuralKeys()
     ) {
       for (const value of this) {
         if (!other.has(value)) {
