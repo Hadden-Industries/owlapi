@@ -2528,8 +2528,10 @@ class RdfGraphInterpreter {
         );
       }
       const shortestThenCodePoint = ({ subject: left }, { subject: right }) => {
-        const leftName = documentBlankNodeName(left) ?? left.value;
-        const rightName = documentBlankNodeName(right) ?? right.value;
+        const leftLocal = documentBlankNodeName(left);
+        const rightLocal = documentBlankNodeName(right);
+        const leftName = leftLocal?.name ?? left.value;
+        const rightName = rightLocal?.name ?? right.value;
         const lengthOrder = leftName.length - rightName.length;
         if (lengthOrder) return lengthOrder;
         for (let offset = 0; offset < leftName.length;) {
@@ -2538,7 +2540,11 @@ class RdfGraphInterpreter {
           if (a !== b) return a - b;
           offset += a > 0xffff ? 2 : 1;
         }
-        if (left.termType === right.termType) return 0;
+        if (left.termType === right.termType)
+          return (
+            Number(Boolean(rightLocal?.generated)) -
+            Number(Boolean(leftLocal?.generated))
+          );
         // A named candidate supplies an ontology IRI even when its spelling
         // matches a blank-node label.
         return left.termType === "NamedNode" ? -1 : 1;

@@ -48,7 +48,7 @@ export class RdfSyntaxParser {
       );
     }
 
-    const { dataset, jsonLdContexts, prefixes } =
+    const { dataset, jsonLdContexts, prefixes, baseIRI } =
       await this.#syntaxAdapter.parse(source, configuration);
     const translator = this.#createTranslator(transaction.getOWLDataFactory());
     if (!translator || typeof translator.translate !== "function") {
@@ -60,7 +60,7 @@ export class RdfSyntaxParser {
       jsonLdContexts,
       prefixes,
       translator,
-      options: { baseIRI: documentIRI, configuration, documentIRI },
+      options: { baseIRI: baseIRI ?? documentIRI, configuration, documentIRI },
     };
   }
 

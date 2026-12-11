@@ -43,8 +43,8 @@ BlankNode.prototype.termType = "BlankNode";
 // ensure a foreign ID that resembles a package scope is never decoded as one.
 const documentBlankNodeNames = new WeakMap();
 export const documentBlankNodeName = (node) => documentBlankNodeNames.get(node);
-export function withDocumentBlankNodeName(node, name) {
-  documentBlankNodeNames.set(node, name);
+export function withDocumentBlankNodeName(node, name, generated = false) {
+  documentBlankNodeNames.set(node, { name, generated });
   return node;
 }
 
@@ -124,7 +124,8 @@ function fromTerm(factory, original) {
     case "BlankNode": {
       const copy = factory.blankNode(original.value);
       const name = documentBlankNodeName(original);
-      return name === undefined ? copy : withDocumentBlankNodeName(copy, name);
+      if (name) documentBlankNodeNames.set(copy, name);
+      return copy;
     }
     case "DefaultGraph":
       return factory.defaultGraph();

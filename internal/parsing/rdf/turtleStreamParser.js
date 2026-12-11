@@ -141,6 +141,7 @@ export class TurtleStreamParser {
   #lineMode;
   #quads;
   #base;
+  #baseDeclared = false;
   #prefixes = new Map();
   #blankPrefix;
   #authoredBlankNodes;
@@ -248,6 +249,11 @@ export class TurtleStreamParser {
     );
   }
 
+  /** Materialize the final declared base once for ontology header selection. */
+  get documentBaseIRI() {
+    return this.#baseDeclared ? this.#base.value : undefined;
+  }
+
   on(event, listener) {
     this.#listeners.set(event, [
       ...(this.#listeners.get(event) ?? []),
@@ -336,6 +342,7 @@ export class TurtleStreamParser {
             "Expected valid IRI to follow base declaration",
             token,
           );
+        this.#baseDeclared = true;
         this.#state = this.#sparqlDirective ? STATEMENT : DIRECTIVE_END;
         return undefined;
       }
@@ -1227,16 +1234,17 @@ export class TurtleStreamParser {
   #fresh() {
     this.#admitBlank();
     const ordinal = ++this.#generatedBlankNodes;
-    return this.#scopedBlank(`g_${ordinal}`, `0${ordinal}`);
+    return this.#scopedBlank(`g_${ordinal}`, `0${ordinal}`, true);
   }
 
-  #scopedBlank(localName, documentName) {
+  #scopedBlank(localName, documentName, generated = false) {
     // Each parser allocates one opaque scope. Local names cannot cross it or
     // collide with the separately numbered anonymous nodes in this document.
     this.#blankPrefix ??= "doc_" + createRdfDocumentIdentifier() + "_";
     return withDocumentBlankNodeName(
       this.#factory.blankNode(this.#blankPrefix + localName),
       documentName,
+      generated,
     );
   }
 

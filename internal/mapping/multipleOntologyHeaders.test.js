@@ -11,6 +11,58 @@ const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const OWL = "http://www.w3.org/2002/07/owl#";
 const RDFS = "http://www.w3.org/2000/01/rdf-schema#";
 
+describe.each(["normative-v1", "java-owlapi-5.5.1"])(
+  "%s Turtle header identity",
+  (behaviorProfileId) => {
+    test.each([
+      [
+        "matches the embedded base ahead of the shortest label",
+        '@base <https://example.org/o> . <> a owl:Ontology; rdfs:label "base" . _:x a owl:Ontology .',
+        "base",
+        "https://example.org/o",
+      ],
+      [
+        "keeps the generated header when the authored label occurs first",
+        '_:01 a owl:Ontology; rdfs:label "authored" . [] a owl:Ontology; rdfs:label "generated" .',
+        "generated",
+        undefined,
+      ],
+      [
+        "keeps the generated header when the generated label occurs first",
+        '[] a owl:Ontology; rdfs:label "generated" . _:01 a owl:Ontology; rdfs:label "authored" .',
+        "generated",
+        undefined,
+      ],
+    ])("%s", async (_name, body, label, iri) => {
+      const text = `@prefix owl: <${OWL}> . @prefix rdfs: <${RDFS}> . ${body}`;
+      const metadata = {
+        documentIRI: "https://example.org/retrieval",
+        format: "turtle",
+      };
+      for (const source of [
+        new StringDocumentSource(text, metadata),
+        new StreamDocumentSource(function* () {
+          const bytes = new TextEncoder().encode(text);
+          for (let offset = 0; offset < bytes.length; offset += 7)
+            yield bytes.subarray(offset, offset + 7);
+        }, metadata),
+      ]) {
+        const manager = OWLManager.createOWLOntologyManager({
+          behaviorProfileId,
+        });
+        const ontology = await manager.loadOntologyFromOntologyDocument(
+          source,
+          { parsingMode: "compatible" },
+        );
+        expect(ontology.getOntologyID().ontologyIRI?.value).toBe(iri);
+        expect(
+          [...ontology.getAnnotations()].map(({ value }) => value.lexicalForm),
+        ).toEqual([label]);
+      }
+    });
+  },
+);
+
 test.each([
   ["x", "https://library.example/source", "anonymous header", undefined],
   [

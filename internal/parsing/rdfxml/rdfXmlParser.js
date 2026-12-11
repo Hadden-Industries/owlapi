@@ -412,7 +412,7 @@ export class RdfXmlParser {
     // Authored NCNames cannot start with a digit. Keep generated IDs out of
     // that space without changing the labels of authored, valid node IDs.
     const name = `0${++this.#generatedBlankNodes}`;
-    return withDocumentBlankNodeName(this.#factory.blankNode(name), name);
+    return withDocumentBlankNodeName(this.#factory.blankNode(name), name, true);
   }
 
   #authoredNode(value) {

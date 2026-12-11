@@ -61,6 +61,7 @@ Compatible mode retains the existing deterministic header selection and its `RDF
 When no named header matches the document IRI or its embedded base, compatible mode compares the lengths of the candidate names and then breaks ties by Unicode code point.
 For blank headers from the bundled Turtle-family and RDF/XML readers, the candidate name is the authored label or a local generated ordinal prefixed with zero.
 A named header wins a tie with a blank header.
+If an authored blank label matches a generated ordinal, the generated header wins that tie.
 All IRI-valued `owl:imports` statements participate in ordinary manager discovery and recursive loading, including secondary headers and headerless import statements, as in Java's imports handler.
 
 The same resolver authorization, graph selection, import limits, cancellation and atomic publication apply.

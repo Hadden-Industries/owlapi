@@ -758,6 +758,10 @@ export class N3SyntaxAdapter {
       recordSourceStatementCount(dataset, emittedQuads);
       return Object.freeze({
         dataset,
+        ...(nativeParser &&
+          parser.documentBaseIRI !== undefined && {
+            baseIRI: parser.documentBaseIRI,
+          }),
         prefixes: Object.freeze({ ...prefixes }),
       });
     } catch (cause) {
