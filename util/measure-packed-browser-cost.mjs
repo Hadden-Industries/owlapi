@@ -15,6 +15,8 @@ import {
   browserNpmAttribution,
 } from "../scripts/browser-consumer-evidence.mjs";
 import { PACKAGE_NAME } from "../scripts/release-identity.mjs";
+import { findNpmCliCandidates } from "../scripts/assert-workflow-runtime.mjs";
+import { verifyTestedConsumerResolution } from "../scripts/release-consumer-evidence.mjs";
 import { assertServedPackagePayload } from "../scripts/release-consumer-resolution.mjs";
 import { readGzipTarEntries } from "../scripts/release-artifacts.mjs";
 import { sha256Buffer } from "../scripts/release-file-utils.mjs";
@@ -60,6 +62,20 @@ export async function measurePackedBrowserCost(fixtureRoot, tarballPath) {
   );
   const installed = join(root, "node_modules", "owlapi");
   assertServedPackagePayload(installed, archive);
+  // The retained dist digest cannot identify the live sibling packages
+  // that Vite will resolve. Reopen the same native graph as preparation.
+  await verifyTestedConsumerResolution(
+    root,
+    {
+      tarball: archive,
+      npmCli:
+        process.env.OWLAPI_CONSUMER_NPM ??
+        process.env.npm_execpath ??
+        findNpmCliCandidates()[0],
+      dependencyName: "owlapi",
+    },
+    resolution,
+  );
   const { name, version } = json(join(installed, "package.json"));
   assert.equal(name, PACKAGE_NAME);
   assert.deepEqual(prepared.package, { name, version });
@@ -80,7 +96,7 @@ export async function measurePackedBrowserCost(fixtureRoot, tarballPath) {
   );
   const importMapSha256 = sha256Buffer(generatedMapBytes);
   assert.equal(importMapSha256, prepared.referenceImportMap.generatedSha256);
-  const { imports, integrity } = JSON.parse(generatedMapBytes);
+  const { imports, scopes = {}, integrity } = JSON.parse(generatedMapBytes);
   const entry = join(root, "__owlapi_browser_cost__.mjs").replaceAll("\\", "/");
   const output = await buildBrowserBundle(
     entry,
@@ -129,7 +145,7 @@ export async function measurePackedBrowserCost(fixtureRoot, tarballPath) {
     producerRuntime: { node: producer.nodeVersion, npm: producer.npmVersion },
     bundlerFixtureSha256: prepared.fixturePayloadSha256.bundler,
     bundlerLockSha256: lockSha256,
-    importMap: { sha256: importMapSha256, imports, integrity },
+    importMap: { sha256: importMapSha256, imports, scopes, integrity },
     initial: graph.size(initial),
     lazy: graph.size(lazy),
     jsonLd: {

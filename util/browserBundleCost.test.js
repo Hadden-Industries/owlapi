@@ -1,5 +1,24 @@
 import { Buffer } from "node:buffer";
 import { gzipSync } from "node:zlib";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { installResolutionFixture } from "../scripts/fixtures/npm-consumer-resolution.mjs";
+import { captureResolutionEvidence } from "../scripts/release-consumer-evidence.mjs";
+import { PACKAGE_NAME, PACKAGE_VERSION } from "../scripts/package-identity.mjs";
+import {
+  BROWSER_PREPARATION_NAME,
+  browserFixturePayloadDigests,
+} from "../scripts/browser-consumer-evidence.mjs";
+import { sha256Buffer } from "../scripts/release-file-utils.mjs";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { analyzeBrowserChunks } from "./browserBundleCost.mjs";
 
 it("deduplicates static cycles/shared imports, excludes dynamic chunks and sorts code", () => {
@@ -50,3 +69,115 @@ it("deduplicates static cycles/shared imports, excludes dynamic chunks and sorts
     gzipBytes: gzipSync(code).byteLength,
   });
 });
+
+it("reports scoped browser resolutions and rejects a replaced sibling without a lock change", async () => {
+  const root = mkdtempSync(join(tmpdir(), "owlapi-packed-cost-"));
+  const bundler = join(root, "bundler");
+  const npmCli = process.env.OWLAPI_CONSUMER_NPM ?? process.env.npm_execpath;
+  try {
+    for (const dir of ["bundler/dist", "worker/dist", "import-map/runtime"]) {
+      mkdirSync(join(root, dir), { recursive: true });
+      writeFileSync(join(root, dir, "index.html"), "<title>cost</title>");
+    }
+    // Include a tiny real public entry in the offline graph fixture's archive.
+    const contents = join(
+      bundler,
+      "archives",
+      PACKAGE_NAME.replace("/", "-") + "-" + PACKAGE_VERSION,
+      "package",
+    );
+    const provider = "internal/parsing/jsonld/provider";
+    mkdirSync(join(contents, provider), { recursive: true });
+    writeFileSync(
+      join(contents, "index.js"),
+      `export * from "./${provider}/jsonld.js";`,
+    );
+    writeFileSync(
+      join(contents, provider, "jsonld.js"),
+      "export const value = 42;",
+    );
+    const { tarball } = await installResolutionFixture(
+      bundler,
+      npmCli,
+      "owlapi",
+      "26.6.10",
+    );
+    const evidence = await captureResolutionEvidence(bundler, {
+      tarball,
+      npmCli,
+      dependencyName: "owlapi",
+    });
+    const generated = {
+      imports: { owlapi: "./package/owlapi/index.js" },
+      scopes: {
+        "./package/owlapi/": { reader: "https://example.test/reader.js" },
+      },
+      integrity: {},
+    };
+    const bytes = Buffer.from(JSON.stringify(generated));
+    writeFileSync(
+      join(root, "import-map", "reference-import-map.generated.json"),
+      bytes,
+    );
+    const candidate = {
+      package: { name: PACKAGE_NAME, version: PACKAGE_VERSION },
+      sourceState: "fixture",
+      tarball: { sha256: sha256Buffer(tarball) },
+    };
+    writeFileSync(
+      join(bundler, "candidate-manifest.json"),
+      JSON.stringify(candidate),
+    );
+    writeFileSync(
+      join(root, BROWSER_PREPARATION_NAME),
+      JSON.stringify({
+        schemaVersion: 2,
+        candidate,
+        package: candidate.package,
+        fixturePayloadSha256: browserFixturePayloadDigests(root),
+        referenceImportMap: { generatedSha256: sha256Buffer(bytes) },
+        npmAttributions: {
+          decisions: { bundler: { resolutionSha256: "fixture" } },
+          observations: { fixture: evidence },
+        },
+      }),
+    );
+    // Use the real process entry so Vite's native plugin bindings and
+    // the npm graph inspector run in their production JavaScript realm.
+    const tar = join(bundler, "candidate.tgz");
+    const measure = () =>
+      JSON.parse(
+        execFileSync(
+          process.execPath,
+          [
+            fileURLToPath(
+              new URL("./measure-packed-browser-cost.mjs", import.meta.url),
+            ),
+            "--baseline-fixture",
+            root,
+            "--baseline-tarball",
+            tar,
+            "--candidate-fixture",
+            root,
+            "--candidate-tarball",
+            tar,
+          ],
+          { encoding: "utf8", stdio: "pipe", windowsHide: true },
+        ),
+      );
+    const result = measure().baseline;
+    const sibling = join(bundler, "node_modules/reader/package.json");
+    const original = JSON.parse(readFileSync(sibling, "utf8"));
+    writeFileSync(
+      sibling,
+      JSON.stringify({ ...original, main: "different.js" }),
+    );
+    expect(measure).toThrow("Installed consumer changed");
+    expect(result.importMap).toEqual({
+      sha256: sha256Buffer(bytes),
+      ...generated,
+    });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 30000);
