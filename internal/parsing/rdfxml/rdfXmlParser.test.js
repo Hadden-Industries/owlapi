@@ -1,9 +1,10 @@
-import { expect, test } from "@jest/globals";
+import { expect, jest, test } from "@jest/globals";
 import { RdfXmlParser as StockRdfXmlParser } from "rdfxml-streaming-parser";
 import { datasetsAreIsomorphic } from "../../../util/rdf-dataset-isomorphism.mjs";
 import { DataFactory } from "../../rdfjs/dataModel.js";
 import { rdfDataFactory, rdfDatasetFactory } from "../../rdfjs/environment.js";
 import { XmlChunkTokens } from "../xml/xmlChunkTokens.js";
+import { XmlPosition } from "../xml/xmlDiagnostics.js";
 import { RdfXmlParser } from "./rdfXmlParser.js";
 
 const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
@@ -174,6 +175,10 @@ test.each([
   '<ex:p rdf:datatype="urn:text"><rdf:Description/></ex:p>',
   '<ex:p rdf:resource="b"><rdf:Description/></ex:p>',
   '<ex:p rdf:nodeID="node"><rdf:Description/></ex:p>',
+  '<ex:p ex:label="L" rdf:nodeID="n"> </ex:p>',
+  '<ex:p rdf:nodeID="n" ex:label="L">&#x9;</ex:p>',
+  '<ex:p ex:label="L"><![CDATA[ ]]></ex:p>',
+  '<ex:p rdf:resource="b"> </ex:p>',
   "<ex:p><rdf:Description/><rdf:Description/></ex:p>",
   "<ex:p>words<rdf:Description/></ex:p>",
   "<ex:p><rdf:Description/>words</ex:p>",
@@ -233,6 +238,47 @@ test("reifies the outer statement for an identified empty collection", async () 
   ]);
 });
 
+test.each(["", '<rdf:Description rdf:about="urn:item"/>'])(
+  "reifies an authored rdf:rest independently of factory interning (%#)",
+  async (member) => {
+    const dataFactory = new DataFactory();
+    const rest = dataFactory.namedNode(RDF + "rest");
+    dataFactory.namedNode = (iri) =>
+      iri === rest.value ? rest : rdfDataFactory.namedNode(iri);
+    const text = document(
+      `<rdf:Description rdf:about="urn:book"><rdf:rest rdf:ID="record" rdf:parseType="Collection">${member}</rdf:rest></rdf:Description>`,
+    );
+    const quads = await parse(RdfXmlParser, text, { dataFactory });
+    expect(quads).toHaveLength(member ? 7 : 5);
+    expect(values(quads, RDF + "predicate")).toEqual([RDF + "rest"]);
+    expect(values(quads, RDF + "subject")).toEqual(["urn:book"]);
+    expect(values(quads, RDF + "object")).toEqual([quads[0].object.value]);
+    expect(quads[0].object.termType).toBe(member ? "BlankNode" : "NamedNode");
+    expect(values(quads, RDF + "rest").at(-1)).toBe(RDF + "nil");
+  },
+);
+
+test.each(['rdf:resource="urn:b" type="urn:T"', 'type="urn:T" rdf:nodeID="b"'])(
+  "only reifies the outer link of an attributed empty property (%#)",
+  async (attributes) => {
+    const text = document(
+      `<rdf:Description rdf:about="urn:a"><ex:p ${attributes} rdf:version="1.2" rdf:annotation="urn:r"/></rdf:Description>`,
+    );
+    const quads = await parse(RdfXmlParser, text);
+    expect(quads).toHaveLength(3);
+    const [link, annotation, type] = quads;
+    expect(annotation.subject.value).toBe("urn:r");
+    expect(annotation.predicate.value).toBe(RDF + "reifies");
+    expect(annotation.object.equals(link)).toBe(true);
+    expect(type.subject.equals(link.object)).toBe(true);
+    expect(type.predicate.value).toBe(RDF + "type");
+    expect(type.object).toMatchObject({
+      termType: "NamedNode",
+      value: "urn:T",
+    });
+  },
+);
+
 test("resolves the RDF 1.2 reifier and uses a default-graph inner triple", async () => {
   const graph = rdfDataFactory.namedNode("urn:catalog:graph");
   const text = document(
@@ -290,6 +336,72 @@ test.each([
     ).rejects.toThrow("its:dir requires RDF/XML version 1.2");
   },
 );
+
+test.each(["annotation", "annotationNodeID", "version"])(
+  "treats rdf:%s as an ordinary element in a 1.1 scope",
+  async (name) => {
+    const text = document(
+      `<rdf:${name} rdf:about="urn:book" rdf:version="1.1"><rdf:${name}>source</rdf:${name}></rdf:${name}>`,
+    );
+    const quads = await parse(RdfXmlParser, text);
+    expect(values(quads, RDF + "type")).toEqual([RDF + name]);
+    expect(values(quads, RDF + name)).toEqual(["source"]);
+    await expect(
+      parse(
+        RdfXmlParser,
+        text.replace('rdf:version="1.1"', 'rdf:version="1.2"'),
+      ),
+    ).rejects.toThrow(/Illegal/u);
+  },
+);
+
+test("omits reserved XML subtrees outside XML literals and still checks their XML", async () => {
+  const reserved =
+    '<XMLNote xmlns="urn:catalog:">private<ex:q>hidden</ex:q></XMLNote>';
+  const text = document(
+    `<rdf:Description rdf:about="a">${reserved}<ex:p>title</ex:p><ex:xml rdf:parseType="Literal"><XMLNote>visible</XMLNote></ex:xml></rdf:Description>`,
+  );
+  const quads = await parse(RdfXmlParser, text);
+  expect(quads.map(({ object }) => object.value)).toEqual([
+    "title",
+    "<XMLNote>visible</XMLNote>",
+  ]);
+  await expect(
+    parse(RdfXmlParser, text.replace("</ex:q>", "</ex:p>")),
+  ).rejects.toThrow(/closing|close|mismatch/iu);
+});
+
+test("locates skipped attributes in one forward pass over the start tag", async () => {
+  const attributes = Array.from({ length: 32 }, (_, i) => `note${i}="value"`);
+  const text = document(
+    `<rdf:Description rdf:about="a"\r\n  ${attributes.join("\r\n  ")}/>`,
+  );
+  const diagnostics = [];
+  const advance = jest.spyOn(XmlPosition.prototype, "advance");
+  const scanned = () =>
+    advance.mock.calls.reduce((sum, [part]) => sum + part.length, 0);
+  try {
+    await parse(RdfXmlParser, text, { recoverAttributes: true });
+    const readerWork = scanned();
+    advance.mockClear();
+    await parse(RdfXmlParser, text, {
+      recoverAttributes: true,
+      trackPosition: true,
+      onDiagnostic: (event) => diagnostics.push(event),
+    });
+    expect(diagnostics).toMatchObject(
+      attributes.map((name, i) => ({
+        offset: text.indexOf(name),
+        line: i + 2,
+        column: 3,
+      })),
+    );
+    // Location reporting adds at most one diagnostic pass to normal XML work.
+    expect(scanned() - readerWork).toBeLessThanOrEqual(text.length);
+  } finally {
+    advance.mockRestore();
+  }
+});
 
 test("ignores reserved XML-named attributes and refuses misplaced RDF syntax names", async () => {
   const normalized = document(

@@ -41,9 +41,42 @@ test.each(["java-owlapi-5.5.1", "normative-v1"])(
     const config = new OWLOntologyLoaderConfiguration({ behaviorProfileId });
     const source = new StringDocumentSource(xml);
     const actual = await new RdfXmlSyntaxAdapter().parse(source, config);
-    expect(actual.size).toBe(5000);
     const expected = await fallback().parse(source, config);
-    expect(rdfTerms(actual)).toEqual(rdfTerms(expected));
+    expect(expected.size).toBe(5000);
+    // Released OWLAPI additionally types every list cell. The comparison
+    // parser supplies just the five shared statements per description.
+    const java = behaviorProfileId === "java-owlapi-5.5.1";
+    expect(actual.size).toBe(java ? 6000 : 5000);
+    const quads = [...actual];
+    const types = quads.filter(
+      ({ predicate }) => predicate.value === rdf + "type",
+    );
+    const heads = quads.filter(
+      ({ predicate }) => predicate.value === "urn:batch:list",
+    );
+    expect(heads).toHaveLength(1000);
+    expect(
+      types.map(({ subject, object, graph }) => [
+        subject,
+        object.termType,
+        object.value,
+        graph.termType,
+      ]),
+    ).toEqual(
+      java
+        ? heads.map(({ object }) => [
+            object,
+            "NamedNode",
+            rdf + "List",
+            "DefaultGraph",
+          ])
+        : [],
+    );
+    expect(
+      rdfTerms(
+        quads.filter(({ predicate }) => predicate.value !== rdf + "type"),
+      ),
+    ).toEqual(rdfTerms(expected));
   },
 );
 

@@ -98,6 +98,8 @@ describe("RDF/XML manager integration", () => {
       for (const duplicate of [
         authored + ' about="urn:test:other"',
         legacy + ' rdf:about="urn:test:other"',
+        legacy + ` xmlns:r="${RDF}a" r:bout="urn:test:other"`,
+        `<owl:Ontology xmlns:r="${RDF}a" r:bout="urn:test:other" about="urn:test:ontology"`,
       ]) {
         await expect(
           load(text.replace(authored, duplicate)),
@@ -181,6 +183,55 @@ describe("RDF/XML manager integration", () => {
           });
         }
       }
+    },
+  );
+
+  it.each([false, true])(
+    "only grants recovery to a decoded RDF wrapper (bytes: %s)",
+    async (bytes) => {
+      const load = (text, maxSniffBytes = text.length) =>
+        OWLManager.createOWLOntologyManager().loadOntologyGraphFromOntologyDocument(
+          bytes
+            ? new StreamDocumentSource(function* () {
+                yield new TextEncoder().encode(text);
+              })
+            : source(text),
+          { parsingMode: "compatible", maxSniffBytes },
+        );
+      const escaped = ontologyDocument()
+        .replace(RDF, RDF.replace("#", "&#35;"))
+        .replace("<rdfs:label", '<rdfs:label lclang="en"');
+      const result = await load(escaped);
+      expect(result.documents[0].context.diagnostics).toMatchObject([
+        { code: "RDFXML_STRAY_ATTRIBUTE_SKIPPED", attribute: "lclang" },
+      ]);
+      const unrelated = `<c:RDF xmlns:c="urn:catalog:" c:note=' xmlns:c="${RDF}"' stray="yes"/>`;
+      await expect(load(unrelated)).rejects.toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+      });
+      await expect(load(escaped, 12)).rejects.toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+      });
+    },
+  );
+
+  it.each(["strict", "compatible", "preserve"])(
+    "ignores an unversioned ITS direction without recovery in %s mode",
+    async (parsingMode) => {
+      const text = ontologyDocument().replace(
+        "<rdf:RDF",
+        '<rdf:RDF xmlns:its="http://www.w3.org/2005/11/its" its:dir="ltr"',
+      );
+      const result =
+        await OWLManager.createOWLOntologyManager().loadOntologyGraphFromOntologyDocument(
+          text,
+          { parsingMode },
+        );
+      expect(result.documents[0].context.diagnostics).toEqual([]);
+      expect([...result.ontology.getAnnotations()][0].value).toMatchObject({
+        lexicalForm: "RDF/XML ontology",
+        language: "en",
+      });
     },
   );
 

@@ -2,7 +2,8 @@ import { OWL_NAMESPACE, RDF_NAMESPACE } from "../../rdfjs/vocabulary.js";
 import { OWLDocumentFormats } from "../../../formats/owlDocumentFormats.js";
 import { ParserDescriptor } from "../parserRegistry.js";
 import { prepareXml } from "../xml/xmlEntityPolicy.js";
-import { isXmlSpace } from "../xml/xmlDiagnostics.js";
+import { isXmlSpace, XmlReadError } from "../xml/xmlDiagnostics.js";
+import { XmlEventReader } from "../xml/xmlEventReader.js";
 import { scanDoctypeMarkup } from "../xml/xmlDtdLexical.js";
 
 import { OWLXMLParser } from "./parser.js";
@@ -57,28 +58,33 @@ const readStartTag = (text, start) => {
     } else if (character === '"' || character === "'") {
       quote = character;
     } else if (character === ">") {
-      return text.slice(start + 1, offset);
+      return text.slice(start, offset + 1);
     }
   }
   return undefined;
 };
 
-const rootIdentity = (startTag) => {
-  const nameMatch = startTag.match(/^\s*([^\s/>]+)/u);
-  if (!nameMatch) {
+// Only an XML-decoded root binding can authorize compatible RDF/XML recovery.
+// Keep any incomplete token following the start tag out of entity preparation.
+const rootIdentity = (text, offset, startTag, configuration) => {
+  let root;
+  const reader = new XmlEventReader({
+    open: (frame) => {
+      root = frame;
+    },
+  });
+  const input =
+    startTag.includes("&") && text.slice(0, offset).includes("<!DOCTYPE")
+      ? prepareXml(text.slice(0, offset + startTag.length), configuration)
+      : startTag;
+  try {
+    reader.write(input);
+  } catch (error) {
+    // Other syntaxes can start with '<'. Leave errors to the selected parser.
+    if (!(error instanceof XmlReadError)) throw error;
     return undefined;
   }
-  const qualifiedName = nameMatch[1];
-  const separator = qualifiedName.indexOf(":");
-  const prefix = separator < 0 ? "" : qualifiedName.slice(0, separator);
-  const localName =
-    separator < 0 ? qualifiedName : qualifiedName.slice(separator + 1);
-  const namespaces = new Map();
-  const attributePattern = /\s+xmlns(?::([^\s=/>]+))?\s*=\s*(["'])(.*?)\2/gsu;
-  for (const match of startTag.matchAll(attributePattern)) {
-    namespaces.set(match[1] || "", match[3]);
-  }
-  return { localName, namespaceURI: namespaces.get(prefix) };
+  return root;
 };
 
 export const detectOwlXml = (source, configuration = {}) => {
@@ -107,33 +113,15 @@ export const detectOwlXml = (source, configuration = {}) => {
       result: "INDETERMINATE",
     };
   }
-  let identity = rootIdentity(startTag);
-  if (
-    (identity?.localName === "Ontology" || identity?.localName === "RDF") &&
-    identity.namespaceURI?.includes("&")
-  ) {
-    // Detection needs only this complete start tag. A partially sampled
-    // reference later in the document is not a terminal input error.
-    const rootEnd = offset + startTag.length + 2;
-    const preparedText = prepareXml(text.slice(0, rootEnd), configuration);
-    const preparedOffset = findRootStart(preparedText);
-    const preparedStartTag = readStartTag(preparedText, preparedOffset);
-    identity = preparedStartTag ? rootIdentity(preparedStartTag) : identity;
-  }
-  if (
-    identity?.localName === "Ontology" &&
-    identity.namespaceURI === OWL_NAMESPACE
-  ) {
+  const identity = rootIdentity(text, offset, startTag, configuration);
+  if (identity?.local === "Ontology" && identity.uri === OWL_NAMESPACE) {
     return {
       reason: "An OWL/XML Ontology root element was found",
       reasonCode: "OWLXML_ONTOLOGY_ROOT",
       result: "MATCH",
     };
   }
-  if (
-    identity?.localName === "RDF" &&
-    identity.namespaceURI === RDF_NAMESPACE
-  ) {
+  if (identity?.local === "RDF" && identity.uri === RDF_NAMESPACE) {
     return {
       reason: "An RDF/XML RDF root element was found",
       reasonCode: "OWLXML_RDFXML_ROOT",

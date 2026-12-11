@@ -302,6 +302,78 @@ test("Java RDF/XML ignores non-controls on literal properties even if named like
   }
 });
 
+test.each([
+  [`rdf:resource="urn:catalog:Other" rdf:datatype="${rdf}XMLLiteral"`, ""],
+  [`rdf:datatype="${rdf}XMLLiteral" rdf:nodeID="editor"`, "<b>Title</b>"],
+  [
+    `rdf:parseType="Resource" rdf:datatype="${rdf}XMLLiteral" rdf:resource=""`,
+    "Title",
+  ],
+  ['rdf:resource="" rdf:parseType="other"', "Title"],
+])(
+  "Java RDF/XML selects the XML literal production before a target (%#)",
+  async (attributes, value) => {
+    const text = xmlWithCatalog(
+      catalogBook(`<ex:x ${attributes}>${value}</ex:x>`),
+    );
+    for await (const graph of javaRdfXmlGraphs(text)) {
+      expect(graph).toMatchObject([
+        {
+          subject: { value: catalog + "Book" },
+          predicate: { value: catalog + "x" },
+          object: {
+            termType: "Literal",
+            datatype: { value: rdf + "XMLLiteral" },
+            value,
+          },
+        },
+      ]);
+    }
+  },
+);
+
+test.each([
+  ['rdf:resource="" rdf:parseType="Resource"', { termType: "BlankNode" }],
+  [
+    'rdf:parseType="Collection" rdf:nodeID="editor"',
+    { termType: "NamedNode", value: rdf + "nil" },
+  ],
+])(
+  "Java RDF/XML selects a parseType production before a target (%#)",
+  async (attributes, object) => {
+    const text = xmlWithCatalog(catalogBook(`<ex:x ${attributes}/>`));
+    for await (const graph of javaRdfXmlGraphs(text)) {
+      expect(graph).toMatchObject([
+        {
+          subject: { value: catalog + "Book" },
+          predicate: { value: catalog + "x" },
+          object,
+        },
+      ]);
+    }
+  },
+);
+
+test.each([
+  '<ex:x ex:label="L" rdf:datatype="urn:T"><rdf:Description/></ex:x>',
+  "<ex:x>Title<rdf:Description/></ex:x>",
+  "<ex:x><rdf:Description/>Title</ex:x>",
+  '<ex:x rdf:resource="urn:catalog:Editor"> </ex:x>',
+])(
+  "Java RDF/XML rejects content outside the selected production (%#)",
+  async (property) => {
+    const text = xmlWithCatalog(catalogBook(property));
+    for (const source of [
+      new StringDocumentSource(text, { documentIRI }),
+      streamSource(text, 7),
+    ]) {
+      await expect(
+        new RdfXmlSyntaxAdapter().parse(source, javaRdfXml),
+      ).rejects.toMatchObject({ code: "OWL_SYNTAX_ERROR" });
+    }
+  },
+);
+
 test("Java RDF/XML keeps both child labels and only the last resource link", async () => {
   const text = xmlWithCatalog(
     catalogBook(`

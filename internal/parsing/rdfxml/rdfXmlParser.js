@@ -21,8 +21,11 @@ const LEGACY_ATTRIBUTES = new Set([
 ]);
 const RDF12_ONLY_NAMES = new Set(["annotation", "annotationNodeID", "version"]);
 const reservedXmlName = ({ prefix, local }) => /^xml/iu.test(prefix || local);
-const usesDirectionalLiterals = (frame) =>
+const usesRdf12 = (frame) =>
   frame.rdfVersion === "1.2" || frame.rdfVersion === "1.2-basic";
+// Unsupported parseType values follow the XML literal production.
+const parseTypeProduction = (value) =>
+  value === "Resource" || value === "Collection" ? value : "Literal";
 // Each optional cache has its own entry and retained UTF-16 code-unit budgets.
 const MAX_CACHE_ENTRIES = 4_096;
 const MAX_CACHE_CODE_UNITS = 256 * 1_024;
@@ -69,6 +72,23 @@ const PROPERTY_SYNTAX_ATTRIBUTES = new Set([
   "annotationNodeID",
 ]);
 
+// RDF syntax is identified by the constructed IRI. An XML namespace
+// declaration can supply part of the local spelling, e.g. "...#a" + "bout".
+const rdfAttributeIris = new Map(
+  [...SYNTAX_ATTRIBUTES, "type"].map((name) => [RDF + name, name]),
+);
+const maxSyntaxIriLength = Math.max(
+  ...[...rdfAttributeIris.keys()].map((iri) => iri.length),
+);
+function rdfAttributeName(attribute) {
+  if (!attribute.uri)
+    return LEGACY_ATTRIBUTES.has(attribute.local) ? attribute.local : undefined;
+  if (attribute.uri === RDF) return attribute.local;
+  // Avoid hashing an arbitrarily long shared namespace per attribute.
+  if (attribute.resolved.iri.length <= maxSyntaxIriLength)
+    return rdfAttributeIris.get(attribute.resolved.iri);
+}
+
 class Stop extends Error {}
 
 /**
@@ -92,6 +112,7 @@ export class RdfXmlParser {
   #reader;
   #stack = [];
   #literal;
+  #ignoredDepth = 0;
   #claimedIds = new Map();
   #generatedBlankNodes = 0;
   #maxCacheEntries;
@@ -417,9 +438,8 @@ export class RdfXmlParser {
     if (frame.language)
       return this.#factory.literal(
         value,
-        (this.#usesJavaBehavior
-          ? frame.rdfVersion
-          : usesDirectionalLiterals(frame)) && frame.direction
+        (this.#usesJavaBehavior ? frame.rdfVersion : usesRdf12(frame)) &&
+          frame.direction
           ? { language: frame.language, direction: frame.direction }
           : frame.language,
       );
@@ -450,12 +470,9 @@ export class RdfXmlParser {
       );
   }
 
-  #rejectOrSkipAttribute(attribute, tag) {
+  #rejectOrSkipAttribute(attribute, position) {
     if (!this.#recoverAttributes)
       throw this.#error(`Unexpected RDF/XML attribute: ${attribute.name}`);
-    const position = this.#trackPosition
-      ? this.#reader.position().at(tag, attribute.nameStart)
-      : undefined;
     this.#onDiagnostic?.({
       code: "RDFXML_STRAY_ATTRIBUTE_SKIPPED",
       severity: "warning",
@@ -467,16 +484,21 @@ export class RdfXmlParser {
 
   #normativeAttributes(element, frame, role, tag) {
     const version = element.attributes.find(
-      ({ uri, local }) => uri === RDF && local === "version",
+      (attribute) =>
+        !reservedXmlName(attribute) &&
+        rdfAttributeName(attribute) === "version",
     );
     if (version) this.#version(frame, version.value);
-    if (!usesDirectionalLiterals(frame)) frame.direction = undefined;
+    if (!usesRdf12(frame)) frame.direction = undefined;
     const allowed =
       role === "node" ? NODE_SYNTAX_ATTRIBUTES : PROPERTY_SYNTAX_ATTRIBUTES;
     const attributes = [];
     const rdfNames = new Set();
+    let position;
+    let previousStart = 0;
     for (const original of element.attributes) {
-      const { local, value } = original;
+      const { value } = original;
+      let { local, uri } = original;
       if (original.uri === XML_NAMESPACE) {
         if (local === "lang")
           frame.language = value ? value.toLowerCase() : undefined;
@@ -485,9 +507,10 @@ export class RdfXmlParser {
         continue;
       }
       if (reservedXmlName(original)) continue;
-      const legacy = !original.uri && LEGACY_ATTRIBUTES.has(local);
-      const uri = legacy ? RDF : original.uri;
-      if (uri === RDF) {
+      const rdfName = rdfAttributeName(original);
+      if (rdfName !== undefined) {
+        local = rdfName;
+        uri = RDF;
         if (rdfNames.has(local))
           throw this.#error(`Duplicate RDF/XML attribute: ${original.name}`);
         rdfNames.add(local);
@@ -495,16 +518,26 @@ export class RdfXmlParser {
       }
       if (uri === ITS && local === "version") continue;
       if (uri === ITS && local === "dir") {
-        if (usesDirectionalLiterals(frame)) this.#direction(frame, value);
-        else if (role === "wrapper") this.#rejectOrSkipAttribute(original, tag);
-        else
+        if (usesRdf12(frame)) {
+          this.#direction(frame, value);
+          continue;
+        }
+        // The unversioned ITS control carries no RDF direction and requires
+        // no recovery. An explicit older wrapper keeps its stray-attribute policy.
+        if (frame.rdfVersion === undefined) continue;
+        if (role !== "wrapper")
           throw this.#error(
             "its:dir requires RDF/XML version 1.2 or 1.2-basic",
           );
-        continue;
       }
       if (role === "wrapper" || !uri) {
-        this.#rejectOrSkipAttribute(original, tag);
+        // The XML reader preserves source order. Never rescan earlier names.
+        if (this.#trackPosition && this.#recoverAttributes) {
+          position ??= this.#reader.position();
+          position.advance(tag.slice(previousStart, original.nameStart));
+          previousStart = original.nameStart;
+        }
+        this.#rejectOrSkipAttribute(original, position);
         continue;
       }
       if (
@@ -519,8 +552,8 @@ export class RdfXmlParser {
           `Illegal RDF/XML ${role} attribute: ${original.name}`,
         );
       attributes.push(
-        legacy
-          ? { ...original, uri, resolved: { iri: RDF + local } }
+        uri !== original.uri
+          ? { ...original, uri, local, resolved: { iri: RDF + local } }
           : original,
       );
     }
@@ -546,9 +579,9 @@ export class RdfXmlParser {
       attributeObjects: undefined,
       text: undefined,
       hasNonWhitespaceText: false,
-      collectionSubject: undefined,
-      collectionPredicate: undefined,
-      javaExplicitTarget: false,
+      collection: false,
+      collectionTail: undefined,
+      emptyProperty: false,
       javaNode: false,
       lastResourceChild: undefined,
     };
@@ -558,6 +591,10 @@ export class RdfXmlParser {
     if (this.#literal) {
       this.#literal.depth += 1;
       this.#literal.tree.open(element);
+      return;
+    }
+    if (this.#ignoredDepth) {
+      this.#ignoredDepth += 1;
       return;
     }
     let parent = this.#stack.at(-1);
@@ -571,30 +608,29 @@ export class RdfXmlParser {
         parent.nodeChildren = true;
       }
     }
-    if (parent?.javaExplicitTarget)
-      throw this.#error(
-        "A resource-valued RDF/XML property cannot contain a child element",
-      );
-    if (!this.#usesJavaBehavior) {
-      if (
-        !element.uri ||
-        reservedXmlName(element) ||
-        (element.uri === RDF &&
-          (element.local === "datatype" || RDF12_ONLY_NAMES.has(element.local)))
-      )
-        throw this.#error(`Illegal RDF/XML element name: ${element.name}`);
-      if (
-        parent?.predicate &&
-        !parent.collectionSubject &&
-        (parent.hadChildren || parent.datatype || parent.hasNonWhitespaceText)
-      )
-        throw this.#error(
-          "An RDF/XML resource property must contain one child element and no literal text or conflicting attributes",
-        );
+    // XML well-formedness is still checked by the reader. Ignore the full
+    // subtree without forwarding its text or children to the RDF parent.
+    if (!this.#usesJavaBehavior && reservedXmlName(element)) {
+      this.#ignoredDepth = 1;
+      return;
     }
+    if (parent?.emptyProperty)
+      throw this.#error(
+        "An empty RDF/XML property cannot contain a child element",
+      );
+    if (
+      parent?.predicate &&
+      !parent.collection &&
+      (parent.datatype ||
+        parent.hasNonWhitespaceText ||
+        (!this.#usesJavaBehavior && parent.hadChildren))
+    )
+      throw this.#error(
+        "Unexpected RDF/XML resource child after a datatype, literal text or another resource",
+      );
     if (parent) parent.hadChildren = true;
     const frame = this.#frame(parent);
-    if (!this.#usesJavaBehavior)
+    if (!this.#usesJavaBehavior) {
       element = {
         ...element,
         attributes: this.#normativeAttributes(
@@ -604,10 +640,33 @@ export class RdfXmlParser {
           tag,
         ),
       };
+      if (
+        !element.uri ||
+        (element.uri === RDF &&
+          (element.local === "datatype" ||
+            (usesRdf12(frame) && RDF12_ONLY_NAMES.has(element.local))))
+      )
+        throw this.#error(`Illegal RDF/XML element name: ${element.name}`);
+    }
     this.#stack.push(frame);
     if (!parent || parent.nodeChildren)
       this.#nodeElement(element, frame, parent);
     else this.#propertyElement(element, frame, parent);
+  }
+
+  // Only the link from the property owner is annotated, even if the
+  // authored predicate itself is rdf:rest and the factory interns terms.
+  #collectionLink(frame, object) {
+    if (frame.collectionTail)
+      this.#emit(frame.collectionTail, this.#rdfRest, object);
+    else
+      this.#emit(
+        frame.subject,
+        frame.predicate,
+        object,
+        frame.statement,
+        frame.reifier,
+      );
   }
 
   #nodeElement(element, frame, parent) {
@@ -694,21 +753,13 @@ export class RdfXmlParser {
     const { subject } = frame;
     if (typed) this.#emit(subject, this.#rdfType, this.#term(element.resolved));
     if (parent.predicate) {
-      if (parent.collectionSubject) {
+      if (parent.collection) {
         const link = this.#anonymousNode();
-        const rest = parent.collectionPredicate === this.#rdfRest;
-        this.#emit(
-          parent.collectionSubject,
-          parent.collectionPredicate,
-          link,
-          rest ? undefined : parent.statement,
-          rest ? undefined : parent.reifier,
-        );
+        this.#collectionLink(parent, link);
         this.#emit(link, this.#rdfFirst, subject);
         if (this.#usesJavaBehavior)
           this.#emit(link, this.#rdfType, this.#namedNode(`${RDF}List`));
-        parent.collectionSubject = link;
-        parent.collectionPredicate = this.#rdfRest;
+        parent.collectionTail = link;
       } else if (this.#usesJavaBehavior) {
         parent.lastResourceChild = subject;
       } else {
@@ -720,18 +771,6 @@ export class RdfXmlParser {
           parent.reifier,
         );
         parent.predicateEmitted = true;
-        if (parent.attributePredicates) {
-          for (let i = 0; i < parent.attributePredicates.length; i++)
-            this.#emit(
-              subject,
-              parent.attributePredicates[i],
-              parent.attributeObjects[i],
-              undefined,
-              parent.reifier,
-            );
-          parent.attributePredicates = undefined;
-          parent.attributeObjects = undefined;
-        }
       }
     }
     if (predicates)
@@ -759,23 +798,29 @@ export class RdfXmlParser {
       if (element.uri === RDF && FORBIDDEN_PROPERTY_NAMES.has(element.local))
         throw this.#error(`Illegal property element name: ${element.local}`);
     }
-    // Attributes that change the base or language apply to the whole element.
+    let parseType;
+    let javaTarget = false;
+    let javaXmlLiteral = false;
+    // XML scope and OWLAPI 5.5.1's PropertyElementList dispatch both apply
+    // before visiting individual attributes, regardless of authored order.
     for (const { uri, local, value } of element.attributes) {
       if (uri === XML_NAMESPACE) {
         if (local === "lang")
           frame.language = value ? value.toLowerCase() : undefined;
         else if (local === "base")
           frame.baseIRI = this.#resolveIri(value, frame.baseIRI, true);
+      } else if (this.#usesJavaBehavior && uri === RDF) {
+        if (local === "datatype" && value === this.#rdfXmlLiteral.value)
+          javaXmlLiteral = true;
+        else if (local === "parseType") parseType = parseTypeProduction(value);
+        else if (local === "resource" || local === "nodeID") javaTarget = true;
       }
     }
-    let parseType;
+    // Resolve competing Java productions here. An uncontested explicitly
+    // typed XMLLiteral keeps its decoded lexical value, as required by AC-111.
+    if (javaXmlLiteral && (parseType || javaTarget)) parseType = "Literal";
+    if (parseType) javaTarget = false;
     let attributed = false;
-    const javaTarget =
-      this.#usesJavaBehavior &&
-      element.attributes.some(
-        ({ uri, local }) =>
-          uri === RDF && (local === "resource" || local === "nodeID"),
-      );
     let objectValue = null;
     let objectBlank = true;
     let predicates;
@@ -783,6 +828,15 @@ export class RdfXmlParser {
     for (const attribute of element.attributes) {
       const { uri, local, value } = attribute;
       if (uri === RDF) {
+        if (
+          this.#usesJavaBehavior &&
+          parseType &&
+          (local === "parseType" ||
+            local === "datatype" ||
+            local === "resource" ||
+            local === "nodeID")
+        )
+          continue;
         switch (local) {
           case "version":
             this.#version(frame, value);
@@ -800,7 +854,6 @@ export class RdfXmlParser {
               throw this.#error(
                 "rdf:resource cannot be combined with rdf:datatype",
               );
-            frame.hadChildren = true;
             objectValue = value;
             objectBlank = false;
             continue;
@@ -834,7 +887,6 @@ export class RdfXmlParser {
                 "rdf:nodeID cannot be combined with rdf:datatype",
               );
             this.#ncName(value);
-            frame.hadChildren = true;
             objectValue = value;
             objectBlank = true;
             continue;
@@ -853,11 +905,7 @@ export class RdfXmlParser {
               throw this.#error(
                 `rdf:parseType is not allowed on property elements with rdf:nodeID or rdf:resource (${objectValue})`,
               );
-            // RDF 1.1 XML Syntax treats other parseType values as XML literals.
-            parseType =
-              value === "Resource" || value === "Collection"
-                ? value
-                : "Literal";
+            parseType = parseTypeProduction(value);
             continue;
           case "ID": {
             this.#ncName(value);
@@ -906,7 +954,6 @@ export class RdfXmlParser {
         throw this.#error(
           `Found illegal rdf:* properties on property element with attribute: ${value}`,
         );
-      frame.hadChildren = true;
       attributed = true;
       (predicates ??= []).push(this.#attributePredicate(attribute));
       (objects ??= []).push(
@@ -931,17 +978,15 @@ export class RdfXmlParser {
       return;
     }
     if (parseType === "Collection") {
-      frame.hadChildren = true;
-      frame.collectionSubject = frame.subject;
-      frame.collectionPredicate = frame.predicate;
+      frame.collection = true;
       return;
     }
     if (parseType === "Literal") {
       this.#literal = { depth: 0, tree: new XmlTreeBuilder() };
       return;
     }
+    frame.emptyProperty = attributed || objectValue !== null;
     if (objectValue !== null) {
-      frame.javaExplicitTarget = this.#usesJavaBehavior;
       const parentSubject = frame.subject;
       frame.subject = objectBlank
         ? this.#authoredNode(objectValue)
@@ -955,13 +1000,7 @@ export class RdfXmlParser {
       );
       if (predicates)
         for (let i = 0; i < predicates.length; i++)
-          this.#emit(
-            frame.subject,
-            predicates[i],
-            objects[i],
-            undefined,
-            frame.reifier,
-          );
+          this.#emit(frame.subject, predicates[i], objects[i]);
       frame.predicateEmitted = true;
       return;
     }
@@ -970,32 +1009,36 @@ export class RdfXmlParser {
   }
 
   #text(value) {
+    if (this.#ignoredDepth || !value) return;
     if (this.#literal) {
       this.#literal.tree.text(value);
       return;
     }
     const frame = this.#stack.at(-1);
     if (!frame) return;
-    if (!this.#usesJavaBehavior) {
-      if (!frame.predicate || frame.hadChildren) {
-        if (NON_XML_WHITESPACE.test(value))
-          throw this.#error(
-            "Characters were not expected in this RDF/XML element",
-          );
-        return;
-      }
-      frame.hasNonWhitespaceText ||= NON_XML_WHITESPACE.test(value);
-    }
-    if (
-      (frame.javaExplicitTarget || frame.javaNode) &&
-      NON_XML_WHITESPACE.test(value)
-    )
+    if (frame.emptyProperty)
       throw this.#error("Characters were not expected in this RDF/XML element");
-    if (frame.predicate)
-      frame.text = frame.text === undefined ? value : frame.text + value;
+    if (!frame.predicate || frame.collection || frame.hadChildren) {
+      if (
+        (!this.#usesJavaBehavior ||
+          frame.javaNode ||
+          frame.lastResourceChild) &&
+        NON_XML_WHITESPACE.test(value)
+      )
+        throw this.#error(
+          "Characters were not expected in this RDF/XML element",
+        );
+      return;
+    }
+    frame.hasNonWhitespaceText ||= NON_XML_WHITESPACE.test(value);
+    frame.text = frame.text === undefined ? value : frame.text + value;
   }
 
   #close() {
+    if (this.#ignoredDepth) {
+      this.#ignoredDepth -= 1;
+      return;
+    }
     if (this.#literal && this.#literal.depth > 0) {
       this.#literal.depth -= 1;
       this.#literal.tree.close();
@@ -1012,15 +1055,8 @@ export class RdfXmlParser {
       );
       frame.hadChildren = false;
     }
-    if (frame.collectionSubject) {
-      const outerLink = frame.collectionPredicate !== this.#rdfRest;
-      this.#emit(
-        frame.collectionSubject,
-        frame.collectionPredicate,
-        this.#rdfNil,
-        outerLink ? frame.statement : undefined,
-        outerLink ? frame.reifier : undefined,
-      );
+    if (frame.collection) {
+      this.#collectionLink(frame, this.#rdfNil);
       return;
     }
     if (!frame.predicate) return;
@@ -1034,7 +1070,7 @@ export class RdfXmlParser {
       );
       return;
     }
-    if (!frame.hadChildren) {
+    if (!frame.hadChildren && !frame.emptyProperty) {
       this.#emit(
         frame.subject,
         frame.predicate,
