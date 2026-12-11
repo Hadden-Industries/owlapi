@@ -13,6 +13,7 @@ import {
   UnparsableOntologyException,
   OWLOntologyStateError,
   OWLParserError,
+  OWLSyntaxError,
   UnsupportedConstructError,
 } from "../io/errors.js";
 import { StringDocumentSource } from "../io/stringDocumentSource.js";
@@ -24,7 +25,10 @@ import {
 } from "../io/streamDocumentSource.js";
 import { readDocumentSourceMetadata } from "../io/documentSourceMetadata.js";
 import { ManagedOntologyIndex } from "../internal/loading/managedOntologyIndex.js";
-import { equalRoleEvidence } from "../internal/mapping/roleProofIndex.js";
+import {
+  equalRoleEvidence,
+  ImportRoleCycle,
+} from "../internal/mapping/roleProofIndex.js";
 import {
   materializeAxiomIterable,
   requireAxiom,
@@ -1193,11 +1197,23 @@ export class OWLOntologyManager {
           let fixedSeeds = new Map(sourceRolesByOntology);
           for (const stage of ["explicit", "owl", "rdfs", "complete"]) {
             const pending = new Set(reconstructionInputs.keys());
+            const checkpoint = () =>
+              new ImportRoleCycle(pending, equalRoles, () =>
+                this.#throwIfAborted(normalizedConfiguration),
+              );
+            // A single document never enqueues itself through the imports
+            // closure. Its own fixed point is checked inside the interpreter.
+            let cycle = pending.size > 1 ? checkpoint() : undefined;
+            let reconsiderImports = false;
             while (pending.size) {
               this.#throwIfAborted(normalizedConfiguration);
               const entry = pending.values().next().value;
               pending.delete(entry);
               if (!entry.prepared.discoverSourceRoles) continue;
+              const prior = {
+                roles: sourceRolesByOntology.get(entry.ontology),
+                defaults: defaults.get(entry.ontology),
+              };
               const discovered = await entry.prepared.discoverSourceRoles(
                 reconstructionInputs.get(entry).declarations,
                 [
@@ -1205,6 +1221,7 @@ export class OWLOntologyManager {
                   ...importedRoles(entry),
                 ],
                 stage,
+                reconsiderImports,
               );
               const roles = [
                 ...(defaults.get(entry.ontology) ?? []),
@@ -1212,18 +1229,34 @@ export class OWLOntologyManager {
               ];
               if (stage === "complete")
                 defaults.set(entry.ontology, discovered.defaultRoles);
-              const changed = !equalRoles(
-                sourceRolesByOntology.get(entry.ontology),
-                roles,
-              );
+              const changed = !equalRoles(prior.roles, roles);
               sourceRolesByOntology.set(entry.ontology, roles);
               if (changed)
                 for (const dependent of roleDependents.get(entry.ontology) ??
                   [])
                   pending.add(dependent);
+              if (
+                cycle?.repeated(pending, entry, prior, {
+                  roles,
+                  defaults: defaults.get(entry.ontology),
+                })
+              ) {
+                // A fixed explicit-stage hint can compete with a subsequent
+                // imported role. Reconsider those hints against the current
+                // closure before diagnosing an incompatible fixed point.
+                if (reconsiderImports)
+                  throw new OWLSyntaxError(
+                    "The imported RDF property roles require incompatible conditional selections",
+                    {
+                      reason: "RDF_INCOMPATIBLE_PROPERTY_ROLES",
+                    },
+                  );
+                reconsiderImports = true;
+                cycle = checkpoint();
+              }
             }
-            // Only unconditional positions may supply local seeds to later
-            // stages. Imported facts remain inputs, never owned declarations.
+            // Later stages can replay the explicit stage's local selections.
+            // Imported facts remain inputs, never owned declarations.
             if (stage === "explicit")
               fixedSeeds = new Map(sourceRolesByOntology);
           }

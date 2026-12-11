@@ -61,6 +61,55 @@ function unlink(index, key, value) {
   if (!values.size) index.delete(key);
 }
 
+/** Detect an exact repeat across fresh interpreters. Track only documents
+ * whose evidence or defaults differ from the current checkpoint, and
+ * include FIFO order because it determines which import is reconsidered. */
+export class ImportRoleCycle {
+  #changes = new Map();
+  #pending;
+  #span = 1;
+  #age = 0;
+  #equal;
+  #check;
+
+  constructor(pending, equal, check) {
+    this.#equal = equal;
+    this.#check = check;
+    this.#pending = [...pending];
+  }
+
+  #sameOrder(pending) {
+    if (pending.size !== this.#pending.length) return false;
+    let position = 0;
+    for (const item of pending) {
+      this.#check();
+      if (item !== this.#pending[position++]) return false;
+    }
+    return true;
+  }
+
+  // Compare each replaced document only with its first state in the
+  // interval. The doubling schedule retains no earlier proof histories.
+  repeated(pending, entry, prior, next) {
+    if (!pending.size) return false;
+    const original = this.#changes.get(entry) ?? prior;
+    if (
+      this.#equal(original.roles, next.roles) &&
+      this.#equal(original.defaults, next.defaults)
+    )
+      this.#changes.delete(entry);
+    else this.#changes.set(entry, original);
+    if (!this.#changes.size && this.#sameOrder(pending)) return true;
+    if (++this.#age === this.#span) {
+      this.#changes.clear();
+      this.#pending = [...pending];
+      this.#span *= 2;
+      this.#age = 0;
+    }
+    return false;
+  }
+}
+
 /**
  * The translator decides which rules apply, including their negative tests.
  * Each selected input independently grounds every selected output. Keeping
@@ -81,6 +130,7 @@ export class RoleProofIndex {
   #changed = false;
   #revision = 0;
   #checkpoint;
+  #deferred;
   #statistics;
 
   constructor(scope, check, notify, statistics) {
@@ -155,6 +205,19 @@ export class RoleProofIndex {
     return this.#grounded.has(fact);
   }
 
+  /** Anchors survive exclusion of any single consuming rule. */
+  anchored(fact) {
+    return this.#anchors.has(fact);
+  }
+
+  /** After an import cycle, give independent premises one pass to settle
+   * before re-evaluating the affected provisional selection. */
+  deferOnce(rule) {
+    if (!this.#deferred?.delete(rule)) return false;
+    this.#changed = true;
+    return true;
+  }
+
   /** A withdrawn conclusion can still own a selection awaiting re-evaluation. */
   hasSupportOrRule(fact) {
     return this.has(fact) || this.#incoming.has(fact);
@@ -169,7 +232,7 @@ export class RoleProofIndex {
     this.#growAnchor(fact);
   }
 
-  importFact(evidence, key) {
+  importFact(evidence, key, reconsider) {
     if (evidence.scope === this.#local.scope) {
       if (this.#imports.has(evidence.scope)) return;
       this.#imports.add(evidence.scope);
@@ -179,7 +242,18 @@ export class RoleProofIndex {
       for (const fact of evidence.anchors) this.anchor(fact);
       for (const [rule, edge] of evidence.rules) {
         this.#check();
-        if (!edge.transfer) this.replace(rule, edge.inputs, edge.outputs);
+        if (edge.transfer) continue;
+        if (reconsider?.size) {
+          for (const output of edge.outputs) {
+            this.#check();
+            if (reconsider.has(output)) {
+              (this.#deferred ??= new Set()).add(rule);
+              break;
+            }
+          }
+          if (this.#deferred?.has(rule)) continue;
+        }
+        this.replace(rule, edge.inputs, edge.outputs);
       }
       return;
     }
@@ -253,7 +327,7 @@ export class RoleProofIndex {
   replace(rule, inputs, outputs) {
     const prior = this.#local.rules.get(rule);
     const next = outputs.size && inputs.size ? { inputs, outputs } : undefined;
-    if (sameRule(prior, next, this.#check)) return;
+    if (sameRule(prior, next, this.#check)) return false;
     const changes = this.#checkpoint?.changes;
     if (changes) {
       if (!changes.has(rule)) changes.set(rule, prior);
@@ -289,6 +363,7 @@ export class RoleProofIndex {
       this.#local.rules.set(rule, next);
       this.#install(rule, next);
     }
+    return true;
   }
 
   #install(rule, edge) {

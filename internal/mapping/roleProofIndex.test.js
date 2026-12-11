@@ -1,4 +1,5 @@
 import {
+  ImportRoleCycle,
   RoleProofIndex,
   RoleRuleWorklist,
   equalRoleEvidence,
@@ -8,6 +9,23 @@ const noCheck = () => {};
 const derive = (index, rule, inputs, ...outputs) =>
   index.replace(rule, new Set(inputs), new Set(outputs));
 const retract = (index, rule) => derive(index, rule, []);
+
+test("an import checkpoint includes queue order and defaults as well as local proof graphs", () => {
+  const a = {},
+    b = {};
+  const forward = new Set([a, b]),
+    reverse = new Set([b, a]);
+  const state = { roles: [], defaults: [] };
+  const changed = { ...state, defaults: [{ iri: "urn:A", type: "class" }] };
+  const cycle = new ImportRoleCycle(
+    forward,
+    (left, right) => equalRoleEvidence(left, right, noCheck),
+    noCheck,
+  );
+  expect(cycle.repeated(reverse, a, state, state)).toBe(false);
+  expect(cycle.repeated(reverse, b, state, changed)).toBe(false);
+  expect(cycle.repeated(reverse, b, changed, state)).toBe(true);
+});
 
 test("reopens a local conditional selection without making its conclusions anchors", () => {
   const first = new RoleProofIndex("doc", noCheck);

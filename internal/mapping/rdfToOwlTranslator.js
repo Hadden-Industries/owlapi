@@ -805,6 +805,7 @@ class RdfGraphInterpreter {
     read,
     declarationEntities = [],
     sourceRoles = [],
+    reconsiderImports = false,
     javaImportedSignature,
     diagnostics,
     documentIRI,
@@ -892,8 +893,14 @@ class RdfGraphInterpreter {
       this.#knownRoles.set(type, new Set(values));
     for (const iri of OWL_BUILT_IN_DATATYPES)
       this.#knownRoles.get(RDFS_VOCABULARY.Datatype).add(iri);
+    let localEvidence;
+    const competing = reconsiderImports ? new Map() : undefined;
     for (const role of sourceRoles) {
       if (role.iri === undefined) continue; // Anonymous identity is document local.
+      if (role.evidence?.scope === roleProofScope) {
+        localEvidence = role.evidence;
+        continue;
+      }
       if (this.#configuration.parsingMode !== "preserve")
         this.#namedRoleSets().get(role.type)?.add(role.iri);
       const key =
@@ -902,6 +909,22 @@ class RdfGraphInterpreter {
         termKey({ termType: "NamedNode", value: role.iri });
       if (role.evidence) this.#roleProofs.importFact(role.evidence, key);
       else this.#roleProofs.anchor(this.#roleProofs.fact(key));
+      if (
+        competing &&
+        role.evidence &&
+        (role.type === OWL_VOCABULARY.Class ||
+          role.type === RDFS_VOCABULARY.Datatype)
+      ) {
+        competing.set(
+          this.#fact(
+            { termType: "NamedNode", value: role.iri },
+            role.type === OWL_VOCABULARY.Class
+              ? RDFS_VOCABULARY.Datatype
+              : OWL_VOCABULARY.Class,
+          ),
+          this.#roleProofs.fact(key),
+        );
+      }
       if (role.type === RDFS_VOCABULARY.Class)
         this.#rdfsClassTerms.set(
           termKey({ termType: "NamedNode", value: role.iri }),
@@ -909,6 +932,17 @@ class RdfGraphInterpreter {
         );
       if (role.type === RDF_VOCABULARY.Property)
         this.#rdfsPropertyIris.add(role.iri);
+    }
+    // Install current imports before replaying local dependencies so each
+    // forward edge can reuse its independently grounded input immediately.
+    if (localEvidence) {
+      // Only a competing premise grounded by the current imports can make
+      // an explicit-stage selection stale. An ungrounded echo cannot.
+      for (const [output, premise] of competing ?? []) {
+        this.#execution.checkEach();
+        if (!this.#roleProofs.has(premise)) competing.delete(output);
+      }
+      this.#roleProofs.importFact(localEvidence, undefined, competing);
     }
   }
 
@@ -1048,6 +1082,7 @@ class RdfGraphInterpreter {
   }
 
   #beginRoleRule(rule, watch = true) {
+    if (this.#roleProofs.deferOnce(rule)) return false;
     if (watch && !this.#roleRules.begin(rule, this.#roleProofs.uses(rule)))
       return false;
     this.#selection = { outputs: new Set(), watch };
@@ -1057,8 +1092,13 @@ class RdfGraphInterpreter {
   #finishRoleRule(rule) {
     const { inputs, outputs, watch } = this.#selection;
     this.#selection = undefined;
-    this.#roleProofs.replace(rule, inputs ?? new Set(), outputs);
+    const changed = this.#roleProofs.replace(
+      rule,
+      inputs ?? new Set(),
+      outputs,
+    );
     if (watch) this.#roleRules.finish(rule, this.#roleProofs.uses(rule));
+    return changed;
   }
 
   #recordDiscoveredRole(term, type, premises) {
@@ -1281,13 +1321,12 @@ class RdfGraphInterpreter {
               mark(term, D);
         } else if (p === OWL_VOCABULARY.onProperty) {
           mark(subject, C);
-          // Index a subject's filler endpoints once per pass. New evidence
-          // schedules another pass; a previous rule on either endpoint must
-          // still be revisited so an unsupported selection can retract.
+          // Index a subject's fillers once per pass, preserving source order.
+          // Refresh the active subset after a property changes its support.
           const key = this.#termIndexKey(subject);
           let group = restrictionGroups.get(key);
           if (!group) {
-            group = { roles: new Set(), fillers: [], active: [] };
+            group = { roles: new Set(), fillers: [], active: undefined };
             restrictionGroups.set(key, group);
             for (const quad of this.#outgoing(subject)) {
               this.#execution.checkEach();
@@ -1301,29 +1340,39 @@ class RdfGraphInterpreter {
                   predicate === OWL_VOCABULARY.allValuesFrom)
               ) {
                 group.fillers.push(quad);
-                if (
-                  (quad.object.termType === "NamedNode" &&
-                    quad.object.value.startsWith(XSD_NAMESPACE)) ||
-                  this.#roleProofs.hasSupportOrRule(
-                    this.#fact(quad.object, D),
-                  ) ||
-                  this.#roleProofs.hasSupportOrRule(this.#fact(quad.object, C))
-                )
-                  group.active.push(quad);
               }
             }
           }
           for (const role of group.roles) mark(object, role);
           if (group.fillers.length) {
-            const active =
+            const dataRole = this.#fact(object, DP),
+              objectRole = this.#fact(object, OP);
+            // A property with no evidence or two independently anchored roles
+            // cannot select an untyped filler. Incoming rules still identify
+            // selections that must be revisited after a retraction.
+            const decisive =
               object.termType === "BlankNode" ||
-              this.#roleProofs.hasSupportOrRule(this.#fact(object, DP)) ||
-              this.#roleProofs.hasSupportOrRule(this.#fact(object, OP));
-            for (const quad of active ? group.fillers : group.active) {
+              (!(
+                this.#roleProofs.anchored(dataRole) &&
+                this.#roleProofs.anchored(objectRole)
+              ) &&
+                (this.#roleProofs.hasSupportOrRule(dataRole) ||
+                  this.#roleProofs.hasSupportOrRule(objectRole)));
+            if (!decisive && !group.active)
+              group.active = group.fillers.filter(({ object: filler }) => {
+                this.#execution.checkEach();
+                return (
+                  (filler.termType === "NamedNode" &&
+                    filler.value.startsWith(XSD_NAMESPACE)) ||
+                  this.#roleProofs.hasSupportOrRule(this.#fact(filler, D)) ||
+                  this.#roleProofs.hasSupportOrRule(this.#fact(filler, C))
+                );
+              });
+            for (const quad of decisive ? group.fillers : group.active) {
               this.#execution.checkEach();
               const rule = `${this.#roleProofScope}|restriction|${termKey(object)}|${quadKey(quad)}`;
               // The subject index owns wakeups, so no dormant pair is retained.
-              this.#beginRoleRule(rule, false);
+              if (!this.#beginRoleRule(rule, false)) continue;
               const propertyPremises = [DP, OP].map((type) =>
                 type === OP && object.termType === "BlankNode"
                   ? UNCONDITIONAL_ROLE_SUPPORT
@@ -1357,7 +1406,7 @@ class RdfGraphInterpreter {
                 mark(object, index === 0 ? DP : OP, supports);
                 mark(quad.object, index === 0 ? D : C, supports);
               }
-              this.#finishRoleRule(rule);
+              if (this.#finishRoleRule(rule)) group.active = undefined;
             }
           }
         } else if (
@@ -7430,12 +7479,18 @@ export class RdfToOwlTranslator {
       sourceComplete: input.sourceComplete,
       sourceRoles: interpreter.sourceStructure().roles,
       ontology,
-      discoverSourceRoles: async (declarationEntities, sourceRoles, stage) => {
+      discoverSourceRoles: async (
+        declarationEntities,
+        sourceRoles,
+        stage,
+        reconsiderImports,
+      ) => {
         input.execution.resume();
         const discovery = new RdfGraphInterpreter({
           ...input,
           declarationEntities,
           sourceRoles,
+          reconsiderImports,
           diagnostics: [],
           transaction: new OntologyTransaction(
             this.#dataFactory,
