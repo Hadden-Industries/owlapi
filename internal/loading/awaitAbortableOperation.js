@@ -40,7 +40,13 @@ export function abortReason(signal, message) {
   } catch {
     // Event-only wrappers may have no native AbortSignal state.
   }
-  if (reason === undefined) reason = signal?.reason;
+  if (reason === undefined) {
+    try {
+      reason = signal?.reason;
+    } catch {
+      // Some forwarding wrappers expose their cause only via throwIfAborted.
+    }
+  }
   if (reason !== undefined) return reason;
   if (typeof signal?.throwIfAborted === "function") {
     try {

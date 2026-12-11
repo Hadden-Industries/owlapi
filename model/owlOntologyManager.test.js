@@ -499,6 +499,68 @@ describe("OWLOntologyManager", () => {
     ).rejects.toBeNull();
   });
 
+  it.each([new Error("stop the waiting catalogue"), null, false])(
+    "releases a waiting loader through the forwarded abort reason %j",
+    async (reason) => {
+      const active = new AbortController();
+      const listeners = new Set();
+      const signal = Object.create(new AbortController().signal, {
+        aborted: { get: () => active.signal.aborted },
+        reason: {
+          get: () => {
+            throw new Error("unavailable wrapper reason");
+          },
+        },
+        addEventListener: {
+          value: (_type, listener) => listeners.add(listener),
+        },
+        removeEventListener: {
+          value: (_type, listener) => listeners.delete(listener),
+        },
+        throwIfAborted: {
+          value: active.signal.throwIfAborted.bind(active.signal),
+        },
+      });
+      const acquired = Promise.withResolvers();
+      const pending = Promise.withResolvers();
+      const manager = new OWLOntologyManager({
+        documentLoader: {
+          load(_iri, context) {
+            acquired.resolve(context.signal);
+            return pending.promise;
+          },
+        },
+      });
+      const outcome = manager
+        .loadOntologyFromOntologyDocument(IRI.create("urn:catalogue:waiting"), {
+          signal,
+        })
+        .then(
+          (value) => ({ value }),
+          (error) => ({ error }),
+        );
+      const producerSignal = await acquired.promise;
+      let timer;
+      try {
+        active.abort(reason);
+        for (const listener of [...listeners]) listener();
+        const observed = await Promise.race([
+          outcome,
+          new Promise((resolve) => {
+            timer = setTimeout(() => resolve("waiting"), 250);
+          }),
+        ]);
+        expect(observed).toHaveProperty("error");
+        expect(observed.error).toBe(reason);
+        expect(producerSignal.aborted).toBe(true);
+      } finally {
+        clearTimeout(timer);
+        pending.resolve(new StringDocumentSource("Ontology()"));
+        await outcome;
+      }
+    },
+  );
+
   it("uses the default cancellation error when an event-only signal has no reason", async () => {
     const signal = Object.assign(new EventTarget(), { aborted: true });
     const manager = new OWLOntologyManager();
