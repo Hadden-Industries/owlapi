@@ -241,6 +241,8 @@ A custom loader reporting a distinct final IRI gets both document-use checks wit
 Java JSON-LD context transport retains its own final-URL rules.
 
 The adapter implements HTTP, HTTPS and local files.
+The normative profile matches declared HTTP content-coding names without regard to case.
+Java-profile ontology loads retain Java's case-sensitive matching before filename-based decoding.
 It uses Node's native gzip, raw DEFLATE and CRC32, a project-authored XZ decoder, and a first-entry ZIP envelope reader.
 The package has no native binding or install script.
 The XZ decoder accepts LZMA2 blocks, optionally behind Delta filters, and refuses the branch-conversion filters that serve executables.
@@ -254,6 +256,7 @@ RDF4J's Hasmac JSON-LD context client is a separate consumer: it ignores ontolog
 It autodetects JSON Unicode encoding and does not decompress HTTP/filename envelopes.
 For UTF-32 input, OwlAPI replaces each incomplete or non-scalar unit with U+FFFD.
 Adjacent malformed surrogate units remain separate replacement characters.
+In both UTF-32 byte orders, Hasmac 0.9.0 with GlassFish Jakarta JSON-P 2.0.1 and JDK 17.0.21 produces U+10000 from consecutive raw U+D800 and U+DC00 units.
 It consumes the first complete JSON structure; trailing content is not a new Java rejection.
 Multiple context Link headers fail, but a context Link on a remote context does not trigger an extra context fetch.
 

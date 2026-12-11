@@ -1,8 +1,9 @@
-import { expect, test } from "@jest/globals";
+import { expect, jest, test } from "@jest/globals";
 import { readFileSync } from "node:fs";
 import { clearImmediate, setImmediate } from "node:timers";
 import { crc32 } from "node:zlib";
 import { decodeXz, XzDecoder } from "./xzDecoder.js";
+import { Lzma2Decoder } from "./lzma2Decoder.js";
 
 const { fixtures } = JSON.parse(
   readFileSync(
@@ -96,6 +97,39 @@ test("enforces the decoded byte limit across concatenated streams", () => {
       limit,
     }),
   );
+});
+
+test("classifies contradictory XZ sizes before applying an overlapping decoded-byte limit", () => {
+  const name = "uncompressed-chunks";
+  const bytes = xz(name);
+  const firstHeader = 12;
+  const crcOffset = firstHeader + (bytes[firstHeader] + 1) * 4 - 4;
+  // Keep the ordinary liblzma data and record a contradictory size of one byte
+  // in the optional header declaration, using an available padding byte.
+  bytes.copy(bytes, firstHeader + 3, firstHeader + 2, firstHeader + 5);
+  bytes[firstHeader + 1] = 0x80;
+  bytes[firstHeader + 2] = 1;
+  bytes.writeUInt32LE(crc32(bytes.subarray(firstHeader, crcOffset)), crcOffset);
+  const uncompressed = jest.spyOn(Lzma2Decoder.prototype, "uncompressed");
+  const compressed = jest.spyOn(Lzma2Decoder.prototype, "lzma");
+  try {
+    const decoder = new XzDecoder({ maxOutputBytes: 16 });
+    const headerAndUnitSizes = bytes.subarray(0, crcOffset + 4 + 3);
+    expect(() => [...decoder.write(headerAndUnitSizes)]).toThrow(
+      expect.objectContaining({
+        code: "DOCUMENT_LOAD_FAILED",
+        phase: "content-decoding",
+        message: expect.stringMatching(
+          /a block is longer than its header says/u,
+        ),
+      }),
+    );
+    expect(uncompressed).not.toHaveBeenCalled();
+    expect(compressed).not.toHaveBeenCalled();
+  } finally {
+    uncompressed.mockRestore();
+    compressed.mockRestore();
+  }
 });
 
 test.each([NaN, -1, 0.5, Number.MAX_SAFE_INTEGER + 1])(

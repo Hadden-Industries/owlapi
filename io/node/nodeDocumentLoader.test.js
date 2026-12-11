@@ -127,6 +127,13 @@ beforeAll(async () => {
       response.end(
         (path === "/gzip" ? gzipSync : deflateRawSync)(Buffer.from("ok")),
       );
+    } else if (path.startsWith("/case-coding/")) {
+      response.setHeader(
+        "Content-Encoding",
+        path.includes("/lower") ? "gzip" : "GzIp",
+      );
+      const single = gzipSync("Ontology()");
+      response.end(path.endsWith(".gz") ? gzipSync(single) : single);
     } else if (path.startsWith("/crossport/")) {
       response.statusCode = Number(path.substring("/crossport/".length));
       response.setHeader("Location", `${redirectDestinationBase}/final`);
@@ -658,6 +665,25 @@ test.each(["gzip", "deflate"])(
       config: javaConfiguration(),
     });
     expect(source.getText()).toBe("ok");
+  },
+);
+
+test.each(["normative-v1", "java-owlapi-5.5.1"])(
+  "%s applies its declared HTTP coding before the filename layer",
+  async (behaviorProfileId) => {
+    const loader = new NodeDocumentLoader({ authorize: () => true });
+    const config = new OWLOntologyLoaderConfiguration({ behaviorProfileId });
+    for (const name of ["mixed", "mixed.gz", "lower.gz"]) {
+      const source = await loader.load(
+        IRI.create(base + "/case-coding/" + name),
+        { config },
+      );
+      const expected =
+        behaviorProfileId === "java-owlapi-5.5.1" && name.startsWith("mixed")
+          ? gzipSync("Ontology()").toString("utf8")
+          : "Ontology()";
+      expect(source.getText()).toBe(expected);
+    }
   },
 );
 

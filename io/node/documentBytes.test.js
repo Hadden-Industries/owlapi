@@ -1,6 +1,7 @@
 import { expect, jest, test } from "@jest/globals";
 import { Readable } from "node:stream";
 import { gzipSync } from "node:zlib";
+import { OWLOntologyLoaderConfiguration } from "../../model/owlOntologyLoaderConfiguration.js";
 import { readDecodedDocumentBytes } from "./documentBytes.js";
 import { Lzma2Decoder } from "./lzma2Decoder.js";
 
@@ -51,6 +52,34 @@ test("reads a small ZIP64 member with a declared ZIP64 data descriptor", async (
     }),
   ).resolves.toEqual(document);
 });
+
+test.each(["normative-v1", "java-owlapi-5.5.1"])(
+  "%s keeps its descriptor width for a small DEFLATE entry with only placeholders",
+  async (behaviorProfileId) => {
+    // CPython zipfile writes an ordinary descriptor to an unseekable stream.
+    // Both local sizes use all-ones placeholders, with no ZIP64 extra field.
+    // JDK ZipInputStream reads the member as Ontology().
+    const zip = Buffer.from(
+      "UEsDBBQACAAIAAAAIVAAAAAA//////////8MAAAAb250b2xvZ3kub2Zu888ryc/JT6/U0AQAUEsHCBVIFMsMAAAACgAAAFBLAQIUABQACAAIAAAAIVAVSBTLDAAAAAoAAAAMAAAAAAAAAAAAAACAAQAAAABvbnRvbG9neS5vZm5QSwUGAAAAAAEAAQA6AAAARgAAAAAA",
+      "base64",
+    );
+    const loaded = readDecodedDocumentBytes(Readable.from([zip]), {
+      documentIRI: { value: "https://example.test/ontology.zip" },
+      config: new OWLOntologyLoaderConfiguration({
+        behaviorProfileId,
+        maxInputBytes: document.length,
+      }),
+      maximumRawBytes: zip.length,
+    });
+    if (behaviorProfileId === "java-owlapi-5.5.1")
+      await expect(loaded).resolves.toEqual(document);
+    else
+      await expect(loaded).rejects.toMatchObject({
+        code: "DOCUMENT_LOAD_FAILED",
+        phase: "content-decoding",
+      });
+  },
+);
 
 test("checks layered decoding before passing bytes to the next decoder", async () => {
   const archive = gzipSync(document);

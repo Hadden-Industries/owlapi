@@ -35,6 +35,9 @@ const invalidArchive = () =>
     phase: "content-decoding",
   });
 
+const requiresJavaEnvelopeCompatibility = (configuration) =>
+  configuration.getBehaviorProfileId?.() === "java-owlapi-5.5.1";
+
 /** A cursor retains only the unread part of a native stream chunk. ZIP must be
  * able to finish at its first entry, even while an HTTP response remains open.
  */
@@ -151,10 +154,10 @@ async function readFirstZipEntry(stream, config) {
   new TextDecoder("utf-8", { fatal: true }).decode(
     bytes.subarray(30, 30 + nameLength),
   );
-  const zip64 =
+  const hasZip64Placeholders =
     compressedSize === 0xffffffffn || uncompressedSize === 0xffffffffn;
-  if (zip64) {
-    let foundSizes = false;
+  let declaredZip64 = false;
+  if (hasZip64Placeholders) {
     for (let offset = 30 + nameLength; offset + 4 <= dataOffset;) {
       const kind = bytes.readUInt16LE(offset);
       const size = bytes.readUInt16LE(offset + 2);
@@ -171,12 +174,18 @@ async function readFirstZipEntry(stream, config) {
           if (offset + 8 > end) throw invalidArchive();
           compressedSize = bytes.readBigUInt64LE(offset);
         }
-        foundSizes = true;
+        declaredZip64 = true;
         break;
       }
       offset = end;
     }
-    if (!foundSizes) throw invalidArchive();
+    // ZipInputStream reads the descriptor for DEFLATE bit-3 entries even if
+    // a producer wrote all-ones placeholders without the ZIP64 extra field.
+    if (
+      !declaredZip64 &&
+      !(dataDescriptor && requiresJavaEnvelopeCompatibility(config))
+    )
+      throw invalidArchive();
   }
   let output;
   let consumed;
@@ -197,6 +206,8 @@ async function readFirstZipEntry(stream, config) {
     ));
   }
   if (dataDescriptor) {
+    const zip64 =
+      declaredZip64 || consumed > 0xffffffff || output.length > 0xffffffff;
     let descriptor = await cursor.read(4);
     if (descriptor.readUInt32LE(0) === 0x08074b50)
       descriptor = await cursor.read(4);
@@ -248,7 +259,9 @@ export async function* streamDecodedDocumentBytes(
   const countDecodedBytes = (chunks) =>
     boundedChunks(chunks, "inputBytes", maximumDecodedBytes);
   const contentDecoder = decoderFor(
-    encoding?.toLowerCase(),
+    requiresJavaEnvelopeCompatibility(config)
+      ? encoding
+      : encoding?.toLowerCase(),
     maximumDecodedBytes,
   );
   const fileName =
