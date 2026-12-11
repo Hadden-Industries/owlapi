@@ -205,6 +205,17 @@ export class CompactRdfGraph {
     return (this.#buckets = grown);
   }
 
+  #recordGraphId(key, id) {
+    const previous = this.#graphIdsByKey[key];
+    if (previous === undefined) {
+      this.#graphIdsByKey[key] = id;
+    } else if (Array.isArray(previous)) {
+      if (!previous.includes(id)) previous.push(id);
+    } else if (previous !== id) {
+      this.#graphIdsByKey[key] = [previous, id];
+    }
+  }
+
   add(quad) {
     if (this.#orders) throw new TypeError("The parsed RDF graph is sealed");
     const s = this.#termId(quad.subject, true);
@@ -246,13 +257,13 @@ export class CompactRdfGraph {
       }
       const key =
         graph.termType === "BlankNode" ? "_:" + graph.value : graph.value;
-      this.#graphIdsByKey[key] = g;
+      this.#recordGraphId(key, g);
       const column = (this.#graphBlocks[blockIndex] ??= new Uint32Array(
         block.length / width,
       ));
       column[slot] = g;
     } else if (this.#graphIdsByKey) {
-      this.#graphIdsByKey[""] = 0;
+      this.#recordGraphId("", 0);
     }
     this.#rowCount += 1;
     buckets[bucket] = this.#rowCount;
@@ -325,10 +336,12 @@ export class CompactRdfGraph {
     const rows = new Uint32Array(this.#rowCount);
     for (let row = 0; row < rows.length; row += 1) rows[row] = row;
     if (this.#graphBlocks) {
-      // Provider graph names follow property enumeration order. A name does
-      // not acquire an SPO rank until it also occurs in a triple.
+      // Retain provider property enumeration order, including numeric keys.
+      // Distinct graph terms with the same spelling each need a rank.
       this.#graphRanks = new Map(
-        Object.values(this.#graphIdsByKey).map((id, rank) => [id, rank]),
+        Object.values(this.#graphIdsByKey)
+          .flat()
+          .map((id, rank) => [id, rank]),
       );
       this.#ranks = this.#projectRanks(rows);
       this.#graphRanges = new Map();

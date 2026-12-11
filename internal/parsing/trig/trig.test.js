@@ -61,6 +61,34 @@ describe("TriG parser descriptor", () => {
 });
 
 describe("TriG manager integration", () => {
+  it.each([undefined, "urn:catalog:document"])(
+    "keeps the default catalog and both named graphs under merge (base: %s)",
+    async (documentIRI) => {
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId: "java-owlapi-5.5.1",
+      });
+      const { ontology } = await manager.loadOntologyGraphFromOntologyDocument(
+        source(
+          `@prefix : <urn:catalog:> .
+           @prefix owl: <http://www.w3.org/2002/07/owl#> .
+           :Book a owl:Class .
+           <> { :Magazine a owl:Class . }
+           :archive { :Newspaper a owl:Class . }`,
+          { documentIRI, format: "trig" },
+        ),
+      );
+      expect(
+        [...ontology.getClassesInSignature()]
+          .map(({ iri }) => iri.value)
+          .sort(),
+      ).toEqual([
+        "urn:catalog:Book",
+        "urn:catalog:Magazine",
+        "urn:catalog:Newspaper",
+      ]);
+    },
+  );
+
   it("auto-detects a graph block without stealing Turtle or N-Quads", async () => {
     const manager = OWLManager.createOWLOntologyManager();
     const trig = await manager.loadOntologyGraphFromOntologyDocument(

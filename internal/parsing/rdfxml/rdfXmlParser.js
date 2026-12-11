@@ -75,6 +75,7 @@ export class RdfXmlParser {
   #stack = [];
   #literal;
   #claimedIds = new Map();
+  #generatedBlankNodes = 0;
   #maxCacheEntries;
   #maxCacheCodeUnits;
   #named = new Map();
@@ -323,6 +324,20 @@ export class RdfXmlParser {
     if (!isNcName(value)) throw this.#error(`Not a valid NCName: ${value}`);
   }
 
+  #anonymousNode() {
+    // Authored NCNames cannot start with a digit. Keep generated IDs out of
+    // that space without changing the labels of authored, valid node IDs.
+    return this.#factory.blankNode(`0${++this.#generatedBlankNodes}`);
+  }
+
+  #authoredNode(value) {
+    // Older readers admitted unchecked RDF 1.2 annotation labels. Preserve
+    // their identity until grammar validation while keeping the spaces disjoint.
+    return this.#factory.blankNode(
+      value.startsWith("0") ? `0_${value}` : value,
+    );
+  }
+
   #claim(term) {
     if (this.#allowDuplicateIds) return;
     if (this.#claimedIds.has(term.value))
@@ -477,18 +492,18 @@ export class RdfXmlParser {
       (objects ??= []).push(value);
     }
 
+    if (!parent) return;
     if (subjectValue !== null)
       frame.subject = subjectBlank
-        ? this.#factory.blankNode(subjectValue)
+        ? this.#authoredNode(subjectValue)
         : this.#resolve(subjectValue, frame.baseIRI);
-    else frame.subject = this.#factory.blankNode();
+    else frame.subject = this.#anonymousNode();
     if (claimSubject) this.#claim(frame.subject);
     const { subject } = frame;
     if (typed) this.#emit(subject, this.#rdfType, this.#term(element.resolved));
-    if (!parent) return;
     if (parent.predicate) {
       if (parent.collectionSubject) {
-        const link = this.#factory.blankNode();
+        const link = this.#anonymousNode();
         const rest = parent.collectionPredicate === this.#rdfRest;
         this.#emit(
           parent.collectionSubject,
@@ -643,7 +658,7 @@ export class RdfXmlParser {
             frame.reifier = this.#factory.namedNode(value);
             continue;
           case "annotationNodeID":
-            frame.reifier = this.#factory.blankNode(value);
+            frame.reifier = this.#authoredNode(value);
             continue;
           default:
         }
@@ -668,7 +683,7 @@ export class RdfXmlParser {
     }
 
     if (parseType === "Resource") {
-      const nested = this.#factory.blankNode();
+      const nested = this.#anonymousNode();
       this.#emit(
         frame.subject,
         frame.predicate,
@@ -694,7 +709,7 @@ export class RdfXmlParser {
     if (objectValue !== null) {
       const parentSubject = frame.subject;
       frame.subject = objectBlank
-        ? this.#factory.blankNode(objectValue)
+        ? this.#authoredNode(objectValue)
         : this.#resolve(objectValue, frame.baseIRI);
       this.#emit(
         parentSubject,
@@ -766,7 +781,7 @@ export class RdfXmlParser {
         frame.reifier,
       );
     } else if (!frame.predicateEmitted) {
-      const node = this.#factory.blankNode();
+      const node = this.#anonymousNode();
       this.#emit(
         frame.subject,
         frame.predicate,

@@ -3980,6 +3980,11 @@ class RdfGraphInterpreter {
         OWL_VOCABULARY.sameAs,
         OWL_VOCABULARY.differentFrom,
       ].includes(predicate);
+      const javaLiteralType =
+        predicate === RDF_VOCABULARY.type &&
+        currentQuad.object.termType === "Literal" &&
+        this.#configuration.parsingMode === "compatible" &&
+        this.#rdfReconstructionPolicy.retainsLiteralTypeAsAnnotation;
       const javaAnnotationFallback =
         this.#javaAssertionObjectPropertyIris &&
         currentQuad.object.termType !== "Literal" &&
@@ -3994,12 +3999,13 @@ class RdfGraphInterpreter {
             RDF_AXIOM_NODE_TYPES.has(object.value),
         );
       const annotationAssertion =
-        !builtInAssertion &&
-        (javaAnnotationFallback ||
-          this.#isAnnotationPropertyTerm(
-            currentQuad.predicate,
-            selectedCategory,
-          ));
+        javaLiteralType ||
+        (!builtInAssertion &&
+          (javaAnnotationFallback ||
+            this.#isAnnotationPropertyTerm(
+              currentQuad.predicate,
+              selectedCategory,
+            )));
       if (
         (predicate === RDF_VOCABULARY.type &&
           currentQuad.object.termType === "NamedNode" &&
@@ -4015,7 +4021,7 @@ class RdfGraphInterpreter {
         : this.#axiomAnnotationGroupsNow(currentQuad);
       if (groups !== undefined && !Array.isArray(groups)) groups = await groups;
       let axiom;
-      if (predicate === RDF_VOCABULARY.type) {
+      if (predicate === RDF_VOCABULARY.type && !javaLiteralType) {
         if (
           currentQuad.object.termType === "NamedNode" &&
           [
@@ -4066,11 +4072,12 @@ class RdfGraphInterpreter {
         }
         groups = this.#axiomAnnotationGroupsNow(currentQuad);
         if (!Array.isArray(groups)) groups = await groups;
-        const property = javaAnnotationFallback
-          ? this.#dataFactory.getOWLAnnotationProperty(
-              this.#iri.create(predicate),
-            )
-          : this.#annotationProperty(currentQuad.predicate);
+        const property =
+          javaAnnotationFallback || javaLiteralType
+            ? this.#dataFactory.getOWLAnnotationProperty(
+                this.#iri.create(predicate),
+              )
+            : this.#annotationProperty(currentQuad.predicate);
         axiom = this.#dataFactory.getOWLAnnotationAssertionAxiom(
           property,
           this.#annotationSubject(currentQuad.subject),

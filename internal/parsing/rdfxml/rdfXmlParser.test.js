@@ -1,6 +1,7 @@
 import { expect, test } from "@jest/globals";
 import { RdfXmlParser as StockRdfXmlParser } from "rdfxml-streaming-parser";
 import { datasetsAreIsomorphic } from "../../../util/rdf-dataset-isomorphism.mjs";
+import { DataFactory } from "../../rdfjs/dataModel.js";
 import { rdfDataFactory, rdfDatasetFactory } from "../../rdfjs/environment.js";
 import { XmlChunkTokens } from "../xml/xmlChunkTokens.js";
 import { RdfXmlParser, resolveRdfXmlIri } from "./rdfXmlParser.js";
@@ -27,6 +28,31 @@ const parse = (Parser, text, options = {}) =>
     // The stock parser is a stream and must be read for "end" to fire.
     parser.resume?.();
   });
+
+test.each([false, true])(
+  "keeps authored and anonymous people separate (authored first: %s)",
+  async (authoredFirst) => {
+    const authored =
+      '<rdf:Description rdf:nodeID="b2"><ex:name>Ann</ex:name></rdf:Description>';
+    const anonymous =
+      "<rdf:Description><ex:name>Jo</ex:name></rdf:Description>";
+    const reference =
+      '<rdf:Description rdf:nodeID="b2"><ex:role>Editor</ex:role></rdf:Description>';
+    const body = authoredFirst ? authored + anonymous : anonymous + authored;
+    const quads = await parse(RdfXmlParser, document(body + reference), {
+      dataFactory: new DataFactory(),
+    });
+
+    const people = Object.fromEntries(
+      quads.map(({ object, subject }) => [object.value, subject]),
+    );
+    expect(Object.keys(people).sort()).toEqual(["Ann", "Editor", "Jo"]);
+    expect(people.Ann.termType).toBe("BlankNode");
+    expect(people.Jo.termType).toBe("BlankNode");
+    expect(people.Ann.equals(people.Editor)).toBe(true);
+    expect(people.Ann.equals(people.Jo)).toBe(false);
+  },
+);
 
 // The stock parser returns raw XML literal markup. Compare its literal
 // datatype here and check the native parser's canonical value separately.

@@ -275,12 +275,14 @@ export function createRdfReadView(
         execution.check();
         const row = dataset.providerRowAt(position);
         const predicate = dataset.rowTermId(row, 1);
+        const type =
+          predicate === typeId
+            ? dataset.termById(dataset.rowTermId(row, 2))
+            : undefined;
         dispatch.add(
           position,
           dataset.termById(predicate).value,
-          predicate === typeId
-            ? dataset.termById(dataset.rowTermId(row, 2)).value
-            : undefined,
+          type?.termType === "NamedNode" ? type.value : undefined,
         );
       }
       execution.check();
@@ -428,7 +430,9 @@ export function createRdfReadView(
     index.add(
       position,
       predicate,
-      predicate === RDF_VOCABULARY.type ? quad.object.value : undefined,
+      predicate === RDF_VOCABULARY.type && quad.object.termType === "NamedNode"
+        ? quad.object.value
+        : undefined,
     );
   };
   const quads = collect(

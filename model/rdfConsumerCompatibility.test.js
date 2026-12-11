@@ -1,6 +1,9 @@
 import {
   OWLManager,
+  OWLDocumentFormats,
+  StreamDocumentSource,
   StringDocumentSource,
+  StringDocumentTarget,
   IRI,
   OWLObjectKind as K,
   OWL2DLProfile,
@@ -16,6 +19,113 @@ const root = `:root a owl:Ontology; rdfs:label "selected"; owl:imports :a .
 :secondary a owl:Ontology; rdfs:label "secondary"; owl:imports :b .`;
 
 describe("bounded RDF consumer compatibility", () => {
+  it.each(["normative-v1", "java-owlapi-5.5.1"])(
+    "%s recognizes an IRI used as the name of an RDFS class",
+    async (behaviorProfileId) => {
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId,
+      });
+      const ontology = await manager.loadOntologyFromOntologyDocument(
+        source(":root a owl:Ontology . :Volume a rdfs:Class ."),
+        { parsingMode: "compatible" },
+      );
+      expect(
+        [...ontology.getClassesInSignature()].map(({ iri }) => iri.value),
+      ).toEqual(["urn:consumer:Volume"]);
+    },
+  );
+
+  const classIri = "http://www.w3.org/2000/01/rdf-schema#Class";
+  const literalType = `:root a owl:Ontology . :Volume a "${classIri}" .`;
+
+  it("refuses a textual RDF type before publishing the normative ontology", async () => {
+    const manager = OWLManager.createOWLOntologyManager();
+    await expect(
+      manager.loadOntologyFromOntologyDocument(source(literalType), {
+        parsingMode: "compatible",
+      }),
+    ).rejects.toMatchObject({ code: "OWL_SYNTAX_ERROR" });
+    const id = manager
+      .getOWLDataFactory()
+      .getOWLOntologyID(IRI.create("urn:consumer:root"));
+    expect(manager.getOntology(id)).toBeUndefined();
+  });
+
+  it("keeps a textual RDF type as a Java annotation", async () => {
+    const manager = OWLManager.createOWLOntologyManager({
+      behaviorProfileId: "java-owlapi-5.5.1",
+    });
+    const ontology = await manager.loadOntologyFromOntologyDocument(
+      source(literalType),
+    );
+    expect(ontology.getClassesInSignature()).toHaveProperty("size", 0);
+    const [annotation] = ontology.getAxiomsByType(K.ANNOTATION_ASSERTION_AXIOM);
+    expect(annotation).toMatchObject({
+      subject: { value: "urn:consumer:Volume" },
+      property: {
+        iri: { value: "http://www.w3.org/1999/02/22-rdf-syntax-ns#type" },
+      },
+      value: { lexicalForm: classIri },
+    });
+  });
+
+  it.each(["normative-v1", "java-owlapi-5.5.1"])(
+    "%s retains separate RDF/XML people across orders and input types",
+    async (behaviorProfileId) => {
+      const authored = '<ex:Reader rdf:nodeID="b2"/>';
+      const anonymous = "<ex:Reader/>";
+      const repeated = '<ex:Editor rdf:nodeID="b2"/>';
+      for (const readers of [authored + anonymous, anonymous + authored]) {
+        const document = `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+          xmlns:owl="http://www.w3.org/2002/07/owl#" xmlns:ex="urn:consumer:">
+          <owl:Class rdf:about="urn:consumer:Reader"/>
+          <owl:Class rdf:about="urn:consumer:Editor"/>
+          ${readers}${repeated}</rdf:RDF>`;
+        const bytes = new TextEncoder().encode(document);
+        const options = { format: "rdfxml" };
+        for (const input of [
+          new StringDocumentSource(document, options),
+          new StreamDocumentSource(
+            () => [bytes.subarray(0, 113), bytes.subarray(113)],
+            options,
+          ),
+        ]) {
+          const manager = OWLManager.createOWLOntologyManager({
+            behaviorProfileId,
+          });
+          const ontology =
+            await manager.loadOntologyFromOntologyDocument(input);
+          expect(ontology.getReferencedAnonymousIndividuals()).toHaveProperty(
+            "size",
+            2,
+          );
+          expect(
+            ontology.getAxiomsByType(K.CLASS_ASSERTION_AXIOM),
+          ).toHaveProperty("size", 3);
+          for (const format of [
+            OWLDocumentFormats.RDF_XML,
+            OWLDocumentFormats.TURTLE,
+          ]) {
+            const target = new StringDocumentTarget();
+            await manager.saveOntology(ontology, format, target);
+            const reloaded = await OWLManager.createOWLOntologyManager({
+              behaviorProfileId,
+            }).loadOntologyFromOntologyDocument(
+              new StringDocumentSource(target.toString(), { format }),
+            );
+            expect(reloaded.getReferencedAnonymousIndividuals()).toHaveProperty(
+              "size",
+              2,
+            );
+            expect(
+              reloaded.getAxiomsByType(K.CLASS_ASSERTION_AXIOM),
+            ).toHaveProperty("size", 3);
+          }
+        }
+      }
+    },
+  );
+
   it.each([
     [":Subject a owl:Class", "rdfs:subClassOf", K.SUBCLASS_OF_AXIOM],
     [":Subject a owl:Class", "owl:equivalentClass", K.EQUIVALENT_CLASSES_AXIOM],

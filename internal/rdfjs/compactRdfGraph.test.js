@@ -4,6 +4,46 @@ import { CompactRdfGraph, isCompactRdfGraph } from "./compactRdfGraph.js";
 import { createRdfReadView } from "../mapping/rdfReadView.js";
 import { selectOntologyGraph } from "./graphPolicy.js";
 
+test("ranks distinct graph terms once and preserves numeric graph ordering", () => {
+  const packed = new CompactRdfGraph();
+  const graphs = [
+    data.defaultGraph(),
+    data.namedNode(""),
+    data.blankNode("catalog"),
+    data.namedNode("_:catalog"),
+    data.namedNode("12"),
+    data.namedNode("2"),
+  ];
+  const predicate = data.namedNode("urn:catalog:title");
+  const statements = graphs.map((graph, index) =>
+    data.quad(
+      data.namedNode(`urn:catalog:entry:${index}`),
+      predicate,
+      data.literal(`Entry ${index}`),
+      graph,
+    ),
+  );
+  for (const statement of statements) packed.add(statement);
+  packed.seal();
+
+  const order = [5, 4, 0, 1, 2, 3];
+  const coordinates = (rows) =>
+    [...rows].map(({ subject, graph }) => [
+      subject.value,
+      graph.termType,
+      graph.value,
+    ]);
+  const expected = coordinates(order.map((index) => statements[index]));
+  expect(coordinates(packed)).toEqual(expected);
+  expect(coordinates(packed.match())).toEqual(expected);
+  expect(coordinates(packed.statements(true))).toEqual(expected);
+  for (const [index, graph] of graphs.entries()) {
+    expect(coordinates(packed.match(null, null, null, graph))).toEqual(
+      coordinates([statements[index]]),
+    );
+  }
+});
+
 test("reuses ordering scratch without leaking ranks between overlapping predicate matches", () => {
   const packed = new CompactRdfGraph(),
     native = rdfDatasetFactory.dataset();
