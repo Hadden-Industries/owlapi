@@ -140,6 +140,69 @@ test.each([false, true])(
 );
 
 test.each([":p, :q", ":q, :p"])(
+  "uses only unopposed claims on shared untyped fillers (%s)",
+  async (properties) => {
+    const header = `
+    owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
+    :a a owl:Class . :q a owl:FunctionalProperty . :p a owl:DatatypeProperty .`;
+    const first = `:s owl:onProperty ${properties}; owl:someValuesFrom :a,:b .`;
+    const checks = [
+      [":c a rdfs:Datatype .", "", "OWLFunctionalDataPropertyAxiom"],
+      [
+        ":c a rdfs:Datatype .",
+        ":t owl:onProperty :u,:v; owl:someValuesFrom :d .",
+        "OWLFunctionalDataPropertyAxiom",
+      ],
+      [
+        ":r a owl:ObjectProperty .",
+        ":t owl:onProperty :r; owl:someValuesFrom :b,:d .",
+        "OWLFunctionalObjectPropertyAxiom",
+      ],
+      [
+        ":b a owl:Class, rdfs:Datatype .",
+        ":t owl:onProperty :q,:r; owl:someValuesFrom :c .",
+        "OWLFunctionalObjectPropertyAxiom",
+      ],
+    ];
+    for (const [evidence, second, expected] of checks) {
+      for (const order of second
+        ? [
+            [first, second],
+            [second, first],
+          ]
+        : [[first]]) {
+        const ontology = await load([header, evidence, ...order].join("\n"));
+        expect([...ontology.getAxiomsByType(expected)]).toMatchObject([
+          { property: { iri: { value: "urn:roles:q" } } },
+        ]);
+      }
+    }
+  },
+);
+
+test("retains both declared filler roles and requires separate unambiguous evidence", async () => {
+  const body = `
+    owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
+    :p a owl:DatatypeProperty . :a a owl:Class,rdfs:Datatype . :b a owl:Class .
+    :q a owl:FunctionalProperty . :s owl:onProperty :p,:q; owl:someValuesFrom :a .`;
+  await expect(load(body)).rejects.toMatchObject({
+    reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
+  });
+  const ontology = await load(
+    body + "\n:t owl:onProperty :q,:r; owl:someValuesFrom :b .",
+  );
+  expect(
+    [...ontology.getAxiomsByType("OWLDeclarationAxiom")]
+      .filter((a) => a.entity.iri.value === "urn:roles:a")
+      .map((a) => a.entity.kind)
+      .sort(),
+  ).toEqual(["OWLClass", "OWLDatatype"]);
+  expect([
+    ...ontology.getAxiomsByType("OWLFunctionalObjectPropertyAxiom"),
+  ]).toMatchObject([{ property: { iri: { value: "urn:roles:q" } } }]);
+});
+
+test.each([":p, :q", ":q, :p"])(
   "selects the same grounded group vote in either statement order (%s)",
   async (properties) => {
     const rows = [
@@ -670,14 +733,19 @@ test.each([false, true])(
     ];
     if (reverse) restrictions.reverse();
     for (const label of ["", ':z rdfs:label "abc" .']) {
-      const ontology = await load(`
+      for (const annotation of [
+        "",
+        ":r a owl:AnnotationProperty; rdfs:range xsd:string .",
+      ]) {
+        const ontology = await load(`
       :b a owl:Class . :q rdfs:range [ owl:unionOf (:b :c) ] .
-      ${restrictions.join("\n")} ${label}`);
-      expect(
-        [...ontology.getAxiomsByType("OWLSubClassOfAxiom")].map(
-          (a) => a.superClass.kind,
-        ),
-      ).toEqual(["OWLDataSomeValuesFrom", "OWLDataSomeValuesFrom"]);
+      ${restrictions.join("\n")} ${label} ${annotation}`);
+        expect(
+          [...ontology.getAxiomsByType("OWLSubClassOfAxiom")].map(
+            (a) => a.superClass.kind,
+          ),
+        ).toEqual(["OWLDataSomeValuesFrom", "OWLDataSomeValuesFrom"]);
+      }
       const direct = await load(`
         :b a owl:Class . :q rdfs:range xsd:string .
         ${restrictions.join("\n")} ${label}`);

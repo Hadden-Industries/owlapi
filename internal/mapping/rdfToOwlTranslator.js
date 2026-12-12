@@ -1529,7 +1529,7 @@ class RdfGraphInterpreter {
             candidatesForProperty = group.unique ??= this.#agreeingFillers(
               group.active,
               selectedFillers,
-              group.preference,
+              group,
             );
           }
           for (const quad of candidatesForProperty) {
@@ -1738,7 +1738,10 @@ class RdfGraphInterpreter {
       if (
         equivalent ||
         (!independentRoles.has(this.#fact(link.subject, OP)) &&
-          !independentRoles.has(this.#fact(link.subject, DP)))
+          !independentRoles.has(this.#fact(link.subject, DP)) &&
+          !this.#roleProofs.has(
+            this.#fact(link.subject, OWL_VOCABULARY.AnnotationProperty),
+          ))
       ) {
         conditionalTargets.add(this.#fact(link.object, C));
         if (link.predicate.value !== RDFS_VOCABULARY.domain)
@@ -1843,12 +1846,13 @@ class RdfGraphInterpreter {
 
   // An untyped property cannot use statement order to break a tie between
   // independently grounded data and class fillers. Wait for more evidence.
-  #agreeingFillers(quads, selectedFillers, preference) {
+  #agreeingFillers(quads, selectedFillers, { preference, contestedFillers }) {
     let choice;
     let preferred = false;
     const candidates = [];
     for (const quad of quads) {
       this.#execution.checkEach();
+      if (contestedFillers?.has(quad)) continue;
       const role = this.#uniqueFillerRole(quad.object);
       if (!role || (preference && role !== preference)) continue;
       const selected = selectedFillers?.has(this.#consumptionKey(quad));
@@ -1865,7 +1869,27 @@ class RdfGraphInterpreter {
   // A property shared by groups with opposite votes cannot pass a preference
   // on to another property by being visited first.
   #disputedGroupRoles(groups, singles) {
-    if (groups.length < 2) return;
+    if (!groups.length) return;
+    const DP = OWL_VOCABULARY.DatatypeProperty,
+      OP = OWL_VOCABULARY.ObjectProperty;
+    // A lone group can skip the projection only if every property lacks
+    // support or has two roles that no selection can withdraw.
+    if (
+      groups.length === 1 &&
+      !groups[0].properties.some((term) => {
+        this.#execution.checkEach();
+        if (term.termType === "BlankNode") return true;
+        const data = this.#fact(term, DP),
+          object = this.#fact(term, OP);
+        return (
+          (this.#roleProofs.has(data) || this.#roleProofs.has(object)) &&
+          !(
+            this.#roleProofs.anchored(data) && this.#roleProofs.anchored(object)
+          )
+        );
+      })
+    )
+      return;
     // Keep independently selected singletons, dropping any that depended on
     // a grouped conclusion when computing the grounded closure.
     const retained = new Set();
@@ -1876,14 +1900,10 @@ class RdfGraphInterpreter {
       );
     }
     const independentRoles = this.#restrictionEvidence(groups, [], retained);
-    const DP = OWL_VOCABULARY.DatatypeProperty,
-      OP = OWL_VOCABULARY.ObjectProperty;
-    const votes = new Map(),
-      disputed = new Set();
+    // Collect claims on untyped fillers first. A dual-typed filler already
+    // has evidence for both roles and cannot be assigned a preference.
+    const claims = new Map();
     for (const group of groups) {
-      let role;
-      // An independently typed property may establish an unknown filler.
-      // Do not count only the other, already typed fillers as votes.
       const forced = new Set();
       for (const term of group.properties) {
         this.#execution.checkEach();
@@ -1893,20 +1913,44 @@ class RdfGraphInterpreter {
           independentRoles.has(this.#fact(term, OP));
         if (data !== object) forced.add(data ? DP : OP);
       }
-      const [preference] = forced.size === 1 ? forced : [];
+      if (forced.size !== 1) continue;
+      const [preference] = forced;
+      group.propertyRole = preference;
+      for (const { object } of group.fillers) {
+        this.#execution.checkEach();
+        if (
+          isXsdDatatype(object) ||
+          independentRoles.has(this.#fact(object, OWL_VOCABULARY.Class)) ||
+          independentRoles.has(this.#fact(object, RDFS_VOCABULARY.Datatype))
+        )
+          continue;
+        const key = this.#termIndexKey(object);
+        if (!claims.has(key)) claims.set(key, preference);
+        else if (claims.get(key) !== preference) claims.set(key, null);
+      }
+    }
+    const votes = new Map(),
+      disputed = new Set();
+    for (const group of groups) {
+      let role;
+      const preference = group.propertyRole;
       for (const quad of group.fillers) {
         this.#execution.checkEach();
+        const claim = claims.get(this.#termIndexKey(quad.object));
+        // A shared filler with opposing claims cannot supply a vote to
+        // another property just because one group is evaluated first.
+        if (claim === null) {
+          (group.contestedFillers ??= new Set()).add(quad);
+          continue;
+        }
         const vote = this.#uniqueFillerRole(quad.object, independentRoles);
-        if (preference && (!vote || preference === vote)) {
+        if (preference && (claim === preference || preference === vote)) {
           role = group.preference = preference;
-          break;
+          continue;
         }
-        if (!vote) continue;
-        if (role && role !== vote) {
-          role = undefined;
-          break;
-        }
-        role = vote;
+        if (!vote || group.preference) continue;
+        if (role === undefined) role = vote;
+        else if (role !== vote) role = null;
       }
       if (!role) continue;
       for (const term of group.properties) {
