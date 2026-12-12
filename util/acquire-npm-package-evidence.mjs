@@ -561,9 +561,9 @@ export const downloadLockedRegistryTarball = async ({
   );
 };
 
-// The Windows distlib launcher waits on a Python child. Node's execFile
-// timeout kills only the launcher. Keep it alive until taskkill can identify
-// its descendants, and bound the cleanup command independently.
+// Windows distlib launches a Python worker. Keep the launcher alive for
+// taskkill, and preserve output when the process tree has closed. An
+// uncertain stop must leave the owning workspace available to its workers.
 export const executeWindowsScancode = async (
   command,
   args,
@@ -572,32 +572,58 @@ export const executeWindowsScancode = async (
   const running = executeFile(command, args, options);
   const child = running.child;
   let timer;
-  const deadline = new Promise((_, reject) => {
-    timer = setTimeout(() => {
-      const message = `Native ScanCode exceeded its ${timeout} ms process deadline`;
-      if (child.pid && child.exitCode === null && child.signalCode === null) {
-        try {
-          execFileSync(
-            join(process.env.SystemRoot, "System32", "taskkill.exe"),
-            ["/PID", String(child.pid), "/T", "/F"],
-            { timeout: 10_000, windowsHide: true, shell: false, stdio: "pipe" },
-          );
-        } catch (error) {
-          child.kill();
-          reject(
-            new Error(
-              `${message}; process-tree cleanup failed: ${error.message}`,
-              { cause: error },
-            ),
-          );
-          return;
-        }
-      }
-      reject(new Error(message));
-    }, timeout);
-  });
+  const expired = Symbol("deadline");
+  const wait = (ms) =>
+    new Promise((resolve) => {
+      timer = setTimeout(resolve, ms, expired);
+    });
   try {
-    await Promise.race([running, deadline]);
+    const result = await Promise.race([running, wait(timeout)]);
+    if (result !== expired) return result;
+    const failure = new Error(
+      `Native ScanCode exceeded its ${timeout} ms process deadline`,
+    );
+    const live = () =>
+      Number.isSafeInteger(child.pid) &&
+      child.pid > 0 &&
+      !child.killed &&
+      child.exitCode === null &&
+      child.signalCode === null;
+    // A pid from a completed launcher may already have been reassigned.
+    if (!live()) {
+      failure.scancodeTreeUnsettled = true;
+      throw failure;
+    }
+    try {
+      execFileSync(
+        join(process.env.SystemRoot, "System32", "taskkill.exe"),
+        ["/PID", String(child.pid), "/T", "/F"],
+        { timeout: 10_000, windowsHide: true, shell: false, stdio: "pipe" },
+      );
+    } catch (error) {
+      failure.scancodeTreeUnsettled = true;
+      failure.cause = error;
+      failure.message +=
+        " (process-tree cleanup failed: " + error.message + ")";
+      try {
+        if (live()) child.kill();
+      } catch (launcherError) {
+        failure.launcherError = launcherError;
+      }
+      throw failure;
+    }
+    // execFile settles on close with the captured streams, including when
+    // the forced exit rejects. Bound a stalled pipe independently.
+    const closed = await Promise.race([
+      running.catch((error) => error),
+      wait(10_000),
+    ]);
+    if (closed === expired) failure.scancodeTreeUnsettled = true;
+    else {
+      failure.stdout = closed.stdout;
+      failure.stderr = closed.stderr;
+    }
+    throw failure;
   } finally {
     clearTimeout(timer);
   }

@@ -7,7 +7,10 @@ import { dirname, join, resolve, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, promisify } from "node:util";
 import { prepareScancode } from "./prepare-scancode.mjs";
-import { downloadLockedRegistryTarball } from "./acquire-npm-package-evidence.mjs";
+import {
+  downloadLockedRegistryTarball,
+  executeWindowsScancode,
+} from "./acquire-npm-package-evidence.mjs";
 import {
   inspectPackageTarball,
   materializePackageForScan,
@@ -25,6 +28,19 @@ import {
 
 const executeFile = promisify(execFile);
 const repositoryRoot = fileURLToPath(new URL("../", import.meta.url));
+
+// Keep the primary failure, including whether the workspace is still in
+// use, even when recording its diagnostics also fails.
+async function writeFailureLog(path, error) {
+  try {
+    await writeFile(
+      path,
+      `${error?.stdout ?? ""}${error?.stderr ?? ""}\n${error?.stack ?? error?.message ?? error}\n`,
+    );
+  } catch (logError) {
+    if (Object.isExtensible(error)) error.logError = logError;
+  }
+}
 
 // The notice inventory covers every locked distribution, across both platforms.
 async function verifyScannerNoticeGraph(python) {
@@ -89,11 +105,25 @@ export async function qualifyScancodeRuntime({
     // The independently pinned package.json fixture has no final LF. Its
     // exact bytes belong to the scanner, outside repository JSON discovery.
     const work = await mkdtemp(join(tmpdir(), "owlapi-scancode-work-"));
+    const cleanup = () =>
+      rm(work, { recursive: true, force: true, maxRetries: 3 });
+    let result;
     try {
-      return await qualifyInWorkspace(python, outputRoot, work);
-    } finally {
-      await rm(work, { recursive: true, force: true, maxRetries: 3 });
+      result = await qualifyInWorkspace(python, outputRoot, work);
+    } catch (error) {
+      if (error?.scancodeTreeUnsettled) error.retainedWorkingRoot = work;
+      else {
+        try {
+          await cleanup();
+        } catch (cleanupError) {
+          if (Object.isExtensible(error))
+            Object.assign(error, { cleanupError, retainedWorkingRoot: work });
+        }
+      }
+      throw error;
     }
+    await cleanup();
+    return result;
   }
   workingRoot =
     workingRoot === undefined
@@ -123,10 +153,7 @@ async function qualifyInWorkspace(python, outputRoot, workingRoot) {
     });
     await verifyScannerNoticeGraph(python);
   } catch (error) {
-    await writeFile(
-      join(reports, "installation-failure.log"),
-      `${error.stdout ?? ""}${error.stderr ?? ""}\n${error.stack ?? error.message}\n`,
-    );
+    await writeFailureLog(join(reports, "installation-failure.log"), error);
     throw error;
   }
   await writeFile(
@@ -215,7 +242,9 @@ async function qualifyInWorkspace(python, outputRoot, workingRoot) {
     const args = buildScancodeArguments({ inputRoot, outputPath });
     let execution;
     try {
-      execution = await executeFile(prepared.command, args, {
+      const execute =
+        process.platform === "win32" ? executeWindowsScancode : executeFile;
+      execution = await execute(prepared.command, args, {
         cwd: repositoryRoot,
         timeout: 10 * 60_000,
         maxBuffer: 32 * 1024 * 1024,
@@ -228,9 +257,9 @@ async function qualifyInWorkspace(python, outputRoot, workingRoot) {
         ),
       });
     } catch (error) {
-      await writeFile(
+      await writeFailureLog(
         join(reports, `${expected.id}-execution.log`),
-        `${error.stdout ?? ""}${error.stderr ?? ""}\n${error.stack}\n`,
+        error,
       );
       throw error;
     }
@@ -315,7 +344,15 @@ if (
     });
     process.stdout.write(stableJson(result));
   } catch (error) {
-    process.stderr.write(`${error.stack}\n`);
+    process.stderr.write(`${error?.stack ?? error?.message ?? error}\n`);
+    if (error?.retainedWorkingRoot)
+      process.stderr.write(
+        `Retained ScanCode workspace at ${error.retainedWorkingRoot}\n`,
+      );
+    if (error?.cleanupError)
+      process.stderr.write(
+        `Workspace cleanup failed with ${error.cleanupError.message}\n`,
+      );
     process.exitCode = 1;
   }
 }
