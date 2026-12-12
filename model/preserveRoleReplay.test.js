@@ -39,6 +39,10 @@ const groups = [
   ":v owl:onProperty :r,:q; owl:someValuesFrom :a .",
 ];
 
+const declarations = `
+  owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
+  :i a owl:Class . :j a rdfs:Datatype .`;
+
 function orders(base, rows) {
   const full = [base, ...rows].join("\n");
   const reversed = full
@@ -114,6 +118,89 @@ test("grounded data evidence survives a shared cyclic range", async () => {
     OWLDatatypeDefinitionAxiom: 3,
     OWLEquivalentClassesAxiom: 0,
   });
+});
+
+test("weaker inferred fillers cannot break a tie between direct roles", async () => {
+  const inputs = orders(
+    `${declarations} :k a owl:FunctionalProperty .
+    ${competing.join("\n")} :i owl:equivalentClass :u . :j owl:equivalentClass :v .`,
+    [
+      ":u1 owl:onProperty :k; owl:someValuesFrom :u .",
+      ":v1 owl:onProperty :k; owl:someValuesFrom :v .",
+    ],
+  );
+  for (const body of inputs)
+    await expect(read(body, false)).rejects.toMatchObject({
+      reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
+    });
+});
+
+test("a typed anonymous range resolves both the domain and range uses", async () => {
+  const inputs = orders(`${declarations} ${competing.join("\n")}`, [
+    ":k rdfs:domain :b .",
+    ":k rdfs:range [owl:complementOf :i] .",
+  ]);
+  await expectModel(inputs, {
+    OWLObjectPropertyDomainAxiom: 1,
+    OWLObjectPropertyRangeAxiom: 1,
+  });
+});
+
+test("the common domain of competing choices also supports an equivalent range", async () => {
+  await expectModel(
+    orders(`${range} ${domain} ${other} ${equivalence}`, competing),
+    {
+      OWLFunctionalObjectPropertyAxiom: 1,
+      OWLObjectPropertyRangeAxiom: 1,
+      OWLEquivalentClassesAxiom: 1,
+    },
+  );
+});
+
+test("a connected domain still supplies independent opposing evidence", async () => {
+  for (const body of orders(
+    `${header} ${equivalence} ${other}
+     :u owl:onProperty :p; owl:someValuesFrom :a .`,
+    [
+      ":k rdfs:subPropertyOf :h; rdfs:domain :b .",
+      ":z owl:onProperty :h; owl:someValuesFrom xsd:string .",
+    ],
+  )) {
+    await expect(read(body, false)).rejects.toMatchObject({
+      reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
+    });
+  }
+});
+
+test("a separate domain source is independent of the property component", async () => {
+  for (const body of orders(
+    `${header} ${other} :q rdfs:subPropertyOf :h .
+    :z owl:onProperty :h; owl:someValuesFrom xsd:string .`,
+    [
+      ":k rdfs:domain :b .",
+      ":w owl:onProperty :k; owl:someValuesFrom xsd:string .",
+    ],
+  )) {
+    await expect(read(body, false)).rejects.toMatchObject({
+      reason: "RDF_INCOMPATIBLE_PROPERTY_ROLES",
+    });
+  }
+});
+
+test("a mixed group can still read a filler established by a singleton", async () => {
+  await expectModel(
+    orders(
+      `${declarations} :p a owl:DatatypeProperty . :r a owl:ObjectProperty . :q a owl:FunctionalProperty .`,
+      [
+        ":s owl:onProperty :p; owl:someValuesFrom :b .",
+        ":g owl:onProperty :p,:r,:q; owl:someValuesFrom :b .",
+      ],
+    ),
+    {
+      OWLFunctionalDataPropertyAxiom: 1,
+      OWLFunctionalObjectPropertyAxiom: 0,
+    },
+  );
 });
 
 test("projects a shared range in batches across competing properties", async () => {
