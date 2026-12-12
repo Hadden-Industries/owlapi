@@ -639,17 +639,142 @@ test.each([1, 2])(
   },
 );
 
-test.each(["chain", "shared component"])(
+test("a dual property can use a typed filler without exporting its role", async () => {
+  const rows = [
+    ["pj", "p", "xsd:string"],
+    ["pb", "p", ":b"],
+    ["qi", "q", "owl:Thing"],
+    ["qb", "q", ":b"],
+  ].map(
+    ([s, p, f]) =>
+      `:${s} rdfs:subClassOf [ a owl:Restriction; owl:onProperty :${p}; owl:someValuesFrom ${f} ] .`,
+  );
+  let first;
+  for (const body of orders(
+    ":p a owl:DatatypeProperty,owl:ObjectProperty .",
+    rows,
+  )) {
+    for (const stream of [false, true]) {
+      const o = await read(body, stream);
+      const kinds = [...o.getAxiomsByType("OWLSubClassOfAxiom")]
+        .map((a) => [a.subClass.iri.value, a.superClass.kind])
+        .sort();
+      expect(kinds).toEqual([
+        ["urn:roles:pb", "OWLObjectSomeValuesFrom"],
+        ["urn:roles:pj", "OWLDataSomeValuesFrom"],
+        ["urn:roles:qb", "OWLObjectSomeValuesFrom"],
+        ["urn:roles:qi", "OWLObjectSomeValuesFrom"],
+      ]);
+      const keys = [...o.getAxioms()].map((a) => a.structuralKey()).sort();
+      first ??= keys;
+      expect(keys).toEqual(first);
+    }
+  }
+});
+
+test.each([
+  [":u owl:onProperty :l; owl:someValuesFrom :c .", 0],
+  [
+    ":X rdfs:subClassOf [ a owl:Restriction; owl:onProperty :l; owl:someValuesFrom :c ] .",
+    1,
+  ],
+])(
+  "newly grounded specific uses precede grouped votes (%s)",
+  async (use, subclasses) => {
+    await expectModel(
+      orders(
+        `${declarations} :p a owl:DatatypeProperty . :q a owl:ObjectProperty . :l a owl:FunctionalProperty .`,
+        [
+          ":s owl:onProperty :p; owl:someValuesFrom :b,:c .",
+          ":t owl:onProperty :q,:l; owl:someValuesFrom :a .",
+          use,
+        ],
+      ),
+      {
+        OWLFunctionalDataPropertyAxiom: 1,
+        OWLFunctionalObjectPropertyAxiom: 0,
+        OWLSubClassOfAxiom: subclasses,
+      },
+    );
+  },
+);
+
+test.each([
+  [
+    ":p rdfs:range :y .",
+    "OWLDataPropertyRangeAxiom",
+    "OWLFunctionalDataPropertyAxiom",
+  ],
+  [
+    ":p rdfs:domain :y .",
+    "OWLDataPropertyDomainAxiom",
+    "OWLFunctionalObjectPropertyAxiom",
+  ],
+  [
+    ":x owl:equivalentClass :y .",
+    "OWLDatatypeDefinitionAxiom",
+    "OWLFunctionalDataPropertyAxiom",
+  ],
+])(
+  "grouped uses retain independent support through %s",
+  async (link, axiom, role) => {
+    await expectModel(
+      orders(`${declarations} :r a owl:FunctionalProperty .`, [
+        ":s owl:onProperty :p; owl:someValuesFrom xsd:string,:x .",
+        link,
+        ":t owl:onProperty :r; owl:someValuesFrom :y,:z .",
+      ]),
+      { [axiom]: 1, [role]: 1, OWLObjectPropertyAssertionAxiom: 6 },
+    );
+  },
+);
+
+test("a dual superproperty leaves its subproperty's own object proof intact", async () => {
+  await expectModel(
+    orders(`${declarations} :p a owl:DatatypeProperty,owl:ObjectProperty .`, [
+      ":q rdfs:subPropertyOf :p .",
+      ":s owl:onProperty :p,:q; owl:someValuesFrom owl:Thing .",
+    ]),
+    {
+      OWLSubObjectPropertyOfAxiom: 1,
+      OWLSubDataPropertyOfAxiom: 0,
+      OWLObjectPropertyAssertionAxiom: 3,
+    },
+  );
+});
+
+test.each([
+  [
+    "chain",
+    3,
+    (i) =>
+      `:s${i} owl:onProperty :p${i},:p${i + 1}; owl:someValuesFrom :f${i} .`,
+  ],
+  [
+    "shared component",
+    3,
+    (i) =>
+      `:p${i + 1} rdfs:subPropertyOf :p0 . :s${i} owl:onProperty :p${i + 1}; owl:someValuesFrom :a${i},:b${i} .`,
+  ],
+  [
+    "range",
+    3,
+    (i) =>
+      `:p${i} rdfs:range :f${i} . :s${i} owl:onProperty :p${i + 1}; owl:someValuesFrom :f${i},:x${i} .`,
+  ],
+  [
+    "singleton",
+    5,
+    (i) =>
+      `:s${i} owl:onProperty :p${i}; owl:someValuesFrom :f${i},:x${i} . :t${i} owl:onProperty :p${i + 1}; owl:someValuesFrom :f${i} .`,
+  ],
+])(
   "grouped role lookup and proof inputs grow with the number of uses (%s)",
-  async (shape) => {
+  async (_shape, assertions, row) => {
     const observer = jest.spyOn(RoleProofIndex.prototype, "has");
     const replace = jest.spyOn(RoleProofIndex.prototype, "replaceBatch");
     const run = async (n) => {
-      const body = Array.from({ length: n }, (_, i) =>
-        shape === "chain"
-          ? `:s${i} owl:onProperty :p${i},:p${i + 1}; owl:someValuesFrom :f${i} .`
-          : `:p${i + 1} rdfs:subPropertyOf :p0 . :s${i} owl:onProperty :p${i + 1}; owl:someValuesFrom :a${i},:b${i} .`,
-      );
+      const body = Array.from({ length: n }, (_, i) => row(i));
       observer.mockClear();
       replace.mockClear();
       const o = await read(
@@ -658,7 +783,7 @@ test.each(["chain", "shared component"])(
       );
       expect(o.getAxiomsByType("OWLFunctionalDataPropertyAxiom").size).toBe(1);
       expect(o.getAxiomsByType("OWLObjectPropertyAssertionAxiom").size).toBe(
-        3 * n,
+        assertions * n,
       );
       let inputs = 0;
       for (const [batch] of replace.mock.calls)

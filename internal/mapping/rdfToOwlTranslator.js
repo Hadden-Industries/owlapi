@@ -79,6 +79,84 @@ function recordConsensus(choices, key, value) {
   else if (choices.get(key) !== value) choices.set(key, null);
 }
 
+// Between grouped decisions, let newly supported specific uses and links
+// reach their other endpoints. Keep each level immutable until all of its
+// proposals agree. An undefined role is open and a null role is disputed.
+async function resolveRoleWaves(nodes, execution) {
+  const direct = new Set(),
+    grouped = new Set();
+  const wake = (node) => {
+    if (!node.role) return;
+    for (const edge of node.consumers) {
+      execution.checkEach();
+      if (!edge.done && (!edge.preference || edge.preference === node.role))
+        (edge.rule ? grouped : direct).add(edge);
+    }
+  };
+  for (const index of nodes)
+    for (const node of index.values()) {
+      execution.checkEach();
+      wake(node);
+    }
+  const activated = [];
+  while (direct.size || grouped.size) {
+    const pending = direct.size ? direct : grouped;
+    const proposals = new Map();
+    for (const edge of pending) {
+      const yielded = execution.cooperate();
+      if (yielded) await yielded;
+      // Group rules share their premises across all accepted outputs. The
+      // proof index deduplicates them when installing the rule.
+      const inputs = edge.rule ? [] : undefined;
+      let choice;
+      for (const node of edge.from) {
+        execution.checkEach();
+        if (!node.role || (edge.preference && node.role !== edge.preference))
+          continue;
+        const role = edge.domain ? OWL_VOCABULARY.ObjectProperty : node.role;
+        if (choice && choice !== role) {
+          choice = null;
+          break;
+        }
+        choice = role;
+        if (inputs)
+          inputs.push(
+            node.role === OWL_VOCABULARY.DatatypeProperty
+              ? node.data
+              : node.object,
+          );
+      }
+      edge.done = true;
+      if (!choice) continue;
+      if (inputs) {
+        edge.inputs = inputs;
+        edge.role = choice;
+      }
+      for (const node of edge.to) {
+        execution.checkEach();
+        if (node.role !== undefined) continue;
+        if (!proposals.has(node)) proposals.set(node, { choice, claims: [] });
+        const decision = proposals.get(node);
+        if (decision.choice !== choice) decision.choice = null;
+        decision.claims.push(edge);
+      }
+    }
+    pending.clear();
+    for (const [node, { choice, claims }] of proposals) {
+      execution.checkEach();
+      node.role = choice;
+      if (!choice) continue;
+      for (const edge of claims) {
+        execution.checkEach();
+        if (edge.rule) edge.accepted.push(node.term);
+        else if (edge.use) activated.push(edge.use);
+      }
+      wake(node);
+    }
+  }
+  return activated;
+}
+
 const DECLARATION_CONSTRUCTORS = new Map([
   [OWL_VOCABULARY.AnnotationProperty, "getOWLAnnotationProperty"],
   [OWL_VOCABULARY.Class, "getOWLClass"],
@@ -1391,8 +1469,7 @@ class RdfGraphInterpreter {
               mark(term, D);
         } else if (p === OWL_VOCABULARY.onProperty) {
           mark(subject, C);
-          // Index a subject's fillers once per pass, preserving source order.
-          // Refresh the active subset after a property changes its support.
+          // Index each subject's fillers once per pass.
           const key = this.#termIndexKey(subject);
           let group = restrictionGroups.get(key);
           if (!group) {
@@ -1400,7 +1477,6 @@ class RdfGraphInterpreter {
               roles: new Set(),
               fillers: [],
               properties: [],
-              active: undefined,
             };
             restrictionGroups.set(key, group);
             for (const quad of this.#outgoing(subject)) {
@@ -1456,7 +1532,7 @@ class RdfGraphInterpreter {
       // singleton binds one specific property; a grouped use cannot override
       // this independent selection merely by occurring earlier in the graph.
       const claims = await this.#settleSingletons(singles, links, mark);
-      await this.#propagateGroups(groups, singles, claims, mark);
+      await this.#propagateGroups(groups, singles, links, claims, mark);
       const changed = this.#roleProofs.changedAfterPass();
       if (changed && !this.#roleProofs.repeatsSelection(this.#roleRules))
         continue;
@@ -1473,7 +1549,10 @@ class RdfGraphInterpreter {
     }
   }
 
-  #propertyLinkRule({ subject, predicate, object }) {
+  #roleLinkRule(quad) {
+    const { subject, predicate, object } = quad;
+    if (predicate.value === OWL_VOCABULARY.equivalentClass)
+      return this.#roleProofScope + "|equivalent|" + quadKey(quad);
     return `${this.#roleProofScope}|${predicate.value}|${termKey(subject)}|${termKey(object)}`;
   }
 
@@ -1487,19 +1566,16 @@ class RdfGraphInterpreter {
       D = RDFS_VOCABULARY.Datatype,
       DP = OWL_VOCABULARY.DatatypeProperty,
       OP = OWL_VOCABULARY.ObjectProperty;
+    const rule = this.#roleLinkRule(sourceQuad);
+    if (!this.#beginRoleRule(rule)) return;
     if (p === OWL_VOCABULARY.equivalentClass) {
-      const rule = `${this.#roleProofScope}|equivalent|${quadKey(sourceQuad)}`;
-      if (!this.#beginRoleRule(rule)) return;
       const dataPremises = this.#premisesFor(subject, D, rule),
         objectPremises = this.#premisesFor(subject, C, rule);
       const data = dataPremises.length > 0,
         objectRole = objectPremises.length > 0;
       if (data !== objectRole)
         mark(object, data ? D : C, data ? dataPremises : objectPremises);
-      this.#finishRoleRule(rule, wake);
     } else {
-      const rule = this.#propertyLinkRule(sourceQuad);
-      if (!this.#beginRoleRule(rule)) return;
       const roles = [OWL_VOCABULARY.AnnotationProperty, DP, OP]
         .map((type) => ({
           type,
@@ -1518,8 +1594,8 @@ class RdfGraphInterpreter {
           p === RDFS_VOCABULARY.domain || roles[0].type === OP ? C : D,
           roles[0].premises,
         );
-      this.#finishRoleRule(rule, wake);
     }
+    this.#finishRoleRule(rule, wake);
   }
 
   #selectRestriction(object, quad, mark, wake) {
@@ -1709,11 +1785,17 @@ class RdfGraphInterpreter {
           const independent = this.#uniqueFillerRole(filler, independentRoles);
           if (independent === role) pending.add(group);
           else inferred.push(group);
-          recordConsensus(
-            independent === role ? choices : inferredChoices,
-            this.#termIndexKey(prop),
-            role,
-          );
+          // A dual declaration permits a typed use in either position.
+          // That local choice cannot supply a role to another filler.
+          if (
+            !independentRoles.has(this.#fact(prop, DP)) ||
+            !independentRoles.has(this.#fact(prop, OP))
+          )
+            recordConsensus(
+              independent === role ? choices : inferredChoices,
+              this.#termIndexKey(prop),
+              role,
+            );
         }
       } else if (
         this.#roleProofs.hasSupportOrRule(this.#fact(prop, DP)) ||
@@ -1924,7 +2006,7 @@ class RdfGraphInterpreter {
         const fact = this.#fact(link.object, OWL_VOCABULARY.Class);
         if (
           split.has(component) &&
-          this.#roleProofs.uses(this.#propertyLinkRule(link)) &&
+          this.#roleProofs.uses(this.#roleLinkRule(link)) &&
           this.#roleProofs.has(fact)
         )
           recordConsensus(domains, fact, component);
@@ -2061,17 +2143,24 @@ class RdfGraphInterpreter {
       targets.add(this.#fact(term, OWL_VOCABULARY.ObjectProperty));
       targets.add(this.#fact(term, OWL_VOCABULARY.DatatypeProperty));
     };
+    const filler = (term) => {
+      this.#execution.checkEach();
+      targets.add(this.#fact(term, OWL_VOCABULARY.Class));
+      targets.add(this.#fact(term, RDFS_VOCABULARY.Datatype));
+    };
     for (const group of groups) {
       for (const term of group.properties) property(term);
-      for (const { object } of group.fillers) {
-        this.#execution.checkEach();
-        targets.add(this.#fact(object, OWL_VOCABULARY.Class));
-        targets.add(this.#fact(object, RDFS_VOCABULARY.Datatype));
-      }
+      for (const { object } of group.fillers) filler(object);
     }
-    for (const { subject, predicate } of links) {
+    for (const { subject, predicate, object } of links) {
       this.#execution.checkEach();
       if (predicate.value !== OWL_VOCABULARY.equivalentClass) property(subject);
+      // The grouped projection also needs links between two uses, even
+      // when neither intermediate term occurs directly in a restriction.
+      if (retained) {
+        if (predicate.value === OWL_VOCABULARY.equivalentClass) filler(subject);
+        filler(object);
+      }
     }
     return this.#roleProofs.withoutLocalRules("restriction", targets, retained);
   }
@@ -2094,7 +2183,7 @@ class RdfGraphInterpreter {
   // Collect one vote per unambiguous group before committing any of them.
   // A property shared by groups with opposite votes cannot pass a preference
   // on to another property by being visited first.
-  #resolveGroupRoles(groups, singles, claims = new Map()) {
+  #resolveGroupRoles(groups, singles, links, claims = new Map()) {
     const DP = OWL_VOCABULARY.DatatypeProperty,
       OP = OWL_VOCABULARY.ObjectProperty,
       C = OWL_VOCABULARY.Class,
@@ -2119,7 +2208,11 @@ class RdfGraphInterpreter {
     }
     // One projection governs the entire group decision. Collect obsolete
     // reverse edges now, but keep the graph stable until all votes are in.
-    const independentRoles = this.#restrictionEvidence(groups, [], retained);
+    const independentRoles = this.#restrictionEvidence(
+      groups.concat(singles),
+      links,
+      retained,
+    );
     for (const term of unresolved.values()) {
       this.#execution.checkEach();
       for (const type of [DP, OP])
@@ -2230,55 +2323,60 @@ class RdfGraphInterpreter {
       disputed,
       votes,
       unresolved,
+      contested,
       batch: withdrawals,
     };
   }
 
-  // Evaluate the grouped constraints from outside support. A property and
-  // a filler have distinct identities even when the RDF terms coincide.
-  // A direction fires once from its strongest available sources. All
-  // proposals at the same distance are reconciled before waking consumers.
-  async #propagateGroups(groups, singles, claims, mark) {
+  // A grouped restriction can ground a specific use, a property link or
+  // a component, which can in turn support another group. Schedule these
+  // dependencies together. Only the original OWL rules publish their proofs.
+  async #propagateGroups(groups, singles, links, claims, mark) {
     if (!groups.length) return;
-    const { independentRoles, disputed, unresolved, batch, votes } =
-      this.#resolveGroupRoles(groups, singles, claims);
+    const { independentRoles, disputed, unresolved, contested, batch, votes } =
+      this.#resolveGroupRoles(groups, singles, links, claims);
     const DP = OWL_VOCABULARY.DatatypeProperty,
       OP = OWL_VOCABULARY.ObjectProperty;
     const D = RDFS_VOCABULARY.Datatype,
       C = OWL_VOCABULARY.Class;
     const properties = new Map(),
       fillers = new Map(),
+      components = new Map(),
       directions = [];
-    let pending = new Set();
     const slot = (term, property) => {
       const index = property ? properties : fillers;
-      const key = property
-        ? this.#propertyComponent(term)
-        : this.#termIndexKey(term);
-      let node = index.get(key);
-      if (!node) {
-        node = { consumers: new Set() };
-        index.set(key, node);
-      }
+      const key = this.#termIndexKey(term);
+      if (index.has(key)) return index.get(key);
       const data = this.#fact(term, property ? DP : D);
       const object = this.#fact(term, property ? OP : C);
       const builtin = !property && isXsdDatatype(term);
       const inverse = property && term.termType === "BlankNode";
       const knownData = builtin || independentRoles.has(data);
       const knownObject = inverse || independentRoles.has(object);
-      if (knownData || knownObject) {
-        const role = knownData === knownObject ? null : knownData ? DP : OP;
-        if (node.role !== undefined && node.role !== role) node.role = null;
-        else node.role = role;
-      }
-      // Scheduling follows the component. Each proof cites the specific
-      // member it used. The existing component rule owns the shared support.
-      return {
-        node,
+      const node = {
         term,
         data: builtin ? "" : data,
         object: inverse ? "" : object,
+        consumers: [],
       };
+      if (knownData || knownObject)
+        node.role = knownData === knownObject ? null : knownData ? DP : OP;
+      index.set(key, node);
+      const component =
+        property &&
+        term.termType === "NamedNode" &&
+        this.#propertyComponents?.get(term.value);
+      if (component) {
+        if (!components.has(component)) components.set(component, []);
+        components.get(component).push(node);
+      }
+      return node;
+    };
+    const subscribe = (edge) => {
+      for (const node of edge.from) {
+        this.#execution.checkEach();
+        node.consumers.push(edge);
+      }
     };
     const register = (group, forward, from, to, preference) => {
       if (!from.length || !to.length) return;
@@ -2291,10 +2389,7 @@ class RdfGraphInterpreter {
       if (this.#roleProofs.deferred(rule)) return;
       const edge = { owner, rule, forward, from, to, preference, accepted: [] };
       directions.push(edge);
-      for (const { node } of from) {
-        this.#execution.checkEach();
-        node.consumers.add(edge);
-      }
+      subscribe(edge);
     };
     for (const group of groups) {
       const propertySources = [],
@@ -2340,74 +2435,87 @@ class RdfGraphInterpreter {
       if (!group.split)
         register(group, false, eligibleFillers, targets, group.preference);
     }
-    const schedule = (node) => {
-      if (!node.role) return;
-      for (const edge of node.consumers) {
-        this.#execution.checkEach();
-        if (!edge.done && (!edge.preference || edge.preference === node.role))
-          pending.add(edge);
-      }
-    };
-    for (const index of [properties, fillers]) {
-      for (const node of index.values()) {
-        this.#execution.checkEach();
-        schedule(node);
-      }
+    for (const use of singles) {
+      this.#execution.checkEach();
+      const term = use.properties[0],
+        quad = use.fillers[0];
+      const key = this.#termIndexKey(quad.object);
+      if (
+        !SUBJECT_TERM_TYPES.has(quad.object.termType) ||
+        use.unresolved ||
+        contested.has(key) ||
+        claims?.get(key) === null ||
+        this.#roleProofs.deferred(this.#restrictionRule(term, quad))
+      )
+        continue;
+      const property = slot(term, true),
+        filler = slot(quad.object, false);
+      subscribe({ from: [property], to: [filler], use });
+      subscribe({ from: [filler], to: [property], use });
     }
-    while (pending.size) {
-      const proposals = new Map();
-      for (const edge of pending) {
-        const yielded = this.#execution.cooperate();
-        if (yielded) await yielded;
-        const inputs = new Set();
-        let choice;
-        for (const { node, data, object } of edge.from) {
-          this.#execution.checkEach();
-          if (!node.role || (edge.preference && node.role !== edge.preference))
-            continue;
-          if (choice && choice !== node.role) {
-            choice = null;
-            break;
-          }
-          choice = node.role;
-          inputs.add(choice === DP ? data : object);
-        }
-        edge.done = true;
-        if (!choice) continue;
-        edge.inputs = Array.from(inputs);
-        edge.type = edge.forward ? (choice === DP ? D : C) : choice;
-        for (const { node, term } of edge.to) {
-          this.#execution.checkEach();
-          if (node.role !== undefined) continue;
-          if (!proposals.has(node)) proposals.set(node, { choice, claims: [] });
-          const decision = proposals.get(node);
-          if (decision.choice !== choice) decision.choice = null;
-          decision.claims.push({ edge, term });
-        }
-      }
-      pending = new Set();
-      for (const [node, { choice, claims: winners }] of proposals) {
-        this.#execution.checkEach();
-        node.role = choice;
-        if (!choice) continue;
-        for (const { edge, term } of winners) {
-          this.#execution.checkEach();
-          edge.accepted.push(term);
-        }
-        schedule(node);
-      }
+    for (const use of links) {
+      this.#execution.checkEach();
+      const { subject, predicate, object } = use;
+      const equivalent = predicate.value === OWL_VOCABULARY.equivalentClass;
+      if (
+        !SUBJECT_TERM_TYPES.has(object.termType) ||
+        (!equivalent &&
+          this.#roleProofs.has(
+            this.#fact(subject, OWL_VOCABULARY.AnnotationProperty),
+          ))
+      )
+        continue;
+      if (this.#roleProofs.deferred(this.#roleLinkRule(use))) continue;
+      subscribe({
+        from: [slot(subject, !equivalent)],
+        to: [slot(object, false)],
+        use,
+        domain: predicate.value === RDFS_VOCABULARY.domain,
+      });
     }
+    // A component transports a unique role. Keeping its members separate
+    // lets their own proofs survive conflicting declarations.
+    for (const members of components.values()) {
+      this.#execution.checkEach();
+      if (
+        members.length > 1 &&
+        !members.some((node) => {
+          this.#execution.checkEach();
+          return (
+            node.role === null ||
+            this.#roleProofs.has(
+              this.#fact(node.term, OWL_VOCABULARY.AnnotationProperty),
+            )
+          );
+        })
+      )
+        subscribe({ from: members, to: members });
+    }
+    const awakened = await resolveRoleWaves(
+      [properties, fillers],
+      this.#execution,
+    );
     for (const edge of directions) {
       this.#execution.checkEach();
       if (!edge.accepted.length || !this.#beginRoleRule(edge.rule, false))
         continue;
+      const type = edge.forward ? (edge.role === DP ? D : C) : edge.role;
       for (const term of edge.accepted) {
         this.#execution.checkEach();
-        mark(term, edge.type, edge.inputs);
+        mark(term, type, edge.inputs);
       }
       this.#finishRoleRule(edge.rule, undefined, edge.owner, batch);
     }
     if (batch.size) this.#roleProofs.replaceBatch(batch);
+    // Re-check the actual premises now that the grouped proofs are live.
+    // Predictions alone cannot ground a cycle or become import evidence.
+    for (const use of awakened) {
+      const yielded = this.#execution.cooperate();
+      if (yielded) await yielded;
+      if (use.fillers)
+        this.#selectRestriction(use.properties[0], use.fillers[0], mark);
+      else this.#selectRoleLink(use, mark);
+    }
   }
 
   #uniqueFillerRole(filler, roles = this.#roleProofs) {
