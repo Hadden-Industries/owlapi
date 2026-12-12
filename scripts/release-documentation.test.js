@@ -51,6 +51,27 @@ test("current candidate construction requires a packed NOTICE with its original 
   ).not.toThrow();
 });
 
+test("rejects altered upstream attributions even with the current inventory URL", () => {
+  const current = sources();
+  const reduced = current.NOTICE.slice(
+    0,
+    current.NOTICE.indexOf("The Turtle-family lexer"),
+  );
+  for (const notice of [
+    reduced,
+    current.NOTICE.replace("N3.js 2.13.12", "N3.js 2.12.0"),
+    current.NOTICE + "Extra text\n",
+  ]) {
+    const files = { ...current, NOTICE: notice };
+    expect(() => inspectReleaseDocumentation(archive(files), manifest)).toThrow(
+      /NOTICE: attribution content/u,
+    );
+    expect(() =>
+      inspectReleaseDocumentation(archive(files), manifest, files),
+    ).toThrow(/NOTICE: attribution content/u);
+  }
+});
+
 test("the packed guides identify their version and include upgrade notes", () => {
   const files = sources();
   const result = inspectReleaseDocumentation(archive(files), manifest, files);

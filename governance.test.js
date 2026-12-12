@@ -2191,6 +2191,21 @@ describe("owlapi governance artifacts", () => {
     );
     expect(delta).toContain(`The current registry has SHA-256 \`${digest}\``);
     expect(delta).toContain(`from 0.1.0 to ${registry.packageVersion}`);
+    if (
+      delta.includes(
+        "0.1.0-api-delta.md#complete-member-performance-disposition",
+      )
+    ) {
+      expect(
+        sha256(
+          readFileSync(
+            new URL("./docs/compatibility/0.1.0-api-delta.md", import.meta.url),
+          ),
+        ),
+      ).toBe(
+        "8cc42a537fb48dd3f2f56362d324748454f078eba7be7ebc4cf3f936b83e9eb6",
+      );
+    }
     expect(delta).toContain(
       "4c3544431cca65c3be3039fb2d5d8ce738e024864c9daeb2b4e0a9c771430894",
     );

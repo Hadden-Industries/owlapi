@@ -1,20 +1,27 @@
+import { readFileSync } from "node:fs";
 import {
   compareSurface,
   canReuseMemberTable,
 } from "./compare-java-api-surface.mjs";
 
-test("historical member tables bind both the registry and its performance workloads", () => {
+test("historical member tables bind the complete published bytes, registry and workloads", () => {
   const before = { packageVersion: "0.1.0", bindings: [{ id: "IRI" }] };
   const after = { ...before, packageVersion: "0.2.0" };
-  const table =
-    "Current registry SHA-256: `prior`.\nShared API workload definitions have SHA-256 `loads`.\n## Complete member performance disposition\n";
-  expect(canReuseMemberTable(before, after, table, "prior", "loads")).toBe(
+  const table = readFileSync(
+    new URL("../docs/compatibility/0.1.0-api-delta.md", import.meta.url),
+    "utf8",
+  );
+  const prior =
+    "4c3544431cca65c3be3039fb2d5d8ce738e024864c9daeb2b4e0a9c771430894";
+  const workloads =
+    "12e9febccf46924b25f21c1f18dfa73ac8d69bfffa4020080490293f2a096540";
+  expect(canReuseMemberTable(before, after, table, prior, workloads)).toBe(
     true,
   );
-  expect(canReuseMemberTable(before, after, table, "prior", "reassigned")).toBe(
+  expect(canReuseMemberTable(before, after, table, prior, "reassigned")).toBe(
     false,
   );
-  expect(canReuseMemberTable(before, after, table, "unrelated", "loads")).toBe(
+  expect(canReuseMemberTable(before, after, table, "other", workloads)).toBe(
     false,
   );
   expect(
@@ -22,8 +29,25 @@ test("historical member tables bind both the registry and its performance worklo
       before,
       { ...after, bindings: [] },
       table,
-      "prior",
-      "loads",
+      prior,
+      workloads,
+    ),
+  ).toBe(false);
+  const changed = table.replace(
+    "manager.createOWLOntologyManager",
+    "factory.literals",
+  );
+  expect(changed).not.toBe(table);
+  expect(canReuseMemberTable(before, after, changed, prior, workloads)).toBe(
+    false,
+  );
+  expect(
+    canReuseMemberTable(
+      before,
+      after,
+      table.slice(0, table.lastIndexOf("\n|")),
+      prior,
+      workloads,
     ),
   ).toBe(false);
 });

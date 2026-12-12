@@ -13,6 +13,10 @@ import {
 } from "./public-api-members.mjs";
 
 export const PUBLISHED_SOURCE = "e2850685cc81cd434fc6b1a1bf0e6c47fbf4b9c7";
+// SHA-256 of docs/compatibility/0.1.0-api-delta.md at PUBLISHED_SOURCE,
+// including the complete member and workload rows.
+const publishedMemberTableSha256 =
+  "8cc42a537fb48dd3f2f56362d324748454f078eba7be7ebc4cf3f936b83e9eb6";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const registryPath = "docs/compatibility/java-api-surface.json";
 const outputPath = "docs/compatibility/current-api-delta.md";
@@ -75,6 +79,7 @@ export function canReuseMemberTable(
       { ...before, packageVersion: after.packageVersion },
       after,
     ) &&
+    digest(table) === publishedMemberTableSha256 &&
     table.includes("Current registry SHA-256: `" + registryDigest + "`") &&
     table.includes(
       "Shared API workload definitions have SHA-256 `" + workloadDigest + "`",

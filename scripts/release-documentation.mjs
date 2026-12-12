@@ -23,10 +23,15 @@ function githubRepository(manifest) {
   return repository;
 }
 
+const locator =
+  /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\/[^/\n]+\/docs\/provenance\/third-party-material\.json$/gmu;
+// Pin every line of the 0.2.0 NOTICE except the URL, which has a
+// separate manifest-based check. Normalize CRLF before hashing.
+const noticeContentSha256 =
+  "fdd9505628583d6a088a4554e33002a9c9bd896ada4da151e68d562e700f919f";
+
 export function projectNoticeInventory(notice, manifest) {
   const text = normalize(notice);
-  const locator =
-    /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\/[^/\n]+\/docs\/provenance\/third-party-material\.json$/gmu;
   const matches = [...text.matchAll(locator)];
   if (matches.length !== 1)
     fail("LINK", "NOTICE", "expected one versioned material inventory URL");
@@ -254,6 +259,15 @@ export const assertDocumentationFiles = (files, manifest, sourceFiles) => {
       "NOTICE",
       "material inventory URL disagrees with packed version",
     );
+  if (needsNotice(manifest)) {
+    const body = normalize(files.NOTICE).replace(locator, "{inventory}");
+    if (sha256Buffer(Buffer.from(body)) !== noticeContentSha256)
+      fail(
+        "IDENTITY",
+        "NOTICE",
+        "attribution content differs from the package notice",
+      );
+  }
   const readme = normalize(files["README.md"]);
   // Line endings are normalized above; line boundaries inside commands are significant.
   for (const [id, body] of Object.entries(renderDocumentationBlocks(manifest)))
