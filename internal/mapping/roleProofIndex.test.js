@@ -40,6 +40,41 @@ test("reopens a local conditional selection without making its conclusions ancho
   expect(first.has(first.fact("result"))).toBe(true);
 });
 
+test("regrounds changed split selections together without scanning shared proofs per owner", () => {
+  const work = (count) => {
+    let checks = 0;
+    const graph = new RoleProofIndex("doc", () => checks++);
+    const shared = graph.fact("shared"),
+      other = graph.fact("other");
+    const batch = new Map();
+    for (let i = 0; i < count; i++) {
+      const owner = "split|" + i,
+        rule = "doc|restriction|" + owner;
+      graph.replace(rule, new Set([""]), new Set([shared]), owner);
+      batch.set(
+        rule,
+        i % 2
+          ? undefined
+          : { inputs: new Set([""]), outputs: new Set([other]), owner },
+      );
+    }
+    expect(graph.has(shared)).toBe(true);
+    checks = 0;
+    graph.replaceBatch(batch);
+    expect(graph.has(shared)).toBe(false);
+    expect(graph.has(other)).toBe(true);
+    const cost = checks;
+    graph.withdrawOwners(["split|0"]);
+    expect(graph.has(other)).toBe(true);
+    graph.withdrawOwners(Array.from({ length: count }, (_, i) => "split|" + i));
+    expect(graph.has(other)).toBe(false);
+    return cost;
+  };
+  const small = work(32);
+  expect(small).toBeGreaterThan(32);
+  expect(work(128)).toBeLessThan(5 * small);
+});
+
 test("withdraws owner-indexed rules together, including replayed filler-only outputs", () => {
   const work = (count) => {
     const graph = new RoleProofIndex("doc", noCheck);

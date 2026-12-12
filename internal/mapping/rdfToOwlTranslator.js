@@ -1124,9 +1124,16 @@ class RdfGraphInterpreter {
     return true;
   }
 
-  #finishRoleRule(rule, wake, owner) {
+  #finishRoleRule(rule, wake, owner, batch) {
     const { inputs, outputs, watch } = this.#selection;
     this.#selection = undefined;
+    if (batch) {
+      batch.set(
+        rule,
+        inputs?.size && outputs.size ? { inputs, outputs, owner } : undefined,
+      );
+      return;
+    }
     const changed = this.#roleProofs.replace(
       rule,
       inputs ?? new Set(),
@@ -1843,7 +1850,7 @@ class RdfGraphInterpreter {
       const retained = new Set();
       for (const group of singles) {
         this.#execution.checkEach();
-        if (!blocked.has(group))
+        if (!blocked.has(group) && !group.split)
           retained.add(
             this.#restrictionRule(group.properties[0], group.fillers[0]),
           );
@@ -1851,15 +1858,21 @@ class RdfGraphInterpreter {
       const settled = this.#restrictionEvidence(blocked, [], retained);
       for (const group of blocked) {
         this.#execution.checkEach();
-        const quad = group.fillers[0];
-        if (this.#uniqueFillerRole(quad.object, settled)) {
-          claims.delete(this.#termIndexKey(quad.object));
-          pending.add(group);
-        } else {
-          const rule = this.#restrictionRule(group.properties[0], quad);
-          if (this.#roleProofs.uses(rule))
-            this.#roleProofs.replace(rule, new Set(), new Set());
-        }
+        // A settled filler can identify an untyped property. Never turn
+        // the opposed property declarations back into proofs of the filler.
+        const quad = group.fillers[0],
+          property = group.properties[0];
+        const role = this.#uniqueFillerRole(quad.object, settled);
+        const rule = this.#restrictionRule(property, quad);
+        if (!this.#beginRoleRule(rule, false)) continue;
+        if (
+          role &&
+          property.termType === "NamedNode" &&
+          !settled.has(this.#fact(property, DP)) &&
+          !settled.has(this.#fact(property, OP))
+        )
+          mark(property, role, [this.#fact(quad.object, role === DP ? D : C)]);
+        this.#finishRoleRule(rule, wake);
       }
       await drain();
     }
@@ -2060,11 +2073,10 @@ class RdfGraphInterpreter {
       undefined,
       "restriction|split",
     );
+    const claims = new Map(),
+      batch = new Map();
     for (const group of split) {
       this.#execution.checkEach();
-      const owner = "split|" + group.owner;
-      const rule = this.#roleProofScope + "|restriction|" + owner;
-      if (!this.#beginRoleRule(rule, false)) continue;
       const data = [],
         object = [];
       for (const term of group.properties) {
@@ -2075,22 +2087,37 @@ class RdfGraphInterpreter {
         if (term.termType === "BlankNode") object.push("");
         else if (outside.has(o)) object.push(o);
       }
-      if (Boolean(data.length) !== Boolean(object.length)) {
+      if (Boolean(data.length) === Boolean(object.length)) continue;
+      group.forwardType = data.length ? D : C;
+      group.forwardInputs = data.length ? data : object;
+      for (const quad of group.fillers) {
+        this.#execution.checkEach();
+        if (!group.contestedFillers?.has(quad))
+          this.#claimFiller(claims, quad.object, group.forwardType, outside);
+      }
+    }
+    // Only undisputed proposals from the same outside snapshot can be
+    // installed. A competing claim in this batch cannot win by arriving first.
+    for (const group of split) {
+      this.#execution.checkEach();
+      const owner = "split|" + group.owner;
+      const rule = this.#roleProofScope + "|restriction|" + owner;
+      if (!this.#beginRoleRule(rule, false)) continue;
+      if (group.forwardType) {
         for (const quad of group.fillers) {
           this.#execution.checkEach();
           const term = quad.object;
           if (
             group.contestedFillers?.has(quad) ||
-            isXsdDatatype(term) ||
-            outside.has(this.#fact(term, D)) ||
-            outside.has(this.#fact(term, C))
+            claims.get(this.#termIndexKey(term)) !== group.forwardType
           )
             continue;
-          mark(term, data.length ? D : C, data.length ? data : object);
+          mark(term, group.forwardType, group.forwardInputs);
         }
       }
-      this.#finishRoleRule(rule, undefined, owner);
+      this.#finishRoleRule(rule, undefined, owner, batch);
     }
+    this.#roleProofs.replaceBatch(batch);
   }
 
   #uniqueFillerRole(filler, roles = this.#roleProofs) {
@@ -2152,8 +2179,9 @@ class RdfGraphInterpreter {
       const direct =
         isXsdDatatype(filler) ||
         this.#roleProofs.anchored(this.#fact(filler, type));
+      group.split = choices.get(key) === null;
       group.contested =
-        choices.get(key) === null &&
+        group.split &&
         ((role === OP && builtin.has(key)) ||
           !direct ||
           conditionalTargets.has(this.#fact(filler, other)));

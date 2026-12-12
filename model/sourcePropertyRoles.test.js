@@ -175,6 +175,69 @@ test.each([false, true])(
   },
 );
 
+test("keeps a contested range out of the evidence for a blocked singleton", async () => {
+  const body = `
+    owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
+    :i a owl:Class . :j a rdfs:Datatype . :q a owl:FunctionalProperty . :h rdfs:range :b .
+    :p a owl:DatatypeProperty . :r a owl:ObjectProperty .
+    :s0 owl:onProperty :p; owl:someValuesFrom :b . :s1 owl:onProperty :r; owl:someValuesFrom :b .
+    :sq owl:onProperty :q; owl:someValuesFrom :b .`;
+  const cls = ":sh owl:onProperty :h; owl:someValuesFrom :i .";
+  const data = ":sj owl:onProperty :h; owl:someValuesFrom :j .";
+  for (const order of [
+    [cls, data],
+    [data, cls],
+  ])
+    await expect(load([body, ...order].join("\n"))).rejects.toMatchObject({
+      reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
+    });
+  for (const [row, kind] of [
+    [cls, "OWLFunctionalObjectPropertyAxiom"],
+    [data, "OWLFunctionalDataPropertyAxiom"],
+  ]) {
+    const ontology = await load(body + "\n" + row);
+    expect([...ontology.getAxiomsByType(kind)]).toMatchObject([
+      { property: { iri: { value: "urn:roles:q" } } },
+    ]);
+  }
+});
+
+test.each([false, true])(
+  "keeps a replayed claim dependent on its domain proof (reverse=%s)",
+  async (reverse) => {
+    const rows = [
+      ":p a owl:DatatypeProperty . :r a owl:ObjectProperty . :s0 owl:onProperty :p; owl:someValuesFrom :b . :s1 owl:onProperty :r; owl:someValuesFrom :b .",
+      ":h rdfs:domain :b . :b owl:equivalentClass :j . :j a rdfs:Datatype .",
+      ":sh owl:onProperty :h; owl:someValuesFrom :j .",
+    ];
+    if (reverse) rows.reverse();
+    const ontology = await load(`
+    owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
+    ${rows.join("\n")}`);
+    expect(ontology.getAxiomsByType("OWLEquivalentClassesAxiom").size).toBe(1);
+    expect(ontology.getAxiomsByType("OWLDatatypeDefinitionAxiom").size).toBe(0);
+  },
+);
+
+test.each([false, true])(
+  "checks opposing split groups before assigning a shared filler (reverse=%s)",
+  async (reverse) => {
+    const rows = [
+      ":i a owl:Class . :b owl:equivalentClass :z .",
+      ":t owl:onProperty :q; owl:someValuesFrom :i,xsd:string,:b .",
+      ":u owl:onProperty :v; owl:someValuesFrom :i,xsd:string,:b .",
+      ":x owl:onProperty :q,:a; owl:someValuesFrom xsd:string .",
+      ":y owl:onProperty :v,:c; owl:someValuesFrom :i .",
+    ];
+    if (reverse) rows.reverse();
+    const ontology = await load(`
+    owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
+    ${rows.join("\n")}`);
+    expect(ontology.getAxiomsByType("OWLEquivalentClassesAxiom").size).toBe(1);
+    expect(ontology.getAxiomsByType("OWLDatatypeDefinitionAxiom").size).toBe(0);
+  },
+);
+
 test.each([false, true])(
   "replays blocked singletons with independent domain evidence (extra group=%s)",
   async (extra) => {

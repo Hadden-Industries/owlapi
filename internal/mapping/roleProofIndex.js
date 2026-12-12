@@ -565,6 +565,17 @@ export class RoleProofIndex {
     return this.#replace(rule, next);
   }
 
+  // Selections evaluated against one independent snapshot share their
+  // retraction pass. Unchanged edges remain installed.
+  replaceBatch(batch) {
+    const outputs = new Set();
+    for (const [rule, next] of batch) {
+      this.#check();
+      this.#replace(rule, next, outputs);
+    }
+    if (outputs.size) this.#reground(outputs);
+  }
+
   #replace(rule, next, withdrawn) {
     const prior = this.#local.rules.get(rule);
     if (sameRule(prior, next, this.#check)) return false;
