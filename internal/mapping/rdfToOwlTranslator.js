@@ -1300,13 +1300,7 @@ class RdfGraphInterpreter {
         RDFS_VOCABULARY.domain,
         RDFS_VOCABULARY.range,
       );
-    // Give direct declarations on either endpoint first choice, even
-    // inside a wide group. Inferred singleton uses can then settle before
-    // a property component distributes its role over untyped fillers.
-    let phase = resolveConditional ? "anchors" : "all";
-    let independentProperties;
     let reset = true;
-    let selectedFillers;
     for (let first = true; ; first = false) {
       this.#roleProofs.beginPass(reset);
       reset = false;
@@ -1314,8 +1308,7 @@ class RdfGraphInterpreter {
       const singles = [],
         groups = [];
       const links = [];
-      let selected;
-      let pendingRestrictions = false;
+
       if (resolveConditional) await this.#inferImplicitPropertyCategories();
       if (this.#retryEvidence) {
         const { localEvidence, competing } = this.#retryEvidence;
@@ -1463,166 +1456,11 @@ class RdfGraphInterpreter {
       // singleton binds one specific property; a grouped use cannot override
       // this independent selection merely by occurring earlier in the graph.
       const claims = await this.#settleSingletons(singles, links, mark);
-      // Withdraw obsolete support together. Evaluate both directions on the
-      // resulting graph and publish only after every claim is known.
-      const decisions = this.#resolveGroupRoles(groups, singles, claims);
-      const batch = new Map();
-      // The independent phase records provenance, not continued liveness.
-      // A retraction must also remove that role's vote on the next sweep.
-      const independent = (fact) =>
-        independentProperties?.has(fact) && this.#roleProofs.has(fact);
-      for (const group of groups) {
-        if (group.split) continue;
-        if (selectedFillers?.size && group.fillers.length > 1) {
-          const prior = [],
-            other = [];
-          for (const quad of group.fillers) {
-            this.#execution.checkEach();
-            (selectedFillers.has(this.#consumptionKey(quad))
-              ? prior
-              : other
-            ).push(quad);
-          }
-          group.fillers = prior.concat(other);
-        }
-        if (group.properties.length > 1) {
-          // Equal-priority properties that disagree cannot type an
-          // otherwise unknown filler. Keep independently typed fillers
-          // available to both, without choosing by statement order.
-          const direct = new Set(),
-            projected = new Set(),
-            inferred = new Set();
-          for (const property of group.properties) {
-            this.#execution.checkEach();
-            const key = this.#termIndexKey(property);
-            const vote = decisions.votes.get(key);
-            if (vote && !decisions.unresolved.has(key)) projected.add(vote);
-            if (property.termType === "BlankNode") {
-              direct.add(OP);
-              continue;
-            }
-            const data = this.#fact(property, DP),
-              object = this.#fact(property, OP);
-            const anchoredData = this.#roleProofs.anchored(data),
-              anchoredObject = this.#roleProofs.anchored(object);
-            if (anchoredData !== anchoredObject)
-              direct.add(anchoredData ? DP : OP);
-            if (independent(data) !== independent(object))
-              inferred.add(independent(data) ? DP : OP);
-          }
-          group.conflict = direct.size
-            ? direct.size > 1
-            : projected.size > 1 || inferred.size > 1;
-        }
-
-        for (const object of group.properties) {
-          const yielded = this.#execution.cooperate();
-          if (yielded) await yielded;
-          const dataRole = this.#fact(object, DP),
-            objectRole = this.#fact(object, OP);
-          const key = this.#termIndexKey(object);
-          if (decisions.disputed.has(key) || decisions.unresolved.has(key))
-            continue;
-          // A property with no evidence or two independently anchored roles
-          // cannot select an untyped filler. Incoming rules still identify
-          // selections that must be revisited after a retraction.
-          const supported = (fact) =>
-            phase === "all"
-              ? this.#roleProofs.hasSupportOrRule(fact)
-              : this.#roleProofs.anchored(fact) ||
-                independentProperties?.has(fact);
-          const eligible =
-            !group.conflict &&
-            !(
-              this.#roleProofs.anchored(dataRole) &&
-              this.#roleProofs.anchored(objectRole)
-            );
-          const decisive =
-            eligible &&
-            (object.termType === "BlankNode" ||
-              supported(dataRole) ||
-              supported(objectRole));
-          if (!decisive) pendingRestrictions = true;
-          if (!decisive && !group.active)
-            group.active = group.fillers.filter(({ object: filler }) => {
-              this.#execution.checkEach();
-              return (
-                isXsdDatatype(filler) ||
-                supported(this.#fact(filler, D)) ||
-                supported(this.#fact(filler, C))
-              );
-            });
-          let candidatesForProperty = decisive ? group.fillers : group.active;
-          if (
-            !decisive &&
-            !this.#roleProofs.hasSupportOrRule(dataRole) &&
-            !this.#roleProofs.hasSupportOrRule(objectRole)
-          ) {
-            // An unsupported property cannot choose between two live
-            // filler roles. Filter once per group, not once per pair.
-            candidatesForProperty = group.unique ??= this.#agreeingFillers(
-              group.active,
-              selectedFillers,
-              group,
-            );
-          }
-          for (const quad of candidatesForProperty) {
-            this.#execution.checkEach();
-            if (group.contestedFillers?.has(quad)) continue;
-            const role = this.#selectRestriction(
-              object,
-              quad,
-              mark,
-              undefined,
-              group.owner,
-              batch,
-            );
-            if (eligible && role && role === group.vote) group.canClaim = true;
-            if (
-              phase === "independent" &&
-              decisive &&
-              group.fillers.length > 1 &&
-              role
-            )
-              (selected ??= new Set()).add(this.#consumptionKey(quad));
-          }
-        }
-      }
-      if (decisions?.forward.length)
-        this.#propagateSplitFillers(decisions.forward, mark, groups, batch);
-      if (batch.size) this.#roleProofs.replaceBatch(batch);
+      await this.#propagateGroups(groups, singles, claims, mark);
       const changed = this.#roleProofs.changedAfterPass();
       if (changed && !this.#roleProofs.repeatsSelection(this.#roleRules))
         continue;
-      // Recurrence in a partial schedule is not a contradiction: a pending
-      // selection or a deferred competitor may still resolve it.
-      if (phase !== "all" && pendingRestrictions) {
-        if (phase !== "independent") {
-          independentProperties = new Set();
-          for (const group of restrictionGroups.values()) {
-            if (
-              !group.fillers.length ||
-              (group.fillers.length === 1 && group.properties.length === 1)
-            )
-              continue;
-            for (const term of group.properties) {
-              this.#execution.checkEach();
-              for (const type of [OP, DP]) {
-                const fact = this.#fact(term, type);
-                if (this.#roleProofs.has(fact)) independentProperties.add(fact);
-              }
-            }
-          }
-          phase = "independent";
-        } else {
-          // Prefer a filler already selected by a grounded property of this
-          // subject over an incidental role imported from a different use.
-          selectedFillers = selected;
-          phase = "all";
-        }
-        reset = true;
-        continue;
-      }
+
       if (this.#roleProofs.releaseDeferred()) {
         reset = true;
         continue;
@@ -1684,7 +1522,7 @@ class RdfGraphInterpreter {
     }
   }
 
-  #selectRestriction(object, quad, mark, wake, owner, batch) {
+  #selectRestriction(object, quad, mark, wake) {
     const C = OWL_VOCABULARY.Class,
       D = RDFS_VOCABULARY.Datatype,
       DP = OWL_VOCABULARY.DatatypeProperty,
@@ -1707,7 +1545,6 @@ class RdfGraphInterpreter {
         (!propertyKnown || propertyPremises[index].length) &&
         (!fillerKnown || fillerPremises[index].length),
     );
-    let role;
     if (candidates.length === 1) {
       const index = candidates[0],
         other = 1 - index;
@@ -1715,12 +1552,10 @@ class RdfGraphInterpreter {
         ...(!propertyPremises[other].length ? propertyPremises[index] : []),
         ...(!fillerPremises[other].length ? fillerPremises[index] : []),
       ];
-      role = index === 0 ? DP : OP;
-      mark(object, role, supports);
+      mark(object, index === 0 ? DP : OP, supports);
       mark(quad.object, index === 0 ? D : C, supports);
     }
-    this.#finishRoleRule(rule, wake, owner, batch);
-    return role;
+    this.#finishRoleRule(rule, wake);
   }
 
   // A positive propagation wave visits just the consumers of newly supported
@@ -1885,6 +1720,25 @@ class RdfGraphInterpreter {
         this.#roleProofs.hasSupportOrRule(this.#fact(prop, OP))
       )
         fallback.push(group);
+    }
+    // Before any direct use can wake another consumer, reconcile the
+    // other fillers reached from these independently typed properties.
+    // Earlier anchored claims take precedence over this wave.
+    const shared = new Map();
+    for (const group of ranked) {
+      this.#execution.checkEach();
+      const role = choices.get(this.#termIndexKey(group.properties[0]));
+      if (role)
+        this.#claimFiller(
+          shared,
+          group.fillers[0].object,
+          role,
+          independentRoles,
+        );
+    }
+    for (const [key, role] of shared) {
+      this.#execution.checkEach();
+      if (role === null && !claims.has(key)) claims.set(key, null);
     }
     // An inferred filler cannot turn a direct choice into a tie. Use the
     // inferred votes only where no independent filler chose a role.
@@ -2200,7 +2054,7 @@ class RdfGraphInterpreter {
     return hints;
   }
 
-  #restrictionEvidence(groups, links, retained, kind = "restriction") {
+  #restrictionEvidence(groups, links, retained) {
     const targets = new Set();
     const property = (term) => {
       this.#execution.checkEach();
@@ -2219,32 +2073,11 @@ class RdfGraphInterpreter {
       this.#execution.checkEach();
       if (predicate.value !== OWL_VOCABULARY.equivalentClass) property(subject);
     }
-    return this.#roleProofs.withoutLocalRules(kind, targets, retained);
+    return this.#roleProofs.withoutLocalRules("restriction", targets, retained);
   }
 
   #restrictionRule(property, quad) {
     return `${this.#roleProofScope}|restriction|${termKey(property)}|${quadKey(quad)}`;
-  }
-
-  // An untyped property cannot use statement order to break a tie between
-  // independently grounded data and class fillers. Wait for more evidence.
-  #agreeingFillers(quads, selectedFillers, { preference, contestedFillers }) {
-    let choice;
-    let preferred = false;
-    const candidates = [];
-    for (const quad of quads) {
-      this.#execution.checkEach();
-      if (contestedFillers?.has(quad)) continue;
-      const role = this.#uniqueFillerRole(quad.object);
-      if (!role || (preference && role !== preference)) continue;
-      const selected = selectedFillers?.has(this.#consumptionKey(quad));
-      if (preferred && !selected) break;
-      if (selected) preferred = true;
-      if (choice && choice !== role) return [];
-      choice = role;
-      candidates.push(quad);
-    }
-    return candidates;
   }
 
   #claimFiller(claims, object, preference, independentRoles) {
@@ -2262,7 +2095,6 @@ class RdfGraphInterpreter {
   // A property shared by groups with opposite votes cannot pass a preference
   // on to another property by being visited first.
   #resolveGroupRoles(groups, singles, claims = new Map()) {
-    if (!groups.length) return;
     const DP = OWL_VOCABULARY.DatatypeProperty,
       OP = OWL_VOCABULARY.ObjectProperty,
       C = OWL_VOCABULARY.Class,
@@ -2323,8 +2155,7 @@ class RdfGraphInterpreter {
     }
     const disputed = new Set(),
       contested = new Set(),
-      obsolete = new Set(),
-      split = [];
+      owners = new Set();
     for (const group of groups) {
       let role;
       const preference = group.propertyRole;
@@ -2367,29 +2198,9 @@ class RdfGraphInterpreter {
         if (role === undefined) role = vote;
         else if (role !== vote) role = null;
       }
-      // Earlier phases see only part of the evidence. A genuine split in
-      // the full projection cannot be settled by that subset.
       group.split = role === null;
-      // Only established property roles may type unknown fillers across
-      // a tie. Share a forward rule for the whole group, including when
-      // just some of its properties are ineligible to receive votes.
-      if (group.split) {
-        obsolete.add(group.owner);
-        split.push(group);
-      } else {
-        const forward = [];
-        if (unresolved.size)
-          for (const term of group.properties) {
-            this.#execution.checkEach();
-            if (unresolved.has(this.#termIndexKey(term))) forward.push(term);
-          }
-        if (forward.length) {
-          group.forwardProperties = forward;
-          split.push(group);
-        } else obsolete.add("split|" + group.owner);
-      }
+      owners.add(group.owner);
       if (!role) continue;
-      group.vote = role;
       for (const term of group.properties) {
         this.#execution.checkEach();
         const key = this.#termIndexKey(term);
@@ -2413,81 +2224,190 @@ class RdfGraphInterpreter {
         recordConsensus(votes, key, role);
       }
     }
-    this.#roleProofs.withdrawOwners(obsolete, withdrawals);
-    if (withdrawals.size) this.#roleProofs.replaceBatch(withdrawals);
-    return { disputed, votes, unresolved, forward: split };
+    this.#roleProofs.withdrawOwners(owners, withdrawals);
+    return {
+      independentRoles,
+      disputed,
+      votes,
+      unresolved,
+      batch: withdrawals,
+    };
   }
 
-  #propagateSplitFillers(split, mark, groups, batch) {
+  // Evaluate the grouped constraints from outside support. A property and
+  // a filler have distinct identities even when the RDF terms coincide.
+  // A direction fires once from its strongest available sources. All
+  // proposals at the same distance are reconciled before waking consumers.
+  async #propagateGroups(groups, singles, claims, mark) {
+    if (!groups.length) return;
+    const { independentRoles, disputed, unresolved, batch, votes } =
+      this.#resolveGroupRoles(groups, singles, claims);
     const DP = OWL_VOCABULARY.DatatypeProperty,
       OP = OWL_VOCABULARY.ObjectProperty;
-    const C = OWL_VOCABULARY.Class,
-      D = RDFS_VOCABULARY.Datatype;
-    // Project once for the entire batch. Split groups may pass a
-    // surviving property role to an unknown filler, never the reverse.
-    const outside = this.#restrictionEvidence(
-      split,
-      [],
-      undefined,
-      "restriction|split",
-    );
-    const claims = new Map();
-    for (const group of split) {
-      this.#execution.checkEach();
-      if (group.conflict) continue;
-      const data = [],
-        object = [];
-      for (const term of group.forwardProperties ?? group.properties) {
-        this.#execution.checkEach();
-        const d = this.#fact(term, DP),
-          o = this.#fact(term, OP);
-        if (outside.has(d)) data.push(d);
-        if (term.termType === "BlankNode") object.push("");
-        else if (outside.has(o)) object.push(o);
+    const D = RDFS_VOCABULARY.Datatype,
+      C = OWL_VOCABULARY.Class;
+    const properties = new Map(),
+      fillers = new Map(),
+      directions = [];
+    let pending = new Set();
+    const slot = (term, property) => {
+      const index = property ? properties : fillers;
+      const key = property
+        ? this.#propertyComponent(term)
+        : this.#termIndexKey(term);
+      let node = index.get(key);
+      if (!node) {
+        node = { consumers: new Set() };
+        index.set(key, node);
       }
-      if (Boolean(data.length) === Boolean(object.length)) continue;
-      group.forwardType = data.length ? D : C;
-      group.forwardInputs = data.length ? data : object;
+      const data = this.#fact(term, property ? DP : D);
+      const object = this.#fact(term, property ? OP : C);
+      const builtin = !property && isXsdDatatype(term);
+      const inverse = property && term.termType === "BlankNode";
+      const knownData = builtin || independentRoles.has(data);
+      const knownObject = inverse || independentRoles.has(object);
+      if (knownData || knownObject) {
+        const role = knownData === knownObject ? null : knownData ? DP : OP;
+        if (node.role !== undefined && node.role !== role) node.role = null;
+        else node.role = role;
+      }
+      // Scheduling follows the component. Each proof cites the specific
+      // member it used. The existing component rule owns the shared support.
+      return {
+        node,
+        term,
+        data: builtin ? "" : data,
+        object: inverse ? "" : object,
+      };
+    };
+    const register = (group, forward, from, to, preference) => {
+      if (!from.length || !to.length) return;
+      const owner = group.owner;
+      const rule =
+        this.#roleProofScope +
+        "|restriction|" +
+        (forward ? "forward|" : "reverse|") +
+        owner;
+      if (this.#roleProofs.deferred(rule)) return;
+      const edge = { owner, rule, forward, from, to, preference, accepted: [] };
+      directions.push(edge);
+      for (const { node } of from) {
+        this.#execution.checkEach();
+        node.consumers.add(edge);
+      }
+    };
+    for (const group of groups) {
+      const propertySources = [],
+        targets = [],
+        eligibleFillers = [],
+        direct = new Set(),
+        projected = new Set();
+      for (const term of group.properties) {
+        this.#execution.checkEach();
+        const key = this.#termIndexKey(term);
+        const binding = slot(term, true);
+        propertySources.push(binding);
+        if (!unresolved.has(key) && !disputed.has(key)) {
+          targets.push(binding);
+          if (votes.get(key)) projected.add(votes.get(key));
+        }
+        const data = this.#roleProofs.anchored(this.#fact(term, DP));
+        const object =
+          term.termType === "BlankNode" ||
+          this.#roleProofs.anchored(this.#fact(term, OP));
+        if (data !== object) direct.add(data ? DP : OP);
+      }
       for (const quad of group.fillers) {
         this.#execution.checkEach();
-        if (!group.contestedFillers?.has(quad))
-          this.#claimFiller(claims, quad.object, group.forwardType, outside);
+        if (
+          SUBJECT_TERM_TYPES.has(quad.object.termType) &&
+          !group.contestedFillers?.has(quad)
+        )
+          eligibleFillers.push(slot(quad.object, false));
       }
+      // In a split group the established properties must agree before
+      // assigning a filler. An inverse alone cannot override its peers.
+      if (direct.size === 1 || (!direct.size && projected.size < 2))
+        register(
+          group,
+          true,
+          propertySources,
+          eligibleFillers,
+          !group.split && direct.size
+            ? direct.values().next().value
+            : undefined,
+        );
+      if (!group.split)
+        register(group, false, eligibleFillers, targets, group.preference);
     }
-    // Include other eligible groups before a forward assignment can
-    // manufacture evidence for their still-unknown shared filler.
-    if (claims.size)
-      for (const group of groups) {
+    const schedule = (node) => {
+      if (!node.role) return;
+      for (const edge of node.consumers) {
         this.#execution.checkEach();
-        if (!group.canClaim) continue;
-        for (const quad of group.fillers) {
-          this.#execution.checkEach();
-          const key = this.#termIndexKey(quad.object);
-          if (claims.has(key) && !group.contestedFillers?.has(quad))
-            recordConsensus(claims, key, group.vote === DP ? D : C);
-        }
+        if (!edge.done && (!edge.preference || edge.preference === node.role))
+          pending.add(edge);
       }
-    // Only undisputed proposals from the same outside snapshot can be
-    // installed. A competing claim in this batch cannot win by arriving first.
-    for (const group of split) {
-      this.#execution.checkEach();
-      const owner = "split|" + group.owner;
-      const rule = this.#roleProofScope + "|restriction|" + owner;
-      if (!this.#beginRoleRule(rule, false)) continue;
-      if (group.forwardType) {
-        for (const quad of group.fillers) {
-          this.#execution.checkEach();
-          const term = quad.object;
-          if (
-            group.contestedFillers?.has(quad) ||
-            claims.get(this.#termIndexKey(term)) !== group.forwardType
-          )
-            continue;
-          mark(term, group.forwardType, group.forwardInputs);
-        }
+    };
+    for (const index of [properties, fillers]) {
+      for (const node of index.values()) {
+        this.#execution.checkEach();
+        schedule(node);
       }
-      this.#finishRoleRule(rule, undefined, owner, batch);
     }
+    while (pending.size) {
+      const proposals = new Map();
+      for (const edge of pending) {
+        const yielded = this.#execution.cooperate();
+        if (yielded) await yielded;
+        const inputs = new Set();
+        let choice;
+        for (const { node, data, object } of edge.from) {
+          this.#execution.checkEach();
+          if (!node.role || (edge.preference && node.role !== edge.preference))
+            continue;
+          if (choice && choice !== node.role) {
+            choice = null;
+            break;
+          }
+          choice = node.role;
+          inputs.add(choice === DP ? data : object);
+        }
+        edge.done = true;
+        if (!choice) continue;
+        edge.inputs = Array.from(inputs);
+        edge.type = edge.forward ? (choice === DP ? D : C) : choice;
+        for (const { node, term } of edge.to) {
+          this.#execution.checkEach();
+          if (node.role !== undefined) continue;
+          if (!proposals.has(node)) proposals.set(node, { choice, claims: [] });
+          const decision = proposals.get(node);
+          if (decision.choice !== choice) decision.choice = null;
+          decision.claims.push({ edge, term });
+        }
+      }
+      pending = new Set();
+      for (const [node, { choice, claims: winners }] of proposals) {
+        this.#execution.checkEach();
+        node.role = choice;
+        if (!choice) continue;
+        for (const { edge, term } of winners) {
+          this.#execution.checkEach();
+          edge.accepted.push(term);
+        }
+        schedule(node);
+      }
+    }
+    for (const edge of directions) {
+      this.#execution.checkEach();
+      if (!edge.accepted.length || !this.#beginRoleRule(edge.rule, false))
+        continue;
+      for (const term of edge.accepted) {
+        this.#execution.checkEach();
+        mark(term, edge.type, edge.inputs);
+      }
+      this.#finishRoleRule(edge.rule, undefined, edge.owner, batch);
+    }
+    if (batch.size) this.#roleProofs.replaceBatch(batch);
   }
 
   #uniqueFillerRole(filler, roles = this.#roleProofs) {

@@ -569,6 +569,116 @@ test("a property with both declarations cannot veto an independent forward assig
   );
 });
 
+test("opposite groups preserve all assertions without guessing a shared filler role", async () => {
+  await expectModel(
+    orders(declarations, [
+      ":s owl:onProperty :p; owl:someValuesFrom :i,:b .",
+      ":t owl:onProperty :q; owl:someValuesFrom :j,:b .",
+    ]),
+    { OWLObjectPropertyAssertionAxiom: 6 },
+  );
+});
+
+test("independently opposed singleton owners leave a downstream property ambiguous", async () => {
+  const body = `${declarations} :p a owl:DatatypeProperty . :l a owl:FunctionalProperty .
+     :pa owl:onProperty :p; owl:someValuesFrom :a .
+     :qa owl:onProperty :q; owl:someValuesFrom :a .
+     :kc owl:onProperty :k; owl:someValuesFrom :c .
+     :qc owl:onProperty :q; owl:someValuesFrom :c .
+     :lc owl:onProperty :l; owl:someValuesFrom :c .`;
+  for (const input of orders(body, [
+    ":ki owl:onProperty :k; owl:someValuesFrom :i .",
+    ":qj owl:onProperty :q; owl:someValuesFrom :j .",
+  ]))
+    for (const stream of [false, true])
+      await expect(read(input, stream)).rejects.toMatchObject({
+        code: "OWL_SYNTAX_ERROR",
+        reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
+      });
+});
+
+test("a surviving same-role filler keeps the independently supported domain", async () => {
+  await expectModel(
+    orders(`${declarations} :p a owl:DatatypeProperty .`, [
+      ":q rdfs:domain :b .",
+      ":s owl:onProperty :p,:q; owl:someValuesFrom :a,:b .",
+    ]),
+    { OWLDataPropertyDomainAxiom: 1, OWLObjectPropertyAssertionAxiom: 4 },
+  );
+});
+
+test("an eligible ordinary claim participates before a weaker forward assignment", async () => {
+  await expectModel(
+    orders(`${declarations} :l a owl:FunctionalProperty .`, [
+      ":s owl:onProperty :q; owl:someValuesFrom :j,xsd:string .",
+      ":t owl:onProperty :q; owl:someValuesFrom :b,:j .",
+      ":u owl:onProperty :k; owl:someValuesFrom :i .",
+      ":v owl:onProperty :k,:l; owl:someValuesFrom :b .",
+    ]),
+    { OWLFunctionalObjectPropertyAxiom: 1, OWLFunctionalDataPropertyAxiom: 0 },
+  );
+});
+
+test.each([1, 2])(
+  "duplicate grouped supports retain the data domain (%i)",
+  async (count) => {
+    const body = `${declarations} :q a owl:DatatypeProperty . :k a owl:FunctionalProperty; rdfs:domain :a .`;
+    await expectModel(
+      orders(
+        body,
+        Array.from(
+          { length: count },
+          (_, i) => `:s${i} owl:onProperty :k,:q; owl:someValuesFrom :a,:i .`,
+        ),
+      ),
+      {
+        OWLDataPropertyDomainAxiom: 1,
+        OWLFunctionalDataPropertyAxiom: 1,
+      },
+    );
+  },
+);
+
+test.each(["chain", "shared component"])(
+  "grouped role lookup and proof inputs grow with the number of uses (%s)",
+  async (shape) => {
+    const observer = jest.spyOn(RoleProofIndex.prototype, "has");
+    const replace = jest.spyOn(RoleProofIndex.prototype, "replaceBatch");
+    const run = async (n) => {
+      const body = Array.from({ length: n }, (_, i) =>
+        shape === "chain"
+          ? `:s${i} owl:onProperty :p${i},:p${i + 1}; owl:someValuesFrom :f${i} .`
+          : `:p${i + 1} rdfs:subPropertyOf :p0 . :s${i} owl:onProperty :p${i + 1}; owl:someValuesFrom :a${i},:b${i} .`,
+      );
+      observer.mockClear();
+      replace.mockClear();
+      const o = await read(
+        `${declarations} :p0 a owl:DatatypeProperty . :p${n} a owl:FunctionalProperty . ${body.toReversed().join("\n")}`,
+        false,
+      );
+      expect(o.getAxiomsByType("OWLFunctionalDataPropertyAxiom").size).toBe(1);
+      expect(o.getAxiomsByType("OWLObjectPropertyAssertionAxiom").size).toBe(
+        3 * n,
+      );
+      let inputs = 0;
+      for (const [batch] of replace.mock.calls)
+        for (const edge of batch.values()) inputs += edge?.inputs.size ?? 0;
+      return { lookups: observer.mock.calls.length, inputs };
+    };
+    try {
+      const small = await run(8);
+      const large = await run(32);
+      for (const key of ["lookups", "inputs"]) {
+        expect(small[key]).toBeGreaterThan(8);
+        expect(large[key]).toBeLessThan(5 * small[key]);
+      }
+    } finally {
+      observer.mockRestore();
+      replace.mockRestore();
+    }
+  },
+);
+
 test("projects a shared range in batches across competing properties", async () => {
   const project = jest.spyOn(RoleProofIndex.prototype, "withoutRules");
   const count = async (width) => {
