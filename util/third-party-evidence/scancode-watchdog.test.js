@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
+import { EventEmitter } from "node:events";
+import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { promisify } from "node:util";
@@ -55,11 +57,16 @@ const { qualifyScancodeRuntime } =
 
 function launcher(overrides = {}) {
   const { promise, resolve, reject } = Promise.withResolvers();
+  const pipe = () => Object.assign(new EventEmitter(), { destroy: jest.fn() });
   const child = {
     pid: 12345,
     exitCode: null,
     signalCode: null,
     kill: jest.fn(),
+    unref: jest.fn(),
+    stdin: pipe(),
+    stdout: pipe(),
+    stderr: pipe(),
     ...overrides,
   };
   run.mockImplementation((command) =>
@@ -68,6 +75,13 @@ function launcher(overrides = {}) {
       : Promise.resolve({ stdout: "[]", stderr: "" }),
   );
   return { resolve, reject, child };
+}
+
+function expectReleased(child) {
+  for (const stream of [child.stdin, child.stdout, child.stderr])
+    expect(stream.destroy).toHaveBeenCalledTimes(1);
+  expect(child.unref).toHaveBeenCalledTimes(1);
+  expect(jest.getTimerCount()).toBe(0);
 }
 
 const execute = () =>
@@ -153,36 +167,84 @@ test.each([
 ])("never targets a missing or exited launcher (%j)", async (state) => {
   const { child } = launcher(state);
   const result = qualifyScancodeRuntime().catch((error) => error);
-  await jest.advanceTimersByTimeAsync(600000);
-  expect(await result).toMatchObject({ retainedWorkingRoot: work });
+  await jest.advanceTimersByTimeAsync(1);
+  child.stdout.emit("data", Buffer.from("progress"));
+  child.stderr.emit("data", "x".repeat(70 * 1024));
+  await jest.advanceTimersByTimeAsync(599999);
+  const failure = await result;
+  expect(failure).toMatchObject({
+    retainedWorkingRoot: work,
+    stdout: "progress",
+  });
+  expect(failure.stderr).toHaveLength(64 * 1024);
   expect(terminate).not.toHaveBeenCalled();
   expect(child.kill).not.toHaveBeenCalled();
   expect(remove).not.toHaveBeenCalled();
+  expectReleased(child);
 });
 
-test("an unsuccessful tree stop preserves the timeout and leaves its workspace intact", async () => {
-  const { child } = launcher();
+test("an unsuccessful tree stop preserves the timeout, output and workspace", async () => {
+  const { child, reject } = launcher();
   const cause = new Error("tree stop failed");
   terminate.mockImplementation(() => {
     throw cause;
   });
   const result = qualifyScancodeRuntime().catch((error) => error);
   await jest.advanceTimersByTimeAsync(600000);
+  reject(
+    Object.assign(new Error("launcher closed"), {
+      stdout: "partial report",
+      stderr: "worker failed",
+    }),
+  );
   const failure = await result;
   expect(failure.message).toContain("process deadline");
   expect(failure.cause).toBe(cause);
+  expect(failure).toMatchObject({
+    stdout: "partial report",
+    stderr: "worker failed",
+    scancodeTreeUnsettled: true,
+  });
+  expect(write).toHaveBeenCalledWith(
+    expect.stringMatching(/n3-execution\.log$/u),
+    expect.stringContaining("partial reportworker failed"),
+  );
   expect(failure.retainedWorkingRoot).toBe(work);
   expect(child.kill).toHaveBeenCalledTimes(1);
   expect(remove).not.toHaveBeenCalled();
+  expectReleased(child);
 });
 
 test("a stalled close has a separate bound and cannot authorize cleanup", async () => {
-  launcher();
+  const { child } = launcher();
   const result = qualifyScancodeRuntime().catch((error) => error);
   await jest.advanceTimersByTimeAsync(610000);
   expect(await result).toMatchObject({ retainedWorkingRoot: work });
   expect(remove).not.toHaveBeenCalled();
-  expect(jest.getTimerCount()).toBe(0);
+  expectReleased(child);
+});
+
+test("a failed stop with no close preserves bounded partial diagnostics and releases handles", async () => {
+  const { child } = launcher();
+  const cause = new Error("failed to stop");
+  terminate.mockImplementation(() => {
+    throw cause;
+  });
+  const result = executeWindowsScancode("mock-scanner.exe", [], {
+    timeout: 500,
+    maxBuffer: 8,
+  }).catch((error) => error);
+  child.stdout.emit("data", "report");
+  child.stdout.emit("data", " data");
+  child.stderr.emit("data", "stderr");
+  await jest.advanceTimersByTimeAsync(10500);
+  expect(await result).toMatchObject({
+    cause,
+    scancodeTreeUnsettled: true,
+    stdout: "report d",
+    stderr: "stderr",
+  });
+  expectReleased(child);
 });
 
 test("a locked workspace cannot replace the original qualification error", async () => {
@@ -206,11 +268,50 @@ test("failure logging cannot turn an unsettled tree into permission to remove it
     if (path.endsWith("execution.log")) throw logError;
   });
   const result = qualifyScancodeRuntime().catch((error) => error);
-  await jest.advanceTimersByTimeAsync(600000);
+  await jest.advanceTimersByTimeAsync(610000);
   const failure = await result;
   expect(failure.message).toContain("process deadline");
   expect(failure.logError).toBe(logError);
   expect(remove).not.toHaveBeenCalled();
+});
+
+test("qualification CLI reports a secondary diagnostic failure alongside the primary error", async () => {
+  const report = jest.fn();
+  const script = fileURLToPath(
+    new URL("../qualify-scancode-runtime.mjs", import.meta.url),
+  );
+  jest.replaceProperty(
+    globalThis,
+    "process",
+    Object.create(process, {
+      argv: { value: ["node", script, "--python-env=PYTHON_MOCK"] },
+      env: { value: { ...process.env, PYTHON_MOCK: "mock-python.exe" } },
+      stderr: { value: { write: report } },
+      exitCode: { value: 0, writable: true },
+    }),
+  );
+  prepare.mockRejectedValue(new Error("installation failed"));
+  write.mockRejectedValue(new Error("log locked"));
+  remove.mockRejectedValue(new Error("workspace locked"));
+  // Node's default parseArgs reads the native process, outside Jest's mock.
+  const util = jest.requireActual("node:util");
+  jest.unstable_mockModule("node:util", () => ({
+    ...util,
+    parseArgs: (options) =>
+      util.parseArgs({ ...options, args: process.argv.slice(2) }),
+  }));
+  try {
+    await jest.isolateModulesAsync(async () => {
+      await import("../qualify-scancode-runtime.mjs");
+    });
+  } finally {
+    jest.unstable_unmockModule("node:util");
+  }
+  const output = report.mock.calls.flat().join("");
+  expect(process.exitCode).toBe(1);
+  expect(output).toContain("installation failed");
+  expect(output).toContain("workspace locked");
+  expect(output).toContain("log locked");
 });
 
 test("a completed command failure and its output retain their identity", async () => {

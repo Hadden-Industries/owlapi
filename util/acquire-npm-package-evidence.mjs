@@ -561,6 +561,24 @@ export const downloadLockedRegistryTarball = async ({
   );
 };
 
+// execFile exposes the full output only on close. Keep a small prefix of
+// each stream in case inherited handles prevent the close event entirely.
+function diagnosticPrefix(stream, maxBuffer) {
+  const limit = 64 * 1024;
+  const bytes = Buffer.alloc(Math.min(limit, maxBuffer ?? limit));
+  let length = 0;
+  function capture(chunk) {
+    const written = Buffer.isBuffer(chunk)
+      ? chunk.copy(bytes, length)
+      : bytes.write(chunk, length);
+    length += written;
+    if (length === bytes.length || written < Buffer.byteLength(chunk))
+      stream.off("data", capture);
+  }
+  stream?.on("data", capture);
+  return () => bytes.toString("utf8", 0, length);
+}
+
 // Windows distlib launches a Python worker. Keep the launcher alive for
 // taskkill, and preserve output when the process tree has closed. An
 // uncertain stop must leave the owning workspace available to its workers.
@@ -571,6 +589,9 @@ export const executeWindowsScancode = async (
 ) => {
   const running = executeFile(command, args, options);
   const child = running.child;
+  const stdout = diagnosticPrefix(child.stdout, options.maxBuffer);
+  const stderr = diagnosticPrefix(child.stderr, options.maxBuffer);
+  let failure;
   let timer;
   const expired = Symbol("deadline");
   const wait = (ms) =>
@@ -580,7 +601,7 @@ export const executeWindowsScancode = async (
   try {
     const result = await Promise.race([running, wait(timeout)]);
     if (result !== expired) return result;
-    const failure = new Error(
+    failure = new Error(
       `Native ScanCode exceeded its ${timeout} ms process deadline`,
     );
     const live = () =>
@@ -610,10 +631,9 @@ export const executeWindowsScancode = async (
       } catch (launcherError) {
         failure.launcherError = launcherError;
       }
-      throw failure;
     }
-    // execFile settles on close with the captured streams, including when
-    // the forced exit rejects. Bound a stalled pipe independently.
+    // A failed tree stop can still close the launcher and yield its logs.
+    // That close cannot certify worker exit or authorize workspace cleanup.
     const closed = await Promise.race([
       running.catch((error) => error),
       wait(10_000),
@@ -626,6 +646,15 @@ export const executeWindowsScancode = async (
     throw failure;
   } finally {
     clearTimeout(timer);
+    if (failure?.scancodeTreeUnsettled) {
+      failure.stdout ??= stdout();
+      failure.stderr ??= stderr();
+      // Releasing local handles does not require a live or trusted PID.
+      child.stdin?.destroy();
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      child.unref();
+    }
   }
 };
 

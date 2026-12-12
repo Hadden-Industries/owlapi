@@ -353,6 +353,10 @@ if (
       process.stderr.write(
         `Workspace cleanup failed with ${error.cleanupError.message}\n`,
       );
+    if (error?.logError)
+      process.stderr.write(
+        `Writing the ScanCode failure log failed with ${error.logError.message}\n`,
+      );
     process.exitCode = 1;
   }
 }
