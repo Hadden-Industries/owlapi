@@ -71,9 +71,9 @@
   },
   "candidate": {
     "coordinate": "@hadden-industries/owlapi@0.2.0",
-    "tarballSha256": "755828258741ac6e92c53fdc2fc8fcb4ff8885e39de188bb2b86bc4e14c421b3",
+    "tarballSha256": "5838e07aab7ee7f619c929ec4c1ac0aa7d4647ca23dc8c48d17b212542a2cdb2",
     "sourceState": "UNCOMMITTED_QUALIFICATION_SNAPSHOT",
-    "packedSourceSha256": "1dca440253d68b4ad15cf6846b965b10cc7aef75f7de7c943406311f073d5ea9",
+    "packedSourceSha256": "69c79c30bdd815a2430bf35483257fcb922d388c0ceeb444ee05e9b35188fcf5",
     "producerRuntime": {
       "node": "v26.15.0",
       "npm": "12.2.3"
@@ -86,8 +86,8 @@
       "node": "26.15.0",
       "npm": "12.2.3"
     },
-    "bundlerFixtureSha256": "3748e49640005a8562a79a2fc1f589aff187208f6cf58815f926034b68f66f3a",
-    "bundlerLockSha256": "e553c32153b47dd1af75a9b27b15da74e7c10264a883d2ac60e33528d6d31a38",
+    "bundlerFixtureSha256": "9fea1063b3fbbb85adc4d45b21098ce49c48a1fda9337d72ba956fabe900c8c7",
+    "bundlerLockSha256": "61546479c2d769d9475ddc73b8591e343ff52aa13656930b59e3b2509b76e0bb",
     "importMap": {
       "sha256": "4c0f8e183c9bcd77ac5b1755047c08c42f026da141185963dc3e298ca95e2b48",
       "imports": {
@@ -108,13 +108,13 @@
     },
     "initial": {
       "chunkCount": 5,
-      "gzipBytes": 219870,
-      "minifiedBytes": 766005
+      "gzipBytes": 226888,
+      "minifiedBytes": 790429
     },
     "lazy": {
       "chunkCount": 5,
-      "gzipBytes": 48971,
-      "minifiedBytes": 168322
+      "gzipBytes": 49025,
+      "minifiedBytes": 168421
     },
     "jsonLd": {
       "initialGraphIncluded": false,
