@@ -4,6 +4,8 @@ import { datasetsAreIsomorphic } from "../../../util/rdf-dataset-isomorphism.mjs
 import { DataFactory } from "../../rdfjs/dataModel.js";
 import { rdfDataFactory, rdfDatasetFactory } from "../../rdfjs/environment.js";
 import { XmlChunkTokens } from "../xml/xmlChunkTokens.js";
+import { createXmlPreparation } from "../xml/xmlPreparation.js";
+import { OWLOntologyLoaderConfiguration } from "../../../model/owlOntologyLoaderConfiguration.js";
 import { XmlPosition } from "../xml/xmlDiagnostics.js";
 import { RdfXmlParser } from "./rdfXmlParser.js";
 
@@ -11,6 +13,36 @@ const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const head =
   '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:ex="http://example.org/" xml:base="http://example.org/doc">';
 const document = (body) => `${head}${body}</rdf:RDF>`;
+
+test("the discarded RDF suffix validates grammar without publishing its statements", () => {
+  const parser = new RdfXmlParser({
+    dataFactory: rdfDataFactory,
+    usesJavaBehavior: true,
+  });
+  const quads = [],
+    errors = [];
+  parser.on("data", (quad) => quads.push(quad));
+  parser.on("error", (error) => errors.push(error));
+  const config = new OWLOntologyLoaderConfiguration({
+    behaviorProfileId: "java-owlapi-5.5.1",
+  }).setEntityExpansionLimit("1");
+  const read = createXmlPreparation(config);
+  const dtd =
+    '<!DOCTYPE rdf:RDF [<!ENTITY x " "><!ENTITY load "<ex:Book><ex:p>hidden</ex:p><rdf:Description/>&x;</ex:Book>">]>';
+  parser.writeTokens(
+    read(
+      dtd +
+        document(
+          "<rdf:Description><ex:p>published</ex:p></rdf:Description>&load;",
+        ),
+      true,
+    ),
+  );
+  expect(quads.map(({ object }) => object.value)).toEqual(["published"]);
+  expect(errors[0].message).toContain(
+    "Illegal property element name: Description",
+  );
+});
 
 const parse = (Parser, text, options = {}) =>
   new Promise((resolve, reject) => {

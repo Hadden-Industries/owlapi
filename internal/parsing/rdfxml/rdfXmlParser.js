@@ -107,6 +107,7 @@ export class RdfXmlParser {
   #recoverAttributes;
   #onDiagnostic;
   #onRoot;
+  #validatingDiscarded = false;
   #maxTokenLength;
   #reader;
   #stack = [];
@@ -170,14 +171,23 @@ export class RdfXmlParser {
     this.#rdfFirst = dataFactory.namedNode(`${RDF}first`);
     this.#rdfRest = dataFactory.namedNode(`${RDF}rest`);
     this.#rdfXmlLiteral = dataFactory.namedNode(`${RDF}XMLLiteral`);
+    const handlers = {
+      open: (element, text) => this.#open(element, text),
+      close: () => this.#close(),
+      text: (value) => this.#text(value),
+      comment: (value) => this.#literal?.capture.comment(value),
+      instruction: (target, value) =>
+        this.#literal?.capture.instruction(target, value),
+    };
     this.#reader = new XmlEventReader(
       {
-        open: (element, text) => this.#open(element, text),
-        close: () => this.#close(),
-        text: (value) => this.#text(value),
-        comment: (value) => this.#literal?.capture.comment(value),
-        instruction: (target, value) =>
-          this.#literal?.capture.instruction(target, value),
+        ...handlers,
+        // A terminal resource failure leaves no continuation. Reuse the
+        // current RDF grammar and suppress every output from this suffix.
+        validateDiscarded: () => {
+          this.#validatingDiscarded = true;
+          return handlers;
+        },
       },
       xmlOptions,
     );
@@ -271,6 +281,7 @@ export class RdfXmlParser {
   }
 
   #emit(subject, predicate, object, statement, reifier) {
+    if (this.#validatingDiscarded) return;
     const quad = this.#factory.quad(
       subject,
       predicate,
@@ -472,6 +483,7 @@ export class RdfXmlParser {
   #rejectOrSkipAttribute(attribute, position) {
     if (!this.#recoverAttributes)
       throw this.#error(`Unexpected RDF/XML attribute: ${attribute.name}`);
+    if (this.#validatingDiscarded) return;
     this.#onDiagnostic?.({
       code: "RDFXML_STRAY_ATTRIBUTE_SKIPPED",
       severity: "warning",
@@ -610,7 +622,7 @@ export class RdfXmlParser {
     if (!parent) {
       if (!this.#usesJavaBehavior && reservedXmlName(element))
         throw this.#error(`Illegal RDF/XML document element: ${element.name}`);
-      this.#onRoot?.(element);
+      if (!this.#validatingDiscarded) this.#onRoot?.(element);
       if (this.destroyed) throw new Stop();
       if (element.uri !== RDF || element.local !== "RDF") {
         // A standalone node has the same grammar context as a child of rdf:RDF.

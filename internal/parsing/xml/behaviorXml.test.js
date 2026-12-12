@@ -762,6 +762,98 @@ describe.each([OWLDocumentFormats.OWL_XML, OWLDocumentFormats.RDF_XML])(
         );
       }
     };
+    test.each([
+      ["&#65;", 17000],
+      ["&amp;", 10600],
+    ])(
+      "charges provider code units for a declared %s replacement and its default",
+      async (atom, count) => {
+        const subset = `<!ENTITY x "${atom.repeat(count)}">` + definition;
+        for (const run of javaEntityLoads(format, subset, "", 2))
+          await expect(run()).resolves.toBeDefined();
+      },
+    );
+
+    test("admits exactly 100000 provider units across a declaration and a referenced default", async () => {
+      const subset = `<!ENTITY x "${"&amp;".repeat(11111)}">` + definition;
+      for (const run of javaEntityLoads(
+        format,
+        subset + "<!ENTITY y 'a'>",
+        "",
+        2,
+      ))
+        await expect(run()).resolves.toBeDefined();
+      await expectFailure(subset + "<!ENTITY y 'aa'>", "", 2, {
+        resource: "maxTotalEntityCodeUnits",
+        observed: 100001,
+      });
+    });
+
+    test("enforces the cumulative reference budget while resolving a duplicate default", async () => {
+      const subset =
+        "<!ENTITY x ' '><!ENTITY y '&x;&missing;'><!ATTLIST A v CDATA '&x;' v CDATA '&y;'>";
+      await expectFailure(subset, "", 2, {
+        resource: "entityExpansionLimit",
+        limit: 2,
+        observed: 3,
+      });
+      await expectFailure(subset, "", 3, {
+        code: "XML_PARSE_ERROR",
+        entityName: "missing",
+      });
+    });
+
+    test("counts admitted but discarded document text before a nested overrun", async () => {
+      const subset = `<!ENTITY x "${" ".repeat(40000)}"><!ENTITY z ""><!ENTITY e "<A>&x;&x;&z;</A>">`;
+      await expectFailure(subset, "&x;&e;", 4, {
+        resource: "maxTotalEntityCodeUnits",
+        limit: 100000,
+      });
+    });
+
+    test.each([
+      ["<!ENTITY loop '&loop;'>", "&loop;", "loop", /recursively defined/u],
+      [
+        "<!ENTITY x ' '><!NOTATION n SYSTEM 'urn:n'><!ENTITY raw SYSTEM 'urn:raw' NDATA n>",
+        "&x;&raw;",
+        "raw",
+        /unparsed/u,
+      ],
+      [
+        "<!NOTATION n SYSTEM 'urn:n'><!ENTITY raw SYSTEM 'urn:raw' NDATA n><!ENTITY load '&raw;'>",
+        "&load;",
+        "raw",
+        /unparsed/u,
+      ],
+    ])(
+      "checks reference eligibility before charging an exhausted budget (%#)",
+      async (subset, content, entityName, message) => {
+        await expectFailure(subset, content, 1, {
+          code: "XML_PARSE_ERROR",
+          entityName,
+          message: expect.stringMatching(message),
+        });
+      },
+    );
+
+    test.each([true, false])(
+      "retains the mismatched span owner before the expansion limit with locations %s",
+      async (locations) => {
+        await expectFailure(
+          "<!ENTITY x ' '><!ENTITY load '<A></Wrong>&x;'>",
+          "&load;",
+          1,
+          {
+            code: "XML_PARSE_ERROR",
+            entityName: "load",
+            parserMessage:
+              "The XML closing tag does not match its open element",
+          },
+          locations,
+        );
+      },
+    );
+
     test("resets DTD size once while retaining declaration expansion counts", async () => {
       const subset = `<!ENTITY x "${"x".repeat(40000)}">` + definition;
       for (const run of javaEntityLoads(format, subset, annotation, 3)) {
@@ -842,6 +934,44 @@ test("replays only the admitted prefix when a cached replacement crosses the rem
     }),
   );
   expect(openings).toEqual(["<r>", "<A/>", "<B/>", "<A/>"]);
+});
+
+test("the Java RDF reader validates earlier property grammar before a terminal expansion refusal", async () => {
+  const subset =
+    "<!ENTITY x ' '><!ENTITY load '<r:Description><r:Description/>&x;</r:Description>'>";
+  for (const run of javaEntityLoads(
+    OWLDocumentFormats.RDF_XML,
+    subset,
+    "&load;",
+    1,
+  )) {
+    const failure = await run().catch((error) => error);
+    expect(failure.errors ?? [failure]).toContainEqual(
+      expect.objectContaining({
+        code: "OWL_SYNTAX_ERROR",
+        parserMessage: expect.stringMatching(
+          /Illegal property element name: Description/u,
+        ),
+      }),
+    );
+  }
+  const reversed =
+    "<!ENTITY x ' '><!ENTITY load '<r:Description>&x;<r:Description/></r:Description>'>";
+  for (const run of javaEntityLoads(
+    OWLDocumentFormats.RDF_XML,
+    reversed,
+    "&load;",
+    1,
+  )) {
+    const failure = await run().catch((error) => error);
+    expect(failure.errors ?? [failure]).toContainEqual(
+      expect.objectContaining({
+        resource: "entityExpansionLimit",
+        limit: 1,
+        observed: 2,
+      }),
+    );
+  }
 });
 
 test("pending DTD accounting charges only the line endings that survive stripping", () => {

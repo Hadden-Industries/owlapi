@@ -130,7 +130,7 @@ export class XmlEventReader {
 
   /** Location of the next event's token or the event being dispatched. */
   position() {
-    return this.#position.copy();
+    return (this.#discarded?.reader ?? this).#position.copy();
   }
 
   /** Complete the document or fragment and check any remaining lexical state. */
@@ -166,10 +166,12 @@ export class XmlEventReader {
     const { kind, text, error, eolNormalized } = token;
     if (kind === "discardedEntity") {
       // Only a terminal fault takes this path. Keep the same private
-      // namespace scope and cursor across turns, without invoking handlers.
+      // namespace scope and cursor across turns, without publishing events.
       if (!this.#discarded) {
         const reader = new XmlEventReader(
-          {},
+          token.validateSyntax
+            ? (this.#handler.validateDiscarded?.() ?? {})
+            : {},
           {
             ...this.#limits,
             fragment: true,
@@ -196,18 +198,16 @@ export class XmlEventReader {
         reader.writeToken(token);
       } catch (cause) {
         if (
-          cause instanceof XmlParseError &&
+          (cause instanceof XmlParseError || cause instanceof XmlReadError) &&
           this.#discarded.owner !== undefined
         )
           cause.entityName ??= this.#discarded.owner;
         if (!boundary || !(cause instanceof XmlReadError)) throw cause;
-        const failure = xmlParseErrorFromReader(
+        throw xmlParseErrorFromReader(
           cause,
           this.#sourceLocations,
           boundary.message,
         );
-        failure.entityName = this.#discarded.owner ?? boundary.entityName;
-        throw failure;
       }
       return;
     }

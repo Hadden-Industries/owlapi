@@ -696,19 +696,6 @@ const parseEntityDeclarations = (
     }
     const [, name, , replacement] = match;
     checkNameLength(name, policy);
-    if (replacement.length > policy.maxGeneralEntityCodeUnits)
-      resourceLimit(
-        "maxGeneralEntityCodeUnits",
-        policy.maxGeneralEntityCodeUnits,
-        replacement.length,
-      );
-    counters.declaredCodeUnits += replacement.length;
-    if (counters.declaredCodeUnits > policy.maxTotalEntityCodeUnits)
-      resourceLimit(
-        "maxTotalEntityCodeUnits",
-        policy.maxTotalEntityCodeUnits,
-        counters.declaredCodeUnits,
-      );
     const alreadyDeclared = declarations.has(name);
     if (!alreadyDeclared) {
       countEntityDeclaration(counters, limits);
@@ -721,6 +708,25 @@ const parseEntityDeclarations = (
           { entityName: name },
         );
     }
+    // XML §2.11 folds physical line endings before §4.5 constructs
+    // replacement text. The provider measures that value, whereas the
+    // configured byte ceiling above concerns the authored spelling.
+    const declared = decodeCharacterReferences(
+      replacement.replace(/\r\n?/gu, "\n"),
+    );
+    if (declared.length > policy.maxGeneralEntityCodeUnits)
+      resourceLimit(
+        "maxGeneralEntityCodeUnits",
+        policy.maxGeneralEntityCodeUnits,
+        declared.length,
+      );
+    counters.declaredCodeUnits += declared.length;
+    if (counters.declaredCodeUnits > policy.maxTotalEntityCodeUnits)
+      resourceLimit(
+        "maxTotalEntityCodeUnits",
+        policy.maxTotalEntityCodeUnits,
+        counters.declaredCodeUnits,
+      );
     validateDtdValueReferences(replacement, (name) =>
       isEntityName(name, policy),
     );
@@ -739,12 +745,7 @@ const parseEntityDeclarations = (
         entityName: name,
       });
     }
-    // XML §2.11 normalizes physical line endings before §4.5 constructs
-    // replacement text. A subsequently decoded CR is a different character.
-    declarations.set(
-      name,
-      decodeCharacterReferences(replacement.replace(/\r\n?/gu, "\n")),
-    );
+    declarations.set(name, declared);
     offset = end;
   }
 };
@@ -797,6 +798,22 @@ function attributeReferencesAreIndependent({ text, breaks }) {
   }
 }
 
+// The JDK attribute scanner charges the reference name inside replacement
+// text, plus each character written for a predefined reference. Its gt and
+// quot branches also account for a unit in the character resolver itself.
+const referenceSpellings = /&([^;&\t\r\n <>"']+);/gu;
+const predefinedUnits = (name) => (name === "gt" || name === "quot" ? 2 : 1);
+function defaultUnits(text) {
+  let units = text.length;
+  for (const [spelling, name] of text.matchAll(referenceSpellings)) {
+    units += name.startsWith("#")
+      ? decodeCharacterReferences(spelling).length - spelling.length
+      : -2;
+    if (PREDEFINED_ENTITIES.has(name)) units += predefinedUnits(name);
+  }
+  return units;
+}
+
 const createEntityResolver = (
   declarations,
   limits,
@@ -810,6 +827,7 @@ const createEntityResolver = (
     referenceOffset,
     allowPrefix = false,
     remaining = Infinity,
+    inDefault = false,
   ) => {
     const admit = (value) => {
       if (value.failure && !allowPrefix) throw value.failure;
@@ -818,8 +836,6 @@ const createEntityResolver = (
     // Reserve uses in authored order, before descending into a child or
     // tokenizing later markup. A cached entity that straddles the remaining
     // budget must be walked again to recover just its admissible prefix.
-    if (remaining === 0 && declarations.has(name))
-      throw expansionLimitError(policy);
     const stack = [];
     const active = new Set();
     const open = (key, offset) => {
@@ -838,6 +854,7 @@ const createEntityResolver = (
         xmlError("The XML entity " + key + " is recursively defined", {
           entityName: key,
         });
+      if (remaining === 0) throw expansionLimitError(policy);
       const previous = resolved.get(key);
       const cached =
         previous && previous.expansionCount <= remaining ? previous : undefined;
@@ -867,6 +884,7 @@ const createEntityResolver = (
         last: 0,
         depth: 1,
         expansionCount: 1,
+        defaultUnits: inDefault ? defaultUnits(replacement) : 0,
         balancedChildren: true,
         usesExternalEntity: externalEntities.has(key),
       });
@@ -875,6 +893,7 @@ const createEntityResolver = (
     const appendChild = (frame, child) => {
       frame.depth = Math.max(frame.depth, child.depth + 1);
       frame.expansionCount += child.expansionCount;
+      frame.defaultUnits += child.defaultUnits;
       frame.usesExternalEntity ||= child.usesExternalEntity;
       if (!allowPrefix && frame.expansionCount > policy.maxEntityExpansions)
         throw expansionLimitError(policy);
@@ -953,20 +972,21 @@ const createEntityResolver = (
       if (match) {
         frame.offset = match.end;
         frame.reference = match;
-        if (allowPrefix && remaining === 0 && declarations.has(match.name))
-          frame.failure = expansionLimitError(policy);
-        else if (allowPrefix && !declarations.has(match.name))
-          frame.failure = new XmlParseError(
-            "The XML entity " + match.name + " is not declared",
-            {
-              entityName: match.name,
-              offset: referenceOffset,
-            },
-          );
-        else {
-          const child = open(match.name);
-          if (child) appendChild(frame, child);
+        let child;
+        try {
+          child = open(match.name, referenceOffset);
+        } catch (cause) {
+          if (
+            !allowPrefix ||
+            !(
+              cause instanceof XmlParseError ||
+              cause instanceof ResourceLimitError
+            )
+          )
+            throw cause;
+          frame.failure = cause;
         }
+        if (child) appendChild(frame, child);
       } else {
         let text = frame.parts.join("");
         let shape =
@@ -999,6 +1019,7 @@ const createEntityResolver = (
           bytes: frame.bytes,
           depth: frame.depth,
           expansionCount: frame.expansionCount,
+          defaultUnits: frame.defaultUnits,
           usesExternalEntity: frame.usesExternalEntity,
           ...shape,
         };
@@ -1035,6 +1056,10 @@ function chargeReferences(count, policy, counters) {
 function chargeEntityUse(entity, policy, counters) {
   chargeReferences(entity.expansionCount, policy, counters);
   counters.expandedEntityCodeUnits += entity.text.length;
+  // Trimming an unfinished element only changes publication. Its admitted
+  // characters still belong to the document budget before the pending fault.
+  for (let span = entity.discarded; span; span = span.next)
+    counters.expandedEntityCodeUnits += span.text.length;
   if (counters.expandedEntityCodeUnits > policy.maxTotalEntityCodeUnits)
     resourceLimit(
       "maxTotalEntityCodeUnits",
@@ -1366,7 +1391,14 @@ const expandDocumentEntities = (
         "An XML entity reference must occur inside the document element",
         referenceLocation(offset),
       );
-    const entity = resolveEntity(name, authoredReferenceOffset);
+    const entity = resolveEntity(
+      name,
+      authoredReferenceOffset,
+      false,
+      defaultValue
+        ? Infinity
+        : policy.maxEntityExpansions - counters.expansions,
+    );
     let replacement = entity.text;
     if (!defaultValue) chargeEntityUse(entity, policy, counters);
     if (insideTag) {
@@ -1460,11 +1492,22 @@ export function* xmlEntityPreparationSteps(
   // Replacements in the subset share the declaration size budget. Only
   // reference counts continue into the separately measured document.
   const chargeDefault = (value) => {
-    for (const { name } of replacementReferences(value)) {
+    for (const [, name] of value.matchAll(referenceSpellings)) {
       check?.();
-      const entity = resolveEntity(name);
-      chargeReferences(entity.expansionCount, policy, counters);
-      counters.declaredCodeUnits += entity.text.length;
+      if (name.startsWith("#")) continue;
+      if (PREDEFINED_ENTITIES.has(name))
+        counters.declaredCodeUnits += predefinedUnits(name);
+      else {
+        const entity = resolveEntity(
+          name,
+          undefined,
+          false,
+          policy.maxEntityExpansions - counters.expansions,
+          true,
+        );
+        chargeReferences(entity.expansionCount, policy, counters);
+        counters.declaredCodeUnits += entity.defaultUnits;
+      }
       if (counters.declaredCodeUnits > policy.maxTotalEntityCodeUnits)
         resourceLimit(
           "maxTotalEntityCodeUnits",

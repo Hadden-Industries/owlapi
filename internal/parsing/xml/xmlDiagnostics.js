@@ -96,6 +96,7 @@ export function xmlParseErrorFromReader(
   return new XmlParseError(message, {
     cause: sourceLocations ? cause : new Error(parserMessage),
     parserMessage,
+    entityName: cause.entityName,
     ...(sourceLocations && {
       line,
       column,

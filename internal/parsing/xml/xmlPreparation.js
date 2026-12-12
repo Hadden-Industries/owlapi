@@ -130,6 +130,7 @@ export function createXmlPreparation(
         yield {
           kind: "discardedEntity",
           owner: span.owner,
+          validateSyntax: entity.failure?.resource === "entityExpansionLimit",
           error: entity.boundaryFailure ? entity.failure : undefined,
         };
       const lexical = new XmlChunkTokens({
