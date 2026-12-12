@@ -388,6 +388,78 @@ describe("RdfToOwlTranslator axiom reconstruction", () => {
   const directRange = ":q rdfs:range xsd:string .";
   const inOrders = (...parts) => [parts.join(" "), parts.reverse().join(" ")];
 
+  it("keeps a chained Java datatype definition local to equivalence dispatch", async () => {
+    const { ontology } = await loadProperties(
+      javaProfile,
+      `
+      :D a rdfs:Datatype; owl:equivalentClass :C .
+      :C owl:equivalentClass [ a rdfs:Datatype; owl:oneOf ("a" "b") ] .
+      :C a owl:Class; rdfs:subClassOf :Base .
+    `,
+    );
+    const definitions = [
+      ...ontology.getAxiomsByType(OWLObjectKind.DATATYPE_DEFINITION_AXIOM),
+    ];
+    expect(definitions.map((axiom) => axiom.datatype.iri.value).sort()).toEqual(
+      [EX + "C", EX + "D"],
+    );
+    expectAxiomCount(ontology, OWLObjectKind.SUBCLASS_OF_AXIOM);
+  });
+
+  it.each(["owl:DeprecatedClass", "owl:DeprecatedProperty"])(
+    "keeps the Java %s handler separate from class evidence",
+    async (type) => {
+      for (const body of inOrders(
+        `:s a ${type} .`,
+        `:D a rdfs:Datatype; owl:equivalentClass ${type} .`,
+      )) {
+        const { ontology } = await loadProperties(javaProfile, body);
+        expectAxiomCount(ontology, OWLObjectKind.DATATYPE_DEFINITION_AXIOM);
+        expectAxiomCount(ontology, OWLObjectKind.ANNOTATION_ASSERTION_AXIOM);
+      }
+    },
+  );
+
+  it("keeps structural list types out of Java equivalence evidence", async () => {
+    const { ontology } = await loadProperties(
+      javaProfile,
+      `
+      _:list a rdf:List; rdf:first :a; rdf:rest rdf:nil .
+      :A owl:oneOf _:list .
+      :D a rdfs:Datatype; owl:equivalentClass rdf:List .
+    `,
+    );
+    expectAxiomCount(ontology, OWLObjectKind.DATATYPE_DEFINITION_AXIOM);
+  });
+
+  it("keeps the Java domain of a property enclosing an inverse restriction", async () => {
+    for (const body of inOrders(
+      ":s a [a owl:Restriction; owl:onProperty :u; owl:someValuesFrom [a owl:Restriction; owl:onProperty _:i; owl:someValuesFrom :D]] .",
+      "_:i owl:inverseOf :p .",
+      "[] a owl:AllDisjointProperties; owl:members (_:i :u) .",
+      ":u rdfs:domain :B .",
+    )) {
+      const { ontology } = await loadProperties(javaProfile, body);
+      const [domain] = ontology.getAxiomsByType(
+        OWLObjectKind.OBJECT_PROPERTY_DOMAIN_AXIOM,
+      );
+      expect(domain).toMatchObject({
+        property: { iri: { value: EX + "u" } },
+        domain: { iri: { value: EX + "B" } },
+      });
+      expectAxiomCount(
+        ontology,
+        OWLObjectKind.DISJOINT_OBJECT_PROPERTIES_AXIOM,
+      );
+      expectAxiomCount(ontology, OWLObjectKind.CLASS_ASSERTION_AXIOM);
+      expectAxiomCount(
+        ontology,
+        OWLObjectKind.INVERSE_OBJECT_PROPERTIES_AXIOM,
+        0,
+      );
+    }
+  });
+
   it.each([true, false])(
     "keeps a Java range subject's annotation local when its predicate is in a chain (annotations=%s)",
     async (loadAnnotationAxioms) => {

@@ -1007,27 +1007,37 @@ export class OWLOntologyManager {
   }
 
   // An import contributes its local signature at its own source position.
-  // Traverse already loaded members once, even through diamonds or cycles,
+  // Traverse loaded members once per replay, even through diamonds or cycles,
   // without allowing a cycle back to the root to reveal a later import.
   #javaImportSignature(root) {
     const direct = readOntologySnapshot(root).authoredImportDeclarations;
     if (!direct.length) return undefined;
-    const targets = new Map(
-      direct.map(({ iri }) => [iri.value, this.#resolveJavaImport(iri)]),
-    );
-    const visited = new Set([root]);
+    let targets;
     const resolve = (iri) => this.#resolveJavaImport(iri);
-    return function* (iri) {
-      const pending = [targets.get(iri)];
-      while (pending.length) {
-        const member = pending.pop();
-        if (!member || visited.has(member)) continue;
-        visited.add(member);
-        yield* readOntologyModel(readOntologySnapshot(member)).signature();
-        for (const declaration of readOntologySnapshot(member)
-          .authoredImportDeclarations)
-          pending.push(resolve(declaration.iri));
+    return (check) => {
+      if (!targets) {
+        targets = new Map();
+        for (const { iri } of direct) {
+          check();
+          targets.set(iri.value, resolve(iri));
+        }
       }
+      const visited = new Set([root]);
+      return function* (iri) {
+        const pending = [targets.get(iri)];
+        while (pending.length) {
+          check();
+          const member = pending.pop();
+          if (!member || visited.has(member)) continue;
+          visited.add(member);
+          const snapshot = readOntologySnapshot(member);
+          yield* readOntologyModel(snapshot).signature();
+          for (const declaration of snapshot.authoredImportDeclarations) {
+            check();
+            pending.push(resolve(declaration.iri));
+          }
+        }
+      };
     };
   }
 

@@ -780,6 +780,8 @@ class RdfGraphInterpreter {
   #javaAssertionDataPropertyIris;
   #javaRangeEvidence;
   #javaInverseUses;
+  #javaPreload;
+  #javaClassInverses;
   #javaListInverses;
   #javaGenericDataProperties;
   #javaLiteralRdfTypeHasDataRole = false;
@@ -1925,32 +1927,30 @@ class RdfGraphInterpreter {
             null,
           )
         : undefined;
-    // An inverse nested in a disconnected restriction has no axiom owner.
-    // Delay its enclosing expressions until actual consumers have run.
-    const inverses =
+    // Load the restriction now so its named properties are available to
+    // domain reconstruction. Only an actual use may claim a nested inverse.
+    if (
       this.#javaRangeEvidence &&
       this.#dataset.match(
         null,
         rdfDataFactory.namedNode(RDF_VOCABULARY.type),
         rdfDataFactory.namedNode(OWL_VOCABULARY.AllDisjointProperties),
         null,
+      ).size &&
+      this.#dataset.match(
+        null,
+        rdfDataFactory.namedNode(OWL_VOCABULARY.inverseOf),
+        null,
+        null,
       ).size
-        ? this.#dataset.match(
-            null,
-            rdfDataFactory.namedNode(OWL_VOCABULARY.inverseOf),
-            null,
-            null,
-          )
-        : undefined;
-    const deferredAncestors =
-      selfStatements?.size || inverses?.size
-        ? this.#deferredExpressionAncestors(
-            selfStatements ?? [],
-            inverses ?? [],
-          )
-        : undefined;
+    )
+      this.#javaPreload = [];
+    const deferredAncestors = selfStatements?.size
+      ? this.#deferredExpressionAncestors(selfStatements)
+      : undefined;
     const deferredClasses =
       await this.#readExpressionDefinitions(deferredAncestors);
+    this.#javaPreload = undefined;
     await this.#readNamedDatatypeRestrictions();
     await this.#readRetainedRdfs();
     await this.#readClassAxioms();
@@ -2046,7 +2046,7 @@ class RdfGraphInterpreter {
     }
   }
 
-  #deferredExpressionAncestors(statements, inverses) {
+  #deferredExpressionAncestors(statements) {
     const edges = new Set([
       RDF_VOCABULARY.first,
       RDF_VOCABULARY.rest,
@@ -2059,13 +2059,6 @@ class RdfGraphInterpreter {
     ]);
     const visited = new Set();
     const pending = Array.from(statements, ({ subject }) => subject);
-    for (const { subject } of inverses) {
-      this.#execution.checkEach();
-      if (subject.termType === "BlankNode") {
-        edges.add(OWL_VOCABULARY.onProperty);
-        pending.push(subject);
-      }
-    }
     while (pending.length) {
       this.#execution.checkEach();
       const term = pending.pop();
@@ -3445,7 +3438,10 @@ class RdfGraphInterpreter {
       predicates.push(OWL_VOCABULARY.onProperty, OWL_VOCABULARY.someValuesFrom);
       typeValues.push(RDFS_VOCABULARY.Datatype, OWL_VOCABULARY.DataRange);
     }
-    if (this.#javaImportedSignature) predicates.push(OWL_VOCABULARY.imports);
+    const imported = this.#javaImportedSignature?.(() =>
+      this.#execution.checkEach(),
+    );
+    if (imported) predicates.push(OWL_VOCABULARY.imports);
     const annotations = new Set(BUILT_IN_ANNOTATION_PROPERTIES);
     const datatypes = new Set(JAVA_RDF_DATATYPES);
     const blankDatatypes = new Set();
@@ -3482,7 +3478,7 @@ class RdfGraphInterpreter {
       ) {
         // Compatible import discovery registers IRI-valued imports on all
         // subjects, including documents without an explicit ontology header.
-        for (const { kind, iri } of this.#javaImportedSignature(object.value)) {
+        for (const { kind, iri } of imported(object.value)) {
           this.#execution.checkEach();
           if (kind === OWLObjectKind.DATATYPE) datatypes.add(iri.value);
           else if (kind === OWLObjectKind.ANNOTATION_PROPERTY)
@@ -4437,7 +4433,10 @@ class RdfGraphInterpreter {
       OWL_VOCABULARY.disjointWith,
       OWL_VOCABULARY.complementOf,
     ];
-    if (this.#javaImportedSignature) predicates.push(OWL_VOCABULARY.imports);
+    const imported = this.#javaImportedSignature?.(() =>
+      this.#execution.checkEach(),
+    );
+    if (imported) predicates.push(OWL_VOCABULARY.imports);
     for (const quad of this.#read.sourceQuads({
       predicates,
       typeValues: [],
@@ -4457,18 +4456,12 @@ class RdfGraphInterpreter {
           object.value === OWL_VOCABULARY.Restriction
         )
           markClass(subject);
-        else if (
-          !NON_ASSERTION_TYPES.has(object.value) &&
-          !DECLARATION_CONSTRUCTORS.has(object.value)
-        )
-          markClass(object);
+        else if (this.#javaAxiomTypeRole(object) === "class") markClass(object);
         continue;
       }
       if (predicate.value === OWL_VOCABULARY.imports) {
         if (object.termType === "NamedNode") {
-          for (const { kind, iri } of this.#javaImportedSignature(
-            object.value,
-          )) {
+          for (const { kind, iri } of imported(object.value)) {
             this.#execution.checkEach();
             if (kind === OWLObjectKind.CLASS) classes.add(iri.value);
             else if (kind === OWLObjectKind.DATATYPE) datatypes.add(iri.value);
@@ -4485,6 +4478,10 @@ class RdfGraphInterpreter {
       if (object.termType !== "NamedNode") {
         if (blankClasses.has(this.#termIndexKey(object)))
           classes.add(subject.value);
+        // An earlier datatype definition can already have established this
+        // name as a datatype, even when it also has an explicit class role.
+        else if (datatypes.has(subject.value) && this.#isDataRangeTerm(object))
+          roles.set(quadKey(quad), true);
         continue;
       }
       const known = classes.has(object.value)
@@ -6390,6 +6387,27 @@ class RdfGraphInterpreter {
     }
   }
 
+  // Keep child references instead of copying descendant inverse keys into
+  // every parent. Shared groups are consumed once by the first real owner.
+  #usePreloadedInverses(key) {
+    const group = this.#javaClassInverses?.get(key);
+    if (!group?.length) return;
+    if (this.#javaPreload) {
+      this.#javaPreload.push(group);
+      return;
+    }
+    const pending = [group];
+    while (pending.length) {
+      const current = pending.pop();
+      for (const entry of current) {
+        this.#execution.checkEach();
+        if (Array.isArray(entry)) pending.push(entry);
+        else (this.#javaInverseUses ??= new Set()).add(entry);
+      }
+      current.length = 0;
+    }
+  }
+
   async #classExpression(term, depth, recoverUnrecognized = false) {
     this.#checkExpressionDepth(depth);
     if (term.termType === "NamedNode") {
@@ -6423,12 +6441,15 @@ class RdfGraphInterpreter {
       );
     }
     if (this.#classExpressionCache.has(key)) {
+      if (this.#javaClassInverses) this.#usePreloadedInverses(key);
       return this.#classExpressionCache.get(key);
     }
     if (this.#classExpressionStack.has(key)) {
       throw new OWLSyntaxError("Cyclic RDF class-expression structure");
     }
     this.#classExpressionStack.add(key);
+    const parent = this.#javaPreload;
+    if (parent) this.#javaPreload = [];
     try {
       const intersection = this.#exactlyZeroOrOne(
         term,
@@ -6517,6 +6538,14 @@ class RdfGraphInterpreter {
       this.#classExpressionCache.set(key, expression);
       return expression;
     } finally {
+      if (parent) {
+        const group = this.#javaPreload;
+        this.#javaPreload = parent;
+        if (group.length) {
+          (this.#javaClassInverses ??= new Map()).set(key, group);
+          parent.push(group);
+        }
+      }
       this.#classExpressionStack.delete(key);
     }
   }
@@ -6987,8 +7016,10 @@ class RdfGraphInterpreter {
       );
     }
     const key = termKey(term);
-    if (this.#javaRangeEvidence && !definitionOnly)
-      (this.#javaInverseUses ??= new Set()).add(key);
+    if (this.#javaRangeEvidence && !definitionOnly) {
+      if (this.#javaPreload) this.#javaPreload.push(key);
+      else (this.#javaInverseUses ??= new Set()).add(key);
+    }
     if (this.#objectPropertyExpressionCache.has(key)) {
       return this.#objectPropertyExpressionCache.get(key);
     }
@@ -8085,7 +8116,10 @@ class RdfGraphInterpreter {
       OWL_VOCABULARY.datatypeComplementOf,
       OWL_VOCABULARY.onDatatype,
     ];
-    if (this.#javaImportedSignature) predicates.push(OWL_VOCABULARY.imports);
+    const imported = this.#javaImportedSignature?.(() =>
+      this.#execution.checkEach(),
+    );
+    if (imported) predicates.push(OWL_VOCABULARY.imports);
     for (const { subject, predicate, object } of this.#read.sourceQuads({
       predicates,
       typeValues: [
@@ -8111,7 +8145,7 @@ class RdfGraphInterpreter {
         predicate.value === OWL_VOCABULARY.imports &&
         object.termType === "NamedNode"
       ) {
-        for (const { kind, iri } of this.#javaImportedSignature(object.value)) {
+        for (const { kind, iri } of imported(object.value)) {
           this.#execution.checkEach();
           if (kind !== OWLObjectKind.CLASS && kind !== OWLObjectKind.DATATYPE)
             continue;

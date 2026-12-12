@@ -32,6 +32,110 @@ const managerWithDocuments = (documents) => {
 };
 
 describe("canonical parsing with imported declarations", () => {
+  test("stops a Java signature replay between empty imported members", async () => {
+    const manager = OWLManager.createOWLOntologyManager({
+      behaviorProfileId: "java-owlapi-5.5.1",
+      documentLoader: {
+        load(iri) {
+          const imports =
+            iri.value === "urn:middle"
+              ? "; owl:imports <urn:left>, <urn:right>"
+              : "";
+          return turtle(
+            `<${iri.value}> a owl:Ontology ${imports} .`,
+            iri.value,
+          );
+        },
+      },
+    });
+    const controller = new AbortController();
+    const reason = new Error("stop signature replay");
+    // The manager first obtains the complete closure for declarations.
+    // Cancel at the first transitive edge resolved during source replay.
+    const closure = manager.importsClosure.bind(manager);
+    let replay = false;
+    jest.spyOn(manager, "importsClosure").mockImplementation((ontology) => {
+      const members = closure(ontology);
+      if (ontology.getOntologyID().ontologyIRI?.value === "urn:root")
+        replay = true;
+      return members;
+    });
+    const resolved = [];
+    const lookup = manager.getOntology.bind(manager);
+    jest.spyOn(manager, "getOntology").mockImplementation((id) => {
+      const member = lookup(id);
+      if (replay && ["urn:left", "urn:right"].includes(id.ontologyIRI?.value)) {
+        resolved.push(id.ontologyIRI.value);
+        controller.abort(reason);
+      }
+      return member;
+    });
+    await expect(
+      manager.loadOntologyFromOntologyDocument(
+        turtle(
+          "<urn:root> a owl:Ontology; owl:imports <urn:middle> . <urn:p> rdfs:range xsd:string .",
+          "urn:root",
+        ),
+        { parsingMode: "compatible", signal: controller.signal },
+      ),
+    ).rejects.toBe(reason);
+    expect(resolved).toHaveLength(1);
+  });
+  test.each([false, true])(
+    "replays Java signatures independently across a cyclic diamond (imports first=%s)",
+    async (early) => {
+      const requests = [];
+      const imports = new Map([
+        ["urn:left", "<urn:left> a owl:Ontology; owl:imports <urn:leaf> ."],
+        ["urn:right", "<urn:right> a owl:Ontology; owl:imports <urn:leaf> ."],
+        [
+          "urn:leaf",
+          "<urn:leaf> a owl:Ontology; owl:imports <urn:root> . <urn:C> a owl:Class . <urn:T> a rdfs:Datatype .",
+        ],
+      ]);
+      const manager = OWLManager.createOWLOntologyManager({
+        behaviorProfileId: "java-owlapi-5.5.1",
+        documentLoader: {
+          load(iri) {
+            requests.push(iri.value);
+            return turtle(imports.get(iri.value), iri.value);
+          },
+        },
+      });
+      const links = "<urn:root> owl:imports <urn:left>, <urn:right> .";
+      const result = await manager.loadOntologyGraphFromOntologyDocument(
+        turtle(
+          `
+      <urn:root> a owl:Ontology .
+      <urn:other> rdfs:range xsd:string .
+      ${early ? links : ""}
+      <urn:D> a rdfs:Datatype; owl:equivalentClass <urn:C> .
+      <urn:X> a owl:Class, rdfs:Datatype .
+      <urn:q> rdfs:range <urn:X> .
+      <urn:A> rdfs:subClassOf [ a owl:Restriction; owl:onProperty <urn:q>; owl:someValuesFrom <urn:T> ] .
+      ${early ? "" : links}
+    `,
+          "urn:root",
+        ),
+        { parsingMode: "compatible" },
+      );
+      expect(requests.sort()).toEqual(["urn:leaf", "urn:left", "urn:right"]);
+      const ontology = result.ontology;
+      expect(
+        ontology.getAxiomsByType(OWLObjectKind.EQUIVALENT_CLASSES_AXIOM).size,
+      ).toBe(Number(early));
+      expect(
+        ontology.getAxiomsByType(OWLObjectKind.DATATYPE_DEFINITION_AXIOM).size,
+      ).toBe(Number(!early));
+      expect(
+        ontology.getAxiomsByType(OWLObjectKind.DATA_PROPERTY_RANGE_AXIOM).size,
+      ).toBe(1 + Number(early));
+      expect(
+        ontology.getAxiomsByType(OWLObjectKind.OBJECT_PROPERTY_RANGE_AXIOM)
+          .size,
+      ).toBe(Number(!early));
+    },
+  );
   test("compatible property normalization is shared by discovery and reconstruction", async () => {
     const leaf = turtle(
       `<urn:leaf> a owl:Ontology. <urn:p> a rdf:Property; rdfs:range xsd:string.`,
