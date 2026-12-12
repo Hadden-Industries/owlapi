@@ -106,24 +106,11 @@ async function resolveRoleWaves(nodes, execution, apply, supported) {
       else links.add(edge);
     }
   };
-  // A downstream use may also be reached by another supplier. Traverse
-  // both directions before activating restrictions or component transfers.
-  for (const node of nodes) {
-    execution.checkEach();
-    for (const edges of [node.providers ?? [], node.consumers]) {
-      for (const edge of edges) {
-        execution.checkEach();
-        if (edge.rule || edge.visited) continue;
-        edge.visited = true;
-        for (const endpoints of [edge.from, edge.to])
-          for (const endpoint of endpoints) {
-            execution.checkEach();
-            nodes.add(endpoint);
-          }
-      }
+  for (const index of nodes)
+    for (const node of index.values()) {
+      execution.checkEach();
+      wake(node);
     }
-    wake(node);
-  }
   for (;;) {
     const pending = levels.find((level) => level.size);
     if (!pending) return;
@@ -1619,17 +1606,28 @@ class RdfGraphInterpreter {
       // Collect all direct uses before adopting conditional evidence. A
       // singleton binds one specific property; a grouped use cannot override
       // this independent selection merely by occurring earlier in the graph.
-      if (groups.length && singles.length) {
-        this.#withdrawCircularUses(singles);
+      const region = groups.length
+        ? this.#replayRegion(groups, singles, links)
+        : undefined;
+      if (region?.links.length) this.#refreshRoleLinks(region.links, mark);
+      if (region?.related.length) {
+        this.#withdrawCircularUses(region.related);
         this.#roleProofs.certifyInputs(
-          singles.map((use) => {
+          region.related.map((use) => {
             this.#execution.checkEach();
             return this.#restrictionRule(use.properties[0], use.fillers[0]);
           }),
         );
       }
       const claims = await this.#settleSingletons(singles, links, mark);
-      await this.#propagateGroups(groups, singles, links, claims, mark);
+      if (region)
+        await this.#propagateGroups(
+          groups,
+          region.uses,
+          region.links,
+          claims,
+          mark,
+        );
       const changed = this.#roleProofs.changedAfterPass();
       if (changed && !this.#roleProofs.repeatsSelection(this.#roleRules))
         continue;
@@ -1644,6 +1642,48 @@ class RdfGraphInterpreter {
         { reason: "RDF_INCOMPATIBLE_PROPERTY_ROLES" },
       );
     }
+  }
+
+  // A transfer can lose its premise later in the same scan. Recheck
+  // property constraints first, then each affected chain in dependency
+  // order. The outer fixed point revisits any remaining cyclic dependencies.
+  #refreshRoleLinks(links, mark) {
+    const incoming = new Map(),
+      outgoing = new Map();
+    for (const link of links) {
+      this.#execution.checkEach();
+      if (link.predicate.value !== OWL_VOCABULARY.equivalentClass) {
+        this.#selectRoleLink(link, mark);
+        continue;
+      }
+      const subject = this.#termIndexKey(link.subject);
+      const object = this.#termIndexKey(link.object);
+      if (!outgoing.has(subject)) outgoing.set(subject, []);
+      outgoing.get(subject).push(link);
+      incoming.set(object, (incoming.get(object) ?? 0) + 1);
+    }
+    const ready = new Set();
+    for (const subject of outgoing.keys()) {
+      this.#execution.checkEach();
+      if (!incoming.has(subject)) ready.add(subject);
+    }
+    for (const subject of ready) {
+      this.#execution.checkEach();
+      for (const link of outgoing.get(subject)) {
+        this.#execution.checkEach();
+        this.#selectRoleLink(link, mark);
+        const object = this.#termIndexKey(link.object);
+        const left = incoming.get(object) - 1;
+        incoming.set(object, left);
+        if (!left && outgoing.has(object)) ready.add(object);
+      }
+      outgoing.delete(subject);
+    }
+    for (const uses of outgoing.values())
+      for (const link of uses) {
+        this.#execution.checkEach();
+        this.#selectRoleLink(link, mark);
+      }
   }
 
   #roleLinkRule(quad) {
@@ -1731,12 +1771,99 @@ class RdfGraphInterpreter {
     return this.#finishRoleRule(rule, wake, undefined, batch);
   }
 
+  // Compute the dependency boundary before either withdrawing selections
+  // or replaying them. A group can reach other restrictions through a
+  // property component, a shared filler or either end of a class link.
+  #replayRegion(groups, singles, links) {
+    const properties = new Map(),
+      fillers = new Map();
+    const slot = (term, property) => {
+      const index = property ? properties : fillers;
+      const key = property
+        ? this.#propertyComponent(term)
+        : this.#termIndexKey(term);
+      if (!index.has(key))
+        index.set(key, {
+          members: [],
+          component: property && Array.isArray(key),
+        });
+      return index.get(key);
+    };
+    for (const group of groups) {
+      for (const p of group.properties) {
+        this.#execution.checkEach();
+        slot(p, true).grouped = true;
+      }
+      for (const { object } of group.fillers) {
+        this.#execution.checkEach();
+        slot(object, false).grouped = true;
+      }
+    }
+    const attach = (a, b) => {
+      a.members.push(b);
+      b.members.push(a);
+    };
+    for (const use of singles) {
+      this.#execution.checkEach();
+      attach(slot(use.properties[0], true), slot(use.fillers[0].object, false));
+    }
+    for (const { subject, predicate, object } of links) {
+      this.#execution.checkEach();
+      const source = slot(
+        subject,
+        predicate.value !== OWL_VOCABULARY.equivalentClass,
+      );
+      source.linked = true;
+      attach(source, slot(object, false));
+    }
+    for (const index of [properties, fillers])
+      for (const start of index.values()) {
+        this.#execution.checkEach();
+        if (start.region) continue;
+        const region = { grouped: false, linked: false, component: false };
+        const pending = new Set([start]);
+        for (const node of pending) {
+          this.#execution.checkEach();
+          node.region = region;
+          if (node.grouped) region.grouped = true;
+          if (node.linked) region.linked = true;
+          if (node.component) region.component = true;
+          for (const peer of node.members) {
+            this.#execution.checkEach();
+            pending.add(peer);
+          }
+        }
+      }
+    // A positive chain can propagate through a component incrementally.
+    // Leave unrelated conditional links to their own singleton settlement.
+    const uses = [],
+      related = [];
+    for (const use of singles) {
+      this.#execution.checkEach();
+      const { grouped, linked, component } = slot(
+        use.properties[0],
+        true,
+      ).region;
+      if (grouped || (!linked && component)) uses.push(use);
+      if (grouped) related.push(use);
+    }
+    return {
+      uses,
+      related,
+      links: links.filter(({ object }) => {
+        this.#execution.checkEach();
+        return slot(object, false).region.grouped;
+      }),
+    };
+  }
+
   // Re-evaluate the specific uses of a disputed filler together. If the
   // class or datatype still holds outside those uses, parallel restrictions
   // must not keep one another's incompatible conclusion alive.
   #withdrawCircularUses(singles) {
     const C = OWL_VOCABULARY.Class,
       D = RDFS_VOCABULARY.Datatype;
+    const retained = new Set();
     const queries = new Map(),
       targets = new Set();
     for (const use of singles) {
@@ -1746,8 +1873,15 @@ class RdfGraphInterpreter {
         f = quad.object;
       const cls = this.#fact(f, C),
         data = this.#fact(f, D);
-      if (!this.#roleProofs.has(cls) || !this.#roleProofs.has(data)) continue;
       const rule = this.#restrictionRule(p, quad);
+      if (
+        isXsdDatatype(f) ||
+        !this.#roleProofs.has(cls) ||
+        !this.#roleProofs.has(data)
+      ) {
+        retained.add(rule);
+        continue;
+      }
       if (!this.#roleProofs.uses(rule)) continue;
       const dp = this.#fact(p, OWL_VOCABULARY.DatatypeProperty),
         op = this.#fact(p, OWL_VOCABULARY.ObjectProperty);
@@ -1755,8 +1889,10 @@ class RdfGraphInterpreter {
       queries.set(rule, { cls, data, dp, op });
     }
     if (!queries.size) return;
-    const outside = this.#roleProofs.withoutRules(targets, (rule) =>
-      queries.has(rule),
+    const outside = this.#roleProofs.withoutLocalRules(
+      "restriction",
+      targets,
+      retained,
     );
     const withdrawn = new Map();
     for (const [rule, { cls, data, dp, op }] of queries) {
@@ -2516,11 +2652,6 @@ class RdfGraphInterpreter {
       return node;
     };
     const subscribe = (edge) => {
-      if (!edge.rule)
-        for (const node of edge.to) {
-          this.#execution.checkEach();
-          (node.providers ??= []).push(edge);
-        }
       for (const node of edge.from) {
         this.#execution.checkEach();
         node.consumers.push(edge);
@@ -2582,12 +2713,7 @@ class RdfGraphInterpreter {
       if (!group.split)
         register(group, false, eligibleFillers, targets, group.preference);
     }
-    const roots = new Set();
-    for (const index of [properties, fillers])
-      for (const node of index.values()) {
-        this.#execution.checkEach();
-        roots.add(node);
-      }
+
     for (const use of singles) {
       this.#execution.checkEach();
       const term = use.properties[0],
@@ -2631,12 +2757,7 @@ class RdfGraphInterpreter {
     // the proof. Only subscribers need slots in this worklist.
     for (const [component, members] of components) {
       this.#execution.checkEach();
-      // An independently seeded component can drive its own chain of
-      // specific uses even when a group is in a different part of the graph.
-      for (const node of members) {
-        this.#execution.checkEach();
-        roots.add(node);
-      }
+
       if (members.length > 1)
         subscribe({ from: members, to: members, component });
     }
@@ -2673,8 +2794,11 @@ class RdfGraphInterpreter {
       }
       if (changes.size) this.#roleProofs.replaceBatch(changes);
     };
-    await resolveRoleWaves(roots, this.#execution, apply, (fact) =>
-      this.#roleProofs.has(fact),
+    await resolveRoleWaves(
+      [properties, fillers],
+      this.#execution,
+      apply,
+      (fact) => this.#roleProofs.has(fact),
     );
     // Owners still present here were not selected in any wave.
     if (batch.size) this.#roleProofs.replaceBatch(batch);

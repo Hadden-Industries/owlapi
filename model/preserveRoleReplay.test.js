@@ -810,6 +810,107 @@ test("a withdrawn equivalence leaves the independently supported filler availabl
 
 test.each([
   [
+    "specific range and domain consumers settle without grouped restrictions",
+    [
+      ":p rdfs:subPropertyOf :q .",
+      ":q rdfs:domain :b .",
+      ":q rdfs:range :a .",
+      ":s a owl:FunctionalProperty .",
+      ":g4 owl:onProperty :p; owl:someValuesFrom xsd:string .",
+      ":g5 owl:onProperty :s; owl:someValuesFrom :b .",
+      ":g6 owl:onProperty :s; owl:someValuesFrom :a .",
+    ],
+    {
+      OWLFunctionalObjectPropertyAxiom: 1,
+      OWLDataPropertyDomainAxiom: 1,
+      OWLDataPropertyRangeAxiom: 1,
+      OWLSubDataPropertyOfAxiom: 1,
+    },
+  ],
+  [
+    "an unrelated group cannot change a range consumer's functional role",
+    [
+      ":p rdfs:subPropertyOf :q .",
+      ":q rdfs:domain :b .",
+      ":q rdfs:range :a .",
+      ":s a owl:FunctionalProperty .",
+      ":g4 owl:onProperty :p; owl:someValuesFrom xsd:string .",
+      ":g5 owl:onProperty :s; owl:someValuesFrom :b .",
+      ":g6 owl:onProperty :s; owl:someValuesFrom :a .",
+      ":g7 owl:onProperty :k; owl:someValuesFrom :e,:f .",
+    ],
+    {
+      OWLFunctionalObjectPropertyAxiom: 1,
+      OWLDataPropertyDomainAxiom: 1,
+      OWLDataPropertyRangeAxiom: 1,
+      OWLSubDataPropertyOfAxiom: 1,
+    },
+  ],
+  [
+    "duplicate uses of one property retain the original definition",
+    [
+      ":p rdfs:domain :a .",
+      ":a owl:equivalentClass :j .",
+      ":g2 owl:onProperty :p; owl:someValuesFrom xsd:string .",
+      ":g3 owl:onProperty :p; owl:someValuesFrom :a .",
+      ":g4 owl:onProperty :p; owl:someValuesFrom :a .",
+    ],
+    { OWLDataPropertyDomainAxiom: 1, OWLDatatypeDefinitionAxiom: 1 },
+  ],
+  [
+    "an unrelated group cannot change an independent definition",
+    [
+      ":p rdfs:domain :a .",
+      ":a owl:equivalentClass :j .",
+      ":g2 owl:onProperty :p; owl:someValuesFrom xsd:string .",
+      ":g3 owl:onProperty :p; owl:someValuesFrom :a .",
+      ":g4 owl:onProperty :p; owl:someValuesFrom :a .",
+      ":g5 owl:onProperty :k; owl:someValuesFrom :e,:f .",
+    ],
+    { OWLDataPropertyDomainAxiom: 1, OWLDatatypeDefinitionAxiom: 1 },
+  ],
+  [
+    "dependent link consumers settle on surviving domain proofs",
+    [
+      ":g0 owl:onProperty :q; owl:someValuesFrom :b .",
+      ":g1 owl:onProperty :r; owl:someValuesFrom :a .",
+      ":g2 owl:onProperty :q; owl:someValuesFrom :c .",
+      ":g3 owl:onProperty :r; owl:someValuesFrom :b,:c .",
+      ":g4 owl:onProperty :r; owl:someValuesFrom :a,xsd:string .",
+      ":q rdfs:domain :a .",
+      ":r rdfs:domain :b .",
+      ":a owl:equivalentClass :b .",
+      ":b owl:equivalentClass :c .",
+    ],
+    {
+      OWLDataPropertyDomainAxiom: 1,
+      OWLObjectPropertyDomainAxiom: 1,
+      OWLEquivalentClassesAxiom: 2,
+    },
+  ],
+  [
+    "provisional group evidence cannot justify withdrawing specific uses",
+    [
+      ":p a owl:FunctionalProperty .",
+      ":p rdfs:domain :a .",
+      ":g2 owl:onProperty :p; owl:someValuesFrom :b .",
+      ":g3 owl:onProperty :p; owl:someValuesFrom :a .",
+      ":g4 owl:onProperty :p; owl:someValuesFrom :a .",
+      ":g5 owl:onProperty :q; owl:someValuesFrom :b,xsd:string .",
+    ],
+    { OWLDataPropertyDomainAxiom: 1, OWLFunctionalDataPropertyAxiom: 1 },
+  ],
+  [
+    "unconditional XSD evidence survives a competing class declaration",
+    [
+      ":p a owl:DatatypeProperty .",
+      "xsd:string a owl:Class .",
+      ":g2 owl:onProperty :p; owl:someValuesFrom xsd:string .",
+      ":g3 owl:onProperty :p; owl:someValuesFrom :a,:b .",
+    ],
+    { OWLObjectPropertyAssertionAxiom: 5 },
+  ],
+  [
     "independent domains settle before equivalences transfer a provisional role",
     [
       ":q rdfs:domain :a .",
