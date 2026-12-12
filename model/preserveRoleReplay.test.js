@@ -744,6 +744,77 @@ test("a dual superproperty leaves its subproperty's own object proof intact", as
 });
 
 test.each([
+  ":s owl:onProperty :q; owl:someValuesFrom :b .",
+  ":S rdfs:subClassOf [ a owl:Restriction; owl:onProperty :q; owl:someValuesFrom :b ] .",
+])(
+  "specific uses of a newly typed filler settle before reverse votes (%s)",
+  async (use) => {
+    await expectModel(
+      orders(`${declarations} :q a owl:FunctionalProperty .`, [
+        ":p rdfs:domain :a .",
+        ":g owl:onProperty :p; owl:someValuesFrom xsd:string,:b .",
+        ":h owl:onProperty :p,:q; owl:someValuesFrom :a .",
+        use,
+      ]),
+      {
+        OWLDataPropertyDomainAxiom: 1,
+        OWLFunctionalDataPropertyAxiom: 1,
+        OWLFunctionalObjectPropertyAxiom: 0,
+      },
+    );
+  },
+);
+
+test("an unused dual superproperty cannot supply a component transfer", async () => {
+  await expectModel(
+    orders(
+      `${declarations} :h a owl:DatatypeProperty,owl:ObjectProperty .
+      :g owl:onProperty :q; owl:someValuesFrom :a,xsd:string .
+      :s owl:onProperty :l; owl:someValuesFrom :a .`,
+      [":q rdfs:subPropertyOf :l .", ":l rdfs:subPropertyOf :h ."],
+    ),
+    { OWLSubDataPropertyOfAxiom: 2, OWLObjectPropertyAssertionAxiom: 5 },
+  );
+});
+
+test("a property's own domain does not cancel its specific data uses", async () => {
+  await expectModel(
+    orders(`${declarations} :q a owl:FunctionalProperty .`, [
+      ":q rdfs:domain :a .",
+      ":g owl:onProperty :q; owl:someValuesFrom :a,:b,xsd:string .",
+      ":u owl:onProperty :q; owl:someValuesFrom :b .",
+      ":s owl:onProperty :q; owl:someValuesFrom :a .",
+    ]),
+    {
+      OWLDataPropertyDomainAxiom: 1,
+      OWLFunctionalDataPropertyAxiom: 1,
+      OWLObjectPropertyAssertionAxiom: 8,
+    },
+  );
+});
+
+test("a withdrawn equivalence leaves the independently supported filler available", async () => {
+  await expectModel(
+    orders(`${declarations} :q a owl:DatatypeProperty . :c a owl:Class .`, [
+      ":g owl:onProperty :q; owl:someValuesFrom :a,:b .",
+      ":a owl:equivalentClass :c .",
+      ":c owl:equivalentClass :b .",
+    ]),
+    {
+      OWLDatatypeDefinitionAxiom: 2,
+      OWLEquivalentClassesAxiom: 0,
+      OWLObjectPropertyAssertionAxiom: 3,
+    },
+  );
+});
+
+test.each([
+  [
+    "mixed component",
+    5,
+    (i) =>
+      `:g${i} owl:onProperty :p${i},:h${i}; owl:someValuesFrom :f${i} . :s${i} owl:onProperty :h${i}; owl:someValuesFrom :f${i} . :p${i + 1} rdfs:subPropertyOf :h${i} .`,
+  ],
   [
     "chain",
     3,

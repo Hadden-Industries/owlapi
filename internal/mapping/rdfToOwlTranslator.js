@@ -79,34 +79,45 @@ function recordConsensus(choices, key, value) {
   else if (choices.get(key) !== value) choices.set(key, null);
 }
 
-// Between grouped decisions, let newly supported specific uses and links
-// reach their other endpoints. Keep each level immutable until all of its
-// proposals agree. An undefined role is open and a null role is disputed.
-async function resolveRoleWaves(nodes, execution) {
-  const direct = new Set(),
-    grouped = new Set();
-  const wake = (node) => {
+// Resolve the strongest available set of proposals against one snapshot.
+// Specific restrictions can be woken by a new filler. Let them settle
+// before a domain, range or weaker grouped use can choose the same role.
+async function resolveRoleWaves(nodes, execution, apply, supported) {
+  const singles = new Set(),
+    components = new Set(),
+    links = new Set(),
+    forward = new Set(),
+    reverse = new Set();
+  const levels = [singles, components, forward, links, reverse];
+  const wake = (node, initial = false) => {
     if (!node.role) return;
     for (const edge of node.consumers) {
       execution.checkEach();
-      if (!edge.done && (!edge.preference || edge.preference === node.role))
-        (edge.rule ? grouped : direct).add(edge);
+      if (edge.done || (edge.preference && edge.preference !== node.role))
+        continue;
+      if (edge.rule) (edge.forward ? forward : reverse).add(edge);
+      // The independent projection already contains the confirmed direct
+      // selections. Revive them only for a newly grounded source.
+      else if (!initial) {
+        if (edge.component) components.add(edge);
+        else if (edge.use.fillers) singles.add(edge);
+        else links.add(edge);
+      }
     }
   };
   for (const index of nodes)
     for (const node of index.values()) {
       execution.checkEach();
-      wake(node);
+      wake(node, true);
     }
-  const activated = [];
-  while (direct.size || grouped.size) {
-    const pending = direct.size ? direct : grouped;
-    const proposals = new Map();
+  for (;;) {
+    const pending = levels.find((level) => level.size);
+    if (!pending) return;
+    const proposals = new Map(),
+      accepted = new Set();
     for (const edge of pending) {
       const yielded = execution.cooperate();
       if (yielded) await yielded;
-      // Group rules share their premises across all accepted outputs. The
-      // proof index deduplicates them when installing the rule.
       const inputs = edge.rule ? [] : undefined;
       let choice;
       for (const node of edge.from) {
@@ -134,7 +145,15 @@ async function resolveRoleWaves(nodes, execution) {
       }
       for (const node of edge.to) {
         execution.checkEach();
-        if (node.role !== undefined) continue;
+        if (node.role !== undefined) {
+          // A specific use can also depend on a grouped proof. Preserve
+          // matching forward support when that use is reconsidered.
+          if (edge.forward && node.selected && node.role === choice) {
+            edge.accepted.push(node.term);
+            accepted.add(edge);
+          }
+          continue;
+        }
         if (!proposals.has(node)) proposals.set(node, { choice, claims: [] });
         const decision = proposals.get(node);
         if (decision.choice !== choice) decision.choice = null;
@@ -144,17 +163,34 @@ async function resolveRoleWaves(nodes, execution) {
     pending.clear();
     for (const [node, { choice, claims }] of proposals) {
       execution.checkEach();
-      node.role = choice;
       if (!choice) continue;
       for (const edge of claims) {
         execution.checkEach();
         if (edge.rule) edge.accepted.push(node.term);
-        else if (edge.use) activated.push(edge.use);
+        accepted.add(edge);
       }
+    }
+    // A component or link may have conflicting evidence outside the
+    // restriction graph. The original rule must prove the transfer before
+    // it can block a different path. Equal-strength conflicts stay open
+    // for the next projection of independent evidence.
+    apply(accepted);
+    for (const [node, { choice, claims }] of proposals) {
+      execution.checkEach();
+      if (choice) {
+        const fact =
+          choice === OWL_VOCABULARY.DatatypeProperty ? node.data : node.object;
+        const proved = claims.some((edge) => {
+          execution.checkEach();
+          return edge.outputs?.has(fact);
+        });
+        if (!proved || !supported(fact)) continue;
+      }
+      node.role = choice;
+      node.selected = true;
       wake(node);
     }
   }
-  return activated;
 }
 
 const DECLARATION_CONSTRUCTORS = new Map([
@@ -1211,13 +1247,17 @@ class RdfGraphInterpreter {
     return true;
   }
 
+  // Return only this selection's outputs. A fact still live through an
+  // unrelated rule does not confirm the requested transfer.
   #finishRoleRule(rule, wake, owner, batch) {
     const { inputs, outputs, watch } = this.#selection;
     this.#selection = undefined;
     if (batch) {
-      if (inputs?.size && outputs.size)
+      if (inputs?.size && outputs.size) {
         batch.set(rule, { inputs, outputs, owner });
-      else if (this.#roleProofs.uses(rule)) batch.set(rule, undefined);
+        return outputs;
+      }
+      if (this.#roleProofs.uses(rule)) batch.set(rule, undefined);
       return;
     }
     const changed = this.#roleProofs.replace(
@@ -1232,7 +1272,7 @@ class RdfGraphInterpreter {
         this.#execution.checkEach();
         if (this.#roleProofs.has(fact)) wake(fact);
       }
-    return changed;
+    if (inputs?.size && outputs.size) return outputs;
   }
 
   #recordDiscoveredRole(term, type, premises) {
@@ -1595,7 +1635,7 @@ class RdfGraphInterpreter {
           roles[0].premises,
         );
     }
-    this.#finishRoleRule(rule, wake);
+    return this.#finishRoleRule(rule, wake);
   }
 
   #selectRestriction(object, quad, mark, wake) {
@@ -1631,7 +1671,7 @@ class RdfGraphInterpreter {
       mark(object, index === 0 ? DP : OP, supports);
       mark(quad.object, index === 0 ? D : C, supports);
     }
-    this.#finishRoleRule(rule, wake);
+    return this.#finishRoleRule(rule, wake);
   }
 
   // A positive propagation wave visits just the consumers of newly supported
@@ -2341,8 +2381,7 @@ class RdfGraphInterpreter {
       C = OWL_VOCABULARY.Class;
     const properties = new Map(),
       fillers = new Map(),
-      components = new Map(),
-      directions = [];
+      components = new Map();
     const slot = (term, property) => {
       const index = property ? properties : fillers;
       const key = this.#termIndexKey(term);
@@ -2388,7 +2427,6 @@ class RdfGraphInterpreter {
         owner;
       if (this.#roleProofs.deferred(rule)) return;
       const edge = { owner, rule, forward, from, to, preference, accepted: [] };
-      directions.push(edge);
       subscribe(edge);
     };
     for (const group of groups) {
@@ -2473,49 +2511,54 @@ class RdfGraphInterpreter {
         domain: predicate.value === RDFS_VOCABULARY.domain,
       });
     }
-    // A component transports a unique role. Keeping its members separate
-    // lets their own proofs survive conflicting declarations.
-    for (const members of components.values()) {
+    // The full component, including members without restrictions, owns
+    // the proof. Only subscribers need slots in this worklist.
+    for (const [component, members] of components) {
       this.#execution.checkEach();
-      if (
-        members.length > 1 &&
-        !members.some((node) => {
-          this.#execution.checkEach();
-          return (
-            node.role === null ||
-            this.#roleProofs.has(
-              this.#fact(node.term, OWL_VOCABULARY.AnnotationProperty),
-            )
-          );
-        })
-      )
-        subscribe({ from: members, to: members });
+      if (members.length > 1)
+        subscribe({ from: members, to: members, component });
     }
-    const awakened = await resolveRoleWaves(
+    const apply = (accepted) => {
+      const changes = new Map();
+      for (const edge of accepted) {
+        this.#execution.checkEach();
+        if (edge.component) {
+          edge.outputs = this.#selectPropertyComponent(edge.component)?.outputs;
+        } else if (edge.use) {
+          const use = edge.use;
+          if (use.fillers)
+            edge.outputs = this.#selectRestriction(
+              use.properties[0],
+              use.fillers[0],
+              mark,
+            );
+          else edge.outputs = this.#selectRoleLink(use, mark);
+        } else {
+          if (!this.#beginRoleRule(edge.rule, false)) continue;
+          const type = edge.forward ? (edge.role === DP ? D : C) : edge.role;
+          for (const term of edge.accepted) {
+            this.#execution.checkEach();
+            mark(term, type, edge.inputs);
+          }
+          edge.outputs = this.#finishRoleRule(
+            edge.rule,
+            undefined,
+            edge.owner,
+            changes,
+          );
+          batch.delete(edge.rule);
+        }
+      }
+      if (changes.size) this.#roleProofs.replaceBatch(changes);
+    };
+    await resolveRoleWaves(
       [properties, fillers],
       this.#execution,
+      apply,
+      (fact) => this.#roleProofs.has(fact),
     );
-    for (const edge of directions) {
-      this.#execution.checkEach();
-      if (!edge.accepted.length || !this.#beginRoleRule(edge.rule, false))
-        continue;
-      const type = edge.forward ? (edge.role === DP ? D : C) : edge.role;
-      for (const term of edge.accepted) {
-        this.#execution.checkEach();
-        mark(term, type, edge.inputs);
-      }
-      this.#finishRoleRule(edge.rule, undefined, edge.owner, batch);
-    }
+    // Owners still present here were not selected in any wave.
     if (batch.size) this.#roleProofs.replaceBatch(batch);
-    // Re-check the actual premises now that the grouped proofs are live.
-    // Predictions alone cannot ground a cycle or become import evidence.
-    for (const use of awakened) {
-      const yielded = this.#execution.cooperate();
-      if (yielded) await yielded;
-      if (use.fillers)
-        this.#selectRestriction(use.properties[0], use.fillers[0], mark);
-      else this.#selectRoleLink(use, mark);
-    }
   }
 
   #uniqueFillerRole(filler, roles = this.#roleProofs) {
@@ -6701,36 +6744,7 @@ class RdfGraphInterpreter {
             this.#propertyComponents.set(name, component);
           }
         }
-        const rule = `${this.#roleProofScope}|property-component|${[...component].sort().join("\u0000")}`;
-        if (!this.#beginRoleRule(rule)) continue;
-        const seeded = [
-          OWL_VOCABULARY.AnnotationProperty,
-          OWL_VOCABULARY.DatatypeProperty,
-          OWL_VOCABULARY.ObjectProperty,
-        ]
-          .map((type, index) => ({
-            type,
-            values: categories[index],
-            premises: component.flatMap((value) =>
-              this.#premisesFor({ termType: "NamedNode", value }, type, rule),
-            ),
-          }))
-          .filter(({ premises }) => premises.length);
-        if (seeded.length === 1) {
-          const { type, values, premises } = seeded[0];
-          for (const value of component) {
-            values.add(value);
-            if (
-              this.#recordDiscoveredRole(
-                { termType: "NamedNode", value },
-                type,
-                premises,
-              )
-            )
-              changed = true;
-          }
-        }
-        this.#finishRoleRule(rule);
+        if (this.#selectPropertyComponent(component)?.changed) changed = true;
         continue;
       }
       const seededCategories = categories.filter((values) =>
@@ -6743,6 +6757,46 @@ class RdfGraphInterpreter {
       }
     }
     return changed;
+  }
+
+  // Both the initial pass and an awakened restriction must consult all
+  // members. A single mixed or annotation seed can prevent a transfer.
+  #selectPropertyComponent(component) {
+    const rule = `${this.#roleProofScope}|property-component|${[...component].sort().join("\u0000")}`;
+    if (!this.#beginRoleRule(rule)) return;
+    const seeded = [];
+    for (const type of [
+      OWL_VOCABULARY.AnnotationProperty,
+      OWL_VOCABULARY.DatatypeProperty,
+      OWL_VOCABULARY.ObjectProperty,
+    ]) {
+      const premises = [];
+      for (const value of component) {
+        this.#execution.checkEach();
+        premises.push(
+          ...this.#premisesFor({ termType: "NamedNode", value }, type, rule),
+        );
+      }
+      if (premises.length) seeded.push({ type, premises });
+    }
+    let changed = false;
+    if (seeded.length === 1) {
+      const { type, premises } = seeded[0];
+      const values = this.#namedRoleSets().get(type);
+      for (const value of component) {
+        this.#execution.checkEach();
+        values.add(value);
+        if (
+          this.#recordDiscoveredRole(
+            { termType: "NamedNode", value },
+            type,
+            premises,
+          )
+        )
+          changed = true;
+      }
+    }
+    return { changed, outputs: this.#finishRoleRule(rule) };
   }
 
   async #inferCompatiblePropertyUses() {
