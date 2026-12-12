@@ -306,11 +306,29 @@ export class RoleProofIndex {
       this.#check();
       if (this.has(premises.get(fact))) affected.add(fact);
     }
-    if (!affected.size)
-      for (const fact of changed) {
-        this.#check();
-        affected.add(fact);
-      }
+    // Apply this preference separately in disconnected proof components.
+    // Reach in both directions from the grounded roots, visiting each
+    // dependency once even when several roots feed the same conclusion.
+    const connected = new Set(affected),
+      visited = new Set();
+    for (const fact of connected) {
+      this.#check();
+      for (const index of [incoming, outgoing])
+        for (const edge of index.get(fact) ?? []) {
+          this.#check();
+          if (visited.has(edge)) continue;
+          visited.add(edge);
+          for (const facts of [edge.inputs, edge.outputs])
+            for (const next of facts) {
+              this.#check();
+              if (next) connected.add(next);
+            }
+        }
+    }
+    for (const fact of changed) {
+      this.#check();
+      if (!connected.has(fact)) affected.add(fact);
+    }
     walk(affected, incoming, "inputs", (fact) => this.has(fact));
     const independent = new Set();
     for (const fact of outgoing.keys()) {

@@ -15,6 +15,34 @@ const load = (body, mode = "preserve") =>
 const punned =
   ":p a owl:ObjectProperty, owl:DatatypeProperty . :A a owl:Class .";
 
+test.each([
+  ":b a rdfs:Datatype . :c a owl:Class .",
+  ":c a owl:Class . :b a rdfs:Datatype .",
+])(
+  "requires independent support when grouped fillers disagree (%s)",
+  async (declarations) => {
+    for (const fillers of [":a, :b, :c", ":c, :b, :a"]) {
+      const body = `
+        owl:onProperty a owl:ObjectProperty . owl:someValuesFrom a owl:ObjectProperty .
+        :a a rdfs:Datatype . ${declarations}
+        :t owl:onProperty :r; owl:someValuesFrom :c . :r rdfs:domain :a .
+        :q a owl:FunctionalProperty . :s owl:onProperty :q; owl:someValuesFrom ${fillers} .`;
+      await expect(load(body)).rejects.toMatchObject({
+        reason: "RDF_AMBIGUOUS_PROPERTY_ROLE",
+      });
+      for (const [type, kind] of [
+        ["DatatypeProperty", "OWLFunctionalDataPropertyAxiom"],
+        ["ObjectProperty", "OWLFunctionalObjectPropertyAxiom"],
+      ]) {
+        const o = await load(body + "\n:q a owl:" + type + " .");
+        expect([...o.getAxiomsByType(kind)]).toMatchObject([
+          { property: { iri: { value: "urn:roles:q" } } },
+        ]);
+      }
+    }
+  },
+);
+
 test.each([":p, :q", ":q, :p"])(
   "shares newly grounded filler evidence across properties (%s)",
   async (properties) => {
@@ -175,6 +203,50 @@ const loadPair = async (body, leaf, options = {}) => {
   );
   return [...manager.getImportsClosure(root)];
 };
+
+test.each([false, true])(
+  "retries disconnected import components independently (reverse=%s)",
+  async (reverse) => {
+    const declarations = [
+      ":a a rdfs:Datatype . :q a owl:ObjectProperty .",
+      ":a2 a rdfs:Datatype .",
+    ];
+    const rows = ["", "2"].map(
+      (n) => `
+    :b${n} owl:equivalentClass :a${n} .
+    :Y${n} rdfs:subClassOf [ a owl:Restriction; owl:onProperty :p${n}; owl:someValuesFrom :b${n} ] .
+    :p${n} rdfs:domain :b${n} .
+    :a${n} owl:equivalentClass :b${n} .`,
+    );
+    rows[1] += `
+    :C a owl:Class .
+    :Z rdfs:subClassOf [ a owl:Restriction; owl:onProperty :q2; owl:someValuesFrom :C ] .`;
+    for (const order of [[0], [1], reverse ? [1, 0] : [0, 1]]) {
+      const closure = await loadPair(
+        ":root a owl:Ontology; owl:imports :leaf . " +
+          order
+            .map(
+              (i) =>
+                declarations[i] +
+                `
+      :X${i ? "2" : ""} rdfs:subClassOf [ a owl:Restriction; owl:onProperty :q${i ? "2" : ""}; owl:someValuesFrom :b${i ? "2" : ""} ] .`,
+            )
+            .join("\n"),
+        ":leaf a owl:Ontology; owl:imports :root . " +
+          order.map((i) => rows[i]).join("\n"),
+      );
+      const all = (type) =>
+        closure.flatMap((o) => [...o.getAxiomsByType(type)]);
+      expect(all("OWLEquivalentClassesAxiom")).toHaveLength(order.length);
+      expect(all("OWLObjectPropertyDomainAxiom")).toHaveLength(order.length);
+      expect(all("OWLSubClassOfAxiom").map((a) => a.superClass.kind)).toEqual(
+        Array(2 * order.length + Number(order.includes(1))).fill(
+          "OWLObjectSomeValuesFrom",
+        ),
+      );
+    }
+  },
+);
 
 test.each([false, true])(
   "re-evaluates selections across cyclic imports (reverse: %s)",
@@ -423,6 +495,58 @@ test.each([false, true])(
     ]);
   },
 );
+
+test.each([
+  [
+    "grounds a domain before reconsidering competing range evidence",
+    ":a a rdfs:Datatype . :b a owl:Class . :r rdfs:domain :a . :q rdfs:range :b .",
+    ["qa", "qb", "rb"],
+    "OWLObjectSomeValuesFrom",
+    7,
+  ],
+  [
+    "propagates newly grounded restrictions before provisional guesses",
+    ":a a rdfs:Datatype . :p a owl:ObjectProperty; rdfs:range :c . :b owl:equivalentClass :a .",
+    ["rc", "rb", "qa", "qb"],
+    "OWLObjectSomeValuesFrom",
+    8,
+  ],
+  [
+    "retains a filler supported independently of its provisional domain",
+    ":a a rdfs:Datatype . :b a rdfs:Datatype . :q rdfs:domain :a, :c .",
+    ["qa", "qc", "pb", "pc"],
+    "OWLDataSomeValuesFrom",
+    8,
+  ],
+  [
+    "keeps independent filler support when both properties feed conditional links",
+    ":a a rdfs:Datatype . :b a rdfs:Datatype . :q rdfs:domain :a, :c . :S a rdfs:Datatype . :r rdfs:range :b .",
+    ["qa", "qc", "pb", "pc", "rS"],
+    "OWLDataSomeValuesFrom",
+    11,
+  ],
+])("%s", async (_, declarations, uses, kind, count) => {
+  const rows = [
+    declarations,
+    ...uses.map(
+      ([property, filler]) => `
+    :${property}${filler} rdfs:subClassOf [ a owl:Restriction;
+      owl:onProperty :${property}; owl:someValuesFrom :${filler} ] .`,
+    ),
+  ];
+  for (const order of [rows, rows.toReversed()])
+    for (let i = 0; i < order.length; i++) {
+      const ontology = await load(
+        [...order.slice(i), ...order.slice(0, i)].join("\n"),
+      );
+      expect(ontology.getAxiomCount()).toBe(count);
+      expect(
+        [...ontology.getAxiomsByType("OWLSubClassOfAxiom")].map(
+          (a) => a.superClass.kind,
+        ),
+      ).toEqual(Array(uses.length).fill(kind));
+    }
+});
 
 test.each([false, true])(
   "withdraws a stale independent vote before resolving a group (reverse=%s)",
