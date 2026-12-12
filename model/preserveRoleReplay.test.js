@@ -810,6 +810,90 @@ test("a withdrawn equivalence leaves the independently supported filler availabl
 
 test.each([
   [
+    "shared filler withdrawals are independent of property order",
+    [
+      ":q rdfs:domain :b .",
+      ":g1 owl:onProperty :q; owl:someValuesFrom :a,xsd:string .",
+      ":g2 owl:onProperty :q; owl:someValuesFrom :b .",
+      ":g3 owl:onProperty :p; owl:someValuesFrom :b .",
+      ":g4 owl:onProperty :p; owl:someValuesFrom :a .",
+    ],
+    { OWLDataPropertyDomainAxiom: 1 },
+  ],
+  [
+    "a disputed filler cannot transmit a property role to a different consumer",
+    [
+      ":q rdfs:domain :b .",
+      ":g1 owl:onProperty :q; owl:someValuesFrom :a,xsd:string .",
+      ":g2 owl:onProperty :q; owl:someValuesFrom :b .",
+      ":g3 owl:onProperty :p; owl:someValuesFrom :b .",
+      ":p rdfs:subPropertyOf :q .",
+      ":s a owl:FunctionalProperty .",
+      ":g6 owl:onProperty :s; owl:someValuesFrom :b,:y .",
+    ],
+    {
+      OWLDataPropertyDomainAxiom: 1,
+      OWLSubDataPropertyOfAxiom: 1,
+      OWLFunctionalObjectPropertyAxiom: 1,
+      OWLFunctionalDataPropertyAxiom: 0,
+    },
+  ],
+  [
+    "a domain from a different group can support both class equivalences",
+    [
+      ":q rdfs:domain :b .",
+      ":g1 owl:onProperty :q; owl:someValuesFrom :a,xsd:string .",
+      ":g2 owl:onProperty :q; owl:someValuesFrom :b .",
+      ":g3 owl:onProperty :p; owl:someValuesFrom :b .",
+      ":p rdfs:subPropertyOf :q .",
+      ":g5 owl:onProperty :p; owl:someValuesFrom :c .",
+      ":g6 owl:onProperty :r; owl:someValuesFrom :n,xsd:string .",
+      ":r rdfs:domain :m .",
+      ":m owl:equivalentClass :b .",
+      ":b owl:equivalentClass :z .",
+    ],
+    {
+      OWLDataPropertyDomainAxiom: 2,
+      OWLEquivalentClassesAxiom: 2,
+      OWLSubDataPropertyOfAxiom: 1,
+    },
+  ],
+  [
+    "an annotation domain is not a class supplier",
+    [
+      ":q rdfs:domain :b .",
+      ":g1 owl:onProperty :q; owl:someValuesFrom :a,xsd:string .",
+      ":g2 owl:onProperty :q; owl:someValuesFrom :b .",
+      ":g3 owl:onProperty :q; owl:someValuesFrom :b .",
+      ":g4 owl:onProperty :q; owl:someValuesFrom :c .",
+      ":n a owl:AnnotationProperty .",
+      ":n rdfs:domain :b .",
+    ],
+    { OWLDataPropertyDomainAxiom: 1, OWLAnnotationPropertyDomainAxiom: 1 },
+  ],
+  [
+    "a union domain reaches its members before repeated uses",
+    [
+      ":q rdfs:domain [ owl:unionOf (:b :m) ] .",
+      ":g1 owl:onProperty :q; owl:someValuesFrom :a,xsd:string .",
+      ":g2 owl:onProperty :q; owl:someValuesFrom :b .",
+      ":g3 owl:onProperty :q; owl:someValuesFrom :b .",
+      ":g4 owl:onProperty :q; owl:someValuesFrom :c .",
+    ],
+    { OWLDataPropertyDomainAxiom: 1 },
+  ],
+  [
+    "an intersection domain reaches its members before repeated uses",
+    [
+      ":q rdfs:domain [ owl:intersectionOf (:b :m) ] .",
+      ":g1 owl:onProperty :q; owl:someValuesFrom :a,xsd:string .",
+      ":g2 owl:onProperty :q; owl:someValuesFrom :b .",
+      ":g3 owl:onProperty :q; owl:someValuesFrom :b .",
+      ":g4 owl:onProperty :q; owl:someValuesFrom :c .",
+    ],
+    { OWLDataPropertyDomainAxiom: 1 },
+  ],
+  [
     "the members of a Boolean domain can resolve a functional property",
     [
       ":g0 owl:onProperty :p; owl:someValuesFrom xsd:string .",
@@ -1331,7 +1415,11 @@ test("a cyclic import supplies a range from a specific use outside the replay qu
   }
 });
 
-test.each(["", ":p0 rdfs:domain :other ."])(
+test.each([
+  "",
+  ":p0 rdfs:domain :other .",
+  ":p0 rdfs:domain [ owl:unionOf (:other :four) ] .",
+])(
   "disconnected property chains settle without a full pass per transfer (%s)",
   async (link) => {
     const observe = jest.spyOn(RoleProofIndex.prototype, "has");
